@@ -3,11 +3,8 @@
  * Lattice is local-first: by default everything runs on-prem with no external
  * network egress. Private VPC is an Enterprise networking extension for teams
  * that need cloud peering. Reads /vpc/status (fallback-safe, badged) and never
- * invents backend mutations — the peering control explains the write side is
- * pending so the surface stays integration-ready.
+ * invents backend mutations.
  * ========================================================================== */
-
-import * as fx from "../core/fixtures.js";
 
 const PENDING = "an Enterprise networking feature, not available in this build.";
 
@@ -90,7 +87,7 @@ async function hydrate(ctx, hosts) {
   const { statusHost, subnetsHost, srcSlot } = hosts;
 
   const res = await api.vpcStatus();
-  const vpc = (res.data && typeof res.data === "object") ? res.data : fx.ADMIN.vpc;
+  const vpc = (res.data && typeof res.data === "object") ? res.data : {};
   srcSlot.replaceChildren(c.sourceBadge(res.source));
 
   const subnets = Array.isArray(vpc.private_subnets) ? vpc.private_subnets : [];

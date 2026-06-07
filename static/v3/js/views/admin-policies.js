@@ -2,12 +2,11 @@
  * View: Policies — administration · governance and enforcement.
  * Surfaces the local-first guardrails the workspace enforces and the open-core
  * seam where Enterprise governance packs extend them. Policy state reflects the
- * documented future contract (fx.ADMIN.policies); toggles are integration-ready
- * and clearly defer their enforcement to the backend.
+ * live /admin/policies contract; missing backend data renders unavailable.
  * ========================================================================== */
 
 // Governance capabilities that live behind the open-core Enterprise seam. These
-// are extension points, not implemented backend logic — labeled as sample data.
+// are extension points, not implemented backend logic.
 const PACKS = [
   { id: "siem", icon: "broadcast", title: "SIEM export", desc: "Stream the audit trail to an external SIEM (Splunk, Elastic, Sentinel)." },
   { id: "retention", icon: "archive", title: "Compliance retention", desc: "Configurable retention windows and legal-hold for messages and traces." },
@@ -17,7 +16,7 @@ const PACKS = [
 export async function render(ctx) {
   const { h, icon, c, toast } = ctx;
 
-  // Live governance posture from /admin/policies; sample data on fallback.
+  // Live governance posture from /admin/policies.
   const res = await ctx.api.adminPolicies();
   const policies = Array.isArray(res.data && res.data.policies) ? res.data.policies
     : (Array.isArray(res.data) ? res.data : []);
@@ -81,7 +80,7 @@ function packsPanel({ h, icon, c }) {
     eyebrow: "Open core",
     title: "Policy packs",
     sub: "Governance capabilities available as Enterprise extension points on top of the local-first core.",
-    actions: c.sourceBadge("placeholder"),
+    actions: c.sourceBadge("unavailable"),
     children: h("div.lt3-stack-2",
       PACKS.map((pk) => h("div.lt3-card.lt3-card--flat",
         h("div.lt3-row", { style: { "justify-content": "space-between", "align-items": "center", "gap": "var(--lt3-space-4)", "flex-wrap": "wrap" } },

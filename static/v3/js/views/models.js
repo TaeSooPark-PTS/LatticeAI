@@ -2,15 +2,12 @@
  * View: Models — the local MLX runtime.
  * Lists the language models available to the runtime, highlights the loaded
  * one, and shows the local embedding signal that backs the Vector Index.
- * Falls back to clearly-badged sample data when the runtime endpoint isn't
- * available.
+ * Shows the runtime as unavailable when the backend endpoint isn't available.
  *
  * View contract (shared by all views):
  *   export async function render(ctx) -> single DOM node
  *   ctx = { h, icon, api, store, c, route, params, navigate, toast }
  * ========================================================================== */
-
-const PENDING = "Load and unload models from the classic runtime surface (/workspace → Models); this view is read-only.";
 
 export async function render(ctx) {
   const { h, icon, api, c } = ctx;
@@ -36,7 +33,7 @@ export async function render(ctx) {
     c.panel({
       eyebrow: "Retrieval",
       title: "Embedding models",
-      sub: "The current default vector signal is lattice-local-hash-v1 fallback embeddings; future local providers can replace it behind the same index.",
+      sub: "Production semantic providers and the local hash fallback share the same vector-index contract.",
       children: embedHost,
     }),
     c.panel({
@@ -62,11 +59,11 @@ export async function render(ctx) {
 
     if (!catalog.length) {
       activeHost.replaceChildren(
-        c.emptyState({ icon: "cpu-off", title: "No models on this machine", body: "Pull an MLX model into the local runtime to get started." }),
+        c.emptyState({ icon: "cpu-off", title: "No models available", body: "Start or configure a local/OpenAI-compatible runtime to list models here." }),
       );
       statHost.replaceChildren();
       renderEmbeddings([], emb);
-      tableHost.replaceChildren(c.emptyState({ icon: "cpu-off", title: "Catalog is empty", body: "Connect the MLX runtime to list installed models." }));
+      tableHost.replaceChildren(c.emptyState({ icon: "cpu-off", title: "Catalog is empty", body: "Connect a model runtime to list installed and recommended models." }));
       return;
     }
 
@@ -186,9 +183,21 @@ export async function render(ctx) {
     const label = loaded ? "Unload" : "Load";
     const ic = loaded ? "player-stop" : "player-play";
     return h("button.lt3-btn.lt3-btn--ghost.lt3-btn--sm",
-      { "aria-label": `${label} ${m.name || m.id}`, on: { click: () => ctx.toast(PENDING, "info") } },
+      { "aria-label": `${label} ${m.name || m.id}`, on: { click: () => toggleModel(m) } },
       icon(ic), label,
     );
+  }
+
+  async function toggleModel(m) {
+    const loaded = String(m.state).toLowerCase() === "loaded";
+    const res = loaded ? await ctx.api.unloadModel(m.id) : await ctx.api.loadModel(m.id, m.recommended_engine);
+    if (res && res.ok && res.data && !res.data.detail && !res.data.error) {
+      ctx.toast(`${loaded ? "Unloaded" : "Loaded"} ${m.name || m.id}.`, "ok");
+      load();
+    } else {
+      const detail = (res && res.data && (res.data.detail || res.data.error)) || "model runtime unavailable";
+      ctx.toast(`Could not ${loaded ? "unload" : "load"} ${m.name || m.id} — ${detail}.`, "warn");
+    }
   }
 
   load();

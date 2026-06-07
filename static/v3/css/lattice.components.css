@@ -202,7 +202,7 @@
   color: var(--muted);
 }
 
-/* Data-provenance tag: clearly marks placeholder vs live data */
+/* Data-provenance tag: clearly marks unavailable vs live data */
 .lt3-source {
   display: inline-flex;
   align-items: center;
@@ -215,7 +215,7 @@
   letter-spacing: var(--lt3-tracking-wide);
   text-transform: uppercase;
 }
-.lt3-source--placeholder { background: var(--lt3-warn-soft); color: var(--warning); }
+.lt3-source--unavailable { background: var(--lt3-warn-soft); color: var(--warning); }
 .lt3-source--live { background: var(--lt3-ok-soft); color: var(--success); }
 .lt3-source--pending { background: var(--surface-2); color: var(--faint); }
 

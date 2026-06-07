@@ -65,9 +65,14 @@ export function visibleRoutes(mode) {
 
 /** Lazy-load a view module by basename. Cached. */
 const cache = new Map();
+function assetUrl(key, fallback) {
+  const manifest = window.__LT_ASSET_MANIFEST__;
+  return (manifest && manifest.assets && manifest.assets[key]) || fallback;
+}
+
 export async function loadView(view) {
   if (cache.has(view)) return cache.get(view);
-  const mod = await import(`../views/${view}.js`);
+  const mod = await import(assetUrl(`static/v3/js/views/${view}.js`, `../views/${view}.js`));
   cache.set(view, mod);
   return mod;
 }

@@ -4,8 +4,8 @@
  * tripped a sensitive-data signal, how severe, and which field patterns matched.
  * Calm and local-first by design — every scan runs on this machine, so the
  * reassurance ("nothing leaves the computer") is the headline, not a footnote.
- * Reads fx.ADMIN.security (mirrors the documented /admin/security shape) and
- * badges it as sample data until that endpoint is live.
+ * Reads /admin/security/overview and renders unavailable state when it cannot
+ * load.
  * ========================================================================== */
 
 const SEVERITY = [
@@ -17,8 +17,7 @@ const SEVERITY = [
 export async function render(ctx) {
   const { h, icon, c, navigate } = ctx;
 
-  // Live DLP overview from /admin/security/overview; clearly-badged sample data
-  // when the endpoint is unavailable (e.g. the viewer is not an admin).
+  // Live DLP overview from /admin/security/overview.
   const res = await ctx.api.adminSecurity();
   const sec = normalizeSecurity(res.data);
   const source = res.source;
@@ -143,7 +142,7 @@ function buildDlpPanel(ctx, dlp, dlpMax, total, source) {
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
-// Normalize the live /admin/security/overview payload and the fixture into one
+// Normalize the live /admin/security/overview payload into one
 // shape: { risk_rate, risky_messages, compliant_messages, severity_counts, dlp_fields }.
 function normalizeSecurity(data) {
   const d = data || {};

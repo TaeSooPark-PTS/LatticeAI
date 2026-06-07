@@ -1,8 +1,8 @@
 /* ============================================================================
  * View: My Computer — local hardware, memory, and runtime.
  * Reinforces the local-first promise: every gauge, model, and byte of memory
- * lives on this machine. Live-reads /local/sysinfo + /models and degrades to
- * clearly-badged sample data when those endpoints aren't available yet.
+ * lives on this machine. Live-reads /local/sysinfo + /models and reports
+ * unavailable state when those endpoints are not reachable.
  * ========================================================================== */
 
 const GAUGES = [
@@ -65,7 +65,7 @@ export async function render(ctx) {
   async function loadMemory() {
     const res = await api.computerMemory();
     const cfg = (res && res.ok && res.data) ? res.data : null;
-    state.memSource = cfg ? "live" : "placeholder";
+    state.memSource = cfg ? "live" : "unavailable";
     state.memoryOn = !!(cfg && cfg.enabled);
     state.activities = (cfg && Array.isArray(cfg.activities)) ? cfg.activities.slice().reverse() : [];
     if (state._refreshMemory) state._refreshMemory();
@@ -105,11 +105,11 @@ function buildRuntime({ h, icon, c }, sys, models) {
   const current =
     md.current ||
     (md.catalog || []).find((m) => m.state === "loaded")?.id ||
-    "mlx-community/local-model-4bit";
+    null;
 
   const rows = [
     { k: "Platform", v: "Apple Silicon · MLX", icon: "brand-apple" },
-    { k: "Loaded model", v: current, mono: true, icon: "cpu" },
+    { k: "Loaded model", v: current || "No model loaded", mono: true, icon: "cpu" },
     { k: "Local storage", v: "~/.ltcai", mono: true, icon: "folder" },
     { k: "Memory model", v: "Unified memory (CPU + GPU shared)", icon: "stack-2" },
     { k: "Network", v: "Local-only — no external inference", icon: "wifi-off" },

@@ -1,9 +1,8 @@
 /* ============================================================================
  * View: Permissions — Administration · roles and capability mapping (RBAC).
  * Renders the role → capability matrix and per-role summaries from the admin
- * roles fixture. Capabilities map to product areas; "all" grants everything.
- * Role editing is integration-ready (no backend logic here) — actions surface
- * a clearly-labeled "pending backend" toast.
+ * roles endpoint. Capabilities map to product areas; "all" grants everything.
+ * Role editing is read-only unless a backend mutation route is added.
  *
  * View contract (shared by all views):
  *   export async function render(ctx) -> single DOM node
@@ -38,7 +37,7 @@ const capLabel = (key) => (CAPS.find((cc) => cc.key === key)?.label) || key;
 export async function render(ctx) {
   const { h, icon, c, navigate, toast } = ctx;
 
-  // Live RBAC roles from /admin/roles; clearly-badged sample data on fallback.
+  // Live RBAC roles from /admin/roles.
   const res = await ctx.api.adminRoles();
   const roles = Array.isArray(res.data && res.data.roles) ? res.data.roles
     : (Array.isArray(res.data) ? res.data : []);
@@ -172,7 +171,7 @@ function roleCard(ctx, r) {
   );
 }
 
-/* ── Pending-backend affordance ─────────────────────────────────────────── */
+/* ── Read-only affordance ───────────────────────────────────────────────── */
 function pendingToast(toast, what) {
   toast(`${what} is not available in this build — roles are a fixed RBAC model (owner · admin · member · viewer).`, "warn");
 }

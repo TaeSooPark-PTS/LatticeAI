@@ -1,8 +1,8 @@
 /* ============================================================================
  * View: Settings — appearance, workspace, and integration readiness.
  * This view WIRES real store state (theme + mode persist immediately) and
- * probes the documented future endpoints so the v3 shell visibly reports
- * whether it is talking to a live backend or clearly-badged sample data.
+ * probes the documented endpoints so the v3 shell visibly reports whether it
+ * is talking to a live backend or an unavailable surface.
  * ========================================================================== */
 
 const MODE_DEFS = [
@@ -45,11 +45,11 @@ export async function render(ctx) {
     c.panel({
       eyebrow: "Status",
       title: "Integration readiness",
-      sub: "Each view probes its endpoint and falls back to sample data until the backend answers. Live the moment these surfaces exist — no view changes required.",
+      sub: "Each view probes its endpoint and reports unavailable state until the backend answers.",
       children: h("div.lt3-stack-3",
         probesHost,
         h("p.lt3-faint", { style: { "font-size": "var(--lt3-text-xs)" } },
-          "Views automatically switch to live data once these endpoints respond — the adapter prefers the real endpoint and only labels sample data when it is unreachable."),
+          "Views automatically switch to live data once these endpoints respond; unreachable endpoints are labeled unavailable."),
       ),
     }),
 
@@ -220,7 +220,7 @@ async function probeEndpoints({ h, icon, api, c }, host) {
           h("span.lt3-pill", { style: { "font-weight": "var(--lt3-weight-medium)" } }, p.method),
           h("code.lt3-mono", p.path),
         ),
-        c.sourceBadge(res.source === "live" ? "live" : "placeholder"),
+        c.sourceBadge(res.source === "live" ? "live" : "unavailable"),
       ),
     );
   });
@@ -236,16 +236,8 @@ function aboutPanel({ h, icon, c }) {
     children: h("div.lt3-stack-4",
       h("dl.lt3-keyval",
         h("dt", "Application"), h("dd", "Lattice AI"),
-        h("dt", "Version"), h("dd", h("span.lt3-mono", "v3.0.1")),
+        h("dt", "Version"), h("dd", h("span.lt3-mono", "v3.1.0")),
         h("dt", "Edition"), h("dd", "Local-first AI workspace"),
-      ),
-      h("hr.lt3-divider"),
-      h("div.lt3-cluster",
-        h("button.lt3-btn.lt3-btn--ghost", {
-          type: "button",
-          on: { click: () => { window.location.href = "/workspace"; } },
-        }, icon("layout-dashboard"), "Open classic workspace"),
-        h("span.lt3-faint", { style: { "font-size": "var(--lt3-text-xs)" } }, "The original Lattice surface remains available."),
       ),
     ),
   });

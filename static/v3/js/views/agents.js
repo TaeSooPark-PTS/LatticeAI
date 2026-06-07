@@ -2,8 +2,7 @@
  * View: Agents — the multi-agent runtime (roles, real runs, health).
  * Reads the AgentRuntime boundary (/agents/api/runtime/status): the canonical
  * role roster enriched with real run counts, the live recent-runs ledger, and
- * runtime health. Falls back to a clearly-badged sample roster (never a
- * fabricated run ledger) when the runtime is unreachable.
+ * runtime health. Reports unavailable state when the runtime is unreachable.
  * ========================================================================== */
 
 export async function render(ctx) {

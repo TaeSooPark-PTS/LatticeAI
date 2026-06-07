@@ -2,7 +2,7 @@
  * View: Hybrid Search — the fused-retrieval surface (headline capability).
  * Runs api.hybridSearch(query, {weights}) and shows, per result, how keyword,
  * local vector and graph signals combine into the fused score. Missing
- * endpoints degrade to clearly-badged sample data.
+ * endpoints render an unavailable state.
  * ========================================================================== */
 
 const MODES = [
