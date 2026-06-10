@@ -1,7 +1,10 @@
 /* ============================================================================
- * View: Knowledge Graph — entity/relation explorer.
- * Renders the graph as an SVG mesh against /api/graph with a live inspector.
- * Missing graph data renders an empty unavailable state.
+ * View: Knowledge Graph — the user's digital brain (v3.6.0 Knowledge Graph First).
+ * Tabs: Explore (entity/relation mesh) · Status (graph + ingestion health) ·
+ * Sources (where every node came from) · Capture (web/URL into the graph) ·
+ * Backup (local export / import / backup). Everything you ingest converges here;
+ * models read this graph; local-first keeps it yours. Missing data renders an
+ * honest unavailable state — never fabricated counters.
  * ========================================================================== */
 
 import { escapeHtml } from "../core/dom.js";
@@ -12,6 +15,8 @@ const TYPE_COLOR = {
   Method: "var(--lt3-pillar-hybrid)",
   Model: "var(--accent-3)",
   File: "var(--faint)",
+  Source: "var(--lt3-pillar-hybrid)",
+  Document: "var(--accent)",
   Decision: "var(--accent-3)",
   Task: "var(--accent-2)",
   Person: "var(--accent-pink)",
@@ -19,9 +24,72 @@ const TYPE_COLOR = {
 };
 const colorFor = (t) => TYPE_COLOR[t] || TYPE_COLOR.default;
 
-export async function render(ctx) {
-  const { h, icon, api, store, c } = ctx;
+const TABS = [
+  { key: "explore", label: "Explore", icon: "chart-dots-3" },
+  { key: "status", label: "Status", icon: "activity-heartbeat" },
+  { key: "sources", label: "Sources", icon: "database" },
+  { key: "capture", label: "Capture", icon: "world-www" },
+  { key: "portability", label: "Backup", icon: "archive" },
+];
 
+export async function render(ctx) {
+  const { h, icon, api, c } = ctx;
+  let active = "explore";
+
+  const tabBar = h("div.lt3-row-2");
+  const panelHost = h("div.lt3-stack-4");
+
+  function renderTabs() {
+    tabBar.replaceChildren(...TABS.map((t) =>
+      h("button.lt3-btn" + (t.key === active ? ".lt3-btn--primary" : ".lt3-btn--ghost"),
+        { on: { click: () => switchTab(t.key) } }, icon(t.icon), t.label)));
+  }
+
+  function switchTab(key) {
+    if (active === key) return;
+    active = key;
+    renderTabs();
+    renderActive();
+  }
+
+  let exploreNode = null;
+  function renderActive() {
+    if (active === "explore") {
+      if (!exploreNode) exploreNode = buildExplore(ctx);
+      panelHost.replaceChildren(exploreNode);
+    } else if (active === "status") {
+      renderStatus(ctx, panelHost);
+    } else if (active === "sources") {
+      renderSources(ctx, panelHost);
+    } else if (active === "capture") {
+      panelHost.replaceChildren(buildCapture(ctx));
+    } else if (active === "portability") {
+      renderPortability(ctx, panelHost);
+    }
+  }
+
+  const root = h("div.lt3-stack-6",
+    c.viewHeader({
+      eyebrow: "Your digital brain",
+      title: "Knowledge Graph",
+      sub: "Everything you ingest converges here — files, folders, web pages, browser tabs. Models read this graph; local-first keeps it yours.",
+      actions: [
+        h("button.lt3-btn.lt3-btn--ghost", { on: { click: () => ctx.navigate("files") } }, icon("upload"), "Add sources"),
+        h("button.lt3-btn.lt3-btn--primary", { on: { click: () => ctx.navigate("hybrid-search") } }, icon("arrows-join"), "Search graph"),
+      ],
+    }),
+    tabBar,
+    panelHost,
+  );
+
+  renderTabs();
+  renderActive();
+  return root;
+}
+
+/* ── Explore tab (entity/relation mesh) ─────────────────────────────────── */
+function buildExplore(ctx) {
+  const { h, icon, api, c } = ctx;
   const state = { selected: null, query: "", data: { nodes: [], edges: [] }, source: "pending" };
 
   const canvasHost = h("div", c.loading({ lines: 0, block: true }));
@@ -29,17 +97,11 @@ export async function render(ctx) {
   const statHost = h("div.lt3-statrow", c.loading({ lines: 1 }));
   const srcSlot = h("span", c.sourceBadge("pending"));
 
-  const root = h("div.lt3-stack-6",
-    c.viewHeader({
-      eyebrow: "Retrieval · structure",
-      title: "Knowledge Graph",
-      sub: "Entities and the relations the workspace extracted between them. Click a node to trace its neighborhood.",
-      actions: [
-        srcSlot,
-        h("button.lt3-btn.lt3-btn--ghost", { on: { click: () => load() } }, icon("refresh"), "Rebuild view"),
-        h("button.lt3-btn.lt3-btn--primary", { on: { click: () => ctx.navigate("hybrid-search") } }, icon("arrows-join"), "Search graph"),
-      ],
-    }),
+  const root = h("div.lt3-stack-3",
+    h("div.lt3-row-2",
+      srcSlot,
+      h("button.lt3-btn.lt3-btn--ghost.lt3-btn--sm", { on: { click: () => load() } }, icon("refresh"), "Rebuild view"),
+    ),
     statHost,
     h("div.lt3-split",
       h("div.lt3-stack-3",
@@ -69,7 +131,7 @@ export async function render(ctx) {
     renderInspector();
   }
 
-  function renderStats(stats, graphData) {
+  function renderStats(stats) {
     const nodes = state.data.nodes.length;
     const edges = state.data.edges.length;
     const types = stats && stats.nodes ? Object.keys(stats.nodes).length : new Set(state.data.nodes.map((n) => n.type)).size;
@@ -185,7 +247,221 @@ export async function render(ctx) {
   return root;
 }
 
+/* ── Status tab (graph + ingestion health) ──────────────────────────────── */
+async function renderStatus(ctx, host) {
+  const { h, icon, api, c } = ctx;
+  host.replaceChildren(c.loading({ lines: 3 }));
+  const [port, gs, idx] = await Promise.all([api.kgPortability(), api.graphStats(), api.indexStatus()]);
+  const p = port.data || {};
+  const prov = p.provenance || {};
+  const nodes = sumCounts((gs.data && gs.data.nodes) || {});
+  const edges = sumCounts((gs.data && gs.data.edges) || {});
+  const pipelines = (idx.data && idx.data.pipelines) || {};
+
+  host.replaceChildren(
+    h("div.lt3-row-2", c.sourceBadge(port.source), h("span.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } },
+      p.graph_schema_version != null ? `Schema v${p.graph_schema_version} · embed dim ${p.embed_dim ?? "—"}` : "Knowledge Graph status")),
+    h("div.lt3-statrow",
+      c.stat({ label: "Entities", value: c.fmtNum(nodes), icon: "circles" }),
+      c.stat({ label: "Relations", value: c.fmtNum(edges), icon: "vector-triangle" }),
+      c.stat({ label: "Ingested items", value: c.fmtNum(prov.total || 0), icon: "package-import" }),
+      c.stat({ label: "Embedded (RAG-ready)", value: c.fmtNum(prov.embedded || 0), icon: "vector" }),
+    ),
+    c.card(
+      h("div.lt3-stack-3",
+        h("div.lt3-eyebrow", "Pipelines"),
+        pipelineRow(ctx, "Knowledge graph", pipelines.knowledge_graph),
+        pipelineRow(ctx, "Vector index", pipelines.vector_index),
+        pipelineRow(ctx, "Hybrid retrieval", pipelines.hybrid),
+      ),
+    ),
+    prov.last_ingested_at
+      ? h("p.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, `Last ingestion: ${fmtWhen(prov.last_ingested_at)} · ${prov.duplicates || 0} duplicate(s) linked, not re-stored.`)
+      : c.emptyState({ icon: "package-import", title: "Nothing ingested yet", body: "Add files or capture a page to populate the graph." }),
+  );
+}
+
+function pipelineRow(ctx, label, pipe) {
+  const { h, c } = ctx;
+  const stateStr = (pipe && pipe.state) || "unavailable";
+  const detail = pipe && (pipe.entities != null ? `${pipe.entities} entities` : pipe.vectors != null ? `${pipe.vectors} vectors` : pipe.strategy || "");
+  return h("div.lt3-row-2", { style: { "justify-content": "space-between" } },
+    h("div", label, detail ? h("span.lt3-muted", { style: { "margin-left": "var(--lt3-space-2)", "font-size": "var(--lt3-text-sm)" } }, detail) : null),
+    c.statePill(stateStr),
+  );
+}
+
+/* ── Sources tab (provenance: where every node came from) ────────────────── */
+async function renderSources(ctx, host) {
+  const { h, icon, api, c } = ctx;
+  host.replaceChildren(c.loading({ lines: 3 }));
+  const [port, recent] = await Promise.all([api.kgPortability(), api.kgProvenance(40)]);
+  const bySource = (port.data && port.data.provenance && port.data.provenance.by_source_type) || {};
+  const items = (recent.data && recent.data.items) || [];
+
+  const sourceCards = Object.keys(bySource).length
+    ? h("div.lt3-statrow", Object.entries(bySource).map(([k, v]) =>
+        c.stat({ label: prettySource(k), value: c.fmtNum(v), icon: iconForSource(k) })))
+    : c.emptyState({ icon: "database", title: "No sources yet", body: "Connect a folder, upload a file, or capture a page." });
+
+  const recentList = items.length
+    ? h("div.lt3-stack-2", items.map((it) =>
+        h("div.lt3-entity",
+          h("div.lt3-entity__type", { style: { background: "var(--surface-3)", color: colorFor("Source") } }, icon(iconForSource(it.source_type))),
+          h("div.lt3-entity__body",
+            h("div.lt3-entity__name", it.title || it.source_uri || it.node_id),
+            h("div.lt3-entity__meta", `${prettySource(it.source_type)} · ${fmtWhen(it.created_at)}${it.embedded ? " · embedded" : ""}${it.duplicate ? " · duplicate" : ""}`),
+          ),
+        )))
+    : c.emptyState({ icon: "history", title: "No recent ingestions", body: "Ingested items will appear here with full provenance." });
+
+  host.replaceChildren(
+    h("div.lt3-row-2", c.sourceBadge(port.source), h("span.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, "Every node records where it came from (provenance).")),
+    sourceCards,
+    c.card(h("div.lt3-stack-3", h("div.lt3-eyebrow", "Recent ingestions"), recentList)),
+  );
+}
+
+/* ── Capture tab (web/URL into the graph) ───────────────────────────────── */
+function buildCapture(ctx) {
+  const { h, icon, api, c } = ctx;
+  const input = h("input", { type: "url", placeholder: "https://example.com/article", "aria-label": "URL to capture",
+    style: { flex: "1" } });
+  const result = h("div");
+
+  async function run() {
+    const url = (input.value || "").trim();
+    if (!url) { result.replaceChildren(c.banner({ tone: "warn", text: "Enter a URL first." })); return; }
+    result.replaceChildren(c.loading({ lines: 1 }));
+    const res = await api.browserReadUrl(url);
+    const d = res.data || {};
+    if (res.ok && d.status === "ok") {
+      result.replaceChildren(c.banner({ tone: "ok", text: `Added to your Knowledge Graph${d.duplicate ? " (already present — linked)" : ""}. ${d.chunk_count || 0} chunk(s) indexed.` }));
+      ctx.toast && ctx.toast("Page added to Knowledge Graph");
+    } else if (d.status === "empty") {
+      result.replaceChildren(c.banner({ tone: "warn", text: "No readable text was found on that page." }));
+    } else {
+      const detail = d.detail || (res.status === 422 ? "The page is blocked or login-required." : "Could not read that URL.");
+      result.replaceChildren(c.banner({ tone: "err", text: detail }));
+    }
+  }
+
+  return h("div.lt3-stack-4",
+    c.card(h("div.lt3-stack-3",
+      h("div.lt3-eyebrow", "Capture a web page"),
+      h("p.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, "The local runtime fetches the page, extracts readable text, and indexes it into your graph as a web source. Nothing is sent to a cloud service."),
+      h("div.lt3-row-2",
+        input,
+        h("button.lt3-btn.lt3-btn--primary", { on: { click: run } }, icon("world-download"), "Read into graph"),
+      ),
+      result,
+    )),
+    c.card(h("div.lt3-stack-2",
+      h("div.lt3-eyebrow", "Browser extension"),
+      h("p.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, "Install the local Manifest V3 extension (browser-extension/) to send the current tab to your Knowledge Graph with one click. It posts only to 127.0.0.1 — never to a cloud server."),
+    )),
+  );
+}
+
+/* ── Portability tab (export / import / backup) ─────────────────────────── */
+async function renderPortability(ctx, host) {
+  const { h, icon, api, c } = ctx;
+  host.replaceChildren(c.loading({ lines: 2 }));
+  const port = await api.kgPortability();
+  const status = h("div");
+
+  function note(tone, text) { status.replaceChildren(c.banner({ tone, text })); }
+
+  async function doExport() {
+    note("info", "Exporting…");
+    const res = await api.graphExport();
+    if (!res.ok || !res.data || res.data.raw) { note("err", "Export is unavailable."); return; }
+    try {
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "lattice-kg-export.json"; a.click();
+      URL.revokeObjectURL(url);
+      note("ok", `Exported ${(res.data.counts && res.data.counts.nodes) || 0} nodes. Download started.`);
+    } catch (e) { note("err", "Could not build the download."); }
+  }
+
+  async function doBackup() {
+    note("info", "Backing up…");
+    const res = await api.graphBackup();
+    if (res.ok && res.data && res.data.path) {
+      note("ok", `Backup written locally: ${res.data.path}`);
+    } else {
+      note("err", (res.data && (res.data.detail || res.data.error)) || "Backup requires admin and a running runtime.");
+    }
+  }
+
+  const importArea = h("textarea", { rows: 5, placeholder: "Paste a Knowledge Graph export (JSON) to validate, then import…",
+    "aria-label": "Import artifact", style: { width: "100%", "font-family": "var(--lt3-font-mono)", "font-size": "var(--lt3-text-sm)" } });
+
+  async function doImport(dryRun) {
+    let artifact;
+    try { artifact = JSON.parse(importArea.value || ""); }
+    catch { note("err", "That is not valid JSON."); return; }
+    note("info", dryRun ? "Validating…" : "Importing…");
+    const res = await api.graphImport(artifact, "merge", dryRun);
+    if (res.ok && res.data && !res.data.detail) {
+      const d = res.data;
+      note("ok", dryRun
+        ? `Valid — would import ${d.nodes || 0} nodes, ${d.edges || 0} edges.`
+        : `Imported ${d.nodes || 0} nodes, ${d.edges || 0} edges.`);
+    } else {
+      note("err", (res.data && (res.data.detail || res.data.error)) || "Import requires admin.");
+    }
+  }
+
+  const p = port.data || {};
+  host.replaceChildren(
+    h("div.lt3-row-2", c.sourceBadge(port.source), h("span.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, "The Knowledge Graph is your durable asset — portable with no cloud.")),
+    c.card(h("div.lt3-stack-3",
+      h("div.lt3-eyebrow", "Export & backup"),
+      h("p.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, "Export a portable JSON of nodes/edges/provenance, or write a full local binary backup (DB + blobs)."),
+      h("div.lt3-row-2",
+        h("button.lt3-btn.lt3-btn--primary", { on: { click: doExport } }, icon("download"), "Export JSON"),
+        h("button.lt3-btn.lt3-btn--ghost", { on: { click: doBackup } }, icon("archive"), "Backup (admin)"),
+      ),
+    )),
+    c.card(h("div.lt3-stack-3",
+      h("div.lt3-eyebrow", "Import"),
+      importArea,
+      h("div.lt3-row-2",
+        h("button.lt3-btn.lt3-btn--ghost", { on: { click: () => doImport(true) } }, icon("checks"), "Validate (dry-run)"),
+        h("button.lt3-btn.lt3-btn--primary", { on: { click: () => doImport(false) } }, icon("file-import"), "Import (merge, admin)"),
+      ),
+    )),
+    status,
+  );
+}
+
 /* ── helpers ─────────────────────────────────────────────────────────────── */
+function sumCounts(obj) {
+  return Object.values(obj || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+}
+
+function prettySource(k) {
+  return ({ web_url: "Web URL", browser_tab: "Browser tab", file: "Files", local_file: "Local files",
+    note: "Notes", text: "Text", markdown: "Markdown", code: "Code", upload: "Uploads" })[k] || k;
+}
+
+function iconForSource(k) {
+  return ({ web_url: "world", browser_tab: "browser", file: "file", local_file: "folder",
+    note: "note", text: "text-caption", markdown: "markdown", code: "code", upload: "upload" })[k] || "database";
+}
+
+function fmtWhen(iso) {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString();
+  } catch { return String(iso); }
+}
+
 function normalize(data) {
   const nodes = (data.nodes || []).map((n) => ({
     id: n.id,
@@ -208,7 +484,6 @@ function layout(nodes) {
   if (hasCoords) {
     return nodes.map((n) => ({ ...n, px: Math.round(60 + n.x * (W - 120)), py: Math.round(50 + n.y * (H - 100)) }));
   }
-  // Sunflower (Vogel) spread — even spacing, highest-weight entity centered.
   const order = nodes.map((n, i) => ({ n, i })).sort((a, b) => (b.n.weight || 0) - (a.n.weight || 0));
   const maxR = Math.min(W, H) * 0.42;
   const placed = {};
@@ -226,11 +501,12 @@ function layout(nodes) {
 function truncate(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
 function iconForType(t) {
-  return ({ Topic: "bulb", Concept: "atom", Method: "function", Model: "cpu", File: "file", Decision: "gavel", Task: "checkbox", Person: "user" })[t] || "point";
+  return ({ Topic: "bulb", Concept: "atom", Method: "function", Model: "cpu", File: "file", Source: "world",
+    Document: "file-text", Decision: "gavel", Task: "checkbox", Person: "user" })[t] || "point";
 }
 
 function buildLegend({ h }) {
-  const types = ["Topic", "Concept", "Method", "Model", "File"];
+  const types = ["Source", "Document", "Concept", "Person", "Decision"];
   return h("div.lt3-graph-legend",
     types.map((t) => h("span", h("i", { style: { background: colorFor(t) } }), t)),
   );
