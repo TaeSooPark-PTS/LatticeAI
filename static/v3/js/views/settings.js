@@ -5,6 +5,8 @@
  * is talking to a live backend or an unavailable surface.
  * ========================================================================== */
 
+import { getI18nLanguage, languageOptions, t } from "../core/i18n.js";
+
 const MODE_DEFS = [
   { key: "basic", label: "Basic", desc: "Chat, search, and files — the essentials, nothing else." },
   { key: "advanced", label: "Advanced", desc: "Adds the pipeline, agents, and model runtime surfaces." },
@@ -212,17 +214,14 @@ function workspacePanel({ h, icon, store, c, toast, api }) {
   };
   createBtn.addEventListener("click", createOrg);
 
-  let savedLang = "en";
-  try { savedLang = localStorage.getItem("lt3-lang") || "en"; } catch {}
   const langSelect = h("select.lt3-select", {
-    "aria-label": "Interface language", value: savedLang,
+    "aria-label": t("settings.language"), value: getI18nLanguage(),
     on: { change: (e) => {
-      try { localStorage.setItem("lt3-lang", e.target.value); } catch {}
-      toast(`Interface language set to ${e.target.selectedOptions[0].text} (saved on this device).`, "ok");
+      store.setLang(e.target.value);
+      toast(t("settings.languageSaved", { language: e.target.selectedOptions[0].text }), "ok");
     } },
   },
-    h("option", { value: "en" }, "English"),
-    h("option", { value: "ko" }, "한국어"),
+    languageOptions().map((lang) => h("option", { value: lang.key }, lang.label)),
   );
 
   return c.panel({
@@ -245,7 +244,7 @@ function workspacePanel({ h, icon, store, c, toast, api }) {
         h("span.lt3-faint", { style: { "font-size": "var(--lt3-text-xs)" } }, "Creates a shared organization workspace on this server."),
       ),
       h("div.lt3-field",
-        h("label.lt3-label", { for: "lt3-set-lang", style: { "display": "flex", "gap": "var(--lt3-space-2)", "align-items": "center" } }, icon("language"), "Language"),
+        h("label.lt3-label", { for: "lt3-set-lang", style: { "display": "flex", "gap": "var(--lt3-space-2)", "align-items": "center" } }, icon("language"), t("settings.language")),
         h("div", { style: { "max-width": "260px" } }, langSelect),
       ),
     ),

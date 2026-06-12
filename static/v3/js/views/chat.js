@@ -12,6 +12,7 @@
  * ========================================================================== */
 
 import { timeAgo } from "../core/dom.js";
+import { t } from "../core/i18n.js";
 
 export const layout = "flush";
 
@@ -520,8 +521,30 @@ export async function render(ctx) {
           ? fileRefs.slice(0, 6).map((p) => ctxItem("var(--faint)", p, null))
           : [ctxEmpty("No file references yet")]),
 
+      ctxSection(t("chat.whyContext"), "route",
+        traceItems(state.lastTrace, q)),
+
       h("button.lt3-btn.lt3-btn--subtle.lt3-btn--sm.lt3-btn--block", { on: { click: () => navigate("hybrid-search", q ? { q } : undefined) } }, icon("arrows-join"), "Open Hybrid Search"),
     );
+  }
+
+  function traceItems(trace, query) {
+    if (!trace) return [ctxEmpty(t("chat.traceUnavailable"))];
+    const items = [];
+    const meta = trace.retrieval_metadata || {};
+    items.push(ctxItem("var(--lt3-pillar-hybrid)", t("chat.traceQuestion"), trace.question || query || "—"));
+    if (trace.confidence != null) items.push(ctxItem("var(--lt3-pillar-vector)", t("chat.traceConfidence"), Number(trace.confidence).toFixed(2)));
+    if (meta.mode || meta.strategy) items.push(ctxItem("var(--lt3-pillar-hybrid)", "retrieval", meta.mode || meta.strategy));
+    if (Array.isArray(trace.graph_nodes) && trace.graph_nodes.length) {
+      items.push(ctxItem("var(--lt3-pillar-graph)", t("chat.traceReasons"), `${trace.graph_nodes.length} graph node(s)`));
+    }
+    if (Array.isArray(trace.vector_matches) && trace.vector_matches.length) {
+      items.push(ctxItem("var(--lt3-pillar-vector)", "vector", `${trace.vector_matches.length} match(es)`));
+    }
+    if (Array.isArray(trace.source_files) && trace.source_files.length) {
+      items.push(ctxItem("var(--faint)", "files", `${trace.source_files.length} source file(s)`));
+    }
+    return items.length ? items : [ctxEmpty(t("chat.traceUnavailable"))];
   }
 
   function ctxSection(title, icn, children) {

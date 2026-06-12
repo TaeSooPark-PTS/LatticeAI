@@ -9,6 +9,7 @@ const LS = {
   theme: "lt-theme",        // shared with the rest of Lattice (data-lt-theme)
   mode: "lt3-mode",
   workspace: "lt3-workspace",
+  lang: "lt3-lang",
 };
 
 function load(key, fallback) {
@@ -23,6 +24,7 @@ const VALID_MODES = ["basic", "advanced", "admin"];
 
 const state = {
   theme: load(LS.theme, ""),                 // "" → follow OS
+  lang: load(LS.lang, "en"),
   mode: VALID_MODES.includes(load(LS.mode)) ? load(LS.mode) : "basic",
   workspaceId: load(LS.workspace, "personal"),
   workspaces: [
@@ -65,6 +67,14 @@ export const store = {
     const effective = document.documentElement.getAttribute("data-lt-theme")
       || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     store.setTheme(effective === "dark" ? "light" : "dark");
+  },
+
+  setLang(lang) {
+    const value = lang === "ko" ? "ko" : "en";
+    if (value === state.lang) return;
+    state.lang = value;
+    save(LS.lang, value);
+    emit({ type: "language" });
   },
 
   /* ── Mode ──────────────────────────────────────────────── */

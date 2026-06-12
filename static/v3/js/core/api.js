@@ -279,6 +279,53 @@ export const api = {
 
   /* ── Organization workspaces (real backend: /workspace/orgs) ────────── */
   createOrg(name) { return raw("/workspace/orgs", { method: "POST", body: { name } }); },
+  workspaceRegistry() { return withFallback("/workspace/registry", {}, { workspaces: [], roles: [], permissions: {} }); },
+  activateWorkspace(workspace_id) { return raw("/workspace/activate", { method: "POST", body: { workspace_id } }); },
+  workspaceDetail(workspace_id) { return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}`); },
+  updateWorkspace(workspace_id, body) { return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}`, { method: "PATCH", body }); },
+  archiveWorkspace(workspace_id) { return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}/archive`, { method: "POST", body: {} }); },
+  addWorkspaceMember(workspace_id, user_id, role) {
+    return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}/members`, { method: "POST", body: { user_id, role } });
+  },
+  updateWorkspaceMember(workspace_id, user_id, role) {
+    return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}/members/${encodeURIComponent(user_id)}`, { method: "PATCH", body: { role } });
+  },
+  removeWorkspaceMember(workspace_id, user_id) {
+    return raw(`/workspace/orgs/${encodeURIComponent(workspace_id)}/members/${encodeURIComponent(user_id)}`, { method: "DELETE" });
+  },
+  invitations() { return withFallback("/invitations", {}, { invitations: [] }); },
+  createInvitation(body) { return raw("/invitations", { method: "POST", body }); },
+  acceptInvitation(token) { return raw(`/invitations/${encodeURIComponent(token)}/accept`, { method: "POST", body: {} }); },
+
+  /* ── Account / token-native auth ───────────────────────────────────── */
+  profile() { return raw("/account/profile"); },
+  login(email, password) { return raw("/login", { method: "POST", body: { email, password } }); },
+  register(body) { return raw("/register", { method: "POST", body }); },
+  logout() { return raw("/logout", { method: "POST", body: {} }); },
+  updateProfile(body) { return raw("/account/profile", { method: "PATCH", body }); },
+  changePassword(current_password, new_password) {
+    return raw("/account/change-password", { method: "POST", body: { current_password, new_password } });
+  },
+  ssoConfig() { return withFallback("/auth/sso/config", {}, { enabled: false, providers: [] }); },
+
+  /* ── Snapshots, Time Machine, realtime ─────────────────────────────── */
+  snapshots() { return withFallback("/workspace/snapshots", {}, { snapshots: [] }); },
+  createSnapshot(name) { return raw("/workspace/snapshots", { method: "POST", body: { name } }); },
+  compareSnapshots(before_id, after_id) { return raw("/workspace/snapshots/compare", { method: "POST", body: { before_id, after_id } }); },
+  snapshotExport(snapshot_id) { return raw(`/workspace/snapshots/${encodeURIComponent(snapshot_id)}/export`, { method: "POST", body: {} }); },
+  snapshotRestore(snapshot_id) { return raw(`/workspace/snapshots/${encodeURIComponent(snapshot_id)}/restore`, { method: "POST", body: {} }); },
+  timeMachine(limit = 100) { return withFallback(`/workspace/time-machine?limit=${encodeURIComponent(limit)}`, {}, { events: [] }); },
+  realtimeFeed(limit = 50) { return withFallback(`/realtime/feed?limit=${encodeURIComponent(limit)}`, {}, { events: [], stats: {} }); },
+  presence() { return withFallback("/realtime/presence", {}, { presence: [], stats: {} }); },
+
+  /* ── Approval + Brain Network surfaces ─────────────────────────────── */
+  permissionsPending() { return withFallback("/permissions/pending", {}, { pending: {}, count: 0 }); },
+  denyPermission(token) { return raw(`/permissions/deny/${encodeURIComponent(token)}`, { method: "POST" }); },
+  networkIdentity() { return withFallback("/network/identity", {}, {}); },
+  networkPeers() { return withFallback("/network/peers", {}, { peers: [] }); },
+  pairPeer(body) { return raw("/network/peers", { method: "POST", body }); },
+  unpairPeer(peer_id) { return raw(`/network/peers/${encodeURIComponent(peer_id)}`, { method: "DELETE" }); },
+  pushPeer(peer_id, workspace_id) { return raw(`/network/push/${encodeURIComponent(peer_id)}`, { method: "POST", body: { workspace_id } }); },
 
   /* ── Chat (real backend: SSE /chat + /history/*) ────────────────────── */
 
@@ -402,9 +449,15 @@ export const api = {
   // Workflow Agents (Part 5)
   workflowDefinitions() { return withFallback("/workflows/api/definitions", {}, { workflows: [] }); },
   createWorkflow(body) { return raw("/workflows/api/definitions", { method: "POST", body }); },
+  updateWorkflow(id, body) { return raw(`/workflows/api/definitions/${encodeURIComponent(id)}`, { method: "PATCH", body }); },
   runWorkflow(id, body = {}) { return raw(`/workflows/api/definitions/${encodeURIComponent(id)}/run`, { method: "POST", body }); },
   workflowRuns() { return withFallback("/workflows/api/runs", {}, { runs: [] }); },
   workflowReplay(runId) { return raw(`/workflows/api/runs/${encodeURIComponent(runId)}/replay`); },
+  stopWorkflowRun(runId) { return raw(`/workflows/api/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }); },
+  resumeWorkflowRun(runId, approved = true) {
+    return raw(`/workflows/api/runs/${encodeURIComponent(runId)}/resume`, { method: "POST", body: { approved } });
+  },
+  workflowTriggers() { return withFallback("/workflows/api/triggers", {}, { running: false, armed: [] }); },
 
   // Long-Term Memory + Memory Manager (Parts 7, 8)
   memoryManager() { return withFallback("/api/memory/manager", {}, { sources: [], tiers: [], usage: {} }); },
@@ -530,6 +583,10 @@ export const api = {
   kgProvenance(limit = 50, sourceType) {
     const qs = `?limit=${encodeURIComponent(limit)}${sourceType ? "&source_type=" + encodeURIComponent(sourceType) : ""}`;
     return withFallback(`/api/knowledge-graph/provenance${qs}`, {}, { items: [], count: 0 });
+  },
+
+  kgProvenanceCoverage() {
+    return withFallback("/knowledge-graph/provenance/coverage", {}, { total_nodes: 0, nodes_with_provenance: 0, coverage_ratio: 0 });
   },
 
   /** POST /api/knowledge-graph/export — logical JSON export of the whole graph. */

@@ -10,12 +10,13 @@ import { store } from "./store.js";
 import { api } from "./api.js";
 import * as c from "./components.js";
 import { createRouter } from "./router.js";
-import { GROUPS, ROUTES, ROUTE_BY_KEY, MODE_RANK, visibleRoutes, loadView } from "./routes.js";
+import { GROUPS, ROUTE_BY_KEY, MODE_RANK, visibleRoutes, loadView, groupLabel, localizeRoute } from "./routes.js";
+import { setI18nLanguage, t } from "./i18n.js";
 
 const MODES = [
-  { key: "basic", label: "Basic", icon: "circle" },
-  { key: "advanced", label: "Advanced", icon: "circles" },
-  { key: "admin", label: "Admin", icon: "shield-half" },
+  { key: "basic", labelKey: "shell.mode.basic", icon: "circle" },
+  { key: "advanced", labelKey: "shell.mode.advanced", icon: "circles" },
+  { key: "admin", labelKey: "shell.mode.admin", icon: "shield-half" },
 ];
 
 const ctxBase = { h, icon, api, store, c };
@@ -27,7 +28,7 @@ let currentRoute = null;
 export function boot(rootEl) {
   rootEl.classList.add("lt3-app");
   rootEl.append(
-    h("a.lt3-skip", { href: "#lt3-view" }, "Skip to content"),
+    h("a.lt3-skip", { href: "#lt3-view" }, t("shell.skip")),
     h("div.lt3-rail__scrim", { on: { click: closeDrawer } }),
     buildRail(),
     buildMain(),
@@ -46,19 +47,19 @@ export function boot(rootEl) {
 
 /* ── Rail ────────────────────────────────────────────────────────────────── */
 function buildRail() {
-  return h("aside.lt3-rail", { id: "lt3-rail", "aria-label": "Primary" },
+  return h("aside.lt3-rail", { id: "lt3-rail", "aria-label": t("shell.primary") },
     h("div.lt3-rail__brand",
       h("div.lt3-rail__logo", { html: latticeMark() }),
-      h("div.lt3-rail__word", h("b", "Lattice AI"), h("small", "Private runtime")),
-      h("button.lt3-iconbtn.lt3-iconbtn--sm.lt3-rail__close", { "aria-label": "Close menu", on: { click: closeDrawer } }, icon("x")),
+      h("div.lt3-rail__word", h("b", "Lattice AI"), h("small", t("shell.privateRuntime"))),
+      h("button.lt3-iconbtn.lt3-iconbtn--sm.lt3-rail__close", { "aria-label": t("shell.closeMenu"), on: { click: closeDrawer } }, icon("x")),
     ),
     h("div.lt3-rail__scope", { id: "lt3-scope" }),
     h("nav.lt3-rail__nav", { id: "lt3-nav", "aria-label": "Sections" }),
     h("div.lt3-rail__foot",
       h("div.lt3-rail__status", { id: "lt3-rail-status" }),
       h("div.lt3-rail__foot-row",
-        h("button.lt3-rail__user", { id: "lt3-user", "aria-label": "Account", on: { click: () => router.navigate("settings") } }),
-        h("button.lt3-iconbtn", { id: "lt3-theme", "aria-label": "Toggle theme", title: "Toggle theme", on: { click: () => store.toggleTheme() } }, icon("moon")),
+        h("button.lt3-rail__user", { id: "lt3-user", "aria-label": t("shell.account"), on: { click: () => router.navigate("account") } }),
+        h("button.lt3-iconbtn", { id: "lt3-theme", "aria-label": t("shell.toggleTheme"), title: t("shell.toggleTheme"), on: { click: () => store.toggleTheme() } }, icon("moon")),
       ),
     ),
   );
@@ -73,7 +74,7 @@ function renderNav() {
     const items = routes.filter((r) => r.group === group.id);
     if (!items.length) continue;
     const groupEl = h("div.lt3-navgroup",
-      h("div.lt3-navgroup__label", group.label),
+      h("div.lt3-navgroup__label", groupLabel(group)),
       items.map((r) => navItem(r)),
     );
     nav.append(groupEl);
@@ -109,7 +110,7 @@ function renderScope() {
   els.scope.replaceChildren(
     h("button.lt3-scope", { "aria-haspopup": "listbox", on: { click: openScopeMenu } },
       h("div.lt3-scope__icon", icon(ws.type === "organization" ? "building-community" : "user")),
-      h("div.lt3-scope__meta", h("b", ws.name), h("small", `${ws.type} · ${ws.your_role || "member"}`)),
+      h("div.lt3-scope__meta", h("b", ws.name), h("small", `${ws.type} · ${ws.your_role || t("shell.member")}`)),
       icon("selector"),
     ),
   );
@@ -120,7 +121,7 @@ function renderUser() {
   const initials = (u.nickname || u.email || "U").slice(0, 2);
   els.user.replaceChildren(
     h("span.lt3-avatar", initials),
-    h("div.lt3-rail__user-meta", h("b", u.nickname || u.email || "You"), h("small", u.role || "local")),
+    h("div.lt3-rail__user-meta", h("b", u.nickname || u.email || t("shell.you")), h("small", u.role || t("shell.local"))),
   );
 }
 
@@ -134,17 +135,17 @@ function updateThemeIcon() {
 function buildMain() {
   return h("div.lt3-main",
     h("header.lt3-topbar",
-      h("button.lt3-iconbtn.lt3-topbar__menu", { "aria-label": "Open menu", on: { click: openDrawer } }, icon("menu-2")),
+      h("button.lt3-iconbtn.lt3-topbar__menu", { "aria-label": t("shell.openMenu"), on: { click: openDrawer } }, icon("menu-2")),
       h("div.lt3-topbar__crumbs", { id: "lt3-crumbs" }),
       h("div.lt3-spacer"),
-      h("button.lt3-cmd-trigger", { "aria-label": "Search and commands", on: { click: openPalette } },
-        icon("search"), h("span", "Search & commands"), h("span.lt3-kbd", "⌘K")),
+      h("button.lt3-cmd-trigger", { "aria-label": t("shell.searchCommands"), on: { click: openPalette } },
+        icon("search"), h("span", { id: "lt3-cmd-text" }, t("shell.searchCommands")), h("span.lt3-kbd", "⌘K")),
       h("div", { id: "lt3-idxchip" }),
-      h("div.lt3-mode", { id: "lt3-mode", role: "tablist", "aria-label": "Workspace mode" },
+      h("div.lt3-mode", { id: "lt3-mode", role: "tablist", "aria-label": t("shell.workspaceMode") },
         MODES.map((m) => h("button", {
           type: "button", role: "tab", dataset: { mode: m.key },
           on: { click: () => store.setMode(m.key) },
-        }, icon(m.icon), h("span", m.label))),
+        }, icon(m.icon), h("span", t(m.labelKey)))),
       ),
     ),
     h("main.lt3-view", { id: "lt3-view", tabindex: "-1" },
@@ -155,13 +156,18 @@ function buildMain() {
 
 function renderMode() {
   $$("#lt3-mode button", els.root).forEach((b) => b.dataset.active = String(b.dataset.mode === store.get().mode));
+  $$("#lt3-mode button", els.root).forEach((b) => {
+    const mode = MODES.find((m) => m.key === b.dataset.mode);
+    const span = $("span", b);
+    if (mode && span) span.textContent = t(mode.labelKey);
+  });
 }
 
 function renderCrumbs() {
   const r = currentRoute;
   if (!r) return;
   const parts = [h("span.lt3-crumb", store.activeWorkspace().name)];
-  if (r.group === "admin") parts.push(icon("chevron-right"), h("span.lt3-crumb", "Admin"));
+  if (r.group === "admin") parts.push(icon("chevron-right"), h("span.lt3-crumb", t("shell.adminCrumb")));
   parts.push(icon("chevron-right"), h("span.lt3-crumb.lt3-crumb--current", r.title || r.label));
   els.crumbs.replaceChildren(...parts);
 }
@@ -169,6 +175,23 @@ function renderCrumbs() {
 function renderIndexChip() {
   els.idxchip.replaceChildren(c.indexChip(store.get().indexStatus));
   renderRailStatus();
+}
+
+function renderChromeText() {
+  const skip = $(".lt3-skip", els.root);
+  if (skip) skip.textContent = t("shell.skip");
+  if (els.cmdText) els.cmdText.textContent = t("shell.searchCommands");
+  const rail = $("#lt3-rail", els.root);
+  if (rail) rail.setAttribute("aria-label", t("shell.primary"));
+  const mode = $("#lt3-mode", els.root);
+  if (mode) mode.setAttribute("aria-label", t("shell.workspaceMode"));
+  const user = $("#lt3-user", els.root);
+  if (user) user.setAttribute("aria-label", t("shell.account"));
+  const theme = $("#lt3-theme", els.root);
+  if (theme) {
+    theme.setAttribute("aria-label", t("shell.toggleTheme"));
+    theme.setAttribute("title", t("shell.toggleTheme"));
+  }
 }
 
 function renderRailStatus() {
@@ -181,21 +204,21 @@ function renderRailStatus() {
   els.railStatus.replaceChildren(
     h("div.lt3-rail__status-top",
       h("span.lt3-rail__status-dot", { dataset: { state: unavailable ? "pending" : ready === keys.length ? "ready" : "partial" } }),
-      h("span", unavailable ? "Local index pending" : `${ready}/${keys.length} retrieval signals ready`),
+      h("span", unavailable ? t("shell.indexPending") : t("shell.indexReady", { ready, total: keys.length })),
     ),
-    h("div.lt3-rail__status-sub", unavailable ? "Start backend to sync live state" : "Graph · vector · hybrid"),
+    h("div.lt3-rail__status-sub", unavailable ? t("shell.startBackend") : t("shell.graphVectorHybrid")),
   );
 }
 
 /* ── View rendering ─────────────────────────────────────────────────────── */
 async function renderRoute({ key, params }) {
-  let route = ROUTE_BY_KEY[key] || ROUTE_BY_KEY.home;
+  let route = localizeRoute(ROUTE_BY_KEY[key] || ROUTE_BY_KEY.home);
   // Deep-linking into an admin area surfaces Admin mode so the rail matches.
   if (route.admin && store.get().mode !== "admin") store.setMode("admin");
   currentRoute = route;
   store.setRoute({ key: route.key, params });
 
-  document.title = `${route.title || route.label} · Lattice AI`;
+  document.title = t("shell.documentTitle", { title: route.title || route.label });
   markActive();
   renderCrumbs();
 
@@ -213,7 +236,7 @@ async function renderRoute({ key, params }) {
     outlet.replaceChildren(node);
   } catch (err) {
     console.error("[shell] view render failed:", route.view, err);
-    outlet.replaceChildren(c.errorState(`View "${route.label}" failed to load.`, () => renderRoute({ key: route.key, params })));
+    outlet.replaceChildren(c.errorState(t("shell.viewFailed", { label: route.label }), () => renderRoute({ key: route.key, params })));
   }
 }
 
@@ -230,6 +253,10 @@ function onStateChange(_state, change) {
     case "user": renderUser(); break;
     case "theme": updateThemeIcon(); break;
     case "index": renderIndexChip(); break;
+    case "language":
+      setI18nLanguage(store.get().lang);
+      renderNav(); renderScope(); renderUser(); renderMode(); renderCrumbs(); renderIndexChip(); renderChromeText(); renderCurrent();
+      break;
   }
 }
 
@@ -249,8 +276,8 @@ function openScopeMenu(ev) {
       w.workspace_id === store.get().workspaceId ? icon("check", "") : null,
     )),
     h("div.lt3-menu__sep"),
-    h("button.lt3-menu__item", { on: { click: () => { c.toast("Organization creation opens in Settings", "info"); closeMenus(); router.navigate("settings"); } } },
-      icon("plus"), "New organization"),
+    h("button.lt3-menu__item", { on: { click: () => { c.toast(t("shell.orgCreationOpens"), "info"); closeMenus(); router.navigate("workspace-admin"); } } },
+      icon("plus"), t("shell.newOrganization")),
   );
   document.body.append(menu);
   setTimeout(() => document.addEventListener("click", closeMenusOnce, { once: true }), 0);
@@ -267,16 +294,16 @@ function paletteItems() {
   const mode = store.get().mode;
   const currentRoutes = visibleRoutes(mode);
   const nav = currentRoutes.map((r) => ({
-    group: "Go to", label: r.title || r.label, icon: r.icon, hint: r.label === r.title ? r.group : r.label,
+    group: t("shell.goTo"), label: r.title || r.label, icon: r.icon, hint: r.label === r.title ? groupLabel(GROUPS.find((g) => g.id === r.group) || { labelKey: r.group }) : r.label,
     run: () => router.navigate(r.key),
   }));
   const actions = [
-    { group: "Actions", label: "Toggle light / dark theme", icon: "contrast", run: () => store.toggleTheme() },
-    { group: "Actions", label: "Mode: Basic", icon: "circle", run: () => store.setMode("basic") },
-    { group: "Actions", label: "Mode: Advanced", icon: "circles", run: () => store.setMode("advanced") },
-    { group: "Actions", label: "Mode: Admin", icon: "shield-half", run: () => store.setMode("admin") },
-    { group: "Actions", label: "New chat", icon: "message-plus", run: () => router.navigate("chat", { new: "1" }) },
-    { group: "Actions", label: "Run hybrid search", icon: "arrows-join", run: () => router.navigate("hybrid-search") },
+    { group: t("shell.actions"), label: t("shell.toggleLightDark"), icon: "contrast", run: () => store.toggleTheme() },
+    { group: t("shell.actions"), label: `${t("common.status")}: ${t("shell.mode.basic")}`, icon: "circle", run: () => store.setMode("basic") },
+    { group: t("shell.actions"), label: `${t("common.status")}: ${t("shell.mode.advanced")}`, icon: "circles", run: () => store.setMode("advanced") },
+    { group: t("shell.actions"), label: `${t("common.status")}: ${t("shell.mode.admin")}`, icon: "shield-half", run: () => store.setMode("admin") },
+    { group: t("shell.actions"), label: t("shell.newChat"), icon: "message-plus", run: () => router.navigate("chat", { new: "1" }) },
+    { group: t("shell.actions"), label: t("shell.runHybridSearch"), icon: "arrows-join", run: () => router.navigate("hybrid-search") },
   ];
   return [...nav, ...actions];
 }
@@ -287,8 +314,8 @@ function openPalette() {
   let active = 0, filtered = all;
 
   const listEl = h("div.lt3-palette__list");
-  const input = h("input", { type: "text", placeholder: "Search views, run a command…", "aria-label": "Command palette", autocomplete: "off" });
-  const palette = h("div.lt3-palette", { id: "lt3-palette", role: "dialog", "aria-modal": "true", "aria-label": "Command palette" },
+  const input = h("input", { type: "text", placeholder: t("shell.palettePlaceholder"), "aria-label": t("shell.commandPalette"), autocomplete: "off" });
+  const palette = h("div.lt3-palette", { id: "lt3-palette", role: "dialog", "aria-modal": "true", "aria-label": t("shell.commandPalette") },
     h("div.lt3-palette__input", icon("search"), input, h("span.lt3-kbd", "Esc")),
     listEl,
   );
@@ -298,7 +325,7 @@ function openPalette() {
 
   function renderList() {
     listEl.replaceChildren();
-    if (!filtered.length) { listEl.append(h("div.lt3-palette__empty", "No matches")); return; }
+    if (!filtered.length) { listEl.append(h("div.lt3-palette__empty", t("shell.noMatches"))); return; }
     let lastGroup = null;
     filtered.forEach((item, i) => {
       if (item.group !== lastGroup) { listEl.append(h("div.lt3-palette__group-label", item.group)); lastGroup = item.group; }
@@ -366,6 +393,7 @@ function cacheEls(root) {
     theme: $("#lt3-theme", root),
     crumbs: $("#lt3-crumbs", root),
     idxchip: $("#lt3-idxchip", root),
+    cmdText: $("#lt3-cmd-text", root),
     railStatus: $("#lt3-rail-status", root),
     outlet: $("#lt3-outlet", root),
     view: $("#lt3-view", root),
@@ -377,6 +405,7 @@ function cacheEls(root) {
   updateThemeIcon();
   renderIndexChip();
   renderRailStatus();
+  renderChromeText();
 }
 
 function latticeMark() {

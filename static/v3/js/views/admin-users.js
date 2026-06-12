@@ -8,10 +8,8 @@
 
 import { timeAgo } from "../core/dom.js";
 
-const UNAVAILABLE = "not available from this read-only users view.";
-
 export async function render(ctx) {
-  const { h, icon, api, c, toast } = ctx;
+  const { h, icon, api, c, toast, navigate } = ctx;
 
   const statHost = h("div.lt3-statrow", c.loading({ lines: 1 }));
   const tableHost = h("div", c.loading({ lines: 4 }));
@@ -24,7 +22,7 @@ export async function render(ctx) {
       sub: "Workspace members and access.",
       actions: [
         h("button.lt3-btn.lt3-btn--primary",
-          { on: { click: () => toast("Invite user is " + UNAVAILABLE, "info") } },
+          { on: { click: () => navigate("workspace-admin") } },
           icon("user-plus"), "Invite user"),
       ],
     }),
@@ -67,7 +65,7 @@ export async function render(ctx) {
         title: "No members yet",
         body: "Invite teammates to give them access to this workspace.",
         action: h("button.lt3-btn.lt3-btn--subtle.lt3-btn--sm",
-          { on: { click: () => toast("Invite user is " + UNAVAILABLE, "info") } },
+          { on: { click: () => navigate("workspace-admin") } },
           icon("user-plus"), "Invite user"),
       }));
       return;
@@ -105,7 +103,7 @@ export async function render(ctx) {
         render: (r) => h("button.lt3-iconbtn.lt3-iconbtn--sm",
           {
             "aria-label": `Manage ${r.nickname || r.email}`,
-            on: { click: () => toast(`Manage ${r.nickname || r.email} is ` + UNAVAILABLE, "info") },
+            on: { click: () => toast(`Manage ${r.nickname || r.email} in Workspaces`, "info") },
           },
           icon("dots-vertical")),
       },

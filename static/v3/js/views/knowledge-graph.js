@@ -9,6 +9,7 @@
 
 import { escapeHtml } from "../core/dom.js";
 import { createGraphCanvas } from "./graph-canvas.js";
+import { t } from "../core/i18n.js";
 
 const TYPE_COLOR = {
   Topic: "var(--lt3-pillar-graph)",
@@ -247,21 +248,25 @@ function buildExplore(ctx) {
 async function renderStatus(ctx, host) {
   const { h, icon, api, c } = ctx;
   host.replaceChildren(c.loading({ lines: 3 }));
-  const [port, gs, idx] = await Promise.all([api.kgPortability(), api.graphStats(), api.indexStatus()]);
+  const [port, gs, idx, coverage] = await Promise.all([api.kgPortability(), api.graphStats(), api.indexStatus(), api.kgProvenanceCoverage()]);
   const p = port.data || {};
   const prov = p.provenance || {};
+  const cov = coverage.data || {};
   const nodes = sumCounts((gs.data && gs.data.nodes) || {});
   const edges = sumCounts((gs.data && gs.data.edges) || {});
   const pipelines = (idx.data && idx.data.pipelines) || {};
+  const ratio = Number(cov.coverage_ratio ?? cov.ratio ?? 0);
+  const covered = Number(cov.nodes_with_provenance ?? cov.covered_nodes ?? 0);
 
   host.replaceChildren(
-    h("div.lt3-row-2", c.sourceBadge(port.source), h("span.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } },
+    h("div.lt3-row-2", c.sourceBadge(port.source === "live" || coverage.source === "live" ? "live" : port.source), h("span.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } },
       p.graph_schema_version != null ? `Schema v${p.graph_schema_version} · embed dim ${p.embed_dim ?? "—"}` : "Knowledge Graph status")),
     h("div.lt3-statrow",
       c.stat({ label: "Entities", value: c.fmtNum(nodes), icon: "circles" }),
       c.stat({ label: "Relations", value: c.fmtNum(edges), icon: "vector-triangle" }),
       c.stat({ label: "Ingested items", value: c.fmtNum(prov.total || 0), icon: "package-import" }),
       c.stat({ label: "Embedded (RAG-ready)", value: c.fmtNum(prov.embedded || 0), icon: "vector" }),
+      c.stat({ label: t("kg.provenanceCoverage"), value: `${Math.round(ratio * 100)}%`, icon: "shield-check", delta: `${covered}/${cov.total_nodes ?? nodes}` }),
     ),
     c.card(
       h("div.lt3-stack-3",
@@ -271,6 +276,14 @@ async function renderStatus(ctx, host) {
         pipelineRow(ctx, "Hybrid retrieval", pipelines.hybrid),
       ),
     ),
+    c.card(h("div.lt3-stack-3",
+      h("div.lt3-eyebrow", t("kg.provenanceCoverage")),
+      h("dl.lt3-keyval",
+        h("dt", t("kg.coveredNodes")), h("dd", `${covered}/${cov.total_nodes ?? nodes}`),
+        h("dt", t("kg.sourceTypes")), h("dd", compactCounts(cov.provenance_by_source_type || cov.by_source_type || {})),
+        h("dt", t("kg.uncoveredTypes")), h("dd", compactCounts(cov.uncovered_by_type || {})),
+      ),
+    )),
     prov.last_ingested_at
       ? h("p.lt3-muted", { style: { "font-size": "var(--lt3-text-sm)" } }, `Last ingestion: ${fmtWhen(prov.last_ingested_at)} · ${prov.duplicates || 0} duplicate(s) linked, not re-stored.`)
       : c.emptyState({ icon: "package-import", title: "Nothing ingested yet", body: "Add files or capture a page to populate the graph." }),
@@ -327,18 +340,18 @@ function buildCapture(ctx) {
 
   async function run() {
     const url = (input.value || "").trim();
-    if (!url) { result.replaceChildren(c.banner({ tone: "warn", text: "Enter a URL first." })); return; }
+    if (!url) { result.replaceChildren(c.banner("Enter a URL first.", "warn", "alert-triangle")); return; }
     result.replaceChildren(c.loading({ lines: 1 }));
     const res = await api.browserReadUrl(url);
     const d = res.data || {};
     if (res.ok && d.status === "ok") {
-      result.replaceChildren(c.banner({ tone: "ok", text: `Added to your Knowledge Graph${d.duplicate ? " (already present — linked)" : ""}. ${d.chunk_count || 0} chunk(s) indexed.` }));
+      result.replaceChildren(c.banner(`Added to your Knowledge Graph${d.duplicate ? " (already present — linked)" : ""}. ${d.chunk_count || 0} chunk(s) indexed.`, "ok", "circle-check"));
       ctx.toast && ctx.toast("Page added to Knowledge Graph");
     } else if (d.status === "empty") {
-      result.replaceChildren(c.banner({ tone: "warn", text: "No readable text was found on that page." }));
+      result.replaceChildren(c.banner("No readable text was found on that page.", "warn", "alert-triangle"));
     } else {
       const detail = d.detail || (res.status === 422 ? "The page is blocked or login-required." : "Could not read that URL.");
-      result.replaceChildren(c.banner({ tone: "err", text: detail }));
+      result.replaceChildren(c.banner(detail, "err", "alert-triangle"));
     }
   }
 
@@ -366,7 +379,9 @@ async function renderPortability(ctx, host) {
   const port = await api.kgPortability();
   const status = h("div");
 
-  function note(tone, text) { status.replaceChildren(c.banner({ tone, text })); }
+  function note(tone, text) {
+    status.replaceChildren(c.banner(text, tone, tone === "err" ? "alert-triangle" : tone === "ok" ? "circle-check" : "info-circle"));
+  }
 
   async function doExport() {
     note("info", "Exporting…");
@@ -437,6 +452,11 @@ async function renderPortability(ctx, host) {
 /* ── helpers ─────────────────────────────────────────────────────────────── */
 function sumCounts(obj) {
   return Object.values(obj || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+}
+
+function compactCounts(obj) {
+  const entries = Object.entries(obj || {});
+  return entries.length ? entries.map(([k, v]) => `${k}: ${v}`).join(" · ") : "—";
 }
 
 function prettySource(k) {
