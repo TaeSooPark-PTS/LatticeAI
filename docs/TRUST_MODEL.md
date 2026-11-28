@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **14.7.0 — Private Scope, Verified Index**.
+Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.

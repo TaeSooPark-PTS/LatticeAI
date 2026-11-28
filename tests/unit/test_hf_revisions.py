@@ -400,3 +400,27 @@ def test_download_verifies_lfs_sha256_and_deletes_corrupt_file(
             used_fallback=False,
         )
     assert not bad_file.exists()
+
+
+def test_verified_cache_rejects_older_snapshots_and_checks_configured_weights(
+    tmp_path: Path,
+) -> None:
+    repo = "fixture/model"
+    snapshots = tmp_path / "models--fixture--model" / "snapshots"
+    older = snapshots / OTHER_SHA
+    older.mkdir(parents=True)
+    request = hr.RevisionRequest(repo, PINNED_SHA, hr.REVISION_PINNED)
+    complete = Path.is_dir
+    assert hr.verified_cached_snapshot(request, [tmp_path], complete, {}) is None
+    current = snapshots / PINNED_SHA
+    current.mkdir()
+    weights = current / "model.safetensors"
+    weights.write_bytes(b"trusted test data")
+    digest = hr.compute_file_sha256(weights)
+    env = {hr.HF_SHA256_ENV: f"{repo}/{weights.name}={digest}"}
+    assert (
+        hr.verified_cached_snapshot(request, [tmp_path], complete, env).path == current
+    )
+    weights.write_bytes(b"different test data")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        hr.verified_cached_snapshot(request, [tmp_path], complete, env)

@@ -4,10 +4,14 @@ import importlib
 import os
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from lattice_brain.embeddings import DEFAULT_EMBEDDING_DIM
-from latticeai.core.hf_revisions import require_pinned_revision, resolve_revision
+from latticeai.core.hf_revisions import (
+    require_sha256_enabled,
+    resolve_revision,
+)
 
 from .autodetect import (
     AUTO_PROVIDER,
@@ -214,6 +218,18 @@ class HuggingFaceEmbeddingProvider(_NetworkEmbeddingProvider):
                 self._encoder = self._open_encoder()
             return self._encoder
 
+    def _verified_local_snapshot(
+        self, env_map: Optional[Dict[str, str]]
+    ) -> Optional[Path]:
+        snapshot = _snapshot_dir(
+            self._model_name, hf_cache_roots(env_map), env_map, self.model_revision
+        )
+        if snapshot is None and require_sha256_enabled(env_map):
+            raise EmbeddingUnavailable(
+                "No SHA-256-verified local embedding snapshot is available"
+            )
+        return snapshot
+
     def _open_encoder(self) -> Tuple[str, Any, Any]:
         is_mlx_repo = self._model_name.startswith(
             "mlx-community/"
@@ -237,14 +253,10 @@ class HuggingFaceEmbeddingProvider(_NetworkEmbeddingProvider):
                     f"Hugging Face MLX embedding model unavailable: {exc}"
                 ) from exc
 
-        snapshot = _snapshot_dir(self._model_name, hf_cache_roots(env_map), env_map)
-        revision_request = require_pinned_revision(
-            resolve_revision(
-                self._model_name, override=self.model_revision, env=env_map
-            ),
-            env=env_map,
-        )
-        revision = revision_request.revision
+        snapshot = self._verified_local_snapshot(env_map)
+        revision = resolve_revision(
+            self._model_name, override=self.model_revision, env=env_map
+        ).revision
 
         gemma_2 = _is_embeddinggemma_2(self._model_name)
         try:

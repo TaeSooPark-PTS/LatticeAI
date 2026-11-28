@@ -287,6 +287,26 @@ impl WorkflowStore {
         workspace_id: &str,
         patch: &[(&str, Value)],
     ) -> Result<OrderedMap, ()> {
+        self.patch_workflow_run(run_id, workspace_id, None, patch)
+    }
+
+    pub(crate) fn transition_paused_run(
+        &self,
+        run_id: &str,
+        workspace_id: &str,
+        node: &str,
+        patch: &[(&str, Value)],
+    ) -> Result<OrderedMap, ()> {
+        self.patch_workflow_run(run_id, workspace_id, Some(node), patch)
+    }
+
+    fn patch_workflow_run(
+        &self,
+        run_id: &str,
+        workspace_id: &str,
+        paused_node: Option<&str>,
+        patch: &[(&str, Value)],
+    ) -> Result<OrderedMap, ()> {
         self.mutate(|doc| {
             let mut runs = Self::listify(doc, "workflow_runs");
             let now = now_iso();
@@ -304,6 +324,14 @@ impl WorkflowStore {
                 }
             }
             let index = found_idx.ok_or(())?;
+            if let Some(node) = paused_node {
+                let item = &runs[index];
+                if item.get("status").and_then(Value::as_str) != Some("awaiting_approval")
+                    || item.pointer("/pause/node").and_then(Value::as_str) != Some(node)
+                {
+                    return Err(());
+                }
+            }
             let Some(object) = runs[index].as_object_mut() else {
                 return Err(());
             };

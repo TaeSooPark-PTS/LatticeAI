@@ -352,10 +352,20 @@ fn decode_f32_blob(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
 
 const MAX_CACHED_GRAPHS: usize = 32;
 
-static NATIVE_CACHE: OnceLock<Mutex<HashMap<String, NativeHnswGraph>>> = OnceLock::new();
+type NativeGraphs = HashMap<(std::path::PathBuf, String, usize), NativeHnswGraph>;
 
-fn cache() -> &'static Mutex<HashMap<String, NativeHnswGraph>> {
+static NATIVE_CACHE: OnceLock<Mutex<NativeGraphs>> = OnceLock::new();
+
+fn cache() -> &'static Mutex<NativeGraphs> {
     NATIVE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn invalidate_db(path: &Path) {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .retain(|(db_path, _, _), _| db_path != &path);
 }
 
 pub fn query_native_hnsw(
@@ -371,7 +381,14 @@ pub fn query_native_hnsw(
     let db_key = conn
         .path()
         .filter(|p| !p.is_empty())
-        .map(|p| format!("{p}::{model_id}::{dim}"));
+        .map(Path::new)
+        .map(|path| {
+            (
+                path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+                model_id.to_owned(),
+                dim,
+            )
+        });
 
     if let Some(key) = db_key {
         let mut guard = cache()
@@ -482,6 +499,44 @@ fn sync_graph_with_conn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalidating_a_restored_database_admits_older_vectors() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("brain.sqlite");
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE vector_embeddings (
+            item_id TEXT, text_hash TEXT, embedding BLOB, indexed_at TEXT,
+            embedding_model TEXT, embedding_dim INTEGER
+        )",
+        )
+        .unwrap();
+        let vector = [1.0_f32, 0.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect::<Vec<_>>();
+        let insert = |id, at| {
+            conn.execute(
+                "INSERT INTO vector_embeddings VALUES (?1, ?1, ?2, ?3, 'model', 2)",
+                rusqlite::params![id, vector, at],
+            )
+            .unwrap();
+        };
+        insert("existing", "2026-11-29");
+        assert_eq!(
+            query_native_hnsw(&conn, "model", 2, &[1.0, 0.0], 5)
+                .unwrap()
+                .1,
+            1
+        );
+        insert("restored", "2026-11-27");
+        invalidate_db(&db);
+        let (hits, count) = query_native_hnsw(&conn, "model", 2, &[1.0, 0.0], 5).unwrap();
+        assert_eq!(count, 2);
+        assert!(hits.iter().any(|id| id == "restored"));
+        invalidate_db(&db);
+    }
 
     #[test]
     fn native_hnsw_supports_incremental_upsert_and_tombstone_delete() {

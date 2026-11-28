@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **14.7.0 — Private Scope, Verified Index**.
+Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above

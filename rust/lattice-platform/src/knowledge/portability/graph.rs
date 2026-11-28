@@ -467,7 +467,7 @@ pub(crate) async fn restore_graph(
             "Explicit confirmation is required before restoring a Knowledge Graph backup.",
         );
     }
-    match restore_backup_zip(&state, Path::new(path), dry_run) {
+    match restore_backup_zip(&state, Path::new(path), dry_run, true) {
         Ok(map) => json_ok(map),
         Err(message) => detail(axum::http::StatusCode::BAD_REQUEST, &message),
     }
@@ -477,6 +477,7 @@ pub(super) fn restore_backup_zip(
     state: &PortabilityState,
     archive_path: &Path,
     dry_run: bool,
+    include_blobs: bool,
 ) -> Result<OrderedMap, String> {
     let file = File::open(archive_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
@@ -497,7 +498,11 @@ pub(super) fn restore_backup_zip(
     let _ = std::fs::create_dir_all(&exports);
     let snapshot = exports.join(format!(".kg-restore-{}.sqlite", stamp()));
     let extracted = extract_named_file(&mut archive, "knowledge_graph.sqlite", &snapshot)?;
-    let blobs_restored = restore_blobs_from_archive(&mut archive, &blobs_dir(state))?;
+    let blobs_restored = if include_blobs {
+        restore_blobs_from_archive(&mut archive, &blobs_dir(state), false)?
+    } else {
+        0
+    };
     if extracted {
         if let Some(graph) = &state.graph {
             graph.store().discard_idle_handles();
@@ -564,56 +569,157 @@ pub(super) fn extract_named_file<R: Read + std::io::Seek>(
 pub(super) fn restore_blobs_from_archive<R: Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
     dest: &Path,
+    merge: bool,
 ) -> Result<usize, String> {
     let parent = dest.parent().unwrap_or_else(|| Path::new("."));
-    let tmp = parent.join("knowledge_graph_blobs.restore-tmp");
-    let _ = std::fs::remove_dir_all(&tmp);
-    let mut count = 0usize;
-    let names: Vec<String> = (0..archive.len())
-        .filter_map(|i| {
-            archive
-                .name_for_index(i)
-                .and_then(|res| res.ok())
-                .map(|name| name.into_owned())
-        })
-        .collect();
-    for name in names {
-        let Some(rel) = name.strip_prefix(BLOBS_PREFIX) else {
-            continue;
-        };
-        if rel.is_empty() || rel.ends_with('/') {
-            continue;
-        }
-        if rel.split('/').any(|part| part == ".." || part.is_empty()) {
+    let staging = tempfile::tempdir_in(parent).map_err(|err| err.to_string())?;
+    let staged_blobs = staging.path().join("blobs");
+    let backup = staging.path().join("previous");
+    std::fs::create_dir(&staged_blobs).map_err(|err| err.to_string())?;
+    let names: Vec<String> = archive
+        .file_names()
+        .map(|name| name.map(|name| name.into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|err| err.to_string())?;
+    let mut entries = Vec::new();
+    for name in names
+        .into_iter()
+        .filter(|name| name.starts_with(BLOBS_PREFIX) && !name.ends_with('/'))
+    {
+        let rel = &name[BLOBS_PREFIX.len()..];
+        if rel.contains('\\')
+            || rel
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+            || Path::new(rel)
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
             return Err(format!("refusing to restore unsafe blob path: {name}"));
         }
-        let mut entry = archive.by_name(&name).map_err(|e| e.to_string())?;
-        let out_path = tmp.join(rel);
+        let out_path = staged_blobs.join(rel);
         if let Some(dir) = out_path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
         }
-        let mut out = File::create(&out_path).map_err(|e| e.to_string())?;
-        std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
-        count += 1;
+        let mut entry = archive.by_name(&name).map_err(|err| err.to_string())?;
+        let mut out = File::create(&out_path).map_err(|err| err.to_string())?;
+        std::io::copy(&mut entry, &mut out).map_err(|err| err.to_string())?;
+        entries.push(rel.to_owned());
     }
-    if count == 0 {
-        let _ = std::fs::remove_dir_all(&tmp);
+    if entries.is_empty() {
         return Ok(0);
     }
-    let bak = parent.join("knowledge_graph_blobs.restore-bak");
-    let _ = std::fs::remove_dir_all(&bak);
-    if dest.exists() {
-        std::fs::rename(dest, &bak).map_err(|e| e.to_string())?;
+    if merge {
+        return merge_staged_blobs(&staged_blobs, dest, &entries);
     }
-    if let Err(error) = std::fs::rename(&tmp, dest) {
-        if bak.exists() {
-            let _ = std::fs::rename(&bak, dest);
+    if dest.exists() {
+        std::fs::rename(dest, &backup).map_err(|err| err.to_string())?;
+    }
+    if let Err(error) = std::fs::rename(&staged_blobs, dest) {
+        if backup.exists() {
+            if let Err(rollback) = std::fs::rename(&backup, dest) {
+                let kept = staging.keep();
+                return Err(format!(
+                    "Blob restore failed: {error}. Rollback failed: {rollback}. Backup: {}",
+                    kept.join("previous").display()
+                ));
+            }
         }
-        let _ = std::fs::remove_dir_all(&tmp);
         return Err(error.to_string());
     }
-    let _ = std::fs::remove_dir_all(&bak);
-    Ok(count)
+    Ok(entries.len())
+}
+
+fn ensure_blob_dir(path: &Path) -> std::io::Result<()> {
+    match std::fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(err)
+            if err.kind() == std::io::ErrorKind::AlreadyExists
+                && std::fs::symlink_metadata(path)?.is_dir() =>
+        {
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn ensure_blob_parent(dest: &Path, relative: &Path) -> std::io::Result<()> {
+    let mut path = dest.to_path_buf();
+    ensure_blob_dir(&path)?;
+    let parent = relative.parent().unwrap_or_else(|| Path::new(""));
+    for segment in parent.iter() {
+        path.push(segment);
+        ensure_blob_dir(&path)?;
+    }
+    Ok(())
+}
+
+fn merge_staged_blobs(staging: &Path, dest: &Path, entries: &[String]) -> Result<usize, String> {
+    for name in entries {
+        ensure_blob_parent(dest, Path::new(name)).map_err(|err| err.to_string())?;
+        let target = dest.join(name);
+        if let Ok(meta) = std::fs::symlink_metadata(&target) {
+            if !meta.is_file() {
+                return Err(format!("Invalid existing blob: {name}"));
+            }
+            let old = File::open(&target).map_err(|err| err.to_string())?;
+            let new = File::open(staging.join(name)).map_err(|err| err.to_string())?;
+            if !blob_contents_match(old, new).map_err(|err| err.to_string())? {
+                return Err(format!(
+                    "Archive blob differs from the existing blob: {name}"
+                ));
+            }
+        }
+    }
+    let mut added = Vec::new();
+    for name in entries {
+        let target = dest.join(name);
+        let result = (|| -> std::io::Result<bool> {
+            let source = staging.join(name);
+            match std::fs::hard_link(&source, &target) {
+                Ok(()) => Ok(true),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if blob_contents_match(File::open(&target)?, File::open(&source)?)? {
+                        Ok(false)
+                    } else {
+                        Err(err)
+                    }
+                }
+                Err(err) => Err(err),
+            }
+        })();
+        match result {
+            Ok(true) => added.push(target),
+            Ok(false) => {}
+            Err(err) => {
+                for path in added {
+                    let _ = std::fs::remove_file(path);
+                }
+                return Err(format!("Could not merge blob {name}: {err}"));
+            }
+        }
+    }
+    Ok(added.len())
+}
+
+fn blob_contents_match(left: File, right: impl Read) -> std::io::Result<bool> {
+    use std::io::{BufRead, BufReader};
+
+    let mut left = BufReader::new(left);
+    let mut right = BufReader::new(right);
+    loop {
+        let lhs = left.fill_buf()?;
+        let rhs = right.fill_buf()?;
+        let len = lhs.len().min(rhs.len());
+        if len == 0 {
+            return Ok(lhs.is_empty() && rhs.is_empty());
+        }
+        if lhs[..len] != rhs[..len] {
+            return Ok(false);
+        }
+        left.consume(len);
+        right.consume(len);
+    }
 }
 
 pub(super) fn replace_live_db(live: &Path, snapshot: &Path) -> Result<(), String> {
@@ -648,6 +754,7 @@ pub(super) fn replace_live_db(live: &Path, snapshot: &Path) -> Result<(), String
             return Err(error.to_string());
         }
     }
+    lattice_retrieval::native_hnsw::invalidate_db(live);
     let _ = std::fs::remove_file(&bak);
     for suffix in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}.restore-bak", live.display()));

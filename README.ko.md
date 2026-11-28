@@ -16,7 +16,7 @@
 
 <br/>
 
-![v14.7.0 Living Brain 둘러보기](output/release/v14.7.0/gifs/v14.7.0-living-brain-walkthrough.gif)
+![v14.8.0 Living Brain 둘러보기](output/release/v14.8.0/gifs/v14.8.0-living-brain-walkthrough.gif)
 
 </div>
 
@@ -126,27 +126,29 @@ ltcai search "릴리스 담당자" --sort newest --limit 5
 
 ## 현재 릴리스
 
-현재 최신 릴리스는 **14.7.0 — Private Scope, Verified Index**입니다:
+현재 최신 릴리스는 **14.8.0 — Safe Restore, Reliable Runs**입니다:
 
-- **워크스페이스 내 비공개 문서** — 파일 업로드 및 노트 수집 시 `private` 가시성을 지정하면 검색·벡터·그래프 탐색·문서 목록·공유 번들·관리자 파일 조회에서 소유자 본인에게만 보이며 소유자 범위 ID로 교차 중복 제거도 방지됩니다.
-- **검증된 HNSW 벡터 기본값 전환** — `datasets/rag_eval_v1.json` 320개 질의 및 5회 churn 라운드에서 recall@10(`baseline=1.0000`, `0.9991..0.9963`)을 검증한 뒤 `LATTICEAI_VECTOR_INDEX` 기본값을 `hnsw`로 전환했습니다.
-- **Hugging Face 리비전 고정 및 SHA-256 검증 완결** — 미고정 리포 제어 플래그(`LATTICEAI_HF_REQUIRE_PINNED`, `LATTICEAI_HF_ALLOW_UNPINNED`)와 LFS/파일 SHA-256 무결성 검증을 다운로드·임베딩·로드 전 경로에 적용했습니다.
-- **소형 모델 합성 품질·Self-Model LLM Refiner·Brain Network UI** — `decomposed` 프로파일용 구조화 근거 스캐폴딩/커버리지 검증(`synthesis.rs`), 옵트인 `LATTICEAI_SELF_MODEL_LLM_REFINER=1` 정제기, `desk::open_keys_in` snoozed 회귀 테스트, 거버넌스 허브 내 Brain Network 공유 UI를 추가했습니다.
+- 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.
+- 워크플로 조건은 실행 입력과 완료된 단계 출력을 평가합니다. 승인 후에는 해당 단계를 실행하고 앞선 결과를 보존합니다.
+- 워크스페이스를 전환하면 진행 중인 대화 요청을 취소하고 늦게 도착한 응답을 폐기합니다.
+- Hub 모델은 선택한 리비전과 캐시 파일의 SHA-256 설정을 적용합니다. 관리 다운로드는 완료한 커밋을 기록합니다.
+- 아카이브를 가져오면 네이티브 HNSW 캐시를 무효화해 복원된 벡터를 검색할 수 있습니다.
+- 활동 화면은 백엔드 주소를 확인한 뒤 서버 전송 이벤트 연결을 엽니다.
 
-상세 내용과 검증 결과는 [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v14.7.0.md)를 참고하세요.
+상세 내용과 검증 결과는 [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v14.8.0.md)를 참고하세요.
 
 <details>
-<summary>14.7.0 릴리스 노트 및 정확한 배포 아티팩트 목록</summary>
+<summary>14.8.0 릴리스 노트 및 정확한 배포 아티팩트 목록</summary>
 
-릴리스 가이드: [docs/ko/RELEASE.md](docs/ko/RELEASE.md) · 변경 이력: [docs/ko/CHANGELOG.md](docs/ko/CHANGELOG.md) · 상세 릴리스 노트: [docs/ko/releases/RELEASE_NOTES_v14.7.0.md](docs/ko/releases/RELEASE_NOTES_v14.7.0.md).
+릴리스 가이드: [docs/ko/RELEASE.md](docs/ko/RELEASE.md) · 변경 이력: [docs/ko/CHANGELOG.md](docs/ko/CHANGELOG.md) · 상세 릴리스 노트: [docs/ko/releases/RELEASE_NOTES_v14.8.0.md](docs/ko/releases/RELEASE_NOTES_v14.8.0.md).
 
-14.7.0 배포 아티팩트는 반드시 정확한 파일명만 사용합니다:
+14.8.0 배포 아티팩트는 반드시 정확한 파일명만 사용합니다:
 
-- `dist/ltcai-14.7.0-py3-none-any.whl`
-- `dist/ltcai-14.7.0.tar.gz`
-- `ltcai-14.7.0.tgz`
-- `dist/ltcai-14.7.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.7.0_aarch64.dmg`
+- `dist/ltcai-14.8.0-py3-none-any.whl`
+- `dist/ltcai-14.8.0.tar.gz`
+- `ltcai-14.8.0.tgz`
+- `dist/ltcai-14.8.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
 
 와일드카드(`dist/*`) 업로드는 금지됩니다. 패키지 레지스트리 배포는 `CI` 통과 후 `.github/workflows/release.yml` → `.github/workflows/publish.yml`(CD) 파이프라인을 통해 자동 검증·실행됩니다.
 
@@ -169,6 +171,7 @@ ltcai search "릴리스 담당자" --sort newest --limit 5
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 14.8.0 | Safe Restore, Reliable Runs | [RELEASE_NOTES_v14.8.0.md](docs/ko/releases/RELEASE_NOTES_v14.8.0.md) |
 | 14.7.0 | Private Scope, Verified Index | [RELEASE_NOTES_v14.7.0.md](docs/ko/releases/RELEASE_NOTES_v14.7.0.md) |
 | 14.6.0 | Within Your Scope | [RELEASE_NOTES_v14.6.0.md](docs/ko/releases/RELEASE_NOTES_v14.6.0.md) |
 | 14.5.0 | Living Automations | [RELEASE_NOTES_v14.5.0.md](docs/ko/releases/RELEASE_NOTES_v14.5.0.md) |

@@ -20,6 +20,7 @@ from latticeai.core.embedding_providers import (
     resolve_embedder,
 )
 from latticeai.core.embedding_providers import text as text_mod
+from latticeai.core.hf_revisions import PINNED_HF_REVISIONS
 from latticeai.core.messages import MESSAGES
 from latticeai.core.rerankers import (
     DEFAULT_RERANKER_MODEL,
@@ -35,7 +36,12 @@ USER = "worker@local"
 
 
 def _plant_snapshot(root: Path, repo_id: str) -> Path:
-    snapshot = root / ("models--" + repo_id.replace("/", "--")) / "snapshots" / "rev1"
+    snapshot = (
+        root
+        / ("models--" + repo_id.replace("/", "--"))
+        / "snapshots"
+        / PINNED_HF_REVISIONS[repo_id]
+    )
     snapshot.mkdir(parents=True, exist_ok=True)
     (snapshot / "config.json").write_text("{}", encoding="utf-8")
     (snapshot / "model.safetensors").write_bytes(b"\x00" * 16)

@@ -115,7 +115,7 @@ fn unknown_kinds_complete_as_manual_and_the_run_is_partial() {
 }
 
 #[test]
-fn resume_walks_past_an_approval_step_and_409s_only_when_not_awaiting() {
+fn resume_executes_the_approved_step_once_and_keeps_prior_outputs() {
     let (dir, store) = store();
     let workflow = store.create_workflow(
         "gated",
@@ -156,6 +156,21 @@ fn resume_walks_past_an_approval_step_and_409s_only_when_not_awaiting() {
     .expect("resume");
     assert_eq!(finished["status"], "ok", "{finished}");
     assert!(!is_awaiting_approval(&finished));
+    let steps = finished["outputs"]["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
+    assert_eq!(steps[0]["node"], "trigger");
+    assert_eq!(steps[1]["result"], "hold");
+    assert_eq!(steps[2]["result"], "after");
+    assert!(resume_paused(
+        &store,
+        &workflow,
+        &paused,
+        "personal",
+        true,
+        None,
+        Some(dir.path())
+    )
+    .is_err());
     assert!(resume_paused(
         &store,
         &workflow,
@@ -202,10 +217,30 @@ fn a_notification_step_writes_the_workspace_timeline() {
 }
 
 #[test]
-fn wf_helper_still_describes_a_linear_plan() {
-    let planned = plan_steps(&wf(vec![
-        json!({"id": "trigger", "type": "trigger", "next": "t"}),
-        json!({"id": "t", "type": "tool", "config": {"tool": "list_dir"}, "next": null}),
-    ]));
-    assert_eq!(planned.len(), 2);
+fn a_condition_evaluates_inputs_and_prior_outputs() {
+    for (count, expected) in [(0, "empty"), (1, "positive")] {
+        let (dir, store) = store();
+        let workflow = wf(vec![
+            json!({"id":"start", "type":"trigger", "next":"value"}),
+            json!({"id":"value", "type":"output", "config":{"value":count}, "next":"check"}),
+            json!({"id":"check", "type":"condition", "config":{"left":"value","op":">","right":0},
+                   "branches":{"true":"positive","false":"empty"}}),
+            json!({"id":"positive", "type":"output"}),
+            json!({"id":"empty", "type":"output"}),
+        ]);
+        let run = start_run(
+            &store,
+            &workflow,
+            "personal",
+            None,
+            json!({"value": -1}),
+            None,
+            Some(dir.path()),
+        );
+        let run = store
+            .get_workflow_run(run["id"].as_str().unwrap(), "personal")
+            .unwrap();
+        assert_eq!(run["status"], "ok");
+        assert_eq!(run["outputs"]["steps"][3]["node"], expected);
+    }
 }
