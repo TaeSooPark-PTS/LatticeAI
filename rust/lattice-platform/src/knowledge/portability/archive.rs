@@ -607,16 +607,20 @@ fn execute_archive_restore(
     let pre_restore_str = pre_restore_path.to_string_lossy().to_string();
     let _ = write_backup_zip(state, Some(&pre_restore_str))?;
 
-    let (blobs_restored, live_counts) =
-        match apply_decrypted_payload(state, &decrypted.plaintext, &decrypted.manifest, mode) {
-            Ok(res) => res,
-            Err(err) => {
-                if pre_restore_path.exists() {
-                    let _ = restore_backup_zip(state, &pre_restore_path, false);
-                }
-                return Err(err);
+    let (blobs_restored, live_counts) = match apply_decrypted_payload(
+        state,
+        &decrypted.plaintext,
+        &decrypted.manifest,
+        mode,
+    ) {
+        Ok(res) => res,
+        Err(err) => {
+            if let Err(rollback) = restore_backup_zip(state, &pre_restore_path, false, false) {
+                return Err(format!("Archive import failed: {err}. Graph rollback failed: {rollback}. Backup: {pre_restore_str}"));
             }
-        };
+            return Err(err);
+        }
+    };
 
     let mut map = OrderedMap::new();
     map.insert(

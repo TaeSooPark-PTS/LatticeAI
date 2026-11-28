@@ -6,6 +6,17 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [14.8.0] - 2026-11-29 — Safe Restore, Reliable Runs
+
+- Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.
+- Workflow conditions evaluate run inputs and completed step outputs. Approval resumes the gated step and preserves prior results.
+- Workspace switches cancel pending conversation loads and discard stale responses.
+- Hub model loading honors the selected revision and verifies configured SHA-256 digests for cached assets. Managed downloads record their completed commit.
+- Archive imports invalidate native HNSW caches so restored vectors can be found immediately.
+- The activity panel resolves the backend origin before opening its server-sent event stream.
+
+[Release notes](releases/RELEASE_NOTES_v14.8.0.md).
+
 ## [14.7.0] - 2026-11-28 — Private Scope, Verified Index
 
 ### Added

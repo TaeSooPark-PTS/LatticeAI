@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-11-28. Current release: **14.7.0 — Private Scope, Verified Index**.
+> **Status: canonical** — updated 2026-11-28. Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

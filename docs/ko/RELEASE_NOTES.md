@@ -1,5 +1,16 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v14.8.0 - Safe Restore, Reliable Runs] (2026-11-29)
+
+- 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.
+- 워크플로 조건은 실행 입력과 완료된 단계 출력을 평가합니다. 승인 후에는 해당 단계를 실행하고 앞선 결과를 보존합니다.
+- 워크스페이스를 전환하면 진행 중인 대화 요청을 취소하고 늦게 도착한 응답을 폐기합니다.
+- Hub 모델은 선택한 리비전과 캐시 파일의 SHA-256 설정을 적용합니다. 관리 다운로드는 완료한 커밋을 기록합니다.
+- 아카이브를 가져오면 네이티브 HNSW 캐시를 무효화해 복원된 벡터를 검색할 수 있습니다.
+- 활동 화면은 백엔드 주소를 확인한 뒤 서버 전송 이벤트 연결을 엽니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v14.8.0.md).
+
 # [v14.7.0 - Private Scope, Verified Index] (2026-11-28)
 
 워크스페이스 내 소유자 전용 `private` 문서·노트 격리와 소유자 범위 ID(`lattice-core`/`retrieval`/`ingest`/`platform` 및 Brain 수집 UI)를 추가했습니다. `datasets/rag_eval_v1.json` 기준 HNSW recall@10(`baseline=1.0000`, 5회 churn 라운드 `0.9991..0.9963`) 검증 후 `LATTICEAI_VECTOR_INDEX` 기본값을 `hnsw`로 전환하고, Hugging Face 리비전 고정 및 SHA-256/LFS 검증, 소형 모델 다중 근거 합성(`synthesis.rs`), 옵트인 Self-Model LLM 정제기(`LATTICEAI_SELF_MODEL_LLM_REFINER`), `desk::open_keys_in` snoozed 회귀 테스트, 거버넌스 허브 Brain Network 공유 UI를 출시했습니다.

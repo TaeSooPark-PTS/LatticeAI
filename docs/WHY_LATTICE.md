@@ -2,7 +2,7 @@
 
 # Why Lattice AI Exists
 
-Current release: **14.7.0 — Private Scope, Verified Index**.
+Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 **Lattice AI is a local-first Digital Brain that keeps your knowledge durable
 across any AI model.**

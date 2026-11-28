@@ -22,9 +22,9 @@ pub(crate) struct ToolContext<'a> {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ResumeFrom {
-    pub after_node: Option<String>,
-    pub approved_node: Option<String>,
+struct ResumeFrom {
+    approved_node: Option<String>,
+    results: Vec<Value>,
 }
 
 pub(crate) fn start_run(
@@ -68,6 +68,7 @@ pub(crate) fn start_run(
             &[
                 ("execution_mode", json!("async")),
                 ("inputs", inputs.clone()),
+                ("definition", workflow.clone()),
             ],
         )
         .unwrap_or(run);
@@ -111,6 +112,9 @@ pub(crate) fn resume_paused(
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "run is not awaiting approval".to_string())?
         .to_string();
+    if !is_awaiting_approval(run) {
+        return Err("run is not awaiting approval".into());
+    }
     if !approved {
         let mut timeline = run
             .get("timeline")
@@ -124,9 +128,10 @@ pub(crate) fn resume_paused(
             "timestamp": now_iso(),
         }));
         let updated = store
-            .update_workflow_run(
+            .transition_paused_run(
                 &run_id,
                 scope,
+                &node,
                 &[
                     ("status", json!("rejected")),
                     ("timeline", json!(timeline)),
@@ -148,6 +153,23 @@ pub(crate) fn resume_paused(
         "status": "ok",
         "timestamp": now_iso(),
     }));
+    let workflow = run.get("definition").unwrap_or(workflow);
+    let results = run
+        .pointer("/outputs/steps")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if WorkflowPath::new(workflow).index_by_id(&node).is_none() {
+        return Err("approved workflow step no longer exists".into());
+    }
+    store
+        .transition_paused_run(
+            &run_id,
+            scope,
+            &node,
+            &[("status", json!("running")), ("pause", Value::Null)],
+        )
+        .map_err(|()| "run is no longer awaiting this approval".to_string())?;
     let inputs = run.get("inputs").cloned().unwrap_or_else(|| json!({}));
     let user_email = run.get("user_email").and_then(Value::as_str);
     Ok(drive_run(
@@ -160,8 +182,8 @@ pub(crate) fn resume_paused(
         tools,
         data_dir,
         ResumeFrom {
-            after_node: Some(node.clone()),
             approved_node: Some(node),
+            results,
         },
         timeline,
     ))
@@ -223,22 +245,43 @@ fn drive_run(
             ("pause", Value::Null),
         ],
     );
-    let steps = plan_steps(workflow);
-    let mut results: Vec<Value> = Vec::new();
-    let mut skipping = resume.after_node.is_some();
+    let path = WorkflowPath::new(workflow);
+    let mut results = resume.results;
+    let mut visited: HashSet<_> = results
+        .iter()
+        .filter_map(|result| {
+            result
+                .get("node")
+                .and_then(Value::as_str)
+                .and_then(|id| path.index_by_id(id))
+        })
+        .collect();
+    let mut steps: Vec<Value> = results
+        .iter()
+        .filter_map(|result| {
+            result
+                .get("node")
+                .and_then(Value::as_str)
+                .and_then(|id| path.index_by_id(id))
+                .map(|index| path.steps[index].clone())
+        })
+        .collect();
+    let mut context = inputs.as_object().cloned().unwrap_or_default();
+    for result in &results {
+        remember_result(&mut context, result);
+    }
     let mut paused_on: Option<String> = None;
-    let mut saw_failure = false;
-    let mut saw_success = false;
-    let mut saw_manual = false;
-
-    for step in &steps {
-        let id = step_id(step);
-        if skipping {
-            if resume.after_node.as_deref() == Some(id.as_str()) {
-                skipping = false;
-            }
-            continue;
+    let mut next = match &resume.approved_node {
+        Some(node) => path.index_by_id(node),
+        None => path.entry(),
+    };
+    while let Some(index) = next {
+        if !visited.insert(index) {
+            break;
         }
+        let step = &path.steps[index];
+        steps.push(step.clone());
+        let id = step_id(step);
         let kind = step_kind(step);
         if requires_approval(step) && resume.approved_node.as_deref() != Some(id.as_str()) {
             paused_on = Some(id.clone());
@@ -251,19 +294,19 @@ fn drive_run(
             }));
             break;
         }
-        let outcome = execute_step(
-            step, &kind, inputs, tools, data_dir, scope, user_email, store,
-        );
+        let branch = (kind == "condition").then(|| evaluate_condition(step, &context));
+        let outcome = match (kind.as_str(), branch) {
+            ("condition", Some(branch)) => json!({"status": "ok", "result": branch}),
+            ("approval", _) => json!({"status": "ok", "detail": "step approved"}),
+            _ => execute_step(
+                step, &kind, inputs, tools, data_dir, scope, user_email, store,
+            ),
+        };
         let status = outcome
             .get("status")
             .and_then(Value::as_str)
             .unwrap_or("manual")
             .to_string();
-        match status.as_str() {
-            "failed" => saw_failure = true,
-            "manual" => saw_manual = true,
-            _ => saw_success = true,
-        }
         timeline.push(json!({
             "event": "step_completed",
             "node": id,
@@ -273,13 +316,16 @@ fn drive_run(
             "result": outcome.get("result").cloned().unwrap_or(Value::Null),
             "timestamp": now_iso(),
         }));
-        results.push(json!({
+        let result = json!({
             "node": id,
             "type": kind,
             "status": outcome.get("status").cloned().unwrap_or(json!("manual")),
             "detail": outcome.get("detail").cloned().unwrap_or(Value::Null),
             "result": outcome.get("result").cloned().unwrap_or(Value::Null),
-        }));
+        });
+        remember_result(&mut context, &result);
+        results.push(result);
+        next = path.next(index, branch);
         if status == "failed" && kind != "manual" {
             break;
         }
@@ -317,7 +363,12 @@ fn drive_run(
         .unwrap_or(json!({}));
     }
 
-    let status = terminal_status(saw_failure, saw_success, saw_manual, results.is_empty());
+    let has = |status| {
+        results
+            .iter()
+            .any(|result| result.get("status").and_then(Value::as_str) == Some(status))
+    };
+    let status = terminal_status(has("failed"), has("ok"), has("manual"), results.is_empty());
     if let Some(dir) = data_dir {
         persist_durable_checkpoint(
             dir, workflow, run_id, scope, user_email, &steps, &results, None, status,
@@ -477,61 +528,117 @@ fn terminal_status(failed: bool, success: bool, manual: bool, empty: bool) -> &'
     "ok"
 }
 
-fn plan_steps(workflow: &Value) -> Vec<Value> {
-    let nodes = workflow
-        .get("nodes")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    if !nodes.is_empty() {
-        return walk_nodes(&nodes);
-    }
-    workflow
-        .get("steps")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
+struct WorkflowPath<'a> {
+    steps: &'a [Value],
+    by_id: HashMap<String, usize>,
+    graph: bool,
 }
 
-fn walk_nodes(nodes: &[Value]) -> Vec<Value> {
-    let by_id: HashMap<String, Value> = nodes
-        .iter()
-        .filter_map(|node| {
-            node.get("id")
-                .and_then(Value::as_str)
-                .map(|id| (id.to_string(), node.clone()))
-        })
-        .collect();
-    let start = nodes
-        .iter()
-        .find(|node| node.get("type").and_then(Value::as_str) == Some("trigger"))
-        .cloned()
-        .or_else(|| nodes.first().cloned());
-    let mut ordered = Vec::new();
-    let mut seen = HashSet::new();
-    let mut current = start;
-    while let Some(node) = current {
-        let id = node
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        if !id.is_empty() && !seen.insert(id.clone()) {
-            break;
-        }
-        let ntype = node.get("type").and_then(Value::as_str).unwrap_or("");
-        let next = if ntype == "condition" {
-            node.get("branches")
-                .and_then(|branches| branches.get("true"))
-                .and_then(Value::as_str)
-                .map(str::to_string)
+impl<'a> WorkflowPath<'a> {
+    fn new(workflow: &'a Value) -> Self {
+        let nodes = workflow.get("nodes").and_then(Value::as_array);
+        let graph = nodes.is_some_and(|nodes| !nodes.is_empty());
+        let steps = if graph {
+            nodes
         } else {
-            node.get("next").and_then(Value::as_str).map(str::to_string)
-        };
-        ordered.push(node);
-        current = next.and_then(|id| by_id.get(&id).cloned());
+            workflow.get("steps").and_then(Value::as_array)
+        }
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+        let by_id = steps
+            .iter()
+            .enumerate()
+            .map(|(index, step)| (step_id(step), index))
+            .collect();
+        Self {
+            steps,
+            by_id,
+            graph,
+        }
     }
-    ordered
+
+    fn entry(&self) -> Option<usize> {
+        self.steps
+            .iter()
+            .position(|step| self.graph && step_kind(step) == "trigger")
+            .or_else(|| (!self.steps.is_empty()).then_some(0))
+    }
+
+    fn index_by_id(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+
+    fn next(&self, index: usize, branch: Option<bool>) -> Option<usize> {
+        if !self.graph {
+            return (index + 1 < self.steps.len()).then_some(index + 1);
+        }
+        let step = &self.steps[index];
+        let target = match branch {
+            Some(branch) => step
+                .get("branches")?
+                .get(if branch { "true" } else { "false" }),
+            None => step.get("next"),
+        };
+        self.index_by_id(target?.as_str()?)
+    }
+}
+
+fn remember_result(context: &mut serde_json::Map<String, Value>, result: &Value) {
+    if let (Some(id), Some(value)) = (
+        result.get("node").and_then(Value::as_str),
+        result.get("result").filter(|value| !value.is_null()),
+    ) {
+        context.insert(id.to_string(), value.clone());
+    }
+}
+
+fn evaluate_condition(step: &Value, context: &serde_json::Map<String, Value>) -> bool {
+    let config = &step["config"];
+    let left = config
+        .get("left")
+        .and_then(Value::as_str)
+        .and_then(|key| context.get(key))
+        .or_else(|| config.get("left_value"));
+    let Some(left) = left else {
+        return false;
+    };
+    let right = &config["right"];
+    let numeric = |value: &Value| {
+        value
+            .as_f64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+    };
+    match config.get("op").and_then(Value::as_str).unwrap_or("truthy") {
+        "==" => left == right,
+        "!=" => left != right,
+        ">" | "<" | ">=" | "<=" => {
+            numeric(left)
+                .zip(numeric(right))
+                .is_some_and(|(left, right)| match config["op"].as_str() {
+                    Some(">") => left > right,
+                    Some("<") => left < right,
+                    Some(">=") => left >= right,
+                    _ => left <= right,
+                })
+        }
+        "contains" => match left {
+            Value::String(text) => right.as_str().is_some_and(|right| text.contains(right)),
+            Value::Array(items) => items.contains(right),
+            Value::Object(items) => right
+                .as_str()
+                .is_some_and(|right| items.contains_key(right)),
+            _ => false,
+        },
+        "truthy" => match left {
+            Value::Null => false,
+            Value::Bool(value) => *value,
+            Value::Number(value) => value.as_f64().is_some_and(|value| value != 0.0),
+            Value::String(value) => !value.is_empty(),
+            Value::Array(value) => !value.is_empty(),
+            Value::Object(value) => !value.is_empty(),
+        },
+        _ => false,
+    }
 }
 
 fn step_id(step: &Value) -> String {
@@ -583,10 +690,6 @@ fn execute_step(
         "notification" => execute_notification(step, &config, scope, store),
         "graph" => execute_graph(step, &config, data_dir, scope, user_email),
         "output" => execute_output(step, &config, scope, store),
-        "condition" => json!({
-            "status": "manual",
-            "detail": "no native condition evaluator; defaulted to the recorded true branch when one exists",
-        }),
         other => json!({
             "status": "manual",
             "detail": format!("no native executor for step kind '{other}'"),

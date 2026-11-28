@@ -6,21 +6,31 @@ from typing import Optional
 from latticeai.core.hf_revisions import (
     REVISION_UNPINNED,
     fetch_pinned_snapshot,
-    find_cached_snapshot,
+    is_commit_sha,
+    managed_revision_matches,
     require_pinned_revision,
+    require_sha256_enabled,
     resolve_revision,
+    verified_cached_snapshot,
+    verify_snapshot_integrity,
 )
 
 HF_MODELS_ROOT = Path.home() / ".ltcai" / "hf-models"
 
 
 def hf_model_dir(repo_id: str) -> Path:
-    return HF_MODELS_ROOT / repo_id.replace("/", "__")
+    root = HF_MODELS_ROOT / repo_id.replace("/", "__")
+    revision = resolve_revision(repo_id).revision
+    return (
+        root / "revisions" / revision
+        if revision is not None and is_commit_sha(revision)
+        else root
+    )
 
 
 def hf_cache_model_dir(repo_id: str) -> Optional[Path]:
     cache_root = Path.home() / ".cache" / "huggingface" / "hub"
-    found = find_cached_snapshot(
+    found = verified_cached_snapshot(
         resolve_revision(repo_id), [cache_root], _looks_like_hf_model_dir
     )
     return found.path if found is not None else None
@@ -43,14 +53,17 @@ def _resolve_local_hf_model(model_id: str) -> str:
     explicit_path = Path(model_id).expanduser()
     if explicit_path.exists():
         return str(explicit_path)
+    request = require_pinned_revision(resolve_revision(model_id))
     local_dir = hf_model_dir(model_id)
-    if _looks_like_hf_model_dir(local_dir):
+    if _looks_like_hf_model_dir(local_dir) and managed_revision_matches(
+        local_dir, request
+    ):
+        verify_snapshot_integrity(local_dir, model_id)
         return str(local_dir)
     cached_dir = hf_cache_model_dir(model_id)
     if cached_dir is not None:
         return str(cached_dir)
-    request = require_pinned_revision(resolve_revision(model_id))
-    if request.source == REVISION_UNPINNED:
+    if request.source == REVISION_UNPINNED and not require_sha256_enabled():
         return model_id
     return str(fetch_pinned_snapshot(request).path)
 

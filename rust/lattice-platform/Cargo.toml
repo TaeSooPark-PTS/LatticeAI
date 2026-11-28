@@ -33,6 +33,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # the same question (`routes/mod.rs::naive_local_now`).
 libc = { workspace = true }
 
-[dev-dependencies]
 tempfile = { workspace = true }
+
+[dev-dependencies]
 reqwest = { workspace = true, default-features = false, features = ["json"] }

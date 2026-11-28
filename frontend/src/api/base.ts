@@ -192,18 +192,21 @@ async function apiJson<T>(
     headers?: Record<string, string>;
     shape: T;
     timeoutMs?: number;
+    signal?: AbortSignal;
   },
 ): Promise<ApiResult<T>> {
+  const headers = { ...workspaceHeaders(), ...(opts.headers || {}) };
   const base = await apiBase();
   const client = clientFor(base);
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), opts.timeoutMs ?? TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([ctrl.signal, opts.signal]) : ctrl.signal;
   try {
     const request = {
       body: opts.body,
       params: { query: opts.query || {} },
-      headers: { ...workspaceHeaders(), ...(opts.headers || {}) },
-      signal: ctrl.signal,
+      headers,
+      signal,
     } as never;
     const call =
       method === "GET" ? client.GET :
@@ -276,8 +279,8 @@ export async function openApiJson<T>(
   }
 }
 
-export function get<T>(path: string, shape: T, query?: Query) {
-  return apiJson<T>("GET", path, { query, shape });
+export function get<T>(path: string, shape: T, query?: Query, signal?: AbortSignal) {
+  return apiJson<T>("GET", path, { query, shape, signal });
 }
 
 export function post<T>(path: string, body: unknown, shape: T, timeoutMs?: number) {

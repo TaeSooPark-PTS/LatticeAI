@@ -10,9 +10,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Set
 
 from latticeai.core.hf_revisions import (
+    MANAGED_REVISION_FILE,
+    is_commit_sha,
+    managed_revision_matches,
     require_pinned_revision,
     resolve_revision,
     verify_file_sha256,
+    verify_snapshot_integrity,
 )
 from latticeai.core.quiet import quiet
 from latticeai.models.router import hf_cache_model_dir, hf_model_dir
@@ -196,10 +200,10 @@ def _shards_complete(model_dir: Path) -> bool:
 def hf_model_ready(repo_id: str, provider: str = "local_mlx") -> bool:
     if provider == "omlx" and "/" not in repo_id and "--" in repo_id:
         repo_id = repo_id.replace("--", "/", 1)
+    request = require_pinned_revision(resolve_revision(repo_id))
     model_dir = hf_model_dir(repo_id)
-    if provider in {"local_mlx", "omlx", "vllm"} and (
-        not model_dir.exists() or not model_dir.is_dir()
-    ):
+    managed_ready = model_dir.is_dir() and managed_revision_matches(model_dir, request)
+    if provider in {"local_mlx", "omlx", "vllm"} and (not managed_ready):
         hf_cache_repo = (
             Path.home()
             / ".cache"
@@ -207,13 +211,12 @@ def hf_model_ready(repo_id: str, provider: str = "local_mlx") -> bool:
             / "hub"
             / f"models--{repo_id.replace('/', '--')}"
         )
-        if hf_cache_repo.exists() and any(hf_cache_repo.glob("snapshots/*")):
-            if provider == "vllm":
-                return True
+        if hf_cache_repo.is_dir():
             return hf_cache_model_dir(repo_id) is not None
         return False
-    if not model_dir.exists() or not model_dir.is_dir():
+    if not managed_ready:
         return False
+    verify_snapshot_integrity(model_dir, repo_id)
     if provider == "llamacpp":
         return any(not is_auxiliary_gguf(p.name) for p in model_dir.rglob("*.gguf"))
     has_config = (model_dir / "config.json").exists()
@@ -471,6 +474,8 @@ def _download_single_hf_repo(
 
     all_files = hf_repo_files_with_sizes(active_repo)
     selected_files = _select_repo_files_for_provider(all_files, provider)
+    marker = target_dir / MANAGED_REVISION_FILE
+    marker.unlink(missing_ok=True)
     total_bytes = sum(int(item.get("size") or 0) for item in selected_files) or None
     downloaded_bytes = 0
     total_files = max(1, len(selected_files))
@@ -659,6 +664,9 @@ def _download_single_hf_repo(
                 )
             )
 
+    revision = revision_request.revision
+    if revision is not None and is_commit_sha(revision):
+        marker.write_text(revision, encoding="utf-8")
     final_speed = estimate_speed_bps(started_at, downloaded_bytes)
     if progress_emit:
         progress_emit(

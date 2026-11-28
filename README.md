@@ -16,7 +16,7 @@
 
 <br/>
 
-![v14.7.0 Living Brain walkthrough](output/release/v14.7.0/gifs/v14.7.0-living-brain-walkthrough.gif)
+![v14.8.0 Living Brain walkthrough](output/release/v14.8.0/gifs/v14.8.0-living-brain-walkthrough.gif)
 
 </div>
 
@@ -56,7 +56,7 @@ Read the full empirical benchmark report, methodology, and reproducibility guide
 
 ### 1. Desktop App (macOS)
 
-Download `Lattice AI_14.7.0_aarch64.dmg` from [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases) and launch the app.
+Download `Lattice AI_14.8.0_aarch64.dmg` from [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases) and launch the app.
 
 ### 2. One-Command CLI & Web Studio
 
@@ -94,15 +94,15 @@ Install [`parktaesoo.ltcai`](https://marketplace.visualstudio.com/items?itemName
 
 | Onboarding & Hardware Fit | Live Model Library & SSE Progress |
 | --- | --- |
-| ![Recommended Models](output/release/v14.7.0/screenshots/02-recommended-models.png) | ![Install & Load Progress](output/release/v14.7.0/screenshots/03-install-load-progress.png) |
+| ![Recommended Models](output/release/v14.8.0/screenshots/02-recommended-models.png) | ![Install & Load Progress](output/release/v14.8.0/screenshots/03-install-load-progress.png) |
 | **Brain Chat Home** — grounded answers with source proof | **Memory Graph** — explore 2-hop concept & file links |
-| ![Brain Chat Home](output/release/v14.7.0/screenshots/04-brain-chat-home.png) | ![Memory Graph](output/release/v14.7.0/screenshots/05-memory-graph.png) |
+| ![Brain Chat Home](output/release/v14.8.0/screenshots/04-brain-chat-home.png) | ![Memory Graph](output/release/v14.8.0/screenshots/05-memory-graph.png) |
 | **Capture & Knowledge Journey** — watch material become memory | **Review Center** — inspect diffs before any edit applies |
-| ![Material to Memory](output/release/v14.7.0/screenshots/11-knowledge-journey.png) | ![Review Center](output/release/v14.7.0/screenshots/12-review-center.png) |
+| ![Material to Memory](output/release/v14.8.0/screenshots/11-knowledge-journey.png) | ![Review Center](output/release/v14.8.0/screenshots/12-review-center.png) |
 | **Brain Chronicle** — growth curve, heatmap & daily story | **Autonomy Dial & System** — plain-language permission controls |
-| ![Brain Chronicle](output/release/v14.7.0/screenshots/13-chronicle.png) | ![Settings](output/release/v14.7.0/screenshots/08-system.png) |
+| ![Brain Chronicle](output/release/v14.8.0/screenshots/13-chronicle.png) | ![Settings](output/release/v14.8.0/screenshots/08-system.png) |
 
-Full visual index: [output/release/v14.7.0/SCREENSHOT_INDEX.md](output/release/v14.7.0/SCREENSHOT_INDEX.md) (login & library views: [01-login.png](output/release/v14.7.0/screenshots/01-login.png), [06-capture.png](output/release/v14.7.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.7.0/screenshots/07-model-library.png)).
+Full visual index: [output/release/v14.8.0/SCREENSHOT_INDEX.md](output/release/v14.8.0/SCREENSHOT_INDEX.md) (login & library views: [01-login.png](output/release/v14.8.0/screenshots/01-login.png), [06-capture.png](output/release/v14.8.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.8.0/screenshots/07-model-library.png)).
 
 ---
 
@@ -126,27 +126,29 @@ Full visual index: [output/release/v14.7.0/SCREENSHOT_INDEX.md](output/release/v
 
 ## Current Release
 
-The current release is **14.7.0 — Private Scope, Verified Index**:
+The current release is **14.8.0 — Safe Restore, Reliable Runs**:
 
-- **Private documents inside a workspace** — mark uploaded files or notes as `private` (`visibility: "private"` / UI visibility selector) to keep them isolated to their owner across search, vector recall, graph traversal, file listings, share bundles, and admin file views with owner-scoped IDs.
-- **Verified HNSW vector default** — `LATTICEAI_VECTOR_INDEX` now defaults to `hnsw` after verifying recall@10 on `datasets/rag_eval_v1.json` across baseline (`1.0000`) and 5 ingest/delete/revise churn rounds (`0.9991..0.9963`).
-- **Complete HF revision & SHA-256 verification** — runtime downloads and loads enforce pinned Hub commit SHAs and LFS SHA-256 digest verification with explicit opt-in unpinned overrides.
-- **Stronger small-model synthesis & opt-in Self-Model refiner & Brain Network UI** — structured `[S1]`..`[Sn]` evidence scaffolding and fail-closed coverage verification (`synthesis.rs`), opt-in `LATTICEAI_SELF_MODEL_LLM_REFINER=1` proposal refinement, `desk::open_keys_in` snoozed-suppression test, and a dedicated Brain Network panel in Governance Hub.
+- Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.
+- Workflow conditions evaluate run inputs and completed step outputs. Approval resumes the gated step and preserves prior results.
+- Workspace switches cancel pending conversation loads and discard stale responses.
+- Hub model loading honors the selected revision and verifies configured SHA-256 digests for cached assets. Managed downloads record their completed commit.
+- Archive imports invalidate native HNSW caches so restored vectors can be found immediately.
+- The activity panel resolves the backend origin before opening its server-sent event stream.
 
-See the [release notes](docs/releases/RELEASE_NOTES_v14.7.0.md) for details and verification notes.
+See the [release notes](docs/releases/RELEASE_NOTES_v14.8.0.md) for details and verification notes.
 
 <details>
-<summary>Release notes & exact 14.6.0 distribution artifacts</summary>
+<summary>Release notes & exact 14.8.0 distribution artifacts</summary>
 
-Release notes: [docs/releases/RELEASE_NOTES_v14.7.0.md](docs/releases/RELEASE_NOTES_v14.7.0.md) · Guide: [RELEASE.md](RELEASE.md) · History: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+Release notes: [docs/releases/RELEASE_NOTES_v14.8.0.md](docs/releases/RELEASE_NOTES_v14.8.0.md) · Guide: [RELEASE.md](RELEASE.md) · History: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-Expected artifacts for 14.7.0 must use exact filenames:
+Expected artifacts for 14.8.0 must use exact filenames:
 
-- `dist/ltcai-14.7.0-py3-none-any.whl`
-- `dist/ltcai-14.7.0.tar.gz`
-- `ltcai-14.7.0.tgz`
-- `dist/ltcai-14.7.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.7.0_aarch64.dmg`
+- `dist/ltcai-14.8.0-py3-none-any.whl`
+- `dist/ltcai-14.8.0.tar.gz`
+- `ltcai-14.8.0.tgz`
+- `dist/ltcai-14.8.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
 
 Do not use wildcard artifact uploads. Package registry publishing runs via `.github/workflows/publish.yml` (CD) when the GitHub Release is published.
 
@@ -169,6 +171,7 @@ Public release history in this repository covers `v13.0.0+` (the Rust-host + dom
 
 | Version | Theme | Release Note |
 | --- | --- | --- |
+| 14.8.0 | Safe Restore, Reliable Runs | [RELEASE_NOTES_v14.8.0.md](docs/releases/RELEASE_NOTES_v14.8.0.md) |
 | 14.7.0 | Private Scope, Verified Index | [RELEASE_NOTES_v14.7.0.md](docs/releases/RELEASE_NOTES_v14.7.0.md) |
 | 14.6.0 | Within Your Scope | [RELEASE_NOTES_v14.6.0.md](docs/releases/RELEASE_NOTES_v14.6.0.md) |
 | 14.5.0 | Living Automations | [RELEASE_NOTES_v14.5.0.md](docs/releases/RELEASE_NOTES_v14.5.0.md) |

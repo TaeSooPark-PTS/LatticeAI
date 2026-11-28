@@ -16,16 +16,19 @@ export function useRealtimeStream(enabled = true) {
       return;
     }
 
+    setTransport("polling");
     let disposed = false;
     let reconnectTimer: number | null = null;
     let source: EventSource | null = null;
     let attempts = 0;
 
-    const connect = () => {
+    const connect = async () => {
       const params = new URLSearchParams({ live: "1" });
       if (workspaceId) params.set("workspace_id", workspaceId);
-      const url = `${apiBase()}/realtime/stream?${params.toString()}`;
       try {
+        const base = await apiBase();
+        if (disposed) return;
+        const url = `${base}/realtime/stream?${params.toString()}`;
         source = new window.EventSource(url, { withCredentials: true });
       } catch {
         setTransport("polling");
@@ -74,11 +77,11 @@ export function useRealtimeStream(enabled = true) {
         setTransport("polling");
         const delayMs = Math.min(15000, 1500 * Math.pow(2, Math.min(attempts, 3)));
         attempts += 1;
-        reconnectTimer = window.setTimeout(connect, delayMs);
+        reconnectTimer = window.setTimeout(() => { void connect(); }, delayMs);
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
       disposed = true;

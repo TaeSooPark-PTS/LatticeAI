@@ -18,6 +18,7 @@ REVISION_OVERRIDE = "override"
 REVISION_UNPINNED = "unpinned"
 REVISION_CACHED_FALLBACK = "cached_fallback"
 REVISION_LOCAL_PATH = "local_path"
+MANAGED_REVISION_FILE = ".lattice-hf-revision"
 
 PINNED_HF_SHA256: Dict[str, str] = {}
 
@@ -266,6 +267,33 @@ def find_cached_snapshot(
     return None
 
 
+def verified_cached_snapshot(
+    request: RevisionRequest,
+    roots: Iterable[Path],
+    is_complete: Completeness,
+    env: Optional[Mapping[str, str]] = None,
+) -> Optional[CachedSnapshot]:
+    require_pinned_revision(request, env=env)
+    found = find_cached_snapshot(request, roots, is_complete)
+    if found is None or (
+        request.revision is not None
+        and found.source in {REVISION_CACHED_FALLBACK, REVISION_LOCAL_PATH}
+    ):
+        return None
+    verify_snapshot_integrity(found.path, request.repo_id, env=env)
+    return found
+
+
+def managed_revision_matches(path: Path, request: RevisionRequest) -> bool:
+    if request.revision is None:
+        return True
+    try:
+        revision = (path / MANAGED_REVISION_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return False
+    return is_commit_sha(request.revision) and revision == request.revision
+
+
 def fetch_pinned_snapshot(
     request: RevisionRequest,
     env: Optional[Mapping[str, str]] = None,
@@ -288,7 +316,7 @@ def require_pinned_revision(
     request: RevisionRequest,
     env: Optional[Mapping[str, str]] = None,
 ) -> RevisionRequest:
-    if request.source == REVISION_UNPINNED and not allow_unpinned(env):
+    if not allow_unpinned(env) and not is_commit_sha(request.revision):
         raise ValueError(
             f"Unpinned Hugging Face repo {request.repo_id!r} refused; "
             f"set {HF_REVISIONS_ENV}='{request.repo_id}=<40-char-sha>' "

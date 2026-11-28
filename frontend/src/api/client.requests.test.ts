@@ -40,6 +40,25 @@ describe("what the client sends", () => {
     expect(calls[0]!.url.pathname).toBe("/api/proposals/item%2F42%20with%20space/approve");
   });
 
+  it("preserves the initial conversation scope and forwards cancellation", async () => {
+    const controller = new AbortController();
+    const before = useAppStore.getState().workspaceId;
+    useAppStore.setState({ apiBase: TEST_ORIGIN, workspaceId: "personal" });
+    setResponder((_url, signal) => {
+      expect(signal?.aborted).toBe(true);
+      return jsonResponse({ messages: [] });
+    });
+    try {
+      const response = latticeApi.conversation("demo", controller.signal);
+      useAppStore.setState({ workspaceId: "organization" });
+      controller.abort();
+      await response;
+      expect(dispatcherCalls[0]?.headers.get("x-workspace-id")).toBe("personal");
+    } finally {
+      useAppStore.setState({ workspaceId: before });
+    }
+  });
+
   it("sends the language header on an ordinary API call", async () => {
     const calls = recordFetch(() => jsonResponse({}));
 
