@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
+import { useAppStore } from "@/store/appStore";
 import { buildConversationSummaries, parseConversationMessages } from "../brainData";
 import { useConversationSession } from "../conversationSession";
 
@@ -29,8 +30,13 @@ export function useBrainHistory({
     if (historyBusyId || streaming) return;
     setHistoryBusyId(id);
     setMemoryFeedback(t(language, "brain.history.loading"));
+    const request = new AbortController();
+    const unsubscribe = useAppStore.subscribe((state, previous) => {
+      if (state.workspaceId !== previous.workspaceId) request.abort();
+    });
     try {
-      const result = await latticeApi.conversation(id);
+      const result = await latticeApi.conversation(id, request.signal);
+      if (request.signal.aborted) return;
       if (!result.ok) {
         setMemoryFeedback(t(language, "brain.history.loadFailed", { reason: result.error || "unavailable" }));
         return;
@@ -44,6 +50,7 @@ export function useBrainHistory({
       setMessages(restored);
       setMemoryFeedback(t(language, "brain.history.resumed"));
     } finally {
+      unsubscribe();
       setHistoryBusyId(null);
     }
   }, [historyBusyId, language, setConversationId, setMemoryFeedback, setMessages]);

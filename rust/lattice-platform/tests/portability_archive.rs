@@ -424,6 +424,13 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
         b"lattice-blob-bytes-v1"
     );
 
+    std::fs::remove_file(node.blobs_dir.join("artifact.bin")).unwrap();
+    std::fs::write(
+        node.blobs_dir.join("destination-only.bin"),
+        b"existing attachment",
+    )
+    .unwrap();
+
     let (status, merged) = node
         .post_json(
             "/api/knowledge-graph/archive/import",
@@ -438,6 +445,14 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
     assert_eq!(status, 200, "merge import failed: {merged}");
     assert_eq!(merged["imported"], json!(true));
     assert_eq!(merged["nodes"], json!(2));
+    assert_eq!(
+        std::fs::read(node.blobs_dir.join("artifact.bin")).unwrap(),
+        b"lattice-blob-bytes-v1"
+    );
+    assert_eq!(
+        std::fs::read(node.blobs_dir.join("destination-only.bin")).unwrap(),
+        b"existing attachment"
+    );
 }
 
 #[tokio::test]

@@ -129,9 +129,16 @@ def resolve_reranker(
             "search keeps the RRF order",
         )
     local = Path(model).expanduser()
-    snapshot: Optional[Path] = (
-        local if local.is_dir() else _snapshot_dir(model, hf_cache_roots(values))
-    )
+    try:
+        snapshot = (
+            local
+            if local.is_dir()
+            else _snapshot_dir(model, hf_cache_roots(values), values)
+        )
+    except (OSError, ValueError) as exc:
+        return RerankerResolution(
+            "unavailable", model, f"Could not verify cached model: {exc}"
+        )
     if snapshot is None:
         return RerankerResolution(
             "unavailable",

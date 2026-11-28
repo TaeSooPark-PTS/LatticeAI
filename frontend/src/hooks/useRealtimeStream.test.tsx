@@ -43,7 +43,7 @@ describe("useRealtimeStream", () => {
     vi.useFakeTimers();
     MockEventSource.instances = [];
     MockEventSource.throwOnConstruct = false;
-    useAppStore.setState({ workspaceId: "personal" });
+    useAppStore.setState({ workspaceId: "personal", apiBase: "http://127.0.0.1:4825" });
     Object.defineProperty(window, "EventSource", {
       configurable: true,
       writable: true,
@@ -53,6 +53,7 @@ describe("useRealtimeStream", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    useAppStore.setState({ apiBase: null });
     Object.defineProperty(window, "EventSource", {
       configurable: true,
       writable: true,
@@ -60,7 +61,7 @@ describe("useRealtimeStream", () => {
     });
   });
 
-  it("falls back to polling when disabled or EventSource is absent or throws", () => {
+  it("falls back to polling when disabled or EventSource is absent or throws", async () => {
     const qc = new QueryClient();
     const { result: disabledResult } = renderHook(() => useRealtimeStream(false), {
       wrapper: makeWrapper(qc),
@@ -72,6 +73,7 @@ describe("useRealtimeStream", () => {
     const { result: thrownResult } = renderHook(() => useRealtimeStream(true), {
       wrapper: makeWrapper(qc),
     });
+    await act(async () => {});
     expect(thrownResult.current.transport).toBe("polling");
 
     Object.defineProperty(window, "EventSource", {
@@ -85,7 +87,19 @@ describe("useRealtimeStream", () => {
     expect(absentResult.current.transport).toBe("polling");
   });
 
-  it("streams SSE events into realtimeFeed cache, deduplicates seq, invalidates presence, and reconnects on error", () => {
+  it("only opens the latest workspace when the origin resolves after a switch", async () => {
+    const { rerender } = renderHook(() => useRealtimeStream(true), { wrapper: makeWrapper(new QueryClient()) });
+    act(() => {
+      useAppStore.setState({ workspaceId: "organization" });
+      rerender();
+    });
+    await act(async () => {});
+    expect(MockEventSource.instances.map((source) => source.url)).toEqual([
+      "http://127.0.0.1:4825/realtime/stream?live=1&workspace_id=organization",
+    ]);
+  });
+
+  it("streams SSE events into realtimeFeed cache, deduplicates seq, invalidates presence, and reconnects on error", async () => {
     const qc = new QueryClient();
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
     useAppStore.setState({ workspaceId: "" });
@@ -94,8 +108,9 @@ describe("useRealtimeStream", () => {
       wrapper: makeWrapper(qc),
     });
 
+    await act(async () => {});
     const es = MockEventSource.instances[0]!;
-    expect(es.url).toContain("/realtime/stream?live=1");
+    expect(es.url).toBe("http://127.0.0.1:4825/realtime/stream?live=1");
     expect(es.url).not.toContain("workspace_id=");
     expect(es.withCredentials).toBe(true);
 
@@ -138,8 +153,8 @@ describe("useRealtimeStream", () => {
     expect(result.current.transport).toBe("polling");
     expect(result.current.pollingInterval).toBe(8000);
 
-    act(() => {
-      vi.advanceTimersByTime(1600);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
     });
     expect(MockEventSource.instances).toHaveLength(2);
 

@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **14.7.0 — Private Scope, Verified Index**.
+Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and

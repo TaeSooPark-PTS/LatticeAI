@@ -20,6 +20,10 @@
     "whole-image delta: naming where the change is makes the claim more",
     "specific, not less."
   ],
+  "14.8.0": {
+    "_why": ["Behavior fixes for archive restore, workflows, workspace switching, model loading, and live activity preserve the initial page layouts."],
+    "claims": []
+  },
   "14.7.0": {
     "_why": [
       "Private Scope, Verified Index (14.7.0) adds document/note visibility",

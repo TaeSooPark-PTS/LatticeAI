@@ -12,7 +12,9 @@ from latticeai.core.hf_revisions import (
     fetch_pinned_snapshot,
     find_cached_snapshot,
     require_pinned_revision,
+    require_sha256_enabled,
     resolve_revision,
+    verified_cached_snapshot,
 )
 
 AUTO_PROVIDER = "auto"
@@ -119,9 +121,17 @@ def cached_snapshot(
 
 
 def _snapshot_dir(
-    repo_id: str, roots: List[Path], env: Optional[Mapping[str, str]] = None
+    repo_id: str,
+    roots: List[Path],
+    env: Optional[Mapping[str, str]] = None,
+    override: Optional[str] = None,
 ) -> Optional[Path]:
-    found = cached_snapshot(resolve_revision(repo_id, env=env), roots)
+    found = verified_cached_snapshot(
+        resolve_revision(repo_id, override=override, env=env),
+        roots,
+        _has_model_files,
+        env,
+    )
     return found.path if found is not None else None
 
 
@@ -159,11 +169,13 @@ def pinned_model_target(
     request = require_pinned_revision(
         resolve_revision(raw, override=override, env=env), env=env
     )
-    if request.source == REVISION_UNPINNED:
-        return raw
-    found = cached_snapshot(request, hf_cache_roots(env))
+    found = verified_cached_snapshot(
+        request, hf_cache_roots(env), _has_model_files, env
+    )
     if found is not None:
         return str(found.path)
+    if request.source == REVISION_UNPINNED and not require_sha256_enabled(env):
+        return raw
     return str(fetch_pinned_snapshot(request, env=env).path)
 
 

@@ -2,7 +2,7 @@
 
 # Privacy
 
-Current release: **14.7.0 — Private Scope, Verified Index**.
+Current release: **14.8.0 — Safe Restore, Reliable Runs**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can

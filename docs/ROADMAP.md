@@ -2,11 +2,11 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — point-in-time gap inventory, refreshed at **v14.7.0**
-> (2026-11-28). Not a canonical current-release document; version gates do not
+> **Status: reference** — point-in-time gap inventory, refreshed at **v14.8.0**
+> (2026-11-29). Not a canonical current-release document; version gates do not
 > bind it.
 
-As of **2026-11-28**, against the **14.7.0 — Private Scope, Verified Index** tree. This page
+As of **2026-11-29**, against the **14.8.0 — Safe Restore, Reliable Runs** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
@@ -20,7 +20,7 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 ---
 
-## Recently Closed (`v13.0.0` – `v14.7.0`) — Do Not Reopen
+## Recently Closed (`v13.0.0` – `v14.8.0`) — Do Not Reopen
 
 | Item | Shipped In | Resolution |
 | --- | --- | --- |

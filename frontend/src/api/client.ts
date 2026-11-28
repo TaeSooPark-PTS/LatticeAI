@@ -467,7 +467,7 @@ export const latticeApi = {
   memoryRebuild: () => post("/api/memory/rebuild", { target: "vector" }, {}),
   chatHistory: () => get("/history/conversations", []),
   searchHistory: (q: string) => get<Record<string, unknown>>("/history/search", { results: [], query: "" }, { q }),
-  conversation: (id: string) => get(`/history/conversations/${encodeURIComponent(id)}`, { messages: [] }),
+  conversation: (id: string, signal?: AbortSignal) => get(`/history/conversations/${encodeURIComponent(id)}`, { messages: [] }, undefined, signal),
   deleteConversation: (id: string) => del(`/history/conversations/${encodeURIComponent(id)}`, {}),
   streamChat,
   resumeAgentApproval,

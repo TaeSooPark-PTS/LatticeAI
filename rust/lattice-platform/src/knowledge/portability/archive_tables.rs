@@ -40,8 +40,6 @@ pub(super) fn apply_decrypted_payload(
     let has_sqlite = entries.iter().any(|e| e == SQLITE_ENTRY);
     let has_json = entries.iter().any(|e| e == GRAPH_EXPORT_ENTRY);
 
-    let blobs_restored = restore_blobs_from_archive(&mut inner_zip, &blobs_dir(state))?;
-
     if mode == "replace" && has_sqlite {
         let exports = state.exports_dir();
         let snapshot = exports.join(format!(".kg-archive-restore-{}.sqlite", stamp()));
@@ -67,6 +65,7 @@ pub(super) fn apply_decrypted_payload(
         let data: Value =
             serde_json::from_str(&text).map_err(|e| format!("Corrupt graph_export.json: {e}"))?;
         restore_tables_transactionally(state, &data, mode == "replace")?;
+        lattice_retrieval::native_hnsw::invalidate_db(&state.config.graph_db_path());
     } else {
         return Err(
             "Encrypted archive contains neither knowledge_graph.sqlite nor graph_export.json."
@@ -83,6 +82,8 @@ pub(super) fn apply_decrypted_payload(
     }
     let live_counts = query_live_counts(&live_path)?;
     verify_post_restore_counts(manifest, &live_counts, mode)?;
+    let blobs_restored =
+        restore_blobs_from_archive(&mut inner_zip, &blobs_dir(state), mode == "merge")?;
     Ok((blobs_restored, live_counts))
 }
 

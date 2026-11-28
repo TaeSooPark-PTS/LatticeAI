@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from latticeai.core.hf_revisions import PINNED_HF_REVISIONS
 from latticeai.core.model_resolution import ModelResolution
 from latticeai.models.model_providers import OPENAI_COMPATIBLE_PROVIDERS
 from latticeai.services.embedding_recommendation import get_public_mirror_repos
@@ -270,7 +271,7 @@ def test_omlx_model_resolution_and_hf_cache_normalization(
         / "hub"
         / "models--mlx-community--Qwen3.8-27B-4bit"
         / "snapshots"
-        / "rev1"
+        / PINNED_HF_REVISIONS["mlx-community/Qwen3.8-27B-4bit"]
     )
     snap.mkdir(parents=True)
     (snap / "config.json").write_text('{"model_type":"qwen3_5"}', encoding="utf-8")
