@@ -195,7 +195,7 @@ describe("CytoscapeGraph", () => {
     while (queue.length) {
       queue.shift()!(16);
     }
-    expect(cy.add).toHaveBeenCalledTimes(10);
+    expect(cy.add).toHaveBeenCalledTimes(22);
     expect(screen.getByTestId("brain-cytoscape").dataset.layout).toBe("preset");
   });
 
