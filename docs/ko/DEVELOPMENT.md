@@ -14,7 +14,7 @@ python3 -m venv .venv
 npm ci
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host
 LATTICEAI_HOST_BIN="$PWD/rust/target/debug/lattice-host" \
-  LATTICEAI_WORKER_PYTHON="$PWD/.venv/bin/python" npm start
+  LATTICEAI_WORKER_PYTHON="$PWD/.venv/bin/python" node bin/ltcai.js
 ```
 
 [웹 스튜디오](http://127.0.0.1:4825/app)를 엽니다. `4825`가 사용 중이었다면 호스트가 출력한 포트로 접속하세요. Apple Silicon의 MLX로 대화를 시험하려면 `.venv/bin/python -m pip install -e ".[local]"`로 로컬 모델 의존성을 추가합니다.

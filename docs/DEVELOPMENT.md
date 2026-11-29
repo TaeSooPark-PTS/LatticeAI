@@ -14,7 +14,7 @@ python3 -m venv .venv
 npm ci
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host
 LATTICEAI_HOST_BIN="$PWD/rust/target/debug/lattice-host" \
-  LATTICEAI_WORKER_PYTHON="$PWD/.venv/bin/python" npm start
+  LATTICEAI_WORKER_PYTHON="$PWD/.venv/bin/python" node bin/ltcai.js
 ```
 
 Open [Web Studio](http://127.0.0.1:4825/app), or use the port printed by the host if `4825` was busy. To test chat with MLX on Apple Silicon, add the local model dependencies with `.venv/bin/python -m pip install -e ".[local]"`.
