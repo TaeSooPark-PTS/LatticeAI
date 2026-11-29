@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **15.0.1 — Native Runtime, Living Studio**.
+Current release: **15.0.2 — Native Runtime, Living Studio**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and

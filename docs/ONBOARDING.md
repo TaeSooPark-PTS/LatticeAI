@@ -4,7 +4,7 @@
 
 ## Install on a Mac
 
-Open the [latest GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest#assets). In **Assets**, download the Apple Silicon `.dmg`, open it, and drag **Lattice AI** into **Applications**.
+On an Apple Silicon Mac, download [Lattice AI_15.0.2_aarch64.dmg](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.0.2/Lattice.AI_15.0.2_aarch64.dmg), open it, and drag **Lattice AI** into **Applications**.
 
 On first launch, choose your language, set up the local owner profile, and download a model suggested for your computer. Open **Sources → Add documents** and pick a file. When it appears in your library, return to chat, ask a question about it, and select a citation to inspect its source.
 
@@ -12,7 +12,7 @@ On first launch, choose your language, set up the local owner profile, and downl
 
 For macOS or Linux, the [Developer Quick Start](../README.md#developer-quick-start) builds the native CLI and tests search. The [development guide](DEVELOPMENT.md#run-web-studio-from-source) explains how to start Web Studio locally with the model worker. The [operations guide](OPERATIONS.md) covers running a server and backing up your library.
 
-Current release: **15.0.1 — Native Runtime, Living Studio**.
+Current release: **15.0.2 — Native Runtime, Living Studio**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind

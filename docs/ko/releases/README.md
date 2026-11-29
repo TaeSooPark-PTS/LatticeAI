@@ -6,6 +6,7 @@ Lattice AI(`v13.0.0` 이후)의 버전별 상세 릴리스 노트입니다. 통�
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 15.0.2 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.2.md](./RELEASE_NOTES_v15.0.2.md) |
 | 15.0.1 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.1.md](./RELEASE_NOTES_v15.0.1.md) |
 | 15.0.0 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.0.md](./RELEASE_NOTES_v15.0.0.md) |
 | 14.9.0 | Native Paths, Inspectable Runs | [RELEASE_NOTES_v14.9.0.md](./RELEASE_NOTES_v14.9.0.md) |

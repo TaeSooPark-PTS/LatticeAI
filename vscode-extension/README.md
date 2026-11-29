@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.0.1 — Native Runtime, Living Studio** keeps the extension in step with a Lattice AI host (`451` paths / `496` operations) featuring `lattice-render`, native PDF/AST ingest, SIMD HNSW + Global GraphRAG + 3D layout, durable multi-agent workflows, outbound MCP client, Realtime WS/SSE streams, slimmed 16-route Python worker, and Tauri 2.11 desktop integration. Full disclosure is in `docs/releases/RELEASE_NOTES_v15.0.1.md`.
+**15.0.2 — Native Runtime, Living Studio** keeps the extension in step with a Lattice AI host (`451` paths / `496` operations) featuring `lattice-render`, native PDF/AST ingest, SIMD HNSW + Global GraphRAG + 3D layout, durable multi-agent workflows, outbound MCP client, Realtime WS/SSE streams, slimmed 16-route Python worker, and Tauri 2.11 desktop integration. See the [v15.0.2 release notes](../docs/releases/RELEASE_NOTES_v15.0.2.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

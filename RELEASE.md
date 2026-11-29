@@ -17,6 +17,14 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.0.2 — Native Runtime, Living Studio (2026-11-30)
+
+- Updated the Tauri desktop dependency `serde_with` from `3.17.0` to `3.25.0` in `src-tauri`. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.0.2.md).
+
+Build artifacts — `dist/ltcai-15.0.2-py3-none-any.whl`, `dist/ltcai-15.0.2.tar.gz`, `ltcai-15.0.2.tgz`, `dist/ltcai-15.0.2.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.2_aarch64.dmg`.
+
 ## v15.0.1 — Native Runtime, Living Studio (2026-11-30)
 
 - Hugging Face downloads require commit pins by default, verify SHA-256 digests where available, and retain offline loading of cached models.

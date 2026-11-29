@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.0.2 - Native Runtime, Living Studio] (2026-11-30)
+
+- Updated the Tauri desktop dependency `serde_with` from `3.17.0` to `3.25.0` in `src-tauri`. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.0.2.md).
+
 # [v15.0.1 - Native Runtime, Living Studio] (2026-11-30)
 
 - Hugging Face downloads require commit pins by default, verify SHA-256 digests where available, and retain offline loading of cached models.
@@ -195,10 +201,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.0.1** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `14.x` and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.0.2** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.0.2 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.0.2.md)
 - [v15.0.1 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.0.1.md)
 - [v15.0.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.0.0.md)
 - [v14.9.0 - Native Paths, Inspectable Runs](docs/releases/RELEASE_NOTES_v14.9.0.md)

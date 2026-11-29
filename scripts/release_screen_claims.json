@@ -20,6 +20,10 @@
     "whole-image delta: naming where the change is makes the claim more",
     "specific, not less."
   ],
+  "15.0.2": {
+    "_why": ["This patch updates the Tauri desktop serde_with dependency."],
+    "claims": []
+  },
   "15.0.1": {
     "_why": ["This patch updates model download security, inference URL handling, and documentation."],
     "claims": []
