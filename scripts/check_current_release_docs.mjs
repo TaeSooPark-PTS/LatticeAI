@@ -11,30 +11,25 @@ const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
 const releaseTheme = "Native Runtime, Living Studio";
-const title = `${version} — ${releaseTheme}`;
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [
   "AGENTS.md",
   "README.md",
-  "ARCHITECTURE.md",
   "FEATURE_STATUS.md",
   "PRIVACY.md",
   "SECURITY.md",
   "docs/COMMUNITY_AND_PLUGINS.md",
-  "docs/DEVELOPMENT.md",
   "docs/ONBOARDING.md",
   "docs/TRUST_MODEL.md",
   "docs/WHY_LATTICE.md",
   "docs/kg-schema.md",
   "vscode-extension/README.md",
   "docs/ko/AGENTS.md",
-  "docs/ko/ARCHITECTURE.md",
   "docs/ko/FEATURE_STATUS.md",
   "docs/ko/PRIVACY.md",
   "docs/ko/SECURITY.md",
   "docs/ko/COMMUNITY_AND_PLUGINS.md",
-  "docs/ko/DEVELOPMENT.md",
   "docs/ko/ONBOARDING.md",
   "docs/ko/TRUST_MODEL.md",
   "docs/ko/WHY_LATTICE.md",
@@ -87,13 +82,9 @@ for (const rel of currentReleaseFiles) {
 }
 
 for (const rel of [
-  "README.md",
-  "README.ko.md",
-  "ARCHITECTURE.md",
   "FEATURE_STATUS.md",
   "PRIVACY.md",
   "SECURITY.md",
-  "docs/ko/ARCHITECTURE.md",
   "docs/ko/FEATURE_STATUS.md",
   "docs/ko/PRIVACY.md",
   "docs/ko/SECURITY.md",
@@ -109,26 +100,20 @@ const exactArtifacts = [
   `src-tauri/target/release/bundle/dmg/Lattice AI_${version}_aarch64.dmg`,
 ];
 
-requireIncludes("ARCHITECTURE.md", `${version} exact artifact names:`);
-requireIncludes("docs/ko/ARCHITECTURE.md", `${version} 정확 버전 산출물 이름:`);
-for (const docRel of ["ARCHITECTURE.md", "docs/ko/ARCHITECTURE.md", "README.md", "README.ko.md"]) {
-  const text = read(docRel);
+for (const rel of ["RELEASE.md", "docs/ko/RELEASE.md"]) {
+  const [, currentRelease = ""] = read(rel).split(/^## v(?=\d)/m, 2);
   for (const artifact of exactArtifacts) {
-    if (!text.includes(artifact)) {
-      errors.push(`${docRel}: missing exact artifact filename ${artifact}`);
+    if (!currentRelease.includes(artifact)) {
+      errors.push(`${rel}: missing exact artifact filename ${artifact} in the latest release`);
     }
   }
-  for (const match of text.matchAll(/ltcai-(\d+\.\d+\.\d+)/g)) {
+  for (const match of currentRelease.matchAll(/ltcai-(\d+\.\d+\.\d+)/g)) {
     if (match[1] !== version) {
-      errors.push(`${docRel}: stale artifact version reference ${match[0]}`);
+      errors.push(`${rel}: stale artifact version reference ${match[0]}`);
     }
   }
 }
 
-requireIncludes("README.md", `The current release is **${title}**`);
-requireIncludes("README.md", `![v${version} Living Brain walkthrough]`);
-requireIncludes("README.ko.md", `**${title}**`);
-requireIncludes("README.ko.md", `![v${version} Living Brain 둘러보기]`);
 requireIncludes("RELEASE.md", `## v${version} — ${releaseTheme}`);
 requireIncludes("docs/ko/RELEASE.md", `## v${version} — ${releaseTheme}`);
 requireIncludes("docs/CHANGELOG.md", `## [${version}]`);
@@ -140,8 +125,6 @@ requireIncludes("RELEASE_NOTES.md", `13.0.0 through ${version}`);
 requireIncludes("docs/ko/SECURITY.md", `${version}`);
 requireIncludes("SECURITY.md", `${version.split(".").slice(0, 2).join(".")}.x (latest)`);
 
-requireIncludes("FEATURE_STATUS.md", "v13.0.0");
-requireIncludes("docs/ko/FEATURE_STATUS.md", "v13.0.0");
 for (const statusDoc of ["FEATURE_STATUS.md", "docs/ko/FEATURE_STATUS.md"]) {
   const text = read(statusDoc);
   if (/\b\d[\d,]*\s+(?:test files|tests|개 테스트)\b/i.test(text)) {

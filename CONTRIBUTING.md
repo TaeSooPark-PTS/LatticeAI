@@ -2,49 +2,7 @@
 
 # Contributing to Lattice AI
 
-## Development Environment Setup
-
-```bash
-git clone https://github.com/TaeSooPark-PTS/LatticeAI.git
-cd LatticeAI
-
-# Python environment (Python 3.11+ required)
-python3 -m venv venv
-source venv/bin/activate
-pip install -e ".[all]"
-pip install pytest pytest-asyncio
-
-# Start server (development mode — auto-reloads on code changes)
-python ltcai_cli.py --reload
-```
-
-### VS Code Extension Development
-
-```bash
-cd vscode-extension
-npm install
-npm run build        # Compile TypeScript
-npm run package:vsix # Build .vsix package
-```
-
-## Running Tests
-
-```bash
-# Run all tests
-python -m pytest tests/ -v
-
-# Unit tests only
-python -m pytest tests/unit/ -v
-
-# Specific file
-python -m pytest tests/unit/test_tools.py -v
-```
-
-Current core unit test highlights:
-- `tests/unit/test_security.py` — authentication, MIME validation, rate limiting (16 tests)
-- `tests/unit/test_tools.py` — `edit_file`, `grep`, `todo`, `read_file`, sandbox (23 tests)
-
-Please include tests covering your changes in every pull request.
+Start with the [Developer Quick Start](README.md#developer-quick-start), then use the [development guide](docs/DEVELOPMENT.md) to run Web Studio and choose the checks for your change.
 
 ## Pull Request Guidelines
 
@@ -64,7 +22,7 @@ Please include tests covering your changes in every pull request.
 
 ## Architecture Overview
 
-See [docs/architecture.md](docs/architecture.md).
+See the [system and code map](ARCHITECTURE.md#where-to-change-code).
 
 ## Reporting Security Vulnerabilities
 

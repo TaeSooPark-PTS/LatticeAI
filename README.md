@@ -2,92 +2,74 @@
 
 # Lattice AI
 
-**Ask questions about the documents and notes on your computer, and see which sources back the answer.** Your library stays on your device by default, and you can keep using it when you switch AI models.
+**Ask your files a question. Open the original source to check the answer.**
+
+Add meeting notes, PDFs, or a project folder to build a searchable library. Lattice AI stores your library on your computer by default, and you can keep using it when you switch AI models.
 
 [Try the app](#try-the-app) · [Developer Quick Start](#developer-quick-start)
 
-## Try the App
+## Try the app
 
-[**Download for macOS (Apple Silicon)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)
+[**Download for Mac (Apple Silicon)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest#assets) · [Web Studio and setup help](docs/ONBOARDING.md)
 
-1. Open Lattice AI and follow the setup prompts to load the recommended local model.
-2. Add a set of meeting notes and ask, “What launch date did we decide on?”
-3. Open the source cited in the answer to check the decision in the original notes.
+1. Open the app and follow setup to download and load a recommended local model. The initial download needs an internet connection.
+2. Add a meeting note from **Sources** and ask in chat, “When did we agree to launch?”
+3. Select a citation in the answer to see where the date came from.
 
-[First-run guide](docs/ONBOARDING.md)
+![Lattice AI chat home with a question box, source suggestions, and recent conversations](output/release/v15.0.0/screenshots/04-brain-chat-home.png)
 
 <details>
-<summary>Watch the app walkthrough</summary>
+<summary>Watch the walkthrough</summary>
 
-![v15.0.0 Living Brain walkthrough](output/release/v15.0.0/gifs/v15.0.0-living-brain-walkthrough.gif)
+![Lattice AI app walkthrough](output/release/v15.0.0/gifs/v15.0.0-living-brain-walkthrough.gif)
 
-[More screenshots](output/release/v15.0.0/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.0.0/SCREENSHOT_INDEX.md)
 
 </details>
 
 ## Developer Quick Start
 
-Run the local server from source, add one Markdown file, and find it by a phrase from its contents. **This keyword search needs no AI model, API key, Python worker, or frontend build.** The first build needs a current Rust toolchain (Cargo), Git, and a network connection to fetch dependencies. On Linux, install `pkg-config` and OpenSSL development headers.
+**Prerequisites.** macOS or Linux, Git, and a current Rust toolchain with Cargo. Install the platform's C/C++ build tools (Xcode Command Line Tools on macOS, or a C/C++ compiler, `pkg-config`, and OpenSSL development headers on Linux). The first build downloads dependencies. **Keyword search here requires no AI model, API key, Python worker, or frontend build.**
 
-From a terminal on macOS or Linux, build and start the server with a fresh temporary data directory. The example uses port `14825`; keep the server running and use the port it prints if `14825` is already in use.
+Build the host and start it in a temporary data directory.
 
 ```bash
 git clone https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
-  LATTICEAI_DATA_DIR="$(mktemp -d)" \
-  ./rust/target/debug/lattice-host serve --port 14825 --worker-mode disabled
+  LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
+    --bind 127.0.0.1 --port 14825 --worker-mode disabled --no-jobs
 ```
 
-In a second terminal, from the same checkout, add and search the sample file.
+Open a second terminal in the same checkout. If the server prints a different port, use it in both commands below.
 
 ```bash
 sample_dir="$(mktemp -d)"
 printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/meeting-notes.md"
 ./rust/target/debug/lattice-host ingest --port 14825 "$sample_dir/meeting-notes.md" &&
-  ./rust/target/debug/lattice-host search --port 14825 --mode keyword "Aurora"
+  ./rust/target/debug/lattice-host search --port 14825 --mode keyword Aurora
 ```
 
-**Expected result** — The search results list `meeting-notes.md`. Stop the server with Ctrl+C when finished.
+**Expected result.** Search lists `meeting-notes.md` with “The Aurora launch is on May 12.” Import reports `partial` because this run skips semantic embeddings. Press Ctrl+C in the first terminal to stop the server.
 
-When you’re ready to change the code or run the full app from source, continue with the [development guide](docs/DEVELOPMENT.md).
+[Develop the full app](docs/DEVELOPMENT.md) · [Find your way around the code](ARCHITECTURE.md)
 
-## Dive Deeper
+## Explore when you need more
 
 <details>
-<summary>Other ways to run and use Lattice AI</summary>
+<summary>Web Studio, CLI, and extensions</summary>
 
-- **Web Studio and CLI** — See the [local setup and operating guide](docs/OPERATIONS.md). For terminal commands and search filters, run `lattice-host --help` or `lattice-host search --help`. Packages are available on [PyPI](https://pypi.org/project/ltcai/) and [npm](https://www.npmjs.com/package/ltcai).
-- **Extensions** — The editor extension is on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai) and [Open VSX](https://open-vsx.org/extension/parktaesoo/ltcai). See the [browser extension source](browser-extension/) for browser capture.
+- [Install and run Web Studio or the CLI](docs/ONBOARDING.md#web-studio-and-cli)
+- [VS Code extension](vscode-extension/README.md) · [Browser capture](browser-extension/README.md)
 
 </details>
 
 <details>
-<summary>Architecture, advanced search, and agents</summary>
+<summary>Advanced search, agents, and workflows</summary>
 
-- [System architecture](ARCHITECTURE.md) covers the Rust host, ingestion, and search. The [feature matrix](FEATURE_STATUS.md) describes what ships today.
-- The [agent harness benchmark](docs/ADAPTIVE_HARNESS_BENCHMARK.md) includes the results, methodology, and reproduction steps.
-- [Why Lattice AI](docs/WHY_LATTICE.md), [privacy](PRIVACY.md), and the [trust model](docs/TRUST_MODEL.md) explain local storage, optional cloud use, and approval boundaries.
-
-</details>
-
-## Current Release
-
-The current release is **15.0.0 — Native Runtime, Living Studio**. See the [release notes](docs/releases/RELEASE_NOTES_v15.0.0.md) or the [changelog](docs/CHANGELOG.md).
-
-<details>
-<summary>Distribution artifacts and release process</summary>
-
-Expected artifacts for 15.0.0 must use exact filenames:
-
-- `dist/ltcai-15.0.0-py3-none-any.whl`
-- `dist/ltcai-15.0.0.tar.gz`
-- `ltcai-15.0.0.tgz`
-- `dist/ltcai-15.0.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`
-
-[Release guide](RELEASE.md) · [CI and release gates](docs/CI_AND_RELEASE_GATES.md)
+- [Search and the knowledge graph](ARCHITECTURE.md#follow-a-file-through-the-system)
+- [Agent runtime](docs/MULTI_AGENT_RUNTIME.md) explains the deterministic default multi-agent runner, which does not call a model. See the [Workflow Studio guide](docs/WORKFLOW_DESIGNER.md) for building and inspecting workflows.
 
 </details>
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

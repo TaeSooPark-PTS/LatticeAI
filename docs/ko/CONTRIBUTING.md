@@ -2,49 +2,7 @@
 
 # Lattice AI 기여 가이드
 
-## 개발 환경 설정
-
-```bash
-git clone https://github.com/TaeSooPark-PTS/LatticeAI.git
-cd LatticeAI
-
-# Python 환경 (Python 3.11+ 필요)
-python3 -m venv venv
-source venv/bin/activate
-pip install -e ".[all]"
-pip install pytest pytest-asyncio
-
-# 서버 실행 (개발 모드 — 코드 변경 시 자동 재시작)
-python ltcai_cli.py --reload
-```
-
-### VS Code 확장 개발
-
-```bash
-cd vscode-extension
-npm install
-npm run build        # TypeScript 컴파일
-npm run package:vsix # .vsix 패키지 생성
-```
-
-## 테스트 실행
-
-```bash
-# 전체 테스트
-python -m pytest tests/ -v
-
-# 유닛 테스트만
-python -m pytest tests/unit/ -v
-
-# 특정 파일
-python -m pytest tests/unit/test_tools.py -v
-```
-
-현재 테스트 현황:
-- `tests/unit/test_security.py` — 인증, MIME 검증, rate limit (16개)
-- `tests/unit/test_tools.py` — `edit_file`, `grep`, `todo`, `read_file`, 샌드박스 (23개)
-
-PR에는 변경사항에 대한 테스트를 포함해 주세요.
+[Developer Quick Start](../../README.ko.md#developer-quick-start)로 시작하세요. 웹 스튜디오 실행과 변경 사항에 필요한 검사는 [개발 가이드](DEVELOPMENT.md)를 참고하세요.
 
 ## PR 가이드라인
 
@@ -70,7 +28,7 @@ PR에는 변경사항에 대한 테스트를 포함해 주세요.
 
 ## 아키텍처 개요
 
-[docs/ko/architecture-overview.md](./architecture-overview.md) (영문 원본: [docs/architecture.md](../architecture.md)) 참고
+[아키텍처의 코드 지도](ARCHITECTURE.md#수정할-코드-찾기)를 참고하세요.
 
 ## 보안 취약점 제보
 

@@ -34,26 +34,7 @@ def test_version_metadata_matches_release():
     assert __version__ == release
 
 
-def test_markdown_current_release_references_match_release():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    history = readme.split("## Release History", 1)[1]
-    assert "13.0.0" in history
-    for retired in (
-        "12.10.0",
-        "12.0.0",
-        "11.9.0",
-        "11.0.0",
-        "10.10.0",
-        "10.0.0",
-        "9.9.9",
-        "9.0.0",
-        "8.9.0",
-        "8.0.0",
-    ):
-        assert retired not in history, (
-            f"{retired} is below the supported v13.0.0+ floor"
-        )
-    assert "New in 1.3.0" not in readme
+def test_security_support_table_matches_release():
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     release = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     release_minor = ".".join(release.split(".")[:2])
