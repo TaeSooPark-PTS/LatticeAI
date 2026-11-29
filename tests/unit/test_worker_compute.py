@@ -482,6 +482,7 @@ def test_nothing_in_this_module_reaches_a_store_or_the_filesystem_it_keeps():
 
 
 def test_pdf_worker_fallback_preserves_the_page_count_for_an_empty_page():
+    pytest.importorskip("pdfplumber")
     pdf = Path(__file__).resolve().parents[2] / "rust/fixtures/ingest/tiny.pdf"
     reply = _client().post(
         "/worker/parse",

@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-render"
-version = "14.9.0"
+version = "15.0.0"
 dependencies = [
  "flate2",
  "lattice-ingest",
