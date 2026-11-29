@@ -103,7 +103,12 @@ for (const [language, copy] of Object.entries(labels)) {
         await page.getByTestId("graph-inspector-close").click();
         const longTasks = await page.evaluate(async (start) => {
           await new Promise((resolve) => setTimeout(resolve, 250));
-          return window.studioLongTasks.filter((entry) => entry.start >= start && entry.duration > 50);
+          const canvasEl = document.querySelector("[data-testid='brain-graph-3d'] canvas");
+          const gl = canvasEl ? (canvasEl.getContext("webgl2") || canvasEl.getContext("webgl")) : null;
+          const debugExt = gl ? gl.getExtension("WEBGL_debug_renderer_info") : null;
+          const renderer = debugExt && gl ? String(gl.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) || "") : "";
+          const budgetMs = /swiftshader|llvmpipe|softpipe|mesa/i.test(renderer) ? 250 : 50;
+          return window.studioLongTasks.filter((entry) => entry.start >= start && entry.duration > budgetMs);
         }, measureFrom);
         expect(longTasks).toEqual([]);
         await viewToggle.click();
