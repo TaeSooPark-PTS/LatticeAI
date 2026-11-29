@@ -7,12 +7,10 @@ from typing import List, Optional, Sequence, Tuple
 
 CURRENT_RELEASE_BANNER_FILES: Tuple[str, ...] = (
     "AGENTS.md",
-    "ARCHITECTURE.md",
     "FEATURE_STATUS.md",
     "PRIVACY.md",
     "SECURITY.md",
     "docs/COMMUNITY_AND_PLUGINS.md",
-    "docs/DEVELOPMENT.md",
     "docs/ONBOARDING.md",
     "docs/TRUST_MODEL.md",
     "docs/WHY_LATTICE.md",
@@ -22,16 +20,15 @@ CURRENT_RELEASE_BANNER_FILES: Tuple[str, ...] = (
 MARKER_FILES: Tuple[str, ...] = (
     "AGENTS.md",
     "README.md",
+    "README.ko.md",
     "RELEASE.md",
     "docs/CHANGELOG.md",
     "RELEASE_NOTES.md",
-    "ARCHITECTURE.md",
     "FEATURE_STATUS.md",
     "PRIVACY.md",
     "SECURITY.md",
     "vscode-extension/README.md",
     "docs/COMMUNITY_AND_PLUGINS.md",
-    "docs/DEVELOPMENT.md",
     "docs/ONBOARDING.md",
     "docs/TRUST_MODEL.md",
     "docs/WHY_LATTICE.md",
@@ -83,14 +80,6 @@ def _update_banner_marker(
             new_text,
             count=1,
         )
-    elif rel == "ARCHITECTURE.md":
-        new_text = re.sub(
-            rf"(?m)^({_SEMVER_CAP})( exact artifact names:)",
-            f"{version}\\3",
-            new_text,
-            count=1,
-        )
-        new_text = _replace_artifacts_for_version(new_text, current, version)
     elif rel == "SECURITY.md":
         new_text = re.sub(
             rf"((?:11|12|13)\.0\.0 through ){_SEMVER_CAP}",
@@ -105,58 +94,22 @@ def _update_banner_marker(
             new_text,
             count=1,
         )
-    elif rel == "docs/DEVELOPMENT.md":
-        new_text = re.sub(
-            rf"(For ){_SEMVER_CAP}( release work, exact artifacts are:)",
-            f"\\g<1>{version}\\g<3>",
-            new_text,
-            count=1,
-        )
-        new_text = _replace_artifacts_for_version(new_text, current, version)
     return True, current, new_text, (current != version or new_text != text)
 
 
-def _update_readme_marker(text: str, version: str) -> Tuple[bool, str, str, bool]:
-    pattern = rf"(The current release is \*\*){_SEMVER_CAP}(\s+[—-]\s+[^*]+\*\*)"
-    m = re.search(pattern, text)
-    if not m:
-        alt = rf"(Current release:\s+\*\*){_SEMVER_CAP}(\s*[—-]?[^*]*\*\*)"
-        m = re.search(alt, text)
-        if not m:
-            return False, "", text, False
-        pattern = alt
-    current = m.group(2)
-    new_text = re.sub(
-        pattern,
-        lambda match: f"{match.group(1)}{version}{match.group(3)}",
-        text,
-        count=1,
+def _update_readme_media(text: str, version: str) -> Tuple[bool, str, str, bool]:
+    release = re.compile(r"output/release/v(\d+\.\d+\.\d+)/")
+    versions = release.findall(text)
+    if not versions:
+        return False, "", text, False
+    current = next((found for found in versions if found != version), version)
+    updated = release.sub(f"output/release/v{version}/", text)
+    updated = re.sub(
+        r"(?<=/gifs/)v\d+\.\d+\.\d+(?=-living-brain-walkthrough\.gif)",
+        f"v{version}",
+        updated,
     )
-    if current != version:
-        esc = re.escape(current)
-        new_text = re.sub(
-            rf"output/release/v{esc}/",
-            f"output/release/v{version}/",
-            new_text,
-        )
-        new_text = re.sub(
-            rf"v{esc}-living-brain-walkthrough\.gif",
-            f"v{version}-living-brain-walkthrough.gif",
-            new_text,
-        )
-        new_text = re.sub(
-            rf"!\[v{esc} Living Brain walkthrough\]",
-            f"![v{version} Living Brain walkthrough]",
-            new_text,
-        )
-        new_text = re.sub(
-            rf"(Expected artifacts for ){esc}( must use exact filenames:)",
-            f"\\g<1>{version}\\g<2>",
-            new_text,
-            count=1,
-        )
-        new_text = _replace_artifacts_for_version(new_text, current, version)
-    return True, current, new_text, (current != version or new_text != text)
+    return True, current, updated, updated != text
 
 
 def _update_release_marker(text: str, version: str) -> Tuple[bool, str, str, bool]:
@@ -215,8 +168,8 @@ def inspect_or_update_marker_file(
 ) -> Tuple[bool, str, str, bool]:
     if rel in CURRENT_RELEASE_BANNER_FILES:
         return _update_banner_marker(rel, text, version)
-    if rel == "README.md":
-        return _update_readme_marker(text, version)
+    if rel in {"README.md", "README.ko.md"}:
+        return _update_readme_media(text, version)
     if rel == "RELEASE.md":
         return _update_release_marker(text, version)
     if rel == "docs/CHANGELOG.md":
@@ -285,8 +238,8 @@ def bump_markers(
             failures += 1
             continue
         if check:
-            status = "ok" if current == version else f"MISMATCH ({current})"
-            if current != version:
+            status = "ok" if not changed else f"MISMATCH ({current})"
+            if changed:
                 failures += 1
             print(f"  {status:>9}  {rel}")
             continue

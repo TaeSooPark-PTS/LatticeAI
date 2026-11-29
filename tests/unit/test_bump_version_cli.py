@@ -213,16 +213,14 @@ def test_markers_subcommand_updates_current_release_and_preserves_history(
         "# LatticeAI Project AGENTS.md\n\nCurrent release: **1.0.0 — Deep Vector**.\n",
         encoding="utf-8",
     )
-    (tmp_path / "README.md").write_text(
-        "# Lattice AI\n\n"
-        "![v1.0.0 Living Brain walkthrough](output/release/v1.0.0/gifs/v1.0.0-living-brain-walkthrough.gif)\n\n"
-        "The current release is **1.0.0 — Deep Vector**:\n"
-        "See [docs/releases/RELEASE_NOTES_v1.0.0.md](docs/releases/RELEASE_NOTES_v1.0.0.md).\n"
-        "Expected artifacts for 1.0.0 must use exact filenames:\n"
-        "- `dist/ltcai-1.0.0-py3-none-any.whl`\n"
-        "- `src-tauri/target/release/bundle/dmg/Lattice AI_1.0.0_aarch64.dmg`\n",
-        encoding="utf-8",
-    )
+    for readme in ("README.md", "README.ko.md"):
+        (tmp_path / readme).write_text(
+            "# Lattice AI\n\n"
+            "![App home](output/release/v1.0.0/screenshots/04-brain-chat-home.png)\n"
+            "![App walkthrough](output/release/v1.0.0/gifs/v1.0.0-living-brain-walkthrough.gif)\n"
+            "[Screenshots](output/release/v1.0.0/SCREENSHOT_INDEX.md)\n",
+            encoding="utf-8",
+        )
     (tmp_path / "RELEASE.md").write_text(
         "# Release Guide\n\n"
         "## v1.0.0 — Deep Vector (2026-11-11)\n\n"
@@ -246,11 +244,6 @@ def test_markers_subcommand_updates_current_release_and_preserves_history(
         "This repository keeps public release history from **11.0.0 through 1.0.0**.\n",
         encoding="utf-8",
     )
-    (tmp_path / "ARCHITECTURE.md").write_text(
-        "# Architecture\n\nCurrent release: **1.0.0 — Deep Vector**.\n\n"
-        "1.0.0 exact artifact names:\n- `dist/ltcai-1.0.0-py3-none-any.whl`\n",
-        encoding="utf-8",
-    )
     (tmp_path / "FEATURE_STATUS.md").write_text(
         "# Lattice AI Feature Status (v1.0.0)\n\nCurrent release: **1.0.0 — Deep Vector**.\n",
         encoding="utf-8",
@@ -265,12 +258,6 @@ def test_markers_subcommand_updates_current_release_and_preserves_history(
         "# VS Code Extension\n\n**1.0.0 — Deep Vector** adds features (`docs/releases/RELEASE_NOTES_v1.0.0.md`).\n",
         encoding="utf-8",
     )
-    (tmp_path / "docs" / "DEVELOPMENT.md").write_text(
-        "# Development\n\nCurrent release: **1.0.0 — Deep Vector**.\n"
-        "For 1.0.0 release work, exact artifacts are:\n- `dist/ltcai-1.0.0.vsix`\n",
-        encoding="utf-8",
-    )
-
     monkeypatch.setattr(targets, "REPO", tmp_path)
     assert cli.main(["markers", "2.4.0", "--check"]) == 1
     assert cli.main(["markers", "2.4.0"]) == 0
@@ -279,12 +266,14 @@ def test_markers_subcommand_updates_current_release_and_preserves_history(
     assert "Current release: **2.4.0 — Deep Vector**." in (
         tmp_path / "AGENTS.md"
     ).read_text(encoding="utf-8")
-    readme_text = (tmp_path / "README.md").read_text(encoding="utf-8")
-    assert "The current release is **2.4.0 — Deep Vector**" in readme_text
-    assert (
-        "output/release/v2.4.0/gifs/v2.4.0-living-brain-walkthrough.gif" in readme_text
-    )
-    assert "dist/ltcai-2.4.0-py3-none-any.whl" in readme_text
+    for readme in ("README.md", "README.ko.md"):
+        readme_text = (tmp_path / readme).read_text(encoding="utf-8")
+        assert "output/release/v2.4.0/screenshots/04-brain-chat-home.png" in readme_text
+        assert (
+            "output/release/v2.4.0/gifs/v2.4.0-living-brain-walkthrough.gif"
+            in readme_text
+        )
+        assert "output/release/v2.4.0/SCREENSHOT_INDEX.md" in readme_text
 
     release_text = (tmp_path / "RELEASE.md").read_text(encoding="utf-8")
     assert "## v2.4.0 — Deep Vector" in release_text

@@ -273,7 +273,7 @@ Do not create a separate docs cleanup commit unless explicitly requested.
 
 For release commits:
 
-- README.md must show the target version as current/latest.
+- README media must point to the target version's evidence. The download link uses GitHub's latest release.
 - RELEASE.md must describe the target release.
 - docs/CHANGELOG.md must include the target release entry.
 - GitHub Release notes must align with RELEASE.md / CHANGELOG.md.
