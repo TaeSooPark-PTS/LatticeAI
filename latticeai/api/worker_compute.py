@@ -97,10 +97,6 @@ WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "재순위 후보가 {count}개입니다. 한 번에 {limit}개까지입니다.",
         "en": "The rerank batch has {count} documents; the limit is {limit}.",
     },
-    "worker_compute.vector_query_invalid": {
-        "ko": "벡터 질의는 embedding_model, embedding_dim, vector 가 필요합니다.",
-        "en": "A vector query needs embedding_model, embedding_dim, and vector.",
-    },
 }
 
 
@@ -163,7 +159,6 @@ from .worker_compute_render import (
     RenderPptxRequest,
     RenderXlsxRequest,
     RerankRequest,
-    VectorQueryRequest,
     build_docx_bytes,
     build_pdf_bytes,
     build_pptx_bytes,
@@ -216,7 +211,6 @@ class _WorkerComputeDeps:
     transcriber: Optional[Callable[[str], str]]
     require_user: Callable[[Request], Any]
     enforce_rate_limit: Callable[[str, str], None]
-    db_path: Any
     reranker: Any = None
 
 
@@ -498,25 +492,6 @@ def _register_media_and_extract_routes(
             )
         return await asyncio.to_thread(build_extract_reply, req.text, kind)
 
-    @router.post("/worker/vector/query")
-    async def worker_vector_query(req: VectorQueryRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        language = resolve_language(request)
-        if not req.embedding_model or req.embedding_dim <= 0 or not req.vector:
-            raise http_error(422, "worker_compute.vector_query_invalid", language)
-        from latticeai.core.vector_index import query_sidecar
-
-        return await asyncio.to_thread(
-            query_sidecar,
-            workspace=req.workspace,
-            embedding_model=req.embedding_model,
-            embedding_dim=req.embedding_dim,
-            vector=req.vector,
-            k=req.k,
-            db_path=deps.db_path,
-        )
-
 
 def _register_rerank_route(router: APIRouter, deps: _WorkerComputeDeps) -> None:
     @router.post("/worker/rerank")
@@ -567,7 +542,6 @@ def create_worker_compute_router(
     transcriber: Optional[Callable[[str], str]] = None,
     require_user: Callable[[Request], Any],
     enforce_rate_limit: Callable[[str, str], None],
-    db_path: Any = None,
     reranker: Any = None,
 ) -> APIRouter:
     deps = _WorkerComputeDeps(
@@ -575,7 +549,6 @@ def create_worker_compute_router(
         transcriber=transcriber,
         require_user=require_user,
         enforce_rate_limit=enforce_rate_limit,
-        db_path=db_path,
         reranker=reranker,
     )
     router = APIRouter()
@@ -599,7 +572,6 @@ __all__ = [
     "ExtractRequest",
     "ParseRequest",
     "RerankRequest",
-    "VectorQueryRequest",
     "RenderDocxRequest",
     "RenderPdfRequest",
     "RenderPptxRequest",

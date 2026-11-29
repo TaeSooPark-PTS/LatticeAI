@@ -249,7 +249,7 @@ def test_index_totals_and_hashes_describe_the_files_on_disk():
         "families": 13,
         "operations": 474,
         "paths": 431,
-        "schemas": 181,
+        "schemas": 184,
     }
     for entry in index["fragments"]:
         text = (generator.FRAGMENT_DIR / entry["file"]).read_text(encoding="utf-8")
@@ -420,7 +420,6 @@ def test_internal_worker_seams_are_exempt_from_the_subset_check(tmp_path, capsys
         "/worker/render/pdf",
         "/worker/asr",
         "/worker/extract",
-        "/worker/vector/query",
         "/worker/rerank",
     }
 

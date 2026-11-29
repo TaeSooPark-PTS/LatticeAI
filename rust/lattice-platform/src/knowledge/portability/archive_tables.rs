@@ -1,22 +1,16 @@
-use std::io::{Cursor, Read};
 use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD as B64_STANDARD;
 use base64::Engine;
-use lattice_core::graph_write::chunk_parents::{clear_chunk_parents, import_chunk_parents};
-use rusqlite::params;
+use lattice_core::graph_write::chunk_parents::{clear_chunk_parents, CHUNK_PARENTS_SQL};
+use lattice_core::CoreError;
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde_json::{json, Value};
 
-use super::archive::{GRAPH_EXPORT_ENTRY, SQLITE_ENTRY};
-use super::crypto::validate_zip_entries;
-use super::graph::{
-    blobs_dir, export_parents, extract_named_file, query_values, replace_live_db,
-    restore_blobs_from_archive, table_count,
-};
-use super::postgres::stamp;
-use super::PortabilityState;
+use super::archive_merge::{import_row, MergeReport, MergeScopes};
+use super::graph::{export_parents, query_values, table_count};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub(super) struct LiveTableCounts {
     pub(super) nodes: u64,
     pub(super) edges: u64,
@@ -25,84 +19,22 @@ pub(super) struct LiveTableCounts {
     pub(super) ingestion_provenance: u64,
     pub(super) knowledge_sources: u64,
     pub(super) chunk_parents: u64,
+    pub(super) nodes_v2: u64,
+    pub(super) edges_v2: u64,
 }
 
-pub(super) fn apply_decrypted_payload(
-    state: &PortabilityState,
-    plaintext: &[u8],
-    manifest: &Value,
-    mode: &str,
-) -> Result<(usize, LiveTableCounts), String> {
-    let cursor = Cursor::new(plaintext);
-    let mut inner_zip =
-        zip::ZipArchive::new(cursor).map_err(|e| format!("Invalid inner ZIP payload: {e}"))?;
-    let entries = validate_zip_entries(&mut inner_zip)?;
-    let has_sqlite = entries.iter().any(|e| e == SQLITE_ENTRY);
-    let has_json = entries.iter().any(|e| e == GRAPH_EXPORT_ENTRY);
-
-    if mode == "replace" && has_sqlite {
-        let exports = state.exports_dir();
-        let snapshot = exports.join(format!(".kg-archive-restore-{}.sqlite", stamp()));
-        let extracted = extract_named_file(&mut inner_zip, SQLITE_ENTRY, &snapshot)?;
-        if extracted {
-            check_sqlite_integrity(&snapshot)?;
-            if let Some(graph) = &state.graph {
-                graph.store().discard_idle_handles();
-            }
-            let replace_res = replace_live_db(&state.config.graph_db_path(), &snapshot);
-            let _ = std::fs::remove_file(&snapshot);
-            replace_res?;
-            if let Some(graph) = &state.graph {
-                graph.store().bump_generation();
-            }
-        }
-    } else if has_json {
-        let mut entry = inner_zip
-            .by_name(GRAPH_EXPORT_ENTRY)
-            .map_err(|e| e.to_string())?;
-        let mut text = String::new();
-        entry.read_to_string(&mut text).map_err(|e| e.to_string())?;
-        let data: Value =
-            serde_json::from_str(&text).map_err(|e| format!("Corrupt graph_export.json: {e}"))?;
-        restore_tables_transactionally(state, &data, mode == "replace")?;
-        lattice_retrieval::native_hnsw::invalidate_db(&state.config.graph_db_path());
-    } else {
-        return Err(
-            "Encrypted archive contains neither knowledge_graph.sqlite nor graph_export.json."
-                .into(),
-        );
-    }
-
-    let live_path = state.config.graph_db_path();
-    let integrity = check_sqlite_integrity(&live_path)?;
-    if integrity != "ok" {
-        return Err(format!(
-            "Post-restore SQLite integrity check failed: {integrity}"
-        ));
-    }
-    let live_counts = query_live_counts(&live_path)?;
-    verify_post_restore_counts(manifest, &live_counts, mode)?;
-    let blobs_restored =
-        restore_blobs_from_archive(&mut inner_zip, &blobs_dir(state), mode == "merge")?;
-    Ok((blobs_restored, live_counts))
-}
-
-fn verify_post_restore_counts(
+pub(super) fn verify_post_restore_counts(
     manifest: &Value,
     live: &LiveTableCounts,
-    mode: &str,
 ) -> Result<(), String> {
     let Some(expected) = manifest.get("counts").and_then(Value::as_object) else {
         return Ok(());
     };
     let check = |label: &str, actual: u64| -> Result<(), String> {
-        let exp = expected.get(label).and_then(Value::as_u64).unwrap_or(0);
-        let ok = if mode == "replace" {
-            actual == exp
-        } else {
-            actual >= exp
+        let Some(exp) = expected.get(label).and_then(Value::as_u64) else {
+            return Ok(());
         };
-        if !ok {
+        if actual != exp {
             return Err(format!(
                 "Post-restore equivalence check failed for {label}: expected {exp}, found {actual}"
             ));
@@ -112,6 +44,8 @@ fn verify_post_restore_counts(
     check("nodes", live.nodes)?;
     check("edges", live.edges)?;
     check("chunks", live.chunks)?;
+    check("nodes_v2", live.nodes_v2)?;
+    check("edges_v2", live.edges_v2)?;
     if expected.contains_key("vector_embeddings") {
         check("vector_embeddings", live.vector_embeddings)?;
     }
@@ -132,6 +66,8 @@ pub(super) fn check_sqlite_integrity(path: &Path) -> Result<String, String> {
         return Err("SQLite database file missing during integrity check.".into());
     }
     let conn = lattice_core::db::open_read_only(path).map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF")
+        .map_err(|err| err.to_string())?;
     let status: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .map_err(|e| format!("PRAGMA integrity_check failed: {e}"))?;
@@ -141,7 +77,7 @@ pub(super) fn check_sqlite_integrity(path: &Path) -> Result<String, String> {
     Ok(status)
 }
 
-fn query_live_counts(path: &Path) -> Result<LiveTableCounts, String> {
+pub(super) fn query_live_counts(path: &Path) -> Result<LiveTableCounts, String> {
     let conn = lattice_core::db::open_read_only(path).map_err(|e| e.to_string())?;
     Ok(LiveTableCounts {
         nodes: table_count(&conn, "nodes"),
@@ -151,6 +87,8 @@ fn query_live_counts(path: &Path) -> Result<LiveTableCounts, String> {
         ingestion_provenance: table_count(&conn, "ingestion_provenance"),
         knowledge_sources: table_count(&conn, "knowledge_sources"),
         chunk_parents: table_count(&conn, "chunk_parents"),
+        nodes_v2: table_count(&conn, "nodes_v2"),
+        edges_v2: table_count(&conn, "edges_v2"),
     })
 }
 
@@ -376,154 +314,99 @@ pub(super) fn export_counts_json(export_payload: &Value, blob_count: usize) -> V
     counts
 }
 
-fn restore_tables_transactionally(
-    state: &PortabilityState,
+pub(super) fn restore_tables_transactionally(
+    conn: &mut Connection,
     data: &Value,
     clear_existing: bool,
-) -> Result<(), String> {
-    let Some(graph) = &state.graph else {
-        return Err("Graph writer is unavailable for transactional restore.".into());
+) -> Result<MergeReport, CoreError> {
+    if !data.is_object()
+        || [
+            "nodes",
+            "edges",
+            "chunks",
+            "chunk_parents",
+            "knowledge_sources",
+            "vector_embeddings",
+            "ingestion_provenance",
+            "nodes_v2",
+            "edges_v2",
+        ]
+        .iter()
+        .any(|key| data.get(key).is_some_and(|value| !value.is_array()))
+    {
+        return Err(CoreError::InvalidRequest(
+            "Corrupt graph_export.json tables.".into(),
+        ));
+    }
+    let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let scopes = if clear_existing {
+        None
+    } else {
+        Some(MergeScopes::new(&txn, data)?)
     };
-    graph
-        .store()
-        .with_write_txn(|txn| {
-            if clear_existing {
-                clear_chunk_parents(txn)?;
-                for tbl in [
-                    "vector_embeddings",
-                    "chunks",
-                    "edges",
-                    "ingestion_provenance",
-                    "knowledge_sources",
-                    "nodes",
-                    "edges_v2",
-                    "nodes_v2",
-                ] {
-                    txn.execute(&format!("DELETE FROM {tbl}"), [])?;
-                }
+    let mut report = MergeReport::default();
+    if clear_existing {
+        clear_chunk_parents(&txn)?;
+        for tbl in [
+            "vector_embeddings",
+            "chunks",
+            "edges",
+            "ingestion_provenance",
+            "knowledge_sources",
+            "nodes",
+            "edges_v2",
+            "nodes_v2",
+        ] {
+            txn.execute(&format!("DELETE FROM {tbl}"), [])?;
+        }
+    }
+    for row in array_rows(data, "nodes") {
+        let id = str_col(row, "id");
+        let tally = report.tally("nodes");
+        if scopes
+            .as_ref()
+            .is_some_and(|scopes| !scopes.permits_node(&id))
+        {
+            tally.conflicts.push(id);
+            continue;
+        }
+        import_row(
+            &txn,
+            tally,
+            "nodes",
+            "id, type, title, summary, metadata_json, raw_json, created_at, updated_at",
+            &id,
+            params![
+                str_col(row, "id"),
+                str_col(row, "type"),
+                str_col(row, "title"),
+                opt_str_col(row, "summary"),
+                str_col_or(row, "metadata_json", "{}"),
+                str_col_or(row, "raw_json", "{}"),
+                str_col(row, "created_at"),
+                str_col(row, "updated_at"),
+            ],
+        )?;
+    }
+    for row in array_rows(data, "nodes_v2") {
+        let emb = row
+            .get("embedding_b64")
+            .and_then(Value::as_str)
+            .and_then(|s| B64_STANDARD.decode(s).ok());
+        let id = str_col(row, "id");
+        let tally = report.tally("nodes_v2");
+        if let Some(scopes) = &scopes {
+            let crosses_scope = opt_str_col(row, "superseded_by").is_some()
+                && !scopes.permits_binding(&txn, row, &["id", "superseded_by"])?;
+            if !scopes.permits_node(&id) || crosses_scope {
+                tally.conflicts.push(id);
+                continue;
             }
-            for row in array_rows(data, "nodes") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "type"),
-                        str_col(row, "title"),
-                        opt_str_col(row, "summary"),
-                        str_col_or(row, "metadata_json", "{}"),
-                        str_col_or(row, "raw_json", "{}"),
-                        str_col(row, "created_at"),
-                        str_col(row, "updated_at"),
-                    ],
-                )?;
-            }
-            for row in array_rows(data, "edges") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO edges (id, from_node, to_node, type, weight, metadata_json, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "from_node"),
-                        str_col(row, "to_node"),
-                        str_col(row, "type"),
-                        row.get("weight").and_then(Value::as_f64).unwrap_or(1.0),
-                        str_col_or(row, "metadata_json", "{}"),
-                        str_col(row, "created_at"),
-                    ],
-                )?;
-            }
-            for row in array_rows(data, "chunks") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO chunks (id, source_node, text, metadata_json, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "source_node"),
-                        str_col(row, "text"),
-                        str_col_or(row, "metadata_json", "{}"),
-                        str_col(row, "created_at"),
-                    ],
-                )?;
-            }
-            import_chunk_parents(txn, array_rows(data, "chunk_parents"))?;
-            for row in array_rows(data, "knowledge_sources") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO knowledge_sources (id, root_path, os_type, drive_id, label, status, include_ocr, watch_enabled, consent_json, created_at, updated_at, last_scanned_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "root_path"),
-                        str_col(row, "os_type"),
-                        opt_str_col(row, "drive_id"),
-                        opt_str_col(row, "label"),
-                        str_col(row, "status"),
-                        row.get("include_ocr").and_then(Value::as_i64).unwrap_or(0),
-                        row.get("watch_enabled").and_then(Value::as_i64).unwrap_or(0),
-                        str_col_or(row, "consent_json", "{}"),
-                        str_col(row, "created_at"),
-                        str_col(row, "updated_at"),
-                        opt_str_col(row, "last_scanned_at"),
-                    ],
-                )?;
-            }
-            for row in array_rows(data, "vector_embeddings") {
-                let blob = row
-                    .get("embedding_b64")
-                    .and_then(Value::as_str)
-                    .and_then(|s| B64_STANDARD.decode(s).ok())
-                    .unwrap_or_default();
-                txn.execute(
-                    "INSERT OR REPLACE INTO vector_embeddings (item_id, item_type, source_node, text_hash, embedding, embedding_dim, embedding_model, metadata_json, indexed_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![
-                        str_col(row, "item_id"),
-                        str_col(row, "item_type"),
-                        str_col(row, "source_node"),
-                        str_col(row, "text_hash"),
-                        blob,
-                        row.get("embedding_dim").and_then(Value::as_i64).unwrap_or(0),
-                        str_col(row, "embedding_model"),
-                        str_col_or(row, "metadata_json", "{}"),
-                        str_col(row, "indexed_at"),
-                    ],
-                )?;
-            }
-            for row in array_rows(data, "ingestion_provenance") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO ingestion_provenance (id, node_id, source_type, source_uri, content_hash, title, pipeline, owner, workspace_id, captured_at, modified_at, embedded, linked, duplicate, agent_used, chunk_count, permissions_json, metadata_json, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "node_id"),
-                        str_col(row, "source_type"),
-                        opt_str_col(row, "source_uri"),
-                        opt_str_col(row, "content_hash"),
-                        opt_str_col(row, "title"),
-                        str_col(row, "pipeline"),
-                        opt_str_col(row, "owner"),
-                        opt_str_col(row, "workspace_id"),
-                        opt_str_col(row, "captured_at"),
-                        opt_str_col(row, "modified_at"),
-                        row.get("embedded").and_then(Value::as_i64).unwrap_or(0),
-                        row.get("linked").and_then(Value::as_i64).unwrap_or(0),
-                        row.get("duplicate").and_then(Value::as_i64).unwrap_or(0),
-                        opt_str_col(row, "agent_used"),
-                        row.get("chunk_count").and_then(Value::as_i64).unwrap_or(0),
-                        str_col_or(row, "permissions_json", "{}"),
-                        str_col_or(row, "metadata_json", "{}"),
-                        str_col(row, "created_at"),
-                    ],
-                )?;
-            }
-            for row in array_rows(data, "nodes_v2") {
-                let emb = row
-                    .get("embedding_b64")
-                    .and_then(Value::as_str)
-                    .and_then(|s| B64_STANDARD.decode(s).ok());
-                txn.execute(
-                    "INSERT OR REPLACE INTO nodes_v2 (id, type, legacy_type, label, summary, attrs, embedding, owner_id, workspace_id, visibility, superseded_by, valid_from, valid_to, created_at, updated_at, style, tone, importance_score, last_used)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+        }
+        import_row(
+                    &txn, tally, "nodes_v2",
+                    "id, type, legacy_type, label, summary, attrs, embedding, owner_id, workspace_id, visibility, superseded_by, valid_from, valid_to, created_at, updated_at, style, tone, importance_score, last_used",
+                    &id,
                     params![
                         str_col(row, "id"),
                         str_col(row, "type"),
@@ -546,11 +429,199 @@ fn restore_tables_transactionally(
                         opt_str_col(row, "last_used"),
                     ],
                 )?;
+    }
+    for row in array_rows(data, "edges") {
+        let id = str_col(row, "id");
+        let tally = report.tally("edges");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["from_node", "to_node"])? {
+                tally.conflicts.push(id);
+                continue;
             }
-            for row in array_rows(data, "edges_v2") {
-                txn.execute(
-                    "INSERT OR REPLACE INTO edges_v2 (id, source, target, type, legacy_type, weight, confidence, evidence, metadata, created_by, created_at, valid_from, valid_to, superseded_by)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        }
+        import_row(
+            &txn,
+            tally,
+            "edges",
+            "id, from_node, to_node, type, weight, metadata_json, created_at",
+            &id,
+            params![
+                str_col(row, "id"),
+                str_col(row, "from_node"),
+                str_col(row, "to_node"),
+                str_col(row, "type"),
+                row.get("weight").and_then(Value::as_f64).unwrap_or(1.0),
+                str_col_or(row, "metadata_json", "{}"),
+                str_col(row, "created_at"),
+            ],
+        )?;
+    }
+    if !array_rows(data, "chunk_parents").is_empty() {
+        txn.execute_batch(CHUNK_PARENTS_SQL)?;
+    }
+    for row in array_rows(data, "chunk_parents") {
+        let metadata = str_col(row, "metadata_json");
+        let metadata = if serde_json::from_str::<Value>(&metadata).is_ok() {
+            metadata
+        } else {
+            "{}".into()
+        };
+        let id = str_col(row, "id");
+        let tally = report.tally("chunk_parents");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["source_node"])? {
+                tally.conflicts.push(id);
+                continue;
+            }
+        }
+        import_row(
+            &txn,
+            tally,
+            "chunk_parents",
+            "id, source_node, parent_index, text, metadata_json, created_at",
+            &id,
+            params![
+                id,
+                str_col(row, "source_node"),
+                row.get("parent_index").and_then(Value::as_i64).unwrap_or(0),
+                str_col(row, "text"),
+                metadata,
+                str_col(row, "created_at"),
+            ],
+        )?;
+    }
+    for row in array_rows(data, "chunks") {
+        let id = str_col(row, "id");
+        let tally = report.tally("chunks");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["source_node"])?
+                || !super::archive_merge::permits_parent(&txn, row)?
+            {
+                tally.conflicts.push(id);
+                continue;
+            }
+        }
+        import_row(
+            &txn,
+            tally,
+            "chunks",
+            "id, source_node, text, metadata_json, created_at",
+            &id,
+            params![
+                str_col(row, "id"),
+                str_col(row, "source_node"),
+                str_col(row, "text"),
+                str_col_or(row, "metadata_json", "{}"),
+                str_col(row, "created_at"),
+            ],
+        )?;
+    }
+    for row in array_rows(data, "knowledge_sources") {
+        let id = str_col(row, "id");
+        let tally = report.tally("knowledge_sources");
+        import_row(
+                    &txn, tally, "knowledge_sources",
+                    "id, root_path, os_type, drive_id, label, status, include_ocr, watch_enabled, consent_json, created_at, updated_at, last_scanned_at",
+                    &id,
+                    params![
+                        str_col(row, "id"),
+                        str_col(row, "root_path"),
+                        str_col(row, "os_type"),
+                        opt_str_col(row, "drive_id"),
+                        opt_str_col(row, "label"),
+                        str_col(row, "status"),
+                        row.get("include_ocr").and_then(Value::as_i64).unwrap_or(0),
+                        row.get("watch_enabled").and_then(Value::as_i64).unwrap_or(0),
+                        str_col_or(row, "consent_json", "{}"),
+                        str_col(row, "created_at"),
+                        str_col(row, "updated_at"),
+                        opt_str_col(row, "last_scanned_at"),
+                    ],
+                )?;
+    }
+    for row in array_rows(data, "vector_embeddings") {
+        let blob = row
+            .get("embedding_b64")
+            .and_then(Value::as_str)
+            .and_then(|s| B64_STANDARD.decode(s).ok())
+            .unwrap_or_default();
+        let id = str_col(row, "item_id");
+        let tally = report.tally("vector_embeddings");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["source_node"])?
+                || !scopes.permits_node(&id)
+                || !super::archive_merge::permits_vector_item(&txn, row)?
+            {
+                tally.conflicts.push(id);
+                continue;
+            }
+        }
+        import_row(
+                    &txn, tally, "vector_embeddings",
+                    "item_id, item_type, source_node, text_hash, embedding, embedding_dim, embedding_model, metadata_json, indexed_at",
+                    &id,
+                    params![
+                        str_col(row, "item_id"),
+                        str_col(row, "item_type"),
+                        str_col(row, "source_node"),
+                        str_col(row, "text_hash"),
+                        blob,
+                        row.get("embedding_dim").and_then(Value::as_i64).unwrap_or(0),
+                        str_col(row, "embedding_model"),
+                        str_col_or(row, "metadata_json", "{}"),
+                        str_col(row, "indexed_at"),
+                    ],
+                )?;
+    }
+    for row in array_rows(data, "ingestion_provenance") {
+        let id = str_col(row, "id");
+        let tally = report.tally("ingestion_provenance");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["node_id"])? {
+                tally.conflicts.push(id);
+                continue;
+            }
+        }
+        import_row(
+                    &txn, tally, "ingestion_provenance",
+                    "id, node_id, source_type, source_uri, content_hash, title, pipeline, owner, workspace_id, captured_at, modified_at, embedded, linked, duplicate, agent_used, chunk_count, permissions_json, metadata_json, created_at",
+                    &id,
+                    params![
+                        str_col(row, "id"),
+                        str_col(row, "node_id"),
+                        str_col(row, "source_type"),
+                        opt_str_col(row, "source_uri"),
+                        opt_str_col(row, "content_hash"),
+                        opt_str_col(row, "title"),
+                        str_col(row, "pipeline"),
+                        opt_str_col(row, "owner"),
+                        opt_str_col(row, "workspace_id"),
+                        opt_str_col(row, "captured_at"),
+                        opt_str_col(row, "modified_at"),
+                        row.get("embedded").and_then(Value::as_i64).unwrap_or(0),
+                        row.get("linked").and_then(Value::as_i64).unwrap_or(0),
+                        row.get("duplicate").and_then(Value::as_i64).unwrap_or(0),
+                        opt_str_col(row, "agent_used"),
+                        row.get("chunk_count").and_then(Value::as_i64).unwrap_or(0),
+                        str_col_or(row, "permissions_json", "{}"),
+                        str_col_or(row, "metadata_json", "{}"),
+                        str_col(row, "created_at"),
+                    ],
+                )?;
+    }
+    for row in array_rows(data, "edges_v2") {
+        let id = str_col(row, "id");
+        let tally = report.tally("edges_v2");
+        if let Some(scopes) = &scopes {
+            if !scopes.permits_binding(&txn, row, &["source", "target"])? {
+                tally.conflicts.push(id);
+                continue;
+            }
+        }
+        import_row(
+                    &txn, tally, "edges_v2",
+                    "id, source, target, type, legacy_type, weight, confidence, evidence, metadata, created_by, created_at, valid_from, valid_to, superseded_by",
+                    &id,
                     params![
                         str_col(row, "id"),
                         str_col(row, "source"),
@@ -568,10 +639,15 @@ fn restore_tables_transactionally(
                         opt_str_col(row, "superseded_by"),
                     ],
                 )?;
-            }
-            Ok(())
-        })
-        .map_err(|e| format!("Transactional archive restore failed: {e}"))
+    }
+    txn.commit()?;
+    report.summarize();
+    if clear_existing && report.conflicts != 0 {
+        return Err(CoreError::InvalidRequest(
+            "Replacement contains conflicting rows.".into(),
+        ));
+    }
+    Ok(report)
 }
 
 pub(super) fn array_rows<'a>(val: &'a Value, key: &str) -> &'a [Value] {

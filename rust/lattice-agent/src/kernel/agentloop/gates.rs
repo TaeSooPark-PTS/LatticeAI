@@ -336,6 +336,9 @@ impl Runtime {
         req: &RunRequest,
         call: Call<'_>,
     ) {
+        if self.disconnected() {
+            return;
+        }
         let Call {
             name,
             thoughts,
@@ -409,25 +412,35 @@ impl Runtime {
             }
         }
 
-        let outcome = if self.deps.native.handles(name) {
-            let scope = CallScope {
-                user_email: req.user_email.clone(),
-                workspace_id: req.workspace_id.clone(),
+        let execute = async {
+            if self.deps.native.handles(name) {
+                let scope = CallScope {
+                    user_email: req.user_email.clone(),
+                    workspace_id: req.workspace_id.clone(),
+                };
+                self.deps
+                    .native
+                    .execute(NativeCall {
+                        tool: name,
+                        args,
+                        policy: self.deps.policies.get(name),
+                        scope: &scope,
+                    })
+                    .await
+            } else {
+                self.deps
+                    .worker
+                    .tool(name, args, req.workspace_id.as_deref())
+                    .await
+            }
+        };
+        let outcome = if policy.risk() == "read" {
+            let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {
+                return;
             };
-            self.deps
-                .native
-                .execute(NativeCall {
-                    tool: name,
-                    args,
-                    policy: self.deps.policies.get(name),
-                    scope: &scope,
-                })
-                .await
+            outcome
         } else {
-            self.deps
-                .worker
-                .tool(name, args, req.workspace_id.as_deref())
-                .await
+            execute.await
         };
         let path_detail = path_arg(args).map(Value::from).unwrap_or(Value::Null);
         match outcome {

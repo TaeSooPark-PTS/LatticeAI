@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::time::Duration;
 
 use lattice_core::embeddings::EmbeddingIndexContract;
 use lattice_core::graph_write::types::{
@@ -14,7 +13,7 @@ use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};
 
 pub const PIPELINE_NAME: &str = "unified-ingestion";
 pub const NOTE_SOURCE_TYPE: &str = "note";
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+pub use lattice_core::worker::DEFAULT_TIMEOUT;
 pub const INGEST_INFLIGHT: usize = 4;
 
 #[derive(Debug)]
@@ -172,8 +171,7 @@ impl NoteIngestor {
 
     pub fn with_worker_origin(self, origin: impl AsRef<str>) -> Result<Self, NoteIngestError> {
         let seam = WorkerSeamClient::new(origin)
-            .map_err(|error| NoteIngestError::Client(error.to_string()))?
-            .with_timeout(DEFAULT_TIMEOUT);
+            .map_err(|error| NoteIngestError::Client(error.to_string()))?;
         Ok(self.with_seam(seam))
     }
 

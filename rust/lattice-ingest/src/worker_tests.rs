@@ -410,3 +410,21 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
         .collect();
     assert_eq!(superseded, vec![true, false, false, false]);
 }
+
+#[tokio::test]
+async fn malformed_worker_json_keeps_the_local_ingest_path_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = axum::Router::new().route(
+        "/worker/embed",
+        axum::routing::post(|| async { "worker is restarting" }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let seam = WorkerSeamClient::new(format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, worker).await.unwrap() });
+    let ingest = NoteIngestor::new(writer(dir.path())).with_seam(seam);
+    let note = NoteSubmission::from_watched_file(dir.path(), "note.md", "The text survives.", None);
+    let result = ingest.ingest_note(&note, None, None).await.unwrap();
+    assert!(result.indexed);
+    assert!(result.node_id.starts_with("webdoc:"));
+    server.abort();
+}

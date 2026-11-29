@@ -16,7 +16,7 @@
   ],
   "family_route_counts": {
     "tools.py": 118,
-    "portability.py": 52,
+    "portability.py": 56,
     "project_sessions.py": 25,
     "realtime.py": 20,
     "voice_capture.py": 3,
@@ -6114,6 +6114,58 @@
     {
       "family": "portability.py",
       "name": "archive_import",
+      "branch": "replacement_confirmation_required",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/import",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": "replace"
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Set confirm to true to replace the Knowledge Graph."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_import",
+      "branch": "invalid_mode",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/import",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": 3
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Archive import mode must be merge or replace."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_import",
       "branch": "auth_denied",
       "method": "POST",
       "path": "/api/knowledge-graph/archive/import",
@@ -6158,6 +6210,58 @@
       },
       "response_body": {
         "detail": "Brain archive not found: /no/such/archive.latticebrain"
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_restore",
+      "branch": "replacement_confirmation_required",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/restore",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x"
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Set confirm to true to replace the Knowledge Graph."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_restore",
+      "branch": "merge_mode_rejected",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/restore",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": "merge",
+        "dry_run": true
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Archive restore mode must be replace."
       }
     },
     {

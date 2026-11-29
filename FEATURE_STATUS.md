@@ -108,8 +108,8 @@ replaceable runtimes over that Brain.
 - **macOS DMG code signing:** `.github/workflows/release.yml` signs and
   notarizes with Developer ID when `APPLE_CERTIFICATE` secrets are configured
   and falls back to ad-hoc signing otherwise (first launch uses standard
-  Gatekeeper approval). `npm run release:validate` verifies artifact presence
-  and naming, not Developer ID signatures.
+  Gatekeeper approval). `npm run release:validate:signed` verifies Developer ID
+  signatures, the app’s hardened runtime, and notarization on macOS.
 - **Default vector backend environment variable:** `LATTICEAI_VECTOR_INDEX`
   now defaults to native `hnsw` (verified against `datasets/rag_eval_v1.json`;
   `brute` remains selectable). The `quantized` int8 backend is ~2.2× slower than

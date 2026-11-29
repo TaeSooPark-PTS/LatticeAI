@@ -21,6 +21,38 @@ LANGUAGE_HEADER = "x-lattice-language"
 
 
 MESSAGES: Dict[str, Dict[str, str]] = {
+    "archive.confirm_replacement": {
+        "ko": "그래프를 교체하려면 confirm: true로 확인해 주세요.",
+        "en": "Set confirm to true to replace the Knowledge Graph.",
+    },
+    "archive.invalid_import_mode": {
+        "ko": "가져오기 모드는 merge 또는 replace여야 합니다.",
+        "en": "Archive import mode must be merge or replace.",
+    },
+    "archive.invalid_restore_mode": {
+        "ko": "복원 모드는 replace여야 합니다.",
+        "en": "Archive restore mode must be replace.",
+    },
+    "archive.merge_requires_export": {
+        "ko": "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다.",
+        "en": "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive.",
+    },
+    "agent.failed_fallback": {
+        "ko": "작업을 완료하지 못했습니다.",
+        "en": "The task could not be completed.",
+    },
+    "agent.approval_checkpoint_failed": {
+        "ko": "승인 대기 상태를 저장할 수 없습니다.",
+        "en": "The approval checkpoint could not be saved.",
+    },
+    "agent.completed_fallback": {
+        "ko": "작업을 완료했습니다.",
+        "en": "The task is complete.",
+    },
+    "auth.session_persistence_failed": {
+        "ko": "세션 변경 사항을 저장할 수 없습니다.",
+        "en": "The session change could not be saved.",
+    },
     "agent_seam.disabled": {
         "ko": "워커 시임이 꺼져 있습니다. 호스트가 직접 띄운 워커에서만 열립니다.",
         "en": "The worker seam is off. It opens only in a worker the host started itself.",

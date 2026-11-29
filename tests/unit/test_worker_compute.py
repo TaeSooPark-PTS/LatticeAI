@@ -41,10 +41,6 @@ COMPUTE_PATHS = [
     ("/worker/render/pdf", {}),
     ("/worker/asr", {"audio_b64": ""}),
     ("/worker/extract", {"text": "x"}),
-    (
-        "/worker/vector/query",
-        {"embedding_model": "hash", "embedding_dim": 8, "vector": [0.0] * 8, "k": 4},
-    ),
     ("/worker/rerank", {"query": "q", "documents": ["d"]}),
 ]
 
@@ -707,30 +703,8 @@ def test_a_port_with_no_module_is_named_by_its_qualname_alone():
     assert worker_compute._callable_identity(port) == port.__qualname__
 
 
-def test_vector_query_without_a_sidecar_is_index_none(tmp_path):
-    client = _client()
-    body = client.post(
-        "/worker/vector/query",
-        json={
-            "embedding_model": "hash",
-            "embedding_dim": 4,
-            "vector": [1.0, 0.0, 0.0, 0.0],
-            "k": 4,
-            "workspace": str(tmp_path / "missing.sqlite"),
-        },
-    ).json()
-    assert body["index"] == "none"
-    assert body["ids"] == []
-    assert body["size"] == 0
-
-
-def test_vector_query_rejects_an_empty_body():
-    client = _client()
-    response = client.post(
-        "/worker/vector/query",
-        json={"embedding_model": "", "embedding_dim": 0, "vector": [], "k": 4},
-    )
-    assert response.status_code == 422
+def test_worker_vector_route_is_retired():
+    assert _client().post("/worker/vector/query", json={}).status_code == 404
 
 
 def test_the_router_mounts_exactly_the_compute_paths():

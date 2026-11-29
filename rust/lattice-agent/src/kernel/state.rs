@@ -120,7 +120,7 @@ impl AgentRunContext {
     }
 
     pub fn serialize(&self) -> Value {
-        json!({
+        let mut payload = json!({
             "state": self.state.as_str(),
             "plan": Value::Object(self.plan.clone()),
             "transcript": self.transcript,
@@ -133,8 +133,15 @@ impl AgentRunContext {
             "reviewing_model": self.reviewing_model,
             "approved_by_human": self.approved_by_human,
             "permission_mode": self.permission_mode,
-            "trace": {"events": self.trace.events, "truncated": self.trace.truncated},
-        })
+            "trace": {
+                "events": self.trace.events,
+                "truncated": self.trace.truncated,
+            },
+        });
+        if self.trace.dropped_agent_steps != 0 {
+            payload["trace"]["dropped_agent_steps"] = json!(self.trace.dropped_agent_steps);
+        }
+        payload
     }
 
     pub fn restore(payload: &Value) -> Self {
@@ -157,6 +164,9 @@ impl AgentRunContext {
             .get("trace")
             .and_then(|trace| trace.get("truncated"))
             .and_then(Value::as_u64)
+            .unwrap_or(0);
+        trace.dropped_agent_steps = payload["trace"]["dropped_agent_steps"]
+            .as_u64()
             .unwrap_or(0);
         Self {
             state: text("state")

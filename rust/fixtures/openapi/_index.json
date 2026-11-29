@@ -66,8 +66,8 @@
       "file": "portability_network.json",
       "operations": 61,
       "paths": 55,
-      "schemas": 35,
-      "sha256": "d84523c4ae6505ce3a389b12e19a500013ec8aaae6a64593ecdba7c850c9721f"
+      "schemas": 38,
+      "sha256": "977ce440db595be15d27ec6d7d9348654950904bb2babc1846b1bcb21a82b1aa"
     },
     {
       "family": "review_proposals",
@@ -131,6 +131,6 @@
     "families": 13,
     "operations": 474,
     "paths": 431,
-    "schemas": 181
+    "schemas": 184
   }
 }

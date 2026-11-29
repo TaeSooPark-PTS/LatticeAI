@@ -30,7 +30,6 @@ WORKER_COMPUTE_ROUTES: Tuple[Tuple[str, str], ...] = (
     ("POST", "/worker/render/pdf"),
     ("POST", "/worker/asr"),
     ("POST", "/worker/extract"),
-    ("POST", "/worker/vector/query"),
     ("POST", "/worker/rerank"),
 )
 
@@ -64,12 +63,6 @@ def phase_worker_routes(ctx: Any) -> None:
         )
     )
     ports = getattr(ctx, "MULTIMODAL_PORTS", None)
-    data_dir = getattr(ctx, "DATA_DIR", None)
-    db_path = None
-    if data_dir is not None:
-        from pathlib import Path
-
-        db_path = Path(data_dir) / "knowledge_graph.sqlite"
     reranker = resolve_reranker()
     app.include_router(
         create_worker_compute_router(
@@ -77,7 +70,6 @@ def phase_worker_routes(ctx: Any) -> None:
             transcriber=getattr(ports, "transcriber", None),
             require_user=ctx.require_user,
             enforce_rate_limit=ctx.enforce_rate_limit,
-            db_path=db_path,
             reranker=reranker,
         )
     )

@@ -1,0 +1,246 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_core::db::{RuntimeConfig, Store};
+use lattice_core::graph_write::GraphWriter;
+use lattice_platform::knowledge::portability::{self, PortabilityState};
+use serde_json::{json, Value};
+
+const ARCHIVE: &str = "/api/knowledge-graph/archive";
+const IMPORT: &str = "/api/knowledge-graph/archive/import";
+const RESTORE: &str = "/api/knowledge-graph/archive/restore";
+
+struct Node {
+    dir: tempfile::TempDir,
+    store: Arc<Store>,
+    origin: String,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+impl Node {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        std::fs::create_dir(path.join("approved")).unwrap();
+        let config = RuntimeConfig::resolve(path.to_str(), None, None, None)
+            .with_archive_export_roots(vec![path.join("approved")]);
+        let store = Arc::new(Store::open(&config.graph_db_path()).unwrap());
+        let blobs = path.join("knowledge_graph_blobs");
+        let graph = GraphWriter::open(store.clone(), &blobs).unwrap();
+        let mut auth = AuthConfig::from_map(&Default::default(), None);
+        auth.data_dir = path.to_path_buf();
+        auth.require_auth = false;
+        let mut state = PortabilityState::new(AuthState::with_clock(auth, Clock::system()), config);
+        state.graph = Some(graph);
+        let server = portability::router(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+        Self {
+            dir,
+            store,
+            origin,
+            server,
+        }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn sql(&self, sql: &str) {
+        self.store
+            .with_write_conn(|conn| Ok(conn.execute_batch(sql)?))
+            .unwrap();
+    }
+
+    fn scalar<T: rusqlite::types::FromSql>(&self, sql: &str) -> T {
+        self.store
+            .with_read_conn(|conn| Ok(conn.query_row(sql, [], |row| row.get(0))?))
+            .unwrap()
+    }
+
+    async fn call(&self, route: &str, body: Value) -> (u16, Value) {
+        let response = reqwest::Client::new()
+            .post(format!("{}{route}", self.origin))
+            .header("x-lattice-language", "en")
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap())
+    }
+
+    async fn make_archive(&self) -> PathBuf {
+        let (status, response) = self
+            .call(ARCHIVE, json!({"passphrase": "fixture password"}))
+            .await;
+        assert_eq!(status, 200, "{response}");
+        PathBuf::from(response["path"].as_str().unwrap())
+    }
+
+    fn blob(&self, name: &str) -> PathBuf {
+        self.path().join("knowledge_graph_blobs").join(name)
+    }
+}
+
+fn archive_body(path: &Path) -> Value {
+    json!({"path": path, "passphrase": "fixture password"})
+}
+
+#[tokio::test]
+async fn replacement_preview_and_apply_require_the_right_mode_and_confirmation() {
+    let node = Node::new().await;
+    node.sql("INSERT INTO nodes VALUES ('original','Concept','original',NULL,'{}','{}','t','t')");
+    let path = node.make_archive().await;
+    node.sql("INSERT INTO nodes VALUES ('later','Concept','later',NULL,'{}','{}','t','t')");
+    for mode in [
+        json!("unknown"),
+        json!(false),
+        json!(null),
+        json!(["merge"]),
+    ] {
+        let mut body = archive_body(&path);
+        body["mode"] = mode;
+        assert_eq!(node.call(IMPORT, body).await.0, 400);
+    }
+    assert_eq!(
+        node.call(RESTORE, json!({"mode": "merge", "dry_run": true}))
+            .await
+            .0,
+        400
+    );
+    for (route, mode) in [(IMPORT, Some("replace")), (RESTORE, None)] {
+        let mut body = archive_body(&path);
+        if let Some(mode) = mode {
+            body["mode"] = json!(mode);
+        }
+        for value in [json!(false), json!("true"), json!(1)] {
+            body["confirm"] = value;
+            let (status, response) = node.call(route, body.clone()).await;
+            assert_eq!(status, 400, "{response}");
+            assert!(response["detail"].as_str().unwrap().contains("confirm"));
+        }
+        body["dry_run"] = json!(true);
+        let (status, preview) = node.call(route, body).await;
+        assert_eq!(status, 200, "{preview}");
+        assert_eq!(preview["mode"], "replace");
+        assert_eq!(preview["preview"]["point_in_time"], true);
+        assert_eq!(preview["preview"]["current_counts"]["nodes"], 2);
+        assert_eq!(preview["preview"]["resulting_counts"]["nodes"], 1);
+    }
+    assert_eq!(node.scalar::<i64>("SELECT COUNT(*) FROM nodes"), 2);
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    let (status, applied) = node.call(RESTORE, body).await;
+    assert_eq!(status, 200, "{applied}");
+    assert_eq!(node.scalar::<i64>("SELECT COUNT(*) FROM nodes"), 1);
+    assert!(Path::new(applied["pre_restore_backup"].as_str().unwrap()).is_file());
+}
+
+#[tokio::test]
+async fn merge_rechecks_point_in_time_collisions_and_keeps_live_rows_and_bytes() {
+    let source = Node::new().await;
+    let target = Node::new().await;
+    let common = "INSERT INTO nodes VALUES
+        ('common','Concept','same',NULL,'{}','{}','t','t'),
+        ('bound','Concept','bound',NULL,'{}','{}','t','t')";
+    source.sql(common);
+    target.sql(common);
+    source.sql(
+        "INSERT INTO nodes_v2 (id,type,label,owner_id,workspace_id,created_at,updated_at)
+        VALUES ('bound','Concept','incoming','alice','workspace-a','t','t');
+        INSERT INTO nodes VALUES ('incoming','Concept','incoming',NULL,'{}','{}','t','t');
+        INSERT INTO edges VALUES ('edge-binding','bound','incoming','RELATES_TO',1.0,'{}','t');
+        INSERT INTO edges VALUES ('edge-safe','common','incoming','RELATES_TO',1.0,'{}','t');",
+    );
+    target.sql(
+        "INSERT INTO nodes_v2 (id,type,label,owner_id,workspace_id,created_at,updated_at)
+        VALUES ('bound','Concept','local','bob','workspace-b','t','t')",
+    );
+    std::fs::create_dir_all(source.blob("").as_path()).unwrap();
+    std::fs::create_dir_all(target.blob("").as_path()).unwrap();
+    std::fs::write(source.blob("changed.bin"), b"incoming").unwrap();
+    std::fs::write(source.blob("new.bin"), b"new").unwrap();
+    let path = source.make_archive().await;
+    let mut body = archive_body(&path);
+    body["dry_run"] = json!(true);
+    let (status, preview) = target.call(IMPORT, body).await;
+    assert_eq!(status, 200, "{preview}");
+    assert_eq!(preview["mode"], "merge");
+    assert_eq!(preview["preview"]["point_in_time"], true);
+    let predicted = &preview["preview"]["merge"]["tables"];
+    assert_eq!(predicted["edges"]["conflicts"], json!(["edge-binding"]));
+    assert_eq!(predicted["nodes"]["unchanged"], 1);
+    assert_eq!(predicted["blobs"]["additions"], 2);
+    assert_eq!(target.scalar::<i64>("SELECT COUNT(*) FROM edges"), 0);
+
+    std::fs::write(target.blob("changed.bin"), b"local").unwrap();
+    target.sql("UPDATE nodes SET title='edited after preview' WHERE id='common'");
+    let (status, applied) = target.call(IMPORT, archive_body(&path)).await;
+    assert_eq!(status, 200, "{applied}");
+    assert_eq!(
+        applied["merge"]["tables"]["blobs"]["conflicts"],
+        json!(["changed.bin"])
+    );
+    assert_eq!(
+        applied["merge"]["tables"]["nodes"]["conflicts"],
+        json!(["bound", "common"])
+    );
+    assert_eq!(target.scalar::<String>("SELECT id FROM edges"), "edge-safe");
+    assert_eq!(
+        target.scalar::<String>("SELECT label FROM nodes_v2 WHERE id='bound'"),
+        "local"
+    );
+    assert_eq!(
+        target.scalar::<String>("SELECT title FROM nodes WHERE id='common'"),
+        "edited after preview"
+    );
+    assert_eq!(std::fs::read(target.blob("changed.bin")).unwrap(), b"local");
+    assert_eq!(std::fs::read(target.blob("new.bin")).unwrap(), b"new");
+}
+
+#[tokio::test]
+async fn approved_export_roots_allow_new_files_and_reject_existing_destinations() {
+    let node = Node::new().await;
+    let path = node.path().join("approved/output.latticebrain");
+    let body = json!({"path": path, "passphrase": "fixture password"});
+    assert_eq!(node.call(ARCHIVE, body.clone()).await.0, 200);
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(node.call(ARCHIVE, body).await.0, 400);
+    assert_eq!(std::fs::read(path).unwrap(), before);
+    let outside = node.path().join("outside.latticebrain");
+    assert_eq!(
+        node.call(
+            ARCHIVE,
+            json!({"path": outside, "passphrase": "fixture password"})
+        )
+        .await
+        .0,
+        400
+    );
+    assert!(!outside.exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(node.path(), node.path().join("approved/link")).unwrap();
+        let link = node.path().join("approved/link/outside.latticebrain");
+        assert_eq!(
+            node.call(
+                ARCHIVE,
+                json!({"path": link, "passphrase": "fixture password"})
+            )
+            .await
+            .0,
+            400
+        );
+        assert!(!outside.exists());
+    }
+}

@@ -68,12 +68,12 @@ Implemented in `rust/lattice-retrieval/src/bm25/graph_rag.rs`:
 
 ### 4. Vector Search & `EmbeddingIndexContract` (`vector.rs` & `embeddings.rs`)
 
-- **Auto HNSW sidecar threshold (`HNSW_AUTO_MIN_ROWS = 512`)**: When a Brain
-  has at least 512 vectors and a worker sidecar origin is bound, default vector
-  search tries the HNSW sidecar (`k * 8` candidates, capped at `200`) and
-  re-scores those exact rows with cosine similarity (`hnsw+rescore`), falling back
-  to the bounded exact scan (`DEFAULT_VECTOR_MAX_CANDIDATES = 10_000`, ceiling
-  `500_000`) on any sidecar miss.
+- **Native HNSW** uses SQLite vectors and caches the graph by database,
+  embedding model, and dimension. SQLite change detection refreshes the graph
+  after writes. Search retrieves up to 256 candidates and reranks them with
+  exact cosine similarity inside the requested workspace and lifecycle scope.
+  Narrow scopes can fall back to a bounded exact scan. Set
+  `LATTICEAI_NATIVE_HNSW=0` or `LATTICEAI_VECTOR_INDEX=brute` to select exact search.
 - **Contract-guarded retrieval**: `EmbeddingIndexContract` (shared field-for-field
   between `lattice-core::embeddings` and `latticeai.core.embedding_providers`)
   enforces matching `provider`, `model_id`, `dimension`, `normalization`,
@@ -92,6 +92,20 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-retrieval --tests
 ```
 
 ---
+
+## Native vector benchmark
+
+`npm run bench:native` runs the optimized Rust harness for native vector search
+and checks extraction and parsing parity on the remaining worker routes.
+The vector benchmark uses 10,000 deterministic 64-dimensional vectors and
+compares 40 warm queries against the 14.8.0 Python worker baseline on macOS
+arm64. The gate requires a 3× warm p50 speedup. These measurements cover
+candidate lookup, including the worker's loopback HTTP in the baseline.
+The cold sample includes index construction.
+
+- [14.8.0 worker baseline](../output/bench/v14.9.0/baseline_14.8.0.json)
+- [Native vector measurements](../output/bench/v14.9.0/native_vector_14.9.0.json)
+- [Frozen extraction and parsing fixtures](../rust/fixtures/native_parity/FROZEN.md)
 
 ## Historical Reference Baselines (Retired Python Harnesses)
 

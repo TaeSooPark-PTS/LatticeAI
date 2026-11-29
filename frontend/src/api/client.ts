@@ -349,8 +349,8 @@ export const latticeApi = {
   brainArchive: (body: { path?: string | null; passphrase: string }) => post("/api/knowledge-graph/archive", body, {}),
   brainArchiveInspect: (body: { path: string; passphrase?: string | null }) => post("/api/knowledge-graph/archive/inspect", body, {}),
   brainArchiveVerify: (body: { path: string; passphrase: string }) => post("/api/knowledge-graph/archive/verify", body, {}),
-  brainArchiveRestore: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean }) => post("/api/knowledge-graph/archive/restore", body, {}),
-  brainArchiveImport: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean }) => post("/api/knowledge-graph/archive/import", body, {}),
+  brainArchiveRestore: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean; mode?: "replace" }) => post("/api/knowledge-graph/archive/restore", body, {}),
+  brainArchiveImport: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean; mode?: "merge" | "replace" }) => post("/api/knowledge-graph/archive/import", body, {}),
   hybridSearch: async (query: string, weights?: unknown, sortBy?: SearchSortBy, filters?: SearchFilterBody) => {
     const res = await post<Record<string, unknown>>(
       "/api/search/hybrid",

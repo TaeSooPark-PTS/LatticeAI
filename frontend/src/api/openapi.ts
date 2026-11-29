@@ -6971,6 +6971,36 @@ export interface components {
             tool: string;
             workspace_id?: string | null;
         };
+        ArchiveMergeReport: {
+            additions: number;
+            conflicts: number;
+            tables: {
+                [key: string]: {
+                    additions: number;
+                    conflicts: string[];
+                    unchanged: number;
+                };
+            };
+            unchanged: number;
+        };
+        ArchiveModeResult: {
+            merge?: components["schemas"]["ArchiveMergeReport"];
+            mode: "merge" | "replace";
+            path: string;
+            pre_restore_backup?: string;
+            preview?: {
+                current_counts?: {
+                    [key: string]: number;
+                };
+                merge?: components["schemas"]["ArchiveMergeReport"];
+                point_in_time: true;
+                resulting_counts?: {
+                    [key: string]: number;
+                };
+            };
+            status: "dry_run" | "imported" | "restored";
+            [key: string]: unknown;
+        };
         AutomationRunNowRequest: {
             dry_run?: boolean;
             workflow_id: string;
@@ -7142,6 +7172,13 @@ export interface components {
             passphrase: string;
             path?: string | null;
         };
+        EncryptedImportRequest: {
+            confirm?: boolean;
+            dry_run?: boolean;
+            mode?: "merge" | "replace";
+            passphrase: string;
+            path: string;
+        };
         EncryptedInspectRequest: {
             passphrase?: string | null;
             path: string;
@@ -7149,6 +7186,7 @@ export interface components {
         EncryptedRestoreRequest: {
             confirm?: boolean;
             dry_run?: boolean;
+            mode?: "replace";
             passphrase: string;
             path: string;
         };
@@ -11643,7 +11681,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EncryptedRestoreRequest"];
+                "application/json": components["schemas"]["EncryptedImportRequest"];
             };
         };
         responses: {
@@ -11652,8 +11690,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArchiveModeResult"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             422: {
                 headers: {
@@ -11714,8 +11758,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArchiveModeResult"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             422: {
                 headers: {

@@ -205,4 +205,4 @@ Python(`[tool.coverage.report] fail_under = 90`, `pyproject.toml`)은 **라인 �
 - `dist/ltcai-14.2.0.vsix`
 - `src-tauri/target/release/bundle/dmg/Lattice AI_14.2.0_aarch64.dmg`
 
-DMG는 ad-hoc 서명(실질적으로 미서명) 상태이며, `npm run release:validate`는 Developer ID 서명이 아니라 파일명과 존재 여부를 검사합니다.
+`npm run release:validate`는 정확한 파일명과 패키지 메타데이터를 검증합니다. macOS에서는 `npm run release:validate:signed`로 Developer ID 서명, 앱의 강화된 런타임 및 DMG 공증도 검증할 수 있습니다.

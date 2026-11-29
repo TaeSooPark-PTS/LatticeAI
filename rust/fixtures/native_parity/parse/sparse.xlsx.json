@@ -1,0 +1,8 @@
+{
+  "ext": ".xlsx",
+  "sheets": 3,
+  "chars": 188,
+  "preview": "[Sheet: 기록]\nLabel\tDate\tCount\tFlag\n한글 🧠\t2026-01-15 09:30:00\t42\tTrue\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t42\n[Sheet: Sparse]\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t最後\n[Sheet: Empty]",
+  "content": "[Sheet: 기록]\nLabel\tDate\tCount\tFlag\n한글 🧠\t2026-01-15 09:30:00\t42\tTrue\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t\n\t\t\t42\n[Sheet: Sparse]\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t\n\t\t\t\t\t\t最後\n[Sheet: Empty]",
+  "filename": "sparse.xlsx"
+}

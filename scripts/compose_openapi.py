@@ -52,7 +52,6 @@ INTERNAL_WORKER_PATHS = frozenset(
         "/worker/render/pdf",
         "/worker/asr",
         "/worker/extract",
-        "/worker/vector/query",
         "/worker/rerank",
     }
 )

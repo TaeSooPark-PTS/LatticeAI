@@ -4,8 +4,7 @@
 
 > 상태: 기준 스냅샷 (2026-07-21)
 >
-> **활성 CI 검색 베이스라인 게이트:** `scripts/bench_retrieval_baseline.py --check-budgets`가 모든 CI 워크플로(`ubuntu-latest`, Python 3.11 + `hnswlib`)에서 실행되어 HNSW recall@10(`>= 0.90`), p95 쿼리 지연 시간(`<= 50 ms`), 증분 삽입/삭제 사이드카 갱신 지연 시간(`<= 250 ms`)을 강제합니다. 로컬에서는 다음 명령어로 실행할 수 있습니다:
-> `.venv/bin/python scripts/bench_retrieval_baseline.py --check-budgets --json bench-retrieval.json`.
+> **활성 Rust 검색 게이트:** CI는 RAG 평가 및 인덱스 변경 테스트에서 recall@10이 0.99 이상이어야 통과합니다. 벡터 10,000개의 후속 질의 벤치마크는 [검색 성능 문서](PERFORMANCE.md)를 참고하십시오.
 >
 > **아래 내용은 과거 시점의 기록 스냅샷입니다.** 이 페이지의 나머지 부분에서 설명하는 모델 출력 복구 하니스(`scripts/bench_models.py`)는 11.5.1에서 Python 에이전트 루프가 Rust로 포팅될 때 함께 정리되었으며, `latticeai.core.agent_eval` 및 `scripts/agent_eval.py`도 뒤이어 제거되었습니다(11.8.0에서 최종 삭제). 아래의 측정 방법론과 정직성 노트는 당시 수치가 어떻게 산출되었는지 보여주는 기록으로 보존됩니다.
 

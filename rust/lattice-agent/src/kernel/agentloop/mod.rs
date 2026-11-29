@@ -206,6 +206,16 @@ impl LoopDeps {
     }
 }
 
+pub(crate) fn localized_run_message(key: &str, hint: &str) -> String {
+    let hint = hint.trim().to_ascii_lowercase();
+    let language = if hint == "korean" || hint.starts_with("ko") || hint == "한국어" {
+        "ko"
+    } else {
+        "en"
+    };
+    lattice_core::messages::text(key, language, &[])
+}
+
 pub type StepObserver = Box<dyn Fn(Value) + Send + Sync>;
 
 pub struct Runtime {
@@ -239,6 +249,15 @@ impl Runtime {
     pub fn with_observer(mut self, observer: StepObserver) -> Self {
         self.observer = Some(observer);
         self
+    }
+
+    pub(crate) fn with_stream(mut self, sender: tokio::sync::mpsc::Sender<String>) -> Self {
+        self.deps.worker = self.deps.worker.with_stream(sender);
+        self
+    }
+
+    pub(super) fn disconnected(&self) -> bool {
+        self.deps.worker.disconnected()
     }
 
     pub fn profile(&self, model_id: Option<&str>) -> AgentProfile {
@@ -353,6 +372,11 @@ impl Runtime {
             if ctx.state_history.len() > 200 {
                 ctx.final_message =
                     "에이전트 상태 머신이 최대 반복(200)에 도달해 중단했습니다.".into();
+                ctx.state = AgentState::Failed;
+                break;
+            }
+            if ctx.state != AgentState::Rollback && self.disconnected() {
+                ctx.trace.decision("terminal", "client_disconnected", &[]);
                 ctx.state = AgentState::Failed;
                 break;
             }

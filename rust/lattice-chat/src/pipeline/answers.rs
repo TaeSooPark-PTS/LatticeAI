@@ -430,6 +430,8 @@ pub(crate) async fn hybrid_response(
         tokio::pin!(call);
         let result = loop {
             tokio::select! {
+                biased;
+                _ = sink.closed() => return,
                 piece = piece_rx.recv() => {
                     let Some(piece) = piece else { continue };
                     if piece.is_empty() {

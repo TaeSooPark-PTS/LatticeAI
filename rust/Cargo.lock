@@ -842,6 +842,7 @@ dependencies = [
  "bytes",
  "fancy-regex",
  "futures-core",
+ "futures-util",
  "reqwest",
  "rusqlite",
  "serde",
@@ -856,6 +857,7 @@ name = "lattice-host"
 version = "14.8.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "lattice-agent",
  "lattice-auth",
  "lattice-chat",

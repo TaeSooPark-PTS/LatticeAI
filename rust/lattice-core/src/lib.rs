@@ -1,3 +1,4 @@
+pub mod archive_limits;
 pub mod bm25_stats;
 pub mod correction_signals;
 pub mod db;

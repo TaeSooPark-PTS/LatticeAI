@@ -482,10 +482,17 @@ async fn prepare_model_item(
         .stream_sse("/engines/prepare-model/stream", &body)
         .await
     {
-        Ok(upstream) => {
-            let mut response = upstream.into_response();
+        Ok(mut upstream) => {
             let mut saw_error = false;
-            while let Ok(Some(chunk)) = response.chunk().await {
+            loop {
+                let chunk = match upstream.chunk().await {
+                    Ok(Some(chunk)) => chunk,
+                    Ok(None) => break,
+                    Err(_) => {
+                        saw_error = true;
+                        break;
+                    }
+                };
                 let text = String::from_utf8_lossy(&chunk);
                 if text.contains("\"error\"") || text.contains("\"status\":\"error\"") {
                     saw_error = true;

@@ -15,7 +15,7 @@
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 커밋 SHA의 `CI` 통과를 독립 재검증, GitHub Release에 이미 첨부된 아티팩트를 SHA-256 검증 후 재사용(중복 빌드 제거), npm / PyPI / VS Code Marketplace / Open VSX 멱등 배포, DMG가 이미 존재하면 macOS 러너 할당 생략 |
 | Visual Smoke | `.github/workflows/visual.yml` | 야간 크론, 수동 실행 | Chromium 캐시 및 공유 라이브러리 패스트패스를 사용하는 예약/수동 Playwright 시각 스모크 (PR 및 `main` 푸시 검증은 `ci.yml`에서 실행) |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
-| Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | `datasets/rag_eval_v1.json` 대상 실모델 RAG 평가 및 주장 근거·인용 검증 게이트(엔드포인트 미설정 시 정직하게 `skipped`/`unavailable` 보고) |
+| Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | 결정적 검색 보고서가 필요하며, 워크스페이스 누출, 가짜 인용, 잘못된 지표 또는 설정된 모델 평가 실패가 있으면 실패합니다. 두 엔드포인트가 모두 비어 있으면 경고합니다. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + CycloneDX SBOM 생성 |
 | Postgres Integration | `.github/workflows/postgres-integration.yml` | 수동 실행 전용 | **스킵 / 예정** — 현재 운영 기본 저장소는 SQLite이며 PostgreSQL 라이브 마이그레이션은 예정 상태 |
 
@@ -35,12 +35,12 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ### 2. Python 매트릭스 (`test`)
 
-| 레그 | OpenAPI 동기화 | Python 린트 (`ruff` + `mypy`) | 검색 베이스라인 (`hnswlib`) | 단위 테스트 | 커버리지 하한 (90% 이상) | 제품 준비 게이트 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 3.11 + ubuntu-latest | 실행 | 실행(`ruff format --check .`, `BLE`, 전역 McCabe <= 20·`C901` 예외 0건, Bandit `S608` + 최소 예외) | 실행 (`.[ann]`) | `pytest tests/unit/` | 미실행 | 실행 |
-| 3.12 + ubuntu-latest | 미실행 | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
-| 3.14 + ubuntu-latest | 미실행 | 미실행 | 미실행 | `--cov` 실행에 통합 | 실행 (`fail_under = 90`) | 미실행 |
-| 3.11 + macos-latest | 미실행 | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
+| 레그 | OpenAPI 동기화 | Python 린트 (`ruff` + `mypy`) | 단위 테스트 | 커버리지 하한 (90% 이상) | 제품 준비 게이트 |
+| --- | --- | --- | --- | --- | --- |
+| 3.11 + ubuntu-latest | 실행 | 실행(`ruff format --check .`, `BLE`, 전역 McCabe <= 20·`C901` 예외 0건, Bandit `S608` + 최소 예외) | `pytest tests/unit/` | 미실행 | 실행 |
+| 3.12 + ubuntu-latest | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
+| 3.14 + ubuntu-latest | 미실행 | 미실행 | `--cov` 실행에 통합 | 실행 (`fail_under = 90`) | 미실행 |
+| 3.11 + macos-latest | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
 
 ### 3. 병렬 후속 잡 (`integration` & `build`)
 `frontend`와 `test`가 통과하면 두 잡이 동시에 실행됩니다:
@@ -122,5 +122,6 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 ## 정직한 한계
 
 - 브랜치 보호 규칙은 워크플로우 파일이 아닌 GitHub 저장소 설정에 저장됩니다.
-- `APPLE_CERTIFICATE` 시크릿이 없는 호스팅 macOS 러너에서는 ad-hoc 서명 DMG가 생성되며, Developer ID 서명 및 공증은 시크릿 설정 시 자동 활성화됩니다.
+- Apple 서명 및 공증 시크릿이 모두 비어 있으면 macOS 러너가 ad-hoc 서명을 사용합니다. 일부만 구성하면 빌드가 실패합니다. Developer ID 빌드는 DMG 서명, 마운트한 앱의 강화된 런타임, 첨부된 공증 티켓 및 Gatekeeper 평가를 검증합니다.
+- 릴리스는 매니페스트를 만들기 전에 각 산출물의 SHA-256을 검증합니다. CD는 재사용하거나 다시 빌드한 각 패키지를 스모크 테스트하고 `twine check`를 실행합니다. 재실행은 누락된 GitHub Release 산출물을 채우고 해시 충돌 시 실패합니다.
 - 의존성 보안 감사는 상위 취약점 DB(OSV, npm 레지스트리)에 의존합니다.

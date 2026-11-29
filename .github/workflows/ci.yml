@@ -94,9 +94,7 @@ jobs:
       - name: Install dependencies
         run: |
           if [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.11" ]; then
-            pip install -e ".[ann]" pytest pytest-asyncio httpx ruff "mypy>=1.14,<2"
-            pip install --no-cache-dir --force-reinstall --no-deps hnswlib
-            python -c "import hnswlib; print('hnswlib ok:', hnswlib.__file__)"
+            pip install -e "." pytest pytest-asyncio httpx ruff "mypy>=1.14,<2"
             npm ci
           elif [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.14" ]; then
             pip install -e "." pytest pytest-asyncio httpx "pytest-cov>=7,<8"
@@ -122,12 +120,6 @@ jobs:
       - name: Lint and typecheck Python
         if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
         run: npm run lint:python
-
-      - name: Retrieval baseline budget check
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
-        run: |
-          python -c "import hnswlib"
-          python scripts/bench_retrieval_baseline.py --check-budgets
 
       - name: Run unit tests
         if: matrix.python-version != '3.14' || matrix.os != 'ubuntu-latest'

@@ -57,11 +57,15 @@ pub enum ScimPolicyError {
     DomainNotAllowed(String),
     CrossTenantViolation,
     RoleEscalationDenied(String),
+    SessionPersistence,
 }
 
 impl std::fmt::Display for ScimPolicyError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            ScimPolicyError::SessionPersistence => {
+                write!(formatter, "SCIM session revocation could not be saved")
+            }
             ScimPolicyError::Disabled => write!(formatter, "SCIM provisioning is disabled"),
             ScimPolicyError::Unauthorized => write!(formatter, "invalid SCIM bearer token"),
             ScimPolicyError::InvalidPayload(msg) => write!(formatter, "{msg}"),
@@ -202,7 +206,13 @@ pub fn apply_scim_user(
     state.users().save(&users);
 
     let revoked_sessions = if !payload.active {
-        state.sessions().revoke_for_email(&email)
+        state
+            .sessions()
+            .try_revoke_for_email(&email)
+            .map_err(|err| {
+                crate::sessions::log_error("SCIM revocation", &err);
+                ScimPolicyError::SessionPersistence
+            })?
     } else {
         0
     };

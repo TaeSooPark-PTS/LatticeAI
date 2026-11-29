@@ -70,7 +70,7 @@ Lattice AI는 **로컬 우선(Local-first) 디지털 브레인**입니다. 영�
 - **워크스페이스 내 소유자별 문서 비공개:** 대화 파생 노드와 `visibility: "private"`로 지정한 업로드 문서·노트는 소유자에게만 보이며, 기본 `workspace` 업로드는 같은 워크스페이스 내에서 공유됩니다.
 - **소형 모델의 어려운 과제 내용 품질**: 범용 적응형 에이전트 하네스와 `[S1]`..`[Sn]` 구조화 근거 스캐폴딩·커버리지 보정(`synthesis.rs`)으로 다중 근거 합성이 향상되었으며, 불완전한 답변은 fail-closed 검증기가 `NEEDS_REVIEW`로 격리합니다.
 - **클라우드 `api_key` 라이브 과금 경계**: `api_key` 경로는 무과금 `GET /models` 프로브로 연결성을 검증하고 실패 시 fail-closed 합니다. CI에서는 과금 채팅 완성 호출을 실행하지 않으며 라이브 E2E는 무과금 `cli_oauth`로 검증합니다.
-- **macOS DMG 코드 서명**: `.github/workflows/release.yml`은 `APPLE_CERTIFICATE` 시크릿 구성 시 Developer ID 서명 및 공증을 수행하고, 미구성 시 ad-hoc 서명(최초 실행 시 Gatekeeper 허용 필요)으로 폴백합니다. `npm run release:validate`는 파일명과 존재 여부만 검증합니다.
+- **macOS DMG 코드 서명**: `.github/workflows/release.yml`은 `APPLE_CERTIFICATE` 시크릿 구성 시 Developer ID 서명 및 공증을 수행하고, 미구성 시 ad-hoc 서명(최초 실행 시 Gatekeeper 허용 필요)으로 폴백합니다. macOS에서 `npm run release:validate:signed`로 Developer ID 서명, 앱의 강화된 런타임 및 공증을 검증합니다.
 - **벡터 백엔드 환경 변수 기본값**: `LATTICEAI_VECTOR_INDEX` 기본값은 네이티브 `hnsw`입니다(`datasets/rag_eval_v1.json` 기준 검증 완료, `brute`도 선택 가능). `quantized` int8 백엔드는 10k 행 기준 메모리 절감 대비 약 2.2배 느려 기본 권장 대상이 아닙니다.
 - **Hugging Face 런타임 커밋 고정 및 SHA-256 검증**: `hf_revisions.py`, `local_models.py`, `embedding_providers/{autodetect,text}.py`, `model_runtime/download.py`에서 고정 커밋 `revision=`과 SHA-256/LFS 다이제스트 검증을 기본 적용하며 사용자 지정 미고정 리포는 `LATTICEAI_HF_ALLOW_UNPINNED` / `LATTICEAI_HF_REQUIRE_PINNED`로 제어합니다.
 - **비전·음성 모델 및 `ffmpeg` 미번들**: OCR, VLM 캡션, 공유 공간 비전 임베딩, 음성 전사기, `ffmpeg`는 선택적 외부 의존성이며 부재 시 가짜 값을 만들지 않고 `unavailable`로 보고합니다. 이미지·비디오 관찰 헬퍼는 별도 HTTP 라우트 없이 Brain Core 단위 테스트로 유지됩니다.

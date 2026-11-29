@@ -278,7 +278,7 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
     let node = TestNode::start().await;
     node.seed_rich_graph();
 
-    let archive_path = node.data_dir.join("exports/full.latticebrain");
+    let archive_path = node.data_dir.join("workspace_exports/full.latticebrain");
     let (status, created) = node
         .post_json(
             "/api/knowledge-graph/archive",
@@ -374,6 +374,7 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
                 "path": archive_path.to_string_lossy(),
                 "passphrase": "correct-horse-battery-staple",
                 "dry_run": false,
+                "confirm": true,
             }),
         )
         .await;
@@ -460,7 +461,7 @@ async fn archive_rejects_wrong_password_tampering_and_unsupported_version() {
     let node = TestNode::start().await;
     node.seed_rich_graph();
 
-    let archive_path = node.data_dir.join("exports/sec.latticebrain");
+    let archive_path = node.data_dir.join("workspace_exports/sec.latticebrain");
     let (status, _) = node
         .post_json(
             "/api/knowledge-graph/archive",
@@ -479,12 +480,14 @@ async fn archive_rejects_wrong_password_tampering_and_unsupported_version() {
     let (st_r, body_r) = node
         .post_json(
             "/api/knowledge-graph/archive/restore",
-            &json!({"path": archive_path.to_string_lossy(), "passphrase": "wrong-password"}),
+            &json!({"path": archive_path.to_string_lossy(), "passphrase": "wrong-password", "confirm": true}),
         )
         .await;
     assert_eq!(st_r, 400, "wrong password restore must fail: {body_r}");
 
-    let tampered_path = node.data_dir.join("exports/tampered.latticebrain");
+    let tampered_path = node
+        .data_dir
+        .join("workspace_exports/tampered.latticebrain");
     rewrite_outer_zip_entry(&archive_path, &tampered_path, "payload.enc", |bytes| {
         if let Some(first) = bytes.first_mut() {
             *first ^= 0x01;
@@ -498,7 +501,7 @@ async fn archive_rejects_wrong_password_tampering_and_unsupported_version() {
         .await;
     assert_eq!(st_t, 400, "tampered bytes must fail verify: {body_t}");
 
-    let future_path = node.data_dir.join("exports/v99.latticebrain");
+    let future_path = node.data_dir.join("workspace_exports/v99.latticebrain");
     rewrite_outer_zip_entry(&archive_path, &future_path, "header.json", |bytes| {
         let mut h: Value = serde_json::from_slice(bytes).unwrap();
         h["format_version"] = json!(99);
@@ -525,7 +528,9 @@ async fn archive_rejects_path_traversal_and_symlink_escapes() {
     let node = TestNode::start().await;
     node.seed_rich_graph();
 
-    let evil_outer = node.data_dir.join("exports/evil-outer.latticebrain");
+    let evil_outer = node
+        .data_dir
+        .join("workspace_exports/evil-outer.latticebrain");
     std::fs::create_dir_all(evil_outer.parent().unwrap()).unwrap();
     {
         let file = std::fs::File::create(&evil_outer).unwrap();
@@ -543,7 +548,9 @@ async fn archive_rejects_path_traversal_and_symlink_escapes() {
         .await;
     assert_eq!(st1, 400, "outer traversal must be rejected: {b1}");
 
-    let symlink_outer = node.data_dir.join("exports/symlink-outer.latticebrain");
+    let symlink_outer = node
+        .data_dir
+        .join("workspace_exports/symlink-outer.latticebrain");
     {
         let file = std::fs::File::create(&symlink_outer).unwrap();
         let mut zip = zip::ZipWriter::new(file);
@@ -627,7 +634,9 @@ async fn share_export_recipient_key_import_and_accept_roundtrip() {
     assert_eq!(se_body["excluded_local_only"], json!(2));
     assert_eq!(se_body["signature_verified"], json!(true));
 
-    let sealed_path = sender.data_dir.join("exports/for-receiver.latticebrain");
+    let sealed_path = sender
+        .data_dir
+        .join("workspace_exports/for-receiver.latticebrain");
     let (sa_st, sa_body) = sender
         .post_json(
             "/api/knowledge-graph/share/archive",

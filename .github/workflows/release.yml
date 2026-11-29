@@ -189,6 +189,11 @@ jobs:
       - name: Pack npm tarball
         run: npm pack
 
+      - name: Smoke-test npm tarball
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
+        run: python -c 'import os; from scripts.release_smoke import smoke_npm_tgz; smoke_npm_tgz(os.environ["VERSION"])'
+
       - name: Build VSIX
         working-directory: vscode-extension
         run: |
@@ -230,7 +235,9 @@ jobs:
     needs: verify-ci
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    outputs:
+      signing_mode: ${{ steps.signing.outputs.signing_mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,33 +283,40 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY_SECRET: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -n "${APPLE_CERTIFICATE}" ] && [ -n "${APPLE_CERTIFICATE_PASSWORD}" ]; then
-            KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
-            CERT_PATH="${RUNNER_TEMP}/developer-cert.p12"
-            KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-            echo "${APPLE_CERTIFICATE}" | base64 --decode > "${CERT_PATH}"
-            security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
-            security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
-            security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
-            security import "${CERT_PATH}" -k "${KEYCHAIN_PATH}" -P "${APPLE_CERTIFICATE_PASSWORD}" -T /usr/bin/codesign -T /usr/bin/security
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
-            security list-keychains -d user -s "${KEYCHAIN_PATH}" $(security list-keychains -d user | tr -d '"')
-            IDENTITY="${APPLE_SIGNING_IDENTITY_SECRET}"
-            if [ -z "${IDENTITY}" ]; then
-              IDENTITY="$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
-            fi
-            if [ -z "${IDENTITY}" ]; then
-              echo "::error::APPLE_CERTIFICATE provided, but no Developer ID Application identity found."
-              exit 1
-            fi
-            echo "APPLE_SIGNING_IDENTITY=${IDENTITY}" >> "$GITHUB_ENV"
-            echo "signing_mode=developer-id" >> "$GITHUB_OUTPUT"
-            rm -f "${CERT_PATH}"
-          else
+          if [ -z "${APPLE_CERTIFICATE}${APPLE_CERTIFICATE_PASSWORD}${APPLE_SIGNING_IDENTITY_SECRET}${APPLE_ID}${APPLE_PASSWORD}${APPLE_TEAM_ID}" ]; then
             echo "signing_mode=ad-hoc" >> "$GITHUB_OUTPUT"
-            echo "No Developer ID certificate secrets configured; falling back to ad-hoc codesign."
+            echo "::warning::No Apple signing or notarization secrets configured. The macOS DMG will use an ad-hoc signature."
+            exit 0
           fi
+          if [ -z "${APPLE_CERTIFICATE}" ] || [ -z "${APPLE_CERTIFICATE_PASSWORD}" ] || [ -z "${APPLE_ID}" ] || [ -z "${APPLE_PASSWORD}" ] || [ -z "${APPLE_TEAM_ID}" ]; then
+            echo "::error::Incomplete Apple signing configuration. APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_PASSWORD, and APPLE_TEAM_ID are required together."
+            exit 1
+          fi
+          KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
+          CERT_PATH="${RUNNER_TEMP}/developer-cert.p12"
+          trap 'rm -f "${CERT_PATH}"' EXIT
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "${APPLE_CERTIFICATE}" | base64 --decode > "${CERT_PATH}"
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -k "${KEYCHAIN_PATH}" -P "${APPLE_CERTIFICATE_PASSWORD}" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="${APPLE_SIGNING_IDENTITY_SECRET}"
+          if [ -z "${IDENTITY}" ]; then
+            IDENTITY="$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+          fi
+          if [ -z "${IDENTITY}" ]; then
+            echo "::error::APPLE_CERTIFICATE provided, but no Developer ID Application identity found."
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=${IDENTITY}" >> "$GITHUB_ENV"
+          echo "signing_mode=developer-id" >> "$GITHUB_OUTPUT"
 
       - name: Build Tauri macOS bundle & DMG
         env:
@@ -310,6 +324,20 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run desktop:tauri:build
+
+      - name: Sign, notarize, and verify the Developer ID DMG
+        if: steps.signing.outputs.signing_mode == 'developer-id'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          V="${{ needs.verify-ci.outputs.version }}"
+          DMG_PATH="src-tauri/target/release/bundle/dmg/Lattice AI_${V}_aarch64.dmg"
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "${DMG_PATH}"
+          xcrun notarytool submit "${DMG_PATH}" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 10m
+          xcrun stapler staple "${DMG_PATH}"
+          python scripts/validate_release_artifacts.py "${V}" --assets-dir "$(dirname "${DMG_PATH}")" --dmg-only --require-signed --require-notarized
 
       - name: Ensure ad-hoc signature & smoke-verify DMG
         run: |
@@ -325,13 +353,14 @@ jobs:
               rm -f "${DMG_PATH}"
               hdiutil create -volname "Lattice AI" -srcfolder "${APP_PATH}" -ov -format UDZO "${DMG_PATH}"
             fi
+            codesign --force --sign - "${DMG_PATH}"
           fi
 
           hdiutil verify "${DMG_PATH}"
           MOUNT_DIR="${RUNNER_TEMP}/lattice-dmg-mount"
           mkdir -p "${MOUNT_DIR}"
-          hdiutil attach "${DMG_PATH}" -nobrowse -readonly -mountpoint "${MOUNT_DIR}"
           trap 'hdiutil detach "${MOUNT_DIR}" -force || true' EXIT
+          hdiutil attach "${DMG_PATH}" -nobrowse -readonly -mountpoint "${MOUNT_DIR}"
 
           MOUNTED_APP="${MOUNT_DIR}/Lattice AI.app"
           test -d "${MOUNTED_APP}"
@@ -384,25 +413,14 @@ jobs:
           name: release-macos-assets
           path: release-assets
 
-      - name: Verify exact assets and build unified SHA256SUMS
+      - name: Verify exact assets and assemble SHA256SUMS
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
         run: |
-          V="${{ needs.verify-ci.outputs.version }}"
-          cd release-assets
-          for f in \
-            "ltcai-${V}-py3-none-any.whl" \
-            "ltcai-${V}.tar.gz" \
-            "ltcai-${V}.tgz" \
-            "ltcai-${V}.vsix" \
-            "Lattice AI_${V}_aarch64.dmg"; do
-            test -f "${f}"
-          done
-          sha256sum \
-            "ltcai-${V}-py3-none-any.whl" \
-            "ltcai-${V}.tar.gz" \
-            "ltcai-${V}.tgz" \
-            "ltcai-${V}.vsix" \
-            "Lattice AI_${V}_aarch64.dmg" > "SHA256SUMS-${V}.txt"
-          sha256sum -c "SHA256SUMS-${V}.txt"
+          python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
+            --require-vsix --require-tgz --require-dmg --assemble-sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
+          python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
+            --require-vsix --require-tgz --require-dmg --sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
 
       - name: Upload assets to GitHub Release
         env:
@@ -422,18 +440,11 @@ jobs:
               gh release create "${TARGET_TAG}" --title "Lattice AI v${V}" --generate-notes
             fi
           fi
-          gh release upload "${TARGET_TAG}" --clobber \
-            "release-assets/ltcai-${V}-py3-none-any.whl" \
-            "release-assets/ltcai-${V}-py3-none-any.whl.sha256" \
-            "release-assets/ltcai-${V}.tar.gz" \
-            "release-assets/ltcai-${V}.tar.gz.sha256" \
-            "release-assets/ltcai-${V}.tgz" \
-            "release-assets/ltcai-${V}.tgz.sha256" \
-            "release-assets/ltcai-${V}.vsix" \
-            "release-assets/ltcai-${V}.vsix.sha256" \
-            "release-assets/Lattice AI_${V}_aarch64.dmg" \
-            "release-assets/Lattice AI_${V}_aarch64.dmg.sha256" \
-            "release-assets/SHA256SUMS-${V}.txt"
+          SIGNING_ARGS=()
+          if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
+            SIGNING_ARGS+=(--ad-hoc)
+          fi
+          python3 scripts/stage_release_assets.py upload "${V}" "${TARGET_TAG}" release-assets "${SIGNING_ARGS[@]}"
 
   cd:
     name: Chain CD package publication

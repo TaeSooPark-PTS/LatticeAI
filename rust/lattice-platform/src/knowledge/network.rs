@@ -30,6 +30,9 @@ pub const MOUNTED: &[(&str, &str)] = &[
 ];
 
 const PEER_AUTH_WINDOW_SECONDS: u64 = 300;
+const MAX_NONCE_BYTES: usize = 128;
+const MAX_PEER_NONCES: usize = 1_024;
+const MAX_GLOBAL_NONCES: usize = 16_384;
 const HEADER_DEVICE: &str = "x-lattice-device";
 const HEADER_TIMESTAMP: &str = "x-lattice-timestamp";
 const HEADER_NONCE: &str = "x-lattice-nonce";
@@ -324,7 +327,7 @@ pub const PEERS_FILE: &str = "brain_peers.json";
 
 pub struct PeerRegistry {
     path: PathBuf,
-    seen_nonces: Mutex<HashMap<String, f64>>,
+    seen_nonces: Mutex<HashMap<(String, String), u64>>,
 }
 
 impl PeerRegistry {
@@ -418,12 +421,28 @@ impl PeerRegistry {
         headers: &HeaderMap,
         body: &[u8],
     ) -> Result<OrderedMap, String> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.verify_peer_request_at(headers, body, now)
+    }
+
+    fn verify_peer_request_at(
+        &self,
+        headers: &HeaderMap,
+        body: &[u8],
+        now: u64,
+    ) -> Result<OrderedMap, String> {
         let device = header(headers, HEADER_DEVICE);
         let timestamp = header(headers, HEADER_TIMESTAMP);
         let nonce = header(headers, HEADER_NONCE);
         let signature = header(headers, HEADER_SIGNATURE);
         if device.is_empty() || timestamp.is_empty() || nonce.is_empty() || signature.is_empty() {
             return Err("missing peer authentication headers".into());
+        }
+        if nonce.len() > MAX_NONCE_BYTES {
+            return Err("peer nonce exceeds the size limit".into());
         }
         let peer = self
             .load()
@@ -433,25 +452,26 @@ impl PeerRegistry {
         let ts: u64 = timestamp
             .parse()
             .map_err(|_| "invalid timestamp".to_string())?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
         let age = now.abs_diff(ts);
         if age > PEER_AUTH_WINDOW_SECONDS {
             return Err("request outside the freshness window".into());
-        }
-        {
-            let mut seen = self.seen_nonces.lock().expect("nonce lock");
-            if seen.contains_key(nonce) {
-                return Err("replayed nonce".into());
-            }
-            seen.insert(nonce.to_string(), now as f64);
         }
         let payload = signing_payload(body, timestamp, nonce);
         if !verify_signature(device, &payload, signature) {
             return Err("peer request signature invalid".into());
         }
+        let mut seen = self.seen_nonces.lock().expect("nonce lock");
+        seen.retain(|_, expiry| *expiry >= now);
+        let key = (device.to_owned(), nonce.to_owned());
+        if seen.contains_key(&key) {
+            return Err("replayed nonce".into());
+        }
+        if seen.len() >= MAX_GLOBAL_NONCES
+            || seen.keys().filter(|(peer, _)| peer == device).count() >= MAX_PEER_NONCES
+        {
+            return Err("peer replay cache capacity exceeded".into());
+        }
+        seen.insert(key, ts.saturating_add(PEER_AUTH_WINDOW_SECONDS));
         Ok(peer)
     }
 }
@@ -556,3 +576,7 @@ fn hex_id(nbytes: usize) -> String {
     let _ = getrandom::fill(&mut buf);
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
+
+#[cfg(test)]
+#[path = "network_tests.rs"]
+mod network_tests;

@@ -341,5 +341,6 @@ For 14.8.0 release work, exact artifacts are:
 - `dist/ltcai-14.2.0.vsix`
 - `src-tauri/target/release/bundle/dmg/Lattice AI_14.2.0_aarch64.dmg`
 
-The dmg is ad-hoc signed (effectively unsigned); `npm run release:validate`
-checks the names and presence, not a Developer ID signature.
+`npm run release:validate` checks exact artifact names and package metadata.
+On macOS, `npm run release:validate:signed` also verifies Developer ID signatures,
+the app’s hardened runtime, and the DMG’s notarization.

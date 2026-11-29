@@ -7,9 +7,23 @@ import json
 import os
 import subprocess
 import sys
-import tarfile
 import time
 from pathlib import Path
+
+if __package__:
+    from .validate_release_artifacts import (
+        ARCHIVE_ERRORS,
+        artifact_paths,
+        validate,
+        validate_archive,
+    )
+else:
+    from validate_release_artifacts import (
+        ARCHIVE_ERRORS,
+        artifact_paths,
+        validate,
+        validate_archive,
+    )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,8 +33,10 @@ def run(cmd: list[str], **kwargs) -> None:
     subprocess.run(cmd, check=True, **kwargs)
 
 
-def smoke_wheel(version: str, skip_health: bool) -> None:
-    wheel = REPO_ROOT / "dist" / f"ltcai-{version}-py3-none-any.whl"
+def smoke_wheel(
+    version: str, skip_health: bool, assets_dir: Path | None = None
+) -> None:
+    wheel = artifact_paths(version, REPO_ROOT / "dist", assets_dir)["wheel"]
     if not wheel.is_file():
         raise SystemExit(f"missing wheel: {wheel}")
     cmd = [
@@ -34,28 +50,12 @@ def smoke_wheel(version: str, skip_health: bool) -> None:
     run(cmd, cwd=REPO_ROOT)
 
 
-def smoke_npm_tgz(version: str) -> None:
-    tgz = REPO_ROOT / f"ltcai-{version}.tgz"
-    if not tgz.is_file():
-        raise SystemExit(f"missing npm tgz: {tgz}")
-    required = {
-        "package/package.json",
-        "package/bin/ltcai.js",
-        "package/static/app/index.html",
-        "package/static/app/asset-manifest.json",
-    }
-    with tarfile.open(tgz, "r:gz") as archive:
-        names = set(archive.getnames())
-        missing = sorted(required - names)
-        if missing:
-            raise SystemExit(f"{tgz.name} missing entries: {missing}")
-        package_data = json.loads(
-            archive.extractfile("package/package.json").read().decode("utf-8")
-        )
-        if package_data.get("version") != version:
-            raise SystemExit(
-                f"{tgz.name} package.json version {package_data.get('version')!r} != {version!r}"
-            )
+def smoke_npm_tgz(version: str, assets_dir: Path | None = None) -> None:
+    tgz = artifact_paths(version, REPO_ROOT / "dist", assets_dir)["tgz"]
+    try:
+        validate_archive("tgz", tgz, version, npm_smoke=True)
+    except ARCHIVE_ERRORS as exc:
+        raise SystemExit(f"{tgz.name}: {exc}")
     print(f"npm tgz smoke ok: {tgz.name}")
 
 
@@ -150,12 +150,26 @@ def main() -> int:
         action="store_true",
         help="briefly launch the built Tauri executable",
     )
+    parser.add_argument("--assets-dir", type=Path)
+    parser.add_argument("--sha256sums", type=Path)
     args = parser.parse_args()
 
-    smoke_wheel(args.version, args.skip_wheel_health)
-    smoke_npm_tgz(args.version)
-    smoke_static_assets(args.version)
-    smoke_tauri(args.version, args.launch_tauri)
+    result = validate(
+        args.version,
+        REPO_ROOT / "dist",
+        assets_dir=args.assets_dir,
+        sha256sums=args.sha256sums,
+        require_vsix=True,
+        require_tgz=True,
+        require_dmg=args.assets_dir is None,
+    )
+    if not result["ok"]:
+        raise SystemExit("\n".join(result["errors"]))
+    smoke_wheel(args.version, args.skip_wheel_health, args.assets_dir)
+    smoke_npm_tgz(args.version, args.assets_dir)
+    if args.assets_dir is None:
+        smoke_static_assets(args.version)
+        smoke_tauri(args.version, args.launch_tauri)
     print(f"release smoke passed for v{args.version}")
     return 0
 

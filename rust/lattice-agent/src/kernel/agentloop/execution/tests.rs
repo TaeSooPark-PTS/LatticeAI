@@ -233,7 +233,7 @@ async fn a_final_with_no_message_gets_the_default_and_an_explicit_null_does_not(
         .execute(&mut ctx, &absent.request)
         .await
         .expect("execute");
-    assert_eq!(ctx.final_message, "작업을 완료했습니다.");
+    assert_eq!(ctx.final_message, "The task is complete.");
 
     let mut null = harness(&[r#"{"action": "final", "message": null}"#]).await;
     let mut ctx = null.context();

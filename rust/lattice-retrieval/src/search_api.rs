@@ -78,7 +78,6 @@ impl RetrievalApiState {
     }
 
     pub fn with_seam(mut self, seam: WorkerSeamClient) -> Self {
-        crate::vector_hnsw::bind_worker_origin(seam.origin());
         self.seam = Some(seam);
         self
     }

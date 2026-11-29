@@ -356,7 +356,6 @@ fn build_aligned_vector_sql(
         "WHERE ve.embedding_model IN ({model_placeholders}) AND ve.embedding_dim=?{extra_where}"
     );
     let count_sql = format!("SELECT COUNT(*) AS c {join_block} {where_block}");
-    let limit_clause = if cap.is_some() { " LIMIT ?" } else { "" };
     let select_sql = format!(
         "SELECT
            ve.item_id, ve.item_type, ve.source_node, ve.embedding,
@@ -369,8 +368,7 @@ fn build_aligned_vector_sql(
            pn.summary AS parent_summary, pn.metadata_json AS parent_metadata,
            pn.updated_at AS parent_updated_at
          {join_block}
-         {where_block}
-         ORDER BY ve.indexed_at DESC{limit_clause}"
+         {where_block}"
     );
     base_params.extend(scope_params);
     let count_params = base_params.clone();
@@ -471,88 +469,77 @@ pub fn vector_search_aligned(
     let candidates_total: i64 =
         conn.query_row(&count_sql, params_from_iter(count_params), |row| row.get(0))?;
 
-    let want_native_hnsw = !crate::vector::explicit_bruteforce_pinned()
-        && selection.detail.is_none()
-        && plan.matched_models.len() == 1
-        && (selection.requested == "hnsw" || candidates_total >= crate::vector::HNSW_AUTO_MIN_ROWS);
-
-    let mut index_json = selection.as_json();
-    let mut hnsw_candidate_ids: Option<std::collections::HashSet<String>> = None;
-    let mut hnsw_store_active: Option<usize> = None;
-
-    if want_native_hnsw {
-        let fetch_k = ((limit as usize).saturating_mul(8)).clamp(64, 256);
-        match crate::native_hnsw::query_native_hnsw(
+    let order_by = "ORDER BY ve.indexed_at DESC";
+    let limit_clause = if cap.is_some() { " LIMIT ?" } else { "" };
+    let mut effective_selection = selection.clone();
+    let mut approximate = None;
+    if selection.name == "hnsw" && plan.matched_models.len() == 1 && candidates_total > 0 {
+        match crate::vector_hnsw::candidates(
             conn,
             &plan.matched_models[0],
-            active_dim.max(1) as usize,
+            active_dim as usize,
             &query_vector,
-            fetch_k,
+            limit,
         ) {
-            Ok((ids, active_cnt)) if !ids.is_empty() => {
-                hnsw_candidate_ids = Some(ids.into_iter().collect());
-                hnsw_store_active = Some(active_cnt);
-                let mut idx = Map::new();
-                idx.insert(
-                    "requested".into(),
-                    Value::String(selection.requested.clone()),
-                );
-                idx.insert(
-                    "backend".into(),
-                    Value::String("native-hnsw+rescore".into()),
-                );
-                idx.insert("name".into(), Value::String("hnsw+rescore".into()));
-                idx.insert("approx".into(), Value::Bool(true));
-                idx.insert("exhaustive".into(), Value::Bool(false));
-                idx.insert("honored".into(), Value::Bool(true));
-                idx.insert("detail".into(), Value::Null);
-                index_json = Value::Object(idx);
-            }
-            Ok(_) => {}
-            Err(reason) => {
-                if selection.requested == "hnsw" {
-                    index_json = crate::vector_hnsw::fallback_selection(&reason).as_json();
+            Ok((ids, _)) => {
+                let placeholders = vec!["?"; ids.len()].join(",");
+                let cap_limits_candidates = cap.is_some_and(|cap| cap < candidates_total);
+                let (sql, base_params) = if cap_limits_candidates {
+                    (
+                        format!("SELECT * FROM ({select_sql} {order_by} LIMIT ?) WHERE item_id IN ({placeholders})"),
+                        select_params.as_slice(),
+                    )
+                } else {
+                    let base_len = select_params.len() - usize::from(cap.is_some());
+                    (
+                        format!("{select_sql} AND ve.item_id IN ({placeholders}) {order_by}"),
+                        &select_params[..base_len],
+                    )
+                };
+                let params = base_params
+                    .iter()
+                    .cloned()
+                    .chain(ids.into_iter().map(SqlValue::Text));
+                let mut stmt = conn.prepare(&sql)?;
+                let rows = stmt
+                    .query_map(params_from_iter(params), vector_row_from)?
+                    .filter_map(Result::ok)
+                    .collect::<Vec<_>>();
+                if rows.len() >= limit.min(candidates_total) as usize {
+                    effective_selection = crate::vector_hnsw::native_selection();
+                    approximate = Some(rows);
+                } else {
+                    effective_selection = crate::vector_hnsw::fallback_selection(
+                        "too few native HNSW candidates matched the search scope",
+                    );
                 }
             }
+            Err(reason) => effective_selection = crate::vector_hnsw::fallback_selection(&reason),
         }
+    } else if selection.name == "hnsw" {
+        effective_selection = crate::vector_hnsw::fallback_selection(
+            "search requires an exact scan across the eligible embedding identities",
+        );
     }
 
-    let mut stmt = conn.prepare(&select_sql)?;
-    let all_rows: Vec<VectorRow> = stmt
-        .query_map(params_from_iter(select_params), vector_row_from)?
-        .filter_map(Result::ok)
-        .collect();
-
-    let rows: Vec<VectorRow> = if let Some(ref allow_ids) = hnsw_candidate_ids {
-        let filtered: Vec<VectorRow> = all_rows
-            .iter()
-            .filter(|r| allow_ids.contains(&r.item_id))
-            .cloned()
-            .collect();
-        if filtered.len() < (limit as usize).min(all_rows.len()) {
-            index_json = selection.as_json();
-            all_rows
-        } else {
-            filtered
+    let rows = match approximate {
+        Some(rows) => rows,
+        None => {
+            let mut stmt = conn.prepare(&format!("{select_sql} {order_by}{limit_clause}"))?;
+            let rows = stmt
+                .query_map(params_from_iter(select_params), vector_row_from)?
+                .filter_map(Result::ok)
+                .collect::<Vec<VectorRow>>();
+            rows
         }
-    } else {
-        all_rows
-    };
-
-    let effective_backend = if hnsw_store_active.is_some()
-        && index_json.get("name").and_then(Value::as_str) == Some("hnsw+rescore")
-    {
-        "native-hnsw+rescore"
-    } else {
-        backend.as_str()
     };
     let recall = crate::vector::recall_report_custom(
-        effective_backend,
+        &effective_selection.backend,
         cap,
         candidates_total,
         rows.len() as i64,
         None,
-        effective_backend != "native-hnsw+rescore",
+        !effective_selection.approx,
     );
     let decoder = LocalEmbeddingModel::new(active_dim.max(1) as usize);
 
@@ -601,6 +588,6 @@ pub fn vector_search_aligned(
         Value::Array(scored.into_iter().map(Value::Object).collect()),
     );
     out.insert("recall".into(), recall);
-    out.insert("index".into(), index_json);
+    out.insert("index".into(), effective_selection.as_json());
     Ok(Value::Object(out))
 }

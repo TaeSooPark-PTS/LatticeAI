@@ -615,6 +615,13 @@ fn default_native_hnsw_achieves_high_recall_at_10_with_bruteforce_rollback() {
         "hnsw cosine rescore recall",
     ];
 
+    std::env::set_var("LATTICEAI_NATIVE_HNSW", "0");
+    let disabled = vector_search_aligned(&conn, VectorQueryInput::Model(&model), queries[0], &opts)
+        .expect("native-disabled vector search");
+    std::env::remove_var("LATTICEAI_NATIVE_HNSW");
+    assert_eq!(disabled["index"]["name"], "brute");
+    assert_eq!(disabled["recall"]["candidates_scanned"], 600);
+
     let mut recall_sum = 0.0f64;
     for q in &queries {
         std::env::set_var("LATTICEAI_VECTOR_INDEX", "bruteforce");
