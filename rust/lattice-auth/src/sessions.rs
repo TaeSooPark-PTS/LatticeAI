@@ -408,4 +408,25 @@ mod tests {
         assert!(!looks_hashed(&"A".repeat(64)));
         assert!(!looks_hashed(&"z".repeat(64)));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_persist_still_evicts_in_memory_and_returns_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let reloaded = store(dir.path(), Clock::frozen(1_000.0));
+        let token = reloaded.create("user:one", Some("a@b.com"));
+        let token2 = reloaded.create("user:two", Some("c@d.com"));
+        let _ = reloaded.persist(false);
+        let orig = std::fs::metadata(dir.path()).unwrap().permissions().mode();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let inv_err = reloaded.try_invalidate(&token);
+        let rev_err = reloaded.try_revoke_for_email("c@d.com");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(orig)).unwrap();
+        assert!(inv_err.is_err());
+        assert!(rev_err.is_err());
+        assert!(reloaded.get_email(&token).is_none());
+        assert!(reloaded.get_email(&token2).is_none());
+    }
 }

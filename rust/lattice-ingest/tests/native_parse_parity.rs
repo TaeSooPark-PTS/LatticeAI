@@ -253,3 +253,28 @@ async fn workbook_uses_shared_strings_and_cached_values() {
         "[Sheet: Shared]\n\t\t\t\n\tAtlas & Orion\t42\t2026-01-15T09:30:00"
     );
 }
+
+#[tokio::test]
+async fn html_parser_recovers_body_when_head_tag_is_unclosed() {
+    let malformed =
+        b"<html><head><title>Title Only<style>.x{}</style><body><p>Visible Body</p></body></html>";
+    let parsed = native_parse("unclosed_head.html", malformed)
+        .await
+        .unwrap()
+        .unwrap();
+    let content = parsed["content"].as_str().unwrap();
+    assert!(content.contains("Title Only"), "{content}");
+    assert!(content.contains("Visible Body"), "{content}");
+    assert!(!content.contains(".x{}"), "{content}");
+
+    let implicit_body = b"<html><head><title>Doc</title><p>Paragraph without body tag</p></html>";
+    let parsed2 = native_parse("implicit_body.html", implicit_body)
+        .await
+        .unwrap()
+        .unwrap();
+    let content2 = parsed2["content"].as_str().unwrap();
+    assert!(
+        content2.contains("Paragraph without body tag"),
+        "{content2}"
+    );
+}

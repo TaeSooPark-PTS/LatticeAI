@@ -146,25 +146,31 @@ fn save(store: &WorkflowStore, record: &WorkflowRunRecord) -> Result<(), RunErro
         timeline
             .push(json!({"event": "workflow_finished", "status": status, "timestamp": now_iso()}));
     }
-    let _ = store.update_workflow_run(
-        id,
-        scope,
-        &[
-            ("status", json!(status)),
-            ("execution_mode", json!("async")),
-            ("inputs", context.inputs.clone()),
-            ("definition", context.definition.clone()),
-            ("started_at", json!(context.created_at)),
-            (
-                "retries",
-                json!(context.retries.values().copied().sum::<u32>()),
-            ),
-            ("outputs", json!({"steps": results})),
-            ("timeline", json!(timeline)),
-            ("pause", pause),
-            ("checkpoint_warning", Value::Null),
-        ],
-    );
+    if store
+        .update_workflow_run(
+            id,
+            scope,
+            &[
+                ("status", json!(status)),
+                ("execution_mode", json!("async")),
+                ("inputs", context.inputs.clone()),
+                ("definition", context.definition.clone()),
+                ("started_at", json!(context.created_at)),
+                (
+                    "retries",
+                    json!(context.retries.values().copied().sum::<u32>()),
+                ),
+                ("outputs", json!({"steps": results})),
+                ("timeline", json!(timeline)),
+                ("pause", pause),
+                ("checkpoint_warning", Value::Null),
+            ],
+        )
+        .is_err()
+    {
+        warn_history(store, id, scope);
+        return Err(RunError::Persistence);
+    }
     Ok(())
 }
 
@@ -207,28 +213,8 @@ pub(crate) fn start_run(
 ) -> Value {
     let workflow_id = workflow["id"].as_str().unwrap_or_default();
     let name = workflow["name"].as_str().unwrap_or("workflow");
-    let run = store.record_workflow_run(
-        workflow_id,
-        name,
-        "queued",
-        vec![json!({"event": "workflow_started", "status": "queued", "timestamp": now_iso()})],
-        json!({}),
-        user_email,
-        scope,
-        None,
-    );
-    let mut accepted = serde_json::to_value(run).unwrap_or_default();
-    accepted["execution_mode"] = json!("async");
-    accepted["inputs"] = inputs.clone();
-    accepted["updated_at"] = accepted["created_at"].clone();
-    let id = accepted["id"].as_str().unwrap_or_default();
-    if store.get_workflow_run(id, scope).is_err() {
-        accepted["checkpoint_warning"] = json!(true);
-        accepted["status"] = json!("needs_review");
-        return accepted;
-    }
     let path = WorkflowPath::new(workflow);
-    let steps = path
+    let steps: Vec<WorkflowStepSpec> = path
         .steps
         .iter()
         .map(|step| {
@@ -248,8 +234,52 @@ pub(crate) fn start_run(
             }
         })
         .collect();
+    let probe_spec = WorkflowSpec {
+        workflow_id: "probe".to_string(),
+        goal: name.to_string(),
+        user_email: user_email.map(str::to_string),
+        workspace_id: Some(scope.to_string()),
+        rollback_on_failure: false,
+        steps: steps.clone(),
+    };
+    if WorkflowRunRecord::from_spec(probe_spec, now_epoch()).is_err() {
+        return json!({
+            "id": "",
+            "status": "failed",
+            "invalid_definition": true,
+        });
+    }
+    let run = match store.try_record_workflow_run(
+        workflow_id,
+        name,
+        "queued",
+        vec![json!({"event": "workflow_started", "status": "queued", "timestamp": now_iso()})],
+        json!({}),
+        user_email,
+        scope,
+        None,
+    ) {
+        Ok(run) => run,
+        Err(_) => {
+            return json!({
+                "id": "",
+                "status": "needs_review",
+                "checkpoint_warning": true,
+            });
+        }
+    };
+    let mut accepted = serde_json::to_value(run).unwrap_or_default();
+    accepted["execution_mode"] = json!("async");
+    accepted["inputs"] = inputs.clone();
+    accepted["updated_at"] = accepted["created_at"].clone();
+    let id = accepted["id"].as_str().unwrap_or_default().to_string();
+    if store.get_workflow_run(&id, scope).is_err() {
+        accepted["checkpoint_warning"] = json!(true);
+        accepted["status"] = json!("needs_review");
+        return accepted;
+    }
     let spec = WorkflowSpec {
-        workflow_id: id.to_string(),
+        workflow_id: id.clone(),
         goal: name.to_string(),
         user_email: user_email.map(str::to_string),
         workspace_id: Some(scope.to_string()),
@@ -277,10 +307,10 @@ pub(crate) fn start_run(
         checkpoints(store)
             .create_checkpoint(&record)
             .map_err(|_| RunError::Persistence)?;
-        drive(store, id, tools, data_dir)
+        drive(store, &id, tools, data_dir)
     })();
     if checkpoint.is_err() {
-        warn_history(store, id, scope);
+        warn_history(store, &id, scope);
         accepted["checkpoint_warning"] = json!(true);
         accepted["status"] = json!("needs_review");
     }
@@ -336,6 +366,15 @@ fn recover(store: &WorkflowStore, record: &mut WorkflowRunRecord) -> Result<(), 
         save(store, record)?;
     }
     Ok(())
+}
+
+struct ExecutingGuard<'a>(&'a Arc<Mutex<Activity>>);
+
+impl Drop for ExecutingGuard<'_> {
+    fn drop(&mut self) {
+        let mut control = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        control.executing = false;
+    }
 }
 
 fn drive(
@@ -409,6 +448,7 @@ fn drive(
         save(store, &record)?;
         control.executing = true;
         drop(control);
+        let executing_guard = ExecutingGuard(&activity);
 
         let result = match spec.action.as_str() {
             "condition" => json!({"status": "ok", "result": branch}),
@@ -425,8 +465,7 @@ fn drive(
             ),
         };
 
-        let mut control = activity.lock().unwrap_or_else(|error| error.into_inner());
-        control.executing = false;
+        drop(executing_guard);
         let mut record = load(store, id)?;
         let now = now_epoch();
         let state = record.steps.get_mut(&sid).ok_or(RunError::Persistence)?;
@@ -479,7 +518,7 @@ fn drive(
                 WorkflowStatus::Completed
             };
         }
-        if record.cancel_reason.is_some() && record.status != WorkflowStatus::NeedsReview {
+        if record.cancel_reason.is_some() && record.status == WorkflowStatus::Pending {
             record.mark_cancelled("cancelled", now);
         }
         save_context(&mut record, &ctx)?;

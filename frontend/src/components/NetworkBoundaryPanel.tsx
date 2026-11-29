@@ -209,14 +209,18 @@ export function NetworkBoundaryPanel() {
           {t(language, "system.network.apply")}
         </Button>
 
-        {apply.data && !apply.data.ok ? (
-          <EmptyState title={t(language, "ui.requestUnavailable")} detail={apply.data.error} />
-        ) : null}
-        {apply.data?.ok ? (
-          <Badge variant="success" data-testid="network-boundary-applied">
-            {t(language, "ui.requestCompleted")}
-          </Badge>
-        ) : null}
+        <div role="alert" className={apply.data && !apply.data.ok ? "" : "sr-only"}>
+          {apply.data && !apply.data.ok ? (
+            <EmptyState title={t(language, "ui.requestUnavailable")} detail={apply.data.error} />
+          ) : null}
+        </div>
+        <div role="status" className={apply.data?.ok ? "" : "sr-only"}>
+          {apply.data?.ok ? (
+            <Badge variant="success" data-testid="network-boundary-applied">
+              {t(language, "ui.requestCompleted")}
+            </Badge>
+          ) : null}
+        </div>
 
         <div className="space-y-2 rounded-md border border-border p-3">
           <p className="text-xs font-medium">{t(language, "system.network.preview.title")}</p>

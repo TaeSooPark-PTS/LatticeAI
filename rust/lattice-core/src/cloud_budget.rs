@@ -48,6 +48,24 @@ impl TokenBudget {
         None
     }
 
+    pub fn try_reserve(&mut self, estimated_input_tokens: i64) -> Result<i64, String> {
+        let estimated = estimated_input_tokens.max(0);
+        if let Some(reason) = self.check_turn(estimated) {
+            return Err(reason);
+        }
+        self.session_used = self.session_used.saturating_add(estimated);
+        Ok(estimated)
+    }
+
+    pub fn settle(&mut self, reserved: i64, actual: i64) {
+        let reserved = reserved.max(0);
+        let actual = actual.max(0);
+        self.session_used = self
+            .session_used
+            .saturating_sub(reserved)
+            .saturating_add(actual);
+    }
+
     pub fn record(&mut self, tokens: i64) {
         self.session_used = self.session_used.saturating_add(tokens.max(0));
     }
@@ -116,6 +134,29 @@ pub fn budget_for(key: &str) -> TokenBudget {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.touch_and_get_mut(key).clone()
+}
+
+pub fn try_reserve_budget(
+    key: &str,
+    estimated_input_tokens: i64,
+) -> Result<(TokenBudget, i64), String> {
+    let key = if key.is_empty() { "global" } else { key };
+    let mut guard = budgets()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let budget = guard.touch_and_get_mut(key);
+    let reserved = budget.try_reserve(estimated_input_tokens)?;
+    Ok((budget.clone(), reserved))
+}
+
+pub fn settle_budget(key: &str, reserved: i64, actual: i64) -> TokenBudget {
+    let key = if key.is_empty() { "global" } else { key };
+    let mut guard = budgets()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let budget = guard.touch_and_get_mut(key);
+    budget.settle(reserved, actual);
+    budget.clone()
 }
 
 pub fn record_budget(key: &str, tokens: i64) -> TokenBudget {

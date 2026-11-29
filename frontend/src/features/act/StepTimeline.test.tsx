@@ -6,7 +6,7 @@ import type { WorkflowStep } from "@/api/workflowRuns";
 import StepTimeline from "./StepTimeline";
 
 const step: WorkflowStep = {
-  id: "load", kind: "tool", status: "failed", attempts: 2, manual_retries: 1,
+  id: "load", kind: "tool", status: "failed", attempts: 2, manual_retries: 1, manual_retries_remaining: 2,
   started_at: 10, finished_at: 11.5, error: "Read failed.", receipt_count: 0,
   brain_references: ["note:visible"], can_approve: false, can_retry: true,
 };

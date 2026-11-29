@@ -34,7 +34,7 @@ it("opens a linked run, shows matches and acknowledges the actual revision", asy
   expect(await screen.findByText("Launch fact")).toBeVisible();
   expect(run).toHaveBeenCalledWith("Launch");
   fireEvent.click(screen.getByRole("button", { name: "Mark as seen" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Request could not be completed");
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Request could not be completed"));
   fireEvent.click(screen.getByRole("button", { name: "Mark as seen" }));
   expect(await screen.findByRole("button", { name: "Marked as seen" })).toBeDisabled();
   expect(seen).toHaveBeenLastCalledWith("Launch", { run_id: "receipt", revision: 2 });
@@ -61,8 +61,12 @@ it("pins, runs and removes a collection using its own ID", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Launch" }));
   await screen.findByText("1 new results");
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Request could not be completed");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Request could not be completed"));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
   expect(await screen.findByText("Save a search from its results.")).toBeVisible();
   expect(remove).toHaveBeenLastCalledWith("Launch");
   await waitFor(() => expect(screen.queryByText("1 new results")).toBeNull());
@@ -71,11 +75,18 @@ it("pins, runs and removes a collection using its own ID", async () => {
 it("displays listing and run errors when the saved query becomes unavailable", async () => {
   const list = vi.spyOn(collectionsApi, "list").mockResolvedValue({ ...fail("", { collections: [] }), source: "live" });
   const first = renderPage(<SavedCollections language="en" />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Request could not be completed");
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Request could not be completed"));
   first.unmount();
   list.mockResolvedValue({ ...ok({ collections: [saved("Launch", false)] }), source: "live" });
   vi.spyOn(collectionsApi, "run").mockResolvedValue({ ...fail("", null), source: "live" });
   renderPage(<SavedCollections language="en" />);
   fireEvent.click(await screen.findByRole("button", { name: "Launch" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Request could not be completed");
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Request could not be completed"));
+  vi.spyOn(collectionsApi, "remove").mockResolvedValueOnce({ ...ok({ deleted: true }), source: "live" });
+  const third = renderPage(<SavedCollections language="en" />);
+  const deletes = await screen.findAllByRole("button", { name: "Delete" });
+  fireEvent.click(deletes[deletes.length - 1]!);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm delete" })).toBeNull());
+  third.unmount();
 });

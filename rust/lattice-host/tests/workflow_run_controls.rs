@@ -228,3 +228,206 @@ async fn only_the_owner_can_approve_and_workspace_admins_can_inspect_and_cancel(
         );
     }
 }
+
+#[tokio::test]
+async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold_over_http() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = "owner@lattice.test";
+    let admin = "admin@lattice.test";
+    let (state, tokens) = product(dir.path(), &[owner, admin]);
+    let owner_id = stable_user_id(owner);
+    let org = orgs::create_organization_workspace(
+        &state.workspace_state.store,
+        "Org",
+        Some(&owner_id),
+        None,
+    )
+    .unwrap();
+    let workspace = org["workspace_id"].as_str().unwrap();
+    orgs::add_member(
+        &state.workspace_state.store,
+        workspace,
+        &stable_user_id(admin),
+        "admin",
+        Some(&owner_id),
+    )
+    .unwrap();
+    let router = product_router(&state);
+
+    let local_dir = tempfile::tempdir().unwrap();
+    let local_root = local_dir.path().join("agent");
+    std::fs::create_dir_all(&local_root).unwrap();
+    let local_origin = "http://127.0.0.1:1";
+    let local_state = lattice_host::gateway::onedoor::OneDoorState::open_with_auth(
+        lattice_core::db::RuntimeConfig::resolve(
+            local_dir.path().to_str(),
+            None,
+            Some(local_origin),
+            Some(local_dir.path()),
+        ),
+        local_origin,
+        reqwest::Client::new(),
+        &local_root,
+        lattice_agent::surface::looproutes::LoopConfig {
+            worker_origin: local_origin.into(),
+            runs_dir: local_dir.path().join("agent_runs"),
+            client: None,
+            proposals: None,
+            hooks: None,
+            external: None,
+        },
+        lattice_auth::AuthConfig {
+            require_auth: false,
+            data_dir: local_dir.path().into(),
+            ..lattice_auth::AuthConfig::default()
+        },
+    )
+    .unwrap();
+    let local_router = product_router(&local_state);
+    local_state
+        .workspace_state
+        .store
+        .mutate(|s| {
+            s["workflow_runs"].as_array_mut().unwrap().push(json!({
+                "id": "workflow-run-null-owner",
+                "user_email": null,
+                "workspace_id": "personal",
+                "status": "ok",
+                "timeline": []
+            }));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        request(
+            &local_router,
+            Method::GET,
+            "/workflows/api/runs/workflow-run-null-owner/inspect",
+            "",
+            None,
+            json!({})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    let (_, _, def) = request(
+        &router,
+        Method::POST,
+        "/workflows/api/definitions",
+        &tokens[0],
+        Some(workspace),
+        json!({
+            "name": "Controls",
+            "nodes": [
+                {"id":"start", "type":"trigger", "config":{"trigger":"manual"}, "next":"gate"},
+                {"id":"gate", "type":"output", "config":{"requires_approval":true}, "next":"read"},
+                {"id":"read", "type":"tool", "config":{"tool":"read_file", "args":{"path":"missing.md"}, "max_retries":0}}
+            ]
+        }),
+    )
+    .await;
+    let wf_id = def["workflow"]["id"].as_str().unwrap();
+    let (_, _, started) = request(
+        &router,
+        Method::POST,
+        &format!("/workflows/api/definitions/{wf_id}/run"),
+        &tokens[0],
+        Some(workspace),
+        json!({}),
+    )
+    .await;
+    let run_id = started["run"]["id"].as_str().unwrap();
+
+    assert_eq!(
+        request(
+            &router,
+            Method::POST,
+            &format!("/workflows/api/runs/{run_id}/resume"),
+            &tokens[1],
+            None,
+            json!({})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, _, challenge) = request(
+        &router,
+        Method::POST,
+        &format!("/workflows/api/runs/{run_id}/steps/gate/approve"),
+        &tokens[0],
+        None,
+        json!({}),
+    )
+    .await;
+    let saved = DurableWorkflowStore::new(dir.path().join("durable_workflows"));
+    let rec = saved.read_checkpoint(run_id).unwrap().unwrap();
+    let mut raw = serde_json::to_value(&rec).unwrap();
+    raw["pending_approval"]["expires_at"] = json!(1.0);
+    let rec = serde_json::from_value(raw).unwrap();
+    saved.save(&rec).unwrap();
+    assert_eq!(
+        request(
+            &router,
+            Method::POST,
+            &format!("/workflows/api/runs/{run_id}/steps/gate/approve"),
+            &tokens[0],
+            None,
+            json!({"approval_token": challenge["approval_token"]})
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    let (_, _, fresh) = request(
+        &router,
+        Method::POST,
+        &format!("/workflows/api/runs/{run_id}/steps/gate/approve"),
+        &tokens[0],
+        None,
+        json!({}),
+    )
+    .await;
+    let (status, _, _) = request(
+        &router,
+        Method::POST,
+        &format!("/workflows/api/runs/{run_id}/steps/gate/approve"),
+        &tokens[0],
+        None,
+        json!({"approval_token": fresh["approval_token"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, owner_trace) = request(
+        &router,
+        Method::GET,
+        &format!("/workflows/api/runs/{run_id}/trace"),
+        &tokens[0],
+        None,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(owner_trace["schema_version"], "lattice.workflow.trace.v2");
+
+    for n in 0..4 {
+        let (st, _, _) = request(
+            &router,
+            Method::POST,
+            &format!("/workflows/api/runs/{run_id}/steps/read/retry"),
+            &tokens[0],
+            None,
+            json!({}),
+        )
+        .await;
+        if n < 3 {
+            assert_eq!(st, StatusCode::OK);
+        } else {
+            assert_eq!(st, StatusCode::CONFLICT);
+        }
+    }
+}

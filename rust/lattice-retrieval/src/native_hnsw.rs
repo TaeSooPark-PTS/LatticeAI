@@ -305,6 +305,7 @@ const MAX_CACHED_GRAPHS: usize = 32;
 struct CachedGraph {
     monitor: Connection,
     version: Option<i64>,
+    watermark: Option<(i64, String, i64)>,
     graph: NativeHnswGraph,
 }
 
@@ -367,18 +368,25 @@ pub fn query_native_hnsw(
                 guard.entry(key).or_insert(CachedGraph {
                     monitor,
                     version: None,
+                    watermark: None,
                     graph: NativeHnswGraph::new(dim),
                 })
             }
         };
-        let version = cached
+        let version: i64 = cached
             .monitor
             .query_row("PRAGMA data_version", [], |row| row.get(0))
             .map_err(|e| e.to_string())?;
         if cached.version != Some(version) {
-            cached.version = None;
-            sync_graph_with_conn(&cached.monitor, model_id, dim, &mut cached.graph)
-                .map_err(|e| e.to_string())?;
+            let watermark =
+                vector_watermark(&cached.monitor, model_id, dim).map_err(|e| e.to_string())?;
+            if cached.watermark.as_ref() != Some(&watermark) {
+                cached.version = None;
+                cached.watermark = None;
+                sync_graph_with_conn(&cached.monitor, model_id, dim, &mut cached.graph)
+                    .map_err(|e| e.to_string())?;
+                cached.watermark = Some(watermark);
+            }
             cached.version = Some(version);
         }
         Ok((
@@ -390,6 +398,19 @@ pub fn query_native_hnsw(
         sync_graph_with_conn(conn, model_id, dim, &mut graph).map_err(|e| e.to_string())?;
         Ok((graph.query(query_vector, k), graph.active_len()))
     }
+}
+
+fn vector_watermark(
+    conn: &Connection,
+    model_id: &str,
+    dim: usize,
+) -> rusqlite::Result<(i64, String, i64)> {
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(indexed_at), ''), COALESCE(SUM(rowid), 0)
+         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2",
+        rusqlite::params![model_id, dim as i64],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
 }
 
 fn sync_graph_with_conn(

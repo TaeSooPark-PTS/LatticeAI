@@ -110,9 +110,16 @@ function FolderWatchControl({ source, language }: { source: IndexingSource; lang
       <button type="button" className="folder-memory-prune-open" disabled={action.isPending} onClick={() => action.mutate()}>
         {t(language, source.watch_enabled ? "capture.folderHealth.pause" : "capture.folderHealth.resume")}
       </button>
-      {action.isError || action.data?.ok === false ? (
-        <small role="alert">{t(language, "capture.folderHealth.watchError")}</small>
-      ) : null}
+      <small
+        role="alert"
+        className={action.isError || action.data?.ok === false ? "text-xs text-destructive" : "sr-only"}
+      >
+        {action.isError || action.data?.ok === false
+          ? (action.data?.ok === false && action.data.error
+            ? action.data.error
+            : t(language, "capture.folderHealth.watchError"))
+          : ""}
+      </small>
     </div>
   );
 }

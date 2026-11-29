@@ -5837,6 +5837,9 @@
           "manual_retries": {
             "type": "integer"
           },
+          "manual_retries_remaining": {
+            "type": "integer"
+          },
           "receipt_count": {
             "type": "integer"
           },
@@ -5860,6 +5863,7 @@
           "status",
           "attempts",
           "manual_retries",
+          "manual_retries_remaining",
           "started_at",
           "finished_at",
           "error",

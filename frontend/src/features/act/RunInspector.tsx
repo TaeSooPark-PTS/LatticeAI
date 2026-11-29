@@ -72,10 +72,10 @@ export default function RunInspector({ runId, language }: { runId: string; langu
           </Button>
         </div>
       </div>
-      {run.warning ? <p role="status" className="text-sm text-muted-foreground">{run.warning}</p> : null}
-      {action.isError || action.data?.ok === false ? (
-        <p role="alert" className="text-sm">{t(language, "act.inspector.actionError")}</p>
-      ) : null}
+      <p role="status" className={run.warning ? "text-sm text-muted-foreground" : "sr-only"}>{run.warning ?? ""}</p>
+      <p role="alert" className={action.isError || action.data?.ok === false ? "text-sm" : "sr-only"}>
+        {action.isError || action.data?.ok === false ? t(language, "act.inspector.actionError") : ""}
+      </p>
       <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
         <StepTimeline steps={run.steps} language={language} pending={action.isPending} onAction={action.mutate} />
       </React.Suspense>

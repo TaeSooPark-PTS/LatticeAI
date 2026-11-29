@@ -519,25 +519,44 @@ pub(super) fn restore_tables_transactionally(
     for row in array_rows(data, "knowledge_sources") {
         let id = str_col(row, "id");
         let tally = report.tally("knowledge_sources");
+        let status = if clear_existing {
+            str_col(row, "status")
+        } else {
+            "pending".to_string()
+        };
+        let watch_enabled = if clear_existing {
+            row.get("watch_enabled")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let consent_json = if clear_existing {
+            str_col_or(row, "consent_json", "{}")
+        } else {
+            "{}".to_string()
+        };
         import_row(
-                    &txn, tally, "knowledge_sources",
-                    "id, root_path, os_type, drive_id, label, status, include_ocr, watch_enabled, consent_json, created_at, updated_at, last_scanned_at",
-                    &id,
-                    params![
-                        str_col(row, "id"),
-                        str_col(row, "root_path"),
-                        str_col(row, "os_type"),
-                        opt_str_col(row, "drive_id"),
-                        opt_str_col(row, "label"),
-                        str_col(row, "status"),
-                        row.get("include_ocr").and_then(Value::as_i64).unwrap_or(0),
-                        row.get("watch_enabled").and_then(Value::as_i64).unwrap_or(0),
-                        str_col_or(row, "consent_json", "{}"),
-                        str_col(row, "created_at"),
-                        str_col(row, "updated_at"),
-                        opt_str_col(row, "last_scanned_at"),
-                    ],
-                )?;
+            &txn,
+            tally,
+            "knowledge_sources",
+            "id, root_path, os_type, drive_id, label, status, include_ocr, watch_enabled, consent_json, created_at, updated_at, last_scanned_at",
+            &id,
+            params![
+                str_col(row, "id"),
+                str_col(row, "root_path"),
+                str_col(row, "os_type"),
+                opt_str_col(row, "drive_id"),
+                opt_str_col(row, "label"),
+                status,
+                row.get("include_ocr").and_then(Value::as_i64).unwrap_or(0),
+                watch_enabled,
+                consent_json,
+                str_col(row, "created_at"),
+                str_col(row, "updated_at"),
+                opt_str_col(row, "last_scanned_at"),
+            ],
+        )?;
     }
     for row in array_rows(data, "vector_embeddings") {
         let blob = row

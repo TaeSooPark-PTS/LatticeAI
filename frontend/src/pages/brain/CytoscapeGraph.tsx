@@ -48,6 +48,10 @@ function canvasStyle(): StylesheetJson {
             "text-halign": "center",
           },
         },
+        ...["knowledge", "source", "activity", "memory", "people", "system", "other"].map((group) => ({
+          selector: `node[groupId = "${group}"]`,
+          style: { "background-color": graphGroupColor(group) },
+        })),
         {
           selector: "node.selected",
           style: {
@@ -90,10 +94,6 @@ function canvasStyle(): StylesheetJson {
             opacity: 1,
           },
         },
-        ...["knowledge", "source", "activity", "memory", "people", "system", "other"].map((group) => ({
-          selector: `node[groupId = "${group}"]`,
-          style: { "background-color": graphGroupColor(group), "border-color": graphGroupColor(group) },
-        })),
       ];
 }
 

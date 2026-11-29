@@ -387,16 +387,19 @@ describe("folder watch controls", () => {
     expect(health).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["response", "exception"])("keeps a paused row after a failed resume (%s)", async (failure) => {
+  it.each(["response", "response-message", "exception"])("keeps a paused row after a failed resume (%s)", async (failure) => {
     mockHealth(PAYLOAD);
     vi.spyOn(indexingApi, "sources").mockResolvedValue({ data: { sources: [mockSource("src-1", false)] } } as never);
     const control = vi.spyOn(indexingApi, "setWatching");
     if (failure === "response") control.mockResolvedValueOnce({ ok: false } as never);
+    else if (failure === "response-message") control.mockResolvedValueOnce({ ok: false, error: "watch busy" } as never);
     else control.mockRejectedValueOnce(new Error("unavailable"));
     renderCard();
     await userEvent.click(await screen.findByRole("button", { name: "다시 시작" }));
     expect(control).toHaveBeenCalledWith("src-1", true);
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toBeTruthy();
+    if (failure === "response-message") expect(alert).toHaveTextContent("watch busy");
     expect(screen.getByRole("button", { name: "다시 시작" })).toBeTruthy();
   });
 });

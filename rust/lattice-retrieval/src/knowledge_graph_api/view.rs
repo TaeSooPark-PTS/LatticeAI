@@ -73,7 +73,11 @@ pub(super) fn graph_view_with_layout(
     })?;
     let mut nodes: Vec<OrderedMap> = rows.filter_map(Result::ok).collect();
 
-    let edge_limit = layout.map_or(-1, |_| crate::graph_layout::MAX_EDGES as i64);
+    let edge_limit = if scope.allowed_workspaces.is_some() {
+        -1
+    } else {
+        layout.map_or(-1, |_| crate::graph_layout::MAX_EDGES as i64)
+    };
     let mut edges: Vec<Value> = Vec::new();
     if !nodes.is_empty() {
         let mut edge_params = node_params.clone();
@@ -124,6 +128,9 @@ pub(super) fn graph_view_with_layout(
             let endpoint = |key: &str| edge.get(key).and_then(Value::as_str).unwrap_or_default();
             kept_ids.contains(endpoint("from")) && kept_ids.contains(endpoint("to"))
         });
+    }
+    if layout.is_some() {
+        edges.truncate(crate::graph_layout::MAX_EDGES);
     }
     if let Some(layout) = layout {
         let ids = nodes

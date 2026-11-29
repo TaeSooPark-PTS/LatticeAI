@@ -47,7 +47,7 @@ export default function StepTimeline({
             ) : null}
             {step.can_retry ? (
               <Button size="sm" variant="outline" disabled={pending} onClick={() => onAction({ kind: "retry", step: step.id })}>
-                {t(language, "act.inspector.retryStep", { remaining: 3 - step.manual_retries })}
+                {t(language, "act.inspector.retryStep", { remaining: step.manual_retries_remaining })}
               </Button>
             ) : null}
           </div>

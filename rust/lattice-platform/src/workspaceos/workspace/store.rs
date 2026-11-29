@@ -204,11 +204,32 @@ impl WorkspaceOsStore {
     }
 
     fn persist(&self, state: &mut Value) {
+        let _ = self.try_persist(state);
+    }
+
+    fn try_persist(&self, state: &mut Value) -> Result<(), StoreError> {
         state["version"] = json!(WORKSPACE_OS_VERSION);
         state["updated_at"] = json!(now_iso());
-        let _ = self.save_sqlite_state(state);
-        let text = serde_json::to_string_pretty(state).unwrap_or_else(|_| "{}".into());
-        lattice_auth::atomic::write_text(&self.state_path, &text);
+        self.save_sqlite_state(state)?;
+        let text = serde_json::to_string_pretty(state)
+            .map_err(|error| StoreError::Value(error.to_string()))?;
+        lattice_auth::atomic::try_write_text(&self.state_path, &text)
+            .map_err(|error| StoreError::Permission(error.to_string()))
+    }
+
+    pub fn try_mutate<T>(
+        &self,
+        body: impl FnOnce(&mut Value) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let guard = self.write_lock.lock().unwrap_or_else(|error| {
+            self.write_lock.clear_poison();
+            error.into_inner()
+        });
+        let mut state = self.load_state();
+        let outcome = body(&mut state)?;
+        self.try_persist(&mut state)?;
+        drop(guard);
+        Ok(outcome)
     }
 
     pub fn mutate<T>(

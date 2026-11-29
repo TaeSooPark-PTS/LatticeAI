@@ -319,11 +319,10 @@ pub(crate) async fn run_definition(
             lang,
         )
     })?;
-    if response_run["checkpoint_warning"] == true {
-        return Err(lattice_auth::messages::http_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "workflow.checkpoint_failed",
-            lang,
+    if response_run["invalid_definition"] == true {
+        return Err(detail_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid workflow definition",
         ));
     }
     let run_id = response_run
@@ -331,6 +330,13 @@ pub(crate) async fn run_definition(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    if response_run["checkpoint_warning"] == true && run_id.is_empty() {
+        return Err(lattice_auth::messages::http_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "workflow.checkpoint_failed",
+            lang,
+        ));
+    }
     let mut body = OrderedMap::new();
     body.insert(
         "run",

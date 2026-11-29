@@ -179,7 +179,10 @@ async fn execute(
         .read(move |conn| {
             let snapshot = conn.unchecked_transaction()?;
             let current = store::find(&snapshot, &lookup_owner, &saved.id)?;
-            Ok((current, run::results(&snapshot, &scope, &saved, report)?))
+            Ok((
+                current,
+                run::results(&snapshot, &scope, &saved, watermark, report)?,
+            ))
         })
         .await
         .map_err(engine_error)?;

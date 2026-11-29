@@ -327,6 +327,166 @@ async fn every_run_checks_current_membership_and_the_acknowledgement_checks_revi
     }
 }
 
+#[tokio::test]
+async fn collections_api_enforces_auth_validation_not_found_and_owner_receipts() {
+    let install = Arc::new(Install::start().await);
+    let anon = install
+        .client
+        .get(format!("{}/api/collections", install.origin))
+        .send()
+        .await
+        .unwrap();
+    assert!(anon.status() == StatusCode::UNAUTHORIZED || anon.status() == StatusCode::FORBIDDEN);
+
+    let unauthorized_ws = install
+        .call(
+            Method::GET,
+            "/api/collections",
+            "unknown-ws",
+            &install.token,
+            json!({}),
+        )
+        .await;
+    assert_eq!(unauthorized_ws.0, StatusCode::NOT_FOUND);
+
+    let malformed = install
+        .client
+        .post(format!("{}/api/collections", install.origin))
+        .bearer_auth(&install.token)
+        .header("x-workspace-id", "personal")
+        .header("content-type", "application/json")
+        .body("{not-json")
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        malformed.status() == StatusCode::BAD_REQUEST
+            || malformed.status() == StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    for (method, suffix, expected) in [
+        (Method::PATCH, "/missing-id", StatusCode::NOT_FOUND),
+        (Method::DELETE, "/missing-id", StatusCode::NOT_FOUND),
+        (Method::POST, "/missing-id/run", StatusCode::NOT_FOUND),
+        (Method::POST, "/missing-id/seen", StatusCode::CONFLICT),
+    ] {
+        let body = if suffix.ends_with("/seen") {
+            json!({"run_id": "x", "revision": 0})
+        } else {
+            json!({})
+        };
+        assert_eq!(install.collection(method, suffix, body).await.0, expected);
+    }
+
+    let (_, alice_col) = install
+        .collection(
+            Method::POST,
+            "",
+            json!({"name": "Alice", "query": "launch"}),
+        )
+        .await;
+    let alice_id = alice_col["id"].as_str().unwrap();
+    let (_, bob_col) = install
+        .call(
+            Method::POST,
+            "/api/collections",
+            "personal",
+            &install.other,
+            json!({"name": "Bob", "query": "launch"}),
+        )
+        .await;
+    let bob_id = bob_col["id"].as_str().unwrap();
+
+    assert_eq!(
+        install
+            .call(
+                Method::PATCH,
+                &format!("/api/collections/{alice_id}"),
+                "personal",
+                &install.other,
+                json!({"pinned": true})
+            )
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, alice_run) = install
+        .collection(Method::POST, &format!("/{alice_id}/run"), json!({}))
+        .await;
+    for _ in 0..140 {
+        let (st, _) = install
+            .call(
+                Method::POST,
+                &format!("/api/collections/{bob_id}/run"),
+                "personal",
+                &install.other,
+                json!({}),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    assert_eq!(
+        install
+            .collection(Method::POST, &format!("/{alice_id}/seen"), ack(&alice_run))
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn graph_view_applies_edge_limit_after_workspace_scope_filtering() {
+    let install = Arc::new(Install::start().await);
+    let a1 = install.add_note("Alice A", ALICE, "personal", "private");
+    let a2 = install.add_note("Alice B", ALICE, "personal", "private");
+    let b1 = install.add_note("Bob A", BOB, "personal", "private");
+    let b2 = install.add_note("Bob B", BOB, "personal", "private");
+    let now = "2026-01-01T00:00:00Z";
+    install
+        .graph
+        .store()
+        .with_write_txn(|txn| {
+            for idx in 0..=lattice_retrieval::graph_layout::MAX_EDGES {
+                let id = format!("edge-bob-{idx}");
+                let kind = format!("RELATES_{idx}");
+                txn.execute(
+                    "INSERT INTO edges (id, from_node, to_node, type, weight, metadata_json, created_at) VALUES (?1, ?2, ?3, ?4, 100.0, '{}', ?5)",
+                    rusqlite::params![id, b1, b2, kind, now],
+                )?;
+                txn.execute(
+                    "INSERT INTO edges_v2 (id, source, target, type, weight, metadata, created_at) VALUES (?1, ?2, ?3, ?4, 100.0, '{}', ?5)",
+                    rusqlite::params![id, b1, b2, kind, now],
+                )?;
+            }
+            txn.execute(
+                "INSERT INTO edges (id, from_node, to_node, type, weight, metadata_json, created_at) VALUES ('edge-alice', ?1, ?2, 'RELATES_TO', 1.0, '{}', ?3)",
+                rusqlite::params![a1, a2, now],
+            )?;
+            txn.execute(
+                "INSERT INTO edges_v2 (id, source, target, type, weight, metadata, created_at) VALUES ('edge-alice', ?1, ?2, 'RELATES_TO', 1.0, '{}', ?3)",
+                rusqlite::params![a1, a2, now],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let (status, graph) = install
+        .call(
+            Method::GET,
+            "/knowledge-graph/graph?layout=precomputed&limit=500",
+            "personal",
+            &install.token,
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{graph}");
+    let edges = graph["edges"].as_array().unwrap();
+    assert!(
+        edges.iter().any(|edge| edge["id"] == "edge-alice"),
+        "low-weight authorized edge must survive higher-weight unauthorized edges: {graph}"
+    );
+}
+
 fn match_ids(value: &Value) -> BTreeSet<&str> {
     value["matches"]
         .as_array()

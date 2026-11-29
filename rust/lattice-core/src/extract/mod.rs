@@ -34,12 +34,16 @@ impl ExtractKind {
 pub struct Extraction {
     pub reply: ExtractReply,
     pub source: Option<&'static str>,
+    pub fallback_reason: Option<&'static str>,
 }
 
 impl Extraction {
     pub fn record(&self, metadata: &mut Map<String, Value>) {
         if let Some(source) = self.source {
             metadata.insert("extractor".into(), Value::from(source));
+        }
+        if let Some(reason) = self.fallback_reason {
+            metadata.insert("extractor_fallback_reason".into(), Value::from(reason));
         }
     }
 }
@@ -77,36 +81,49 @@ impl<'a> Extractor<'a> {
         if text.trim().is_empty() {
             return Extraction::default();
         }
+        let mut fallback_reason = None;
         if let Some(worker) = self.worker {
             if worker.capabilities().await.llm_extraction_ready {
-                if let Ok(payload) = worker
+                match worker
                     .post_idempotent_compute(
                         "/worker/extract",
                         &json!({"text": text, "kind": kind.name()}),
                     )
                     .await
                 {
-                    if let Some(reply) = decode_llm_reply(payload) {
-                        return Extraction {
-                            reply,
-                            source: Some("llm-worker"),
-                        };
+                    Ok(payload) => {
+                        if let Some(reply) = decode_llm_reply(payload, kind) {
+                            return Extraction {
+                                reply,
+                                source: Some("llm-worker"),
+                                fallback_reason: None,
+                            };
+                        }
+                        fallback_reason = Some("invalid_worker_reply");
+                    }
+                    Err(_) => {
+                        fallback_reason = Some("worker_error");
                     }
                 }
+            } else {
+                fallback_reason = Some("worker_unavailable");
             }
         }
         Extraction {
             reply: Self::rules(text, kind),
             source: Some("rules-native"),
+            fallback_reason,
         }
     }
 }
 
-fn decode_llm_reply(payload: Value) -> Option<ExtractReply> {
+fn decode_llm_reply(payload: Value, kind: ExtractKind) -> Option<ExtractReply> {
     for key in ["concepts", "triples", "semantic"] {
         payload.get(key)?.as_array()?;
     }
-    let reply: ExtractReply = serde_json::from_value(payload).ok()?;
+    let mut reply: ExtractReply = serde_json::from_value(payload).ok()?;
+    reply.concepts.truncate(kind.limit());
+    reply.triples.truncate(20);
     (!reply.concepts.is_empty()
         && reply
             .concepts

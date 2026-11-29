@@ -380,4 +380,22 @@ describe("CytoscapeGraph", () => {
     expect(vi.mocked(cytoscape)).not.toHaveBeenCalled();
     expect(h.state.instances).toHaveLength(0);
   });
+
+  it("orders group rules before selection, match, and kb-focus borders", () => {
+    render(<CytoscapeGraph model={THREE} selectedId="a" onSelect={vi.fn()} fitSignal={0} />);
+    const cy = lastCy();
+    const styles = cy.options.style as Array<{ selector: string; style: Record<string, unknown> }>;
+    const lastGroup = styles.reduce(
+      (last, entry, idx) => (entry.selector.startsWith("node[groupId =") ? idx : last),
+      -1,
+    );
+    expect(lastGroup).toBeGreaterThan(-1);
+    for (const selector of ["node.selected", "node.match", "node.kb-focus"]) {
+      const idx = styles.findIndex((entry) => entry.selector === selector);
+      expect(idx).toBeGreaterThan(lastGroup);
+    }
+    for (const entry of styles.filter((item) => item.selector.startsWith("node[groupId ="))) {
+      expect(entry.style["border-color"]).toBeUndefined();
+    }
+  });
 });

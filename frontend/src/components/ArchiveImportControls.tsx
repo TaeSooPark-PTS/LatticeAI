@@ -92,9 +92,12 @@ function ArchiveImportForm({ path, passphrase, language, namespace, operation, m
         <Button variant="outline" disabled={!enabled} onClick={() => void run(true)}>{label("importPreview")}</Button>
         <Button variant={mode === "replace" ? "destructive" : "outline"} disabled={!enabled || (mode === "replace" && !(previewed && confirmed))} onClick={() => void run(false)}>{label("importApply")}</Button>
       </div>
-      {result?.ok ? (
-        <p role="status" className="text-sm">{label(previewed ? "importPreviewReady" : "importApplied")}{typeof conflicts === "number" ? ` · ${label("importConflicts")} ${conflicts}` : ""}</p>
-      ) : result ? <p role="alert" className="text-sm text-destructive">{result.error || t(language, "ui.requestUnavailable")}</p> : null}
+      <p role="status" className={result?.ok ? "text-sm" : "sr-only"}>
+        {result?.ok ? `${label(previewed ? "importPreviewReady" : "importApplied")}${typeof conflicts === "number" ? ` · ${label("importConflicts")} ${conflicts}` : ""}` : ""}
+      </p>
+      <p role="alert" className={result && !result.ok ? "text-sm text-destructive" : "sr-only"}>
+        {result && !result.ok ? result.error || t(language, "ui.requestUnavailable") : ""}
+      </p>
     </div>
   );
 }

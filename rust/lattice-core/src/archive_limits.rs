@@ -3,23 +3,43 @@ use std::io::{self, Read, Write};
 pub const MAX_ENTRIES: usize = 4_096;
 pub const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_EXPANDED_BYTES: u64 = 512 * 1024 * 1024;
+pub const MAX_DOC_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+pub const MAX_DOC_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_PAYLOAD_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 pub const MAX_ARCHIVE_BYTES: u64 = MAX_EXPANDED_BYTES + 4 * 1024 * 1024;
 
-#[derive(Default)]
 pub struct ArchiveBudget {
     entries: usize,
     expanded: u64,
+    max_entries: usize,
+    max_entry_bytes: u64,
+    max_expanded_bytes: u64,
+}
+
+impl Default for ArchiveBudget {
+    fn default() -> Self {
+        Self::with_limits(MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_EXPANDED_BYTES)
+    }
 }
 
 impl ArchiveBudget {
+    pub fn with_limits(max_entries: usize, max_entry_bytes: u64, max_expanded_bytes: u64) -> Self {
+        Self {
+            entries: 0,
+            expanded: 0,
+            max_entries,
+            max_entry_bytes,
+            max_expanded_bytes,
+        }
+    }
+
     pub fn add_entry(&mut self, size: u64) -> io::Result<()> {
         self.entries += 1;
         self.expanded = self.expanded.saturating_add(size);
-        if self.entries > MAX_ENTRIES
-            || size > MAX_ENTRY_BYTES
-            || self.expanded > MAX_EXPANDED_BYTES
+        if self.entries > self.max_entries
+            || size > self.max_entry_bytes
+            || self.expanded > self.max_expanded_bytes
         {
             return Err(limit_error());
         }

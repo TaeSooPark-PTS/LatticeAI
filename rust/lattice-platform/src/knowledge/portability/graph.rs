@@ -324,7 +324,11 @@ pub(super) fn write_backup_snapshot(
     let mut zip = zip::ZipWriter::new(file.as_file_mut());
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
-    let mut budget = ArchiveBudget::default();
+    let mut budget = if prefix == "kg-pre-restore" {
+        ArchiveBudget::with_limits(65_536, 2 * 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024)
+    } else {
+        ArchiveBudget::default()
+    };
     if let Some(snapshot) = snapshot {
         add_file_to_zip(
             &mut zip,

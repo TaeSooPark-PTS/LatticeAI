@@ -8055,6 +8055,7 @@ export interface components {
             id: string;
             kind: string;
             manual_retries: number;
+            manual_retries_remaining: number;
             receipt_count: number;
             started_at: number | null;
             status: string;

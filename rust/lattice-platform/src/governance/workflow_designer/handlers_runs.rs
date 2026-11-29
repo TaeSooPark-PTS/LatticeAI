@@ -40,8 +40,11 @@ fn access_for(
     let role = orgs::get_member_role(store, workspace, user_id.as_deref())
         .ok()
         .flatten()?;
-    let owner = run["user_email"].as_str()?;
-    if owner == user.email && (!owner.is_empty() || run["durable_id"].is_string()) {
+    let raw_owner = run["user_email"].as_str();
+    let owner = raw_owner.unwrap_or("");
+    if owner == user.email
+        && (raw_owner.is_none() || !owner.is_empty() || run["durable_id"].is_string())
+    {
         return Some(Access::Owner);
     }
     if !owner.is_empty()
@@ -106,6 +109,7 @@ struct StepView {
     status: WorkflowStepStatus,
     attempts: u32,
     manual_retries: u32,
+    manual_retries_remaining: u32,
     started_at: Option<f64>,
     finished_at: Option<f64>,
     error: Option<String>,
@@ -199,6 +203,7 @@ fn run_view(
                         status,
                         attempts: 1,
                         manual_retries: 0,
+                        manual_retries_remaining: 0,
                         started_at: None,
                         finished_at: None,
                         error: (status == WorkflowStepStatus::Failed)
@@ -265,12 +270,14 @@ fn run_view(
             .flat_map(|receipt| receipt.generated_artifacts.iter().cloned())
             .chain(step.spec.consulted_node_ids.iter().cloned())
             .collect();
+        let manual_retries = ctx.retries.get(id).copied().unwrap_or(0);
         view.steps.push(StepView {
             id: id.clone(),
             kind: safe_kind(&step.spec.action).into(),
             status: step.status,
             attempts: step.attempts,
-            manual_retries: ctx.retries.get(id).copied().unwrap_or(0),
+            manual_retries,
+            manual_retries_remaining: 3u32.saturating_sub(manual_retries),
             started_at: ctx.started_at.get(id).copied(),
             finished_at: receipt
                 .map(|receipt| receipt.completed_at)
@@ -304,15 +311,13 @@ pub(super) async fn inspect(
     Path(id): Path<String>,
 ) -> Result<Response, Response> {
     let (identity, run, access) = authorized_run(&state, &headers, &id, false)?;
-    let view = run_view(
-        &state,
-        &id,
-        &run,
-        &identity,
-        access,
-        resolve_language(&headers),
-    )
-    .map_err(|err| error(err, &headers))?;
+    let lang = resolve_language(&headers).to_string();
+    let response_headers = headers.clone();
+    let view =
+        tokio::task::spawn_blocking(move || run_view(&state, &id, &run, &identity, access, &lang))
+            .await
+            .map_err(|_| error(RunError::Persistence, &response_headers))?
+            .map_err(|err| error(err, &response_headers))?;
     Ok(no_cache(view))
 }
 
@@ -333,15 +338,13 @@ pub(super) async fn trace(
     Path(id): Path<String>,
 ) -> Result<Response, Response> {
     let (identity, run, access) = authorized_run(&state, &headers, &id, false)?;
-    let view = run_view(
-        &state,
-        &id,
-        &run,
-        &identity,
-        access,
-        resolve_language(&headers),
-    )
-    .map_err(|err| error(err, &headers))?;
+    let lang = resolve_language(&headers).to_string();
+    let response_headers = headers.clone();
+    let view =
+        tokio::task::spawn_blocking(move || run_view(&state, &id, &run, &identity, access, &lang))
+            .await
+            .map_err(|_| error(RunError::Persistence, &response_headers))?
+            .map_err(|err| error(err, &response_headers))?;
     let steps = view
         .steps
         .into_iter()

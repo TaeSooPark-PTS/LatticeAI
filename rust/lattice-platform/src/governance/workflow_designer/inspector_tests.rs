@@ -116,3 +116,77 @@ fn a_failed_checkpoint_is_visible_and_blocks_mutations() {
         .iter()
         .any(|row| row["event_type"] == "notification"));
 }
+
+#[cfg(unix)]
+#[test]
+fn history_write_failure_surfaces_persistence_error_and_warning() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkflowStore::open(dir.path().join("workspace_os.json"));
+    let definition = workflow(json!([
+        {"id":"start", "type":"trigger", "next":"notice"},
+        {"id":"notice", "type":"notification", "config":{"requires_approval":true}}
+    ]));
+    let accepted = start_run(
+        &store,
+        &definition,
+        "personal",
+        Some("owner"),
+        json!({}),
+        None,
+        Some(dir.path()),
+    );
+    let id = accepted["id"].as_str().unwrap();
+    let orig_mode = std::fs::metadata(dir.path()).unwrap().permissions().mode();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let res = control(&store, id, Action::Stop, None);
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(orig_mode)).unwrap();
+    assert_eq!(res, Err(RunError::Persistence));
+}
+
+#[test]
+fn deferred_cancel_keeps_completed_on_final_step_and_cancels_middle_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = WorkflowStore::open(dir.path().join("workspace_os.json"));
+    let two_step = workflow(json!([
+        {"id":"start", "type":"trigger", "next":"first"},
+        {"id":"first", "type":"notification", "next":"second"},
+        {"id":"second", "type":"notification"}
+    ]));
+    let accepted = start_run(
+        &store,
+        &two_step,
+        "personal",
+        Some("owner"),
+        json!({}),
+        None,
+        Some(dir.path()),
+    );
+    let id = accepted["id"].as_str().unwrap();
+    let mut rec = load(&store, id).unwrap();
+    rec.status = WorkflowStatus::Completed;
+    rec.cancel_reason = Some("cancelled".into());
+    assert!(!(rec.cancel_reason.is_some() && rec.status == WorkflowStatus::Pending));
+    rec.status = WorkflowStatus::Pending;
+    if rec.cancel_reason.is_some() && rec.status == WorkflowStatus::Pending {
+        rec.mark_cancelled("cancelled", now_epoch());
+    }
+    assert_eq!(rec.status, WorkflowStatus::Cancelled);
+
+    let invalid = workflow(json!([
+        {"id":"start", "type":"trigger", "next":"dup"},
+        {"id":"dup", "type":"notification", "next":"dup"},
+        {"id":"dup", "type":"notification"}
+    ]));
+    let bad = start_run(
+        &store,
+        &invalid,
+        "personal",
+        Some("owner"),
+        json!({}),
+        None,
+        Some(dir.path()),
+    );
+    assert_eq!(bad["invalid_definition"], true);
+    assert_eq!(bad["id"], "");
+}

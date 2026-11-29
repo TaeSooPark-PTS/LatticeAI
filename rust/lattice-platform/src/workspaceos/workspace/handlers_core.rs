@@ -380,7 +380,19 @@ fn set_indexing(
         return not_found();
     };
     match control(source_id, &identity.email, &scope, enabled) {
-        Ok(result) => ok(&result),
+        Ok(result) => {
+            state.store.record_timeline_event(
+                "graph",
+                if enabled {
+                    "indexing_resumed"
+                } else {
+                    "indexing_paused"
+                },
+                json!({"source_id": source_id}),
+                Some(&scope),
+            );
+            ok(&result)
+        }
         Err(IndexingControlError::NotFound) => not_found(),
         Err(IndexingControlError::Unavailable) => {
             detail(StatusCode::SERVICE_UNAVAILABLE, GRAPH_DISABLED)

@@ -235,15 +235,22 @@ impl UserStore {
     }
 
     pub fn save(&self, users: &Users) {
+        let _ = self.try_save(users);
+    }
+
+    pub fn try_save(&self, users: &Users) -> std::io::Result<()> {
         let (migrated, _) = migrate_users(&users.map);
-        self.write(&migrated);
+        self.try_write(&migrated)
     }
 
     fn write(&self, users: &Users) {
-        let Ok(text) = dumps_indent2(&users.map) else {
-            return;
-        };
-        crate::atomic::write_text(&self.path, &text);
+        let _ = self.try_write(users);
+    }
+
+    fn try_write(&self, users: &Users) -> std::io::Result<()> {
+        let text = dumps_indent2(&users.map)
+            .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
+        crate::atomic::try_write_text(&self.path, &text)
     }
 }
 

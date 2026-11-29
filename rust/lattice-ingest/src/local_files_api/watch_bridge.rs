@@ -32,16 +32,34 @@ fn read_watch_state(data_dir: &Path) -> Map<String, Value> {
 
 fn write_watch_state(data_dir: &Path, state: &Map<String, Value>) {
     let _ = std::fs::create_dir_all(data_dir);
-    let _ = std::fs::write(
-        watch_state_path(data_dir),
-        serde_json::to_string_pretty(&Value::Object(state.clone())).unwrap_or_else(|_| "{}".into()),
-    );
+    let text =
+        serde_json::to_string_pretty(&Value::Object(state.clone())).unwrap_or_else(|_| "{}".into());
+    lattice_auth::atomic::write_text(&watch_state_path(data_dir), &text);
+}
+
+fn load_watch_catalog(data_dir: &Path) -> Result<Value, String> {
+    let path = watch_path(data_dir);
+    if !path.exists() {
+        return Ok(json!({"watches": []}));
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let parsed: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+    match parsed.get("watches") {
+        Some(Value::Array(_)) => Ok(parsed),
+        _ => Err("watch catalog is malformed".into()),
+    }
+}
+
+fn save_watch_catalog(data_dir: &Path, stored: &Value) -> Result<(), String> {
+    std::fs::create_dir_all(data_dir).map_err(|error| error.to_string())?;
+    let text = serde_json::to_string_pretty(stored).map_err(|error| error.to_string())?;
+    lattice_auth::atomic::try_write_text(&watch_path(data_dir), &text)
+        .map_err(|error| error.to_string())
 }
 
 fn stored_watches(data_dir: &Path) -> Vec<Value> {
-    std::fs::read_to_string(watch_path(data_dir))
+    load_watch_catalog(data_dir)
         .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
         .and_then(|value| value.get("watches").and_then(Value::as_array).cloned())
         .unwrap_or_default()
 }
@@ -202,17 +220,44 @@ pub(super) fn enable_watch(
 ) -> Value {
     let data_dir = state.config.data_dir().to_path_buf();
     let _guard = catalog_lock();
-    let existing = stored_watches(&data_dir).into_iter().find(|entry| {
-        entry.get("path").and_then(Value::as_str) == Some(path)
-            && entry.get("owner").and_then(Value::as_str) == Some(owner)
-            && workspace(entry) == workspace_id.unwrap_or("personal")
-    });
+    let mut stored = match load_watch_catalog(&data_dir) {
+        Ok(stored) => stored,
+        Err(detail) => return json!({"status": "error", "detail": detail}),
+    };
     let mut runtime = read_watch_state(&data_dir);
-    if let Some(entry) = existing {
+    let existing_idx = stored
+        .get("watches")
+        .and_then(Value::as_array)
+        .and_then(|watches| {
+            watches.iter().position(|entry| {
+                entry.get("path").and_then(Value::as_str) == Some(path)
+                    && entry.get("owner").and_then(Value::as_str) == Some(owner)
+                    && workspace(entry) == workspace_id.unwrap_or("personal")
+            })
+        });
+    if let Some(idx) = existing_idx {
+        let entry = &mut stored["watches"][idx];
+        if desired(entry) {
+            return json!({
+                "status": "ok",
+                "watch": merged_watch(entry, &runtime),
+                "already_watching": true,
+            });
+        }
+        entry["enabled"] = json!(true);
+        entry["paused"] = json!(false);
+        let updated = entry.clone();
+        if let Err(detail) = save_watch_catalog(&data_dir, &stored) {
+            return json!({"status": "error", "detail": detail});
+        }
+        if let Some(id) = updated.get("id").and_then(Value::as_str) {
+            record_baseline(&mut runtime, id, path, recursive);
+            write_watch_state(&data_dir, &runtime);
+        }
         return json!({
             "status": "ok",
-            "watch": merged_watch(&entry, &runtime),
-            "already_watching": true,
+            "watch": merged_watch(&updated, &runtime),
+            "already_watching": false,
         });
     }
     let id = format!("watch_{}", super::token_urlsafe(6));
@@ -226,20 +271,14 @@ pub(super) fn enable_watch(
         "enabled": true,
         "created_at": now_iso(state),
     });
-    let mut stored = std::fs::read_to_string(watch_path(&data_dir))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-        .unwrap_or_else(|| json!({"watches": []}));
     if let Some(Value::Array(watches)) = stored.get_mut("watches") {
         watches.push(entry.clone());
     } else {
         stored = json!({"watches": [entry.clone()]});
     }
-    let _ = std::fs::create_dir_all(&data_dir);
-    let _ = std::fs::write(
-        watch_path(&data_dir),
-        serde_json::to_string_pretty(&stored).unwrap_or_else(|_| "{}".into()),
-    );
+    if let Err(detail) = save_watch_catalog(&data_dir, &stored) {
+        return json!({"status": "error", "detail": detail});
+    }
     record_baseline(&mut runtime, &id, path, recursive);
     write_watch_state(&data_dir, &runtime);
     json!({
@@ -278,8 +317,7 @@ fn watch_config(recursive: bool) -> WatchConfig {
 
 pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Option<Value> {
     let _guard = catalog_lock();
-    let raw = std::fs::read_to_string(watch_path(data_dir)).ok()?;
-    let mut stored: Value = serde_json::from_str(&raw).ok()?;
+    let mut stored = load_watch_catalog(data_dir).ok()?;
     let runtime = read_watch_state(data_dir);
     let watches = stored.get_mut("watches")?.as_array_mut()?;
     let hit = |watch: &Value| {
@@ -290,10 +328,7 @@ pub(super) fn disable_watch(data_dir: &Path, watch_id: &str, path: &str) -> Opti
     };
     let removed = watches.iter().find(|watch| hit(watch)).cloned()?;
     watches.retain(|watch| !hit(watch));
-    let _ = std::fs::write(
-        watch_path(data_dir),
-        serde_json::to_string_pretty(&stored).unwrap_or_else(|_| "{}".into()),
-    );
+    save_watch_catalog(data_dir, &stored).ok()?;
     let mut state = runtime.clone();
     if let Some(id) = removed.get("id").and_then(Value::as_str) {
         state.remove(id);

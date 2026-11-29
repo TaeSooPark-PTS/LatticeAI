@@ -35,6 +35,17 @@ impl WorkflowStore {
         serde_json::from_value::<OrderedMap>(state.clone()).unwrap_or_default()
     }
 
+    fn try_mutate<T>(&self, body: impl FnOnce(&mut OrderedMap) -> T) -> Result<T, StoreError> {
+        let mut produced: Option<T> = None;
+        self.os.try_mutate(|state| {
+            let mut doc = Self::as_ordered(state);
+            produced = Some(body(&mut doc));
+            *state = serde_json::to_value(&doc).unwrap_or_else(|_| state.clone());
+            Ok(())
+        })?;
+        Ok(produced.expect("mutate always runs the body it was given"))
+    }
+
     fn mutate<T>(&self, body: impl FnOnce(&mut OrderedMap) -> T) -> T {
         let mut produced: Option<T> = None;
         let _: Result<(), StoreError> = self.os.mutate(|state| {
@@ -213,6 +224,33 @@ impl WorkflowStore {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn try_record_workflow_run(
+        &self,
+        workflow_id: &str,
+        name: &str,
+        status: &str,
+        timeline: Vec<Value>,
+        outputs: Value,
+        user_email: Option<&str>,
+        workspace_id: &str,
+        pause: Option<Value>,
+    ) -> Result<OrderedMap, StoreError> {
+        self.try_mutate(|doc| {
+            Self::insert_workflow_run(
+                doc,
+                workflow_id,
+                name,
+                status,
+                timeline,
+                outputs,
+                user_email,
+                workspace_id,
+                pause,
+            )
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn record_workflow_run(
         &self,
         workflow_id: &str,
@@ -225,69 +263,96 @@ impl WorkflowStore {
         pause: Option<Value>,
     ) -> OrderedMap {
         self.mutate(|doc| {
-            let now = now_iso();
-            let id = format!(
-                "workflow-run-{}",
-                &json_hash(&json!([
-                    workflow_id,
-                    name,
-                    status,
-                    now,
-                    super::time::now_epoch()
-                ]))[..16]
-            );
-            let mut run = OrderedMap::new();
-            run.insert("id", json!(id));
-            run.insert("record_schema_version", json!(2));
-            if status == "queued" {
-                run.insert("durable_id", json!(id));
-            }
-            run.insert("workflow_id", json!(workflow_id));
-            run.insert(
-                "name",
-                json!(if name.is_empty() { "workflow" } else { name }),
-            );
-            run.insert("mode", json!("live"));
-            run.insert("status", json!(status));
-            run.insert("timeline", json!(timeline));
-            run.insert("outputs", outputs);
-            run.insert("user_email", json!(user_email));
-            run.insert("workspace_id", json!(workspace_id));
-            run.insert("created_at", json!(now));
-            if let Some(pause) = pause {
-                run.insert("pause", pause);
-            }
-            let contract = workflow_run_contract(&run);
-            run.insert(
-                "contract",
-                serde_json::to_value(&contract).unwrap_or(json!({})),
-            );
-            let mut runs = Self::listify(doc, "workflow_runs");
-            runs.push(serde_json::to_value(&run).unwrap_or(json!({})));
-            doc.insert("workflow_runs", json!(runs));
-            let mut workflows = Self::listify(doc, "workflows");
-            for wf in &mut workflows {
-                if wf.get("id").and_then(Value::as_str) == Some(workflow_id) {
-                    if let Some(object) = wf.as_object_mut() {
-                        let mut events = object
-                            .get("events")
-                            .and_then(Value::as_array)
-                            .cloned()
-                            .unwrap_or_default();
-                        events.push(json!({
-                            "type": "run",
-                            "timestamp": now,
-                            "payload": {"run_id": id, "status": status},
-                        }));
-                        object.insert("events".into(), json!(events));
-                        object.insert("updated_at".into(), json!(now));
-                    }
-                    break;
-                }
-            }
-            doc.insert("workflows", json!(workflows));
-            run
+            Self::insert_workflow_run(
+                doc,
+                workflow_id,
+                name,
+                status,
+                timeline,
+                outputs,
+                user_email,
+                workspace_id,
+                pause,
+            )
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_workflow_run(
+        doc: &mut OrderedMap,
+        workflow_id: &str,
+        name: &str,
+        status: &str,
+        timeline: Vec<Value>,
+        outputs: Value,
+        user_email: Option<&str>,
+        workspace_id: &str,
+        pause: Option<Value>,
+    ) -> OrderedMap {
+        let now = now_iso();
+        let mut runs = Self::listify(doc, "workflow_runs");
+        let id = loop {
+            let candidate = format!(
+                "workflow-run-{}",
+                &lattice_auth::sessions::new_token()[..16]
+            );
+            if !runs
+                .iter()
+                .any(|item| item.get("id").and_then(Value::as_str) == Some(&candidate))
+            {
+                break candidate;
+            }
+        };
+        let mut run = OrderedMap::new();
+        run.insert("id", json!(id));
+        run.insert("record_schema_version", json!(2));
+        if status == "queued" {
+            run.insert("durable_id", json!(id));
+        }
+        run.insert("workflow_id", json!(workflow_id));
+        run.insert(
+            "name",
+            json!(if name.is_empty() { "workflow" } else { name }),
+        );
+        run.insert("mode", json!("live"));
+        run.insert("status", json!(status));
+        run.insert("timeline", json!(timeline));
+        run.insert("outputs", outputs);
+        run.insert("user_email", json!(user_email));
+        run.insert("workspace_id", json!(workspace_id));
+        run.insert("created_at", json!(now));
+        if let Some(pause) = pause {
+            run.insert("pause", pause);
+        }
+        let contract = workflow_run_contract(&run);
+        run.insert(
+            "contract",
+            serde_json::to_value(&contract).unwrap_or(json!({})),
+        );
+        runs.push(serde_json::to_value(&run).unwrap_or(json!({})));
+        doc.insert("workflow_runs", json!(runs));
+        let mut workflows = Self::listify(doc, "workflows");
+        for wf in &mut workflows {
+            if wf.get("id").and_then(Value::as_str) == Some(workflow_id) {
+                if let Some(object) = wf.as_object_mut() {
+                    let mut events = object
+                        .get("events")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    events.push(json!({
+                        "type": "run",
+                        "timestamp": now,
+                        "payload": {"run_id": id, "status": status},
+                    }));
+                    object.insert("events".into(), json!(events));
+                    object.insert("updated_at".into(), json!(now));
+                }
+                break;
+            }
+        }
+        doc.insert("workflows", json!(workflows));
+        run
     }
 
     pub(crate) fn update_workflow_run(
@@ -296,7 +361,7 @@ impl WorkflowStore {
         workspace_id: &str,
         patch: &[(&str, Value)],
     ) -> Result<OrderedMap, ()> {
-        self.mutate(|doc| {
+        self.try_mutate(|doc| {
             let mut runs = Self::listify(doc, "workflow_runs");
             let now = now_iso();
             let mut found_idx = None;
@@ -353,6 +418,7 @@ impl WorkflowStore {
             }
             Ok(out)
         })
+        .map_err(|_| ())?
     }
 
     pub(crate) fn find_workflow_run(&self, run_id: &str) -> Option<Value> {

@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use axum::response::Response;
@@ -33,12 +33,18 @@ pub(super) struct CompletedRun {
 }
 
 #[derive(Default)]
-pub(crate) struct CompletedRuns(Mutex<VecDeque<CompletedRun>>);
+pub(crate) struct CompletedRuns(Mutex<HashMap<Owner, VecDeque<CompletedRun>>>);
 
 impl CompletedRuns {
     pub(super) fn record(&self, run: CompletedRun) {
-        let mut runs = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if runs.len() >= 512 {
+        let mut by_owner = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if !by_owner.contains_key(&run.owner) && by_owner.len() >= 256 {
+            if let Some(evict) = by_owner.keys().next().cloned() {
+                by_owner.remove(&evict);
+            }
+        }
+        let runs = by_owner.entry(run.owner.clone()).or_default();
+        if runs.len() >= 128 {
             runs.pop_front();
         }
         runs.push_back(run);
@@ -51,7 +57,8 @@ impl CompletedRuns {
         ack: &Acknowledgement,
         generation: u64,
     ) -> Option<f64> {
-        let runs = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let by_owner = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let runs = by_owner.get(owner)?;
         runs.iter()
             .find(|run| {
                 run.owner == *owner
@@ -98,6 +105,7 @@ pub(super) fn results(
     conn: &Connection,
     scope: &Scope,
     saved: &Collection,
+    run_watermark: f64,
     mut report: Value,
 ) -> Result<Value, CoreError> {
     let candidates = report["matches"]
@@ -134,8 +142,12 @@ pub(super) fn results(
         let metadata: Value = metadata
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default();
-        let is_new = lattice_core::temporal::recording_time(&metadata, &created)
-            .is_some_and(|stamp| saved.last_seen_at.is_none_or(|seen| stamp > seen));
+        let is_new =
+            lattice_core::temporal::recording_time(&metadata, &created).is_some_and(|stamp| {
+                saved
+                    .last_seen_at
+                    .is_none_or(|seen| stamp.min(run_watermark) > seen)
+            });
         new_count += usize::from(is_new);
         counted.push(json!({
             "id": id,
@@ -155,4 +167,66 @@ pub(super) fn stale() -> Response {
         409,
         "This collection changed or the completed run is no longer available.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn future_recorded_at_is_bounded_by_run_watermark() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE nodes (
+                id TEXT PRIMARY KEY,
+                type TEXT,
+                title TEXT,
+                summary TEXT,
+                metadata_json TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            );
+            CREATE TABLE nodes_v2 (
+                id TEXT PRIMARY KEY,
+                type TEXT,
+                legacy_type TEXT,
+                owner_id TEXT,
+                workspace_id TEXT,
+                visibility TEXT,
+                superseded_by TEXT,
+                importance_score REAL,
+                lifecycle_status TEXT,
+                attrs TEXT
+            );",
+        )
+        .unwrap();
+        let meta = json!({"temporal": {"recorded_at": "2099-01-01T00:00:00Z"}}).to_string();
+        conn.execute(
+            "INSERT INTO nodes (id, type, title, summary, metadata_json, created_at, updated_at)
+             VALUES ('n1', 'Document', 'T', 'S', ?, '2020-01-01', '2020-01-01')",
+            [&meta],
+        )
+        .unwrap();
+        let saved = Collection {
+            id: "c1".into(),
+            name: "C".into(),
+            query: "T".into(),
+            filters: super::super::store::Filters::default(),
+            pinned: false,
+            revision: 1,
+            last_seen_at: Some(1_700_000_000.0),
+            created_at: 1.0,
+            updated_at: 1.0,
+        };
+        let out = results(
+            &conn,
+            &Scope::default(),
+            &saved,
+            1_700_000_000.0,
+            json!({"matches": [{"id": "n1", "title": "T", "type": "Document", "summary": "S"}]}),
+        )
+        .unwrap();
+        assert_eq!(out["new_count"], 0);
+        assert_eq!(out["matches"][0]["is_new"], false);
+    }
 }

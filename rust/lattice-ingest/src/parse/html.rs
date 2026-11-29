@@ -101,27 +101,66 @@ impl TokenSink for Sink {
                     }
                 } else if name == "head" {
                     text.head = start;
-                } else if text.skipped == 0 {
-                    match name {
-                        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "title" => {
-                            text.push("\n\n");
-                            text.heading = start && !tag.self_closing;
-                            if start {
-                                let level = if name == "title" {
-                                    1
-                                } else {
-                                    usize::from(name.as_bytes()[1] - b'0')
-                                };
-                                text.push(&("#".repeat(level) + " "));
+                } else {
+                    if start
+                        && (name == "body"
+                            || matches!(
+                                name,
+                                "p" | "div"
+                                    | "section"
+                                    | "article"
+                                    | "header"
+                                    | "footer"
+                                    | "nav"
+                                    | "aside"
+                                    | "main"
+                                    | "ul"
+                                    | "ol"
+                                    | "li"
+                                    | "table"
+                                    | "tr"
+                                    | "td"
+                                    | "th"
+                                    | "blockquote"
+                                    | "pre"
+                                    | "code"
+                                    | "span"
+                                    | "a"
+                                    | "h1"
+                                    | "h2"
+                                    | "h3"
+                                    | "h4"
+                                    | "h5"
+                                    | "h6"
+                                    | "form"
+                                    | "figure"
+                                    | "dl"
+                            ))
+                    {
+                        text.head = false;
+                    }
+                    if text.skipped == 0 {
+                        match name {
+                            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "title" => {
+                                text.push("\n\n");
+                                text.heading = start && !tag.self_closing;
+                                if start {
+                                    let level = if name == "title" {
+                                        1
+                                    } else {
+                                        usize::from(name.as_bytes()[1] - b'0')
+                                    };
+                                    text.push(&("#".repeat(level) + " "));
+                                }
                             }
+                            "li" if start => text.push("\n- "),
+                            "td" | "th" if start => text.push("\t"),
+                            "p" | "div" | "section" | "article" | "header" | "footer" | "nav"
+                            | "aside" | "main" | "ul" | "ol" | "table" | "tr" | "blockquote"
+                            | "pre" | "form" | "figure" | "figcaption" | "dl" | "dt" | "dd"
+                            | "hr" | "br" => text.push("\n"),
+                            _ => {}
                         }
-                        "li" if start => text.push("\n- "),
-                        "td" | "th" if start => text.push("\t"),
-                        "p" | "div" | "section" | "article" | "header" | "footer" | "nav"
-                        | "aside" | "main" | "ul" | "ol" | "table" | "tr" | "blockquote"
-                        | "pre" | "form" | "figure" | "figcaption" | "dl" | "dt" | "dd" | "hr"
-                        | "br" => text.push("\n"),
-                        _ => {}
                     }
                 }
             }

@@ -13,6 +13,7 @@ export function SavedCollections({ language, pinnedOnly = false, focusId }: { la
   const label = t(language, pinnedOnly ? "collections.pinned" : "collections.title");
   const qc = useQueryClient();
   const [selected, setSelected] = React.useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState("");
   const open = useMutation({ mutationFn: (id: string) => collectionsApi.run(id) });
   const { mutate: run } = open;
@@ -23,6 +24,7 @@ export function SavedCollections({ language, pinnedOnly = false, focusId }: { la
     onSuccess: (result, { collection, remove }) => {
       setActionError(result.ok ? "" : result.error ?? t(language, "ui.requestUnavailable"));
       if (!result.ok) return;
+      if (remove) setConfirmDeleteId(null);
       if (remove && selected === collection.id) setSelected(null);
       void qc.invalidateQueries({ queryKey: ["collections"] });
     },
@@ -52,6 +54,16 @@ export function SavedCollections({ language, pinnedOnly = false, focusId }: { la
   }
   const active = collections.find((collection) => collection.id === selected);
   const result = open.data?.ok ? open.data.data : null;
+  const unavailable = t(language, "ui.requestUnavailable");
+  const alertMessage = actionError
+    || (listing.data?.ok === false ? listing.data.error || unavailable : "")
+    || (open.data?.ok === false ? open.data.error || unavailable : "")
+    || (acknowledge.data?.ok === false ? acknowledge.data.error || unavailable : "");
+  const statusMessage = open.isPending
+    ? t(language, "ui.loading")
+    : active && result
+      ? t(language, "collections.new", { count: result.new_count })
+      : "";
   return (
     <section className="space-y-3 rounded-md border border-border p-3" aria-label={label}>
       <h2 className="font-medium">{label}</h2>
@@ -64,20 +76,25 @@ export function SavedCollections({ language, pinnedOnly = false, focusId }: { la
               run(collection.id);
             }}>{collection.name}</Button>
             <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate({ collection, remove: false })}>{t(language, collection.pinned ? "collections.unpin" : "collections.pin")}</Button>
-            <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate({ collection, remove: true })}>{t(language, "collections.delete")}</Button>
+            {confirmDeleteId === collection.id ? (
+              <>
+                <Button variant="destructive" size="sm" disabled={change.isPending} onClick={() => change.mutate({ collection, remove: true })}>{t(language, "collections.confirmDelete")}</Button>
+                <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => setConfirmDeleteId(null)}>{t(language, "collections.cancelDelete")}</Button>
+              </>
+            ) : (
+              <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => setConfirmDeleteId(collection.id)}>{t(language, "collections.delete")}</Button>
+            )}
           </li>
         ))}
       </ul>
-      {listing.data?.ok === false || open.data?.ok === false || actionError ? <p role="alert" className="text-sm">{actionError || listing.data?.error || open.data?.error || t(language, "ui.requestUnavailable")}</p> : null}
+      <p role="alert" className={alertMessage ? "text-sm" : "sr-only"}>{alertMessage}</p>
       {listing.data?.ok && !collections.length ? <p className="text-sm text-muted-foreground">{t(language, "collections.empty")}</p> : null}
-      {open.isPending ? <p role="status" className="text-sm">{t(language, "ui.loading")}</p> : null}
+      <p role="status" className={statusMessage ? "text-sm" : "sr-only"}>{statusMessage}</p>
       {active && result ? (
         <div className="space-y-2">
-          <p role="status" className="text-sm">{t(language, "collections.new", { count: result.new_count })}</p>
           <Button variant="outline" size="sm" disabled={acknowledge.isPending || acknowledge.data?.ok} onClick={() => acknowledge.mutate({
             id: active.id, run_id: result.run_id, revision: result.revision,
           })}>{t(language, acknowledge.data?.ok ? "collections.seen" : "collections.markSeen")}</Button>
-          {acknowledge.data?.ok === false ? <p role="alert" className="text-sm">{acknowledge.data.error || t(language, "ui.requestUnavailable")}</p> : null}
           <React.Suspense fallback={null}><SearchResults language={language} data={result} query={active.query} /></React.Suspense>
         </div>
       ) : null}

@@ -49,7 +49,7 @@ module.exports = function handlePlatform({ req, res, url, pathname }) {
     return json(res, {
       run_id: "wf-run-approval", durable_id: "wf-run-approval", status, updated_at: null, receipt_count: Number(stepApproved),
       can_cancel: !stepApproved, can_resume: false,
-      steps: [{ id: "review", kind: "tool", status, attempts: Number(stepApproved), manual_retries: 0,
+      steps: [{ id: "review", kind: "tool", status, attempts: Number(stepApproved), manual_retries: 0, manual_retries_remaining: 3,
         started_at: null, finished_at: null, error: null, receipt_count: Number(stepApproved), brain_references: [], can_approve: !stepApproved, can_retry: false }],
     });
   }

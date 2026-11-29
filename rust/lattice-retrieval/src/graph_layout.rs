@@ -84,6 +84,15 @@ impl LayoutCache {
         let positions: Positions =
             Arc::new(nodes.into_iter().map(str::to_owned).zip(computed).collect());
         let mut cache = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(index) = cache.iter().position(|entry| {
+            entry.scope == *scope && entry.limit == limit && entry.digest == digest
+        }) {
+            if let Some(hit) = cache.remove(index) {
+                let positions = hit.positions.clone();
+                cache.push_back(hit);
+                return positions;
+            }
+        }
         if cache.len() == 16 {
             cache.pop_front();
         }

@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use lattice_core::archive_limits::{self, ArchiveBudget};
+use lattice_core::archive_limits::{
+    self, ArchiveBudget, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES, MAX_ENTRIES,
+};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use zip::ZipArchive;
@@ -16,7 +18,8 @@ pub(super) struct Package<'a> {
 impl<'a> Package<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, ParseError> {
         let mut archive = ZipArchive::new(Cursor::new(bytes))?;
-        let mut budget = ArchiveBudget::default();
+        let mut budget =
+            ArchiveBudget::with_limits(MAX_ENTRIES, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES);
         let mut names = HashSet::new();
         for index in 0..archive.len() {
             let entry = archive.by_index_raw(index)?;
@@ -35,7 +38,11 @@ impl<'a> Package<'a> {
         }
         let mut package = Self {
             archive,
-            opened: ArchiveBudget::default(),
+            opened: ArchiveBudget::with_limits(
+                MAX_ENTRIES,
+                MAX_DOC_ENTRY_BYTES,
+                MAX_DOC_EXPANDED_BYTES,
+            ),
         };
         let types = package.part("[Content_Types].xml")?;
         visit(&types, b"Types", |_, _| Ok(()))?;

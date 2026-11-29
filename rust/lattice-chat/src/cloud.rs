@@ -16,7 +16,8 @@ mod provider;
 
 pub use adapter::{cloud_egress_event, CloudTurnResult, EgressAudit, OpenAiCompatibleAdapter};
 pub use budget::{
-    budget_for, record_budget, reset_budget, scope_key, TokenBudget, MAX_BUDGET_SCOPES,
+    budget_for, record_budget, reset_budget, scope_key, settle_budget, try_reserve_budget,
+    TokenBudget, MAX_BUDGET_SCOPES,
 };
 pub use context::{
     build_chat_minimal_context, build_minimal_context, build_minimal_context_with_policy,

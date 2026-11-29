@@ -66,7 +66,7 @@ pub(super) struct Collection {
     pub updated_at: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct Owner {
     pub id: String,
     pub workspace: String,

@@ -16,7 +16,7 @@ const run: WorkflowInspection = {
   run_id: "run", durable_id: "run", status: "waiting_approval", updated_at: null,
   warning: "Saved checkpoint warning", receipt_count: 0, can_cancel: true, can_resume: true,
   steps: [{
-    id: "step", kind: "tool", status: "waiting_approval", attempts: 0, manual_retries: 0,
+    id: "step", kind: "tool", status: "waiting_approval", attempts: 0, manual_retries: 0, manual_retries_remaining: 3,
     started_at: null, finished_at: null, error: null, receipt_count: 0, brain_references: [],
     can_approve: true, can_retry: true,
   }],

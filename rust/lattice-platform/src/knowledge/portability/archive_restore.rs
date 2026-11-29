@@ -54,6 +54,30 @@ impl PreparedRestore {
                 conn.prepare(&format!("SELECT id FROM {table} LIMIT 0"))
                     .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;
             }
+            let mut schema_stmt = conn
+                .prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
+                .map_err(|err| err.to_string())?;
+            let unexpected: Vec<String> = schema_stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|err| err.to_string())?
+                .filter_map(Result::ok)
+                .filter(|(kind, name)| {
+                    !matches!(
+                        (kind.as_str(), name.as_str()),
+                        ("view", "kgv2_nodes" | "kgv2_edges")
+                            | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
+                    )
+                })
+                .map(|(kind, name)| format!("{kind}:{name}"))
+                .collect();
+            if !unexpected.is_empty() {
+                return Err(format!(
+                    "Archive snapshot contains disallowed schema objects: {}",
+                    unexpected.join(", ")
+                ));
+            }
             Some(path)
         } else {
             None
@@ -197,8 +221,21 @@ impl PreparedRestore {
         });
         if let Err(err) = apply {
             if let Err(rollback) = changes.rollback(&dest) {
+                let recovery = if previous_blobs.exists() {
+                    let target = state.config.data_dir().join(format!(
+                        "knowledge_graph_blobs.recovery-{}",
+                        super::bounded_io::unique_stamp()
+                    ));
+                    if std::fs::rename(&previous_blobs, &target).is_ok() {
+                        format!(" Preserved previous attachments at {}.", target.display())
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    String::new()
+                };
                 return Err(format!(
-                    "Archive restore failed: {err}. Attachment rollback failed: {rollback}. Backup: {}",
+                    "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
                     result.backup.as_deref().unwrap_or_default()
                 ));
             }
