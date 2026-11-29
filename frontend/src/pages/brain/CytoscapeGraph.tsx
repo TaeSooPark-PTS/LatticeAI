@@ -151,7 +151,7 @@ export function CytoscapeGraph({
     if (chunked) {
       let offset = 0;
       const populate = () => {
-        const next = offset + 52;
+        const next = offset + 24;
         cy.batch(() => {
           cy.add(model.elements.slice(offset, next));
         });
