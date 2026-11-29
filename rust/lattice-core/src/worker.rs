@@ -1,9 +1,12 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_core::Stream;
 use serde_json::Value;
+
+use crate::embeddings::EmbeddingIndexContract;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -116,6 +119,13 @@ impl std::fmt::Display for WorkerSeamError {
 
 impl std::error::Error for WorkerSeamError {}
 
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+pub struct WorkerCapabilities {
+    #[serde(default)]
+    pub llm_extraction_ready: bool,
+    pub hash_embedding_contract: Option<EmbeddingIndexContract>,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkerSeamClient {
     client: reqwest::Client,
@@ -123,6 +133,7 @@ pub struct WorkerSeamClient {
     headers: BTreeMap<String, String>,
     timeout: Duration,
     idle_timeout: Duration,
+    capabilities: Arc<tokio::sync::Mutex<Option<(Instant, WorkerCapabilities)>>>,
 }
 
 impl WorkerSeamClient {
@@ -140,6 +151,7 @@ impl WorkerSeamClient {
             client,
             origin: origin.as_ref().trim().trim_end_matches('/').to_string(),
             headers: BTreeMap::new(),
+            capabilities: Arc::default(),
             timeout: deadline_from_env("LATTICEAI_WORKER_TIMEOUT_SECONDS", DEFAULT_TIMEOUT),
             idle_timeout: deadline_from_env(
                 "LATTICEAI_WORKER_IDLE_TIMEOUT_SECONDS",
@@ -150,6 +162,7 @@ impl WorkerSeamClient {
 
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.insert(name.into(), value.into());
+        self.capabilities = Arc::default();
         self
     }
 
@@ -281,6 +294,27 @@ impl WorkerSeamClient {
                 Err(err) => return Err(err),
             }
         }
+    }
+
+    pub async fn capabilities(&self) -> WorkerCapabilities {
+        let mut cache = self.capabilities.lock().await;
+        if let Some((checked, capabilities)) = &*cache {
+            if checked.elapsed() < Duration::from_secs(10) {
+                return capabilities.clone();
+            }
+        }
+        let path = "/worker/sysinfo";
+        let request = self
+            .request(reqwest::Method::GET, path)
+            .timeout(self.timeout.min(Duration::from_secs(1)));
+        let capabilities: WorkerCapabilities = read_json(request, path)
+            .await
+            .ok()
+            .and_then(|mut payload| payload.get_mut("capabilities").map(Value::take))
+            .and_then(|capabilities| serde_json::from_value(capabilities).ok())
+            .unwrap_or_default();
+        *cache = Some((Instant::now(), capabilities.clone()));
+        capabilities
     }
 
     pub async fn get_json(&self, path: &str) -> Result<Value, WorkerSeamError> {

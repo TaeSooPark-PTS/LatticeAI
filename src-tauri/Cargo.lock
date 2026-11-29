@@ -2000,6 +2000,7 @@ dependencies = [
  "fancy-regex",
  "futures-core",
  "futures-util",
+ "icu_normalizer",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2035,14 +2036,17 @@ name = "lattice-ingest"
 version = "14.8.0"
 dependencies = [
  "axum",
+ "html5ever",
  "lattice-auth",
  "lattice-core",
  "notify",
+ "quick-xml",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "thiserror 2.0.21",
  "tokio",
  "tree-sitter",
  "tree-sitter-javascript",
@@ -5268,9 +5272,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "721c8158b9503b2660291ad3056a20f722deaeed21bb908a9a363d7e17b34f0e"
 dependencies = [
  "constant_time_eq",
  "crc32fast",

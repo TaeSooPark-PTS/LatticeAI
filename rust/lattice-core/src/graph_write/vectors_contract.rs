@@ -67,10 +67,12 @@ impl GraphWriter {
         conn: &Connection,
         contract: &EmbeddingIndexContract,
     ) -> Result<bool, CoreError> {
-        let conflict: Option<i64> = conn
-            .query_row(
+        let conflict = conn
+            .prepare_cached(
                 "SELECT 1 FROM vector_embeddings 
-                 WHERE (embedding_model <> ? OR embedding_dim <> ?) 
+                 WHERE (embedding_model < ?1 OR embedding_model > ?1
+                     OR (embedding_model = ?1 AND embedding_dim < ?2)
+                     OR (embedding_model = ?1 AND embedding_dim > ?2))
                    AND ( 
                      (embedding_model NOT LIKE 'lattice-local-hash%' 
                       AND embedding_model NOT LIKE 'lattice-fallback-%') 
@@ -78,11 +80,10 @@ impl GraphWriter {
                       OR COALESCE(json_extract(metadata_json, '$.node_type'), '') IN ('Document', 'Note') 
                     ) 
                  LIMIT 1",
-                rusqlite::params![contract.model_id, contract.dimension as i64],
-                |row| row.get(0),
             )
-            .ok();
-        Ok(conflict.is_some())
+            .and_then(|mut statement| statement.exists(rusqlite::params![contract.model_id, contract.dimension as i64]))
+            .unwrap_or(false);
+        Ok(conflict)
     }
 
     pub(crate) fn record_index_contract_in_txn(
@@ -100,16 +101,26 @@ impl GraphWriter {
             let mut fingerprint = Map::new();
             fingerprint.insert("model_id".into(), json!(contract.model_id));
             fingerprint.insert("dim".into(), json!(contract.dimension));
-            txn.execute(
-                "INSERT OR REPLACE INTO graph_meta(key, value) VALUES (?, ?)",
-                rusqlite::params![EMBEDDER_FINGERPRINT_KEY, json_of(&fingerprint)],
-            )?;
+            txn.prepare_cached(
+                "INSERT INTO graph_meta(key, value) VALUES (?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                 WHERE graph_meta.value IS NOT excluded.value",
+            )?
+            .execute(rusqlite::params![
+                EMBEDDER_FINGERPRINT_KEY,
+                json_of(&fingerprint)
+            ])?;
             let contract_json =
                 serde_json::to_string(contract).unwrap_or_else(|_| "{}".to_string());
-            txn.execute(
-                "INSERT OR REPLACE INTO graph_meta(key, value) VALUES (?, ?)",
-                rusqlite::params![EMBEDDING_INDEX_CONTRACT_KEY, contract_json],
-            )?;
+            txn.prepare_cached(
+                "INSERT INTO graph_meta(key, value) VALUES (?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                 WHERE graph_meta.value IS NOT excluded.value",
+            )?
+            .execute(rusqlite::params![
+                EMBEDDING_INDEX_CONTRACT_KEY,
+                contract_json
+            ])?;
         }
         Ok(reindex_required)
     }
@@ -147,10 +158,15 @@ impl GraphWriter {
         let mut fingerprint = Map::new();
         fingerprint.insert("model_id".into(), json!(self.embedder.model_id()));
         fingerprint.insert("dim".into(), json!(self.embedder.dim()));
-        txn.execute(
-            "INSERT OR REPLACE INTO graph_meta(key, value) VALUES (?, ?)",
-            rusqlite::params![EMBEDDER_FINGERPRINT_KEY, json_of(&fingerprint)],
-        )?;
+        txn.prepare_cached(
+            "INSERT INTO graph_meta(key, value) VALUES (?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                 WHERE graph_meta.value IS NOT excluded.value",
+        )?
+        .execute(rusqlite::params![
+            EMBEDDER_FINGERPRINT_KEY,
+            json_of(&fingerprint)
+        ])?;
         Ok(())
     }
 }

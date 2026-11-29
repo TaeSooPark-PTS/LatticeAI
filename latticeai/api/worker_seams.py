@@ -55,6 +55,14 @@ def probe_gpu_memory() -> Dict[str, Any]:
     return payload
 
 
+def llm_extraction_ready(model_router: Any = None) -> bool:
+    from lattice_brain.graph._kg_common.extraction import ENABLE_LLM_EXTRACTION
+    from lattice_brain.graph.runtime import get_llm_router
+
+    router = model_router if model_router is not None else get_llm_router()
+    return ENABLE_LLM_EXTRACTION and bool(router and router.current_model_id)
+
+
 def _sysinfo_extras() -> Dict[str, Any]:
     try:
         from latticeai.api.worker_compute import sysinfo_payload_extras
@@ -80,6 +88,7 @@ def create_worker_seams_router(
     require_user: Callable[[Request], Any],
     enforce_rate_limit: Callable[[str, str], None],
     model_router: Any = None,
+    embedder: Any = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -96,7 +105,17 @@ def create_worker_seams_router(
     async def worker_sysinfo(request: Request):
         _require_seam(request)
         _admit(request)
-        return await asyncio.to_thread(probe_gpu_memory)
+        payload = await asyncio.to_thread(probe_gpu_memory)
+        from latticeai.core.embedding_providers.fallback import HashEmbeddingProvider
+
+        capabilities = payload.setdefault("capabilities", {})
+        capabilities["llm_extraction_ready"] = llm_extraction_ready(model_router)
+        provider = getattr(embedder, "provider", None)
+        if type(provider) is HashEmbeddingProvider:
+            capabilities["hash_embedding_contract"] = (
+                provider.index_contract().as_dict()
+            )
+        return payload
 
     @router.post("/worker/llm/stream")
     async def worker_llm_stream(req: LlmStreamRequest, request: Request):

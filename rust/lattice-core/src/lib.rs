@@ -42,3 +42,5 @@ pub use redact::{
     PII_REDACTION, REDACTION,
 };
 pub use viewer_scope::{scope_viewer, with_viewer, workspace_scope};
+
+pub mod extract;

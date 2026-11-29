@@ -152,6 +152,7 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("worker_compute.content_invalid", "본문을 base64로 읽지 못했습니다: {reason}", "The payload is not valid base64: {reason}"),
     ("worker_compute.embedder_unavailable", "임베딩 공급자가 연결되어 있지 않습니다.", "No embedding provider is connected to this worker."),
     ("worker_compute.extract_kind_invalid", "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다.", "'{kind}' is not an extraction kind. Use one of {allowed}."),
+    ("worker_compute.extract_llm_unavailable", "개념 추출에 사용할 모델이 준비되지 않았습니다.", "A model is unavailable for concept extraction."),
     ("worker_compute.kind_invalid", "'{kind}' 은(는) 임베딩 종류가 아닙니다. {allowed} 중 하나여야 합니다.", "'{kind}' is not an embedding kind. Use one of {allowed}."),
     ("worker_compute.parse_failed", "문서를 읽지 못했습니다: {reason}", "The document could not be parsed: {reason}"),
     ("worker_compute.render_failed", "'{kind}' 문서 생성이 실패했습니다: {reason}", "Rendering the '{kind}' document failed: {reason}"),

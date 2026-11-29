@@ -453,5 +453,19 @@
       "warm_p50_ms": 2.91025,
       "warm_p95_ms": 3.186333
     }
+  },
+  "folder_ingest": {
+    "files": 1000,
+    "corpus": "cycled EN, KO, mixed and code native extraction fixtures, unique Markdown headings",
+    "timings": {
+      "cold_ms": 14872.963625,
+      "warm_samples_ms": [
+        16388.266375,
+        13654.958209,
+        11705.435417
+      ],
+      "warm_p50_ms": 13654.958209,
+      "warm_p95_ms": 16388.266375
+    }
   }
 }

@@ -73,13 +73,11 @@ impl GraphWriter {
         );
         let prov_id = format!("prov:{}", &sha256_text(&basis)[..24]);
         self.store.with_write_txn(|txn| {
-            txn.execute(
-                "INSERT OR REPLACE INTO ingestion_provenance( \
+            txn.prepare_cached("INSERT OR REPLACE INTO ingestion_provenance( \
                    id, node_id, source_type, source_uri, content_hash, title, pipeline, \
                    owner, workspace_id, captured_at, modified_at, embedded, linked, \
                    duplicate, agent_used, chunk_count, permissions_json, metadata_json, created_at) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                rusqlite::params![
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?.execute(rusqlite::params![
                     prov_id,
                     record.node_id,
                     record.source_type,
@@ -99,8 +97,7 @@ impl GraphWriter {
                     json_of(&record.permissions),
                     json_of(&record.metadata),
                     now,
-                ],
-            )?;
+                ])?;
             Ok(())
         })?;
         Ok(ProvenanceReceipt {

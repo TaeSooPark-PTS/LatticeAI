@@ -80,7 +80,8 @@ These decisions are intentional product boundaries rather than open defects:
   local `.eml`/`.ics` files avoid storing third-party OAuth tokens or running
   background vendor sync daemons.
 - **`POST /knowledge-graph/ingest` stays text-only:** Binary documents belong on
-  `/upload/document` → `/worker/parse`.
+  `/upload/document`, which uses native HTML and Office readers and delegates
+  PDF and legacy formats to `/worker/parse`.
 - **No bundled vision/speech models or `ffmpeg`:** Missing optional decoders
   honestly report `unavailable` instead of inflating install size or fabricating
   output.

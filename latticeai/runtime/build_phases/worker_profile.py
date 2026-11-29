@@ -60,6 +60,7 @@ def phase_worker_routes(ctx: Any) -> None:
             require_user=ctx.require_user,
             enforce_rate_limit=ctx.enforce_rate_limit,
             model_router=getattr(ctx, "model_router", None),
+            embedder=getattr(ctx, "EMBEDDER", None),
         )
     )
     ports = getattr(ctx, "MULTIMODAL_PORTS", None)

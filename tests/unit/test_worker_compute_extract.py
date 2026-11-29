@@ -1,35 +1,55 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List
+import json
+from typing import Optional
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from lattice_brain.graph._kg_common import extraction
+from lattice_brain.graph.runtime import llm_router_scope
 from latticeai.api.agent_worker_seam import SEAM_ENV_VAR
 from latticeai.api.worker_compute import (
     EXTRACT_KINDS,
     EXTRACT_LIMITS,
-    build_extract_reply,
     create_worker_compute_router,
 )
 from latticeai.core.embedding_providers import resolve_embedder
 from latticeai.core.messages import MESSAGES
 
-USER = "worker@local"
+
+class Model:
+    def __init__(
+        self, model_id: Optional[str] = "test-model", malformed: bool = False
+    ) -> None:
+        self.current_model_id = model_id
+        self.malformed = malformed
+        self.prompts: list[str] = []
+
+    async def generate(self, prompt: str, **kwargs) -> str:
+        self.prompts.append(prompt)
+        if self.malformed:
+            return "{}"
+        if "Concepts already identified" not in prompt:
+            return json.dumps([{"concept": "Atlas"}, {"concept": "Graph RAG"}])
+        return json.dumps(
+            [
+                {
+                    "subject": "Atlas",
+                    "relation": "uses",
+                    "object": "Graph RAG",
+                    "evidence": "Atlas uses Graph RAG.",
+                    "confidence": 0.8,
+                }
+            ]
+        )
 
 
 @pytest.fixture(autouse=True)
 def _open_seam(monkeypatch):
     monkeypatch.setenv(SEAM_ENV_VAR, "1")
-
-
-@pytest.fixture
-def _rules_only(monkeypatch):
-    monkeypatch.setattr(
-        "lattice_brain.graph._kg_common.extraction.ENABLE_LLM_EXTRACTION",
-        False,
-    )
+    monkeypatch.setattr(extraction, "ENABLE_LLM_EXTRACTION", True)
 
 
 def _client() -> TestClient:
@@ -38,144 +58,73 @@ def _client() -> TestClient:
         create_worker_compute_router(
             embedder=resolve_embedder(""),
             transcriber=None,
-            require_user=lambda request: USER,
+            require_user=lambda request: "worker@local",
             enforce_rate_limit=lambda user, bucket: None,
         )
     )
     return TestClient(app, raise_server_exceptions=False)
 
 
-def _python_extract(text: str, kind: str) -> Dict[str, Any]:
-    from lattice_brain.graph._kg_common import (
-        _classify_node_type,
-        _extract_concepts,
-        _extract_triples,
-        _semantic_items,
+@pytest.mark.parametrize("kind", [None, " MESSAGE ", "document"])
+def test_extract_returns_the_structures_ingestion_consumes(kind):
+    model = Model()
+    text = "Atlas uses Graph RAG.\nTODO: verify the relationship."
+    payload = {"text": text}
+    if kind is not None:
+        payload["kind"] = kind
+    with llm_router_scope(model):
+        response = _client().post("/worker/extract", json=payload)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["concepts"] == [
+        {"text": "Atlas", "node_type": "Concept"},
+        {"text": "Graph RAG", "node_type": "Concept"},
+    ]
+    assert body["triples"] == [
+        {
+            "subject": "Atlas",
+            "object": "Graph RAG",
+            "relation": "uses",
+            "weight": 0.8,
+            "context": "Atlas uses Graph RAG.",
+            "evidence": "verb",
+            "confidence": 0.8,
+        }
+    ]
+    assert body["semantic"][0]["item_type"] == "Task"
+    assert f"up to {15 if kind == 'document' else 12} concepts" in model.prompts[0]
+    assert len(model.prompts) == 2
+
+
+@pytest.mark.parametrize(
+    "enabled, model_id, malformed",
+    [
+        (False, "test-model", False),
+        (True, None, False),
+        (True, "test-model", True),
+    ],
+)
+def test_extract_returns_503_when_model_extraction_is_unavailable(
+    monkeypatch, enabled, model_id, malformed
+):
+    monkeypatch.setattr(extraction, "ENABLE_LLM_EXTRACTION", enabled)
+    with llm_router_scope(Model(model_id, malformed)):
+        response = _client().post(
+            "/worker/extract", json={"text": "Atlas uses Graph RAG."}
+        )
+    assert response.status_code == 503, response.text
+    assert (
+        response.json()["detail"]
+        == MESSAGES["worker_compute.extract_llm_unavailable"]["ko"]
     )
-
-    limit = EXTRACT_LIMITS[kind]
-    raw = _extract_concepts(text, limit=limit)
-    return {
-        "concepts": [
-            {"text": concept, "node_type": _classify_node_type(concept, text)}
-            for concept in raw
-        ],
-        "triples": [
-            {
-                "subject": triple["subject"],
-                "object": triple["object"],
-                "relation": triple["relation"],
-                "weight": float(triple.get("weight") or 1.0),
-                "context": str(triple.get("context") or ""),
-                "evidence": str(triple.get("evidence") or ""),
-                "confidence": triple.get("confidence"),
-            }
-            for triple in _extract_triples(text, raw)
-        ],
-        "semantic": [
-            {
-                "item_type": item["type"],
-                "title": item["title"],
-                "summary": item["summary"],
-                "raw": dict(item),
-            }
-            for item in _semantic_items(text)
-        ],
-    }
-
-
-def test_extract_returns_the_structures_ingestion_consumes(_rules_only):
-    client = _client()
-    text = (
-        "Lattice AI uses Graph RAG.\n"
-        "We decided to keep the write path native.\n"
-        "TODO: implement the extract seam."
-    )
-    body = client.post("/worker/extract", json={"text": text, "kind": "message"}).json()
-    expected = _python_extract(text, "message")
-    assert body == expected
-    assert set(body) == {"concepts", "triples", "semantic"}
-    assert any(item["raw"]["type"] == item["item_type"] for item in body["semantic"])
-
-
-def test_extract_document_kind_uses_the_ingest_document_limit(monkeypatch):
-    seen: List[int] = []
-
-    def _fake_concepts(text: str, limit: int = 12) -> List[str]:
-        seen.append(limit)
-        return ["Lattice AI"]
-
-    import lattice_brain.graph._kg_common as kg
-
-    monkeypatch.setattr(kg, "_extract_concepts", _fake_concepts)
-    client = _client()
-    body = client.post(
-        "/worker/extract", json={"text": "Lattice AI", "kind": "document"}
-    ).json()
-    assert seen == [EXTRACT_LIMITS["document"]]
-    assert body["concepts"] == [{"text": "Lattice AI", "node_type": "Concept"}]
-
-
-def test_extract_default_kind_is_the_chat_turn_door(_rules_only):
-    client = _client()
-    text = "FastAPI and Pydantic share a request body."
-    omitted = client.post("/worker/extract", json={"text": text}).json()
-    named = client.post(
-        "/worker/extract", json={"text": text, "kind": "message"}
-    ).json()
-    assert omitted == named == _python_extract(text, "message")
-
-
-def test_extract_empty_text_is_empty_structures_not_an_error():
-    client = _client()
-    body = client.post("/worker/extract", json={"text": ""}).json()
-    assert body == {"concepts": [], "triples": [], "semantic": []}
-    assert build_extract_reply("", "message") == body
 
 
 def test_extract_rejects_an_unknown_kind():
-    client = _client()
-    response = client.post("/worker/extract", json={"text": "x", "kind": "query"})
+    response = _client().post("/worker/extract", json={"text": "x", "kind": "query"})
     assert response.status_code == 422
     assert response.json()["detail"] == MESSAGES["worker_compute.extract_kind_invalid"][
         "ko"
     ].format(kind="query", allowed=", ".join(EXTRACT_KINDS))
-
-
-def test_extract_kind_is_case_and_space_insensitive(_rules_only):
-    client = _client()
-    text = "Claude Sonnet writes the note."
-    body = client.post(
-        "/worker/extract", json={"text": text, "kind": " MESSAGE "}
-    ).json()
-    assert body == _python_extract(text, "message")
-
-
-def test_extract_maps_a_thin_triple_the_way_the_write_path_does(monkeypatch):
-    import lattice_brain.graph._kg_common as kg
-
-    monkeypatch.setattr(kg, "_extract_concepts", lambda text, limit=12: ["A", "B"])
-    monkeypatch.setattr(
-        kg,
-        "_extract_triples",
-        lambda text, concepts, limit=20: [
-            {"subject": "A", "object": "B", "relation": "관련됨"}
-        ],
-    )
-    monkeypatch.setattr(kg, "_semantic_items", lambda text: [])
-    monkeypatch.setattr(kg, "_classify_node_type", lambda concept, text: "Concept")
-    reply = build_extract_reply("A and B", "message")
-    assert reply["triples"] == [
-        {
-            "subject": "A",
-            "object": "B",
-            "relation": "관련됨",
-            "weight": 1.0,
-            "context": "",
-            "evidence": "",
-            "confidence": None,
-        }
-    ]
 
 
 def test_extract_kinds_are_the_two_ingest_doors():

@@ -357,7 +357,7 @@ async fn a_watched_vault_delivers_notes_into_the_brain_and_never_asks_the_worker
         1,
         "the PDF was parsed"
     );
-    assert!(install.seams.count("/worker/extract") >= 3);
+    assert_eq!(install.seams.count("/worker/extract"), 0);
     assert!(install.seams.count("/worker/embed") >= 3);
 
     let documents = install.documents();
@@ -376,6 +376,7 @@ async fn a_watched_vault_delivers_notes_into_the_brain_and_never_asks_the_worker
         .expect("the new note");
     let metadata: Value = serde_json::from_str(metadata).expect("node metadata");
     assert_eq!(metadata["source_type"], "note");
+    assert_eq!(metadata["extractor"], "rules-native");
     assert_eq!(metadata["owner"], "owner@lattice.test");
     assert_eq!(metadata["workspace_id"], "personal");
     assert_eq!(metadata["folder_watch"], true);

@@ -25,7 +25,15 @@ def write_json(path: Path, value: object) -> None:
 
 def extraction_cases() -> list[dict[str, object]]:
     os.environ["LATTICEAI_LLM_EXTRACTION"] = "false"
-    from latticeai.api.worker_compute import build_extract_reply
+    from lattice_brain.graph._kg_common.extraction import _extract_concepts_rules
+    from lattice_brain.graph._kg_common.extraction_triples import _extract_triples_rules
+    from latticeai.api.worker_compute import EXTRACT_LIMITS, format_extract_reply
+
+    def rules_reply(text: str, kind: str) -> dict:
+        concepts = _extract_concepts_rules(text, EXTRACT_LIMITS[kind])
+        return format_extract_reply(
+            text, concepts, _extract_triples_rules(text, concepts)
+        )
 
     dataset = json.loads((ROOT / "datasets/rag_eval_v1.json").read_text("utf-8"))
     templates = {
@@ -82,7 +90,7 @@ def extraction_cases() -> list[dict[str, object]]:
             "id": f"{category}-{index:03}",
             "kind": kind,
             "text": text,
-            "expected": build_extract_reply(text, kind),
+            "expected": rules_reply(text, kind),
         }
         for index, (category, text) in enumerate(cases)
         for kind in ["document" if index % 2 else "message"]

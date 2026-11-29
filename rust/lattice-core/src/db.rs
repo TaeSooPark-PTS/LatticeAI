@@ -96,6 +96,7 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
+    conn.set_prepared_statement_cache_capacity(64);
     conn.busy_timeout(Duration::from_millis(WRITE_BUSY_TIMEOUT_MS as u64))?;
     let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
     conn.execute_batch("PRAGMA foreign_keys=ON")?;

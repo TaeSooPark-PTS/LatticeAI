@@ -93,18 +93,26 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-retrieval --tests
 
 ---
 
-## Native vector benchmark
+## Native paths benchmark
 
 `npm run bench:native` runs the optimized Rust harness for native vector search
-and checks extraction and parsing parity on the remaining worker routes.
+and measures extraction and parsing against the frozen Python responses.
 The vector benchmark uses 10,000 deterministic 64-dimensional vectors and
 compares 40 warm queries against the 14.8.0 Python worker baseline on macOS
 arm64. The gate requires a 3× warm p50 speedup. These measurements cover
 candidate lookup, including the worker's loopback HTTP in the baseline.
 The cold sample includes index construction.
 
+Folder ingest measures 1,000 unique Markdown files cycling through the English,
+Korean, mixed-language, and code fixtures with no LLM loaded. Each run starts
+with an empty graph. The harness also stops the worker during a separate ingest
+and checks that native extraction still produces concepts. The parser benchmarks
+use DOCX, PPTX, and a 50,000-cell workbook. The warm p50 gates are 2× for folder
+ingest, 5× for DOCX and PPTX, and 10× for the large workbook.
+
 - [14.8.0 worker baseline](../output/bench/v14.9.0/baseline_14.8.0.json)
 - [Native vector measurements](../output/bench/v14.9.0/native_vector_14.9.0.json)
+- [Native extraction and parsing measurements](../output/bench/v14.9.0/native_paths.json)
 - [Frozen extraction and parsing fixtures](../rust/fixtures/native_parity/FROZEN.md)
 
 ## Historical Reference Baselines (Retired Python Harnesses)

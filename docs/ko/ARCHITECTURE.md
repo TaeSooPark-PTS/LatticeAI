@@ -7,7 +7,7 @@
 
 현재 릴리스: **14.8.0 — Safe Restore, Reliable Runs**.
 
-Lattice AI는 단일 라이터 Rust 제품 호스트(`lattice-host`), 21개 라우트의 루프백 Python AI 연산 워커(`latticeai.worker_app`), 로컬 SQLite 지식 그래프, 모델 비종속 범용 적응형 에이전트 하네스(Universal Adaptive Agent Harness), 엄격 모드 TypeScript 7 / React / Vite 8 UI로 구성된 로컬 우선 Digital Brain 플랫폼입니다.
+Lattice AI는 단일 라이터 Rust 제품 호스트(`lattice-host`), 20개 라우트의 루프백 Python AI 연산 워커(`latticeai.worker_app`), 로컬 SQLite 지식 그래프, 모델 비종속 범용 적응형 에이전트 하네스(Universal Adaptive Agent Harness), 엄격 모드 TypeScript 7 / React / Vite 8 UI로 구성된 로컬 우선 Digital Brain 플랫폼입니다.
 
 ## 시스템 맵
 
@@ -26,7 +26,7 @@ flowchart TB
 
   subgraph host["Lattice Host — 제품 서버 (Rust, 127.0.0.1)"]
     direction TB
-    door["One Door: 네이티브 422 오퍼레이션 · 41 라우트 패밀리<br/>네이티브도 21개 허용 워커 라우트도 아니면 ⇒ 404"]
+    door["One Door: 네이티브 422 오퍼레이션 · 41 라우트 패밀리<br/>네이티브도 20개 허용 워커 라우트도 아니면 ⇒ 404"]
     subgraph crates["9개 워크스페이스 크레이트"]
       direction TB
       plat["lattice-platform (317 ops · 7 도메인)<br/>workspaceos · toolsurface · governance · adminops<br/>knowledge · modelops · shell"]
@@ -53,10 +53,10 @@ flowchart TB
     trust ~~~ mode ~~~ net ~~~ breakers
   end
 
-  subgraph worker["Python AI 워커 — 연산 전용 (latticeai.worker_app · 21 라우트)"]
+  subgraph worker["Python AI 워커 — 연산 전용 (latticeai.worker_app · 20 라우트)"]
     direction LR
     llm["추론<br/>/agent/llm · /worker/llm/stream<br/>oMLX · MLX · Ollama · llama.cpp · LM Studio · vLLM"]
-    compute["연산 심<br/>/worker/{embed,extract,parse,asr,<br/>render/docx|pdf|pptx|xlsx,vector/query,rerank}"]
+    compute["연산 심<br/>/worker/{embed,extract,parse,asr,<br/>render/docx|pdf|pptx|xlsx,rerank}"]
     catalog["모델·엔진 카탈로그<br/>/models · /engines/* · /worker/sysinfo · /health"]
     llm ~~~ compute ~~~ catalog
   end
@@ -73,7 +73,7 @@ flowchart TB
 
   user --> surfaces
   surfaces --> host
-  door -- "허용된 21개 라우트만 전달" --> gates
+  door -- "허용된 20개 라우트만 전달" --> gates
   gates --> worker
   corec -- "단일 라이터 (Rust)" --> data
   crates -- "WAL 읽기" --> data
@@ -127,11 +127,18 @@ flowchart LR
 
 운영 수집은 문맥 접두어를 갖춘 토큰 크기의 parent-child 청크를 씁니다(`lattice-ingest/src/chunk/`, parent는 `chunk_parents`). 랭킹 검색은 `temporal_prefilter -> fusion_with_recency_decay -> superseded_policy -> rerank -> relevance_gate -> sort` 순서로 실행되며(`lattice-retrieval/src/temporal/`), cross-encoder는 RRF 대체를 갖춘 워커 라우트 `POST /worker/rerank`입니다. 채팅은 규칙 기반 질의 계획, 문서당 상한을 둔 MMR, Self-RAG 보류 게이트를 거친 뒤 parent 확장과 윈도우 비례 토큰 예산을 적용합니다. 다중 사용자 모드에서 대화 파생 노드는 뷰어 기준으로 필터링합니다(`lattice-core/src/viewer_scope.rs`). 다이어그램, 환경 변수, 한계는 [docs/ko/releases/RELEASE_NOTES_v14.2.0.md](./releases/RELEASE_NOTES_v14.2.0.md)를 참고하세요.
 
+파일 업로드, 폴더 수집, 감시, 채팅과 지식 그래프 수집은
+`lattice-core::extract::Extractor`를 공유합니다. 워커의
+`llm_extraction_ready` 상태를 10초 동안 캐시하며, 규칙 기반 추출 결과에는
+`rules-native`를 기록합니다. `lattice-ingest::parse`는 동시 실행이 제한된
+블로킹 풀에서 HTML, DOCX, XLSX, PPTX를 읽습니다. PDF와 레거시 포맷은
+`/worker/parse`를 사용합니다.
+
 - **검색 계층:** 다중 사용자 모드에서 대화 파생 노드와 `visibility: "private"` 문서·노트를 소유자 기준으로 필터링합니다(`lattice-core/src/viewer_scope.rs`). `datasets/rag_eval_v1.json` 검증 기반 `hnsw`가 기본 벡터 인덱스이며(`LATTICEAI_VECTOR_INDEX`), `synthesis.rs` 구조화 스캐폴딩과 `self_model_refiner.rs` 옵트인 정제기가 포함됩니다.
 
 ## Python AI 워커 및 크로스플랫폼 모델 런타임
 
-`latticeai.worker_app`(`create_worker_app`)은 **21개** 허용 라우트만 제공하는 루프백 전용 연산 워커이며 `worker_resilience.py`(`x-lattice-idempotency-key` 병합 및 단항 타임아웃 격리), `ContextVar` 기반 LLM 라우터 의존성 주입(`lattice_brain.graph.runtime.llm_router_scope`), 사전 컴파일·비동기 지원 폴백 임베딩(`lattice_brain.embeddings`), 상한 레이트·프록시 보안 프리미티브(`latticeai.core.security`)를 제공합니다.
+`latticeai.worker_app`(`create_worker_app`)은 **20개** 허용 라우트만 제공하는 루프백 전용 연산 워커이며 `worker_resilience.py`(`x-lattice-idempotency-key` 병합 및 단항 타임아웃 격리), `ContextVar` 기반 LLM 라우터 의존성 주입(`lattice_brain.graph.runtime.llm_router_scope`), 사전 컴파일·비동기 지원 폴백 임베딩(`lattice_brain.embeddings`), 상한 레이트·프록시 보안 프리미티브(`latticeai.core.security`)를 제공합니다.
 
 - **크로스플랫폼 엔진 어댑터 (`latticeai/services/engine_adapters.py`):**
   - **macOS (Apple Silicon):** `omlx`(Homebrew 또는 `~/.omlx/venv` 무-Homebrew universal2 휠 폴백) 계층형 RAM/SSD KV 캐시 및 실시간 가용 메모리 압박 자동 튜닝(`host_available_ram_gb`, `omlx_serve_args`), `local_mlx`(`pyproject.toml`에서 `darwin`/`arm64` 플랫폼 가드 적용), `ollama`, `lmstudio`, `llamacpp`.

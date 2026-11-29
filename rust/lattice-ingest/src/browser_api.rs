@@ -256,12 +256,14 @@ async fn ingest_current_tab(
     } else {
         format!("{title}\n{text}")
     };
-    let (extracted, extract_ok) = crate::local_files_api::enrich::extract_via_seam_status(
-        state.seam.as_ref(),
-        &extract_text,
-        "document",
-    )
-    .await;
+    let extracted = crate::local_files_api::enrich::Extractor::new(state.seam.as_ref())
+        .extract(
+            &extract_text,
+            crate::local_files_api::enrich::ExtractKind::Document,
+        )
+        .await;
+    extracted.record(&mut metadata);
+    let extracted = extracted.reply;
     let doc_embed = if extract_text.trim().is_empty() {
         None
     } else {
@@ -379,7 +381,6 @@ async fn ingest_current_tab(
         };
     let telemetry = crate::local_files_api::enrich::build_enrichment_telemetry(
         false,
-        extract_ok,
         doc_embed.as_ref(),
         chunk_embed.as_ref(),
         reindex_required,

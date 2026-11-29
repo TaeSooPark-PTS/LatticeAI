@@ -185,7 +185,11 @@ def test_the_route_answers_with_the_probe(seam_on, monkeypatch):
     )
     response = _client().get("/worker/sysinfo")
     assert response.status_code == 200
-    assert response.json() == {"mlx_available": True, "gpu_mem_gb": 1.0}
+    assert response.json() == {
+        "mlx_available": True,
+        "gpu_mem_gb": 1.0,
+        "capabilities": {"llm_extraction_ready": False},
+    }
 
 
 class FakeRouter:
@@ -299,3 +303,20 @@ def test_a_chunk_object_with_a_text_attribute_is_unwrapped(seam_on):
         "/worker/llm/stream", json={"message": "hi"}
     )
     assert _sse_payloads(response.text) == ['{"text": "token"}', "[DONE]"]
+
+
+@pytest.mark.parametrize(
+    "enabled, model_id, ready",
+    [(True, "model", True), (False, "model", False), (True, None, False)],
+)
+def test_sysinfo_reports_extraction_readiness(
+    seam_on, monkeypatch, enabled, model_id, ready
+):
+    monkeypatch.setattr(
+        "lattice_brain.graph._kg_common.extraction.ENABLE_LLM_EXTRACTION", enabled
+    )
+    client = _client(model_router=types.SimpleNamespace(current_model_id=model_id))
+    assert (
+        client.get("/worker/sysinfo").json()["capabilities"]["llm_extraction_ready"]
+        is ready
+    )

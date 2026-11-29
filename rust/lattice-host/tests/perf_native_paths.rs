@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use base64::prelude::*;
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
+
+#[path = "perf_native_paths/folder.rs"]
+mod folder;
 
 const DIM: usize = 64;
 const VECTORS: usize = 10_000;
@@ -66,22 +68,6 @@ fn seed_vectors(path: &Path, documents: &[Value]) {
         }
     }
     tx.commit().unwrap();
-}
-
-async fn measure(
-    client: &WorkerSeamClient,
-    endpoint: &str,
-    requests: &[Value],
-    validate: impl Fn(usize, &Value),
-) -> Value {
-    let mut elapsed = Vec::new();
-    for (index, request) in requests.iter().enumerate() {
-        let start = Instant::now();
-        let reply = client.post_json(endpoint, request).await.unwrap();
-        elapsed.push(start.elapsed().as_secs_f64() * 1000.0);
-        validate(index, &reply);
-    }
-    timing_summary(elapsed)
 }
 
 fn timing_summary(mut elapsed: Vec<f64>) -> Value {
@@ -157,13 +143,7 @@ fn native_vector_10k() {
     assert!(speedup >= 3.0, "{report}");
 }
 
-#[tokio::test]
-#[ignore]
-async fn native_paths() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let fixtures = root.join("rust/fixtures/native_parity");
-    let dataset = fixture_json(&root.join("datasets/rag_eval_v1.json"));
-    let temp = tempfile::tempdir().unwrap();
+async fn launch_worker(root: &Path, data: &Path) -> (Worker, WorkerSeamClient) {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -174,11 +154,12 @@ async fn native_paths() {
         .unwrap_or_else(|| root.join(".venv/bin/python"));
     let mut worker = Worker(
         Command::new(python)
-            .current_dir(&root)
+            .current_dir(root)
             .args(["-m", "latticeai.worker_app"])
-            .env("LATTICEAI_DATA_DIR", temp.path())
+            .env("LATTICEAI_DATA_DIR", data)
             .env("LATTICEAI_MODE", "local")
             .env("LATTICEAI_REQUIRE_AUTH", "0")
+            .env("LATTICEAI_RATE_LIMIT", "0")
             .env("LATTICEAI_PORT", port.to_string())
             .env("LATTICEAI_HOST", "127.0.0.1")
             .env("LATTICEAI_AGENT_TOOL_SEAM", "1")
@@ -196,61 +177,154 @@ async fn native_paths() {
         assert!(startup.elapsed() < Duration::from_secs(30));
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let extraction = fixture_json(&fixtures.join("extract.json"));
-    let cases = extraction.as_array().unwrap();
-    let requests: Vec<_> = cases
-        .iter()
-        .map(|case| json!({"text": case["text"], "kind": case["kind"]}))
-        .collect();
-    let extraction_times = measure(&client, "/worker/extract", &requests, |index, reply| {
-        assert_eq!(*reply, cases[index]["expected"], "{}", cases[index]["id"]);
-    })
-    .await;
-    let mut parse_times = Map::new();
-    for name in [
-        "article.html",
-        "paragraphs.docx",
-        "sparse.xlsx",
-        "cells-50000.xlsx",
-        "slides.pptx",
-    ] {
-        let path = fixtures.join("parse").join(name);
-        let expected = fixture_json(&path.with_file_name(format!("{name}.json")));
-        let request = json!({
-            "filename": name,
-            "content_b64": BASE64_STANDARD.encode(std::fs::read(&path).unwrap()),
-        });
-        let timings = measure(&client, "/worker/parse", &vec![request; 12], |_, reply| {
-            assert_eq!(*reply, expected, "{name}");
-        })
-        .await;
-        parse_times.insert(name.into(), timings);
-    }
+    (worker, client)
+}
+
+fn cases(root: &Path) -> Vec<Value> {
+    serde_json::from_reader(
+        std::fs::File::open(root.join("rust/fixtures/native_parity/extract.json")).unwrap(),
+    )
+    .unwrap()
+}
+
+fn write_report(path: &Path, report: &Value) {
+    std::fs::write(
+        path,
+        format!("{}\n", serde_json::to_string_pretty(report).unwrap()),
+    )
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn capture_folder_baseline() {
+    let Some(path) = std::env::var_os("LATTICEAI_FOLDER_BASELINE_OUTPUT") else {
+        return;
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut baseline = fixture_json(&root.join("output/bench/v14.9.0/baseline_14.8.0.json"));
     let revision = Command::new("git")
         .args(["rev-parse", "HEAD"])
         .current_dir(&root)
         .output()
         .unwrap();
     assert!(revision.status.success());
+    assert_eq!(
+        baseline["revision"],
+        String::from_utf8(revision.stdout).unwrap().trim()
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    folder::seed(temp.path(), &cases(&root));
+    let (_worker, client) = launch_worker(&root, data.path()).await;
+    let mut elapsed = Vec::new();
+    for _ in 0..4 {
+        elapsed.push(folder::ingest(temp.path(), &client, None).await);
+    }
+    baseline["folder_ingest"] = json!({
+        "files": folder::FILES,
+        "corpus": "cycled EN, KO, mixed and code native extraction fixtures, unique Markdown headings",
+        "timings": timing_summary(elapsed),
+    });
+    write_report(&PathBuf::from(path), &baseline);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn native_paths() {
+    use lattice_core::extract::{ExtractKind, Extractor};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let fixtures = root.join("rust/fixtures/native_parity/parse");
+    let dataset = fixture_json(&root.join("datasets/rag_eval_v1.json"));
+    let path = root.join("output/bench/v14.9.0");
+    let baseline = fixture_json(&path.join("baseline_14.8.0.json"));
+    assert_eq!(baseline["dataset_version"], dataset["dataset_version"]);
+    assert_eq!(baseline["os"], std::env::consts::OS);
+    assert_eq!(baseline["architecture"], std::env::consts::ARCH);
+    let cases = cases(&root);
+    let mut times = Vec::new();
+    for case in &cases {
+        let text = case["text"].as_str().unwrap();
+        let kind = if case["kind"] == "message" {
+            ExtractKind::Message
+        } else {
+            ExtractKind::Document
+        };
+        let start = Instant::now();
+        let reply = Extractor::rules(text, kind);
+        times.push(start.elapsed().as_secs_f64() * 1_000.0);
+        assert_eq!(serde_json::to_value(reply).unwrap(), case["expected"]);
+    }
+    let mut gates = Vec::new();
+    let mut parsing = Map::new();
+    for (name, minimum) in [
+        ("article.html", 0.0),
+        ("paragraphs.docx", 5.0),
+        ("sparse.xlsx", 0.0),
+        ("cells-50000.xlsx", 10.0),
+        ("slides.pptx", 5.0),
+    ] {
+        let bytes = std::fs::read(fixtures.join(name)).unwrap();
+        let expected = fixture_json(&fixtures.join(format!("{name}.json")));
+        let mut elapsed = Vec::new();
+        for _ in 0..12 {
+            let start = Instant::now();
+            let parsed = lattice_ingest::parse::native_parse(name, &bytes)
+                .await
+                .unwrap()
+                .unwrap();
+            elapsed.push(start.elapsed().as_secs_f64() * 1_000.0);
+            assert_eq!(parsed["chars"], expected["chars"]);
+        }
+        let timings = timing_summary(elapsed);
+        let speedup = warm_speedup(&baseline["parse"][name], &timings);
+        parsing.insert(
+            name.into(),
+            json!({"timings": timings, "warm_p50_speedup": speedup, "minimum": minimum}),
+        );
+        gates.push((name, speedup, minimum));
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    folder::seed(temp.path(), &cases);
+    let (mut worker, client) = launch_worker(&root, data.path()).await;
+    let mut elapsed = Vec::new();
+    for _ in 0..4 {
+        elapsed.push(folder::ingest(temp.path(), &client, None).await);
+    }
+    let outage_ms = folder::ingest(temp.path(), &client, Some(&mut worker.0)).await;
+    let folder_timings = timing_summary(elapsed);
+    assert_eq!(baseline["folder_ingest"]["files"], folder::FILES);
+    let folder_speedup = warm_speedup(&baseline["folder_ingest"]["timings"], &folder_timings);
+    gates.push(("folder_ingest", folder_speedup, 2.0));
     let report = json!({
-        "release": env!("CARGO_PKG_VERSION"),
-        "revision": String::from_utf8(revision.stdout).unwrap().trim(),
+        "baseline": "baseline_14.8.0.json",
         "os": std::env::consts::OS,
         "architecture": std::env::consts::ARCH,
         "dataset_version": dataset["dataset_version"],
-        "transport": "loopback HTTP to live Python worker",
-        "cold_definition": "first request per route or fixture after worker startup",
-        "warm_definition": "subsequent requests on the same worker",
-        "extract": extraction_times,
-        "parse": parse_times,
+        "timing": "first operation is cold; remaining operations are warm; each folder run starts with an empty graph",
+        "extract": timing_summary(times),
+        "parse": parsing,
+        "folder_ingest": {
+            "files": folder::FILES,
+            "timings": folder_timings,
+            "warm_p50_speedup": folder_speedup,
+            "minimum": 2.0,
+            "warm_documents_per_second": folder::FILES as f64 * 1_000.0 / folder_timings["warm_p50_ms"].as_f64().unwrap(),
+            "worker_stopped_mid_ingest_ms": outage_ms,
+        },
     });
-    let path = root
-        .join("output/bench/v14.9.0")
-        .join("workers_extract_parse_14.9.0.json");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(
-        path,
-        format!("{}\n", serde_json::to_string_pretty(&report).unwrap()),
-    )
-    .unwrap();
+    write_report(&path.join("native_paths.json"), &report);
+    for (name, speedup, minimum) in &gates {
+        println!("{name}: {speedup:.2}x, target {minimum:.2}x");
+    }
+    assert!(
+        gates.iter().all(|(_, speedup, minimum)| speedup >= minimum),
+        "{gates:?}"
+    );
+}
+
+fn warm_speedup(baseline: &Value, native: &Value) -> f64 {
+    baseline["warm_p50_ms"].as_f64().unwrap() / native["warm_p50_ms"].as_f64().unwrap()
 }

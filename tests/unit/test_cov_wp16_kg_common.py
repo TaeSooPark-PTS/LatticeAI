@@ -132,7 +132,7 @@ def test_llm_triple_extraction_returns_none_for_unusable_replies(monkeypatch) ->
     assert kg._llm_extract_triples("text", ["A", "B"]) is None
 
     _install_router(monkeypatch, _FakeRouter("[]"), loop_running=False)
-    assert kg._llm_extract_triples("text", ["A", "B"]) is None
+    assert kg._llm_extract_triples("text", ["A", "B"]) == []
 
 
 def test_extract_triples_prefers_the_llm_answer(monkeypatch) -> None:

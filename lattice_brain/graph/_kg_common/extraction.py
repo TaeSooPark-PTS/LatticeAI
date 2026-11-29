@@ -126,6 +126,14 @@ ENABLE_LLM_EXTRACTION = os.getenv("LATTICEAI_LLM_EXTRACTION", "true").lower() in
 )
 
 
+def _has_running_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
 def _llm_extract_concepts(text: str, limit: int = 12) -> Optional[List[str]]:
     router = get_llm_router()
     if not ENABLE_LLM_EXTRACTION or not router:
@@ -134,8 +142,7 @@ def _llm_extract_concepts(text: str, limit: int = 12) -> Optional[List[str]]:
         return None
     prompt = _LLM_EXTRACT_CONCEPT_PROMPT.format(text=text[:3000], limit=limit)
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
+        if _has_running_loop():
             import concurrent.futures
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -154,7 +161,7 @@ def _llm_extract_concepts(text: str, limit: int = 12) -> Optional[List[str]]:
         if isinstance(parsed, list):
             concepts = []
             for item in parsed[:limit]:
-                if isinstance(item, dict) and "concept" in item:
+                if isinstance(item, dict) and isinstance(item.get("concept"), str):
                     concepts.append(item["concept"])
                 elif isinstance(item, str):
                     concepts.append(item)
@@ -178,8 +185,7 @@ def _llm_extract_triples(
         concepts=", ".join(concepts[:15]),
     )
     try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
+        if _has_running_loop():
             import concurrent.futures
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -222,7 +228,7 @@ def _llm_extract_triples(
                             ),
                         }
                     )
-            return triples if triples else None
+            return triples if triples or not parsed else None
     except _LLM_EXTRACTION_ERRORS as e:
         logging.debug("LLM triple extraction failed (falling back to rules): %s", e)
     return None

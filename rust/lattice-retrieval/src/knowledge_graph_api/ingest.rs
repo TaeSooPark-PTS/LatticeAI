@@ -1,3 +1,4 @@
+use lattice_core::extract::{ExtractKind, Extractor};
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -23,29 +24,7 @@ const INGEST_REQUEST: &[crate::search_api::FieldSpec] = &[
     crate::search_api::optional("metadata", Kind::Object),
 ];
 
-const EXTRACT_PATH: &str = "/worker/extract";
 const EMBED_PATH: &str = "/worker/embed";
-
-async fn extract_via_seam(
-    seam: Option<&WorkerSeamClient>,
-    text: &str,
-    kind: &str,
-) -> lattice_core::graph_write::types::ExtractReply {
-    use lattice_core::graph_write::types::ExtractReply;
-    if text.trim().is_empty() {
-        return ExtractReply::default();
-    }
-    let Some(seam) = seam else {
-        return ExtractReply::default();
-    };
-    match seam
-        .post_idempotent_compute(EXTRACT_PATH, &json!({"text": text, "kind": kind}))
-        .await
-    {
-        Ok(payload) => ExtractReply::from_json(&payload),
-        Err(_) => ExtractReply::default(),
-    }
-}
 
 async fn embed_via_seam(
     seam: Option<&WorkerSeamClient>,
@@ -162,7 +141,7 @@ pub(crate) async fn ingest(
             Some(given.to_string())
         }
     };
-    let metadata = model
+    let mut metadata = model
         .get("metadata")
         .and_then(Value::as_object)
         .cloned()
@@ -185,8 +164,16 @@ pub(crate) async fn ingest(
     } else {
         content.clone()
     };
-    let extract_kind = if is_note { "document" } else { "message" };
-    let extracted = extract_via_seam(state.seam(), &extract_text, extract_kind).await;
+    let extract_kind = if is_note {
+        ExtractKind::Document
+    } else {
+        ExtractKind::Message
+    };
+    let extracted = Extractor::new(state.seam())
+        .extract(&extract_text, extract_kind)
+        .await;
+    extracted.record(&mut metadata);
+    let extracted = extracted.reply;
     let embedding = embed_via_seam(state.seam(), &extract_text).await;
     let native_agrees = match (embedding.as_ref(), state.graph()) {
         (Some(vector), Some(graph)) => {
@@ -207,9 +194,9 @@ pub(crate) async fn ingest(
                 visibility: requested_visibility.clone(),
                 conversation_id,
                 metadata,
-                concepts: extracted.concepts.clone(),
-                triples: extracted.triples.clone(),
-                semantic: extracted.semantic.clone(),
+                concepts: extracted.concepts,
+                triples: extracted.triples,
+                semantic: extracted.semantic,
                 embedding: embedding.clone(),
                 ..Default::default()
             };

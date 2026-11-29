@@ -64,7 +64,7 @@
 
 - **텔레그램 브리지 및 SSO/OIDC 로그인 콜백**: `11.6.0`에서 제품 서버가 Rust(`lattice-host`)로 이전되며 은퇴했습니다. 비밀번호 로그인, 세션, 레이트 리미트, CSRF, SSO 설정 표면은 `lattice-auth`에 네이티브로 유지됩니다.
 - **로컬 내보내기 전용 상호운용 브리지**: Notion 내보내기, 로컬 Git 로그, 로컬 `.eml`/`.ics` 파일만 처리하여 외부 OAuth 토큰 저장이나 백그라운드 벤더 동기화 데몬을 피합니다.
-- **`POST /knowledge-graph/ingest` 텍스트 전용 계약**: 바이너리 문서는 `/upload/document` → `/worker/parse` 경로를 사용합니다.
+- **`POST /knowledge-graph/ingest` 텍스트 전용 계약**: 파일은 `/upload/document`로 업로드하며, HTML과 Office 형식은 Rust에서 읽고 PDF와 레거시 형식은 `/worker/parse`에 위임합니다.
 - **비전·음성 모델 및 `ffmpeg` 미번들**: 선택적 디코더가 없을 때 설치 용량을 키우거나 출력을 꾸며내지 않고 정직하게 `unavailable`로 보고합니다.
 - **Python 90% 라인 커버리지 하한 vs. 프론트엔드 100%**: [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)에 명시된 의도적 비대칭입니다.
 - **동결된 패리티 골든 (`rust/fixtures/**/FROZEN.md`)**: 바이트 단위 호환성 보호를 위해 원본 그대로 유지하며 의도된 신규 동작은 새 키나 새 테스트로 검증합니다.

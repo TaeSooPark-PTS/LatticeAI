@@ -183,6 +183,25 @@ impl NoteIngestor {
         self.seam.as_ref()
     }
 
+    async fn embed(&self, texts: &[String]) -> SeamEmbedOutcome {
+        if let Some(worker) = self.seam.as_ref() {
+            let model = self.graph.embedder();
+            if worker.capabilities().await.hash_embedding_contract.as_ref()
+                == Some(&model.contract())
+            {
+                let rows = texts
+                    .iter()
+                    .map(|text| model.embed(&lattice_core::pytext::truncate_chars(text, 50_000)))
+                    .collect();
+                return SeamEmbedOutcome::Ready(SeamEmbedBatch {
+                    contract: model.contract(),
+                    rows,
+                });
+            }
+        }
+        enrich::embed_texts_with_contract(self.seam.as_ref(), texts).await
+    }
+
     pub async fn ingest_note(
         &self,
         note: &NoteSubmission,
@@ -201,17 +220,19 @@ impl NoteIngestor {
         embed_texts.push(enrichment.clone());
         embed_texts.extend(chunk_set.embedding_inputs());
         let chunks = chunk_set.children;
-        let ((extracted, extract_ok), embed_outcome) = tokio::join!(
-            enrich::extract_via_seam_status(self.seam.as_ref(), &enrichment, "document"),
-            enrich::embed_texts_with_contract(self.seam.as_ref(), &embed_texts),
+        let extractor = enrich::Extractor::new(self.seam.as_ref());
+        let (extracted, embed_outcome) = tokio::join!(
+            extractor.extract(&enrichment, enrich::ExtractKind::Document),
+            self.embed(&embed_texts),
         );
         let (embedding, chunk_batch) = split_note_embed(&embed_outcome, chunks.len());
         let chunks = enrich::attach_chunk_embeddings_from_batch(chunks, chunk_batch.as_ref(), true);
 
         let mut request = note.content_request(owner, workspace_id);
-        request.concepts = extracted.concepts;
-        request.triples = extracted.triples;
-        request.semantic = extracted.semantic;
+        extracted.record(&mut request.metadata);
+        request.concepts = extracted.reply.concepts;
+        request.triples = extracted.reply.triples;
+        request.semantic = extracted.reply.semantic;
         request.embedding = embedding;
         request.chunks = chunks;
         request.parents = parents;
@@ -219,7 +240,7 @@ impl NoteIngestor {
         let graph = self.graph.clone();
         let title = note.title.clone();
         let source_uri = note.source.clone();
-        let mut metadata = note.metadata.clone();
+        let mut metadata = request.metadata.clone();
         let owner = request.owner.clone();
         let workspace_id = request.workspace_id.clone();
         let outline_chunks = request.chunks.clone();
@@ -240,13 +261,9 @@ impl NoteIngestor {
             let sections = if overlay.is_empty() {
                 0
             } else {
-                match (
-                    graph.upsert_nodes(&overlay.nodes),
-                    graph.upsert_edges(&overlay.edges),
-                ) {
-                    (Ok(nodes), Ok(_)) => nodes.len(),
-                    _ => 0,
-                }
+                graph
+                    .upsert_graph_overlay(&overlay.nodes, &overlay.edges)
+                    .unwrap_or_default()
             };
             let supplied = supplied_for_note(
                 &outcome.node_id,
@@ -275,7 +292,6 @@ impl NoteIngestor {
                 .or(incoming_contract);
             let telemetry = enrich::build_enrichment_telemetry(
                 false,
-                extract_ok,
                 Some(&embed_outcome),
                 None,
                 prior_mismatch || vec_reindex,

@@ -54,12 +54,20 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-retrieval --tests
 
 ---
 
-## 네이티브 벡터 벤치마크
+## 네이티브 경로 벤치마크
 
-`npm run bench:native`는 최적화된 Rust 벡터 검색을 측정하고 남은 워커 경로의 추출 및 파싱 동등성을 검사합니다. macOS arm64에서 결정적으로 생성한 64차원 벡터 10,000개로 후속 질의 40회의 지연 시간을 14.8.0 Python 워커 기준값과 비교합니다. 목표는 후속 질의 p50을 3배 이상 개선하는 것입니다. 측정 범위는 후보 조회이며, 기준값에는 워커의 루프백 HTTP 지연이 포함됩니다. 첫 호출에는 인덱스 구축이 포함됩니다.
+`npm run bench:native`는 최적화된 Rust 벡터 검색을 측정하고 고정된 Python 응답과 추출 및 파싱 결과를 비교합니다. macOS arm64에서 결정적으로 생성한 64차원 벡터 10,000개로 후속 질의 40회의 지연 시간을 14.8.0 Python 워커 기준값과 비교합니다. 목표는 후속 질의 p50을 3배 이상 개선하는 것입니다. 측정 범위는 후보 조회이며, 기준값에는 워커의 루프백 HTTP 지연이 포함됩니다. 첫 호출에는 인덱스 구축이 포함됩니다.
 
-- [14.8.0 워커 기준 측정](../../output/bench/v14.9.0/baseline_14.8.0.json)
-- [네이티브 벡터 측정](../../output/bench/v14.9.0/native_vector_14.9.0.json)
+폴더 수집은
+LLM 없이 영어, 한국어, 혼합 언어, 코드 픽스처로 만든 Markdown 파일 1,000개를
+비어 있는 그래프에 저장합니다. 별도의 실행에서는 수집 도중 워커를 중지한 뒤
+네이티브 규칙이 계속 개념을 추출하는지 확인합니다. 파서는 DOCX, PPTX 및
+50,000셀 XLSX로 측정합니다. 웜 p50 기준은 폴더 수집 2배, DOCX 및 PPTX
+5배, 대형 XLSX 10배입니다.
+
+- [14.8.0 워커 기준선](../../output/bench/v14.9.0/baseline_14.8.0.json)
+- [네이티브 벡터 측정값](../../output/bench/v14.9.0/native_vector_14.9.0.json)
+- [네이티브 추출 및 문서 파싱 측정값](../../output/bench/v14.9.0/native_paths.json)
 - [고정된 추출 및 파싱 테스트 데이터](../../rust/fixtures/native_parity/FROZEN.md)
 
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)

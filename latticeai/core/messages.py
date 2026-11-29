@@ -153,6 +153,10 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "임베딩 공급자가 연결되어 있지 않습니다.",
         "en": "No embedding provider is connected to this worker.",
     },
+    "worker_compute.extract_llm_unavailable": {
+        "ko": "개념 추출에 사용할 모델이 준비되지 않았습니다.",
+        "en": "A model is unavailable for concept extraction.",
+    },
     "worker_compute.extract_kind_invalid": {
         "ko": "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
         "en": "'{kind}' is not an extraction kind. Use one of {allowed}.",

@@ -274,19 +274,10 @@ async fn ingest_one_folder_file(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| file.relative_path.clone());
-    let text = if enrich::needs_parse(&filename, &bytes) {
-        enrich::parse_via_seam(seam, &filename, &bytes)
-            .await
-            .as_ref()
-            .map(enrich::parsed_text)
-            .unwrap_or_default()
-    } else {
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
+    let (text, mut metadata) = enrich::file_text(seam, &filename, &bytes).await?;
     if text.trim().is_empty() {
         return Err("no readable text".into());
     }
-    let mut metadata = serde_json::Map::new();
     metadata.insert(
         "relative_path".into(),
         Value::from(file.relative_path.as_str()),

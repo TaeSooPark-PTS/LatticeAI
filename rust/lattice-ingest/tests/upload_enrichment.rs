@@ -118,6 +118,12 @@ async fn spawn_worker(spec: WorkerSpec, log: SeamLog) -> String {
             }),
         )
         .route(
+            "/worker/sysinfo",
+            axum::routing::get(|| async {
+                axum::Json(json!({"capabilities": {"llm_extraction_ready": true}}))
+            }),
+        )
+        .route(
             "/worker/extract",
             post(move |Json(body): Json<Value>| {
                 let extract_log = extract_log.clone();

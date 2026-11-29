@@ -1,3 +1,4 @@
+use lattice_core::extract::{ExtractKind, Extractor};
 use std::path::Path;
 
 use axum::extract::{Request, State};
@@ -6,7 +7,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::OrderedMap;
 use lattice_core::graph_write::types::{
-    ChunkPiece, ExtractReply, IngestContentRequest, IngestionRecord, SuppliedVector,
+    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Value};
@@ -124,24 +125,7 @@ fn save_note(dir: &Path, raw: &str, category: Option<&str>, now: &str) -> Result
     })
 }
 
-const EXTRACT_PATH: &str = "/worker/extract";
 const EMBED_PATH: &str = "/worker/embed";
-
-async fn extract_via_seam(seam: Option<&WorkerSeamClient>, text: &str, kind: &str) -> ExtractReply {
-    if text.trim().is_empty() {
-        return ExtractReply::default();
-    }
-    let Some(seam) = seam else {
-        return ExtractReply::default();
-    };
-    match seam
-        .post_idempotent_compute(EXTRACT_PATH, &json!({"text": text, "kind": kind}))
-        .await
-    {
-        Ok(payload) => ExtractReply::from_json(&payload),
-        Err(_) => ExtractReply::default(),
-    }
-}
 
 async fn embed_via_seam(seam: Option<&WorkerSeamClient>, text: &str) -> Option<SuppliedVector> {
     if text.trim().is_empty() {
@@ -259,7 +243,9 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
     } else {
         format!("{}\n{}", saved.title, saved.text)
     };
-    let extracted = extract_via_seam(state.seam(), &extract_text, "document").await;
+    let extracted = Extractor::new(state.seam())
+        .extract(&extract_text, ExtractKind::Document)
+        .await;
     let embedding = embed_via_seam(state.seam(), &extract_text).await;
     let native_agrees = match embedding.as_ref() {
         Some(vector) => {
@@ -285,6 +271,8 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
         let mut metadata = serde_json::Map::new();
         metadata.insert("garden_folder".into(), json!(folder));
         metadata.insert("pipeline".into(), json!("p-reinforce"));
+        extracted.record(&mut metadata);
+        let extracted = extracted.reply;
         let request = IngestContentRequest {
             source_type: "note".into(),
             title: title.clone(),
