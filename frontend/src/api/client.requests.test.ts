@@ -32,6 +32,12 @@ describe("what the client sends", () => {
     expect(calls[0]!.body).toBeUndefined();
   });
 
+  it("requests precomputed positions for the full Brain graph", async () => {
+    const calls = recordFetch(() => jsonResponse({ nodes: [], edges: [] }));
+    await latticeApi.graph();
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ layout: "precomputed", limit: "500" });
+  });
+
   it("percent-encodes an id that would otherwise change the path", async () => {
     const calls = recordFetch(() => jsonResponse({}));
 
@@ -220,7 +226,8 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "brainArchiveInspect", invoke: () => api.brainArchiveInspect({ path: "a.brain" }), method: "POST", path: "/api/knowledge-graph/archive/inspect", body: { path: "a.brain" } },
   { name: "brainArchiveVerify", invoke: () => api.brainArchiveVerify({ path: "a.brain", passphrase: "pw" }), method: "POST", path: "/api/knowledge-graph/archive/verify", body: { path: "a.brain", passphrase: "pw" } },
   { name: "brainArchiveRestore", invoke: () => api.brainArchiveRestore({ path: "a.brain", passphrase: "pw", dry_run: true }), method: "POST", path: "/api/knowledge-graph/archive/restore", body: { path: "a.brain", passphrase: "pw", dry_run: true } },
-  { name: "brainArchiveImport", invoke: () => api.brainArchiveImport({ path: "a.brain", passphrase: "pw", confirm: true }), method: "POST", path: "/api/knowledge-graph/archive/import", body: { path: "a.brain", passphrase: "pw", confirm: true } },
+  { name: "brainArchiveImport", invoke: () => api.brainArchiveImport({ path: "a.brain", passphrase: "pw", mode: "merge", dry_run: true, confirm: false }), method: "POST", path: "/api/knowledge-graph/archive/import", body: { path: "a.brain", passphrase: "pw", mode: "merge", dry_run: true, confirm: false } },
+  { name: "brainArchiveImport", invoke: () => api.brainArchiveImport({ path: "a.brain", passphrase: "pw", confirm: true, mode: "replace" }), method: "POST", path: "/api/knowledge-graph/archive/import", body: { path: "a.brain", passphrase: "pw", confirm: true, mode: "replace" } },
   { name: "browserReadUrl", invoke: () => api.browserReadUrl("https://example.com"), method: "POST", path: "/api/browser/read-url", body: { url: "https://example.com" } },
   { name: "ingestNote", invoke: () => api.ingestNote("메모"), method: "POST", path: "/knowledge-graph/ingest", body: { type: "note", content: "메모", title: "Brain note", source: "brain_home" } },
   { name: "ingestNote", invoke: () => api.ingestNote("메모", "제목"), method: "POST", path: "/knowledge-graph/ingest", body: { type: "note", content: "메모", title: "제목", source: "brain_home" } },
@@ -327,8 +334,6 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "exportWorkflow", invoke: () => api.exportWorkflow("w1"), method: "GET", path: "/workflows/api/export/w1" },
   { name: "runWorkflow", invoke: () => api.runWorkflow("w1"), method: "POST", path: "/workflows/api/definitions/w1/run", body: {} },
   { name: "updateWorkflow", invoke: () => api.updateWorkflow("w1", { name: "wf2" }), method: "PATCH", path: "/workflows/api/definitions/w1", body: { name: "wf2" } },
-  { name: "stopWorkflowRun", invoke: () => api.stopWorkflowRun("run1"), method: "POST", path: "/workflows/api/runs/run1/stop", body: {} },
-  { name: "resumeWorkflowRun", invoke: () => api.resumeWorkflowRun("run1", true), method: "POST", path: "/workflows/api/runs/run1/resume", body: { approved: true } },
   { name: "hooks", invoke: () => api.hooks(), method: "GET", path: "/api/hooks" },
   { name: "hookRuns", invoke: () => api.hookRuns(), method: "GET", path: "/api/hooks/runs", query: { limit: "50" } },
   { name: "hookRun", invoke: () => api.hookRun(), method: "POST", path: "/api/hooks/run", body: { kind: "pre_run", event: "manual" } },

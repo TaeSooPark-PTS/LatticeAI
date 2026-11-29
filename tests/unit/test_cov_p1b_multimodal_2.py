@@ -242,7 +242,7 @@ def test_llm_extract_triples_guard_and_weighting(monkeypatch):
     assert triples[2]["evidence"] == "cooccurrence"
 
     _install_router(monkeypatch, _FakeRouter("[]"), loop_running=True)
-    assert _llm_extract_triples("t", ["A", "B"]) is None
+    assert _llm_extract_triples("t", ["A", "B"]) == []
 
     _install_router(monkeypatch, _FakeRouter('"nope"'), loop_running=False)
     assert _llm_extract_triples("t", ["A", "B"]) is None

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
@@ -96,6 +96,7 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
+    conn.set_prepared_statement_cache_capacity(64);
     conn.busy_timeout(Duration::from_millis(WRITE_BUSY_TIMEOUT_MS as u64))?;
     let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
     conn.execute_batch("PRAGMA foreign_keys=ON")?;
@@ -285,6 +286,7 @@ pub struct Store {
     readers: Pool,
     writers: Pool,
     generation: Arc<AtomicU64>,
+    maintenance: RwLock<()>,
 }
 
 impl Store {
@@ -303,6 +305,7 @@ impl Store {
             readers,
             writers,
             generation,
+            maintenance: RwLock::new(()),
         })
     }
 
@@ -323,6 +326,13 @@ impl Store {
         self.generation.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    pub fn with_maintenance<T>(&self, work: impl FnOnce() -> T) -> Result<T, CoreError> {
+        let _guard = self.maintenance.write().map_err(|_| poisoned())?;
+        self.discard_idle_handles();
+        self.bump_generation();
+        Ok(work())
+    }
+
     pub fn readers(&self) -> &Pool {
         &self.readers
     }
@@ -335,6 +345,7 @@ impl Store {
     where
         F: FnOnce(&Connection) -> Result<T, CoreError>,
     {
+        let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let conn = self.readers.checkout()?;
         work(&conn)
     }
@@ -343,6 +354,7 @@ impl Store {
     where
         F: FnOnce(&mut Connection) -> Result<T, CoreError>,
     {
+        let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let mut conn = self.writers.checkout()?;
         work(&mut conn)
     }
@@ -351,6 +363,7 @@ impl Store {
     where
         F: FnOnce(&Transaction<'_>) -> Result<T, CoreError>,
     {
+        let _guard = self.maintenance.read().map_err(|_| poisoned())?;
         let mut conn = self.writers.checkout()?;
         let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let value = work(&txn)?;
@@ -392,6 +405,24 @@ impl Store {
     }
 }
 
+pub fn restore_database(source: &Path, live: &Path) -> Result<(), CoreError> {
+    use rusqlite::backup::{Backup, StepResult};
+
+    let source = open_read_only(source)?;
+    let mut live = open_read_write(live)?;
+    let backup = Backup::new(&source, &mut live)?;
+    let started = std::time::Instant::now();
+    loop {
+        match backup.step(-1)? {
+            StepResult::Done => return Ok(()),
+            _ if started.elapsed() >= Duration::from_secs(5) => {
+                return Err(CoreError::Runtime("Graph replacement timed out.".into()));
+            }
+            _ => std::thread::sleep(Duration::from_millis(25)),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeConfig {
     data_dir: PathBuf,
@@ -399,6 +430,7 @@ pub struct RuntimeConfig {
     worker_origin: Option<String>,
     reader_pool: usize,
     writer_pool: usize,
+    archive_export_roots: Vec<PathBuf>,
 }
 
 impl RuntimeConfig {
@@ -417,6 +449,7 @@ impl RuntimeConfig {
                 .map(|v| v.trim_end_matches('/').to_string()),
             reader_pool: DEFAULT_READER_POOL,
             writer_pool: DEFAULT_WRITER_POOL,
+            archive_export_roots: Vec::new(),
         }
     }
 
@@ -433,6 +466,20 @@ impl RuntimeConfig {
             worker_origin.as_deref(),
             home.as_deref(),
         )
+        .with_archive_export_roots(
+            std::env::var_os("LATTICEAI_ARCHIVE_EXPORT_ROOTS")
+                .map(|paths| std::env::split_paths(&paths).collect())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn with_archive_export_roots(mut self, roots: Vec<PathBuf>) -> Self {
+        self.archive_export_roots = roots;
+        self
+    }
+
+    pub fn archive_export_roots(&self) -> &[PathBuf] {
+        &self.archive_export_roots
     }
 
     pub fn with_pool_sizes(mut self, readers: usize, writers: usize) -> Self {

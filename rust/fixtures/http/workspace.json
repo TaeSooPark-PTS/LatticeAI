@@ -405,7 +405,7 @@
     },
     {
       "route": "POST /workspace/indexing/{source_id}/{pause,resume,remove} (known source)",
-      "reason": "Needs a connected local knowledge source, which belongs to the local_files/local_knowledge families (WP R6). Only the unknown-source branch is captured — and it is a 500, because the handler has no arm for the store's ValueError."
+      "reason": "Connected-source pause and resume are covered by the native gateway integration tests."
     },
     {
       "route": "GET /workspace/relationships/{node_id} (populated graph)",
@@ -2212,14 +2212,13 @@
         "origin": "http://127.0.0.1:4825"
       },
       "request_body": null,
-      "status": 500,
+      "status": 404,
       "response_headers": {
-        "content-type": "text/plain; charset=utf-8"
+        "content-type": "application/json"
       },
       "response_body": {
-        "@text": "Internal Server Error"
-      },
-      "note": "the handler has no 404 arm: the store raises ValueError and it surfaces as an unhandled 500 (Python defect, pinned as-is)"
+        "detail": "Indexing source not found"
+      }
     },
     {
       "family": "workspace.py",
@@ -2253,14 +2252,13 @@
         "origin": "http://127.0.0.1:4825"
       },
       "request_body": null,
-      "status": 500,
+      "status": 404,
       "response_headers": {
-        "content-type": "text/plain; charset=utf-8"
+        "content-type": "application/json"
       },
       "response_body": {
-        "@text": "Internal Server Error"
-      },
-      "note": "the handler has no 404 arm: the store raises ValueError and it surfaces as an unhandled 500 (Python defect, pinned as-is)"
+        "detail": "Indexing source not found"
+      }
     },
     {
       "family": "workspace.py",

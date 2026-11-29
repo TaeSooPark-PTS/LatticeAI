@@ -1,4 +1,5 @@
 import * as React from "react";
+import "@/i18n/brain";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownUp,
@@ -13,6 +14,8 @@ import {
   Sunrise,
   Workflow,
 } from "lucide-react";
+import { collectionHref } from "@/api/collections";
+import { useCollections } from "@/features/search/useCollections";
 import { latticeApi, type SearchSortBy } from "@/api/client";
 import { asArray } from "@/lib/utils";
 import { useFocusTrap } from "@/lib/useFocusTrap";
@@ -24,7 +27,7 @@ import { useAppStore } from "@/store/appStore";
 
 type PaletteItem = {
   id: string;
-  group: "proactive" | "pages" | "knowledge" | "conversation" | "automation";
+  group: "proactive" | "pages" | "knowledge" | "conversation" | "automation" | "collections";
   title: string;
   detail?: string;
   icon: React.ReactNode;
@@ -97,6 +100,8 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
     enabled: open,
     staleTime: 60_000,
   });
+
+  const pinnedQ = useCollections(open);
 
   const items = React.useMemo<PaletteItem[]>(() => {
     const needle = query.trim().toLowerCase();
@@ -203,8 +208,17 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
         }
       }
     }
-    return [...proactive, ...remote, ...pages];
-  }, [language, query, searchQ.data, briefingQ.data]);
+    const pins: PaletteItem[] = (pinnedQ.data?.data.collections ?? [])
+      .filter((collection) => collection.pinned && collection.name.toLowerCase().includes(needle))
+      .map((collection) => ({
+        id: `collection-${collection.id}`,
+        group: "collections",
+        title: collection.name,
+        icon: <Database className="h-4 w-4" />,
+        target: collectionHref(collection.id),
+      }));
+    return [...proactive, ...pins, ...remote, ...pages];
+  }, [language, query, searchQ.data, briefingQ.data, pinnedQ.data]);
 
   React.useEffect(() => {
     setActiveIndex(0);
@@ -272,6 +286,7 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
     knowledge: t(language, "command.group.knowledge"),
     conversation: t(language, "command.group.conversation"),
     automation: t(language, "command.group.automation"),
+    collections: t(language, "collections.pinned"),
   };
 
   let lastGroup: PaletteItem["group"] | null = null;

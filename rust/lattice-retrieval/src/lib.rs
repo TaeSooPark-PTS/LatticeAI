@@ -78,3 +78,7 @@ pub use vector::{
     vector_search, vector_search_aligned, StoredEmbeddingSummary, VectorProviderStatus,
     VectorQueryInput, VectorSearchOptions,
 };
+
+pub mod graph_layout;
+
+pub mod collections_api;

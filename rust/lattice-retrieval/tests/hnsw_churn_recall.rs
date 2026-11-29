@@ -8,7 +8,7 @@ const INITIAL: usize = 1_500;
 const ROUNDS: usize = 6;
 const QUERIES: usize = 100;
 const K: usize = 10;
-const RECALL_FLOOR: f64 = 0.90;
+const RECALL_FLOOR: f64 = 0.99;
 
 struct Rng(u64);
 

@@ -1,8 +1,9 @@
+use lattice_core::extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
 use lattice_auth::OrderedMap;
 use lattice_core::graph_write::types::{
-    ChunkPiece, ExtractReply, IngestMessageRequest, IngestionRecord, SuppliedVector,
+    ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::graph_write::GraphWriter;
 use rusqlite::Connection;
@@ -15,7 +16,6 @@ use crate::state::ChatState;
 
 const PIPELINE_NAME: &str = "unified-ingestion";
 const SOURCE_TYPE: &str = "chat_message";
-const EXTRACT_PATH: &str = "/worker/extract";
 const HASH_FIELDS: [&str; 6] = [
     "role",
     "content",
@@ -472,24 +472,6 @@ async fn supply_chunk_vectors(state: &ChatState, mut chunks: Vec<ChunkPiece>) ->
     chunks
 }
 
-async fn extract_for_turn(state: &ChatState, text: &str) -> ExtractReply {
-    if text.trim().is_empty() {
-        return ExtractReply::default();
-    }
-    let Some(worker) = state.worker.as_ref() else {
-        return ExtractReply::default();
-    };
-    let body = json!({"text": text, "kind": "message"});
-    match worker
-        .client()
-        .post_idempotent_compute(EXTRACT_PATH, &body)
-        .await
-    {
-        Ok(payload) => ExtractReply::from_json(&payload),
-        Err(_) => ExtractReply::default(),
-    }
-}
-
 pub async fn write_chat_turn(
     state: &ChatState,
     role: &str,
@@ -507,9 +489,11 @@ pub async fn write_chat_turn(
 
     let graph = state.graph.clone();
     let extracted = if graph.is_some() {
-        extract_for_turn(state, &message).await
+        Extractor::new(state.worker.as_ref().map(|worker| worker.client()))
+            .extract(&message, ExtractKind::Message)
+            .await
     } else {
-        ExtractReply::default()
+        Extraction::default()
     };
     let (vector_identity, supplied_vector) = if graph.is_some() {
         vector_identity(state, &message).await
@@ -524,6 +508,13 @@ pub async fn write_chat_turn(
     if supplied_vector.is_some() && !chunks.is_empty() {
         chunks = supply_chunk_vectors(state, chunks).await;
     }
+    let mut raw = item.as_object().cloned();
+    if let Some(raw) = raw.as_mut() {
+        extracted.record(raw);
+    }
+    let mut metadata = ingest_metadata(role, meta, &item);
+    extracted.record(&mut metadata);
+    let extracted = extracted.reply;
     let ingest = graph.as_ref().map(|_| IngestMessageRequest {
         role: role.to_string(),
         content: message.clone(),
@@ -537,7 +528,7 @@ pub async fn write_chat_turn(
         ),
         conversation_id: meta.conversation_id.map(str::to_string),
         workspace_id: meta.workspace_id.map(str::to_string),
-        raw: item.as_object().cloned(),
+        raw,
         chunks,
         concepts: extracted.concepts,
         triples: extracted.triples,
@@ -546,7 +537,7 @@ pub async fn write_chat_turn(
     });
 
     let persist = Persist {
-        ingest_metadata: ingest_metadata(role, meta, &item),
+        ingest_metadata: metadata,
         message,
         item,
         audit_event,

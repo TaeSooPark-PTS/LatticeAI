@@ -5,7 +5,7 @@
 > **Status: canonical** — current contributor guidance, kept in sync with the
 > current release.
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 This document is the contributor onboarding path: how to boot the tree, where
 a change belongs, which gates will go red, and the house rules that keep the
@@ -333,13 +333,14 @@ that lane.
 Release/publish examples must use exact target-version filenames. Do not
 document wildcard artifact upload commands.
 
-For 14.8.0 release work, exact artifacts are:
+For 14.9.0 release work, exact artifacts are:
 
-- `dist/ltcai-14.2.0-py3-none-any.whl`
-- `dist/ltcai-14.2.0.tar.gz`
-- `ltcai-14.2.0.tgz`
-- `dist/ltcai-14.2.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.2.0_aarch64.dmg`
+- `dist/ltcai-14.9.0-py3-none-any.whl`
+- `dist/ltcai-14.9.0.tar.gz`
+- `ltcai-14.9.0.tgz`
+- `dist/ltcai-14.9.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
 
-The dmg is ad-hoc signed (effectively unsigned); `npm run release:validate`
-checks the names and presence, not a Developer ID signature.
+`npm run release:validate` checks exact artifact names and package metadata.
+On macOS, `npm run release:validate:signed` also verifies Developer ID signatures,
+the app’s hardened runtime, and the DMG’s notarization.

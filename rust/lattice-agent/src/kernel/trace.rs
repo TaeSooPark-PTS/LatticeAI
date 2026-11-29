@@ -11,6 +11,7 @@ const MAX_EVENTS: usize = 500;
 pub struct LoopTrace {
     pub events: Vec<Value>,
     pub truncated: u64,
+    pub dropped_agent_steps: u64,
     pinned: Option<String>,
 }
 
@@ -142,7 +143,7 @@ impl LoopTrace {
             }
         }
         let count_of = |kind: &str| counts.get(kind).copied().unwrap_or(0);
-        json!({
+        let mut summary = json!({
             "events": self.events.len(),
             "truncated_events": self.truncated,
             "kind_counts": counts,
@@ -153,7 +154,11 @@ impl LoopTrace {
             "retries": count_of("retry"),
             "tool_outcomes": tool_outcomes,
             "repairs": repairs,
-        })
+        });
+        if self.dropped_agent_steps > 0 {
+            summary["dropped_agent_steps"] = json!(self.dropped_agent_steps);
+        }
+        summary
     }
 }
 

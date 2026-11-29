@@ -1,6 +1,23 @@
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+struct EnvClearGuard(&'static str);
+
+impl EnvClearGuard {
+    fn set(name: &'static str, value: &str) -> Self {
+        std::env::set_var(name, value);
+        Self(name)
+    }
+}
+
+impl Drop for EnvClearGuard {
+    fn drop(&mut self) {
+        std::env::remove_var(self.0);
+    }
+}
 
 use lattice_core::LocalEmbeddingModel;
 use lattice_retrieval::bm25::{
@@ -244,6 +261,7 @@ fn lifecycle_status_excludes_superseded_and_deprecated_by_default_and_downranks_
 
 #[test]
 fn vector_search_reports_semantic_match_hash_fallback_and_reindex_required() {
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let conn = setup_scoped_db();
     let scope = Scope::for_workspace("ws-vec");
 
@@ -561,6 +579,7 @@ fn quantitative_rag_evaluation_suite_meets_quality_and_latency_gates() {
 
 #[test]
 fn default_native_hnsw_achieves_high_recall_at_10_with_bruteforce_rollback() {
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let conn = setup_scoped_db();
     conn.execute_batch("ALTER TABLE vector_embeddings ADD COLUMN text_hash TEXT DEFAULT '';")
         .expect("add text_hash");
@@ -615,21 +634,31 @@ fn default_native_hnsw_achieves_high_recall_at_10_with_bruteforce_rollback() {
         "hnsw cosine rescore recall",
     ];
 
+    {
+        let _native_off = EnvClearGuard::set("LATTICEAI_NATIVE_HNSW", "0");
+        let disabled =
+            vector_search_aligned(&conn, VectorQueryInput::Model(&model), queries[0], &opts)
+                .expect("native-disabled vector search");
+        assert_eq!(disabled["index"]["name"], "brute");
+        assert_eq!(disabled["recall"]["candidates_scanned"], 600);
+    }
+
     let mut recall_sum = 0.0f64;
     for q in &queries {
-        std::env::set_var("LATTICEAI_VECTOR_INDEX", "bruteforce");
-        let exact = vector_search_aligned(&conn, VectorQueryInput::Model(&model), q, &opts)
-            .expect("exact search");
-        assert_eq!(exact["index"]["name"], "brute");
-        assert_eq!(exact["recall"]["candidates_scanned"], 600);
-        let exact_ids: BTreeSet<String> = exact["matches"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|m| m["id"].as_str().map(str::to_string))
-            .collect();
+        let exact_ids: BTreeSet<String> = {
+            let _brute = EnvClearGuard::set("LATTICEAI_VECTOR_INDEX", "bruteforce");
+            let exact = vector_search_aligned(&conn, VectorQueryInput::Model(&model), q, &opts)
+                .expect("exact search");
+            assert_eq!(exact["index"]["name"], "brute");
+            assert_eq!(exact["recall"]["candidates_scanned"], 600);
+            exact["matches"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|m| m["id"].as_str().map(str::to_string))
+                .collect()
+        };
 
-        std::env::remove_var("LATTICEAI_VECTOR_INDEX");
         let hnsw = vector_search_aligned(&conn, VectorQueryInput::Model(&model), q, &opts)
             .expect("default hnsw search");
         assert_eq!(hnsw["index"]["name"], "hnsw+rescore");

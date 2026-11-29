@@ -600,6 +600,22 @@ impl GraphWriter {
         Ok(())
     }
 
+    pub fn upsert_graph_overlay(
+        &self,
+        nodes: &[super::types::NodeSpec],
+        edges: &[super::types::EdgeSpec],
+    ) -> Result<usize, CoreError> {
+        self.store.with_write_txn(|txn| {
+            for node in nodes {
+                self.upsert_node(txn, node)?;
+            }
+            for edge in edges {
+                self.upsert_edge(txn, edge)?;
+            }
+            Ok(nodes.len())
+        })
+    }
+
     pub fn upsert_nodes(&self, nodes: &[super::types::NodeSpec]) -> Result<Vec<String>, CoreError> {
         self.upsert_nodes_with_vectors(nodes, &[])
     }

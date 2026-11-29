@@ -135,12 +135,10 @@ pub(crate) fn authorize_scope_write(
     requested_ws: Option<&str>,
 ) -> Result<Option<String>, String> {
     if let Some(service) = workspaces {
-        if requested_ws.is_some() {
-            let resolved = service
-                .resolve_write(requested_ws, user_email)
-                .map_err(|err| err.to_string())?;
-            return Ok(Some(resolved));
-        }
+        let resolved = service
+            .resolve_write(requested_ws, user_email)
+            .map_err(|err| err.to_string())?;
+        return Ok(Some(resolved));
     }
     Ok(requested_ws
         .map(str::trim)

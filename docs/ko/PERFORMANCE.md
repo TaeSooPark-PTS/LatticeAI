@@ -41,7 +41,7 @@
 
 ### 4. 벡터 검색 및 `EmbeddingIndexContract` (`vector.rs` & `embeddings.rs`)
 
-- **자동 HNSW 사이드카 임계값 (`HNSW_AUTO_MIN_ROWS = 512`)**: Brain에 최소 512개 이상의 벡터가 있고 워커 사이드카 오리진이 바인딩된 경우, 기본 벡터 검색은 HNSW 사이드카(`k * 8`개 후보, 최대 `200`개)를 먼저 조회한 뒤 해당 행들을 코사인 유사도로 정밀 재채점(`hnsw+rescore`)하며, 사이드카 미스 시에는 범위가 제한된 정밀 스캔(`DEFAULT_VECTOR_MAX_CANDIDATES = 10_000`, 상한 `500_000`)으로 안전하게 폴백합니다.
+- **네이티브 HNSW**는 SQLite 벡터를 사용하고 데이터베이스, 임베딩 모델, 차원별로 그래프를 캐싱합니다. SQLite 변경 감지로 쓰기 후 그래프를 갱신합니다. 최대 256개 후보를 조회하고 워크스페이스와 수명 주기 범위 안에서 정확한 코사인 유사도로 재채점합니다. 범위가 좁으면 제한된 정밀 스캔으로 전환합니다. `LATTICEAI_NATIVE_HNSW=0` 또는 `LATTICEAI_VECTOR_INDEX=brute`로 정밀 검색을 선택할 수 있습니다.
 - **계약으로 보호되는 검색**: `EmbeddingIndexContract`(`lattice-core::embeddings`와 `latticeai.core.embedding_providers` 간에 필드가 일대일로 공유됨)가 `provider`, `model_id`, `dimension`, `normalization`, `passage_mode`, `query_mode`, `index_version`의 일치 여부를 강제하여, 호환되지 않는 벡터 공간을 섞는 대신 `IngestStatus::ReindexRequired`를 보고합니다.
 
 ### 활성 성능 및 계약 검증
@@ -53,6 +53,22 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-retrieval --tests
 ```
 
 ---
+
+## 네이티브 경로 벤치마크
+
+`npm run bench:native`는 최적화된 Rust 벡터 검색을 측정하고 고정된 Python 응답과 추출 및 파싱 결과를 비교합니다. macOS arm64에서 결정적으로 생성한 64차원 벡터 10,000개로 후속 질의 40회의 지연 시간을 14.8.0 Python 워커 기준값과 비교합니다. 목표는 후속 질의 p50을 3배 이상 개선하는 것입니다. 측정 범위는 후보 조회이며, 기준값에는 워커의 루프백 HTTP 지연이 포함됩니다. 첫 호출에는 인덱스 구축이 포함됩니다.
+
+폴더 수집은
+LLM 없이 영어, 한국어, 혼합 언어, 코드 픽스처로 만든 Markdown 파일 1,000개를
+비어 있는 그래프에 저장합니다. 별도의 실행에서는 수집 도중 워커를 중지한 뒤
+네이티브 규칙이 계속 개념을 추출하는지 확인합니다. 파서는 DOCX, PPTX 및
+50,000셀 XLSX로 측정합니다. 웜 p50 기준은 폴더 수집 2배, DOCX 및 PPTX
+5배, 대형 XLSX 10배입니다.
+
+- [14.8.0 워커 기준선](../../output/bench/v14.9.0/baseline_14.8.0.json)
+- [네이티브 벡터 측정값](../../output/bench/v14.9.0/native_vector_14.9.0.json)
+- [네이티브 추출 및 문서 파싱 측정값](../../output/bench/v14.9.0/native_paths.json)
+- [고정된 추출 및 파싱 테스트 데이터](../../rust/fixtures/native_parity/FROZEN.md)
 
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 

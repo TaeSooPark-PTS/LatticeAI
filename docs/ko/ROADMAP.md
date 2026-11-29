@@ -2,18 +2,20 @@
 
 # Lattice AI 갭 로드맵
 
-> **상태: 참고 문서** — **v14.8.0** (2026-11-29) 기준으로 갱신된 시점별 갭 인벤토리입니다. 현재 릴리스 정본 문서가 아니므로 버전 게이트의 구속을 받지 않습니다.
+> **상태: 참고 문서** — **v14.9.0** (2026-11-29) 기준으로 갱신된 시점별 갭 인벤토리입니다. 현재 릴리스 정본 문서가 아니므로 버전 게이트의 구속을 받지 않습니다.
 
-기준 시점: **2026-11-29**, **14.8.0 — Safe Restore, Reliable Runs** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](../../rust/lattice-platform/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-11-29**, **14.9.0 — Native Paths, Inspectable Runs** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](../../rust/lattice-platform/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
 ---
 
-## 최근 완료 항목 (`v13.0.0` – `v14.8.0`) — 다시 열지 말 것
+## 최근 완료 항목 (`v13.0.0` – `v14.9.0`) — 다시 열지 말 것
 
 | 항목 | 출시 버전 | 해결 내용 |
 | --- | --- | --- |
+| 네이티브 Rust HNSW·추출·OOXML 파싱·그래프 레이아웃 | `14.9.0` | 1만 벡터 HNSW(`22.78x` p50), 규칙 추출(`300/300` 동등성), HTML/OOXML 파싱(`3.27x`–`42.00x`), 접근 필터 이후 엣지 상한을 적용하는 2D 그래프 레이아웃(`0.285 ms` 웜 p50)을 Rust로 전환했습니다. |
+| 내구성 실행 검사기, 저장된 컬렉션 및 안전 아카이브 병합 | `14.9.0` | `RunInspector.tsx`/`StepTimeline.tsx` 단계 승인/3회 재시도/중단/재개/`trace.v2`, `collections_api`·`SavedCollections.tsx`·`CommandPalette.tsx`, 공유 `CloudBudgetMeter`, 폴더 감시 일시중지/재개, `merge` 기본 아카이브 가져오기를 출시했습니다. |
 | 워크스페이스 내 비공개 문서 | `14.7.0` | `lattice-core`(`viewer_scope.rs`, `graph_write/`), `lattice-retrieval`, `lattice-ingest`, `lattice-platform` 및 프론트엔드 수집 UI에 소유자 전용 `visibility`(`workspace`/`private`) 규칙과 소유자 범위 ID를 적용했습니다. |
 | `LATTICEAI_VECTOR_INDEX` 기본값 전환 (`brute` → `hnsw`) | `14.7.0` | `datasets/rag_eval_v1.json` 기준 recall@10(`baseline=1.0000`, 5회 churn 라운드 `0.9991..0.9963`) 검증 후 기본값을 `hnsw`로 전환했습니다. |
 | Hugging Face 리비전 `revision=` 고정 및 SHA-256 무결성 검증 | `14.7.0` | `hf_revisions.py`, `local_models.py`, `embedding_providers/{autodetect,text}.py`, `download.py` 전반에 리비전 고정 및 SHA-256/LFS 검증과 미고정 리포 제어 플래그를 완결했습니다. |
@@ -42,7 +44,7 @@
 
 | 항목 | 남은 이유 | 난이도 | 우선순위 | 제안 경로 |
 | --- | --- | --- | --- | --- |
-| **기본 서명·공증 macOS DMG** | `.github/workflows/release.yml`은 `APPLE_CERTIFICATE` 시크릿 구성 시 Developer ID 서명과 공증을 수행하지만, 미구성 시 ad-hoc 서명(최초 실행 시 Gatekeeper 허용 필요)으로 폴백합니다. | M | **P2** | 저장소에 Apple Developer ID 및 공증 시크릿을 구성하고 `release:validate`에 선택적 `--require-signed` 검사를 추가합니다. |
+| **기본 서명·공증 macOS DMG** | `.github/workflows/release.yml`은 `APPLE_CERTIFICATE` 시크릿 구성 시 Developer ID 서명과 공증을 수행하지만, 미구성 시 ad-hoc 서명(최초 실행 시 Gatekeeper 허용 필요)으로 폴백합니다. | M | **P2** | 저장소에 Apple Developer ID 및 공증 시크릿을 구성합니다. macOS에서 `npm run release:validate:signed`로 생성한 DMG를 검증합니다. |
 | **과금 `api_key` 라이브 완료 계약 테스트** | `api_key` 모드는 무과금 `GET /models` 라이브 프로브로 검증하고 실패 시 fail-closed 하며, 실제 채팅 E2E는 무과금 `cli_oauth`(`agy`/`grok`)와 목 계약 테스트로 커버됩니다. | S | **P2** | 전용 CI API 예산 확보 시 수동/예약 라이브 완료 스모크 1건을 추가하고 요청 단위 `local_only` 우선을 유지합니다. |
 | **야간 실모델 RAG 평가 전용 러너** | `.github/workflows/nightly-rag-eval.yml`이 구성되어 엔드포인트 미설정 시 정직하게 `skipped`/`unavailable`을 보고하지만, 호스티드 GitHub 러너에는 Apple Silicon MLX/로컬 GPU가 없습니다. | L | **P2** | 셀프 호스티드 GPU/Apple Silicon 러너 또는 관리형 평가 엔드포인트를 연결해 야간 실모델 점수를 자동 발행합니다. |
 
@@ -64,7 +66,7 @@
 
 - **텔레그램 브리지 및 SSO/OIDC 로그인 콜백**: `11.6.0`에서 제품 서버가 Rust(`lattice-host`)로 이전되며 은퇴했습니다. 비밀번호 로그인, 세션, 레이트 리미트, CSRF, SSO 설정 표면은 `lattice-auth`에 네이티브로 유지됩니다.
 - **로컬 내보내기 전용 상호운용 브리지**: Notion 내보내기, 로컬 Git 로그, 로컬 `.eml`/`.ics` 파일만 처리하여 외부 OAuth 토큰 저장이나 백그라운드 벤더 동기화 데몬을 피합니다.
-- **`POST /knowledge-graph/ingest` 텍스트 전용 계약**: 바이너리 문서는 `/upload/document` → `/worker/parse` 경로를 사용합니다.
+- **`POST /knowledge-graph/ingest` 텍스트 전용 계약**: 파일은 `/upload/document`로 업로드하며, HTML과 Office 형식은 Rust에서 읽고 PDF와 레거시 형식은 `/worker/parse`에 위임합니다.
 - **비전·음성 모델 및 `ffmpeg` 미번들**: 선택적 디코더가 없을 때 설치 용량을 키우거나 출력을 꾸며내지 않고 정직하게 `unavailable`로 보고합니다.
 - **Python 90% 라인 커버리지 하한 vs. 프론트엔드 100%**: [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)에 명시된 의도적 비대칭입니다.
 - **동결된 패리티 골든 (`rust/fixtures/**/FROZEN.md`)**: 바이트 단위 호환성 보호를 위해 원본 그대로 유지하며 의도된 신규 동작은 새 키나 새 테스트로 검증합니다.

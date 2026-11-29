@@ -545,3 +545,105 @@ fn mime_of(path: &std::path::Path) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum IndexingError {
+    NotFound,
+    Unavailable,
+}
+
+pub fn set_indexing_watch(
+    state: &Arc<LocalFilesState>,
+    source_id: &str,
+    user: &str,
+    scope: &str,
+    enabled: bool,
+) -> Result<Value, IndexingError> {
+    let sources = indexing_sources(state, user, scope);
+    let id = sources["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|source| source["id"] == source_id)
+        .and_then(|source| source["watch_id"].as_str())
+        .ok_or(IndexingError::NotFound)?;
+    let mut result = super::watch_bridge::set_desired(state, id, user, scope, enabled)?;
+    result["source"]["id"] = json!(source_id);
+    result["source"]["source_id"] = json!(source_id);
+    result["watch"]["source_id"] = json!(source_id);
+    Ok(result)
+}
+
+pub fn indexing_sources(state: &LocalFilesState, user: &str, scope: &str) -> Value {
+    use super::watch_bridge::{authorized, desired, read_watch_file};
+
+    let registered = state
+        .store
+        .as_ref()
+        .and_then(|store| {
+            store
+                .with_read_conn(|conn| {
+                    let mut statement =
+                        conn.prepare("SELECT id, root_path, consent_json FROM knowledge_sources")?;
+                    let rows = statement.query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, String>(1)?,
+                            row.get::<_, String>(2)?,
+                        ))
+                    })?;
+                    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+                })
+                .ok()
+        })
+        .unwrap_or_default();
+    let watch = read_watch_file(state.config.data_dir());
+    let available = state.graph().is_some() && watch["polling"].as_bool() == Some(true);
+    let mut active = serde_json::Map::new();
+    let sources: Vec<_> = watch["watches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| authorized(entry, user, scope))
+        .map(|entry| {
+            let source_id = registered
+                .iter()
+                .find_map(|(id, path, consent)| {
+                    if entry["path"].as_str() != Some(path) {
+                        return None;
+                    }
+                    let consent: Value = serde_json::from_str(consent).ok()?;
+                    let owner = consent
+                        .get("owner")
+                        .or_else(|| consent.get("user_email"))
+                        .and_then(Value::as_str);
+                    let workspace = consent["workspace_id"].as_str().unwrap_or("personal");
+                    (workspace == scope
+                        && owner.is_none_or(|owner| owner == user)
+                        && id != entry["id"].as_str().unwrap_or_default())
+                    .then_some(id.as_str())
+                })
+                .or_else(|| entry["id"].as_str());
+            let enabled = desired(entry);
+            let watching = available
+                && enabled
+                && (entry["kind"] != "vault" || super::watch_bridge::vault_watch_on());
+            if watching {
+                if let Some(id) = source_id {
+                    active.insert(id.to_string(), json!({"watching": true}));
+                }
+            }
+            json!({
+                "id": source_id,
+                "watch_id": entry["id"],
+                "label": entry["path"],
+                "root_path": entry["path"],
+                "watch_enabled": enabled,
+                "watch_active": watching,
+                "last_run_at": entry["last_scan_at"],
+                "deleted": entry["last_result"]["deleted"],
+            })
+        })
+        .collect();
+    json!({"sources": sources, "watcher": {"available": available, "active": active}})
+}

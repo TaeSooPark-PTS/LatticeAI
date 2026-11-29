@@ -1,22 +1,28 @@
 use lattice_core::embeddings::EmbeddingIndexContract;
-use lattice_core::graph_write::types::{ChunkPiece, ExtractReply, SuppliedVector};
+use lattice_core::graph_write::types::{ChunkPiece, SuppliedVector};
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
+
+pub(crate) use lattice_core::extract::{ExtractKind, Extractor};
 
 pub(crate) use super::upload_parse::{
     encode_base64, mime_hint, needs_parse, unwrap_upload_with_visibility,
 };
 
-pub(crate) const EXTRACT_PATH: &str = "/worker/extract";
 pub(crate) const EMBED_PATH: &str = "/worker/embed";
 pub(crate) const PARSE_PATH: &str = "/worker/parse";
 
-pub(crate) async fn parse_via_seam(
+pub(crate) async fn parse_document(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Option<Map<String, Value>> {
-    let seam = seam?;
+) -> Result<Option<Map<String, Value>>, crate::parse::ParseError> {
+    if let Some(parsed) = crate::parse::native_parse(filename, bytes).await? {
+        return Ok(Some(parsed));
+    }
+    let Some(seam) = seam else {
+        return Ok(None);
+    };
     let payload = seam
         .post_idempotent_compute(
             PARSE_PATH,
@@ -26,8 +32,33 @@ pub(crate) async fn parse_via_seam(
             }),
         )
         .await
-        .ok()?;
-    payload.as_object().cloned()
+        .ok();
+    Ok(payload.and_then(|value| match value {
+        Value::Object(object) => Some(object),
+        _ => None,
+    }))
+}
+
+pub(crate) async fn file_text(
+    seam: Option<&WorkerSeamClient>,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<(String, Map<String, Value>), String> {
+    if !needs_parse(filename, bytes) {
+        return Ok((String::from_utf8_lossy(bytes).into_owned(), Map::new()));
+    }
+    let mut parsed = parse_document(seam, filename, bytes)
+        .await
+        .map_err(|error| error.to_string())?
+        .unwrap_or_default();
+    let text = parsed_text(&parsed);
+    parsed.retain(|key, value| {
+        matches!(
+            key.as_str(),
+            "chars" | "pages" | "paragraphs" | "sheets" | "slides"
+        ) && value.as_u64().is_some()
+    });
+    Ok((text, parsed))
 }
 
 pub(crate) fn parsed_text(parsed: &Map<String, Value>) -> String {
@@ -43,26 +74,6 @@ pub(crate) fn parsed_text(parsed: &Map<String, Value>) -> String {
         })
         .unwrap_or("")
         .to_string()
-}
-
-pub(crate) async fn extract_via_seam_status(
-    seam: Option<&WorkerSeamClient>,
-    text: &str,
-    kind: &str,
-) -> (ExtractReply, bool) {
-    if text.trim().is_empty() {
-        return (ExtractReply::default(), true);
-    }
-    let Some(seam) = seam else {
-        return (ExtractReply::default(), false);
-    };
-    match seam
-        .post_idempotent_compute(EXTRACT_PATH, &json!({"text": text, "kind": kind}))
-        .await
-    {
-        Ok(payload) => (ExtractReply::from_json(&payload), true),
-        Err(_) => (ExtractReply::default(), false),
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -140,7 +151,6 @@ fn push_unique(reasons: &mut Vec<String>, reason: impl Into<String>) {
 
 pub(crate) fn build_enrichment_telemetry(
     parse_failed: bool,
-    extract_ok: bool,
     doc_embed: Option<&SeamEmbedOutcome>,
     chunk_embed: Option<&SeamEmbedOutcome>,
     reindex_required: bool,
@@ -150,9 +160,6 @@ pub(crate) fn build_enrichment_telemetry(
     let mut degraded_reasons = Vec::new();
     if parse_failed {
         push_unique(&mut degraded_reasons, "parse_seam_unavailable");
-    }
-    if !extract_ok {
-        push_unique(&mut degraded_reasons, "extract_seam_unavailable");
     }
 
     let mut semantic = false;

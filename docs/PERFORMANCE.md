@@ -68,12 +68,12 @@ Implemented in `rust/lattice-retrieval/src/bm25/graph_rag.rs`:
 
 ### 4. Vector Search & `EmbeddingIndexContract` (`vector.rs` & `embeddings.rs`)
 
-- **Auto HNSW sidecar threshold (`HNSW_AUTO_MIN_ROWS = 512`)**: When a Brain
-  has at least 512 vectors and a worker sidecar origin is bound, default vector
-  search tries the HNSW sidecar (`k * 8` candidates, capped at `200`) and
-  re-scores those exact rows with cosine similarity (`hnsw+rescore`), falling back
-  to the bounded exact scan (`DEFAULT_VECTOR_MAX_CANDIDATES = 10_000`, ceiling
-  `500_000`) on any sidecar miss.
+- **Native HNSW** uses SQLite vectors and caches the graph by database,
+  embedding model, and dimension. SQLite change detection refreshes the graph
+  after writes. Search retrieves up to 256 candidates and reranks them with
+  exact cosine similarity inside the requested workspace and lifecycle scope.
+  Narrow scopes can fall back to a bounded exact scan. Set
+  `LATTICEAI_NATIVE_HNSW=0` or `LATTICEAI_VECTOR_INDEX=brute` to select exact search.
 - **Contract-guarded retrieval**: `EmbeddingIndexContract` (shared field-for-field
   between `lattice-core::embeddings` and `latticeai.core.embedding_providers`)
   enforces matching `provider`, `model_id`, `dimension`, `normalization`,
@@ -92,6 +92,28 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-retrieval --tests
 ```
 
 ---
+
+## Native paths benchmark
+
+`npm run bench:native` runs the optimized Rust harness for native vector search
+and measures extraction and parsing against the frozen Python responses.
+The vector benchmark uses 10,000 deterministic 64-dimensional vectors and
+compares 40 warm queries against the 14.8.0 Python worker baseline on macOS
+arm64. The gate requires a 3× warm p50 speedup. These measurements cover
+candidate lookup, including the worker's loopback HTTP in the baseline.
+The cold sample includes index construction.
+
+Folder ingest measures 1,000 unique Markdown files cycling through the English,
+Korean, mixed-language, and code fixtures with no LLM loaded. Each run starts
+with an empty graph. The harness also stops the worker during a separate ingest
+and checks that native extraction still produces concepts. The parser benchmarks
+use DOCX, PPTX, and a 50,000-cell workbook. The warm p50 gates are 2× for folder
+ingest, 5× for DOCX and PPTX, and 10× for the large workbook.
+
+- [14.8.0 worker baseline](../output/bench/v14.9.0/baseline_14.8.0.json)
+- [Native vector measurements](../output/bench/v14.9.0/native_vector_14.9.0.json)
+- [Native extraction and parsing measurements](../output/bench/v14.9.0/native_paths.json)
+- [Frozen extraction and parsing fixtures](../rust/fixtures/native_parity/FROZEN.md)
 
 ## Historical Reference Baselines (Retired Python Harnesses)
 

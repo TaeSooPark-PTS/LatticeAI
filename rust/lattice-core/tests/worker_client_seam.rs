@@ -303,9 +303,101 @@ async fn a_refused_stream_is_an_error_before_any_bytes_flow() {
 
 async fn next_chunk<S>(stream: &mut std::pin::Pin<Box<S>>) -> Option<Vec<u8>>
 where
-    S: Stream<Item = Result<bytes::Bytes, reqwest::Error>> + ?Sized,
+    S: Stream<Item = Result<bytes::Bytes, WorkerSeamError>> + ?Sized,
 {
     std::future::poll_fn(|cx| stream.as_mut().poll_next(cx))
         .await
         .map(|chunk| chunk.expect("chunk").to_vec())
+}
+
+#[tokio::test]
+async fn stream_header_and_idle_deadlines_are_separate() {
+    let worker = FakeWorker::start().await;
+    let client = worker
+        .client()
+        .with_timeout(Duration::from_millis(100))
+        .with_idle_timeout(Duration::from_millis(30));
+    let error = client.stream_sse("/slow", &json!({})).await.unwrap_err();
+    assert!(
+        error.to_string().contains("response headers timed out"),
+        "{error}"
+    );
+    let mut stream = client.stream_sse("/sse", &json!({})).await.unwrap();
+    assert_eq!(
+        stream.chunk().await.unwrap().unwrap().as_ref(),
+        b"data: first\n\n"
+    );
+    let error = stream.chunk().await.unwrap_err();
+    assert!(
+        error.to_string().contains("idle stream read timed out"),
+        "{error}"
+    );
+
+    let mut stream = worker
+        .client()
+        .with_timeout(Duration::from_millis(100))
+        .with_idle_timeout(Duration::from_secs(1))
+        .stream_sse("/sse", &json!({}))
+        .await
+        .unwrap();
+    assert!(stream.chunk().await.unwrap().is_some());
+    assert_eq!(
+        stream.chunk().await.unwrap().unwrap().as_ref(),
+        b"data: second\n\n"
+    );
+}
+
+#[tokio::test]
+async fn worker_replies_enforce_declared_and_measured_body_limits() {
+    use lattice_core::worker::{MAX_ERROR_BODY, MAX_SUCCESS_BODY};
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let declared = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let declared_client =
+        WorkerSeamClient::new(format!("http://{}", declared.local_addr().unwrap())).unwrap();
+    let framed = tokio::spawn(async move {
+        let (mut socket, _) = declared.accept().await.unwrap();
+        let mut request = [0; 2048];
+        let _ = socket.read(&mut request).await.unwrap();
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+            MAX_SUCCESS_BODY + 1
+        );
+        socket.write_all(head.as_bytes()).await.unwrap();
+        std::future::pending::<()>().await;
+    });
+
+    let app = Router::new().route(
+        "/measured",
+        post(|| async {
+            let (tx, rx) = mpsc::channel::<Result<Vec<u8>, std::io::Error>>(2);
+            tx.send(Ok(vec![b'x'; MAX_ERROR_BODY])).await.unwrap();
+            tx.send(Ok(vec![b'x'])).await.unwrap();
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                axum::body::Body::from_stream(ChannelStream(rx)),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let client =
+        WorkerSeamClient::new(format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    for (client, path, limit) in [
+        (&declared_client, "/declared", MAX_SUCCESS_BODY),
+        (&client, "/measured", MAX_ERROR_BODY),
+    ] {
+        let error = client.post_json(path, &json!({})).await.unwrap_err();
+        assert_eq!(
+            error,
+            WorkerSeamError::BodyTooLarge {
+                path: path.to_string(),
+                limit
+            }
+        );
+        assert!(!error.is_transient());
+    }
+    framed.abort();
+    server.abort();
 }

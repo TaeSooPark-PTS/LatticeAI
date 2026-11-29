@@ -1,3 +1,8 @@
+use lattice_core::archive_limits::{
+    check_size, ArchiveBudget, MAX_ENTRIES, MAX_METADATA_BYTES, MAX_PAYLOAD_BYTES,
+};
+
+use super::bounded_io::{open_archive, open_zip, read_entry};
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Write};
 
@@ -76,14 +81,16 @@ fn compute_envelope_mac(
     nonce: &[u8; 16],
     ciphertext: &[u8],
 ) -> [u8; 32] {
-    let mut mac_input =
-        Vec::with_capacity(MAC_DOMAIN.len() + 4 + header_binding.len() + 16 + ciphertext.len());
-    mac_input.extend_from_slice(MAC_DOMAIN);
-    mac_input.extend_from_slice(&(header_binding.len() as u32).to_le_bytes());
-    mac_input.extend_from_slice(header_binding);
-    mac_input.extend_from_slice(nonce);
-    mac_input.extend_from_slice(ciphertext);
-    hmac_sha256(mac_key, &mac_input)
+    super::kdf::hmac_sha256_parts(
+        mac_key,
+        &[
+            MAC_DOMAIN,
+            &(header_binding.len() as u32).to_le_bytes(),
+            header_binding,
+            nonce,
+            ciphertext,
+        ],
+    )
 }
 
 fn header_mac_binding(header: &Value) -> Result<Vec<u8>, String> {
@@ -108,23 +115,19 @@ fn header_mac_binding(header: &Value) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn validate_archive_entry_name(name: &str) -> Result<(), String> {
-    if name.is_empty() {
-        return Err("Archive entry has an empty path.".into());
+    if name.is_empty() || name.len() > 1024 {
+        return Err("Archive entry path length is invalid.".into());
     }
     if name.contains('\0') {
         return Err(format!("Unsafe NUL byte in archive entry path: {name}"));
     }
-    if name.contains('\\') {
-        return Err(format!("Unsafe backslash in archive entry path: {name}"));
+    if name.contains(['\\', ':']) {
+        return Err(format!(
+            "Unsafe path separator in archive entry path: {name}"
+        ));
     }
     if name.starts_with('/') {
         return Err(format!("Absolute path rejected in archive entry: {name}"));
-    }
-    let bytes = name.as_bytes();
-    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
-        return Err(format!(
-            "Drive-prefixed path rejected in archive entry: {name}"
-        ));
     }
     for segment in name.trim_end_matches('/').split('/') {
         if segment.is_empty() || segment == "." || segment == ".." {
@@ -143,12 +146,20 @@ pub(crate) fn is_zip_symlink<R: Read>(entry: &zip::read::ZipFile<'_, R>) -> bool
 pub(crate) fn validate_zip_entries<R: Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
 ) -> Result<Vec<String>, String> {
+    if archive.len() > MAX_ENTRIES {
+        return Err("Archive entry count limit exceeded.".into());
+    }
+    if archive.has_duplicate_names() {
+        return Err("Duplicate archive entries are not allowed.".into());
+    }
+    let mut budget = ArchiveBudget::default();
     let mut seen = HashSet::with_capacity(archive.len());
     let mut names = Vec::with_capacity(archive.len());
     for idx in 0..archive.len() {
         let entry = archive
             .by_index(idx)
             .map_err(|e| format!("Corrupt archive entry at index {idx}: {e}"))?;
+        budget.add_entry(entry.size()).map_err(|e| e.to_string())?;
         let name = entry
             .name()
             .map_err(|e| format!("Corrupt archive entry name at index {idx}: {e}"))?
@@ -193,6 +204,7 @@ pub(crate) fn seal_and_write_archive(
     mode: EncryptionMode<'_>,
     identity: &DeviceIdentity,
 ) -> Result<(Value, Value), String> {
+    check_size(plaintext.len() as u64, MAX_PAYLOAD_BYTES).map_err(|e| e.to_string())?;
     let created_at = http_reply::now_iso_utc();
     let plaintext_sha = sha256_hex(plaintext);
 
@@ -211,6 +223,7 @@ pub(crate) fn seal_and_write_archive(
 
     let manifest_bytes = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| format!("Failed to serialize archive manifest: {e}"))?;
+    check_size(manifest_bytes.len() as u64, MAX_METADATA_BYTES).map_err(|e| e.to_string())?;
     let manifest_sha = sha256_hex(&manifest_bytes);
 
     let mut salt = [0u8; 16];
@@ -335,61 +348,39 @@ pub(crate) fn seal_and_write_archive(
     let header_bytes = serde_json::to_vec_pretty(&header)
         .map_err(|e| format!("Failed to serialize archive header: {e}"))?;
 
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let tmp_path = dest.with_extension("latticebrain.tmp");
+    check_size(header_bytes.len() as u64, MAX_METADATA_BYTES).map_err(|e| e.to_string())?;
+    let parent = dest.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
     {
-        let file = std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?;
-        let mut zip = zip::ZipWriter::new(file);
+        let mut zip = zip::ZipWriter::new(file.as_file_mut());
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored);
-        zip.start_file(HEADER_ENTRY, options)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(&header_bytes).map_err(|e| e.to_string())?;
-        zip.start_file(MANIFEST_ENTRY, options)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(&manifest_bytes).map_err(|e| e.to_string())?;
-        zip.start_file(PAYLOAD_ENTRY, options)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(&ciphertext).map_err(|e| e.to_string())?;
+        for (name, bytes) in [
+            (HEADER_ENTRY, header_bytes.as_slice()),
+            (MANIFEST_ENTRY, manifest_bytes.as_slice()),
+            (PAYLOAD_ENTRY, ciphertext.as_slice()),
+        ] {
+            zip.start_file(name, options).map_err(|e| e.to_string())?;
+            zip.write_all(bytes).map_err(|e| e.to_string())?;
+        }
         zip.finish().map_err(|e| e.to_string())?;
     }
-    std::fs::rename(&tmp_path, dest).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp_path);
-        e.to_string()
-    })?;
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist_noclobber(dest).map_err(|e| e.to_string())?;
 
     let manifest_val = serde_json::to_value(manifest).unwrap_or(json!({}));
     Ok((header, manifest_val))
 }
 
-fn read_exact_entry<R: Read + std::io::Seek>(
-    archive: &mut zip::ZipArchive<R>,
-    name: &str,
-) -> Result<Vec<u8>, String> {
-    let mut entry = archive
-        .by_name(name)
-        .map_err(|_| format!("Archive is missing required entry: {name}"))?;
-    if is_zip_symlink(&entry) {
-        return Err(format!("Symlink archive entry rejected: {name}"));
-    }
-    let mut buf = Vec::new();
-    entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    Ok(buf)
-}
-
 pub(crate) fn read_archive_envelope(
     path: &std::path::Path,
 ) -> Result<EncryptedArchiveEnvelope, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("Cannot open archive: {e}"))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|e| format!("Corrupt or invalid .latticebrain archive: {e}"))?;
+    let mut archive = open_archive(path)?;
     let outer_entries = validate_zip_entries(&mut archive)?;
 
-    let header_bytes = read_exact_entry(&mut archive, HEADER_ENTRY)?;
-    let manifest_bytes = read_exact_entry(&mut archive, MANIFEST_ENTRY)?;
-    let ciphertext = read_exact_entry(&mut archive, PAYLOAD_ENTRY)?;
+    let header_bytes = read_entry(&mut archive, HEADER_ENTRY, MAX_METADATA_BYTES)?;
+    let manifest_bytes = read_entry(&mut archive, MANIFEST_ENTRY, MAX_METADATA_BYTES)?;
+    let ciphertext = read_entry(&mut archive, PAYLOAD_ENTRY, MAX_PAYLOAD_BYTES)?;
 
     let header: Value = serde_json::from_slice(&header_bytes)
         .map_err(|e| format!("Invalid archive header JSON: {e}"))?;
@@ -491,6 +482,20 @@ fn verify_header_signature(header: &Value) -> Result<bool, String> {
     Ok(true)
 }
 
+fn kdf_parameter(params: Option<&Value>, key: &str, default: u32) -> Result<u32, String> {
+    match params {
+        None => Ok(default),
+        Some(Value::Object(params)) => match params.get(key) {
+            None => Ok(default),
+            Some(value) => value
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or_else(|| format!("Invalid archive KDF parameter: {key}")),
+        },
+        Some(_) => Err("Invalid archive KDF parameters.".into()),
+    }
+}
+
 pub(crate) fn verify_and_decrypt_archive(
     path: &std::path::Path,
     key: DecryptionKey<'_>,
@@ -563,39 +568,19 @@ pub(crate) fn verify_and_decrypt_archive(
             let params = envelope.header.get("kdf_params");
             match kdf {
                 "scrypt" => {
-                    let n = params
-                        .and_then(|p| p.get("n"))
-                        .and_then(Value::as_u64)
-                        .unwrap_or(u64::from(SCRYPT_N_V1_LEGACY))
-                        as u32;
-                    let r = params
-                        .and_then(|p| p.get("r"))
-                        .and_then(Value::as_u64)
-                        .unwrap_or(u64::from(SCRYPT_R)) as u32;
-                    let p = params
-                        .and_then(|p| p.get("p"))
-                        .and_then(Value::as_u64)
-                        .unwrap_or(u64::from(SCRYPT_P)) as u32;
+                    let n = kdf_parameter(params, "n", SCRYPT_N_V1_LEGACY)?;
+                    let r = kdf_parameter(params, "r", SCRYPT_R)?;
+                    let p = kdf_parameter(params, "p", SCRYPT_P)?;
                     scrypt_kdf(passphrase.as_bytes(), &salt, n, r, p, &mut key_material)?;
                 }
                 "pbkdf2-hmac-sha256" => {
-                    let iterations = params
-                        .and_then(|p| p.get("iterations"))
-                        .and_then(Value::as_u64)
-                        .unwrap_or(u64::from(PBKDF2_V2_ITERATIONS));
-                    if iterations < u64::from(MIN_PBKDF2_ITERATIONS)
-                        || iterations > u64::from(MAX_PBKDF2_ITERATIONS)
-                    {
+                    let iterations = kdf_parameter(params, "iterations", PBKDF2_V2_ITERATIONS)?;
+                    if !(MIN_PBKDF2_ITERATIONS..=MAX_PBKDF2_ITERATIONS).contains(&iterations) {
                         return Err(format!(
                             "Unsupported PBKDF2-HMAC-SHA256 iteration count: {iterations}"
                         ));
                     }
-                    pbkdf2_hmac_sha256(
-                        passphrase.as_bytes(),
-                        &salt,
-                        iterations as u32,
-                        &mut key_material,
-                    );
+                    pbkdf2_hmac_sha256(passphrase.as_bytes(), &salt, iterations, &mut key_material);
                 }
                 _ => return Err(format!("Unsupported archive KDF: {kdf}")),
             }
@@ -659,7 +644,7 @@ pub(crate) fn verify_and_decrypt_archive(
 
     if plaintext.starts_with(b"PK") {
         let cursor = Cursor::new(&plaintext);
-        let mut inner_zip = zip::ZipArchive::new(cursor)
+        let mut inner_zip = open_zip(cursor)
             .map_err(|e| format!("Decrypted inner archive payload is corrupt: {e}"))?;
         let _ = validate_zip_entries(&mut inner_zip)?;
     }

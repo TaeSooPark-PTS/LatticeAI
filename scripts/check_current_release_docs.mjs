@@ -2,11 +2,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-const root = process.cwd();
+const rootFlagIndex = process.argv.indexOf("--root");
+const root =
+  rootFlagIndex >= 0 && process.argv[rootFlagIndex + 1]
+    ? path.resolve(process.argv[rootFlagIndex + 1])
+    : process.cwd();
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
-const releaseTheme = "Safe Restore, Reliable Runs";
+const releaseTheme = "Native Paths, Inspectable Runs";
 const title = `${version} — ${releaseTheme}`;
 const escapedVersion = version.replaceAll(".", "\\.");
 
@@ -24,6 +28,17 @@ const currentReleaseFiles = [
   "docs/WHY_LATTICE.md",
   "docs/kg-schema.md",
   "vscode-extension/README.md",
+  "docs/ko/AGENTS.md",
+  "docs/ko/ARCHITECTURE.md",
+  "docs/ko/FEATURE_STATUS.md",
+  "docs/ko/PRIVACY.md",
+  "docs/ko/SECURITY.md",
+  "docs/ko/COMMUNITY_AND_PLUGINS.md",
+  "docs/ko/DEVELOPMENT.md",
+  "docs/ko/ONBOARDING.md",
+  "docs/ko/TRUST_MODEL.md",
+  "docs/ko/WHY_LATTICE.md",
+  "docs/ko/kg-schema.md",
 ];
 
 const errors = [];
@@ -47,6 +62,12 @@ function assertNoCurrentDrift(rel) {
   if (stale) {
     errors.push(`${rel}: stale current-release marker ${JSON.stringify(stale[0])}`);
   }
+  const staleKo = text.match(
+    new RegExp(`현재 릴리스:\\s+\\*\\*(?!${escapedVersion}\\b)[^*]+\\*\\*`, "i"),
+  );
+  if (staleKo) {
+    errors.push(`${rel}: stale KO current-release marker ${JSON.stringify(staleKo[0])}`);
+  }
   for (const match of text.matchAll(/Latest\b[^\n]*\b(\d+\.\d+\.\d+)\b/gi)) {
     if (match[1] !== version) {
       errors.push(`${rel}: stale Latest version reference ${match[1]}`);
@@ -58,46 +79,88 @@ function assertNoCurrentDrift(rel) {
 }
 
 for (const rel of currentReleaseFiles) {
-  assertNoCurrentDrift(rel);
+  if (existsSync(path.join(root, rel))) {
+    assertNoCurrentDrift(rel);
+  } else {
+    errors.push(`${rel}: missing documented file`);
+  }
 }
 
 for (const rel of [
   "README.md",
+  "README.ko.md",
   "ARCHITECTURE.md",
   "FEATURE_STATUS.md",
   "PRIVACY.md",
   "SECURITY.md",
+  "docs/ko/ARCHITECTURE.md",
+  "docs/ko/FEATURE_STATUS.md",
+  "docs/ko/PRIVACY.md",
+  "docs/ko/SECURITY.md",
 ]) {
   requireIncludes(rel, version);
 }
 
-requireIncludes("ARCHITECTURE.md", `${version} exact artifact names:`);
-for (const artifact of [
+const exactArtifacts = [
   `dist/ltcai-${version}-py3-none-any.whl`,
   `dist/ltcai-${version}.tar.gz`,
   `ltcai-${version}.tgz`,
   `dist/ltcai-${version}.vsix`,
   `src-tauri/target/release/bundle/dmg/Lattice AI_${version}_aarch64.dmg`,
-]) {
-  requireIncludes("ARCHITECTURE.md", artifact);
-}
-const architecture = read("ARCHITECTURE.md");
-for (const match of architecture.matchAll(/ltcai-(\d+\.\d+\.\d+)/g)) {
-  if (match[1] !== version) {
-    errors.push(`ARCHITECTURE.md: stale artifact version reference ${match[0]}`);
+];
+
+requireIncludes("ARCHITECTURE.md", `${version} exact artifact names:`);
+requireIncludes("docs/ko/ARCHITECTURE.md", `${version} 정확 버전 산출물 이름:`);
+for (const docRel of ["ARCHITECTURE.md", "docs/ko/ARCHITECTURE.md", "README.md", "README.ko.md"]) {
+  const text = read(docRel);
+  for (const artifact of exactArtifacts) {
+    if (!text.includes(artifact)) {
+      errors.push(`${docRel}: missing exact artifact filename ${artifact}`);
+    }
+  }
+  for (const match of text.matchAll(/ltcai-(\d+\.\d+\.\d+)/g)) {
+    if (match[1] !== version) {
+      errors.push(`${docRel}: stale artifact version reference ${match[0]}`);
+    }
   }
 }
 
 requireIncludes("README.md", `The current release is **${title}**`);
 requireIncludes("README.md", `![v${version} Living Brain walkthrough]`);
+requireIncludes("README.ko.md", `**${title}**`);
+requireIncludes("README.ko.md", `![v${version} Living Brain 둘러보기]`);
 requireIncludes("RELEASE.md", `## v${version} — ${releaseTheme}`);
+requireIncludes("docs/ko/RELEASE.md", `## v${version} — ${releaseTheme}`);
 requireIncludes("docs/CHANGELOG.md", `## [${version}]`);
+requireIncludes("docs/ko/CHANGELOG.md", `## [${version}]`);
 requireIncludes("RELEASE_NOTES.md", `[v${version} - ${releaseTheme}]`);
+requireIncludes("docs/ko/RELEASE_NOTES.md", `[v${version} - ${releaseTheme}]`);
 requireIncludes("CHANGELOG.md", "starts at v8.0.0");
 requireIncludes("RELEASE_NOTES.md", `13.0.0 through ${version}`);
+requireIncludes("docs/ko/SECURITY.md", `${version}`);
 requireIncludes("SECURITY.md", `${version.split(".").slice(0, 2).join(".")}.x (latest)`);
 
-for (const rel of ["README.md", "RELEASE.md", "docs/CHANGELOG.md", "RELEASE_NOTES.md"]) {
+requireIncludes("FEATURE_STATUS.md", "v13.0.0");
+requireIncludes("docs/ko/FEATURE_STATUS.md", "v13.0.0");
+for (const statusDoc of ["FEATURE_STATUS.md", "docs/ko/FEATURE_STATUS.md"]) {
+  const text = read(statusDoc);
+  if (/\b\d[\d,]*\s+(?:test files|tests|개 테스트)\b/i.test(text)) {
+    errors.push(`${statusDoc}: brittle hard-coded test count found`);
+  }
+}
+
+for (const rel of [
+  "README.md",
+  "README.ko.md",
+  "RELEASE.md",
+  "docs/ko/RELEASE.md",
+  "docs/CHANGELOG.md",
+  "docs/ko/CHANGELOG.md",
+  "RELEASE_NOTES.md",
+  "docs/ko/RELEASE_NOTES.md",
+  "FEATURE_STATUS.md",
+  "docs/ko/FEATURE_STATUS.md",
+]) {
   const text = read(rel);
   for (const forbidden of [
     "RELEASE_NOTES_v12",
@@ -115,22 +178,24 @@ for (const rel of ["README.md", "RELEASE.md", "docs/CHANGELOG.md", "RELEASE_NOTE
     "## [7.",
   ]) {
     if (text.includes(forbidden)) {
-      errors.push(`${rel}: forbidden pre-12.0 release-history reference ${forbidden}`);
+      errors.push(`${rel}: forbidden pre-13.0 release-history reference ${forbidden}`);
     }
   }
 }
 
-const readme = read("README.md");
-const mediaRefs = [...readme.matchAll(/\]\((output\/release\/v[^)]+)\)/g)].map((m) => m[1]);
-if (mediaRefs.length === 0) {
-  errors.push("README.md: no release evidence media references found");
-}
-for (const ref of mediaRefs) {
-  if (!ref.startsWith(`${releaseDir}/`)) {
-    errors.push(`README.md: release media must point at ${releaseDir}, found ${ref}`);
+for (const readmeRel of ["README.md", "README.ko.md"]) {
+  const readme = read(readmeRel);
+  const mediaRefs = [...readme.matchAll(/\]\((output\/release\/v[^)]+)\)/g)].map((m) => m[1]);
+  if (mediaRefs.length === 0) {
+    errors.push(`${readmeRel}: no release evidence media references found`);
   }
-  if (!existsSync(path.join(root, ref))) {
-    errors.push(`README.md: missing release media target ${ref}`);
+  for (const ref of mediaRefs) {
+    if (!ref.startsWith(`${releaseDir}/`)) {
+      errors.push(`${readmeRel}: release media must point at ${releaseDir}, found ${ref}`);
+    }
+    if (!existsSync(path.join(root, ref))) {
+      errors.push(`${readmeRel}: missing release media target ${ref}`);
+    }
   }
 }
 

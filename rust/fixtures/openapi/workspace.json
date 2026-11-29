@@ -14,6 +14,95 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "IndexingControlResult": {
+        "properties": {
+          "source": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "watch_enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "source_id",
+              "watch_enabled"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "watch": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "watching": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source_id",
+              "available",
+              "watching"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "watch"
+        ],
+        "type": "object"
+      },
+      "IndexingDashboard": {
+        "properties": {
+          "sources": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "watch_active": {
+                  "type": "boolean"
+                },
+                "watch_enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "watch_enabled",
+                "watch_active"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "type": "object"
+          },
+          "watcher": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "sources",
+          "watcher",
+          "totals"
+        ],
+        "type": "object"
+      },
       "InvitationCreateRequest": {
         "properties": {
           "email": {
@@ -1229,7 +1318,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingDashboard"
+                }
               }
             },
             "description": "Successful Response"
@@ -1256,20 +1347,66 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingControlResult"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Source not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Brain unavailable"
           }
         },
         "summary": "Workspace Indexing Pause"
@@ -1330,20 +1467,66 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingControlResult"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Source not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Brain unavailable"
           }
         },
         "summary": "Workspace Indexing Resume"
@@ -2838,9 +3021,9 @@
       }
     }
   },
-  "schema_count": 21,
+  "schema_count": 23,
   "source": "frontend/openapi.json",
-  "spec_version": "14.8.0",
+  "spec_version": "14.9.0",
   "summary": "Workspace OS and org surface plus scope, invitations and the permission approval queue.",
   "target": "lattice-platform (workspace)",
   "wp": "R1"

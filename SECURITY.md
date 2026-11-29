@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 14.8.0** (the
+The public Git tree keeps release history from **13.0.0 through 14.9.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 14.x and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 14.8.x (latest) | Supported |
+| 14.9.x (latest) | Supported |
+| 14.8.x | Supported |
 | 14.6.x | Supported |
 | 14.3.x | Supported |
 | 14.2.x | Supported |
@@ -135,6 +136,13 @@ responsibilities map to explicit domain addresses:
   (`SHA256-CTR` + `HMAC-SHA256`) with constant-time MAC checks (`ct_eq`), and
   ZIP path-traversal rejection (`validate_zip_entries`). Restores bump the store
   generation epoch so pooled connections recycle immediately in-process.
+- **Archive import and restore:** Encrypted imports default to merge. Existing
+  rows and attachments keep their contents, and the merge report lists collisions.
+  Applying a replacement requires `confirm: true`. Previews estimate results
+  against the current store. Archives use bounded ZIP reads and writes.
+  New files are written under `workspace_exports` or existing directories listed
+  in the platform path list `LATTICEAI_ARCHIVE_EXPORT_ROOTS`. Restores stage
+  graph and attachment data before applying it and retain a pre-restore backup.
 - **Desktop & extension hardening:** Tauri production builds enforce
   `PortPolicy::PinnedProduction` on `127.0.0.1:4825` (failing fast with clear
   `gateway_error` diagnostics if port `4825` is occupied instead of silently

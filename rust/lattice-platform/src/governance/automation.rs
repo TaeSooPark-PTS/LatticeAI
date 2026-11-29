@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::OrderedMap;
+use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Value};
 
 mod mining;
@@ -251,11 +251,7 @@ fn run_workflow_now(
     scope: Option<&str>,
 ) -> Value {
     let resolved = scope.unwrap_or("personal");
-    let user_email = if user.email.is_empty() {
-        None
-    } else {
-        Some(user.email.as_str())
-    };
+    let user_email = Some(user.email.as_str());
     let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
     let tools = workspace.map(|ws| {
         crate::toolsurface::tools::ToolsState::new(
@@ -284,10 +280,11 @@ async fn activity_runs(
     headers: HeaderMap,
     Query(query): Query<LimitQuery>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
     Ok(json_ok(&combined_runs(
         &state,
+        &user,
         scope.as_deref(),
         query.limit,
     )))
@@ -298,10 +295,11 @@ async fn automations_runs_combined(
     headers: HeaderMap,
     Query(query): Query<LimitQuery>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = gate_read(&headers);
     Ok(json_ok(&combined_runs(
         &state,
+        &user,
         scope.as_deref(),
         query.limit,
     )))
@@ -312,7 +310,12 @@ struct LimitQuery {
     limit: Option<i64>,
 }
 
-fn combined_runs(state: &GovernanceState, scope: Option<&str>, limit: Option<i64>) -> OrderedMap {
+fn combined_runs(
+    state: &GovernanceState,
+    user: &Identity,
+    scope: Option<&str>,
+    limit: Option<i64>,
+) -> OrderedMap {
     let raw = limit.unwrap_or(20);
     let effective = if raw == 0 { 20 } else { raw };
     let capped = effective.clamp(1, 100) as usize;
@@ -321,7 +324,11 @@ fn combined_runs(state: &GovernanceState, scope: Option<&str>, limit: Option<i64
         rows.push(activity_run_row(run, "agent"));
     }
     for run in list_workflow_runs(state, scope, capped.max(100)) {
-        rows.push(activity_run_row(run, "workflow"));
+        if let Some(run) =
+            workflow_designer::history_for_viewer(&state.auth, state.store(), user, run)
+        {
+            rows.push(activity_run_row(run, "workflow"));
+        }
     }
     rows.sort_by(|a, b| {
         let sa = a.get("started_at").and_then(Value::as_str).unwrap_or("");

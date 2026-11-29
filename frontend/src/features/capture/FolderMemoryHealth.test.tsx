@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
+import { indexingApi } from "@/api/indexing";
+
 import { FolderMemoryHealthCard, parseFolderHealth } from "./FolderMemoryHealth";
 
 const PAYLOAD = {
@@ -354,5 +356,50 @@ describe("FolderMemoryHealthCard prune", () => {
     await userEvent.click(screen.getByTestId("folder-prune-cancel-src-1"));
     expect(prune).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("folder-prune-preview-src-1")).toBeNull();
+  });
+});
+
+describe("folder watch controls", () => {
+  function mockSource(id: string, enabled: boolean) {
+    return { id, watch_enabled: enabled, watch_active: enabled };
+  }
+
+  it("locks the selected row and refreshes the desired state after pause", async () => {
+    const health = mockHealth(PAYLOAD);
+    const sources = vi.spyOn(indexingApi, "sources").mockResolvedValueOnce({
+      data: { sources: [mockSource("src-2", true), mockSource("src-1", true)] },
+    } as never).mockResolvedValue({
+      data: { sources: [mockSource("src-2", true), mockSource("src-1", false)] },
+    } as never);
+    let done: (result: never) => void = () => undefined;
+    const control = vi.spyOn(indexingApi, "setWatching").mockImplementationOnce(() => new Promise((resolve) => { done = resolve; }));
+    renderCard();
+    const first = within(await screen.findByTestId("folder-health-src-1"));
+    const second = within(await screen.findByTestId("folder-health-src-2"));
+    const pause = await first.findByRole("button", { name: "일시 정지" }) as HTMLButtonElement;
+    await userEvent.click(pause);
+    expect(pause.disabled).toBe(true);
+    expect((second.getByRole("button", { name: "일시 정지" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(control).toHaveBeenCalledWith("src-1", false);
+    done({ ok: true } as never);
+    expect(await first.findByRole("button", { name: "다시 시작" })).toBeTruthy();
+    expect(sources).toHaveBeenCalledTimes(2);
+    expect(health).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["response", "response-message", "exception"])("keeps a paused row after a failed resume (%s)", async (failure) => {
+    mockHealth(PAYLOAD);
+    vi.spyOn(indexingApi, "sources").mockResolvedValue({ data: { sources: [mockSource("src-1", false)] } } as never);
+    const control = vi.spyOn(indexingApi, "setWatching");
+    if (failure === "response") control.mockResolvedValueOnce({ ok: false } as never);
+    else if (failure === "response-message") control.mockResolvedValueOnce({ ok: false, error: "watch busy" } as never);
+    else control.mockRejectedValueOnce(new Error("unavailable"));
+    renderCard();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시작" }));
+    expect(control).toHaveBeenCalledWith("src-1", true);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toBeTruthy();
+    if (failure === "response-message") expect(alert).toHaveTextContent("watch busy");
+    expect(screen.getByRole("button", { name: "다시 시작" })).toBeTruthy();
   });
 });

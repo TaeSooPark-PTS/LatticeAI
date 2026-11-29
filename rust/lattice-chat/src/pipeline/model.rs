@@ -451,24 +451,35 @@ pub(crate) fn stream_model_turn(
         let mut full = String::new();
         let mut stream_error = None;
         if let Some(worker) = state.worker.as_ref() {
-            match worker
-                .llm_stream(
-                    Some(&model_id),
-                    &req.message,
-                    &context,
-                    req.max_tokens,
-                    req.temperature,
-                    req.image_data.as_deref(),
-                )
-                .await
-            {
-                Ok(upstream) => {
+            let connect = worker.llm_stream(
+                Some(&model_id),
+                &req.message,
+                &context,
+                req.max_tokens,
+                req.temperature,
+                req.image_data.as_deref(),
+            );
+            let upstream = tokio::select! {
+                biased;
+                _ = sink.closed() => return,
+                upstream = connect => upstream,
+            };
+            match upstream {
+                Ok(mut upstream) => {
                     let mut reader = FrameReader::new();
-                    let mut bytes = std::pin::pin!(upstream.into_byte_stream());
-                    while let Some(chunk) = next_chunk(&mut bytes).await {
-                        let Ok(chunk) = chunk else {
-                            stream_error = Some("upstream closed".into());
-                            break;
+                    loop {
+                        let chunk = tokio::select! {
+                            biased;
+                            _ = sink.closed() => return,
+                            chunk = upstream.chunk() => chunk,
+                        };
+                        let chunk = match chunk {
+                            Ok(Some(chunk)) => chunk,
+                            Ok(None) => break,
+                            Err(error) => {
+                                stream_error = Some(error.to_string());
+                                break;
+                            }
                         };
                         for frame in reader.push(&chunk) {
                             match frame {
@@ -580,16 +591,6 @@ pub(crate) fn stream_model_turn(
     stream_response(Body::from_stream(stream), &[("X-Model", &header_model)])
 }
 
-pub(crate) async fn next_chunk<S>(
-    stream: &mut std::pin::Pin<&mut S>,
-) -> Option<Result<bytes::Bytes, reqwest::Error>>
-where
-    S: futures_core::Stream<Item = Result<bytes::Bytes, reqwest::Error>>,
-{
-    use futures_core::Stream;
-    std::future::poll_fn(|cx| Stream::poll_next(stream.as_mut(), cx)).await
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn collect_completion(
     worker: Option<&ChatWorker>,
@@ -620,16 +621,22 @@ pub(crate) async fn collect_completion(
             )
             .await
     };
-    let upstream = match upstream {
+    let mut upstream = match upstream {
         Ok(upstream) => upstream,
         Err(error) => return (String::new(), Some(error.to_string())),
     };
     let mut reader = FrameReader::new();
     let mut full = String::new();
     let mut error = None;
-    let mut bytes = std::pin::pin!(upstream.into_byte_stream());
-    while let Some(chunk) = next_chunk(&mut bytes).await {
-        let Ok(chunk) = chunk else { break };
+    loop {
+        let chunk = match upstream.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break,
+            Err(detail) => {
+                error = Some(detail.to_string());
+                break;
+            }
+        };
         for frame in reader.push(&chunk) {
             match frame {
                 LlmFrame::Text(text) => full.push_str(&text),

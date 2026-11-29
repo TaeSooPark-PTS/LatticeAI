@@ -4,7 +4,6 @@ const PARSEABLE_EXTS: &[&str] = &[
     ".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".html", ".htm",
 ];
 const BINARY_EXTS: &[&str] = &[".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".odt", ".epub"];
-const MARKUP_EXTS: &[&str] = &[".html", ".htm"];
 
 #[cfg(test)]
 pub(crate) fn unwrap_upload(headers: &HeaderMap, body: &[u8]) -> (String, Vec<u8>) {
@@ -39,7 +38,7 @@ pub(crate) fn unwrap_upload_with_visibility(
 
 pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
     let ext = crate::pystr::py_suffix(filename).to_ascii_lowercase();
-    if BINARY_EXTS.contains(&ext.as_str()) || MARKUP_EXTS.contains(&ext.as_str()) {
+    if BINARY_EXTS.contains(&ext.as_str()) || crate::parse::supports(filename) {
         return true;
     }
     if looks_like_pdf(bytes) || looks_like_zip(bytes) || looks_like_ole(bytes) {
@@ -202,7 +201,7 @@ fn sniff_office_zip(bytes: &[u8]) -> &'static str {
     } else if hay.contains("ppt/") {
         ".pptx"
     } else {
-        ".docx"
+        ".zip"
     }
 }
 

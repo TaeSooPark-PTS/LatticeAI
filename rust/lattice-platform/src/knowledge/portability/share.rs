@@ -1,4 +1,7 @@
-use std::io::{Cursor, Read, Write};
+use lattice_core::archive_limits::{PayloadBuffer, MAX_PAYLOAD_BYTES};
+
+use super::bounded_io::{archive_job, destination, open_zip, read_entry, unique_stamp};
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
@@ -24,7 +27,6 @@ use super::crypto::{
     seal_and_write_archive, sha256_hex, validate_zip_entries, verify_and_decrypt_archive,
     DecryptionKey, EncryptionMode, ARCHIVE_FORMAT, ARCHIVE_FORMAT_VERSION,
 };
-use super::postgres::stamp;
 use super::status::{brain_network_on, require_graph, schema_versions};
 use super::*;
 
@@ -203,6 +205,10 @@ pub(crate) async fn share_archive(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
+    archive_job(move || share_archive_blocking(state, headers, body)).await
+}
+
+fn share_archive_blocking(state: PortabilityState, headers: HeaderMap, body: Bytes) -> Response {
     let identity = match state.auth.require_admin(&headers) {
         Ok(id) => id,
         Err(refusal) => return refusal,
@@ -255,16 +261,21 @@ pub(crate) async fn share_archive(
         .unwrap_or_else(|| {
             state
                 .exports_dir()
-                .join(format!("kg-share-{}.latticebrain", stamp()))
+                .join(format!("kg-share-{}.latticebrain", unique_stamp()))
         });
 
-    let bundle_bytes = match serde_json::to_vec_pretty(&bundle) {
-        Ok(b) => b,
-        Err(e) => return detail(StatusCode::BAD_REQUEST, &e.to_string()),
+    let dest = match destination(&state, &dest) {
+        Ok(dest) => dest,
+        Err(err) => return detail(StatusCode::BAD_REQUEST, &err),
     };
+    let mut bundle_bytes = PayloadBuffer::default();
+    if let Err(err) = serde_json::to_writer(&mut bundle_bytes, &bundle) {
+        return detail(StatusCode::BAD_REQUEST, &err.to_string());
+    }
+    let bundle_bytes = bundle_bytes.into_inner();
     let bundle_sha = sha256_hex(&bundle_bytes);
 
-    let mut inner_buf = Cursor::new(Vec::new());
+    let mut inner_buf = PayloadBuffer::default();
     {
         let mut inner_zip = zip::ZipWriter::new(&mut inner_buf);
         let options = zip::write::SimpleFileOptions::default()
@@ -334,6 +345,10 @@ pub(crate) async fn share_import(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
+    archive_job(move || share_import_blocking(state, headers, body)).await
+}
+
+fn share_import_blocking(state: PortabilityState, headers: HeaderMap, body: Bytes) -> Response {
     let identity = match state.auth.require_admin(&headers) {
         Ok(id) => id,
         Err(refusal) => return refusal,
@@ -387,27 +402,18 @@ pub(crate) async fn share_import(
             Err(err) => return detail(StatusCode::BAD_REQUEST, &err),
         };
         let cursor = Cursor::new(&decrypted.plaintext);
-        let mut inner_zip = match zip::ZipArchive::new(cursor) {
+        let mut inner_zip = match open_zip(cursor) {
             Ok(z) => z,
             Err(e) => return detail(StatusCode::BAD_REQUEST, &e.to_string()),
         };
         if let Err(err) = validate_zip_entries(&mut inner_zip) {
             return detail(StatusCode::BAD_REQUEST, &err);
         }
-        let mut entry = match inner_zip.by_name(SUBGRAPH_ENTRY) {
-            Ok(e) => e,
-            Err(_) => {
-                return detail(
-                    StatusCode::BAD_REQUEST,
-                    "Archive does not contain a shared subgraph bundle.",
-                )
-            }
+        let bytes = match read_entry(&mut inner_zip, SUBGRAPH_ENTRY, MAX_PAYLOAD_BYTES) {
+            Ok(bytes) => bytes,
+            Err(err) => return detail(StatusCode::BAD_REQUEST, &err),
         };
-        let mut text = String::new();
-        if let Err(e) = entry.read_to_string(&mut text) {
-            return detail(StatusCode::BAD_REQUEST, &e.to_string());
-        }
-        match serde_json::from_str::<Value>(&text) {
+        match serde_json::from_slice::<Value>(&bytes) {
             Ok(v) if v.is_object() => v,
             _ => return detail(StatusCode::BAD_REQUEST, "Corrupt shared subgraph JSON."),
         }

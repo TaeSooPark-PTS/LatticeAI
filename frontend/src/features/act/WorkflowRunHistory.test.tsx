@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
+import { workflowRunsApi } from "@/api/workflowRuns";
 import { fail, ok, renderPage, type RenderPageOptions } from "@/test/renderPage";
 import { downloadJson } from "./actHelpers";
 import { WorkflowRunHistory } from "./WorkflowRunHistory";
@@ -51,6 +52,27 @@ describe("WorkflowRunHistory", () => {
     expect(screen.getByRole("button", { name: "다음 단계" }).hasAttribute("disabled")).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "이전 단계" }));
     expect(screen.getByText("3단계 중 2단계")).toBeTruthy();
+  });
+
+  it("opens the checkpointed inspector for a durable run", async () => {
+    const inspect = vi.spyOn(workflowRunsApi, "inspect").mockResolvedValue({
+      ok: true, status: 200, source: "live",
+      data: {
+        run_id: "durable", durable_id: "durable", status: "completed", updated_at: null,
+        warning: null, can_cancel: false, can_resume: false, receipt_count: 0, steps: [],
+      },
+    });
+    try {
+      render({ workflowDefinitionRuns: ok({
+        runs: [{ id: "durable", durable_id: "durable", status: "ok", created_at: "2026-11-01T09:00:00" }],
+      }) });
+      await userEvent.click(await screen.findByRole("button", { name: /2026-11-01/ }));
+      expect(await screen.findByRole("region", { name: "실행 상세" })).toBeTruthy();
+      expect(inspect).toHaveBeenCalledWith("durable");
+      expect(latticeApi.workflowRunReplay).not.toHaveBeenCalled();
+    } finally {
+      inspect.mockRestore();
+    }
   });
 
   it("switches workflow and drops the open replay", async () => {

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
+import { useAppStore } from "@/store/appStore";
 import { useConversationSession } from "./conversationSession";
 import { navigateHash } from "./navigation";
 
@@ -22,8 +23,9 @@ export function openNetworkBoundaryPanel() {
 export function CloudBoundaryHint({ language }: { language: Language }) {
   const preferLocalOnly = useConversationSession((state) => state.preferLocalOnly);
   const setPreferLocalOnly = useConversationSession((state) => state.setPreferLocalOnly);
+  const workspaceId = useAppStore((state) => state.workspaceId);
   const boundary = useQuery({
-    queryKey: ["networkBoundary"],
+    queryKey: ["networkBoundary", workspaceId],
     queryFn: latticeApi.networkBoundary,
   });
   const allowsCloud = Boolean(boundary.data?.ok && boundary.data.data.allows_cloud);

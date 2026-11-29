@@ -70,6 +70,7 @@ fn mounted_routes_match_the_committed_contract() {
     let mut actual: Vec<String> = lattice_retrieval::search_api::MOUNTED
         .iter()
         .chain(lattice_retrieval::knowledge_graph_api::MOUNTED.iter())
+        .chain(lattice_retrieval::collections_api::MOUNTED.iter())
         .filter(|(_, path)| *path != "/knowledge-graph/ingest")
         .map(|(m, p)| format!("{m} {}", to_openapi(p)))
         .chain(SIBLING.iter().map(|(m, p)| format!("{m} {p}")))

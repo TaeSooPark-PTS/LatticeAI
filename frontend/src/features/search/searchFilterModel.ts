@@ -1,3 +1,4 @@
+import type { CollectionFilters } from "@/api/collections";
 import type { SearchFilterBody } from "@/api/client";
 
 export type SearchFilterState = {
@@ -26,4 +27,9 @@ export function searchFilterBody(filters: SearchFilterState): SearchFilterBody |
     ...(filters.includeSuperseded ? { include_historical: true } : {}),
   };
   return Object.keys(body).length ? body : undefined;
+}
+
+export function savedSearchFilters(filters: SearchFilterState, newestFirst: boolean, multiHop: boolean): CollectionFilters {
+  const body = searchFilterBody(filters);
+  return { ...body, sort_by: newestFirst ? "newest" : body ? "relevance" : "auto", multi_hop: multiHop };
 }

@@ -157,6 +157,7 @@ mod tests {
     fn the_compiled_fixture_parses_and_is_not_empty() {
         let allowlist = Allowlist::shared();
         assert!(!allowlist.is_empty());
+        assert_eq!(allowlist.len(), 20);
         assert_eq!(allowlist.len(), allowlist.routes().len());
         for group in ["product", "state_seam", "compute_seam"] {
             assert!(

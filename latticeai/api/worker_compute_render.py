@@ -192,11 +192,3 @@ class ExtractRequest(BaseModel):
 class RerankRequest(BaseModel):
     query: str = ""
     documents: List[str] = Field(default_factory=list)
-
-
-class VectorQueryRequest(BaseModel):
-    workspace: Optional[str] = None
-    embedding_model: str
-    embedding_dim: int
-    vector: List[float] = Field(default_factory=list)
-    k: int = 10

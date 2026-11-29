@@ -6,6 +6,14 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [14.9.0] - 2026-11-29 — Native Paths, Inspectable Runs
+
+- Moved vector HNSW search, rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust with parity and speedup gates.
+- Added the Durable Run Inspector (`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` exports, 3 manual step retries with `manual_retries_remaining`) and Saved Searches / Smart Collections (`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`) with per-owner run receipts and delete confirmation.
+- Defaulted archive import in Brain Care and Settings to `merge` (requiring preview + separate confirmation for `replace`), bounded hybrid token reservations (`try_reserve_budget`/`settle_budget`), SSE streams, OOXML limits, and archive SQLite validation, wired shared `CloudBudgetMeter` + folder watch pause/resume timeline auditing, and enforced exact `14.9.0` distribution artifact filenames and signing gates.
+
+[Release notes](releases/RELEASE_NOTES_v14.9.0.md).
+
 ## [14.8.0] - 2026-11-29 — Safe Restore, Reliable Runs
 
 - Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.

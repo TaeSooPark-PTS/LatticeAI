@@ -39,43 +39,61 @@ pub struct Completion<'a> {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    origin: String,
-    client: reqwest::Client,
+    transport: lattice_core::worker::WorkerSeamClient,
+    stream: Option<tokio::sync::mpsc::Sender<String>>,
 }
 
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
-        Self::with_client(origin, reqwest::Client::new())
+        Self {
+            transport: lattice_core::worker::WorkerSeamClient::new(origin)
+                .expect("default worker transport configuration"),
+            stream: None,
+        }
     }
 
     pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
         Self {
-            origin: origin.as_ref().trim_end_matches('/').to_string(),
-            client,
+            transport: lattice_core::worker::WorkerSeamClient::with_client(client, origin),
+            stream: None,
+        }
+    }
+
+    pub(crate) fn with_stream(mut self, stream: tokio::sync::mpsc::Sender<String>) -> Self {
+        self.stream = Some(stream);
+        self
+    }
+
+    pub(crate) fn disconnected(&self) -> bool {
+        self.stream
+            .as_ref()
+            .is_some_and(tokio::sync::mpsc::Sender::is_closed)
+    }
+
+    pub(crate) async fn until_disconnect<T>(
+        &self,
+        wait: impl std::future::Future<Output = T>,
+    ) -> Option<T> {
+        if let Some(stream) = &self.stream {
+            tokio::select! {
+                biased;
+                _ = stream.closed() => None,
+                result = wait => Some(result),
+            }
+        } else {
+            Some(wait.await)
         }
     }
 
     pub fn origin(&self) -> &str {
-        &self.origin
+        self.transport.origin()
     }
 
     async fn post(&self, path: &str, body: Value) -> Result<(u16, Value), String> {
-        let payload = serde_json::to_vec(&body).map_err(|err| err.to_string())?;
-        let response = self
-            .client
-            .post(format!("{}{path}", self.origin))
-            .header("content-type", "application/json")
-            .body(payload)
-            .send()
+        self.transport
+            .post_json_status(path, &body)
             .await
-            .map_err(|err| format!("worker seam {path} unreachable: {err}"))?;
-        let status = response.status().as_u16();
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|err| format!("worker seam {path} response unreadable: {err}"))?;
-        let value = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
-        Ok((status, value))
+            .map_err(|error| error.to_string())
     }
 
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {
@@ -94,7 +112,11 @@ impl WorkerClient {
         if !request.prefix.is_empty() {
             body["prefix"] = json!(request.prefix);
         }
-        let (status, value) = self.post("/agent/llm", body).await.map_err(WorkerError)?;
+        let (status, value) = self
+            .until_disconnect(self.post("/agent/llm", body))
+            .await
+            .ok_or_else(|| WorkerError("Agent stream disconnected.".into()))?
+            .map_err(WorkerError)?;
         if status != 200 {
             return Err(WorkerError(format!(
                 "worker seam /agent/llm answered {status}: {}",

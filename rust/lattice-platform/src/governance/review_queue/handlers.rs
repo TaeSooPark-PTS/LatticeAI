@@ -272,11 +272,7 @@ pub(crate) async fn run_now_item(
                 ));
             }
         };
-    let user_email = if user.email.is_empty() {
-        None
-    } else {
-        Some(user.email.as_str())
-    };
+    let user_email = Some(user.email.as_str());
     let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
     let tools = workspace.map(|ws| {
         crate::toolsurface::tools::ToolsState::new(

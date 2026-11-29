@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
+import { workflowRunsApi } from "@/api/workflowRuns";
 import { fail, ok, renderPage } from "@/test/renderPage";
 import { ActPage } from "./Act";
 
@@ -353,22 +354,18 @@ describe("ActPage", () => {
         workflowRuns: ok({
           runs: [{ id: "w-1", workflow_id: "wf-1", status: "awaiting_approval", name: "주간 점검" }],
         }),
-        stopWorkflowRun: () => Promise.resolve(ok({ stopped: true })),
-        resumeWorkflowRun: () => Promise.resolve(ok({})),
       }, {}, { initialTab: "runs" });
       await waitFor(() => expect(screen.getByText("회의록 요약")).toBeTruthy());
       expect(screen.getByText("주간 점검")).toBeTruthy();
-      const resumeApproved = screen.getAllByRole("button", { name: "승인 후 재개" });
-      expect(resumeApproved).toHaveLength(1);
-
-      await userEvent.click(resumeApproved[0]!);
-      await waitFor(() => expect(latticeApi.resumeWorkflowRun).toHaveBeenCalledWith("w-1", true));
-      await userEvent.click(screen.getByRole("button", { name: "거부 후 재개" }));
-      await waitFor(() => expect(latticeApi.resumeWorkflowRun).toHaveBeenLastCalledWith("w-1", false));
-
-      await userEvent.click(screen.getByRole("button", { name: "중지" }));
-      await waitFor(() => expect(latticeApi.stopWorkflowRun).toHaveBeenCalledWith("w-1"));
-      expect(await screen.findByText("중지했어요")).toBeTruthy();
+      const inspect = vi.spyOn(workflowRunsApi, "inspect").mockResolvedValue({ ...ok(null), ok: false, status: 404 } as never);
+      const toggle = screen.getByRole("button", { name: "실행 상세" });
+      await userEvent.click(toggle);
+      expect(await screen.findByText("실행을 찾을 수 없습니다.")).toBeTruthy();
+      expect(inspect).toHaveBeenCalledWith("w-1");
+      await userEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: "승인 후 재개" })).toBeNull();
+      inspect.mockRestore();
     });
 
     it("shows the activity feed failure instead of swapping in runtime data silently", async () => {
@@ -399,39 +396,6 @@ describe("ActPage", () => {
       }, {}, { initialTab: "runs" });
       await waitFor(() => expect(screen.getByText("이 문서를 요약해줘")).toBeTruthy());
       expect(screen.queryByRole("button", { name: "중지" })).toBeNull();
-    });
-
-    it("never claims a stop the server refused", async () => {
-      const answers = [
-        ok({ stopped: false, reason: "run already finished" }),
-        ok({ stopped: false, reason: "run not found" }),
-        fail("멈출 수 없는 서버", {}),
-        fail("", {}),
-      ];
-      render({
-        activityRuns: ok({ runs: [{ run_id: "w-9", workflow_id: "wf", status: "running", name: "도는 작업" }] }),
-        stopWorkflowRun: () => Promise.resolve(answers.shift()),
-      }, {}, { initialTab: "runs" });
-      const stop = await screen.findByRole("button", { name: "중지" });
-      for (const text of ["이미 끝난 작업이라 중지하지 않았어요.", "서버가 이 작업을 중지하지 않았어요.", "멈출 수 없는 서버", "응답 없음"]) {
-        await userEvent.click(stop);
-        expect(await screen.findByText(text)).toBeTruthy();
-      }
-      expect(screen.queryByText("중지했어요")).toBeNull();
-    });
-
-    it("keeps the answer visible after the refreshed list shows the run finished", async () => {
-      let status = "running";
-      render({
-        activityRuns: () => Promise.resolve(ok({ runs: [{ run_id: "w-8", workflow_id: "wf", status, name: "곧 끝날 작업" }] })),
-        stopWorkflowRun: () => {
-          status = "cancelled";
-          return Promise.resolve(ok({ stopped: true }));
-        },
-      }, {}, { initialTab: "runs" });
-      await userEvent.click(await screen.findByRole("button", { name: "중지" }));
-      await waitFor(() => expect(screen.queryByRole("button", { name: "중지" })).toBeNull());
-      expect(screen.getByText("중지했어요")).toBeTruthy();
     });
 
     it("titles a run from a nested input object", async () => {

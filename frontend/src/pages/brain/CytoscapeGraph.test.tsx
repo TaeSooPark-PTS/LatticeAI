@@ -19,6 +19,9 @@ const h = vi.hoisted(() => {
     animateCalls: Array<{ target: unknown; opts: unknown }>;
     destroy: () => void;
     destroyed: boolean;
+    batch: (fn: () => void) => void;
+    add: ReturnType<typeof vi.fn>;
+    style: ReturnType<typeof vi.fn>;
     on: (event: string, selectorOrFn: unknown, maybeFn?: unknown) => void;
     nodes: () => { removeClass: (name: string) => void };
     removeClassCalls: string[];
@@ -59,6 +62,9 @@ const h = vi.hoisted(() => {
       destroy: () => {
         cy.destroyed = true;
       },
+      batch: (fn: () => void) => fn(),
+      add: vi.fn(),
+      style: vi.fn(() => ({ update: vi.fn() })),
       on: (event: string, selectorOrFn: unknown, maybeFn?: unknown) => {
         if (typeof selectorOrFn === "string") {
           handlers.push({ event, selector: selectorOrFn, fn: maybeFn as TapHandler["fn"] });
@@ -162,6 +168,37 @@ describe("CytoscapeGraph", () => {
     expect(screen.getByTestId("brain-cytoscape").getAttribute("aria-label")).toBe("지도");
   });
 
+  it("uses preset layout for positioned nodes and ignores edge positions", () => {
+    const model = { ...THREE, elements: [
+      ...THREE.elements.map((element) => ({ ...element, position: { x: 1, y: 2 } })),
+      { data: { id: "edge", source: "a", target: "b" } },
+    ] };
+    render(<CytoscapeGraph model={model} selectedId={null} onSelect={vi.fn()} fitSignal={0} />);
+    expect(lastCy().options.layout).toMatchObject({ name: "preset" });
+  });
+
+  it("populates large positioned preset graphs in animation-frame chunks", () => {
+    const queue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queue.push(cb);
+      return queue.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const nodes = Array.from({ length: 520 }, (_, index) => makeNode(`n-${index}`, `Node ${index}`));
+    const large = {
+      ...makeModel(nodes),
+      elements: nodes.map((node, index) => ({ data: { id: node.id }, position: { x: index, y: index } })),
+    };
+    render(<CytoscapeGraph model={large} selectedId={null} onSelect={vi.fn()} fitSignal={0} />);
+    const cy = lastCy();
+    expect(cy.options.elements).toEqual([]);
+    while (queue.length) {
+      queue.shift()!(16);
+    }
+    expect(cy.add).toHaveBeenCalledTimes(10);
+    expect(screen.getByTestId("brain-cytoscape").dataset.layout).toBe("preset");
+  });
+
   it("skips the zoom clamp when the layout already fits", () => {
     h.state.nextZoom = 1;
     render(<CytoscapeGraph model={THREE} selectedId={null} onSelect={vi.fn()} fitSignal={0} />);
@@ -241,17 +278,20 @@ describe("CytoscapeGraph", () => {
     document.documentElement.style.removeProperty("--border-strong");
   });
 
-  it("rebuilds canvas paint when the theme flips", () => {
+  it("updates canvas paint without rerunning layout when the theme flips", () => {
     const onSelect = vi.fn();
     useAppStore.setState({ theme: "dark" } as never);
     const { rerender } = render(
       <CytoscapeGraph model={THREE} selectedId={null} onSelect={onSelect} fitSignal={0} />,
     );
     const first = lastCy();
+    useAppStore.setState({ language: "en" } as never);
+    expect(first.style).not.toHaveBeenCalled();
     useAppStore.setState({ theme: "light" } as never);
     rerender(<CytoscapeGraph model={THREE} selectedId={null} onSelect={onSelect} fitSignal={0} />);
-    expect(first.destroyed).toBe(true);
-    expect(lastCy()).not.toBe(first);
+    expect(first.destroyed).toBe(false);
+    expect(lastCy()).toBe(first);
+    expect(first.style).toHaveBeenCalledOnce();
   });
 
   it("shows the narrow-search hint only when at most one node is visible", () => {
@@ -341,5 +381,23 @@ describe("CytoscapeGraph", () => {
     }
     expect(vi.mocked(cytoscape)).not.toHaveBeenCalled();
     expect(h.state.instances).toHaveLength(0);
+  });
+
+  it("orders group rules before selection, match, and kb-focus borders", () => {
+    render(<CytoscapeGraph model={THREE} selectedId="a" onSelect={vi.fn()} fitSignal={0} />);
+    const cy = lastCy();
+    const styles = cy.options.style as Array<{ selector: string; style: Record<string, unknown> }>;
+    const lastGroup = styles.reduce(
+      (last, entry, idx) => (entry.selector.startsWith("node[groupId =") ? idx : last),
+      -1,
+    );
+    expect(lastGroup).toBeGreaterThan(-1);
+    for (const selector of ["node.selected", "node.match", "node.kb-focus"]) {
+      const idx = styles.findIndex((entry) => entry.selector === selector);
+      expect(idx).toBeGreaterThan(lastGroup);
+    }
+    for (const entry of styles.filter((item) => item.selector.startsWith("node[groupId ="))) {
+      expect(entry.style["border-color"]).toBeUndefined();
+    }
   });
 });

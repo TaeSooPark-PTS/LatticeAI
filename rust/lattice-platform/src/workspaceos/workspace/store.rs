@@ -130,22 +130,24 @@ impl WorkspaceOsStore {
         parsed.is_object().then_some(parsed)
     }
 
-    fn save_sqlite_state(&self, state: &Value) {
-        let Ok(connection) = self.connect() else {
-            return;
-        };
-        let payload = serde_json::to_string(state).unwrap_or_else(|_| "{}".into());
+    fn save_sqlite_state(&self, state: &Value) -> Result<(), StoreError> {
+        let connection = self.connect().map_err(StoreError::Value)?;
+        let payload =
+            serde_json::to_string(state).map_err(|error| StoreError::Value(error.to_string()))?;
         let updated_at = state
             .get("updated_at")
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
             .map(str::to_string)
             .unwrap_or_else(now_iso);
-        let _ = connection.execute(
-            "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) \
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) \
              VALUES('current', ?1, ?2)",
-            rusqlite::params![payload, updated_at],
-        );
+                rusqlite::params![payload, updated_at],
+            )
+            .map_err(|error| StoreError::Value(error.to_string()))?;
+        Ok(())
     }
 
     fn import_json_state_once(&self, default: &Value) -> Value {
@@ -202,11 +204,32 @@ impl WorkspaceOsStore {
     }
 
     fn persist(&self, state: &mut Value) {
+        let _ = self.try_persist(state);
+    }
+
+    fn try_persist(&self, state: &mut Value) -> Result<(), StoreError> {
         state["version"] = json!(WORKSPACE_OS_VERSION);
         state["updated_at"] = json!(now_iso());
-        self.save_sqlite_state(state);
-        let text = serde_json::to_string_pretty(state).unwrap_or_else(|_| "{}".into());
-        lattice_auth::atomic::write_text(&self.state_path, &text);
+        self.save_sqlite_state(state)?;
+        let text = serde_json::to_string_pretty(state)
+            .map_err(|error| StoreError::Value(error.to_string()))?;
+        lattice_auth::atomic::try_write_text(&self.state_path, &text)
+            .map_err(|error| StoreError::Permission(error.to_string()))
+    }
+
+    pub fn try_mutate<T>(
+        &self,
+        body: impl FnOnce(&mut Value) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let guard = self.write_lock.lock().unwrap_or_else(|error| {
+            self.write_lock.clear_poison();
+            error.into_inner()
+        });
+        let mut state = self.load_state();
+        let outcome = body(&mut state)?;
+        self.try_persist(&mut state)?;
+        drop(guard);
+        Ok(outcome)
     }
 
     pub fn mutate<T>(
@@ -222,6 +245,35 @@ impl WorkspaceOsStore {
         self.persist(&mut state);
         drop(guard);
         Ok(outcome)
+    }
+
+    pub(crate) fn record_durable_notification(
+        &self,
+        workspace_id: &str,
+        payload: Value,
+    ) -> Result<Value, StoreError> {
+        let entry = {
+            let _guard = self
+                .write_lock
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let mut state = self.load_state();
+            let entry = Self::append_timeline_to_state(
+                &mut state,
+                "workflow",
+                "notification",
+                payload,
+                Some(workspace_id),
+            );
+            state["updated_at"] = json!(now_iso());
+            self.save_sqlite_state(&state)?;
+            let text = serde_json::to_string_pretty(&state)
+                .map_err(|error| StoreError::Value(error.to_string()))?;
+            lattice_auth::atomic::write_text(&self.state_path, &text);
+            entry
+        };
+        self.notify_timeline_entry(&entry);
+        Ok(entry)
     }
 
     pub fn append_timeline_to_state(

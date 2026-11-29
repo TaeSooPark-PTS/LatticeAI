@@ -1,9 +1,9 @@
 import * as React from "react";
-import cytoscape, { type Core } from "cytoscape";
+import cytoscape, { type Core, type StylesheetJson } from "cytoscape";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import type { ExplorerModel } from "./graphExplorer";
-import { resolveTokenColor } from "./graphExplorer";
+import { graphGroupColor, resolveTokenColor } from "./graphExplorer";
 
 function canvasTheme() {
   return {
@@ -16,32 +16,9 @@ function canvasTheme() {
   };
 }
 
-export function CytoscapeGraph({
-  model,
-  selectedId,
-  onSelect,
-  fitSignal,
-  ariaLabel,
-}: {
-  model: ExplorerModel;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
-  fitSignal: number;
-  ariaLabel?: string;
-}) {
-  const language = useAppStore((state) => state.language);
-  const theme = useAppStore((state) => state.theme);
-  const hostRef = React.useRef<HTMLDivElement | null>(null);
-  const cyRef = React.useRef<Core | null>(null);
-  const [kbIndex, setKbIndex] = React.useState<number | null>(null);
-  React.useEffect(() => {
-    if (!hostRef.current) return;
-    cyRef.current?.destroy();
-    const paint = canvasTheme();
-    cyRef.current = cytoscape({
-      container: hostRef.current,
-      elements: model.elements,
-      style: [
+function canvasStyle(): StylesheetJson {
+  const paint = canvasTheme();
+  return [
         {
           selector: "node",
           style: {
@@ -51,6 +28,7 @@ export function CytoscapeGraph({
             color: paint.ink,
             label: "data(displayLabel)",
             "font-size": 10,
+            "min-zoomed-font-size": 7,
             "font-weight": 600,
             "text-outline-color": paint.field,
             "text-outline-width": 2.5,
@@ -70,6 +48,10 @@ export function CytoscapeGraph({
             "text-halign": "center",
           },
         },
+        ...["knowledge", "source", "activity", "memory", "people", "system", "other"].map((group) => ({
+          selector: `node[groupId = "${group}"]`,
+          style: { "background-color": graphGroupColor(group) },
+        })),
         {
           selector: "node.selected",
           style: {
@@ -112,8 +94,38 @@ export function CytoscapeGraph({
             opacity: 1,
           },
         },
-      ],
-      layout: {
+      ];
+}
+
+export function CytoscapeGraph({
+  model,
+  selectedId,
+  onSelect,
+  fitSignal,
+  ariaLabel,
+}: {
+  model: ExplorerModel;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  fitSignal: number;
+  ariaLabel?: string;
+}) {
+  const language = useAppStore((state) => state.language);
+  const hostRef = React.useRef<HTMLDivElement | null>(null);
+  const cyRef = React.useRef<Core | null>(null);
+  const [kbIndex, setKbIndex] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (!hostRef.current) return;
+    const preset = model.elements.every((element) => element.data.source !== undefined || element.position !== undefined);
+    const host = hostRef.current;
+    delete host.dataset.layout;
+    const chunked = preset && model.elements.length > 512;
+    cyRef.current?.destroy();
+    const cy = cytoscape({
+      container: host,
+      elements: chunked ? [] : model.elements,
+      style: canvasStyle(),
+      layout: preset ? { name: "preset", fit: !chunked, padding: 32 } : {
         name: "cose",
         animate: false,
         idealEdgeLength: 120,
@@ -125,17 +137,48 @@ export function CytoscapeGraph({
       },
       maxZoom: 1.4,
     });
-    if (cyRef.current.zoom() > 1.4) {
-      cyRef.current.zoom(1.4);
-      cyRef.current.center();
+    cyRef.current = cy;
+    if (cy.zoom() > 1.4) {
+      cy.zoom(1.4);
+      cy.center();
     }
-    cyRef.current.on("tap", "node", (event) => onSelect(String(event.target.id())));
-    cyRef.current.on("tap", (event) => {
-      if (event.target === cyRef.current) onSelect(null);
+    cy.on("tap", "node", (event) => onSelect(String(event.target.id())));
+    cy.on("tap", (event) => {
+      if (event.target === cy) onSelect(null);
     });
     setKbIndex(null);
-    return () => cyRef.current?.destroy();
-  }, [model.elements, onSelect, theme]);
+    let frame = 0;
+    if (chunked) {
+      let offset = 0;
+      const populate = () => {
+        const next = offset + 52;
+        cy.batch(() => {
+          cy.add(model.elements.slice(offset, next));
+        });
+        offset = next;
+        if (offset < model.elements.length) {
+          frame = requestAnimationFrame(populate);
+        } else {
+          frame = requestAnimationFrame(() => {
+            cy.fit(undefined, 32);
+            host.dataset.layout = "preset";
+          });
+        }
+      };
+      frame = requestAnimationFrame(populate);
+    } else {
+      host.dataset.layout = preset ? "preset" : "cose";
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      cy.destroy();
+      cyRef.current = null;
+    };
+  }, [model.elements, onSelect]);
+
+  React.useEffect(() => useAppStore.subscribe((current, previous) => {
+    if (current.theme !== previous.theme) cyRef.current?.style(canvasStyle()).update();
+  }), []);
 
   React.useEffect(() => {
     if (!cyRef.current) return;

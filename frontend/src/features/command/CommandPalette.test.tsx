@@ -302,6 +302,25 @@ describe("CommandPalette", () => {
     expect(useAppStore.getState().graphViewMode).toBe("2d");
     expect(window.location.hash).toBe("#/knowledge-graph");
   });
+
+  it("includes pinned collections filtered by the query", async () => {
+    const { collectionsApi } = await import("@/api/collections");
+    mockBriefing({ sections: {}, quick_actions: [] }, false);
+    vi.spyOn(collectionsApi, "list").mockResolvedValue({
+      ok: true,
+      status: 200,
+      source: "live",
+      data: {
+        collections: [
+          { id: "c1", name: "Launch Pins", query: "launch", filters: {}, pinned: true, revision: 1, last_seen_at: null, created_at: 1, updated_at: 1 },
+          { id: "c2", name: "Hidden Draft", query: "draft", filters: {}, pinned: false, revision: 1, last_seen_at: null, created_at: 1, updated_at: 1 },
+        ],
+      },
+    } as never);
+    renderWithClient(<CommandPalette language="en" initialOpen />);
+    expect(await screen.findByText("Launch Pins")).toBeTruthy();
+    expect(screen.queryByText("Hidden Draft")).toBeNull();
+  });
 });
 
 describe("DailyBriefingPanel", () => {

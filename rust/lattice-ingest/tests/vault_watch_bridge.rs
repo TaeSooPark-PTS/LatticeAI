@@ -357,7 +357,7 @@ async fn a_watched_vault_delivers_notes_into_the_brain_and_never_asks_the_worker
         1,
         "the PDF was parsed"
     );
-    assert!(install.seams.count("/worker/extract") >= 3);
+    assert_eq!(install.seams.count("/worker/extract"), 0);
     assert!(install.seams.count("/worker/embed") >= 3);
 
     let documents = install.documents();
@@ -376,6 +376,7 @@ async fn a_watched_vault_delivers_notes_into_the_brain_and_never_asks_the_worker
         .expect("the new note");
     let metadata: Value = serde_json::from_str(metadata).expect("node metadata");
     assert_eq!(metadata["source_type"], "note");
+    assert_eq!(metadata["extractor"], "rules-native");
     assert_eq!(metadata["owner"], "owner@lattice.test");
     assert_eq!(metadata["workspace_id"], "personal");
     assert_eq!(metadata["folder_watch"], true);
@@ -694,4 +695,46 @@ fn urlencode(value: &str) -> String {
         }
     }
     out
+}
+
+#[tokio::test]
+async fn pause_preserves_the_baseline_and_resume_reconciles_changes() {
+    let data = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let install = boot(data.path()).await;
+    let enabled = install.enable(folder.path()).await;
+    let id = enabled["watch"]["id"].as_str().unwrap();
+    let owner = "owner@lattice.test";
+    assert_eq!(
+        local_files_api::set_indexing_watch(&install.state, id, owner, "other", false),
+        Err(local_files_api::IndexingError::NotFound)
+    );
+    local_files_api::set_indexing_watch(&install.state, id, owner, "personal", false).unwrap();
+    std::fs::write(folder.path().join("paused.md"), "# Added while paused\n").unwrap();
+    let paused = local_files_api::scan_watches(&install.state).await;
+    assert_eq!(paused["watches"], json!([]));
+    assert!(install.documents().is_empty());
+
+    let missing_brain = Arc::new(LocalFilesState::new(
+        AuthState::new(AuthConfig::default()),
+        None,
+        RuntimeConfig::resolve(data.path().to_str(), None, None, Some(data.path())),
+    ));
+    assert_eq!(
+        local_files_api::set_indexing_watch(&missing_brain, id, owner, "personal", true),
+        Err(local_files_api::IndexingError::Unavailable)
+    );
+    assert_eq!(
+        local_files_api::scan_watches(&missing_brain).await["status"],
+        "unavailable"
+    );
+
+    for _ in 0..2 {
+        let result =
+            local_files_api::set_indexing_watch(&install.state, id, owner, "personal", true)
+                .unwrap();
+        assert_eq!(result["source"]["watch_enabled"], true);
+    }
+    local_files_api::scan_watches(&install.state).await;
+    assert_eq!(install.documents().len(), 1);
 }

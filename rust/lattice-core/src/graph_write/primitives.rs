@@ -75,16 +75,14 @@ impl GraphWriter {
                 visibility: spec.visibility.as_deref(),
             },
         )?;
-        txn.execute(
-            "INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
+        txn.prepare_cached("INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(id) DO UPDATE SET \
                title=excluded.title, \
                summary=excluded.summary, \
                metadata_json=excluded.metadata_json, \
                raw_json=excluded.raw_json, \
-               updated_at=excluded.updated_at",
-            rusqlite::params![
+               updated_at=excluded.updated_at")?.execute(rusqlite::params![
                 spec.id,
                 spec.node_type,
                 title_s,
@@ -93,8 +91,7 @@ impl GraphWriter {
                 json_of(&spec.raw),
                 now,
                 now,
-            ],
-        )?;
+            ])?;
         if self.should_persist_bm25_sidecar(txn) {
             let (stats, _) = crate::bm25_stats::compute_node_bm25_stats(
                 &spec.id,
@@ -193,22 +190,22 @@ impl GraphWriter {
                 legacy_type: Some(&v2_legacy),
             },
         )?;
-        txn.execute(
+        txn.prepare_cached(
             "INSERT INTO edges(id, from_node, to_node, type, weight, metadata_json, created_at) \
              VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(from_node, to_node, type) DO UPDATE SET \
                weight=max(edges.weight, excluded.weight), \
                metadata_json=excluded.metadata_json",
-            rusqlite::params![
-                edge_id,
-                spec.from_node,
-                spec.to_node,
-                edge_type,
-                spec.weight,
-                meta_json,
-                now,
-            ],
-        )?;
+        )?
+        .execute(rusqlite::params![
+            edge_id,
+            spec.from_node,
+            spec.to_node,
+            edge_type,
+            spec.weight,
+            meta_json,
+            now,
+        ])?;
         Ok(edge_id)
     }
 
@@ -246,17 +243,17 @@ impl GraphWriter {
             index_text,
             metadata,
         } = *row;
-        txn.execute(
+        txn.prepare_cached(
             "INSERT OR REPLACE INTO chunks(id, source_node, text, metadata_json, created_at) \
              VALUES (?, ?, ?, ?, ?)",
-            rusqlite::params![
-                chunk_id,
-                source_node,
-                text,
-                json_of(metadata),
-                self.clock.now_iso(),
-            ],
-        )?;
+        )?
+        .execute(rusqlite::params![
+            chunk_id,
+            source_node,
+            text,
+            json_of(metadata),
+            self.clock.now_iso(),
+        ])?;
         let mut vector_metadata = metadata.clone();
         vector_metadata.insert(
             "parent_source_node".into(),
@@ -294,17 +291,13 @@ impl GraphWriter {
     ) -> Result<bool, CoreError> {
         let text = clean_text(&item.text);
         if text.chars().count() < 2 {
-            txn.execute(
-                "DELETE FROM vector_embeddings WHERE item_id=?",
-                rusqlite::params![item.item_id],
-            )?;
+            txn.prepare_cached("DELETE FROM vector_embeddings WHERE item_id=?")?
+                .execute(rusqlite::params![item.item_id])?;
             return Ok(false);
         }
         let text_hash = sha256_text(&text);
-        let mut metadata_buf;
-        let (embedding, dim, model, metadata_ref) = match supplied
-            .filter(|vector| !vector.values.is_empty())
-        {
+        let supplied = supplied.filter(|vector| !vector.values.is_empty());
+        let (dim, model) = match supplied {
             Some(vector) => {
                 if vector.dim > 0 && vector.values.len() != vector.dim {
                     return Err(CoreError::InvalidRequest(format!(
@@ -317,21 +310,35 @@ impl GraphWriter {
                 if vector.values.iter().any(|value| !value.is_finite()) {
                     return Err(CoreError::InvalidRequest(format!(
                         "supplied vector for {} contains non-finite values",
-                        vector.model_id
+                        vector.model_id,
                     )));
                 }
-                let dim = if vector.dim > 0 {
-                    vector.dim
-                } else {
-                    vector.values.len()
-                };
                 let model = if vector.model_id.is_empty() {
-                    self.embedder.model_id().to_string()
+                    self.embedder.model_id()
                 } else {
-                    vector.model_id.clone()
+                    &vector.model_id
                 };
-                let contract =
-                    crate::embeddings::EmbeddingIndexContract::from_parts(None, model.clone(), dim);
+                (vector.values.len() as i64, model)
+            }
+            None => (self.embedder.dim() as i64, self.embedder.model_id()),
+        };
+        let existing = txn
+            .prepare_cached(
+                "SELECT 1 FROM vector_embeddings
+             WHERE item_id=? AND text_hash=? AND embedding_dim=? AND embedding_model=?",
+            )?
+            .exists(rusqlite::params![item.item_id, text_hash, dim, model])?;
+        if existing {
+            return Ok(false);
+        }
+        let mut metadata_buf;
+        let (embedding, metadata_ref) = match supplied {
+            Some(vector) => {
+                let contract = crate::embeddings::EmbeddingIndexContract::from_parts(
+                    None,
+                    model,
+                    dim as usize,
+                );
                 metadata_buf = item.metadata.clone();
                 metadata_buf.insert(
                     "embedding_grade".into(),
@@ -346,12 +353,7 @@ impl GraphWriter {
                     "embedding_normalization".into(),
                     Value::String(contract.normalization.clone()),
                 );
-                (
-                    self.embedder.encode(&vector.values),
-                    dim as i64,
-                    model,
-                    &metadata_buf,
-                )
+                (self.embedder.encode(&vector.values), &metadata_buf)
             }
             None => {
                 let encoded = match precomputed_native {
@@ -360,28 +362,10 @@ impl GraphWriter {
                         .embedder
                         .encode(&self.embedder.embed(&truncate_chars(&text, 50_000))),
                 };
-                (
-                    encoded,
-                    self.embedder.dim() as i64,
-                    self.embedder.model_id().to_string(),
-                    &item.metadata,
-                )
+                (encoded, &item.metadata)
             }
         };
-        let existing: Option<(String, i64, String)> = txn
-            .query_row(
-                "SELECT text_hash, embedding_dim, embedding_model \
-                 FROM vector_embeddings WHERE item_id=?",
-                rusqlite::params![item.item_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .ok();
-        if let Some((hash, stored_dim, stored_model)) = existing {
-            if hash == text_hash && stored_dim == dim && stored_model == model {
-                return Ok(false);
-            }
-        }
-        txn.execute(
+        txn.prepare_cached(
             "INSERT INTO vector_embeddings( \
                item_id, item_type, source_node, text_hash, embedding, \
                embedding_dim, embedding_model, metadata_json, indexed_at) \
@@ -395,18 +379,18 @@ impl GraphWriter {
                embedding_model=excluded.embedding_model, \
                metadata_json=excluded.metadata_json, \
                indexed_at=excluded.indexed_at",
-            rusqlite::params![
-                item.item_id,
-                item.item_type,
-                item.source_node,
-                text_hash,
-                embedding,
-                dim,
-                model,
-                json_of(metadata_ref),
-                self.clock.now_iso(),
-            ],
-        )?;
+        )?
+        .execute(rusqlite::params![
+            item.item_id,
+            item.item_type,
+            item.source_node,
+            text_hash,
+            embedding,
+            dim,
+            model,
+            json_of(metadata_ref),
+            self.clock.now_iso(),
+        ])?;
         Ok(true)
     }
 

@@ -81,6 +81,10 @@ WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "오디오가 {size} bytes 입니다. 한도는 {limit} bytes 입니다.",
         "en": "The audio is {size} bytes; the limit is {limit} bytes.",
     },
+    "worker_compute.extract_llm_unavailable": {
+        "ko": "개념 추출에 사용할 모델이 준비되지 않았습니다.",
+        "en": "A model is unavailable for concept extraction.",
+    },
     "worker_compute.extract_kind_invalid": {
         "ko": "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
         "en": "'{kind}' is not an extraction kind. Use one of {allowed}.",
@@ -96,10 +100,6 @@ WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
     "worker_compute.rerank_batch_too_large": {
         "ko": "재순위 후보가 {count}개입니다. 한 번에 {limit}개까지입니다.",
         "en": "The rerank batch has {count} documents; the limit is {limit}.",
-    },
-    "worker_compute.vector_query_invalid": {
-        "ko": "벡터 질의는 embedding_model, embedding_dim, vector 가 필요합니다.",
-        "en": "A vector query needs embedding_model, embedding_dim, and vector.",
     },
 }
 
@@ -163,7 +163,6 @@ from .worker_compute_render import (
     RenderPptxRequest,
     RenderXlsxRequest,
     RerankRequest,
-    VectorQueryRequest,
     build_docx_bytes,
     build_pdf_bytes,
     build_pptx_bytes,
@@ -171,22 +170,43 @@ from .worker_compute_render import (
 )
 
 
-def build_extract_reply(text: str, kind: str) -> Dict[str, Any]:
+def build_extract_reply(text: str, kind: str, language: str = "en") -> Dict[str, Any]:
+    from lattice_brain.graph._kg_common.extraction import (
+        _llm_extract_concepts,
+        _llm_extract_triples,
+    )
+    from lattice_brain.graph._kg_common.normalize import merge_entity_aliases
+
+    from .worker_seams import llm_extraction_ready
+
+    limit = EXTRACT_LIMITS[kind]
+    if not llm_extraction_ready():
+        raise http_error(503, "worker_compute.extract_llm_unavailable", language)
+    raw_concepts = merge_entity_aliases(_llm_extract_concepts(text, limit) or [], text)[
+        :limit
+    ]
+    if not raw_concepts:
+        raise http_error(503, "worker_compute.extract_llm_unavailable", language)
+    raw_triples = _llm_extract_triples(text, raw_concepts)
+    if raw_triples is None:
+        raise http_error(503, "worker_compute.extract_llm_unavailable", language)
+    return format_extract_reply(text, raw_concepts, raw_triples)
+
+
+def format_extract_reply(
+    text: str, raw_concepts: List[str], raw_triples: List[Dict[str, Any]]
+) -> Dict[str, Any]:
     from lattice_brain.graph._kg_common import (
         _classify_node_type,
-        _extract_concepts,
-        _extract_triples,
         _semantic_items,
     )
 
-    limit = EXTRACT_LIMITS[kind]
-    raw_concepts = _extract_concepts(text, limit=limit)
     concepts = [
         {"text": concept, "node_type": _classify_node_type(concept, text)}
         for concept in raw_concepts
     ]
     triples: List[Dict[str, Any]] = []
-    for triple in _extract_triples(text, raw_concepts):
+    for triple in raw_triples:
         triples.append(
             {
                 "subject": triple["subject"],
@@ -216,7 +236,6 @@ class _WorkerComputeDeps:
     transcriber: Optional[Callable[[str], str]]
     require_user: Callable[[Request], Any]
     enforce_rate_limit: Callable[[str, str], None]
-    db_path: Any
     reranker: Any = None
 
 
@@ -482,7 +501,10 @@ def _register_media_and_extract_routes(
             "detail": "",
         }
 
-    @router.post("/worker/extract")
+    @router.post(
+        "/worker/extract",
+        responses={503: {"description": "LLM extraction unavailable"}},
+    )
     async def worker_extract(req: ExtractRequest, request: Request):
         _require_seam(request)
         _admit(deps, request)
@@ -496,26 +518,7 @@ def _register_media_and_extract_routes(
                 kind=req.kind,
                 allowed=", ".join(EXTRACT_KINDS),
             )
-        return await asyncio.to_thread(build_extract_reply, req.text, kind)
-
-    @router.post("/worker/vector/query")
-    async def worker_vector_query(req: VectorQueryRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        language = resolve_language(request)
-        if not req.embedding_model or req.embedding_dim <= 0 or not req.vector:
-            raise http_error(422, "worker_compute.vector_query_invalid", language)
-        from latticeai.core.vector_index import query_sidecar
-
-        return await asyncio.to_thread(
-            query_sidecar,
-            workspace=req.workspace,
-            embedding_model=req.embedding_model,
-            embedding_dim=req.embedding_dim,
-            vector=req.vector,
-            k=req.k,
-            db_path=deps.db_path,
-        )
+        return await asyncio.to_thread(build_extract_reply, req.text, kind, language)
 
 
 def _register_rerank_route(router: APIRouter, deps: _WorkerComputeDeps) -> None:
@@ -567,7 +570,6 @@ def create_worker_compute_router(
     transcriber: Optional[Callable[[str], str]] = None,
     require_user: Callable[[Request], Any],
     enforce_rate_limit: Callable[[str, str], None],
-    db_path: Any = None,
     reranker: Any = None,
 ) -> APIRouter:
     deps = _WorkerComputeDeps(
@@ -575,7 +577,6 @@ def create_worker_compute_router(
         transcriber=transcriber,
         require_user=require_user,
         enforce_rate_limit=enforce_rate_limit,
-        db_path=db_path,
         reranker=reranker,
     )
     router = APIRouter()
@@ -599,7 +600,6 @@ __all__ = [
     "ExtractRequest",
     "ParseRequest",
     "RerankRequest",
-    "VectorQueryRequest",
     "RenderDocxRequest",
     "RenderPdfRequest",
     "RenderPptxRequest",

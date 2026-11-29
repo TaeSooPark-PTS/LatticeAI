@@ -47,21 +47,12 @@ pub(super) async fn deliver(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| relative_path.to_string());
-    let text = if enrich::needs_parse(&filename, &bytes) {
-        enrich::parse_via_seam(seam, &filename, &bytes)
-            .await
-            .as_ref()
-            .map(enrich::parsed_text)
-            .unwrap_or_default()
-    } else {
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
+    let (text, parsed) = enrich::file_text(seam, &filename, &bytes).await?;
     if text.trim().is_empty() {
-        return Err(
-            "no readable text: the file is binary and the parse seam did not answer".into(),
-        );
+        return Err("no readable text".into());
     }
     let mut note = NoteSubmission::from_watched_file(root, relative_path, &text, Some(watch_id));
+    note.metadata.extend(parsed);
     crate::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
     if stored.is_some()
         && try_incremental_sync_async(ingestor, seam, &note, &uri, None, owner, workspace_id).await
@@ -85,10 +76,19 @@ pub(super) async fn deliver_moved_file(
     workspace_id: Option<&str>,
 ) -> Result<Delivered, String> {
     let target = root.join(relative);
-    let content = std::fs::read_to_string(&target).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&target).map_err(|e| e.to_string())?;
+    let filename = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(relative);
+    let (content, parsed) = enrich::file_text(seam, filename, &bytes).await?;
+    if content.trim().is_empty() {
+        return Err("no readable text".into());
+    }
     let uri = target.display().to_string();
     let from_uri = root.join(from_relative).display().to_string();
     let mut note = NoteSubmission::from_watched_file(root, relative, &content, None);
+    note.metadata.extend(parsed);
     note.metadata
         .insert("moved_from_uri".to_string(), serde_json::json!(from_uri));
     let meta = std::fs::metadata(&target).map_err(|e| e.to_string())?;
@@ -98,7 +98,7 @@ pub(super) async fn deliver_moved_file(
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
-    let sha = lattice_core::sha256_text(&note.content);
+    let sha = crate::fingerprint::hash_bytes(&bytes);
     crate::fingerprint::attach(&mut note.metadata, meta.len(), mtime, &sha);
     if try_incremental_sync_async(
         ingestor,

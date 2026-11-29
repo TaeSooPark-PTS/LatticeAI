@@ -551,3 +551,96 @@ test("the network boundary dial is reachable and gates cloud behind an acknowled
 
   expect(errors).toEqual([]);
 });
+
+for (const language of ["en", "ko"]) {
+  const ko = language === "ko";
+  test(`archive modes, runtime controls, and saved searches fit at narrow width (${language})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(({ language }) => {
+      localStorage.setItem("lattice.productFlow.complete", "true");
+      localStorage.setItem("lattice.language", language);
+      localStorage.setItem("lattice.mode", "advanced");
+      localStorage.setItem("lattice.graphViewMode", "2d");
+    }, { language });
+    await page.goto("/app#/settings");
+    await expect(page.getByRole("meter", { name: ko ? "클라우드 세션 사용량" : "Cloud session usage" })).toHaveAttribute("aria-valuenow", "12500");
+
+    await page.getByPlaceholder(ko ? "검사 또는 복원할 아카이브 경로" : "archive path for inspect/restore").fill("/tmp/demo.latticebrain");
+    await page.getByPlaceholder(ko ? "아카이브 암호문" : "archive passphrase").fill("visual-passphrase");
+    const mode = page.getByLabel(ko ? "가져오기 방식" : "Import mode");
+    const preview = page.getByRole("button", { name: ko ? "가져오기 미리보기" : "Preview import" });
+    const apply = page.getByRole("button", { name: ko ? "Brain 가져오기" : "Import Brain", exact: true });
+    await expect(mode).toHaveValue("merge");
+    const merged = page.waitForRequest((request) => request.url().endsWith("/archive/import") && request.postDataJSON().mode === "merge");
+    await preview.click();
+    expect((await merged).postDataJSON()).toMatchObject({ dry_run: true, confirm: false });
+    await expect(page.getByText(ko ? /충돌 1/ : /Conflicts 1/)).toBeVisible();
+    await mode.selectOption("replace");
+    await expect(apply).toBeDisabled();
+    await preview.click();
+    const confirm = page.getByRole("checkbox", { name: ko ? "현재 Brain의 데이터를 교체하는 데 동의합니다" : "I confirm replacement of this Brain’s data" });
+    await confirm.check();
+    const replaced = page.waitForRequest((request) => request.url().endsWith("/archive/import") && !request.postDataJSON().dry_run);
+    await apply.click();
+    expect((await replaced).postDataJSON()).toMatchObject({ mode: "replace", confirm: true });
+
+    await page.goto("/app#/capture");
+    const pause = page.getByRole("button", { name: ko ? "일시 정지" : "Pause watching", exact: true });
+    await pause.click();
+    await page.getByRole("button", { name: ko ? "다시 시작" : "Resume watching", exact: true }).click();
+    await expect(pause).toBeVisible();
+
+    await page.goto("/app#/act/runs");
+    const inspector = ko ? "실행 상세" : "Inspect run";
+    await page.getByRole("button", { name: inspector, exact: true }).first().click();
+    await expect(page.getByRole("region", { name: inspector })).toBeVisible();
+
+    await page.goto("/app#/hybrid-search");
+    await page.getByPlaceholder(ko ? "사람, 문서, 주제로 검색" : "Search people, documents, or topics").fill(`Release ${language}`);
+    await page.getByRole("button", { name: ko ? "기억에서 찾기" : "Search memory", exact: true }).click();
+    await page.getByRole("button", { name: ko ? "이 검색 저장" : "Save this search" }).click();
+    await page.getByRole("checkbox", { name: ko ? "고정" : "Pin", exact: true }).check();
+    await page.getByRole("button", { name: ko ? "저장" : "Save", exact: true }).click();
+    await page.getByRole("button", { name: `Release ${language}`, exact: true }).click();
+    await expect(page.getByText(ko ? "새 결과 1개" : "1 new results")).toBeVisible();
+    await page.getByRole("button", { name: ko ? "확인한 결과로 표시" : "Mark as seen" }).click();
+    await expect(page.getByRole("button", { name: ko ? "확인 완료" : "Marked as seen" })).toBeDisabled();
+
+    await page.goto("/app#/brain");
+    await expect(page.getByRole("link", { name: `Release ${language}`, exact: true })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("option", { name: `Release ${language}`, exact: true })).toBeVisible();
+
+    await page.goto("/app#/knowledge-graph");
+    await expect(page.getByTestId("brain-cytoscape")).toHaveAttribute("data-layout", "preset");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+}
+
+test("the 500-node preset graph avoids layout long tasks", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setExtraHTTPHeaders({ "x-visual-large-graph": "1" });
+  await bypassProductFlow(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("lattice.graphViewMode", "2d");
+    window.graphLongTasks = [];
+    new PerformanceObserver((entries) => {
+      window.graphLongTasks.push(...entries.getEntries().map(({ startTime, duration }) => ({ startTime, duration })));
+    }).observe({ type: "longtask", buffered: true });
+  });
+  await page.goto("/app#/hybrid-search");
+  await expect(page.getByText("저장된 검색", { exact: true })).toBeVisible();
+  const graph = page.waitForResponse((response) => response.url().includes("/knowledge-graph/graph?") && response.url().includes("layout=precomputed"));
+  await page.evaluate(() => { window.location.hash = "/knowledge-graph"; });
+  const payload = await (await graph).json();
+  expect(payload.nodes).toHaveLength(500);
+  expect(payload.edges).toHaveLength(1500);
+  await expect(page.getByTestId("brain-cytoscape")).toHaveAttribute("data-layout", "preset");
+  await expect(page.getByText(/500.*1,500/).first()).toBeVisible();
+  const graphTasks = await page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const graph = performance.getEntriesByType("resource").find((entry) => entry.name.includes("/knowledge-graph/graph?"));
+    return window.graphLongTasks.filter((entry) => entry.startTime >= graph.responseEnd);
+  });
+  expect(graphTasks).toEqual([]);
+});

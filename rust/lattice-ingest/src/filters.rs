@@ -200,15 +200,9 @@ mod tests {
             assert!(!extensions.contains(unwanted), "{unwanted}");
         }
         assert!(is_document_extension(".pdf"));
-        assert!(
-            is_document_extension(".docx"),
-            "the worker extracts it, we do not"
-        );
+        assert!(is_document_extension(".docx"));
         assert!(!is_document_extension(".md"));
-        assert!(
-            !is_document_extension(".htm"),
-            "markup is read inline, then parsed"
-        );
+        assert!(!is_document_extension(".htm"));
         assert!(default_skip_dirs().contains("node_modules"));
     }
 

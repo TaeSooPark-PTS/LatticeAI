@@ -1,3 +1,4 @@
+use lattice_core::extract::{ExtractKind, Extractor};
 use std::path::{Path, PathBuf};
 
 use axum::http::{HeaderMap, StatusCode};
@@ -6,7 +7,7 @@ use fancy_regex::Regex;
 use lattice_agent::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::OrderedMap;
-use lattice_core::graph_write::types::{ExtractReply, IngestionRecord, SuppliedVector};
+use lattice_core::graph_write::types::{IngestionRecord, SuppliedVector};
 use lattice_core::messages::{self, LANGUAGE_HEADER};
 use serde_json::{json, Map, Value};
 
@@ -341,8 +342,6 @@ pub async fn direct_file_action(
     )
 }
 
-const EXTRACT_PATH: &str = "/worker/extract";
-
 pub(crate) async fn ingest_generated(
     state: &ChatState,
     rel_path: &str,
@@ -361,7 +360,9 @@ pub(crate) async fn ingest_generated(
         .unwrap_or(rel_path)
         .to_string();
     let enrichment = format!("{filename}\n{content}");
-    let extracted = extract_for_file(state, &enrichment).await;
+    let extracted = Extractor::new(state.worker.as_ref().map(|worker| worker.client()))
+        .extract(&enrichment, ExtractKind::Document)
+        .await;
     let embedding = embed_for_file(state, &enrichment).await;
     let native_agrees = match embedding.as_ref() {
         Some(vector) => {
@@ -377,6 +378,8 @@ pub(crate) async fn ingest_generated(
     let mut metadata = Map::new();
     metadata.insert("origin".into(), json!("generated_file"));
     metadata.insert("route".into(), json!("direct_write_file"));
+    extracted.record(&mut metadata);
+    let extracted = extracted.reply;
     let path = state.config.agent_root.join(rel_path);
     let source_uri = format!("workspace://{rel_path}");
     let request = lattice_core::graph_write::types::IngestFileRequest {
@@ -438,24 +441,6 @@ fn failed_ingest(detail: &str) -> Value {
         "status": "failed",
         "detail": detail.chars().take(200).collect::<String>(),
     })
-}
-
-async fn extract_for_file(state: &ChatState, text: &str) -> ExtractReply {
-    if text.trim().is_empty() {
-        return ExtractReply::default();
-    }
-    let Some(worker) = state.worker.as_ref() else {
-        return ExtractReply::default();
-    };
-    let body = json!({"text": text, "kind": "document"});
-    match worker
-        .client()
-        .post_idempotent_compute(EXTRACT_PATH, &body)
-        .await
-    {
-        Ok(payload) => ExtractReply::from_json(&payload),
-        Err(_) => ExtractReply::default(),
-    }
 }
 
 async fn embed_for_file(state: &ChatState, text: &str) -> Option<SuppliedVector> {

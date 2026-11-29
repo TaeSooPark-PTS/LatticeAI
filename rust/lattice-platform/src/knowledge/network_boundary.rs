@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{Query, State};
@@ -8,6 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
+use lattice_core::cloud_budget::{budget_for, scope_key};
 use lattice_core::db::RuntimeConfig;
 use serde_json::{json, Value};
 
@@ -16,7 +17,6 @@ use crate::http_reply::{detail, json_ok, missing_fields, parse_json_object};
 #[path = "network_boundary_stores.rs"]
 mod stores;
 use stores::network_mode_catalog;
-pub(crate) use stores::TokenBudget;
 pub use stores::{BoundaryStore, PolicyStore};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -47,7 +47,7 @@ pub struct NetworkBoundaryState {
     pub config: Arc<RuntimeConfig>,
     pub boundary: Arc<BoundaryStore>,
     pub policy: Arc<PolicyStore>,
-    pub(crate) budgets: Arc<Mutex<HashMap<String, TokenBudget>>>,
+    preview_tokens: fn(&str, &str) -> i64,
     pub graph: Option<lattice_core::graph_write::GraphWriter>,
     pub workspaces: Option<Arc<crate::workspaceos::workspace::WorkspaceService>>,
 }
@@ -59,11 +59,20 @@ impl NetworkBoundaryState {
             auth,
             boundary: Arc::new(BoundaryStore::open(data.join("network_boundary.json"))),
             policy: Arc::new(PolicyStore::open(data.join("hybrid_policy.json"))),
-            budgets: Arc::new(Mutex::new(HashMap::new())),
             config: Arc::new(config),
+            preview_tokens: |message, context| {
+                (message.chars().count() + context.chars().count())
+                    .div_ceil(4)
+                    .max(1) as i64
+            },
             graph: None,
             workspaces: None,
         }
+    }
+
+    pub fn with_preview_tokens(mut self, estimate: fn(&str, &str) -> i64) -> Self {
+        self.preview_tokens = estimate;
+        self
     }
 
     pub fn with_workspaces(
@@ -110,14 +119,6 @@ fn email_of(identity: &lattice_auth::Identity) -> Option<String> {
     }
 }
 
-fn budget_key(user: Option<&str>, workspace: Option<&str>) -> String {
-    format!(
-        "{}|{}",
-        user.unwrap_or("anon"),
-        workspace.unwrap_or("global")
-    )
-}
-
 async fn get_network_boundary(
     State(state): State<NetworkBoundaryState>,
     headers: HeaderMap,
@@ -129,19 +130,17 @@ async fn get_network_boundary(
     };
     let user = email_of(&identity);
     let requested_ws = scope(&headers, query.get("workspace_id").map(String::as_str));
-    if requested_ws.is_some() {
-        if let Err(err) = super::network_boundary_guard::resolve_read_scope(
-            state.workspaces.as_deref(),
-            user.as_deref(),
-            requested_ws.as_deref(),
-        ) {
-            return detail(StatusCode::FORBIDDEN, &err);
-        }
-    }
-    let ws = requested_ws;
+    let ws = match super::network_boundary_guard::resolve_read_scope(
+        state.workspaces.as_deref(),
+        user.as_deref(),
+        requested_ws.as_deref(),
+    ) {
+        Ok((workspace, _)) => workspace,
+        Err(err) => return detail(StatusCode::FORBIDDEN, &err),
+    };
     let mut payload = state.boundary.get(user.as_deref(), ws.as_deref());
-    let key = budget_key(user.as_deref(), ws.as_deref());
-    payload.insert("token_budget", json!(budget_snapshot(&state, &key)));
+    let key = scope_key(user.as_deref(), ws.as_deref());
+    payload.insert("token_budget", budget_for(&key).snapshot());
     payload.insert(
         "policy",
         json!(state.policy.resolve(user.as_deref(), ws.as_deref())),
@@ -169,19 +168,17 @@ async fn ui_state(
     };
     let user = email_of(&identity);
     let requested_ws = scope(&headers, query.get("workspace_id").map(String::as_str));
-    if requested_ws.is_some() {
-        if let Err(err) = super::network_boundary_guard::resolve_read_scope(
-            state.workspaces.as_deref(),
-            user.as_deref(),
-            requested_ws.as_deref(),
-        ) {
-            return detail(StatusCode::FORBIDDEN, &err);
-        }
-    }
-    let ws = requested_ws;
+    let ws = match super::network_boundary_guard::resolve_read_scope(
+        state.workspaces.as_deref(),
+        user.as_deref(),
+        requested_ws.as_deref(),
+    ) {
+        Ok((workspace, _)) => workspace,
+        Err(err) => return detail(StatusCode::FORBIDDEN, &err),
+    };
     let mode_payload = state.boundary.get(user.as_deref(), ws.as_deref());
     let policy = state.policy.resolve(user.as_deref(), ws.as_deref());
-    let key = budget_key(user.as_deref(), ws.as_deref());
+    let key = scope_key(user.as_deref(), ws.as_deref());
     let mode = mode_payload
         .get("mode")
         .and_then(Value::as_str)
@@ -216,7 +213,7 @@ async fn ui_state(
     );
     map.insert("warning_ko", warning_ko.unwrap_or(Value::Null));
     map.insert("policy", json!(policy));
-    map.insert("token_budget", json!(budget_snapshot(&state, &key)));
+    map.insert("token_budget", budget_for(&key).snapshot());
     map.insert("catalog", json!(network_mode_catalog()));
     json_ok(map)
 }
@@ -321,26 +318,10 @@ async fn preview(
             .collect::<Vec<_>>()
             .join("\n"),
     );
-    let token_estimate = if compact.is_empty() {
-        1
-    } else {
-        compact.chars().count().div_ceil(4).max(1)
-    };
-    let key = budget_key(user.as_deref(), policy_ws);
-    let budget = budget_snapshot(&state, &key);
-    let would_block = {
-        let max = budget
-            .get("max_tokens_per_turn")
-            .and_then(Value::as_u64)
-            .unwrap_or(2500) as usize;
-        if token_estimate > max {
-            Some(format!(
-                "estimated input tokens {token_estimate} exceed per-turn limit {max}"
-            ))
-        } else {
-            None
-        }
-    };
+    let token_estimate = (state.preview_tokens)(message, &compact);
+    let key = scope_key(user.as_deref(), policy_ws);
+    let budget = budget_for(&key);
+    let would_block = budget.check_turn(token_estimate);
     let mut quality = OrderedMap::new();
     quality.insert("mode", json!("hybrid"));
     quality.insert("nodes", json!(nodes.len()));
@@ -368,7 +349,7 @@ async fn preview(
         "compact_preview",
         json!(compact.chars().take(1200).collect::<String>()),
     );
-    map.insert("token_budget", json!(budget));
+    map.insert("token_budget", budget.snapshot());
     map.insert("would_block", json!(would_block));
     json_ok(map)
 }
@@ -499,10 +480,4 @@ async fn set_policy(
             .policy
             .set_policy(&object, user.as_deref(), ws.as_deref()),
     )
-}
-
-fn budget_snapshot(state: &NetworkBoundaryState, key: &str) -> OrderedMap {
-    let mut budgets = state.budgets.lock().expect("budget lock");
-    let budget = budgets.entry(key.to_string()).or_default();
-    budget.snapshot()
 }

@@ -56,22 +56,6 @@ impl GraphWriter {
             .blob_dir
             .join(&digest[..2])
             .join(format!("{digest}{ext}"));
-        if let Some(parent) = blob_path.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| {
-                CoreError::Io(format!(
-                    "cannot create the blob directory {}: {err}",
-                    parent.display()
-                ))
-            })?;
-        }
-        if !blob_path.exists() {
-            std::fs::copy(&request.path, &blob_path).map_err(|err| {
-                CoreError::Io(format!(
-                    "cannot store the blob sidecar {}: {err}",
-                    blob_path.display()
-                ))
-            })?;
-        }
         let text = request
             .extracted
             .get("content")
@@ -160,6 +144,22 @@ impl GraphWriter {
             let duplicate = self.node_exists(txn, &file_id)?;
             if super::super::identity::foreign_owner(txn, &file_id, owner.as_deref())?.is_some() {
                 return Ok((None, true));
+            }
+            if let Some(parent) = blob_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|err| {
+                    CoreError::Io(format!(
+                        "cannot create the blob directory {}: {err}",
+                        parent.display()
+                    ))
+                })?;
+            }
+            if !blob_path.exists() {
+                std::fs::write(&blob_path, &data).map_err(|err| {
+                    CoreError::Io(format!(
+                        "cannot store the blob sidecar {}: {err}",
+                        blob_path.display()
+                    ))
+                })?;
             }
             self.upsert_node_with_vector(
                 txn,

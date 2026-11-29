@@ -512,6 +512,120 @@
         "title": "AgentToolRequest",
         "type": "object"
       },
+      "ArchiveMergeReport": {
+        "properties": {
+          "additions": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicts": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tables": {
+            "additionalProperties": {
+              "properties": {
+                "additions": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "conflicts": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "unchanged": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "additions",
+                "unchanged",
+                "conflicts"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "unchanged": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "additions",
+          "unchanged",
+          "conflicts",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "ArchiveModeResult": {
+        "additionalProperties": true,
+        "properties": {
+          "merge": {
+            "$ref": "#/components/schemas/ArchiveMergeReport"
+          },
+          "mode": {
+            "enum": [
+              "merge",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pre_restore_backup": {
+            "type": "string"
+          },
+          "preview": {
+            "properties": {
+              "current_counts": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              "merge": {
+                "$ref": "#/components/schemas/ArchiveMergeReport"
+              },
+              "point_in_time": {
+                "const": true,
+                "type": "boolean"
+              },
+              "resulting_counts": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "point_in_time"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "dry_run",
+              "imported",
+              "restored"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "path"
+        ],
+        "type": "object"
+      },
       "AutomationRunNowRequest": {
         "properties": {
           "dry_run": {
@@ -995,6 +1109,231 @@
         "title": "ClearRequest",
         "type": "object"
       },
+      "CloudTokenBudget": {
+        "properties": {
+          "max_tokens_per_session": {
+            "type": "integer"
+          },
+          "max_tokens_per_turn": {
+            "type": "integer"
+          },
+          "session_remaining": {
+            "type": "integer"
+          },
+          "session_used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_tokens_per_turn",
+          "max_tokens_per_session",
+          "session_used",
+          "session_remaining"
+        ],
+        "type": "object"
+      },
+      "CollectionAcknowledgement": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "CollectionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/CollectionFilters"
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "query": {
+            "description": "Limited to 2,048 UTF-8 bytes.",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "query"
+        ],
+        "type": "object"
+      },
+      "CollectionFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "include_historical": {
+            "default": false,
+            "type": "boolean"
+          },
+          "multi_hop": {
+            "default": false,
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort_by": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "newest",
+              "relevance"
+            ],
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "workspace",
+                  "private"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CollectionRun": {
+        "properties": {
+          "matches": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "is_new": {
+                  "type": "boolean"
+                },
+                "summary": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "type",
+                "summary",
+                "is_new"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "new_count": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "sort_by": {
+            "type": "string"
+          },
+          "temporal": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "run_id",
+          "revision",
+          "matches",
+          "new_count"
+        ],
+        "type": "object"
+      },
+      "CollectionUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/CollectionFilters"
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "query": {
+            "description": "Limited to 2,048 UTF-8 bytes.",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ConsolidateRequest": {
         "properties": {
           "apply": {
@@ -1399,6 +1738,44 @@
         "title": "EncryptedArchiveRequest",
         "type": "object"
       },
+      "EncryptedImportRequest": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "Must be true when applying a replacement. Previews do not require confirmation.",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Calculate a point-in-time estimate without changing the graph or its attachments.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "merge",
+            "enum": [
+              "merge",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "passphrase": {
+            "title": "Passphrase",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "passphrase"
+        ],
+        "title": "EncryptedImportRequest",
+        "type": "object"
+      },
       "EncryptedInspectRequest": {
         "properties": {
           "passphrase": {
@@ -1427,13 +1804,22 @@
         "properties": {
           "confirm": {
             "default": false,
+            "description": "Must be true when applying a replacement. Previews do not require confirmation.",
             "title": "Confirm",
             "type": "boolean"
           },
           "dry_run": {
             "default": false,
+            "description": "Calculate a point-in-time estimate without changing the graph or its attachments.",
             "title": "Dry Run",
             "type": "boolean"
+          },
+          "mode": {
+            "default": "replace",
+            "enum": [
+              "replace"
+            ],
+            "type": "string"
           },
           "passphrase": {
             "title": "Passphrase",
@@ -1672,6 +2058,21 @@
           "node_id"
         ],
         "title": "GraphNodeRequest",
+        "type": "object"
+      },
+      "GraphPosition": {
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
         "type": "object"
       },
       "GraphSearchRequest": {
@@ -2015,6 +2416,95 @@
           }
         },
         "title": "IndexRebuildRequest",
+        "type": "object"
+      },
+      "IndexingControlResult": {
+        "properties": {
+          "source": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "watch_enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "source_id",
+              "watch_enabled"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "watch": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "source_id": {
+                "type": "string"
+              },
+              "watching": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source_id",
+              "available",
+              "watching"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "watch"
+        ],
+        "type": "object"
+      },
+      "IndexingDashboard": {
+        "properties": {
+          "sources": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "watch_active": {
+                  "type": "boolean"
+                },
+                "watch_enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "watch_enabled",
+                "watch_active"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "type": "object"
+          },
+          "watcher": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "sources",
+          "watcher",
+          "totals"
+        ],
         "type": "object"
       },
       "IngestTabRequest": {
@@ -3392,6 +3882,61 @@
           "dsn"
         ],
         "title": "SQLiteToPostgresRequest",
+        "type": "object"
+      },
+      "SavedCollection": {
+        "properties": {
+          "created_at": {
+            "type": "number"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/CollectionFilters"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "query": {
+            "description": "Limited to 2,048 UTF-8 bytes.",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "query",
+          "filters",
+          "pinned",
+          "id",
+          "revision",
+          "last_seen_at",
+          "created_at",
+          "updated_at"
+        ],
         "type": "object"
       },
       "SearchRequest": {
@@ -5007,6 +5552,25 @@
         "title": "VpcConfigUpdate",
         "type": "object"
       },
+      "WorkflowApprovalChallenge": {
+        "properties": {
+          "approval_token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "number"
+          },
+          "step_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_id",
+          "approval_token",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "WorkflowDefinitionRequest": {
         "properties": {
           "metadata": {
@@ -5058,15 +5622,87 @@
         "title": "WorkflowRecipeInstallRequest",
         "type": "object"
       },
-      "WorkflowResumeRequest": {
+      "WorkflowRunControl": {
         "properties": {
-          "approved": {
-            "default": true,
-            "title": "Approved",
+          "resumed": {
             "type": "boolean"
+          },
+          "run": {
+            "additionalProperties": true,
+            "type": "object"
           }
         },
-        "title": "WorkflowResumeRequest",
+        "required": [
+          "run",
+          "resumed"
+        ],
+        "type": "object"
+      },
+      "WorkflowRunInspection": {
+        "properties": {
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "can_resume": {
+            "type": "boolean"
+          },
+          "durable_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepInspection"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "durable_id",
+          "status",
+          "updated_at",
+          "receipt_count",
+          "steps",
+          "warning",
+          "can_cancel",
+          "can_resume"
+        ],
         "type": "object"
       },
       "WorkflowRunRequest": {
@@ -5079,6 +5715,163 @@
           }
         },
         "title": "WorkflowRunRequest",
+        "type": "object"
+      },
+      "WorkflowRunStop": {
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "stopped",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WorkflowRunTrace": {
+        "properties": {
+          "durable_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "schema_version": {
+            "enum": [
+              "lattice.workflow.trace.v2"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepInspection"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "run_id",
+          "durable_id",
+          "status",
+          "updated_at",
+          "receipt_count",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "WorkflowStepInspection": {
+        "properties": {
+          "attempts": {
+            "type": "integer"
+          },
+          "brain_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "can_retry": {
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manual_retries": {
+            "type": "integer"
+          },
+          "manual_retries_remaining": {
+            "type": "integer"
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "attempts",
+          "manual_retries",
+          "manual_retries_remaining",
+          "started_at",
+          "finished_at",
+          "error",
+          "receipt_count",
+          "brain_references",
+          "can_approve",
+          "can_retry"
+        ],
         "type": "object"
       },
       "WorkflowUpdateRequest": {
@@ -5629,7 +6422,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "14.8.0"
+    "version": "14.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8885,6 +9678,387 @@
         "summary": "Cloud Status"
       }
     },
+    "/api/collections": {
+      "get": {
+        "operationId": "list_saved_collections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "collections": {
+                      "items": {
+                        "$ref": "#/components/schemas/SavedCollection"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "collections"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List saved collections"
+      },
+      "post": {
+        "operationId": "create_saved_collection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection limit or stale run"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid collection"
+          }
+        },
+        "summary": "Create saved collection"
+      }
+    },
+    "/api/collections/{id}": {
+      "delete": {
+        "operationId": "delete_saved_collection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection not found"
+          }
+        },
+        "summary": "Delete saved collection"
+      },
+      "patch": {
+        "operationId": "update_saved_collection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid collection"
+          }
+        },
+        "summary": "Update saved collection"
+      }
+    },
+    "/api/collections/{id}/run": {
+      "post": {
+        "operationId": "run_saved_collection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection limit or stale run"
+          }
+        },
+        "summary": "Run saved collection"
+      }
+    },
+    "/api/collections/{id}/seen": {
+      "post": {
+        "operationId": "acknowledge_saved_collection_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionAcknowledgement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "seen": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "seen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Collection limit or stale run"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid collection"
+          }
+        },
+        "summary": "Acknowledge saved collection run"
+      }
+    },
     "/api/command/briefing": {
       "get": {
         "operationId": "command_briefing_api_command_briefing_get",
@@ -10285,7 +11459,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EncryptedRestoreRequest"
+                "$ref": "#/components/schemas/EncryptedImportRequest"
               }
             }
           },
@@ -10295,10 +11469,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveModeResult"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid mode, replacement confirmation, or archive."
           },
           "422": {
             "content": {
@@ -10367,10 +11546,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveModeResult"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid mode, replacement confirmation, or archive."
           },
           "422": {
             "content": {
@@ -11429,7 +12613,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -11648,7 +12843,29 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    },
+                    "would_block": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token_budget",
+                    "would_block"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -11696,7 +12913,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -14549,13 +15777,60 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "description": "Compute positions after filtering graph visibility. Results are capped at 500 nodes and 1,500 edges.",
+            "in": "query",
+            "name": "layout",
+            "required": false,
+            "schema": {
+              "enum": [
+                "precomputed"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "edges": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {},
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "nodes": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "$ref": "#/components/schemas/GraphPosition"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "nodes",
+                    "edges"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -18968,6 +20243,116 @@
         "summary": "List All Runs"
       }
     },
+    "/workflows/api/runs/{run_id}/inspect": {
+      "get": {
+        "operationId": "inspect_workflow_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunInspection"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Inspect workflow run"
+      }
+    },
     "/workflows/api/runs/{run_id}/replay": {
       "get": {
         "operationId": "workflow_run_replay_workflows_api_runs__run_id__replay_get",
@@ -19007,7 +20392,7 @@
     },
     "/workflows/api/runs/{run_id}/resume": {
       "post": {
-        "description": "Decide a paused (awaiting_approval) run: approve \u2192 the paused node\nexecutes and the run continues; deny \u2192 the run fails honestly.",
+        "description": "Continue a pending run.",
         "operationId": "resume_run_workflows_api_runs__run_id__resume_post",
         "parameters": [
           {
@@ -19020,41 +20405,354 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkflowResumeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunControl"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
           }
         },
         "summary": "Resume Run"
       }
     },
+    "/workflows/api/runs/{run_id}/steps/{step_id}/approve": {
+      "post": {
+        "description": "Send no token to issue an owner-only challenge. To approve the step, send the challenge token back before it expires.",
+        "operationId": "approve_workflow_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approval_token": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowApprovalChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkflowRunControl"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Approve workflow step"
+      }
+    },
+    "/workflows/api/runs/{run_id}/steps/{step_id}/retry": {
+      "post": {
+        "operationId": "retry_workflow_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunControl"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Retry workflow step"
+      }
+    },
     "/workflows/api/runs/{run_id}/stop": {
       "post": {
+        "description": "Request cancellation at the next step boundary.",
         "operationId": "stop_run_workflows_api_runs__run_id__stop_post",
         "parameters": [
           {
@@ -19071,23 +20769,197 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunStop"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
           }
         },
         "summary": "Stop Run"
+      }
+    },
+    "/workflows/api/runs/{run_id}/trace": {
+      "get": {
+        "operationId": "export_workflow_run_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunTrace"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Export workflow run trace"
       }
     },
     "/workflows/api/triggers": {
@@ -19473,7 +21345,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingDashboard"
+                }
               }
             },
             "description": "Successful Response"
@@ -19500,20 +21374,66 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingControlResult"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Source not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Brain unavailable"
           }
         },
         "summary": "Workspace Indexing Pause"
@@ -19574,20 +21494,66 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/IndexingControlResult"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Source not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Brain unavailable"
           }
         },
         "summary": "Workspace Indexing Resume"

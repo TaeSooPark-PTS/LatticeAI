@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ltcai"
-version = "14.8.0"
+version = "14.9.0"
 description = "Lattice AI — local-first Digital Brain that keeps your knowledge durable across any AI model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -90,9 +90,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The worker's HNSW sidecar (latticeai/core/vector_index) imports hnswlib when
-# installed and reports an honest fallback when absent.
-ann = ["hnswlib>=0.8"]
 local = [
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
@@ -114,7 +111,6 @@ rag = [
 # the tools stay "unavailable". `pip install "ltcai[pointer]"` opts in.
 pointer = ["pyautogui>=0.9.54"]
 all = [
-  "hnswlib>=0.8",
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "openai-whisper",
@@ -139,7 +135,7 @@ Changelog = "https://github.com/TaeSooPark-PTS/LatticeAI/blob/main/CHANGELOG.md"
 # ``server.py`` (the ``server:app`` compatibility shim) went with
 # ``latticeai/server_app.py``: the product application it proxied is
 # ``lattice-host`` now, and the worker is an ASGI factory, not a module global.
-packages = ["lattice_brain", "lattice_brain.graph", "lattice_brain.graph._kg_common", "lattice_brain.ingestion", "lattice_brain.multimodal", "lattice_brain.runtime", "latticeai", "latticeai.api", "latticeai.cli", "latticeai.core", "latticeai.core.embedding_providers", "latticeai.core.vector_index", "latticeai.models", "latticeai.models.router", "latticeai.runtime", "latticeai.runtime.build_phases", "latticeai.services", "latticeai.services.model_runtime", "latticeai.tools"]
+packages = ["lattice_brain", "lattice_brain.graph", "lattice_brain.graph._kg_common", "lattice_brain.ingestion", "lattice_brain.multimodal", "lattice_brain.runtime", "latticeai", "latticeai.api", "latticeai.cli", "latticeai.core", "latticeai.core.embedding_providers", "latticeai.models", "latticeai.models.router", "latticeai.runtime", "latticeai.runtime.build_phases", "latticeai.services", "latticeai.services.model_runtime", "latticeai.tools"]
 include-package-data = true
 
 [tool.setuptools.package-data]

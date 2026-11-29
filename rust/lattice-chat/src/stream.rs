@@ -16,6 +16,14 @@ impl FrameSink {
         self.inner.send(Ok(frame.into())).await.is_ok()
     }
 
+    pub fn is_closed(&self) -> bool {
+        self.inner.is_closed()
+    }
+
+    pub async fn closed(&self) {
+        self.inner.closed().await;
+    }
+
     pub async fn done(&self) -> bool {
         self.send(crate::sse::DONE).await
     }
@@ -24,19 +32,35 @@ impl FrameSink {
 #[derive(Debug)]
 pub struct FrameStream {
     inner: tokio::sync::mpsc::Receiver<Result<Bytes, std::io::Error>>,
+    heartbeat: tokio::time::Interval,
 }
 
 impl Stream for FrameStream {
     type Item = Result<Bytes, std::io::Error>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        self.inner.poll_recv(context)
+        match self.inner.poll_recv(context) {
+            Poll::Ready(frame) => Poll::Ready(frame),
+            Poll::Pending => self
+                .heartbeat
+                .poll_tick(context)
+                .map(|_| Some(Ok(Bytes::from_static(b": keepalive\n\n")))),
+        }
     }
 }
 
 pub fn frame_channel() -> (FrameSink, FrameStream) {
     let (sender, receiver) = tokio::sync::mpsc::channel(FRAME_BUFFER);
-    (FrameSink { inner: sender }, FrameStream { inner: receiver })
+    let period = std::time::Duration::from_secs(15);
+    let mut heartbeat = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    (
+        FrameSink { inner: sender },
+        FrameStream {
+            inner: receiver,
+            heartbeat,
+        },
+    )
 }
 
 #[cfg(test)]

@@ -379,6 +379,26 @@ pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
     Ok(())
 }
 
+pub fn ensure_saved_collections_schema(txn: &Transaction<'_>) -> Result<(), CoreError> {
+    txn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS saved_collections (
+            id TEXT PRIMARY KEY,
+            owner TEXT NOT NULL,
+            workspace TEXT NOT NULL,
+            name TEXT NOT NULL,
+            query TEXT NOT NULL,
+            filters TEXT NOT NULL,
+            pinned INTEGER NOT NULL,
+            revision INTEGER NOT NULL,
+            last_seen_at REAL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_saved_collections_owner ON saved_collections(owner, workspace);",
+    )?;
+    Ok(())
+}
+
 pub fn ensure_conversation_schema(txn: &Transaction<'_>) -> Result<(), CoreError> {
     txn.execute_batch(CONVERSATION_SCHEMA_SQL)?;
     Ok(())

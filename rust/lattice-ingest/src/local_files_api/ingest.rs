@@ -7,6 +7,7 @@ use axum::response::Response;
 use lattice_auth::OrderedMap;
 use serde_json::{json, Value};
 
+use super::enrich::{ExtractKind, Extractor};
 use super::http::{
     detail, http_error, http_error_with, language, ok, optional, required, FieldSpec, Kind, Model,
     Query,
@@ -443,13 +444,21 @@ pub(super) async fn watch_enable(
             "vault watch is off by default; turn it on to let an external vault re-sync in the background (LATTICEAI_VAULT_WATCH)",
         );
     }
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
     let enabled = enable_watch(
         &state,
         &path,
         kind,
         model.bool("recursive", true),
         &user,
-        model.get("workspace_id").and_then(Value::as_str),
+        workspace_id.as_deref(),
     );
     ensure_poller(&state);
     ok(&enabled)
@@ -504,7 +513,22 @@ pub(super) async fn upload_document(
     let mime = super::enrich::mime_hint(&filename);
     let needs_parse = super::enrich::needs_parse(&filename, &bytes);
     let parsed = if needs_parse {
-        super::enrich::parse_via_seam(state.seam(), &filename, &bytes).await
+        match super::enrich::parse_document(state.seam(), &filename, &bytes).await {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                let status = if matches!(error, crate::parse::ParseError::Limit) {
+                    413
+                } else {
+                    422
+                };
+                return http_error_with(
+                    status,
+                    "worker_compute.parse_failed",
+                    lang,
+                    &[("reason", &error.to_string())],
+                );
+            }
+        }
     } else {
         None
     };
@@ -522,8 +546,9 @@ pub(super) async fn upload_document(
     } else {
         format!("{filename}\n{text}")
     };
-    let (extracted, extract_ok) =
-        super::enrich::extract_via_seam_status(state.seam(), &extract_text, "document").await;
+    let extracted = Extractor::new(state.seam())
+        .extract(&extract_text, ExtractKind::Document)
+        .await;
     let doc_embed = if extract_text.trim().is_empty() {
         None
     } else {
@@ -541,6 +566,8 @@ pub(super) async fn upload_document(
             .and_then(super::enrich::SeamEmbedOutcome::batch),
     );
     let mut extracted_map = serde_json::Map::new();
+    extracted.record(&mut extracted_map);
+    let extracted = extracted.reply;
     if !text.is_empty() {
         extracted_map.insert("content".into(), json!(text));
     }
@@ -676,7 +703,6 @@ pub(super) async fn upload_document(
     let _ = std::fs::remove_file(&tmp);
     let telemetry = super::enrich::build_enrichment_telemetry(
         parse_failed,
-        extract_ok,
         doc_embed.as_ref(),
         chunk_embed.as_ref(),
         reindex_required,

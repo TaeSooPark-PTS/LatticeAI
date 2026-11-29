@@ -183,7 +183,15 @@ async fn login(State(state): State<Arc<AuthState>>, request: Request) -> Respons
     let subject = users
         .user_id_for_email(Some(&email))
         .unwrap_or_else(|| email.clone());
-    let token = state.sessions().create(&subject, Some(&email));
+    let store = state.sessions().clone();
+    let session_email = email.clone();
+    let token =
+        match tokio::task::spawn_blocking(move || store.try_create(&subject, Some(&session_email)))
+            .await
+        {
+            Ok(Ok(token)) => token,
+            result => return session_write_failure(result, "create", language),
+        };
     state.record_audit(
         "auth.login.success",
         json!({"email": email, "role": role, "ip": ip}),
@@ -210,11 +218,32 @@ async fn login(State(state): State<Arc<AuthState>>, request: Request) -> Respons
 async fn logout(State(state): State<Arc<AuthState>>, request: Request) -> Response {
     let (headers, _, _) = split(request).await;
     if let Some(token) = state.extract_bearer_token(&headers) {
-        state.sessions().invalidate(&token);
+        let store = state.sessions().clone();
+        let result = tokio::task::spawn_blocking(move || store.try_invalidate(&token)).await;
+        if !matches!(result, Ok(Ok(()))) {
+            return session_write_failure(result, "invalidate", resolve_language(&headers));
+        }
     }
     with_cookie(
         ok(vec![("status", json!("ok"))]),
         &delete_session_cookie(state.config().secure_cookies, state.clock()),
+    )
+}
+
+fn session_write_failure<T>(
+    result: Result<std::io::Result<T>, tokio::task::JoinError>,
+    operation: &str,
+    language: &str,
+) -> Response {
+    match result {
+        Ok(Err(err)) => crate::sessions::log_error(operation, &err),
+        Err(_) => eprintln!("Session {operation} task failed."),
+        Ok(Ok(_)) => {}
+    }
+    http_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "auth.session_persistence_failed",
+        language,
     )
 }
 

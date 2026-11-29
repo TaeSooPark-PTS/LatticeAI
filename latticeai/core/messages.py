@@ -21,6 +21,38 @@ LANGUAGE_HEADER = "x-lattice-language"
 
 
 MESSAGES: Dict[str, Dict[str, str]] = {
+    "archive.confirm_replacement": {
+        "ko": "그래프를 교체하려면 confirm: true로 확인해 주세요.",
+        "en": "Set confirm to true to replace the Knowledge Graph.",
+    },
+    "archive.invalid_import_mode": {
+        "ko": "가져오기 모드는 merge 또는 replace여야 합니다.",
+        "en": "Archive import mode must be merge or replace.",
+    },
+    "archive.invalid_restore_mode": {
+        "ko": "복원 모드는 replace여야 합니다.",
+        "en": "Archive restore mode must be replace.",
+    },
+    "archive.merge_requires_export": {
+        "ko": "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다.",
+        "en": "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive.",
+    },
+    "agent.failed_fallback": {
+        "ko": "작업을 완료하지 못했습니다.",
+        "en": "The task could not be completed.",
+    },
+    "agent.approval_checkpoint_failed": {
+        "ko": "승인 대기 상태를 저장할 수 없습니다.",
+        "en": "The approval checkpoint could not be saved.",
+    },
+    "agent.completed_fallback": {
+        "ko": "작업을 완료했습니다.",
+        "en": "The task is complete.",
+    },
+    "auth.session_persistence_failed": {
+        "ko": "세션 변경 사항을 저장할 수 없습니다.",
+        "en": "The session change could not be saved.",
+    },
     "agent_seam.disabled": {
         "ko": "워커 시임이 꺼져 있습니다. 호스트가 직접 띄운 워커에서만 열립니다.",
         "en": "The worker seam is off. It opens only in a worker the host started itself.",
@@ -121,6 +153,10 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "임베딩 공급자가 연결되어 있지 않습니다.",
         "en": "No embedding provider is connected to this worker.",
     },
+    "worker_compute.extract_llm_unavailable": {
+        "ko": "개념 추출에 사용할 모델이 준비되지 않았습니다.",
+        "en": "A model is unavailable for concept extraction.",
+    },
     "worker_compute.extract_kind_invalid": {
         "ko": "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
         "en": "'{kind}' is not an extraction kind. Use one of {allowed}.",
@@ -128,6 +164,26 @@ MESSAGES: Dict[str, Dict[str, str]] = {
     "worker_compute.kind_invalid": {
         "ko": "'{kind}' 은(는) 임베딩 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
         "en": "'{kind}' is not an embedding kind. Use one of {allowed}.",
+    },
+    "workflow.checkpoint_failed": {
+        "ko": "워크플로 실행 상태를 저장하지 못했습니다.",
+        "en": "The workflow checkpoint could not be saved.",
+    },
+    "workflow.recovery_required": {
+        "ko": "실행 결과를 확인해야 합니다. 마지막 단계가 이미 변경을 적용했을 수 있습니다.",
+        "en": "Review this run. The last step may already have applied changes.",
+    },
+    "workflow.run_not_found": {
+        "ko": "워크플로 실행을 찾을 수 없습니다.",
+        "en": "Workflow run not found.",
+    },
+    "workflow.step_failed": {
+        "ko": "워크플로 단계를 완료하지 못했습니다.",
+        "en": "The workflow step could not be completed.",
+    },
+    "workflow.transition_conflict": {
+        "ko": "현재 실행 상태에서는 이 작업을 할 수 없습니다.",
+        "en": "This action is unavailable in the current run state.",
     },
     "worker_compute.parse_failed": {
         "ko": "문서를 읽지 못했습니다: {reason}",

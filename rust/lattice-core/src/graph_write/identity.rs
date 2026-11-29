@@ -82,7 +82,7 @@ fn other_versions(txn: &Transaction<'_>, id: &str) -> Result<Vec<Version>, CoreE
     } else {
         (SAME_SOURCE_URI_SQL, field(&meta, "source_uri"))
     };
-    let mut statement = txn.prepare(sql)?;
+    let mut statement = txn.prepare_cached(sql)?;
     let rows = statement.query_map(params![id, value], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
     })?;
@@ -125,13 +125,12 @@ pub(crate) fn foreign_owner(
     incoming: Option<&str>,
 ) -> Result<Option<String>, CoreError> {
     let existing: Option<String> = txn
-        .query_row(
+        .prepare_cached(
             "SELECT CASE WHEN json_valid(metadata_json)
                          THEN json_extract(metadata_json, '$.owner') END
              FROM nodes WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )
+        )?
+        .query_row(params![id], |row| row.get(0))
         .optional()?
         .flatten();
     Ok(existing.filter(|owner| !owner.is_empty() && Some(owner.as_str()) != incoming))
@@ -146,7 +145,10 @@ pub(crate) fn revive_version(
     let mut revived = false;
     for from in from_ids {
         let edge = format!("{EDGE_PREFIX}{from}->{id}");
-        revived |= txn.execute("DELETE FROM edges WHERE id = ?1", params![edge])? > 0;
+        revived |= txn
+            .prepare_cached("DELETE FROM edges WHERE id = ?1")?
+            .execute(params![edge])?
+            > 0;
         if has_v2_edges {
             txn.execute("DELETE FROM edges_v2 WHERE id = ?1", params![edge])?;
         }

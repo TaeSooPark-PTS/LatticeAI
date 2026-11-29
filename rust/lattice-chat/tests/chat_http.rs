@@ -228,6 +228,12 @@ async fn spawn_fake_worker(
             }),
         )
         .route(
+            "/worker/sysinfo",
+            axum::routing::get(|| async {
+                axum::Json(json!({"capabilities": {"llm_extraction_ready": true}}))
+            }),
+        )
+        .route(
             "/worker/extract",
             post({
                 let seams = seams.clone();
@@ -236,7 +242,7 @@ async fn spawn_fake_worker(
                     async move {
                         seams.hit("/worker/extract");
                         axum::Json(json!({
-                            "concepts": [],
+                            "concepts": [{"text": "Lattice", "node_type": "Concept"}],
                             "triples": [],
                             "semantic": [],
                         }))

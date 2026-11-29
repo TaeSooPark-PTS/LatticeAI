@@ -341,3 +341,57 @@ fn masking_is_symmetric_with_the_generator() {
     );
     assert_eq!(mask_cookie("other=1; Path=/"), "other=1; Path=/");
 }
+
+#[test]
+fn expired_sessions_are_swept_on_load_and_on_durable_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::frozen(1_000.0);
+    let path = dir.path().join("sessions.json");
+    std::fs::write(
+        &path,
+        r#"{"old":["old",950,"old@example.test"],"valid":["valid",990,"valid@example.test"]}"#,
+    )
+    .unwrap();
+    let store = lattice_auth::sessions::SessionStore::new(dir.path(), 30.0, clock.clone());
+    assert_eq!(store.len(), 1);
+    let disk = std::fs::read_to_string(&path).unwrap();
+    assert!(!disk.contains("old@example.test"));
+    assert!(disk.contains("valid@example.test"));
+    clock.advance(21.0);
+    let token = store.try_create("new", Some("new@example.test")).unwrap();
+    assert_eq!(store.len(), 1);
+    let disk = std::fs::read_to_string(path).unwrap();
+    assert!(!disk.contains("valid@example.test"));
+    assert!(disk.contains(&lattice_auth::sessions::hash_token(&token)));
+}
+
+#[tokio::test]
+async fn logout_refuses_to_report_success_if_revocation_cannot_be_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = install(&fixture()["profiles"]["multi_user"], dir.path());
+    let token = state
+        .sessions()
+        .try_create("user:local", Some("a@b.com"))
+        .unwrap();
+    let path = state.sessions().path();
+    std::fs::remove_file(path).unwrap();
+    std::fs::create_dir(path).unwrap();
+    let (origin, handle) = serve(lattice_auth::router(state.clone())).await;
+    let answer = issue(
+        &origin,
+        &json!({"request": {
+            "method": "POST",
+            "path": "/logout",
+            "headers": {"cookie": format!("session_token={token}"), "x-lattice-language": "en"}
+        }}),
+    )
+    .await;
+    assert_eq!(answer.status, 500, "{}", answer.body);
+    assert_eq!(
+        serde_json::from_str::<Value>(&answer.body).unwrap()["detail"],
+        "The session change could not be saved."
+    );
+    assert!(!answer.body.contains(&token));
+    assert!(state.sessions().get_email(&token).is_none());
+    handle.abort();
+}

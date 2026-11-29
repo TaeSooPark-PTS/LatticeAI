@@ -33,6 +33,13 @@ pub const GRAPH_DB: &str = "knowledge_graph.sqlite";
 pub const TABLES: &[TableOwnership] = &[
     TableOwnership {
         file: GRAPH_DB,
+        table: "saved_collections",
+        owner: Owner::RustPlatform,
+        written_by: "lattice-retrieval::collections_api",
+        note: "owner-scoped queries included in local SQLite snapshots",
+    },
+    TableOwnership {
+        file: GRAPH_DB,
         table: "nodes",
         owner: Owner::RustPlatform,
         written_by: "lattice_brain/graph/store.py",

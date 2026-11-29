@@ -13,22 +13,22 @@ use serde_json::json;
 
 mod contract;
 mod definition;
+mod durable_runs;
 mod executor;
 mod handlers;
+mod handlers_runs;
 mod recipes;
 mod store;
 mod time;
 pub mod triggers;
 
-pub(crate) use executor::{
-    execute_workflow_now, is_awaiting_approval, resume_paused, start_run, store_data_dir,
-    ToolContext,
-};
+pub(crate) use executor::{execute_workflow_now, start_run, store_data_dir, ToolContext};
 use handlers::{
     automation_recipes, create_definition, export_definition, get_definition, import_definition,
-    install_recipe, list_all_runs, list_definition_runs, list_definitions, resume_run,
-    run_definition, run_replay, stop_run, trigger_status, update_definition, validate_workflow,
+    install_recipe, list_all_runs, list_definition_runs, list_definitions, run_definition,
+    run_replay, trigger_status, update_definition, validate_workflow,
 };
+pub(crate) use handlers_runs::history_for_viewer;
 use store::WorkflowStore;
 use time::json_hash;
 pub use triggers::{BrainEventPayload, TriggerEngine, TriggerKind, TriggerTickReport};
@@ -46,6 +46,10 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/workflows/api/import"),
     ("GET", "/workflows/api/runs"),
     ("GET", "/workflows/api/runs/:run_id/replay"),
+    ("GET", "/workflows/api/runs/:run_id/inspect"),
+    ("GET", "/workflows/api/runs/:run_id/trace"),
+    ("POST", "/workflows/api/runs/:run_id/steps/:step_id/approve"),
+    ("POST", "/workflows/api/runs/:run_id/steps/:step_id/retry"),
     ("POST", "/workflows/api/runs/:run_id/resume"),
     ("POST", "/workflows/api/runs/:run_id/stop"),
     ("GET", "/workflows/api/triggers"),
@@ -63,7 +67,6 @@ const NODE_TYPES: &[&str] = &[
 ];
 const WORKFLOW_ENGINE_VERSION: &str = "2.2.0";
 const DEFAULT_WORKSPACE_ID: &str = "personal";
-const ACTIVE_STATUSES: &[&str] = &["queued", "running", "cancelling", "awaiting_approval"];
 const TERMINAL_STATUSES: &[&str] = &[
     "ok",
     "failed",
@@ -71,6 +74,7 @@ const TERMINAL_STATUSES: &[&str] = &[
     "interrupted",
     "partial",
     "rejected",
+    "needs_review",
 ];
 
 pub trait GraphSink: Send + Sync {
@@ -85,6 +89,8 @@ pub struct WorkflowDesignerState {
     pub(crate) triggers: Arc<TriggerEngine>,
     pub(crate) trigger_tz: String,
     pub(crate) trigger_tick_seconds: f64,
+    tools: Option<crate::toolsurface::tools::ToolsState>,
+    graph_db: std::path::PathBuf,
 }
 
 impl WorkflowDesignerState {
@@ -100,7 +106,19 @@ impl WorkflowDesignerState {
             triggers,
             trigger_tz: std::env::var("LATTICE_TZ").unwrap_or_else(|_| "UTC".into()),
             trigger_tick_seconds: tick,
+            tools: None,
+            graph_db: data_dir.as_ref().join(lattice_core::db::tables::GRAPH_DB),
         }
+    }
+
+    pub fn with_execution(
+        mut self,
+        tools: crate::toolsurface::tools::ToolsState,
+        graph_db: std::path::PathBuf,
+    ) -> Self {
+        self.tools = Some(tools);
+        self.graph_db = graph_db;
+        self
     }
 
     pub fn with_graph(mut self, graph: Arc<dyn GraphSink>) -> Self {
@@ -159,8 +177,30 @@ pub fn router(state: WorkflowDesignerState) -> Router {
         )
         .route("/workflows/api/validate", post(validate_workflow))
         .route("/workflows/api/runs", get(list_all_runs))
-        .route("/workflows/api/runs/{run_id}/stop", post(stop_run))
-        .route("/workflows/api/runs/{run_id}/resume", post(resume_run))
+        .route(
+            "/workflows/api/runs/{run_id}/stop",
+            post(handlers_runs::stop),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/inspect",
+            get(handlers_runs::inspect),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/trace",
+            get(handlers_runs::trace),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/steps/{step_id}/approve",
+            post(handlers_runs::approve),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/steps/{step_id}/retry",
+            post(handlers_runs::retry),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/resume",
+            post(handlers_runs::resume),
+        )
         .route("/workflows/api/runs/{run_id}/replay", get(run_replay))
         .route("/workflows/api/triggers", get(trigger_status))
         .route("/workflows/api/automation/recipes", get(automation_recipes))

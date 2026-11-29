@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `lattice_brain/graph/schema.py`
@@ -295,13 +295,10 @@ switching and record `PRAGMA user_version=4` and
 - Dimension: set by the active embedder (768 for EmbeddingGemma 2, 384 for the
   hash fallback); `LATTICEAI_VECTOR_DIM` overrides it
 - Storage: SQLite `BLOB` column packed via `struct.pack('<{n}f', …)`
-- Search: defaults to **exact cosine scan (`brute`)**. Since v12.0.0, enabling
-  `LATTICEAI_VECTOR_INDEX=hnsw` queries the worker sidecar
-  (`POST /worker/vector/query`) for `k * 8` (up to 200) candidate IDs, and the
-  native host **rescores those rows with the exact same cosine** (`hnsw+rescore`:
-  approximate recall, exact ordering). If the sidecar cannot answer, retrieval
-  falls back to exact scan while carrying the reason. The `.hnsw` sidecar uses
-  incremental append so a single write never invalidates the whole index.
+- Search: defaults to native HNSW with exact cosine rescoring
+  (`hnsw+rescore`). Workspace and lifecycle filters constrain the rescoring
+  queries. Search falls back to the exact scan when there are too few eligible
+  candidates or the index is unavailable. Legacy `*.hnsw` files remain on disk.
 - Embedder: since v12.0.0, **auto-detected** — adopts a downloaded real
   embedding model when present, or runs the hash/subword fallback explicitly
   labelled `grade='fallback'`. Fallback vectors are never presented as semantic

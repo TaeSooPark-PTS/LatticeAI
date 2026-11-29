@@ -1,3 +1,4 @@
+import { useArchiveImport } from "@/components/ArchiveImportControls";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { latticeApi } from "@/api/client";
@@ -160,7 +161,7 @@ export function useSettingsPanel() {
   const [restorePath, setRestorePath] = React.useState("");
   const [archivePassphrase, setArchivePassphrase] = React.useState("");
   const [restoreConfirm, setRestoreConfirm] = React.useState(false);
-  const [importConfirm, setImportConfirm] = React.useState(false);
+  const archiveImport = useArchiveImport();
 
   const docker = useMutation({ mutationFn: (consent: boolean) => latticeApi.dockerPostgres({ consent, dry_run: !consent, port: 5432 }) });
   const migration = useMutation({
@@ -181,16 +182,6 @@ export function useSettingsPanel() {
   });
   const archiveRestore = useMutation({
     mutationFn: () => latticeApi.brainArchiveRestore({ path: restorePath, passphrase: archivePassphrase, dry_run: false, confirm: restoreConfirm }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["brainStorage"] });
-      qc.invalidateQueries({ queryKey: ["backupHealth"] });
-    },
-  });
-  const archiveImportDryRun = useMutation({
-    mutationFn: () => latticeApi.brainArchiveImport({ path: restorePath, passphrase: archivePassphrase, dry_run: true, confirm: false }),
-  });
-  const archiveImport = useMutation({
-    mutationFn: () => latticeApi.brainArchiveImport({ path: restorePath, passphrase: archivePassphrase, dry_run: false, confirm: importConfirm }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brainStorage"] });
       qc.invalidateQueries({ queryKey: ["backupHealth"] });
@@ -217,8 +208,6 @@ export function useSettingsPanel() {
     setArchivePassphrase,
     restoreConfirm,
     setRestoreConfirm,
-    importConfirm,
-    setImportConfirm,
     docker,
     migration,
     archiveCreate,
@@ -226,7 +215,6 @@ export function useSettingsPanel() {
     archiveVerify,
     archiveDryRun,
     archiveRestore,
-    archiveImportDryRun,
     archiveImport,
   };
 }

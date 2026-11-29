@@ -218,6 +218,17 @@ async fn a_cloud_turn_stages_a_review_item_and_writes_egress() {
     assert_eq!(done["provider"], "openai_compatible");
     assert_eq!(done["kg_expansion"]["status"], "queued_for_review");
 
+    let boundary: Value = client()
+        .get(gateway.url("/api/network-boundary/ui-state"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(boundary["token_budget"], done["token_budget"]);
+    assert!(boundary["token_budget"]["session_used"].as_i64().unwrap() > 0);
+
     let data_dir = scratch.join("data");
     let os = std::fs::read_to_string(data_dir.join("workspace_os.json")).unwrap_or_default();
     assert!(

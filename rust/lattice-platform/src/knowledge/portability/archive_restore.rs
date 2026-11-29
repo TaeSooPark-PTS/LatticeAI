@@ -1,0 +1,264 @@
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::path::PathBuf;
+
+use lattice_core::archive_limits::{check_size, MAX_ENTRY_BYTES, MAX_PAYLOAD_BYTES};
+use serde_json::{json, Value};
+
+use super::archive::{ArchiveMode, GRAPH_EXPORT_ENTRY, SQLITE_ENTRY};
+use super::archive_blobs::{BlobChange, StagedBlobs};
+use super::archive_merge::MergeReport;
+use super::archive_tables::{
+    check_sqlite_integrity, query_live_counts, restore_tables_transactionally,
+    verify_post_restore_counts, LiveTableCounts,
+};
+use super::bounded_io::{copy_entry, read_entry};
+use super::graph::{blobs_dir, sha256_file, snapshot_live_db, write_backup_snapshot};
+use super::PortabilityState;
+
+pub(super) struct PreparedRestore {
+    stage: tempfile::TempDir,
+    sqlite: Option<PathBuf>,
+    json: Option<Value>,
+    blobs: StagedBlobs,
+}
+
+pub(super) struct RestoreResult {
+    pub(super) current: LiveTableCounts,
+    pub(super) resulting: LiveTableCounts,
+    pub(super) merge: MergeReport,
+    pub(super) blobs: usize,
+    current_blobs: usize,
+    pub(super) backup: Option<String>,
+}
+
+impl PreparedRestore {
+    pub(super) fn new<R: Read + Seek>(
+        state: &PortabilityState,
+        archive: &mut zip::ZipArchive<R>,
+        names: &[String],
+        mode: ArchiveMode,
+    ) -> Result<Self, String> {
+        let stage = tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;
+        let has = |wanted| names.iter().any(|name| name == wanted);
+        let sqlite = if mode == ArchiveMode::Replace && has(SQLITE_ENTRY) {
+            let path = stage.path().join("replacement.sqlite");
+            let file = File::create(&path).map_err(|err| err.to_string())?;
+            let entry = archive
+                .by_name(SQLITE_ENTRY)
+                .map_err(|err| err.to_string())?;
+            copy_entry(entry, file, MAX_ENTRY_BYTES)?;
+            check_sqlite_integrity(&path)?;
+            let conn = lattice_core::db::open_read_only(&path).map_err(|err| err.to_string())?;
+            for table in ["nodes", "edges", "chunks"] {
+                conn.prepare(&format!("SELECT id FROM {table} LIMIT 0"))
+                    .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;
+            }
+            let mut schema_stmt = conn
+                .prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
+                .map_err(|err| err.to_string())?;
+            let unexpected: Vec<String> = schema_stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|err| err.to_string())?
+                .filter_map(Result::ok)
+                .filter(|(kind, name)| {
+                    !matches!(
+                        (kind.as_str(), name.as_str()),
+                        ("view", "kgv2_nodes" | "kgv2_edges")
+                            | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
+                    )
+                })
+                .map(|(kind, name)| format!("{kind}:{name}"))
+                .collect();
+            if !unexpected.is_empty() {
+                return Err(format!(
+                    "Archive snapshot contains disallowed schema objects: {}",
+                    unexpected.join(", ")
+                ));
+            }
+            Some(path)
+        } else {
+            None
+        };
+        let data = if sqlite.is_none() {
+            if !has(GRAPH_EXPORT_ENTRY) {
+                return Err(if mode == ArchiveMode::Merge {
+                    "archive.merge_requires_export"
+                } else {
+                    "Encrypted archive contains neither knowledge_graph.sqlite nor graph_export.json."
+                }.into());
+            }
+            let bytes = read_entry(archive, GRAPH_EXPORT_ENTRY, MAX_PAYLOAD_BYTES)?;
+            Some(
+                serde_json::from_slice(&bytes)
+                    .map_err(|err| format!("Corrupt graph_export.json: {err}"))?,
+            )
+        } else {
+            None
+        };
+        let blobs = StagedBlobs::extract(archive, names, stage.path().join("attachments"))?;
+        Ok(Self {
+            stage,
+            sqlite,
+            json: data,
+            blobs,
+        })
+    }
+
+    pub(super) fn verify_snapshot_checksum(&self, expected: &str) -> Result<(), String> {
+        if expected.is_empty() {
+            return Ok(());
+        }
+        let snapshot = self
+            .sqlite
+            .as_deref()
+            .ok_or("Backup SQLite snapshot is missing.")?;
+        if super::crypto::ct_eq(sha256_file(snapshot)?.as_bytes(), expected.as_bytes()) {
+            Ok(())
+        } else {
+            Err("Backup SQLite snapshot checksum does not match the manifest.".into())
+        }
+    }
+
+    pub(super) fn run(
+        self,
+        state: &PortabilityState,
+        manifest: &Value,
+        mode: ArchiveMode,
+        dry_run: bool,
+    ) -> Result<RestoreResult, String> {
+        let work = || self.run_isolated(state, manifest, mode, dry_run);
+        if let Some(graph) = &state.graph {
+            graph
+                .store()
+                .with_maintenance(work)
+                .map_err(|err| err.to_string())?
+        } else {
+            work()
+        }
+    }
+
+    fn run_isolated(
+        self,
+        state: &PortabilityState,
+        manifest: &Value,
+        mode: ArchiveMode,
+        dry_run: bool,
+    ) -> Result<RestoreResult, String> {
+        let live = state.config.graph_db_path();
+        let current = query_live_counts(&live)?;
+        let dest = blobs_dir(state);
+        let mut merge = MergeReport::default();
+        let stage_db = self.stage.path().join("tables.sqlite");
+        let replace = mode == ArchiveMode::Replace;
+        let staged = if let Some(sqlite) = &self.sqlite {
+            sqlite
+        } else {
+            snapshot_live_db(&live, &stage_db)?;
+            let size = std::fs::metadata(&stage_db)
+                .map_err(|err| err.to_string())?
+                .len();
+            check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
+            let mut conn =
+                lattice_core::db::open_read_write(&stage_db).map_err(|err| err.to_string())?;
+            let data = self.json.as_ref().ok_or("Archive graph data is missing.")?;
+            merge = restore_tables_transactionally(&mut conn, data, replace)
+                .map_err(|err| format!("Transactional archive restore failed: {err}"))?;
+            &stage_db
+        };
+        let resulting = query_live_counts(staged)?;
+        let mut to_add = Vec::new();
+        let blobs = if replace {
+            verify_post_restore_counts(manifest, &resulting)?;
+            self.blobs.len()
+        } else {
+            let (counts, additions) = self.blobs.merge_plan(&dest)?;
+            let added = counts.additions;
+            *merge.tally("blobs") = counts;
+            merge.summarize();
+            to_add = additions;
+            added
+        };
+        let current_blobs = if replace && dry_run {
+            super::archive_blobs::walk_blob_files(&dest, |_| Ok(()))?
+        } else {
+            0
+        };
+        let mut result = RestoreResult {
+            current,
+            resulting,
+            merge,
+            blobs,
+            current_blobs,
+            backup: None,
+        };
+        if dry_run {
+            return Ok(result);
+        }
+
+        let old_db = self.stage.path().join("pre-restore.sqlite");
+        snapshot_live_db(&live, &old_db)?;
+        let backup = write_backup_snapshot(state, None, Some(&old_db), "kg-pre-restore")?;
+        result.backup = backup
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut changes = BlobChange::default();
+        let previous_blobs = self.stage.path().join("previous-attachments");
+        let apply = if replace {
+            self.blobs
+                .apply_replace(&dest, &previous_blobs, &mut changes)
+        } else {
+            self.blobs.apply_merge(&dest, &to_add, &mut changes)
+        };
+        let apply = apply.and_then(|()| {
+            if !replace && result.merge.additions == result.blobs {
+                return Ok(());
+            }
+            lattice_core::db::restore_database(staged, &live).map_err(|err| err.to_string())
+        });
+        if let Err(err) = apply {
+            if let Err(rollback) = changes.rollback(&dest) {
+                let recovery = if previous_blobs.exists() {
+                    let target = state.config.data_dir().join(format!(
+                        "knowledge_graph_blobs.recovery-{}",
+                        super::bounded_io::unique_stamp()
+                    ));
+                    if std::fs::rename(&previous_blobs, &target).is_ok() {
+                        format!(" Preserved previous attachments at {}.", target.display())
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    String::new()
+                };
+                return Err(format!(
+                    "Archive restore failed: {err}. Attachment rollback failed: {rollback}.{recovery} Backup: {}",
+                    result.backup.as_deref().unwrap_or_default()
+                ));
+            }
+            return Err(err);
+        }
+        lattice_retrieval::native_hnsw::invalidate_db(&live);
+        Ok(result)
+    }
+
+    pub(super) fn preview(result: &RestoreResult, mode: ArchiveMode) -> Value {
+        let mut estimate = if mode == ArchiveMode::Replace {
+            json!({
+                "current_counts": result.current,
+                "resulting_counts": result.resulting,
+            })
+        } else {
+            json!({"merge": result.merge})
+        };
+        if mode == ArchiveMode::Replace {
+            estimate["current_counts"]["blobs"] = json!(result.current_blobs);
+            estimate["resulting_counts"]["blobs"] = json!(result.blobs);
+        }
+        estimate["point_in_time"] = json!(true);
+        estimate
+    }
+}
