@@ -2,18 +2,20 @@
 
 # Lattice AI 갭 로드맵
 
-> **상태: 참고 문서** — **v14.8.0** (2026-11-29) 기준으로 갱신된 시점별 갭 인벤토리입니다. 현재 릴리스 정본 문서가 아니므로 버전 게이트의 구속을 받지 않습니다.
+> **상태: 참고 문서** — **v14.9.0** (2026-11-29) 기준으로 갱신된 시점별 갭 인벤토리입니다. 현재 릴리스 정본 문서가 아니므로 버전 게이트의 구속을 받지 않습니다.
 
-기준 시점: **2026-11-29**, **14.8.0 — Safe Restore, Reliable Runs** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](../../rust/lattice-platform/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-11-29**, **14.9.0 — Native Paths, Inspectable Runs** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](../../rust/lattice-platform/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
 ---
 
-## 최근 완료 항목 (`v13.0.0` – `v14.8.0`) — 다시 열지 말 것
+## 최근 완료 항목 (`v13.0.0` – `v14.9.0`) — 다시 열지 말 것
 
 | 항목 | 출시 버전 | 해결 내용 |
 | --- | --- | --- |
+| 네이티브 Rust HNSW·추출·OOXML 파싱·그래프 레이아웃 | `14.9.0` | 1만 벡터 HNSW(`22.78x` p50), 규칙 추출(`300/300` 동등성), HTML/OOXML 파싱(`3.27x`–`42.00x`), 접근 필터 이후 엣지 상한을 적용하는 2D 그래프 레이아웃(`0.285 ms` 웜 p50)을 Rust로 전환했습니다. |
+| 내구성 실행 검사기, 저장된 컬렉션 및 안전 아카이브 병합 | `14.9.0` | `RunInspector.tsx`/`StepTimeline.tsx` 단계 승인/3회 재시도/중단/재개/`trace.v2`, `collections_api`·`SavedCollections.tsx`·`CommandPalette.tsx`, 공유 `CloudBudgetMeter`, 폴더 감시 일시중지/재개, `merge` 기본 아카이브 가져오기를 출시했습니다. |
 | 워크스페이스 내 비공개 문서 | `14.7.0` | `lattice-core`(`viewer_scope.rs`, `graph_write/`), `lattice-retrieval`, `lattice-ingest`, `lattice-platform` 및 프론트엔드 수집 UI에 소유자 전용 `visibility`(`workspace`/`private`) 규칙과 소유자 범위 ID를 적용했습니다. |
 | `LATTICEAI_VECTOR_INDEX` 기본값 전환 (`brute` → `hnsw`) | `14.7.0` | `datasets/rag_eval_v1.json` 기준 recall@10(`baseline=1.0000`, 5회 churn 라운드 `0.9991..0.9963`) 검증 후 기본값을 `hnsw`로 전환했습니다. |
 | Hugging Face 리비전 `revision=` 고정 및 SHA-256 무결성 검증 | `14.7.0` | `hf_revisions.py`, `local_models.py`, `embedding_providers/{autodetect,text}.py`, `download.py` 전반에 리비전 고정 및 SHA-256/LFS 검증과 미고정 리포 제어 플래그를 완결했습니다. |

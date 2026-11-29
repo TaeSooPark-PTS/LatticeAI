@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v14.9.0 - Native Paths, Inspectable Runs] (2026-11-29)
+
+- 벡터 HNSW(`lattice-retrieval`), 규칙 추출(`lattice-core::extract`), HTML/OOXML 파싱(`lattice-ingest::parse`), 2D 힘 기반 그래프 레이아웃(`graph_layout.rs`)을 네이티브 Rust로 전환했습니다(`10k` 벡터 p50 `22.78x`, 추출 `300/300` 동등성, `1,000`파일 수집 `3.27x`, `500`노드 캐시 레이아웃 p50 `0.285 ms`).
+- 내구성 워크플로 실행 검사기(`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` 트레이스 내보내기, `manual_retries_remaining` 3회 수동 재시도)와 저장된 검색/스마트 컬렉션(`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`)을 출시했습니다.
+- 아카이브 가져오기를 기본 `merge`·`replace` 미리보기/확인 절차로 보호하고, 토큰 예산 예약/SSE/복원 경계, 공유 `CloudBudgetMeter`, 폴더 감시 일시중지/재개 타임라인 기록, 정확 `14.9.0` 릴리스 아티팩트 검증·서명을 적용했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v14.9.0.md).
+
 # [v14.8.0 - Safe Restore, Reliable Runs] (2026-11-29)
 
 - 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.
@@ -171,9 +179,15 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 14.4.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 14.9.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
+
+- [v14.9.0 - Native Paths, Inspectable Runs](./releases/RELEASE_NOTES_v14.9.0.md)
+- [v14.8.0 - Safe Restore, Reliable Runs](./releases/RELEASE_NOTES_v14.8.0.md)
+- [v14.7.0 - Private Scope, Verified Index](./releases/RELEASE_NOTES_v14.7.0.md)
+- [v14.6.0 - Within Your Scope](./releases/RELEASE_NOTES_v14.6.0.md)
+- [v14.5.0 - Living Automations](./releases/RELEASE_NOTES_v14.5.0.md)
 
 - [v14.4.0 - Measured Retrieval](./releases/RELEASE_NOTES_v14.4.0.md)
 - [v14.3.0 - Temporal Synthesis](./releases/RELEASE_NOTES_v14.3.0.md)

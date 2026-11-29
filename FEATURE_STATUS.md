@@ -1,14 +1,14 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/FEATURE_STATUS.md)
 
-# Lattice AI Feature Status (v14.8.0)
+# Lattice AI Feature Status (v14.9.0)
 
 > **Status: canonical** — current-truth feature state, kept in sync with the
 > current release.
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 This document records the live product capabilities and honest boundaries of
-Lattice AI as of `v14.8.0`. Public release history is maintained from `v13.0.0`
+Lattice AI as of `v14.9.0`. Public release history is maintained from `v13.0.0`
 onward in [`RELEASE.md`](RELEASE.md), [`RELEASE_NOTES.md`](RELEASE_NOTES.md),
 and [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
@@ -26,10 +26,10 @@ replaceable runtimes over that Brain.
   (`390×780`), with capture integrated into the composer and everyday
   destinations (`Chat · Library · Memory`) separated from management surfaces
   (`Work · AI Models · Settings`).
-- **One Door Rust product server:** `lattice-host` natively serves **422
-  operations across 41 route families** across 9 Rust workspace crates, owns
+- **One Door Rust product server:** `lattice-host` natively serves **439
+  paths / 484 operations across 41 route families** across 9 Rust workspace crates, owns
   all Knowledge Graph writes through a single `GraphWriter` / `Store::write_conn`
-  pool, and supervises a 21-route loopback Python AI compute worker.
+  pool, and supervises a 20-route loopback Python AI compute worker.
 - **Honest grounding & proposal-first governance:** Hybrid retrieval reports
   context quality and claim-level verification transparently. Additive creations
   run with minimal friction; edits or deletions of existing user files,
@@ -48,10 +48,10 @@ replaceable runtimes over that Brain.
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| **One Door Rust Product Server** | Current | Nine workspace crates (`lattice-host`, `lattice-core`, `lattice-auth`, `lattice-agent`, `lattice-retrieval`, `lattice-ingest`, `lattice-jobs`, `lattice-platform`, `lattice-chat`) serve 422 native operations across 41 route families. The Python AI worker serves strictly 21 allow-listed compute routes (`rust/fixtures/worker_allowlist.json`); all other non-native paths return `404`. |
+| **One Door Rust Product Server** | Current | Nine workspace crates (`lattice-host`, `lattice-core`, `lattice-auth`, `lattice-agent`, `lattice-retrieval`, `lattice-ingest`, `lattice-jobs`, `lattice-platform`, `lattice-chat`) serve 439 paths / 484 operations across 41 route families. The Python AI worker serves strictly 20 allow-listed compute routes (`rust/fixtures/worker_allowlist.json`); all other non-native paths return `404`. |
 | **Canonical Crate Domain Structure** | Current | `lattice-agent` is organized into 6 groups (`kernel`/`parse`/`content`/`tools`/`surface`/`prompts`) and `lattice-platform` into 7 domains (`workspaceos`/`toolsurface`/`governance`/`adminops`/`knowledge`/`modelops`/`shell`). All workspace callers use canonical domain paths (obsolete crate-root compatibility maps removed in `13.7.2`), enforced by `domain_boundaries.rs`. |
 | **Unified UTC Clock & Single-Writer SQLite** | Current | All Knowledge Graph mutations serialize through `lattice-core::graph_write::GraphWriter` and `Store::write_conn`. Rust (`clock.rs`, zero `libc` `unsafe`) and Python (`lattice_brain/utils.py`, `_kg_fsutil.py`) emit unified offset-free UTC timestamps (`YYYY-MM-DDTHH:MM:SS`) with zero skew across timezones (`Asia/Seoul`, `America/New_York`, `UTC`). Restoring a `.latticebrain` archive bumps the store generation epoch for instant in-process visibility with no restart. |
-| **Brain Home & Everyday Surfaces** | Current | Living Brain growth rings, composer-first workflow, floor continuity bar (`Past Chats · Overview · Memory Map · Features`), per-route `React.lazy` code splitting (`<= 150 KiB` gzip initial JS budget), per-route i18n namespaces (`ko` default + `en`), and route/panel `ErrorBoundary` isolation. Strict TypeScript 7.0.2 (`noUncheckedIndexedAccess`) at 100% Vitest coverage (`113` files, `1,852` tests). |
+| **Brain Home & Everyday Surfaces** | Current | Living Brain growth rings, composer-first workflow, floor continuity bar (`Past Chats · Overview · Memory Map · Features`), per-route `React.lazy` code splitting (`<= 150 KiB` gzip initial JS budget), per-route i18n namespaces (`ko` default + `en`), and route/panel `ErrorBoundary` isolation. Strict TypeScript 7.0.2 (`noUncheckedIndexedAccess`) at 100% Vitest coverage across statements, branches, functions, and lines. |
 | **Grounded Chat & File Generation** | Current | Refuses to fabricate model output when no model is loaded; renders source proof, `ClaimVerificationStrip` telemetry, one-click **Save to Brain**, inline staged proposal diffs (`InlineStagedProposals`), live active-tool step indicators, and governed file creation (HTML, DOCX, PDF via worker render seams). Durable conversation document sessions persist across restarts without blocking the Tokio runtime. |
 | **Knowledge Graph & 2-Hop Neighborhood Synthesis** | Current | Interactive explorer (`DigitalBrainExplorer`), `GraphNodeInspector`, single-query 2-Hop reasoning chains and bridge concepts (`neighborhood_synthesis.rs`, `MultiHopSynthesisView`), contradiction-only filtering, `ContradictionInspector`, `/` and `Escape` shortcuts, and `⌘K` node focus. |
 | **Brain Governance UI Panels** | Current | Five dedicated lazy-loaded React panels in Brain wired to the unified `brain_api` OpenAPI contract (`IntegrityRepairPanel`, `EntityMergePanel`, `KnowledgeCorrectionsPanel`, `EmbeddingRegistryPanel`, `ClustersGapsPanel`), alongside `SelfModelPanel` and `BrainIntelligencePanel`. |
@@ -82,7 +82,7 @@ replaceable runtimes over that Brain.
 | **Multimodal (Image, Audio, Video)** | Opt-in (default off) | Behind `allow_multimodal`: first-class `Image`/`ImageText`, `Audio`, and `Video` (`Modality::Video` + `ffmpeg` keyframes + `.srt`/`.vtt`) nodes. OCR (`pytesseract`), VLM captions, vision embeddings, transcribers, and `ffmpeg` are not bundled and report `unavailable` honestly when absent. |
 | **PostgreSQL Backend** | Planned | SQLite WAL is the official live local Brain store. PostgreSQL/pgvector remains `Planned` (dry-run planning and opt-in dispatch CI guard only). |
 | **Telegram Bridge & SSO/OIDC Login Callbacks** | Removed (11.6.0) | Retired when the product server moved to Rust (`lattice-host`). Password authentication, sessions, `$scrypt$` hashing, rate limiting, CSRF, and SSO configuration surfaces remain native in `lattice-auth`. |
-| **Release Artifacts & Cross-Platform CI/CD** | Current | Exact-version Python wheel/sdist, npm tarball, VS Code VSIX, macOS Apple Silicon DMG (`Lattice AI_14.4.0_aarch64.dmg`), and `SHA256SUMS`, verified by Ubuntu + Windows Rust CI, macOS Tauri CI, digest-pinned Docker smoke CI, and PR + `main` Playwright visual smoke. |
+| **Release Artifacts & Cross-Platform CI/CD** | Current | Exact-version Python wheel/sdist, npm tarball, VS Code VSIX, macOS Apple Silicon DMG (`Lattice AI_14.9.0_aarch64.dmg`), and `SHA256SUMS`, verified by Ubuntu + Windows Rust CI, macOS Tauri CI, digest-pinned Docker smoke CI, and PR + `main` Playwright visual smoke. |
 
 ---
 
@@ -149,9 +149,9 @@ replaceable runtimes over that Brain.
 ## Release History Kept In Git (`v13.0.0+`)
 
 The active Git tree maintains public release history for the modern Rust-host
-and domain-grouped architecture era (`v13.0.0` through `v14.2.0`):
+and domain-grouped architecture era (`v13.0.0` through `v14.9.0`):
 
-- `14.2.0` · `14.1.2` · `14.1.1` · `14.1.0` · `14.0.0`
+- `14.9.0` · `14.8.0` · `14.7.0` · `14.6.0` · `14.5.0` · `14.4.0` · `14.3.0` · `14.2.0` · `14.1.2` · `14.1.1` · `14.1.0` · `14.0.0`
 - `13.9.0` · `13.8.0` · `13.7.2` · `13.7.1` · `13.7.0` · `13.6.0` · `13.5.0` ·
   `13.4.2` · `13.4.1` · `13.4.0` · `13.3.1` · `13.3.0` · `13.2.1` · `13.2.0` ·
   `13.1.0` · `13.0.0`

@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-auth"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-chat"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "blake2",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-host"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "html5ever",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-jobs"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -932,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "fancy-regex",

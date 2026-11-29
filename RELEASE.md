@@ -17,6 +17,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v14.9.0 — Native Paths, Inspectable Runs (2026-11-29)
+
+- Moved HNSW vector search (`lattice-retrieval`), rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust with parity and speedup gates.
+- Shipped the durable Workflow Run Inspector (`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` trace export, 3 manual step retries with `manual_retries_remaining`) and Saved Searches / Smart Collections (`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`).
+- Defaulted Brain Care and Settings archive import to `merge`, enforced dry-run preview + confirmation for `replace`, bounded hybrid token reservations/SSE/restore runtime paths, wired shared `CloudBudgetMeter` and folder watch pause/resume timeline events, and enforced exact artifact validation/signing.
+
+[Release notes](docs/releases/RELEASE_NOTES_v14.9.0.md).
+
+Build artifacts — `dist/ltcai-14.9.0-py3-none-any.whl`, `dist/ltcai-14.9.0.tar.gz`, `ltcai-14.9.0.tgz`, `dist/ltcai-14.9.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`.
+
 ## v14.8.0 — Safe Restore, Reliable Runs (2026-11-29)
 
 - Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.

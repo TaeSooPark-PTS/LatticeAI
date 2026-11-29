@@ -6,7 +6,7 @@
 > with the current release. Subsystem design principles and operational views
 > live in [`docs/architecture.md`](docs/architecture.md).
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 Lattice AI is a local-first Digital Brain platform built around a single-writer
 Rust product host (`lattice-host`), a 20-route loopback Python AI compute worker
@@ -217,7 +217,7 @@ security primitives (`latticeai.core.security`).
   `frontend/openapi.json` with zero TypeScript 5 dependencies.
 - **Automated Quality & Cross-Platform CI Gates:**
   - **Frontend:** `npm run test:frontend:coverage` (100% statements, branches,
-    functions, lines across 134 test files / 2,058 tests), `npm run typecheck`
+    functions, lines across the full frontend suite), `npm run typecheck`
     (`tsc 7.0.2` with `noUncheckedIndexedAccess`), `npm run check:bundle`
     (`<= 150 KiB` initial JS gzip), i18n literal & namespace checks, extension
     test suites.
@@ -253,13 +253,13 @@ security primitives (`latticeai.core.security`).
 
 ## Release Artifact Map
 
-14.8.0 exact artifact names:
+14.9.0 exact artifact names:
 
-- Python wheel: `dist/ltcai-14.8.0-py3-none-any.whl`
-- Python sdist: `dist/ltcai-14.8.0.tar.gz`
-- npm tarball: `ltcai-14.8.0.tgz`
-- VS Code / Cursor / Antigravity extension: `dist/ltcai-14.8.0.vsix`
-- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
+- Python wheel: `dist/ltcai-14.9.0-py3-none-any.whl`
+- Python sdist: `dist/ltcai-14.9.0.tar.gz`
+- npm tarball: `ltcai-14.9.0.tgz`
+- VS Code / Cursor / Antigravity extension: `dist/ltcai-14.9.0.vsix`
+- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
 
 ## Known Boundaries
 

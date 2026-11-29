@@ -49,6 +49,7 @@ jobs:
           npm run check:max-file-lines
           npm run check:no-comments
           npm run docs:check-current
+          node --test tests/check-current-release-docs.test.cjs
           npm run docs:check-links
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic

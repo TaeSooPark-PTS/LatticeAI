@@ -2,7 +2,7 @@
 
 # Lattice AI Onboarding
 
-Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind

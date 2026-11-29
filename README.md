@@ -16,7 +16,7 @@
 
 <br/>
 
-![v14.8.0 Living Brain walkthrough](output/release/v14.8.0/gifs/v14.8.0-living-brain-walkthrough.gif)
+![v14.9.0 Living Brain walkthrough](output/release/v14.9.0/gifs/v14.9.0-living-brain-walkthrough.gif)
 
 </div>
 
@@ -56,7 +56,7 @@ Read the full empirical benchmark report, methodology, and reproducibility guide
 
 ### 1. Desktop App (macOS)
 
-Download `Lattice AI_14.8.0_aarch64.dmg` from [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases) and launch the app.
+Download `Lattice AI_14.9.0_aarch64.dmg` from [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases) and launch the app.
 
 ### 2. One-Command CLI & Web Studio
 
@@ -94,15 +94,15 @@ Install [`parktaesoo.ltcai`](https://marketplace.visualstudio.com/items?itemName
 
 | Onboarding & Hardware Fit | Live Model Library & SSE Progress |
 | --- | --- |
-| ![Recommended Models](output/release/v14.8.0/screenshots/02-recommended-models.png) | ![Install & Load Progress](output/release/v14.8.0/screenshots/03-install-load-progress.png) |
+| ![Recommended Models](output/release/v14.9.0/screenshots/02-recommended-models.png) | ![Install & Load Progress](output/release/v14.9.0/screenshots/03-install-load-progress.png) |
 | **Brain Chat Home** — grounded answers with source proof | **Memory Graph** — explore 2-hop concept & file links |
-| ![Brain Chat Home](output/release/v14.8.0/screenshots/04-brain-chat-home.png) | ![Memory Graph](output/release/v14.8.0/screenshots/05-memory-graph.png) |
+| ![Brain Chat Home](output/release/v14.9.0/screenshots/04-brain-chat-home.png) | ![Memory Graph](output/release/v14.9.0/screenshots/05-memory-graph.png) |
 | **Capture & Knowledge Journey** — watch material become memory | **Review Center** — inspect diffs before any edit applies |
-| ![Material to Memory](output/release/v14.8.0/screenshots/11-knowledge-journey.png) | ![Review Center](output/release/v14.8.0/screenshots/12-review-center.png) |
+| ![Material to Memory](output/release/v14.9.0/screenshots/11-knowledge-journey.png) | ![Review Center](output/release/v14.9.0/screenshots/12-review-center.png) |
 | **Brain Chronicle** — growth curve, heatmap & daily story | **Autonomy Dial & System** — plain-language permission controls |
-| ![Brain Chronicle](output/release/v14.8.0/screenshots/13-chronicle.png) | ![Settings](output/release/v14.8.0/screenshots/08-system.png) |
+| ![Brain Chronicle](output/release/v14.9.0/screenshots/13-chronicle.png) | ![Settings](output/release/v14.9.0/screenshots/08-system.png) |
 
-Full visual index: [output/release/v14.8.0/SCREENSHOT_INDEX.md](output/release/v14.8.0/SCREENSHOT_INDEX.md) (login & library views: [01-login.png](output/release/v14.8.0/screenshots/01-login.png), [06-capture.png](output/release/v14.8.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.8.0/screenshots/07-model-library.png)).
+Full visual index: [output/release/v14.9.0/SCREENSHOT_INDEX.md](output/release/v14.9.0/SCREENSHOT_INDEX.md) (login & library views: [01-login.png](output/release/v14.9.0/screenshots/01-login.png), [06-capture.png](output/release/v14.9.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.9.0/screenshots/07-model-library.png)).
 
 ---
 
@@ -126,29 +126,26 @@ Full visual index: [output/release/v14.8.0/SCREENSHOT_INDEX.md](output/release/v
 
 ## Current Release
 
-The current release is **14.8.0 — Safe Restore, Reliable Runs**:
+The current release is **14.9.0 — Native Paths, Inspectable Runs**:
 
-- Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.
-- Workflow conditions evaluate run inputs and completed step outputs. Approval resumes the gated step and preserves prior results.
-- Workspace switches cancel pending conversation loads and discard stale responses.
-- Hub model loading honors the selected revision and verifies configured SHA-256 digests for cached assets. Managed downloads record their completed commit.
-- Archive imports invalidate native HNSW caches so restored vectors can be found immediately.
-- The activity panel resolves the backend origin before opening its server-sent event stream.
+- **Native Rust Performance Paths (W8.1–W8.4):** Native HNSW indexing (`22.78x` faster 10k-vector p50 with `0.99625` RAG / `1.000` churn recall@10), Rust rule extraction (`300/300` parity), Rust HTML/OOXML parsing (`3.27x` 1,000-file ingest, `11.47x` DOCX, `42.00x` PPTX, `10.78x` 50k-cell XLSX), and cached Rust 2D graph layout (`0.285 ms` warm p50 at 500 nodes) with post-scope edge truncation.
+- **Durable Run Inspector & Saved Collections (W6, W7):** Inspect durable workflow runs step by step with approval, 3-retry controls (`manual_retries_remaining`), stop/resume, and `lattice.workflow.trace.v2` exports; save and pin searches across Brain Home and `Cmd/Ctrl+K` with owner-isolated run receipts.
+- **Safe Archive Merge & Reachable Runtime Controls (W1–W4):** Default archive import to `merge` with verified dry-run preview and confirmation for `replace`, expose shared cloud token budget metering (`CloudBudgetMeter`) and folder pause/resume timeline events, and verify exact release artifact filenames before signing and publishing.
 
-See the [release notes](docs/releases/RELEASE_NOTES_v14.8.0.md) for details and verification notes.
+See the [release notes](docs/releases/RELEASE_NOTES_v14.9.0.md) for details and verification notes.
 
 <details>
-<summary>Release notes & exact 14.8.0 distribution artifacts</summary>
+<summary>Release notes & exact 14.9.0 distribution artifacts</summary>
 
-Release notes: [docs/releases/RELEASE_NOTES_v14.8.0.md](docs/releases/RELEASE_NOTES_v14.8.0.md) · Guide: [RELEASE.md](RELEASE.md) · History: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+Release notes: [docs/releases/RELEASE_NOTES_v14.9.0.md](docs/releases/RELEASE_NOTES_v14.9.0.md) · Guide: [RELEASE.md](RELEASE.md) · History: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-Expected artifacts for 14.8.0 must use exact filenames:
+Expected artifacts for 14.9.0 must use exact filenames:
 
-- `dist/ltcai-14.8.0-py3-none-any.whl`
-- `dist/ltcai-14.8.0.tar.gz`
-- `ltcai-14.8.0.tgz`
-- `dist/ltcai-14.8.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
+- `dist/ltcai-14.9.0-py3-none-any.whl`
+- `dist/ltcai-14.9.0.tar.gz`
+- `ltcai-14.9.0.tgz`
+- `dist/ltcai-14.9.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
 
 Do not use wildcard artifact uploads. Package registry publishing runs via `.github/workflows/publish.yml` (CD) when the GitHub Release is published.
 
@@ -171,6 +168,7 @@ Public release history in this repository covers `v13.0.0+` (the Rust-host + dom
 
 | Version | Theme | Release Note |
 | --- | --- | --- |
+| 14.9.0 | Native Paths, Inspectable Runs | [RELEASE_NOTES_v14.9.0.md](docs/releases/RELEASE_NOTES_v14.9.0.md) |
 | 14.8.0 | Safe Restore, Reliable Runs | [RELEASE_NOTES_v14.8.0.md](docs/releases/RELEASE_NOTES_v14.8.0.md) |
 | 14.7.0 | Private Scope, Verified Index | [RELEASE_NOTES_v14.7.0.md](docs/releases/RELEASE_NOTES_v14.7.0.md) |
 | 14.6.0 | Within Your Scope | [RELEASE_NOTES_v14.6.0.md](docs/releases/RELEASE_NOTES_v14.6.0.md) |

@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본 (2026-11-27 갱신) — 현재 릴리스: 14.4.0 — Measured Retrieval**
+> **상태: 정본 (2026-11-29 갱신) — 현재 릴리스: 14.9.0 — Native Paths, Inspectable Runs**
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -31,7 +31,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
 - `npm run test:browser-extension && npm run test:vscode-extension`
-- `npm run test:frontend:coverage`(113개 테스트 파일 / 1,852개 테스트, 4개 지표 모두 100% 하한)
+- `npm run test:frontend:coverage`(전체 프론트엔드 테스트 스위트 4개 지표 모두 100% 하한)
 
 ### 2. Python 매트릭스 (`test`)
 

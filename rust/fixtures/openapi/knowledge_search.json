@@ -3917,7 +3917,7 @@
   },
   "schema_count": 29,
   "source": "frontend/openapi.json",
-  "spec_version": "14.8.0",
+  "spec_version": "14.9.0",
   "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",
   "target": "lattice-ingest / lattice-retrieval",
   "wp": "R6"

@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-11-28. Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+> **Status: canonical** — updated 2026-11-29. Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -36,7 +36,7 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
 - `npm run test:browser-extension && npm run test:vscode-extension`
-- `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across 113 test files / 1,852 tests)
+- `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 
 ### 2. Python Matrix (`test`)
 Four legs (`Test (Python <ver> on <os>)`):

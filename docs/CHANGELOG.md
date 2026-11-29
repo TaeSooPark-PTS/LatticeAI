@@ -6,11 +6,13 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
-## Unreleased
+## [14.9.0] - 2026-11-29 — Native Paths, Inspectable Runs
 
-- Save Brain searches with their filters and pin collections to Brain Home and the command palette. Runs check current access and count newly recorded matches until acknowledged.
-- The 2D Brain graph uses positions computed by Rust after visibility filtering. Native layout supports up to 500 nodes and 1,500 edges.
-- Brain Care and Settings offer archive merge by default. Replacement requires a successful preview of the selected archive and separate confirmation.
+- Moved vector HNSW search, rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust with parity and speedup gates.
+- Added the Durable Run Inspector (`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` exports, 3 manual step retries with `manual_retries_remaining`) and Saved Searches / Smart Collections (`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`) with per-owner run receipts and delete confirmation.
+- Defaulted archive import in Brain Care and Settings to `merge` (requiring preview + separate confirmation for `replace`), bounded hybrid token reservations (`try_reserve_budget`/`settle_budget`), SSE streams, OOXML limits, and archive SQLite validation, wired shared `CloudBudgetMeter` + folder watch pause/resume timeline auditing, and enforced exact `14.9.0` distribution artifact filenames and signing gates.
+
+[Release notes](releases/RELEASE_NOTES_v14.9.0.md).
 
 ## [14.8.0] - 2026-11-29 — Safe Restore, Reliable Runs
 

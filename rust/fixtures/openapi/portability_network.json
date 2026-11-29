@@ -3343,7 +3343,7 @@
   },
   "schema_count": 39,
   "source": "frontend/openapi.json",
-  "spec_version": "14.8.0",
+  "spec_version": "14.9.0",
   "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",
   "target": "lattice-platform (portability)",
   "wp": "R9"
