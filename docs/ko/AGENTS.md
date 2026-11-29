@@ -223,7 +223,7 @@ grep -R "ltcai-[0-9]\+\.[0-9]\+\.[0-9]\+\.vsix" -n README.md RELEASE.md docs/*.m
 
 릴리스 커밋의 경우:
 
-- `README.md`는 대상 버전을 현재/최신 버전으로 표시해야 합니다.
+- README의 미디어는 대상 버전의 화면 자료를 가리킵니다. 다운로드는 GitHub 최신 릴리스로 연결합니다.
 - `RELEASE.md`는 대상 릴리스를 설명해야 합니다.
 - `docs/CHANGELOG.md`는 대상 릴리스 항목을 포함해야 합니다.
 - GitHub Release 노트는 `RELEASE.md` / `CHANGELOG.md`와 일치해야 합니다.

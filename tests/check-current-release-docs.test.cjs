@@ -16,7 +16,6 @@ function makeFixture(mutator) {
     "AGENTS.md",
     "README.md",
     "README.ko.md",
-    "ARCHITECTURE.md",
     "FEATURE_STATUS.md",
     "PRIVACY.md",
     "SECURITY.md",
@@ -24,14 +23,12 @@ function makeFixture(mutator) {
     "RELEASE_NOTES.md",
     "docs/CHANGELOG.md",
     "docs/COMMUNITY_AND_PLUGINS.md",
-    "docs/DEVELOPMENT.md",
     "docs/ONBOARDING.md",
     "docs/TRUST_MODEL.md",
     "docs/WHY_LATTICE.md",
     "docs/kg-schema.md",
     "vscode-extension/README.md",
     "docs/ko/AGENTS.md",
-    "docs/ko/ARCHITECTURE.md",
     "docs/ko/FEATURE_STATUS.md",
     "docs/ko/PRIVACY.md",
     "docs/ko/SECURITY.md",
@@ -39,7 +36,6 @@ function makeFixture(mutator) {
     "docs/ko/RELEASE_NOTES.md",
     "docs/ko/CHANGELOG.md",
     "docs/ko/COMMUNITY_AND_PLUGINS.md",
-    "docs/ko/DEVELOPMENT.md",
     "docs/ko/ONBOARDING.md",
     "docs/ko/TRUST_MODEL.md",
     "docs/ko/WHY_LATTICE.md",
@@ -78,15 +74,19 @@ function makeFixture(mutator) {
 test("check_current_release_docs catches brittle counts and stale artifacts", () => {
   const dir = makeFixture((root, version) => {
     fs.appendFileSync(path.join(root, "FEATURE_STATUS.md"), "\nRuns 1234 tests cleanly.\n");
-    const archPath = path.join(root, "ARCHITECTURE.md");
-    fs.writeFileSync(archPath, fs.readFileSync(archPath, "utf8").replace(`ltcai-${version}.tgz`, "ltcai-0.0.1.tgz"));
+    const releasePath = path.join(root, "RELEASE.md");
+    fs.writeFileSync(releasePath, fs.readFileSync(releasePath, "utf8").replace(`ltcai-${version}.tgz`, "ltcai-0.0.1.tgz"));
+    const readmePath = path.join(root, "README.ko.md");
+    fs.writeFileSync(readmePath, fs.readFileSync(readmePath, "utf8").replace(`output/release/v${version}/`, "output/release/v0.0.1/"));
   });
   try {
     assert.throws(
       () => execFileSync(process.execPath, [checker, "--root", dir], { encoding: "utf8", stdio: "pipe" }),
       (err) => {
         const msg = `${err.stdout ?? ""}${err.stderr ?? ""}`;
-        return msg.includes("brittle hard-coded test count") && msg.includes("stale artifact version reference");
+        return msg.includes("brittle hard-coded test count")
+          && msg.includes("stale artifact version reference")
+          && msg.includes("README.ko.md: release media must point at");
       },
     );
   } finally {
