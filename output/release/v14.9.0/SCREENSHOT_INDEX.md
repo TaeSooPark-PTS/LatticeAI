@@ -1,6 +1,6 @@
 # v14.9.0 Release Evidence
 
-Captured from the built React/Vite app served by the release visual API on 2026-11-29T07:09:56.237Z.
+Captured from the built React/Vite app served by the release visual API on 2026-11-29T07:47:38.794Z.
 
 ## Build Binding
 
@@ -10,8 +10,8 @@ Evidence is only trustworthy while this fingerprint matches
 A later `build:assets` or mock-server edit without recapture invalidates the
 screenshots even when their mtimes look fresh.
 
-- asset-manifest.sha256: `9c304e78ba1cb4b71d345357961a9eb2fd3d3749fbba8cf1ad8496ff8a09a341`
-- asset-manifest.mtime: `2026-11-29T07:09:08.264Z`
+- asset-manifest.sha256: `7e4eeeaad75c6b76748570ede9cd38ccb800ef05abce367d65b4f1f93599c25e`
+- asset-manifest.mtime: `2026-11-29T07:46:52.281Z`
 - asset-manifest.bytes: 5891
 - mock-server.sha256: `2c5ec089d5671ceb90d59cf57e1d59df423a8167b60dadcaaf56fc667c55a7f2`
 - mock-server.mtime: `2026-11-29T06:43:35.050Z`

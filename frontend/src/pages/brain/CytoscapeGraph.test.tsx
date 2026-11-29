@@ -19,6 +19,7 @@ const h = vi.hoisted(() => {
     animateCalls: Array<{ target: unknown; opts: unknown }>;
     destroy: () => void;
     destroyed: boolean;
+    batch: (fn: () => void) => void;
     add: ReturnType<typeof vi.fn>;
     style: ReturnType<typeof vi.fn>;
     on: (event: string, selectorOrFn: unknown, maybeFn?: unknown) => void;
@@ -61,6 +62,7 @@ const h = vi.hoisted(() => {
       destroy: () => {
         cy.destroyed = true;
       },
+      batch: (fn: () => void) => fn(),
       add: vi.fn(),
       style: vi.fn(() => ({ update: vi.fn() })),
       on: (event: string, selectorOrFn: unknown, maybeFn?: unknown) => {
@@ -193,7 +195,7 @@ describe("CytoscapeGraph", () => {
     while (queue.length) {
       queue.shift()!(16);
     }
-    expect(cy.add).toHaveBeenCalledTimes(4);
+    expect(cy.add).toHaveBeenCalledTimes(10);
     expect(screen.getByTestId("brain-cytoscape").dataset.layout).toBe("preset");
   });
 

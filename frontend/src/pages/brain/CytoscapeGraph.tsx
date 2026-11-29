@@ -151,14 +151,18 @@ export function CytoscapeGraph({
     if (chunked) {
       let offset = 0;
       const populate = () => {
-        const next = offset + 160;
-        cy.add(model.elements.slice(offset, next));
+        const next = offset + 52;
+        cy.batch(() => {
+          cy.add(model.elements.slice(offset, next));
+        });
         offset = next;
         if (offset < model.elements.length) {
           frame = requestAnimationFrame(populate);
         } else {
-          cy.fit(undefined, 32);
-          host.dataset.layout = "preset";
+          frame = requestAnimationFrame(() => {
+            cy.fit(undefined, 32);
+            host.dataset.layout = "preset";
+          });
         }
       };
       frame = requestAnimationFrame(populate);

@@ -368,12 +368,23 @@ fn recover(store: &WorkflowStore, record: &mut WorkflowRunRecord) -> Result<(), 
     Ok(())
 }
 
-struct ExecutingGuard<'a>(&'a Arc<Mutex<Activity>>);
+struct ExecutingGuard<'a>(&'a Arc<Mutex<Activity>>, bool);
+
+impl<'a> ExecutingGuard<'a> {
+    fn finish(mut self) -> std::sync::MutexGuard<'a, Activity> {
+        self.1 = false;
+        let mut control = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        control.executing = false;
+        control
+    }
+}
 
 impl Drop for ExecutingGuard<'_> {
     fn drop(&mut self) {
-        let mut control = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        control.executing = false;
+        if self.1 {
+            let mut control = self.0.lock().unwrap_or_else(|error| error.into_inner());
+            control.executing = false;
+        }
     }
 }
 
@@ -448,7 +459,7 @@ fn drive(
         save(store, &record)?;
         control.executing = true;
         drop(control);
-        let executing_guard = ExecutingGuard(&activity);
+        let executing_guard = ExecutingGuard(&activity, true);
 
         let result = match spec.action.as_str() {
             "condition" => json!({"status": "ok", "result": branch}),
@@ -465,7 +476,7 @@ fn drive(
             ),
         };
 
-        drop(executing_guard);
+        let _control = executing_guard.finish();
         let mut record = load(store, id)?;
         let now = now_epoch();
         let state = record.steps.get_mut(&sid).ok_or(RunError::Persistence)?;
