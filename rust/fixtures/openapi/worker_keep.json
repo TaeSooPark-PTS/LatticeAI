@@ -1,59 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AgentChangeProposalRequest": {
-        "description": "A governor consultation for a write that may touch existing content.\n\n``policy`` is optional: the Rust kernel already holds the policy it\npreflighted with, and passing it back keeps the two sides deciding on the\nsame facts. Omitted, the registry's own policy for this call is used.",
-        "properties": {
-          "args": {
-            "additionalProperties": true,
-            "title": "Args",
-            "type": "object"
-          },
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id"
-          },
-          "policy": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Policy"
-          },
-          "tool": {
-            "title": "Tool",
-            "type": "string"
-          },
-          "workspace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace Id"
-          }
-        },
-        "required": [
-          "tool"
-        ],
-        "title": "AgentChangeProposalRequest",
-        "type": "object"
-      },
       "AgentLLMRequest": {
         "description": "One completion, with the model chosen per call.\n\n``model_id`` omitted means the router's current default; a model that is\nnot cached makes ``generate_as`` answer ``\"No model.\"``, which is returned\nverbatim rather than dressed up as an error \u2014 the loop records it as the\nstep's text and re-plans, exactly as the Python loop does.",
         "properties": {
@@ -130,67 +77,6 @@
         "title": "AgentToolRequest",
         "type": "object"
       },
-      "Body_upload_document_upload_document_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_upload_document_upload_document_post",
-        "type": "object"
-      },
-      "Body_voice_capture_api_capture_voice_post": {
-        "properties": {
-          "conversation_id": {
-            "default": "",
-            "title": "Conversation Id",
-            "type": "string"
-          },
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "title": "File",
-            "type": "string"
-          },
-          "title": {
-            "default": "",
-            "title": "Title",
-            "type": "string"
-          },
-          "transcript": {
-            "default": "",
-            "title": "Transcript",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_voice_capture_api_capture_voice_post",
-        "type": "object"
-      },
-      "DrainRequest": {
-        "description": "How many queued nodes one drain may claim.\n\nOmitted (or a body-less POST) means the queue's own tick size, so a caller\nwith no opinion inherits the number the queue was designed around.",
-        "properties": {
-          "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit"
-          }
-        },
-        "title": "DrainRequest",
-        "type": "object"
-      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -202,123 +88,6 @@
           }
         },
         "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "IndexRebuildRequest": {
-        "properties": {
-          "full": {
-            "default": false,
-            "title": "Full",
-            "type": "boolean"
-          },
-          "include_chunks": {
-            "default": true,
-            "title": "Include Chunks",
-            "type": "boolean"
-          },
-          "include_nodes": {
-            "default": true,
-            "title": "Include Nodes",
-            "type": "boolean"
-          }
-        },
-        "title": "IndexRebuildRequest",
-        "type": "object"
-      },
-      "KnowledgeGraphIngestRequest": {
-        "properties": {
-          "content": {
-            "default": "",
-            "title": "Content",
-            "type": "string"
-          },
-          "conversation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conversation Id"
-          },
-          "metadata": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Metadata"
-          },
-          "role": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Role"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          },
-          "user_email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Email"
-          },
-          "user_nickname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Nickname"
-          }
-        },
-        "required": [
-          "type"
-        ],
-        "title": "KnowledgeGraphIngestRequest",
         "type": "object"
       },
       "LoadModelRequest": {
@@ -423,98 +192,6 @@
         "title": "PrepareModelRequest",
         "type": "object"
       },
-      "ToolDocxRequest": {
-        "properties": {
-          "body": {
-            "default": "",
-            "title": "Body",
-            "type": "string"
-          },
-          "filename": {
-            "default": "document.docx",
-            "title": "Filename",
-            "type": "string"
-          },
-          "title": {
-            "default": "",
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "title": "ToolDocxRequest",
-        "type": "object"
-      },
-      "ToolPdfRequest": {
-        "properties": {
-          "body": {
-            "default": "",
-            "title": "Body",
-            "type": "string"
-          },
-          "filename": {
-            "default": "document.pdf",
-            "title": "Filename",
-            "type": "string"
-          },
-          "title": {
-            "default": "",
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "title": "ToolPdfRequest",
-        "type": "object"
-      },
-      "ToolPptxRequest": {
-        "properties": {
-          "filename": {
-            "default": "presentation.pptx",
-            "title": "Filename",
-            "type": "string"
-          },
-          "slides": {
-            "default": [],
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Slides",
-            "type": "array"
-          },
-          "title": {
-            "default": "",
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "title": "ToolPptxRequest",
-        "type": "object"
-      },
-      "ToolXlsxRequest": {
-        "properties": {
-          "filename": {
-            "default": "spreadsheet.xlsx",
-            "title": "Filename",
-            "type": "string"
-          },
-          "rows": {
-            "default": [],
-            "items": {
-              "items": {},
-              "type": "array"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "sheet_name": {
-            "default": "Sheet1",
-            "title": "Sheet Name",
-            "type": "string"
-          }
-        },
-        "title": "ToolXlsxRequest",
-        "type": "object"
-      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -562,88 +239,31 @@
   "greedy_path_params": {
     "DELETE /models/unload/{model_id}": "model_id"
   },
-  "operation_count": 19,
+  "operation_count": 9,
   "operation_order": [
-    "POST /agent/change-proposal",
     "POST /agent/llm",
     "POST /agent/tool",
-    "POST /api/capture/voice",
     "GET /api/embeddings/status",
-    "POST /api/index/drain",
-    "POST /api/index/rebuild",
     "POST /engines/prepare-model",
     "POST /engines/prepare-model/stream",
     "GET /health",
-    "POST /knowledge-graph/ingest",
     "GET /models",
     "POST /models/load",
-    "DELETE /models/unload/{model_id}",
-    "POST /tools/create_docx",
-    "POST /tools/create_pdf",
-    "POST /tools/create_pptx",
-    "POST /tools/create_xlsx",
-    "POST /upload/document"
+    "DELETE /models/unload/{model_id}"
   ],
-  "path_count": 19,
+  "path_count": 9,
   "path_order": [
-    "/agent/change-proposal",
     "/agent/llm",
     "/agent/tool",
-    "/api/capture/voice",
     "/api/embeddings/status",
-    "/api/index/drain",
-    "/api/index/rebuild",
     "/engines/prepare-model",
     "/engines/prepare-model/stream",
     "/health",
-    "/knowledge-graph/ingest",
     "/models",
     "/models/load",
-    "/models/unload/{model_id}",
-    "/tools/create_docx",
-    "/tools/create_pdf",
-    "/tools/create_pptx",
-    "/tools/create_xlsx",
-    "/upload/document"
+    "/models/unload/{model_id}"
   ],
   "paths": {
-    "/agent/change-proposal": {
-      "post": {
-        "description": "Ask the governor what should happen to this write.\n\nThe verdict is returned verbatim \u2014 ``{\"decision\": \"allow_additive\"}``\nor ``{\"decision\": \"proposed\", \"proposal\": {...}}`` \u2014 because the Rust\nloop has to act on the same facts the Review Center will show.\n\n``review`` answers ``None`` for \"I have nothing to say about this call:\nfall through to the normal gates\". Three different situations collapse\ninto that one ``None`` (not a governed tool; no proposal required; the\nedit could not be computed deterministically) and the service does not\ndistinguish them, so neither does this payload: ``{\"decision\": \"none\"}``\nand nothing invented about why.\n\nNo mode-invariant guard here, because nothing executes: staging a\nproposal writes a review item, and the write itself still has to come\nback through ``/agent/tool`` \u2014 where the guards are.",
-        "operationId": "agent_change_proposal_agent_change_proposal_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentChangeProposalRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Agent Change Proposal"
-      }
-    },
     "/agent/llm": {
       "post": {
         "description": "Generate once. Writes nothing, remembers nothing.\n\nNot gated by ``LATTICEAI_AGENT_TOOL_SEAM``: a completion has no side\neffect to gate, and the Rust loop is not the only caller that wants one\n(``/rust/context/document`` composes a prompt the same way). Auth and\nthe per-step rate limit are the whole ceremony.\n\nStructural problems in the body \u2014 a missing ``message``, a string where\na number belongs \u2014 answer with FastAPI's own 422, uniform with every\nother router. Semantic ones answer in the caller's language.",
@@ -718,42 +338,6 @@
         "summary": "Agent Tool"
       }
     },
-    "/api/capture/voice": {
-      "post": {
-        "operationId": "voice_capture_api_capture_voice_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_voice_capture_api_capture_voice_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Voice Capture"
-      }
-    },
     "/api/embeddings/status": {
       "get": {
         "operationId": "embeddings_status_api_embeddings_status_get",
@@ -794,90 +378,6 @@
           }
         },
         "summary": "Embeddings Status"
-      }
-    },
-    "/api/index/drain": {
-      "post": {
-        "description": "Run one background-embedding tick and report what it did.\n\nOff the event loop: the tick opens SQLite and calls the embedder, and\nthis server has one loop for every user (10.9.0).",
-        "operationId": "drain_index_queue_api_index_drain_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/DrainRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Req"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Drain Index Queue"
-      }
-    },
-    "/api/index/rebuild": {
-      "post": {
-        "operationId": "index_rebuild_api_index_rebuild_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IndexRebuildRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Index Rebuild Api Index Rebuild Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Index Rebuild"
       }
     },
     "/engines/prepare-model": {
@@ -968,42 +468,6 @@
         "summary": "Health"
       }
     },
-    "/knowledge-graph/ingest": {
-      "post": {
-        "operationId": "knowledge_graph_ingest_knowledge_graph_ingest_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KnowledgeGraphIngestRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Knowledge Graph Ingest"
-      }
-    },
     "/models": {
       "get": {
         "operationId": "list_models_models_get",
@@ -1092,192 +556,12 @@
         },
         "summary": "Unload Model"
       }
-    },
-    "/tools/create_docx": {
-      "post": {
-        "operationId": "tools_create_docx_tools_create_docx_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolDocxRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Tools Create Docx"
-      }
-    },
-    "/tools/create_pdf": {
-      "post": {
-        "operationId": "tools_create_pdf_tools_create_pdf_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolPdfRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Tools Create Pdf"
-      }
-    },
-    "/tools/create_pptx": {
-      "post": {
-        "operationId": "tools_create_pptx_tools_create_pptx_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolPptxRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Tools Create Pptx"
-      }
-    },
-    "/tools/create_xlsx": {
-      "post": {
-        "operationId": "tools_create_xlsx_tools_create_xlsx_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ToolXlsxRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Tools Create Xlsx"
-      }
-    },
-    "/upload/document": {
-      "post": {
-        "operationId": "upload_document_upload_document_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_document_upload_document_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Upload Document"
-      }
     }
   },
-  "schema_count": 16,
+  "schema_count": 6,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
-  "summary": "The surface whose handler stays inside the Python worker's interpreter: scout_routes.md's KEEP_WORKER set and the graph single-writer seam, less the eight caller-less routes v11.8.0 deleted end-to-end (embeddings providers, the two document-tool reads, the multimodal and voice-status probes, model switch/unload-all and engine pull-model).",
+  "spec_version": "15.0.0",
+  "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
   "target": "Python AI worker (proxy allowlist)",
   "wp": "\u2014"
 }

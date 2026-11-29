@@ -1,0 +1,171 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use lattice_host::gateway::{bind_loopback, serve_gateway, GatewayState};
+use lattice_host::supervisor::{StaticProbe, Supervisor, SupervisorConfig, WorkerMode};
+
+async fn gateway(supervisor: &Supervisor) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = bind_loopback("127.0.0.1:0".parse().unwrap()).await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let state = GatewayState::new(Arc::new(supervisor.clone())).unwrap();
+    let task = tokio::spawn(async move {
+        serve_gateway(listener, Arc::new(state), std::future::pending())
+            .await
+            .unwrap();
+    });
+    (origin, task)
+}
+
+#[tokio::test]
+async fn disabled_is_ready_without_resolving_python_and_rejects_worker_activation() {
+    let config = SupervisorConfig::new(4825).with_worker_mode(WorkerMode::Disabled);
+    let supervisor = Supervisor::with_probe(config, Arc::new(StaticProbe::new())).unwrap();
+    let ready = supervisor.start().await.unwrap();
+    assert!(ready.ready);
+    assert!(!ready.running && !ready.healthy);
+    assert!(ready.pid.is_none());
+    assert!(supervisor
+        .ensure_worker()
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("disabled"));
+    let (origin, server) = gateway(&supervisor).await;
+    let client = supervisor.client();
+    let health: serde_json::Value = client
+        .get(format!("{origin}/host/health"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(health["ready"], true);
+    assert_eq!(health["worker_mode"], "disabled");
+    assert_eq!(health["worker_healthy"], false);
+    let unavailable = client
+        .post(format!("{origin}/worker/rerank"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        unavailable.status(),
+        reqwest::StatusCode::SERVICE_UNAVAILABLE
+    );
+    server.abort();
+    assert!(!supervisor.stop().await.ready);
+}
+
+#[tokio::test]
+async fn auto_defers_python_resolution_until_a_worker_request() {
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = socket.local_addr().unwrap().port();
+    drop(socket);
+    let config = SupervisorConfig::new(port).with_worker_mode(WorkerMode::Auto);
+    let probe = StaticProbe::new()
+        .with_env("LATTICEAI_EMBEDDING_PROVIDER", "hash")
+        .with_env("LATTICEAI_LLM_PROVIDER", "ollama");
+    let supervisor = Supervisor::with_probe(config, Arc::new(probe)).unwrap();
+    let start = Instant::now();
+    let ready = supervisor.start().await.unwrap();
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert!(ready.ready && ready.pid.is_none() && ready.last_error.is_none());
+
+    let (gateway_origin, server) = gateway(&supervisor).await;
+    let gateway_health: serde_json::Value = supervisor
+        .client()
+        .get(format!("{gateway_origin}/host/health"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(gateway_health["ready"], true);
+    assert_eq!(gateway_health["worker_mode"], "auto");
+    assert_eq!(gateway_health["worker_healthy"], false);
+    server.abort();
+
+    let origin = supervisor.worker_origin();
+    let client = supervisor.client();
+    let health = client.get(format!("{origin}/health")).send().await.unwrap();
+    assert!(health.status().is_success());
+    assert!(supervisor.status().last_error.is_none());
+
+    let request = client
+        .post(format!("{origin}/worker/llm/stream"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(request.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert!(supervisor
+        .status()
+        .last_error
+        .unwrap()
+        .contains("worker unavailable"));
+    supervisor.stop().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn concurrent_first_requests_share_one_lazy_worker_and_stream_its_response() {
+    let temp = tempfile::tempdir().unwrap();
+    let exe = std::env::current_exe().unwrap();
+    std::os::unix::fs::symlink(&exe, temp.path().join("worker-test")).unwrap();
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = socket.local_addr().unwrap().port();
+    drop(socket);
+    let config = SupervisorConfig::new(port);
+    let probe = StaticProbe::new()
+        .with_env("LATTICEAI_EMBEDDING_PROVIDER", "hash")
+        .with_env("LATTICEAI_LLM_PROVIDER", "llamacpp")
+        .with_env(
+            "LATTICEAI_DESKTOP_BACKEND_CWD",
+            &temp.path().to_string_lossy(),
+        )
+        .with_env(
+            "LATTICEAI_DESKTOP_BACKEND_CMD",
+            "./worker-test --ignored --exact fake_worker_process",
+        );
+    let supervisor = Supervisor::with_probe(config, Arc::new(probe)).unwrap();
+    assert!(supervisor.start().await.unwrap().pid.is_none());
+
+    let client = supervisor.client();
+    let url = format!("{}/worker/llm/stream", supervisor.worker_origin());
+    let request = || async { client.post(&url).body("turn").send().await.unwrap() };
+    let (first, second) = tokio::join!(request(), request());
+    assert!(first.status().is_success() && second.status().is_success());
+    let pid = supervisor.status().pid.unwrap();
+    let expected = format!("data: {pid} turn\n\n");
+    assert_eq!(first.text().await.unwrap(), expected);
+    assert_eq!(second.text().await.unwrap(), expected);
+    assert!(!supervisor.stop().await.running);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "started by the lazy supervisor integration test"]
+async fn fake_worker_process() {
+    use axum::{
+        routing::{get, post},
+        Router,
+    };
+    let Ok(port) = std::env::var("LATTICEAI_PORT") else {
+        return;
+    };
+    let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}"))
+        .await
+        .unwrap();
+    let app = Router::new()
+        .route("/health", get(|| async { "{}" }))
+        .route(
+            "/worker/llm/stream",
+            post(|body: String| async move {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    format!("data: {} {body}\n\n", std::process::id()),
+                )
+            }),
+        );
+    axum::serve(listener, app).await.unwrap();
+}

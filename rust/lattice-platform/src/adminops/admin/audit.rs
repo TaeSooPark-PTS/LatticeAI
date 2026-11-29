@@ -90,6 +90,11 @@ pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Va
         return;
     };
     lattice_auth::atomic::write_text(path, &text);
+    if let Some(last) = events.last().and_then(Value::as_object) {
+        if let Some(data_dir) = path.parent() {
+            super::audit_sqlite::record_event(data_dir, last);
+        }
+    }
 }
 
 pub fn audit_log_path(data_dir: &Path) -> PathBuf {

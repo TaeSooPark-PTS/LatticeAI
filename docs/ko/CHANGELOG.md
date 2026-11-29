@@ -5,6 +5,14 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.0.0] - 2026-11-29 — Native Runtime, Living Studio
+
+- `lattice-render` 크레이트(네이티브 `.docx`/`.xlsx`/`.pptx`/PDF 생성), 네이티브 PDF 추출(`360.68x` 가속) + 4개 Tree-sitter AST, 직접 `llm_http`/`embed_http` 전송, SQLite `cloud_budget_ledger`, Zero-Worker Supervisor 모드를 추가했습니다.
+- `lattice-retrieval`을 SIMD `LATHNSW1` 벡터, Leiden 커뮤니티 탐지, 글로벌 GraphRAG(`/api/brain/communities`, `/api/search/global`), 3D 그래프 레이아웃(`dim=3d`, `CommunitiesPanel.tsx`, `?node=` 딥링크, `730`일 연대기, rAF 채팅 병합)으로 업그레이드했습니다.
+- SQLite `durable_workflow_runs`, `MultiAgentRunner`(5역할 블랙보드 + 25개 네이티브 도구), 아웃바운드 MCP 클라이언트, 워크플로 SSE 스트림, `/api/realtime/ws` 재생, SQLite `audit_events` SIEM 내보내기, ReactFlow DAG 스튜디오 + `StepInspectorDrawer` + 선형 Myers diff, Python 워커 경량화(`20 → 16` 라우트), `451`경로/`496`오퍼레이션 게이트웨이, 네이티브 `ltcai` CLI, Tauri 2.11 트레이·단축키·딥링크, v15 VS Code·브라우저 확장을 출시했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.0.md).
+
 ## [14.9.0] - 2026-11-29 — Native Paths, Inspectable Runs
 
 - 벡터 HNSW 검색, 규칙 추출(`lattice-core::extract`), HTML/OOXML 파싱(`lattice-ingest::parse`), 2D 힘 기반 그래프 레이아웃(`graph_layout.rs`)을 네이티브 Rust로 전환해 동등성·속도 게이트를 통과했습니다.

@@ -45,7 +45,7 @@ pub const CORRECTION: &str = "Your previous answer could not be used as this fil
 
 Answer again with the file's contents only. The first character of your answer must be the first character of the file and the last character must be the last character of the file — no commentary, no code fences, nothing left unfinished.";
 
-const ANCHORS: [(&str, &str); 22] = [
+const ANCHORS: [(&str, &str); 24] = [
     (".css", CSS),
     (".csv", CSV),
     (".docx", DOCUMENT),
@@ -57,6 +57,7 @@ const ANCHORS: [(&str, &str); 22] = [
     (".markdown", MARKDOWN),
     (".md", MARKDOWN),
     (".pdf", DOCUMENT),
+    (".pptx", "Answer with a JSON array of slides. Each slide must have a title string and a bullets array of strings."),
     (".py", PYTHON),
     (".sh", SHELL),
     (".sql", SQL),
@@ -65,6 +66,7 @@ const ANCHORS: [(&str, &str); 22] = [
     (".tsx", SCRIPT),
     (".txt", TEXT),
     (".vue", COMPONENT),
+    (".xlsx", "Answer with a JSON array of rows. Each row is an array of strings, numbers, or null for empty cells. Include a header row."),
     (".xml", XML),
     (".yaml", YAML),
     (".yml", YAML),

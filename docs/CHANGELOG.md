@@ -6,6 +6,14 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.0.0] - 2026-11-29 — Native Runtime, Living Studio
+
+- Added `lattice-render` crate (native `.docx`/`.xlsx`/`.pptx`/PDF output), native PDF extraction (`360.68x` speedup) + 4 Tree-sitter ASTs, direct `llm_http`/`embed_http` transport, SQLite `cloud_budget_ledger`, and Zero-Worker Supervisor mode.
+- Upgraded `lattice-retrieval` with SIMD `LATHNSW1` vectors, Leiden community detection, Global GraphRAG (`/api/brain/communities`, `/api/search/global`), and 3D graph layout (`dim=3d`, `CommunitiesPanel.tsx`, `?node=` deep links, `730`-day Chronicle, rAF chat coalescing).
+- Shipped SQLite `durable_workflow_runs`, `MultiAgentRunner` (5-role Blackboard + 25 native tools), outbound MCP client (`/mcp/servers/{id}/{discover,call}`), SSE workflow streaming, `/api/realtime/ws` replay, SQLite `audit_events` SIEM export, ReactFlow DAG Studio + `StepInspectorDrawer` + linear Myers diff, Python worker slimdown (`20 -> 16` routes), `451`-path/`496`-op gateway, native `ltcai` CLI, Tauri 2.11 tray/shortcuts/deeplinks, and updated VS Code & Browser extensions.
+
+[Release notes](releases/RELEASE_NOTES_v15.0.0.md).
+
 ## [14.9.0] - 2026-11-29 — Native Paths, Inspectable Runs
 
 - Moved vector HNSW search, rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust with parity and speedup gates.

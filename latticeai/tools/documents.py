@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from latticeai.tools import (
+from latticeai.tools._shared import (
     _SUPPORTED_READ_EXTENSIONS,
     DOCUMENT_MAX_READ_BYTES,
     DOCUMENT_OUTPUT_DIR,
@@ -40,67 +40,26 @@ def document_output_target(tool_name: str, filename: str) -> Optional[str]:
     return f"{output_dir}/{_safe_filename(filename, suffix)}"
 
 
-def _body_to_str(body) -> str:
-    if isinstance(body, list):
-        return "\n\n".join(str(item) for item in body)
-    return str(body or "")
-
-
 def _read_pdf(target: Path, meta: Dict[str, Any]) -> str:
     try:
         import pdfplumber
+        from pdfplumber.utils.exceptions import MalformedPDFException
 
+    except ImportError as exc:
+        raise ToolError("PDF fallback requires ltcai[pdf]") from exc
+    try:
         with pdfplumber.open(str(target)) as pdf:
             meta["pages"] = len(pdf.pages)
             return "\n\n".join((p.extract_text() or "") for p in pdf.pages).strip()
-    except Exception as exc:
+    except (
+        MalformedPDFException,
+        OSError,
+        ValueError,
+        TypeError,
+        RuntimeError,
+        EOFError,
+    ) as exc:
         raise ToolError(f"PDF 읽기 실패: {exc}") from exc
-
-
-def _read_docx(target: Path, meta: Dict[str, Any]) -> str:
-    try:
-        from docx import Document
-
-        doc = Document(str(target))
-        paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-        meta["paragraphs"] = len(paragraphs)
-        return "\n\n".join(paragraphs)
-    except Exception as exc:
-        raise ToolError(f"DOCX 읽기 실패: {exc}") from exc
-
-
-def _read_xlsx(target: Path, meta: Dict[str, Any]) -> str:
-    try:
-        from openpyxl import load_workbook
-
-        wb = load_workbook(str(target), data_only=True)
-        rows_all = []
-        for ws in wb.worksheets:
-            rows_all.append(f"[Sheet: {ws.title}]")
-            for row in ws.iter_rows(values_only=True):
-                cells = [str(c) if c is not None else "" for c in row]
-                rows_all.append("\t".join(cells))
-        meta["sheets"] = len(wb.worksheets)
-        return "\n".join(rows_all)
-    except Exception as exc:
-        raise ToolError(f"XLSX 읽기 실패: {exc}") from exc
-
-
-def _read_pptx(target: Path, meta: Dict[str, Any]) -> str:
-    try:
-        from pptx import Presentation
-
-        prs = Presentation(str(target))
-        slides_text = []
-        for i, slide in enumerate(prs.slides, 1):
-            parts = [
-                shape.text_frame.text for shape in slide.shapes if shape.has_text_frame
-            ]
-            slides_text.append(f"[Slide {i}]\n" + "\n".join(parts))
-        meta["slides"] = len(prs.slides)
-        return "\n\n".join(slides_text)
-    except Exception as exc:
-        raise ToolError(f"PPTX 읽기 실패: {exc}") from exc
 
 
 def read_document(path: str) -> Dict[str, Any]:
@@ -118,25 +77,11 @@ def read_document(path: str) -> Dict[str, Any]:
             f"지원하지 않는 형식입니다: {ext}. 지원: {', '.join(_SUPPORTED_READ_EXTENSIONS)}"
         )
 
-    text = ""
     meta: Dict[str, Any] = {"path": str(target), "ext": ext}
 
     if ext == ".pdf":
         text = _read_pdf(target, meta)
-    elif ext == ".docx":
-        text = _read_docx(target, meta)
-    elif ext == ".xlsx":
-        text = _read_xlsx(target, meta)
-    elif ext == ".pptx":
-        text = _read_pptx(target, meta)
-    elif ext in {".html", ".htm"}:
-        try:
-            from latticeai.tools.markup import html_to_text
-
-            text = html_to_text(target.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, ValueError) as exc:
-            raise ToolError(f"HTML 읽기 실패: {exc}") from exc
-    elif ext in {".txt", ".md", ".csv"}:
+    else:
         try:
             text = target.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:

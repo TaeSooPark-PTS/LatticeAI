@@ -2,15 +2,35 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import sys
 from pathlib import Path
 
 from latticeai.cli.runtime import _apply_extra_path, _load_env_file
 
 
+def _find_host() -> str | None:
+    pinned = os.getenv("LATTICEAI_HOST_BIN") or os.getenv("LTCAI_HOST")
+    name = "lattice-host.exe" if os.name == "nt" else "lattice-host"
+    return shutil.which(pinned or name) or (
+        None if pinned else shutil.which(str(Path.home() / ".ltcai" / "bin" / name))
+    )
+
+
 def main() -> None:
-    app_dir = Path(__file__).resolve().parent
-    _load_env_file(app_dir / ".env")
+    _load_env_file(Path.cwd() / ".env")
     _apply_extra_path()
+    argv = sys.argv[1:]
+    options = argv[: argv.index("--")] if "--" in argv else argv
+    direct_worker = (not argv or argv[0].startswith("-")) and bool(
+        {"--worker-only", "--reload"}.intersection(options)
+    )
+    if not direct_worker:
+        host = _find_host()
+        if host is not None:
+            if not os.getenv("LTCAI_PYTHON"):
+                os.environ.setdefault("LATTICEAI_WORKER_PYTHON", sys.executable)
+            os.execv(host, [host, *argv])
 
     parser = argparse.ArgumentParser(
         prog="LTCAI",
@@ -25,9 +45,8 @@ def main() -> None:
         action="store_true",
         help="Enable uvicorn reload for local development.",
     )
-    args = parser.parse_args()
-
-    os.chdir(app_dir)
+    parser.add_argument("--worker-only", action="store_true")
+    args = parser.parse_args(argv)
     os.environ["LATTICEAI_HOST"] = str(args.host)
     os.environ["LATTICEAI_PORT"] = str(args.port)
 

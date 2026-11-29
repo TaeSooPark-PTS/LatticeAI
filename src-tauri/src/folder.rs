@@ -1,36 +1,19 @@
-#[cfg(target_os = "macos")]
-pub async fn select_folder() -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(|| {
-        let output = std::process::Command::new("/usr/bin/osascript")
-            .args([
-                "-e",
-                r#"POSIX path of (choose folder with prompt "Choose a folder for Lattice AI")"#,
-            ])
-            .output()
-            .map_err(|err| format!("failed to launch /usr/bin/osascript: {err}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            if stderr.contains("-128") || stderr.to_ascii_lowercase().contains("user canceled") {
-                return Ok(None);
-            }
-            return Err(format!(
-                "folder picker failed (status {}): {}",
-                output.status,
-                stderr.trim()
-            ));
-        }
-        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if path.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(path))
-        }
-    })
-    .await
-    .map_err(|err| format!("folder picker task failed: {err}"))?
-}
+use tauri::AppHandle;
+use tauri_plugin_dialog::DialogExt;
 
-#[cfg(not(target_os = "macos"))]
-pub async fn select_folder() -> Result<Option<String>, String> {
-    Ok(None)
+pub async fn select_folder(app: AppHandle) -> Result<Option<String>, String> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |selection| {
+        let _ = sender.send(selection);
+    });
+    receiver
+        .await
+        .map_err(|error| error.to_string())?
+        .map(|selection| {
+            let path = selection.into_path().map_err(|error| error.to_string())?;
+            path.into_os_string()
+                .into_string()
+                .map_err(|_| "The selected path is not valid UTF-8".to_string())
+        })
+        .transpose()
 }

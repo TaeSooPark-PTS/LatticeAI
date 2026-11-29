@@ -72,6 +72,7 @@ pub fn dump_store(
             !DUMP_TABLES.contains(&name.as_str())
                 && !OPTIONAL_TABLES.iter().any(|(table, _)| table == name)
                 && !SKIPPED.contains(&name.as_str())
+                && !super::schema_v15::is_v15_object(name)
                 && !SKIPPED_PREFIXES
                     .iter()
                     .any(|prefix| name.starts_with(prefix))

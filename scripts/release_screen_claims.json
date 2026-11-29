@@ -20,6 +20,12 @@
     "whole-image delta: naming where the change is makes the claim more",
     "specific, not less."
   ],
+  "15.0.0": {
+    "_why": [
+      "Native Runtime, Living Studio (15.0.0) adds pure-Rust lattice-render, native PDF/AST ingest, direct HTTP LLM/embed transport, SIMD HNSW + Leiden Global GraphRAG, 3D Brain Explorer layout & Communities panel, durable multi-agent workflows + ReactFlow DAG Studio, outbound MCP client, Realtime WS/SSE streams, SQLite SIEM audit, 16-route worker slimdown, native ltcai CLI, Tauri 2.11 enhancements, and updated VS Code/Browser extensions without redesigning idle page shells."
+    ],
+    "claims": []
+  },
   "14.9.0": {
     "_why": [
       "Native Paths, Inspectable Runs (14.9.0) migrates HNSW, rule extraction, HTML/OOXML parsing, and graph layout to native Rust, hardens archive import/restore, bounds runtime paths, and adds Run Inspector controls and Saved Collections behind drawers/tabs without redesigning idle page shells."

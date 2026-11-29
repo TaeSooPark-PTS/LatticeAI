@@ -45,6 +45,9 @@ const RunsListPanel = React.lazy(() =>
 const WorkflowsPanel = React.lazy(() =>
   import("@/features/act/WorkflowsPanel").then((module) => ({ default: module.WorkflowsPanel })),
 );
+const MultiAgentPanel = React.lazy(() =>
+  import("@/features/act/MultiAgentPanel").then((module) => ({ default: module.MultiAgentPanel })),
+);
 
 export function ActPage({ initialTab }: { initialTab?: string }) {
   const mode = useAppStore((state) => state.mode);
@@ -176,6 +179,9 @@ function AgentsPanel() {
           <DataPanel title={t(language, "act.panel.capabilities")} result={caps.data}>
             {(data) => <StructuredView value={data} />}
           </DataPanel>
+          <LazyPanel language={language} resetKey="act-multi-agent">
+            <MultiAgentPanel language={language} />
+          </LazyPanel>
         </>
       )}
     </div>

@@ -1,7 +1,6 @@
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::adminops::admin::{
@@ -9,8 +8,6 @@ use crate::adminops::admin::{
 };
 
 use super::*;
-
-const RENDER_XLSX: &str = "/worker/render/xlsx";
 
 pub(crate) async fn security_export(
     State(state): State<SecurityState>,
@@ -86,7 +83,7 @@ pub(crate) async fn security_export(
             if rows_have_non_scalar(&rows) {
                 return Ok(plain_500());
             }
-            let bytes = excel_via_worker(&state, &rows).await?;
+            let bytes = excel_native(&rows)?;
             Ok(attachment(
                 StatusCode::OK,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -135,16 +132,15 @@ fn rows_have_non_scalar(rows: &[Value]) -> bool {
     })
 }
 
-async fn excel_via_worker(state: &SecurityState, rows: &[Value]) -> Result<Vec<u8>, Response> {
-    let Some(worker) = state.worker.as_ref() else {
-        return Err(detail_status(
-            StatusCode::BAD_GATEWAY,
-            "xlsx export requires the document worker (POST /worker/render/xlsx).",
-        ));
-    };
+fn excel_native(rows: &[Value]) -> Result<Vec<u8>, Response> {
     let headers = sheet_headers(rows);
-    let mut table: Vec<Vec<Value>> = Vec::new();
-    table.push(headers.iter().map(|h| json!(h)).collect());
+    let mut table: Vec<Vec<lattice_render::Cell>> = Vec::with_capacity(rows.len() + 1);
+    table.push(
+        headers
+            .iter()
+            .map(|h| lattice_render::Cell::Text(h.clone()))
+            .collect(),
+    );
     for r in rows {
         let obj = r.as_object();
         table.push(
@@ -153,36 +149,23 @@ async fn excel_via_worker(state: &SecurityState, rows: &[Value]) -> Result<Vec<u
                 .map(|h| {
                     let v = obj.and_then(|o| o.get(h)).cloned().unwrap_or(Value::Null);
                     match v {
-                        Value::String(s) => json!(redact_secret_text(&s)),
-                        other => other,
+                        Value::Null => lattice_render::Cell::Empty,
+                        Value::Number(n) => n
+                            .as_f64()
+                            .map(lattice_render::Cell::Number)
+                            .unwrap_or_else(|| lattice_render::Cell::Text(n.to_string())),
+                        Value::Bool(b) => {
+                            lattice_render::Cell::Text(if b { "true" } else { "false" }.into())
+                        }
+                        Value::String(s) => lattice_render::Cell::Text(redact_secret_text(&s)),
+                        other => lattice_render::Cell::Text(other.to_string()),
                     }
                 })
                 .collect(),
         );
     }
-    let mut body = OrderedMap::new();
-    body.insert("rows", json!(table));
-    body.insert("filename", json!("security_export.xlsx"));
-    body.insert("sheet_name", json!("security_export"));
-    let payload = serde_json::to_value(&body).unwrap_or(json!({}));
-    let reply = worker
-        .post_idempotent_compute(RENDER_XLSX, &payload)
-        .await
-        .map_err(|e| {
-            detail_status(
-                StatusCode::from_u16(e.status().unwrap_or(502)).unwrap_or(StatusCode::BAD_GATEWAY),
-                &e.to_string(),
-            )
-        })?;
-    if let Some(b64) = reply.get("content_b64").and_then(Value::as_str) {
-        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
-            return Ok(bytes);
-        }
-    }
-    Err(detail_status(
-        StatusCode::BAD_GATEWAY,
-        "worker render/xlsx did not return a readable spreadsheet",
-    ))
+    lattice_render::render_xlsx("security_export", &table)
+        .map_err(|e| detail_status(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()))
 }
 
 fn sheet_headers(rows: &[Value]) -> Vec<String> {
@@ -267,23 +250,12 @@ fn csv_escape(s: &str) -> String {
 
 fn minimal_pdf(title: &str, rows: &[Value]) -> Vec<u8> {
     let generated = now_iso();
-    let mut text = format!("{title}\nGenerated: {generated}\n\n");
-    for row in rows.iter().take(30) {
+    let mut text = format!("Generated: {generated}\n\n");
+    for row in rows.iter().take(50) {
         text.push_str(&serde_json::to_string(&redact_structure(row)).unwrap_or_default());
         text.push('\n');
     }
-    let stream = format!("BT /F1 12 Tf 72 720 Td ({title}) Tj ET\n");
-    let escaped = stream.replace('(', "\\(").replace(')', "\\)");
-    format!(
-        "%PDF-1.1\n\
-         1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
-         2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n\
-         3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R>>endobj\n\
-         4 0 obj<</Length {}>>stream\n{escaped}\nendstream endobj\n\
-         xref\n0 5\n0000000000 65535 f \ntrailer<</Size 5/Root 1 0 R>>\nstartxref\n0\n%%EOF\n",
-        escaped.len()
-    )
-    .into_bytes()
+    lattice_render::render_pdf(title, &text).unwrap_or_default()
 }
 
 pub(crate) fn utf8_json(status: StatusCode, body: String) -> Response {

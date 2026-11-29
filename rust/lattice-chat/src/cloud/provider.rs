@@ -1,3 +1,4 @@
+use lattice_core::llm_http::Provider;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -197,11 +198,13 @@ impl CloudProvider {
 
     pub fn api_key(adapter: OpenAiCompatibleAdapter, provider: impl Into<String>) -> Self {
         let model = adapter.default_model().to_string();
+        let name = provider.into();
+        let protocol = Provider::parse(&name).unwrap_or(Provider::OpenAi);
         Self {
             mode: CloudMode::ApiKey,
-            name: provider.into(),
+            name,
             model,
-            backend: CloudBackend::Http(adapter),
+            backend: CloudBackend::Http(adapter.with_provider(protocol)),
         }
     }
 
@@ -333,14 +336,13 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
                 .or_else(|| input.base_url.clone())
-                .unwrap_or_else(|| DEFAULT_CLOUD_BASE_URL.to_string());
-            let adapter = OpenAiCompatibleAdapter::from_parts(api_key, base_url, model.clone());
-            FileResolution::Configured(CloudProvider {
-                mode: CloudMode::ApiKey,
-                name: provider,
-                model,
-                backend: CloudBackend::Http(adapter),
-            })
+                .unwrap_or_else(|| {
+                    Provider::default_base_url(&provider)
+                        .unwrap_or(DEFAULT_CLOUD_BASE_URL)
+                        .to_owned()
+                });
+            let adapter = OpenAiCompatibleAdapter::from_parts(api_key, base_url, model);
+            FileResolution::Configured(CloudProvider::api_key(adapter, provider))
         }
         CloudMode::CliOauth => {
             let Some((bin, args)) = cli_from_object(object, &provider, &input.path_dirs) else {
@@ -390,6 +392,7 @@ fn default_provider_name(mode: CloudMode, object: &Map<String, Value>) -> &'stat
 
 fn default_model_for(provider: &str) -> String {
     match provider {
+        "anthropic" => "claude-haiku-4-5".to_string(),
         "gemini" => AGY_DEFAULT_MODEL.to_string(),
         "xai" => GROK_DEFAULT_MODEL.to_string(),
         _ => DEFAULT_CLOUD_MODEL.to_string(),

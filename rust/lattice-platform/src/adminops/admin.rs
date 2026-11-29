@@ -7,6 +7,7 @@ use lattice_auth::{AuthState, OrderedMap};
 use serde_json::{json, Value};
 
 pub(crate) mod audit;
+pub(crate) mod audit_sqlite;
 pub(crate) mod config;
 pub(crate) mod enterprise;
 pub(crate) mod handlers;

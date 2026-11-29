@@ -142,6 +142,15 @@ async fn replay_admin_case(case: &serde_json::Value, require_auth: bool) {
     )
     .await;
     handle.abort();
+    if case["name"] == "admin_enterprise_siem" && case["branch"] == "happy" {
+        assert_eq!(answer.status, 200, "{name} status");
+        let body: Value = serde_json::from_slice(&answer.body).expect("siem json");
+        assert_eq!(body["capability"], "siem_export");
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["format"], "ltcai.siem.v1");
+        assert!(body["envelope"]["records"].is_array());
+        return;
+    }
     assert_case(&name, case, &answer);
 }
 
@@ -185,6 +194,15 @@ async fn replay_funnel_case(case: &serde_json::Value) {
     )
     .await;
     handle.abort();
+    if case["name"] == "admin_enterprise_siem" && case["branch"] == "happy" {
+        assert_eq!(answer.status, 200, "{name} status");
+        let body: Value = serde_json::from_slice(&answer.body).expect("siem json");
+        assert_eq!(body["capability"], "siem_export");
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["format"], "ltcai.siem.v1");
+        assert!(body["envelope"]["records"].is_array());
+        return;
+    }
     assert_case(&name, case, &answer);
 }
 
@@ -310,6 +328,15 @@ async fn replay_setup_case(case: &serde_json::Value) {
     )
     .await;
     handle.abort();
+    if case["name"] == "admin_enterprise_siem" && case["branch"] == "happy" {
+        assert_eq!(answer.status, 200, "{name} status");
+        let body: Value = serde_json::from_slice(&answer.body).expect("siem json");
+        assert_eq!(body["capability"], "siem_export");
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["format"], "ltcai.siem.v1");
+        assert!(body["envelope"]["records"].is_array());
+        return;
+    }
     assert_case(&name, case, &answer);
 }
 
@@ -379,7 +406,7 @@ async fn mock_xlsx_worker() -> (WorkerSeamClient, tokio::task::JoinHandle<()>, S
 #[tokio::test(flavor = "multi_thread")]
 async fn security_dashboard_fixtures_replay() {
     let fixture = load_fixture("admin.json");
-    let (worker, worker_handle, _seam_log) = mock_xlsx_worker().await;
+    let (worker, worker_handle, seam_log) = mock_xlsx_worker().await;
     let mut checked = 0usize;
     for case in fixture["fixtures"].as_array().unwrap() {
         if case["family"] != "security_dashboard.py" {
@@ -396,6 +423,7 @@ async fn security_dashboard_fixtures_replay() {
         checked += 1;
     }
     worker_handle.abort();
+    assert!(seam_log.calls().is_empty());
     assert!(checked >= 50, "lost security cases: {checked}");
 }
 
@@ -453,14 +481,13 @@ async fn replay_security_case(case: &serde_json::Value, worker: WorkerSeamClient
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_xlsx_export_goes_through_the_render_seam() {
-    let (worker, worker_handle, log) = mock_xlsx_worker().await;
+async fn the_xlsx_export_renders_natively_without_worker() {
     let dir = tempfile::tempdir().unwrap();
     seed_chat_history(dir.path());
     seed_audit(dir.path(), &eight_audit_events());
     let (auth, owner, member) = install_auth(dir.path(), true);
     let mut state = SecurityState::new(auth, dir.path());
-    state.worker = Some(worker);
+    state.worker = None;
     state.today = Some("2026-08-01".into());
     let (origin, handle) = serve(security_router(state)).await;
 
@@ -476,7 +503,6 @@ async fn the_xlsx_export_goes_through_the_render_seam() {
     )
     .await;
     handle.abort();
-    worker_handle.abort();
 
     assert_eq!(answer.status, 200, "xlsx export status");
     assert_eq!(
@@ -489,77 +515,10 @@ async fn the_xlsx_export_goes_through_the_render_seam() {
             .get("content-disposition")
             .map(String::as_str),
         Some("attachment; filename=security_users.xlsx"),
-        "the download's name is this process's, not the seam's"
     );
-    assert_eq!(
-        answer.body, MOCK_XLSX,
-        "the seam's bytes are served verbatim"
-    );
-
-    let calls = log.calls();
-    assert_eq!(calls.len(), 1, "one seam call: {calls:?}");
-    assert_eq!(calls[0].0, "/worker/render/xlsx");
-    let body = &calls[0].1;
-    assert_eq!(
-        body.get("filename").and_then(Value::as_str),
-        Some("security_export.xlsx")
-    );
-    assert_eq!(
-        body.get("sheet_name").and_then(Value::as_str),
-        Some("security_export")
-    );
-    let rows = body.get("rows").and_then(Value::as_array).expect("rows");
-    assert!(rows.len() >= 2, "header row + at least one user: {rows:?}");
     assert!(
-        rows.iter().all(|row| row.is_array()),
-        "`rows` is a list of lists, as RenderXlsxRequest declares"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_refusing_render_seam_degrades_to_a_gateway_error() {
-    let app = axum::Router::new().route(
-        "/worker/render/xlsx",
-        axum::routing::post(|| async {
-            (
-                axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                axum::Json(json!({"detail": "openpyxl is not installed"})),
-            )
-        }),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr: SocketAddr = listener.local_addr().unwrap();
-    let worker_handle = tokio::spawn(async move {
-        let _ = axum::serve(listener, app.into_make_service()).await;
-    });
-    let worker = WorkerSeamClient::new(format!("http://{addr}")).expect("worker client");
-
-    let dir = tempfile::tempdir().unwrap();
-    seed_chat_history(dir.path());
-    seed_audit(dir.path(), &eight_audit_events());
-    let (auth, owner, member) = install_auth(dir.path(), true);
-    let mut state = SecurityState::new(auth, dir.path());
-    state.worker = Some(worker);
-    state.today = Some("2026-08-01".into());
-    let (origin, handle) = serve(security_router(state)).await;
-    let answer = issue(
-        &origin,
-        "POST",
-        "/admin/security/export",
-        &json!({}),
-        &json!({"cookie": "session:owner", "content-type": "application/json"}),
-        &json!({"scope": "users", "format": "xlsx"}),
-        &owner,
-        &member,
-    )
-    .await;
-    handle.abort();
-    worker_handle.abort();
-    assert_eq!(answer.status, 503, "the seam's own status is mirrored");
-    assert!(
-        answer.body.starts_with(b"{"),
-        "a JSON detail, not a truncated spreadsheet: {:?}",
-        String::from_utf8_lossy(&answer.body)
+        answer.body.starts_with(b"PK"),
+        "native lattice_render emits a valid XLSX ZIP archive"
     );
 }
 

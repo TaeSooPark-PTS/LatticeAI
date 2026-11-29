@@ -68,6 +68,13 @@ export function useAppBootstrap() {
     document.documentElement.lang = language === "ko" ? "ko" : "en";
   }, [theme, language]);
 
+  React.useEffect(() => {
+    const queryIndex = rawRoute.indexOf("?");
+    if (queryIndex === -1) return;
+    const node = new URLSearchParams(rawRoute.slice(queryIndex)).get("node")?.trim();
+    if (node) useAppStore.getState().setFocusedGraphNodeId(node);
+  }, [rawRoute]);
+
   return {
     theme,
     language,

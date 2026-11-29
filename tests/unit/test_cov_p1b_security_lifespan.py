@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
 
 from latticeai.core.security import (
     _is_secret_key,
@@ -13,8 +10,6 @@ from latticeai.core.security import (
     redact_secrets,
 )
 from latticeai.runtime.lifespan_runtime import build_lifespan_runtime
-from latticeai.tools import ToolError
-from latticeai.tools.filesystem import grep, inspect_html, preview_url, todo_read
 
 
 def test_redact_and_rate_limits():
@@ -104,29 +99,3 @@ def test_lifespan_helpers_cover_skip_and_idle_paths():
         logger=SimpleNamespace(warning=lambda *a, **k: None),
     )
     asyncio.run(blocked["autoload_default_model"]())
-
-
-def test_filesystem_grep_tree_todo_html(tmp_path: Path, monkeypatch):
-    import latticeai.tools as tools
-
-    root = tmp_path / "ws"
-    (root / "sub").mkdir(parents=True)
-    (root / "sub" / "note.md").write_text("alpha beta alpha\n", encoding="utf-8")
-    (root / "todo.json").write_text("[]", encoding="utf-8")
-    (root / "page.html").write_text(
-        "<html><body><h1>Hi</h1></body></html>", encoding="utf-8"
-    )
-    monkeypatch.setattr(tools, "AGENT_ROOT", root)
-
-    with pytest.raises(ToolError):
-        grep("")
-    with pytest.raises(ToolError):
-        grep("[")
-    hits = grep("alpha", path="sub", case_insensitive=True, context_lines=1)
-    assert hits["matches"]
-    todos = todo_read()
-    assert todos is not None
-    html = inspect_html("page.html")
-    assert html
-    preview = preview_url("page.html")
-    assert preview is not None

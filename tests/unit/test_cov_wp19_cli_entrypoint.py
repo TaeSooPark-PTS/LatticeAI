@@ -4,7 +4,6 @@ import os
 import runpy
 import sys
 from importlib.machinery import ModuleSpec
-from pathlib import Path
 from types import ModuleType
 from typing import Any, Dict, List
 
@@ -81,7 +80,8 @@ def test_apply_extra_path_prepends_existing_directories_in_order(monkeypatch, tm
 
 def _stable_process(monkeypatch, tmp_path) -> List[Dict[str, Any]]:
     served: List[Dict[str, Any]] = []
-    monkeypatch.chdir(Path.cwd())
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(entrypoint, "_find_host", lambda: None)
     monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
     monkeypatch.delenv("LATTICEAI_EXTRA_PATH", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -159,7 +159,7 @@ def test_main_rejects_an_unknown_flag(monkeypatch, tmp_path):
 @pytest.mark.filterwarnings("ignore:.*found in sys.modules.*:RuntimeWarning")
 def test_running_the_module_as_a_script_reaches_main(monkeypatch, tmp_path):
     served = _stable_process(monkeypatch, tmp_path)
-    monkeypatch.setattr(sys, "argv", ["LTCAI", "--port", "4826"])
+    monkeypatch.setattr(sys, "argv", ["LTCAI", "--worker-only", "--port", "4826"])
 
     runpy.run_module("latticeai.cli.entrypoint", run_name="__main__")
 
@@ -173,3 +173,31 @@ def test_running_the_module_as_a_script_reaches_main(monkeypatch, tmp_path):
             "log_level": "info",
         }
     ]
+
+
+def test_native_host_exec_loads_cwd_environment_and_forwards_args(
+    monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("LATTICEAI_WP19_NATIVE=cwd\n", encoding="utf-8")
+    monkeypatch.delenv("LATTICEAI_WP19_NATIVE", raising=False)
+    monkeypatch.delenv("LTCAI_PYTHON", raising=False)
+    monkeypatch.delenv("LATTICEAI_WORKER_PYTHON", raising=False)
+    monkeypatch.setenv("LATTICEAI_HOST_BIN", "/opt/lattice/lattice-host")
+    monkeypatch.setattr(entrypoint.shutil, "which", lambda path: path)
+    monkeypatch.setattr(sys, "argv", ["LTCAI", "search", "query", "--json"])
+    calls = []
+
+    def exec_host(path, args):
+        calls.append((path, args, os.getenv("LATTICEAI_WP19_NATIVE")))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(os, "execv", exec_host)
+    with pytest.raises(SystemExit):
+        entrypoint.main()
+
+    path = "/opt/lattice/lattice-host"
+    assert calls == [(path, [path, "search", "query", "--json"], "cwd")]
+    assert os.getenv("LATTICEAI_WORKER_PYTHON") == sys.executable
+    monkeypatch.delenv("LATTICEAI_WP19_NATIVE")
+    monkeypatch.delenv("LATTICEAI_WORKER_PYTHON")

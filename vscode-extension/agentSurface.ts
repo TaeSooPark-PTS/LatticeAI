@@ -2,19 +2,14 @@ import * as vscode from "vscode";
 import { ChatPanel } from "./ChatPanel";
 import { LatticeAIClient } from "./client";
 import {
-  client,
   lastArtifacts,
   lastRecall,
   outputChannel,
   setLastArtifacts,
-  setLastRecall,
 } from "./extensionState";
 import { showPendingApprovals } from "./approvals";
 import {
   artifactReport,
-  citedSourceIds,
-  groundingBadge,
-  groundingLine,
   parseArtifacts,
   parseEvidenceActions,
   parseProposals,
@@ -24,33 +19,6 @@ import {
   type EvidenceAction,
   type ProposalSummary,
 } from "./surface";
-
-export async function showRecallGrounding(question: string, message: string): Promise<void> {
-  try {
-    const payload = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Window, title: "Lattice AI: checking evidence..." },
-      async () => client.chat(message),
-    );
-    const line = groundingLine(payload);
-    const sourceIds = citedSourceIds(payload);
-    setLastRecall({ question, sourceIds });
-    const buildFrom = "Build from this evidence";
-    const openWeb = "Open Web UI";
-    const actions = groundingBadge(payload).status === "supported" && sourceIds.length
-      ? [buildFrom, openWeb]
-      : [openWeb];
-    const pick = await vscode.window.showInformationMessage(
-      `Lattice AI — ${question.slice(0, 60)}\n${line}`,
-      ...actions,
-    );
-    if (pick === buildFrom) await showEvidenceActions(client);
-    else if (pick === openWeb) await openAppSurface("/app");
-  } catch (err: any) {
-    vscode.window.showWarningMessage(
-      `Lattice AI: could not confirm evidence for this answer (${err?.message || err}).`,
-    );
-  }
-}
 
 interface EvidenceActionItem extends vscode.QuickPickItem {
   action: EvidenceAction;
@@ -112,6 +80,10 @@ export async function runAgentLive(c: LatticeAIClient, presetGoal?: string): Pro
       { location: vscode.ProgressLocation.Notification, title: "Lattice AI: agent running (live)..." },
       async () => c.runAgentLive(goal, (step) => output.appendLine(`  ${stepLine(step)}`)),
     );
+    const cards = parseArtifacts(payload);
+    setLastArtifacts(cards.length ? { goal, cards } : null);
+    output.appendLine(artifactReport(payload));
+    void vscode.commands.executeCommand("ltcai.refreshReview");
     const status = String(payload?.status || "");
     if (status === "awaiting_approval" || status === "waiting_approval") {
       const approve = "Review approvals";
@@ -204,6 +176,7 @@ export async function runAgentWithSummary(c: LatticeAIClient): Promise<void> {
       { location: vscode.ProgressLocation.Notification, title: "Lattice AI: running agent..." },
       async () => c.runAgent(goal, { human_in_loop: true }),
     );
+    void vscode.commands.executeCommand("ltcai.refreshReview");
     const status = String(payload?.status || "");
     if (status === "awaiting_approval" || status === "waiting_approval") {
       const approve = "Review approvals";

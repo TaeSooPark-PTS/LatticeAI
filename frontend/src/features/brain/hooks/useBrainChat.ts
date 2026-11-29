@@ -64,6 +64,8 @@ export function useBrainChat({
   const streamRef = useStickyBottom<HTMLDivElement>(messages);
   const abortRef = React.useRef<AbortController | null>(null);
   const recallTimerRef = React.useRef<number | null>(null);
+  const rafChunkRef = React.useRef<number | null>(null);
+  const pendingTextRef = React.useRef<string | null>(null);
 
   const delegateMutation = useMutation({
     mutationFn: async (goal: string) => {
@@ -91,6 +93,7 @@ export function useBrainChat({
 
   React.useEffect(() => () => {
     if (recallTimerRef.current !== null) window.clearTimeout(recallTimerRef.current);
+    if (rafChunkRef.current !== null) window.cancelAnimationFrame(rafChunkRef.current);
     abortRef.current?.abort();
   }, []);
 
@@ -138,6 +141,26 @@ export function useBrainChat({
     onBrainChange("thinking", 0.96);
     const controller = new AbortController();
     abortRef.current = controller;
+    const commitStreamText = (content: string) => {
+      setMessages((items) => {
+        const next = [...items];
+        const last = next[next.length - 1];
+        if (!last || last.role !== "assistant") return items;
+        next[next.length - 1] = { ...last, content };
+        return next;
+      });
+    };
+    const flushPendingChunk = () => {
+      if (rafChunkRef.current !== null) {
+        window.cancelAnimationFrame(rafChunkRef.current);
+        rafChunkRef.current = null;
+      }
+      if (pendingTextRef.current !== null) {
+        const pending = pendingTextRef.current;
+        pendingTextRef.current = null;
+        commitStreamText(pending);
+      }
+    };
     try {
       const result = await latticeApi.streamChat(
         {
@@ -149,11 +172,12 @@ export function useBrainChat({
         {
           signal: controller.signal,
           onChunk: (_delta, fullText) => {
-            setMessages((items) => {
-              const next = [...items];
-              next[next.length - 1] = { ...next[next.length - 1], role: "assistant", content: fullText };
-              return next;
-            });
+            if (rafChunkRef.current === null) {
+              commitStreamText(fullText);
+              rafChunkRef.current = window.requestAnimationFrame(flushPendingChunk);
+            } else {
+              pendingTextRef.current = fullText;
+            }
           },
           onHybridContext: (frame) => {
             const hybridContext = parseHybridContext(frame);
@@ -169,6 +193,7 @@ export function useBrainChat({
             });
           },
           onHybridDone: (frame) => {
+            flushPendingChunk();
             const done = parseHybridDone(frame);
             if (!done) return;
             setMessages((items) => {
@@ -251,6 +276,7 @@ export function useBrainChat({
           },
         },
       );
+      flushPendingChunk();
       if (result.error) {
         setMessages((items) => replaceTrailingAssistant(items, `${t(language, "brain.unavailable")}: ${result.error}`));
         failIngestion("chat", String(result.error));
@@ -296,6 +322,7 @@ export function useBrainChat({
         void attachAnswerProof(text);
       }
     } catch (error) {
+      flushPendingChunk();
       const aborted = error instanceof DOMException && error.name === "AbortError";
       setMessages((items) => {
         const next = [...items];

@@ -161,6 +161,81 @@
         "title": "ClearRequest",
         "type": "object"
       },
+      "CommunitySummary": {
+        "properties": {
+          "bridge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "centroid": {
+            "$ref": "#/components/schemas/GraphPosition3D"
+          },
+          "community_id": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "member_count": {
+            "type": "integer"
+          },
+          "member_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "modularity_gain": {
+            "type": "number"
+          },
+          "node_types": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "properties": {},
+            "type": "object"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "top_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "community_id",
+          "level",
+          "parent_id",
+          "title",
+          "summary",
+          "member_count",
+          "modularity_gain",
+          "member_ids",
+          "bridge_ids",
+          "centroid",
+          "top_terms",
+          "node_types"
+        ],
+        "type": "object"
+      },
       "ConsolidateRequest": {
         "properties": {
           "apply": {
@@ -229,6 +304,25 @@
           "raw_data"
         ],
         "title": "GardenRequest",
+        "type": "object"
+      },
+      "GraphPosition3D": {
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
         "type": "object"
       },
       "HTTPValidationError": {
@@ -415,9 +509,10 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 53,
+  "operation_count": 54,
   "operation_order": [
     "GET /api/brain/clusters",
+    "GET /api/brain/communities",
     "POST /api/brain/consolidate",
     "GET /api/brain/contradictions",
     "POST /api/brain/contradictions/propose",
@@ -471,9 +566,10 @@
     "POST /garden",
     "GET /garden/tree"
   ],
-  "path_count": 51,
+  "path_count": 52,
   "path_order": [
     "/api/brain/clusters",
+    "/api/brain/communities",
     "/api/brain/consolidate",
     "/api/brain/contradictions",
     "/api/brain/contradictions/propose",
@@ -541,6 +637,126 @@
           }
         },
         "summary": "Brain Topic Clusters"
+      }
+    },
+    "/api/brain/communities": {
+      "get": {
+        "operationId": "brain_communities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recompute",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 64,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "algorithm": {
+                      "type": "string"
+                    },
+                    "communities": {
+                      "items": {
+                        "$ref": "#/components/schemas/CommunitySummary"
+                      },
+                      "type": "array"
+                    },
+                    "computed_at": {
+                      "type": "string"
+                    },
+                    "edge_count": {
+                      "type": "integer"
+                    },
+                    "level": {
+                      "type": "integer"
+                    },
+                    "level_counts": {
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "modularity": {
+                      "type": "number"
+                    },
+                    "node_count": {
+                      "type": "integer"
+                    },
+                    "persisted": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": true,
+                          "properties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "shared_scope": {
+                      "type": "boolean"
+                    },
+                    "workspace_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspace_id",
+                    "level",
+                    "communities",
+                    "modularity",
+                    "node_count",
+                    "edge_count",
+                    "level_counts",
+                    "computed_at",
+                    "shared_scope",
+                    "algorithm",
+                    "persisted"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Communities at the requested hierarchy level"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "List graph communities"
       }
     },
     "/api/brain/consolidate": {
@@ -1994,9 +2210,9 @@
       }
     }
   },
-  "schema_count": 19,
+  "schema_count": 21,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",
   "target": "lattice-retrieval / lattice-platform",
   "wp": "R5"

@@ -131,6 +131,81 @@ pub fn siem_export_stub() -> OrderedMap {
     out
 }
 
+pub fn build_siem_export(events: &[Value]) -> (OrderedMap, String) {
+    let records: Vec<Value> = events
+        .iter()
+        .map(|ev| {
+            let obj = ev.as_object();
+            let mut rec = OrderedMap::new();
+            rec.insert(
+                "ts",
+                obj.and_then(|o| o.get("timestamp").or_else(|| o.get("ts")))
+                    .cloned()
+                    .unwrap_or_else(|| json!("1970-01-01T00:00:00Z")),
+            );
+            rec.insert(
+                "actor",
+                obj.and_then(|o| o.get("user_email").or_else(|| o.get("actor")))
+                    .cloned()
+                    .unwrap_or_else(|| json!("system")),
+            );
+            rec.insert(
+                "act",
+                obj.and_then(|o| o.get("event_type").or_else(|| o.get("act")))
+                    .cloned()
+                    .unwrap_or_else(|| json!("event")),
+            );
+            rec.insert(
+                "sev",
+                obj.and_then(|o| o.get("sensitivity").or_else(|| o.get("sev")))
+                    .cloned()
+                    .unwrap_or_else(|| json!("informational")),
+            );
+            rec.insert("kind", json!("audit_event"));
+            rec.insert(
+                "id",
+                obj.and_then(|o| o.get("event_id").or_else(|| o.get("id")))
+                    .cloned()
+                    .unwrap_or_else(|| json!("evt_unknown")),
+            );
+            rec.insert(
+                "workspace_id",
+                obj.and_then(|o| o.get("workspace_id"))
+                    .cloned()
+                    .unwrap_or_else(|| json!("personal")),
+            );
+            json_from_ordered(&rec)
+        })
+        .collect();
+
+    let ndjson = records
+        .iter()
+        .map(|rec| serde_json::to_string(rec).unwrap_or_else(|_| "{}".into()))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let mut envelope = OrderedMap::new();
+    envelope.insert("format", json!("ltcai.siem.v1"));
+    envelope.insert("encoding", json!("ndjson"));
+    envelope.insert("vendor", json!("LatticeAI"));
+    envelope.insert("product", json!("Workspace OS"));
+    envelope.insert("count", json!(records.len()));
+    envelope.insert("records", json!(records));
+
+    let mut out = OrderedMap::new();
+    out.insert("capability", json!("siem_export"));
+    out.insert("enabled", json!(true));
+    out.insert("streamed", json!(true));
+    out.insert("format", json!("ltcai.siem.v1"));
+    out.insert("encoding", json!("ndjson"));
+    out.insert(
+        "count",
+        json!(envelope.get("count").cloned().unwrap_or(json!(0))),
+    );
+    out.insert("envelope", json_from_ordered(&envelope));
+    (out, ndjson)
+}
+
 pub fn default_product_hardening(
     data_dir: &Path,
     host: &str,

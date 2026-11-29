@@ -376,6 +376,7 @@ pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
     init_v2_schema(txn, now)?;
     init_fts(txn)?;
     ensure_conversation_schema(txn)?;
+    super::schema_v15::apply_v15_migrations(txn)?;
     Ok(())
 }
 

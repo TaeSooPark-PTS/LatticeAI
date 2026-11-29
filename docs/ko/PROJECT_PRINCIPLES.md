@@ -1,4 +1,4 @@
-[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../PROJECT_PRINCIPLES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./PROJECT_PRINCIPLES.md)
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../PROJECT_PRINCIPLES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./PROJECT_PRINCIPLES.md)
 
 # 프로젝트 원칙 — 디지털 브레인 헌장 (Project Principles)
 

@@ -17,22 +17,17 @@ const captureSource = fs.readFileSync(
   path.join(repo, "browser-extension", "capture-page.js"),
   "utf8",
 );
+const { JSDOM } = require("jsdom");
+const extension = path.join(repo, "browser-extension");
+const readAsset = (name) => fs.readFileSync(path.join(extension, name), "utf8");
+const runtimeSource = readAsset("runtime.js");
+const i18nSource = readAsset("i18n.js");
+const { COPY, DEFAULT_LANGUAGE, extractServerLanguage, normalizeLanguage, resolveLanguage, t, hydrateLanguage } =
+  require("../browser-extension/i18n.js");
 const {
-  COPY,
-  DEFAULT_LANGUAGE,
-  DEFAULT_PORT,
-  extractServerLanguage,
-  normalizeLanguage,
-  resolveLanguage,
-  t,
-  REQUEST_TIMEOUT_MS,
-  RECALL_TIMEOUT_MS,
-  approvalsView,
-  fetchJsonWithTimeout,
-  fetchWithTimeout,
-  groundingView,
-  normalizePort,
-} = require("../browser-extension/popup.js");
+  DEFAULT_PORT, REQUEST_TIMEOUT_MS, RECALL_TIMEOUT_MS, approvalsView, fetchJsonWithTimeout,
+  fetchWithTimeout, groundingView, normalizePort, capturePayload, citedSources,
+} = require("../browser-extension/runtime.js");
 
 function runCapture(text, selectedText = "", opts = {}) {
   const context = {
@@ -63,8 +58,8 @@ test("browser extension defaults to the Lattice runtime port", () => {
   assert.equal(normalizePort("not-a-port"), 4825);
 });
 
-test("popup injects the byte-safe capture asset", () => {
-  assert.match(popupSource, /files:\s*\["capture-page\.js"\]/);
+test("the browser runtime injects the byte-safe capture asset", () => {
+  assert.match(runtimeSource, /files:\s*\["capture-page\.js"\]/);
   assert.equal(fs.existsSync(path.join(repo, "browser-extension", "capture-page.js")), true);
 });
 
@@ -171,7 +166,8 @@ test("recall gets a longer timeout than a capture round-trip", () => {
 });
 
 test("the extension still posts only to the local runtime", () => {
-  assert.doesNotMatch(popupSource, /https?:\/\/(?!127\.0\.0\.1)/);
+  assert.match(runtimeSource, /fetchJsonWithTimeout\(`http:\/\/127\.0\.0\.1:/);
+  assert.match(runtimeSource, /redirect: "error"/);
 });
 
 
@@ -245,18 +241,8 @@ test("the approvals line speaks the popup's language", () => {
   assert.equal(approvalsView({ pending: [] }, "en"), "");
 });
 
-test("popup.js carries no user-visible string outside the catalog", () => {
-  const body = popupSource.slice(popupSource.indexOf("function normalizePort"));
-  const hangulLines = body
-    .split("\n")
-    .filter((line) => /[가-힣]/.test(line) && !line.trim().startsWith("//"));
-  assert.deepEqual(hangulLines, [], `user-visible Korean outside COPY:\n${hangulLines.join("\n")}`);
-});
-
-test("every local request tells the server which language to answer in", () => {
-  assert.match(popupSource, /X-Lattice-Language/);
-  const localHeaderUses = popupSource.match(/localHeaders\(/g) || [];
-  assert.ok(localHeaderUses.length >= 4, "some local call still sends bare headers");
+test("popup keeps its Korean copy in the shared catalog", () => {
+  assert.doesNotMatch(popupSource, /[가-힣]/);
 });
 
 test("extractServerLanguage syncs supported language from server settings or features", () => {
@@ -356,4 +342,207 @@ test("fetchWithTimeout forwards caller AbortSignal and fetchJsonWithTimeout guar
     ),
     (err) => err.name === "AbortError",
   );
+});
+
+test("all static popup labels and attributes hydrate in English and Korean", () => {
+  const { document } = new JSDOM(popupHtml).window;
+  const labels = [...document.querySelectorAll("[data-i18n]")];
+  assert.ok(labels.length >= 17);
+  for (const element of document.querySelectorAll("title, h1, p, label, button, option")) {
+    assert.ok(element.dataset.i18n, element.outerHTML);
+  }
+  for (const language of ["en", "ko"]) {
+    hydrateLanguage(document, language);
+    assert.equal(document.documentElement.lang, language);
+    for (const element of labels) {
+      const key = element.dataset.i18n;
+      const attribute = element.dataset.i18nAttribute;
+      assert.ok(COPY[language][key]);
+      assert.equal(attribute ? element.getAttribute(attribute) : element.textContent, COPY[language][key]);
+    }
+  }
+});
+
+function browserHarness(fetch, chrome) {
+  const context = vm.createContext({ AbortController, URL, TextEncoder, TextDecoder, setTimeout, clearTimeout, fetch, chrome });
+  const run = (source) => vm.runInContext(source, context);
+  return { context, run };
+}
+
+function jsonResponse(data) {
+  return { ok: true, json: async () => data };
+}
+
+test("popup waits for stored port, language and token before checking features and approvals", async () => {
+  let completeStorage;
+  const storage = new Promise((resolve) => { completeStorage = resolve; });
+  const received = [];
+  const dom = new JSDOM(popupHtml, { url: "https://example.test/popup.html?ask=1" });
+  const { context, run } = browserHarness(async (url, options) => {
+    received.push({ url, token: options.headers.Authorization, language: options.headers["X-Lattice-Language"] });
+    if (url.endsWith("/api/features")) return jsonResponse({ language: "ko" });
+    if (url.endsWith("/agent/approvals")) return jsonResponse({ pending: [{ run_id: "r" }] });
+    return jsonResponse({
+      response: "Answer",
+      grounding: { status: "supported", cited: [{ id: "n1", title: "<code>Plan</code>" }] },
+      trace: { graph_nodes: [{ id: "n1", summary: "Budget plan", metadata: { url: "https://example.test/plan" } }] },
+    });
+  }, {
+    i18n: { getUILanguage: () => "en-US" },
+    storage: { local: { get: () => storage, set: async () => {} } },
+    permissions: {
+      contains: async (request) => {
+        assert.equal(request.origins[0], "http://127.0.0.1:8001/*");
+        return true;
+      },
+      request: async () => assert.fail("already granted"),
+    },
+  });
+  run(i18nSource);
+  run(runtimeSource);
+  run(popupSource);
+  Object.assign(context, { document: dom.window.document, location: dom.window.location });
+  const ready = run("initializePopup()");
+  assert.deepEqual(received, []);
+  completeStorage({ latticePort: 8001, latticeLanguage: "en", latticeToken: "secret" });
+  await ready;
+  assert.deepEqual(received, [
+    { url: "http://127.0.0.1:8001/api/features", token: "Bearer secret", language: "en" },
+    { url: "http://127.0.0.1:8001/agent/approvals", token: "Bearer secret", language: "ko" },
+  ]);
+  const { document } = dom.window;
+  const question = document.getElementById("question");
+  assert.equal(document.activeElement, question);
+  assert.equal(document.getElementById("approvals").href, "http://127.0.0.1:8001/app#/review");
+  question.value = "budget";
+  question.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", shiftKey: true }));
+  assert.equal(received.length, 2);
+  question.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", metaKey: true }));
+  await new Promise(setImmediate);
+  assert.equal(received[2].url, "http://127.0.0.1:8001/chat");
+  assert.equal(document.querySelector("#sources summary").textContent, "<code>Plan</code>");
+  assert.equal(document.querySelector("#sources code"), null);
+  assert.equal(document.querySelector("#sources a").href, "https://example.test/plan");
+  dom.window.close();
+});
+
+test("custom port is requested on a user action and rejected grants block network calls", async () => {
+  const dom = new JSDOM(popupHtml);
+  const calls = [];
+  let granted = false;
+  const { context, run } = browserHarness(async (url) => {
+    calls.push(url);
+    return jsonResponse({});
+  }, {
+    i18n: { getUILanguage: () => "en" },
+    storage: { local: {
+      get: async () => ({ latticePort: 7000 }),
+      set: async (values) => { calls.push(`stored:${values.latticePort}`); },
+    } },
+    permissions: {
+      contains: async ({ origins }) => { calls.push("contains:" + origins[0]); return false; },
+      request: async ({ origins }) => { calls.push("request:" + origins[0]); return granted; },
+    },
+  });
+  for (const source of [i18nSource, runtimeSource, popupSource]) run(source);
+  Object.assign(context, { document: dom.window.document, location: dom.window.location });
+  await run("initializePopup()");
+  assert.ok(calls.length);
+  assert.ok(calls.every((call) => call === "contains:http://127.0.0.1:7000/*"));
+  const { document } = dom.window;
+  const save = document.getElementById("save");
+  document.getElementById("port").value = "7100";
+  document.getElementById("port").dispatchEvent(new dom.window.Event("input"));
+  save.click();
+  await new Promise(setImmediate);
+  assert.ok(calls.includes("request:http://127.0.0.1:7100/*"));
+  assert.equal(calls.some((call) => call.startsWith("http://")), false);
+  assert.match(document.getElementById("status").textContent, /Allow access/);
+  granted = true;
+  save.click();
+  await new Promise(setImmediate);
+  assert.ok(calls.includes("stored:7100"));
+  dom.window.close();
+});
+
+test("capture modes retain only requested content, and tags fit the native ingest contract", () => {
+  const page = runCapture("Full page content", "Short selection");
+  const selected = capturePayload(page, true, "#work, 연구 계획, work");
+  assert.equal(selected.text, "");
+  assert.equal(selected.selected_text, "Short selection\n\n#work #연구-계획");
+  assert.equal(capturePayload(page, false, "").text, "Full page content");
+  assert.equal(capturePayload({ ...page, selected_text: "" }, true, "work"), null);
+  const huge = capturePayload({ ...page, text: "한".repeat(2_000_000) }, false, "work");
+  assert.ok(Object.values(huge).reduce((size, field) => size + Buffer.byteLength(field), 0) <= 4 * 1024 * 1024);
+  assert.match(huge.text, /#work$/);
+  assert.doesNotMatch(huge.text, /�/);
+});
+
+test("source chips omit unsafe navigation while retaining cited evidence", () => {
+  assert.deepEqual(citedSources({
+    grounding: { cited: [{ id: "n", title: "A note", url: "javascript:alert(1)" }] },
+    trace: { graph_nodes: [{ id: "n", summary: "Safe text" }] },
+  }), [{ title: "A note", url: "", excerpt: "Safe text" }]);
+});
+
+test("MV3 worker registers context actions, keyboard commands, and periodic approval badges", async () => {
+  const listeners = new Map();
+  const event = (name) => ({ addListener: (listener) => listeners.set(name, listener) });
+  const menus = [];
+  const alarms = [];
+  const badge = [];
+  const opened = [];
+  const requests = [];
+  const { context, run } = browserHarness(async (url, options) => {
+    requests.push({ url, options });
+    if (url.endsWith("/agent/approvals")) return jsonResponse({ pending: [{ run_id: "r" }, { run_id: "s" }] });
+    return jsonResponse({ status: "ok" });
+  }, {
+    i18n: { getUILanguage: () => "en" },
+    runtime: { onInstalled: event("installed"), onStartup: event("startup"), getURL: (url) => url },
+    storage: { local: { get: async () => ({ latticePort: 7700, latticeToken: "badge-secret" }) }, onChanged: event("storage") },
+    permissions: { contains: async () => true, onRemoved: event("removed") },
+    action: {
+      setBadgeText: async ({ text }) => badge.push(text),
+      setBadgeBackgroundColor: async () => {},
+      setTitle: async () => {},
+    },
+    alarms: {
+      get: async () => undefined, create: async (name) => alarms.push(name), onAlarm: event("alarm"),
+    },
+    contextMenus: {
+      removeAll: async () => {}, create: (menu) => menus.push(menu), onClicked: event("menu"),
+    },
+    commands: { onCommand: event("command") },
+    tabs: { create: async (tab) => opened.push(tab) },
+    scripting: { executeScript: async () => [{ result: runCapture("Page content") }] },
+  });
+  context.importScripts = (...paths) => paths.forEach((asset) => run(readAsset(asset)));
+  run(readAsset("background.js"));
+  await listeners.get("installed")();
+  assert.deepEqual(menus.map(({ id, title }) => [id, title]), [
+    ["save-page", "Save page to Lattice Brain"],
+    ["save-selection", "Save selection to Lattice Brain"],
+    ["ask-brain", "Ask Lattice Brain"],
+  ]);
+  assert.equal(alarms[0], "lattice-approvals");
+  assert.equal(badge.at(-1), "2");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer badge-secret");
+  await listeners.get("menu")({ menuItemId: "save-selection", pageUrl: "https://example.test/", selectionText: "Only this" }, { id: 1 });
+  assert.equal(JSON.parse(requests.at(-1).options.body).selected_text, "Only this");
+  assert.equal(badge.at(-1), "✓");
+  await listeners.get("command")("save-page", { id: 1 });
+  assert.equal(JSON.parse(requests.at(-1).options.body).text, "Page content");
+  await listeners.get("command")("ask-brain", { id: 1 });
+  assert.equal(opened[0].url, "popup.html?ask=1");
+  await listeners.get("alarm")({ name: "lattice-approvals" });
+  assert.equal(badge.at(-1), "2");
+  const manifest = JSON.parse(readAsset("manifest.json"));
+  assert.equal(manifest.background.service_worker, "background.js");
+  assert.deepEqual(Object.keys(manifest.commands), ["save-page", "ask-brain"]);
+  for (const size of [16, 48, 128]) {
+    const icon = fs.readFileSync(path.join(extension, manifest.icons[size]));
+    assert.equal(icon.readUInt32BE(16), size);
+    assert.equal(icon.readUInt32BE(20), size);
+  }
 });

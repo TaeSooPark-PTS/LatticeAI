@@ -139,6 +139,11 @@ impl SeamLog {
     }
 }
 
+fn native_document_id(document: &[u8]) -> String {
+    use lattice_core::graph_write::pyaux::{scoped_hash_id, sha256_bytes};
+    scoped_hash_id("file", &sha256_bytes(document), Some("personal"))
+}
+
 fn rendered_document(request: &Value) -> String {
     format!(
         "DOCX::{}",
@@ -413,7 +418,11 @@ impl Install {
     }
 
     fn assert_docx_deviation(&self, got: &Value) {
-        let document = rendered_document(&json!({"body": "리트리벌 가중치 정리"}));
+        let document =
+            std::fs::read(self.agent_root.join("fixture-report.docx")).expect("document");
+        let expected =
+            lattice_render::render_docx("", "리트리벌 가중치 정리", &[]).expect("native document");
+        assert_eq!(document, expected);
         assert_eq!(got["status"], "ok");
         assert_eq!(got["response"], "fixture-report.docx 파일을 만들었습니다.");
         assert_eq!(got["created_files"][0]["path"], "fixture-report.docx");
@@ -421,28 +430,14 @@ impl Install {
             got["created_files"][0]["action"], "create_docx",
             "the step is a document render now, not a text write"
         );
-        assert_eq!(
-            got["created_files"][0]["bytes"],
-            document.len(),
-            "the capture recorded 29 — the length of the prose, which is what \
-             used to be written under this name"
-        );
+        assert_eq!(got["created_files"][0]["bytes"], document.len());
         assert_eq!(got["artifacts"][0]["previewable"], false);
         assert_eq!(got["artifacts"][0]["valid"], true);
         assert_eq!(got["artifacts"][0]["repaired"], false);
-        assert_eq!(
-            std::fs::read_to_string(self.agent_root.join("fixture-report.docx")).expect("document"),
-            document,
-            "the builder's bytes are on disk, not the prose"
-        );
-        assert_eq!(
-            self.seams.count("/worker/render/docx"),
-            1,
-            "exactly one render, through the compute seam that owns python-docx"
-        );
+        assert_eq!(self.seams.count("/worker/render/docx"), 0);
         assert_eq!(
             got["brain_ingest"]["node_id"],
-            json!(scoped_file_id(&document, Some("personal"))),
+            json!(native_document_id(&document))
         );
         assert_ne!(
             got["brain_ingest"]["node_id"], "file:9f033e8b2619a947d73cfadd",
@@ -581,10 +576,10 @@ async fn replay_chat_and_history_fixtures() {
         .filter_map(Result::ok)
         .collect();
     let ids: Vec<&str> = documents.iter().map(|(id, _)| id.as_str()).collect();
-    let document = rendered_document(&json!({"body": "리트리벌 가중치 정리"}));
+    let document = std::fs::read(install.agent_root.join("fixture-report.docx")).expect("document");
     assert!(
         ids.contains(&"file:fce1110ff985bba9cad1f594")
-            && ids.contains(&scoped_file_id(&document, Some("personal")).as_str()),
+            && ids.contains(&native_document_id(&document).as_str()),
         "both fixture-generated files are Document nodes in the Brain — the \
          second one under the hash of the *document* now, because that is what \
          is on disk (see `assert_docx_deviation`): {documents:?}"

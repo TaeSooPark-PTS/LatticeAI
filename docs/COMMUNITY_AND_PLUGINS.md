@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and

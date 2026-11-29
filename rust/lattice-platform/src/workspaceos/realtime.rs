@@ -19,6 +19,8 @@ use tokio::sync::{broadcast, mpsc};
 use crate::workspaceos::project_sessions::{detail, json_ok, now_iso_utc, parse_json_object};
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("GET", "/api/realtime/ws"),
+    ("GET", "/realtime/ws"),
     ("GET", "/realtime/stream"),
     ("GET", "/realtime/feed"),
     ("GET", "/realtime/presence"),
@@ -48,6 +50,14 @@ pub fn router(state: RealtimeState) -> Router {
     Router::new()
         .route("/realtime/stream", get(realtime_stream))
         .route("/api/realtime/stream", get(realtime_stream))
+        .route(
+            "/realtime/ws",
+            get(crate::workspaceos::realtime_ws::realtime_ws),
+        )
+        .route(
+            "/api/realtime/ws",
+            get(crate::workspaceos::realtime_ws::realtime_ws),
+        )
         .route("/realtime/feed", get(realtime_feed))
         .route("/realtime/presence", get(realtime_presence))
         .route("/realtime/presence/join", post(realtime_join))
@@ -55,7 +65,7 @@ pub fn router(state: RealtimeState) -> Router {
         .with_state(state)
 }
 
-fn allowed_scopes(
+pub(crate) fn allowed_scopes(
     identity: &lattice_auth::Identity,
     headers: &HeaderMap,
     requested_ws: Option<&str>,
@@ -105,7 +115,7 @@ impl Drop for SubscriberGuard {
     }
 }
 
-fn event_matches_scope(event: &OrderedMap, scope: Option<&HashSet<String>>) -> bool {
+pub(crate) fn event_matches_scope(event: &OrderedMap, scope: Option<&HashSet<String>>) -> bool {
     match scope {
         None => true,
         Some(set) => match event.get("workspace_id").and_then(Value::as_str) {
@@ -367,7 +377,7 @@ pub struct RealtimeBus {
     presence: Mutex<HashMap<String, OrderedMap>>,
     seq: Mutex<u64>,
     tx: broadcast::Sender<OrderedMap>,
-    subscribers: AtomicUsize,
+    pub(crate) subscribers: AtomicUsize,
 }
 
 impl RealtimeBus {
@@ -447,6 +457,20 @@ impl RealtimeBus {
         }
         events.reverse();
         events
+    }
+
+    pub fn since_seq(&self, after_seq: u64, scope: Option<&HashSet<String>>) -> Vec<OrderedMap> {
+        let feed = self.feed.lock().expect("feed");
+        feed.iter()
+            .filter(|e| {
+                e.get("seq")
+                    .and_then(Value::as_u64)
+                    .map(|seq| seq > after_seq)
+                    .unwrap_or(false)
+                    && event_matches_scope(e, scope)
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn join(

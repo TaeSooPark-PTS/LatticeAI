@@ -91,6 +91,22 @@ fn judge(reply: &str, stream_error: Option<&str>, target: &str, request: &str) -
             None => "the model produced nothing".to_string(),
         });
     }
+    if let super::office::Target::Rendered(
+        format @ (lattice_render::RenderFormat::Xlsx | lattice_render::RenderFormat::Pptx),
+    ) = super::office::classify(target)
+    {
+        return match super::office::validate(format, reply) {
+            Ok(()) => Judged {
+                content: reply.to_owned(),
+                valid: true,
+                repaired: false,
+                sanitized: false,
+                reason: String::new(),
+                usable: true,
+            },
+            Err(error) => Judged::unusable(error),
+        };
+    }
     let (ok, reason) = validate_file_content(reply, target);
     if ok {
         return Judged {

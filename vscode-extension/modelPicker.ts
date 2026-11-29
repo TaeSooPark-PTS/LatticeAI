@@ -14,7 +14,7 @@ export class ModelPicker {
       );
       if (action === "How to start") {
         vscode.env.openExternal(
-          vscode.Uri.parse("https://github.com/your-repo/ltcai#quick-start")
+          vscode.Uri.parse("https://github.com/TaeSooPark-PTS/LatticeAI#quick-start")
         );
       }
       return undefined;

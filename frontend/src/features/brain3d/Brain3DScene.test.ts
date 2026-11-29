@@ -236,6 +236,20 @@ describe("Brain3DSceneController graph rendering", () => {
     expect(attr("aAlpha")).toHaveLength(4);
   });
 
+  it("reduces geometry and skips bloom on dense graphs", () => {
+    const { controller, renderer } = mount();
+    const densePoints = Array.from({ length: 500 }, (_, index) => ({ ...points[0]!, id: String(index) }));
+    controller.updateGraph(densePoints, [], computeBrainGrowth(500, 0), true);
+    step();
+    expect(nodeMesh()!.geometry).toBeInstanceOf(THREE.IcosahedronGeometry);
+    expect(nodeMesh()!.count).toBe(500);
+    expect(renderer.pixelRatio).toBe(0.75);
+    expect(renderer.renders).toBe(1);
+    expect(gpu.composers[0]!.renders).toBe(0);
+    controller.updateGraph(points, edges, growth, true);
+    expect(renderer.pixelRatio).toBe(1);
+  });
+
   it("empties the scene for an empty graph and releases replaced instance buffers", () => {
     const meshDispose = vi.spyOn(THREE.InstancedMesh.prototype, "dispose");
     const { controller } = mount();
@@ -253,9 +267,13 @@ describe("Brain3DSceneController graph rendering", () => {
     controller.updateGraph(points, edges, growth, true);
     step(60);
     const overview = camera().position.length();
+    const initialMesh = nodeMesh();
+    const initialLines = lines();
 
     controller.setSelection("b");
     step(80);
+    expect(nodeMesh()).toBe(initialMesh);
+    expect(lines()).toBe(initialLines);
     expect(scaleOf(1)).toBeCloseTo(points[1]!.radius * 1.85);
     expect(scaleOf(3)).toBeCloseTo(points[3]!.radius * 0.62);
     expect(attr("aPulse")).toEqual([0.72, 0.72, 0.72, 0.72, 0, 0]);

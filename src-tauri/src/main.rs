@@ -1,6 +1,9 @@
 mod backend;
+mod deeplink;
 mod folder;
+mod shortcuts;
 mod topology;
+mod tray;
 
 use std::sync::Arc;
 
@@ -30,8 +33,8 @@ async fn shutdown_backend(app: tauri::AppHandle) -> BackendStatus {
 }
 
 #[tauri::command]
-async fn select_folder() -> Result<Option<String>, String> {
-    folder::select_folder().await
+async fn select_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    folder::select_folder(app).await
 }
 
 fn boot(app: &tauri::App) {
@@ -50,25 +53,11 @@ fn boot(app: &tauri::App) {
     }
 
     let shell = Arc::clone(&app.state::<Arc<DesktopBackend>>());
+    let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        shell.start().await;
-        if let Some(reason) = shell.gateway_error() {
-            eprintln!("lattice-ai-desktop: staying on the bundled shell — {reason}");
-            return;
-        }
-        shell.wait_until_serving().await;
-        match tauri::Url::parse(&shell.app_url()) {
-            Ok(url) => {
-                if let Err(err) = window.navigate(url) {
-                    eprintln!("lattice-ai-desktop: failed to navigate main window: {err}");
-                }
-            }
-            Err(err) => {
-                eprintln!(
-                    "lattice-ai-desktop: invalid app_url {}: {err}",
-                    shell.app_url()
-                );
-            }
+        if shell.prepare_gateway().await {
+            deeplink::ready(&handle, window);
+            shell.start_worker().await;
         }
     });
 }
@@ -77,8 +66,8 @@ fn stop_worker<R: tauri::Runtime, M: Manager<R>>(manager: &M) {
     if let Some(shell) = manager.try_state::<Arc<DesktopBackend>>() {
         let shell = Arc::clone(&shell);
         tauri::async_runtime::block_on(async move {
-            shell.stop().await;
             shell.stop_gateway().await;
+            shell.stop().await;
         });
     }
 }
@@ -103,6 +92,13 @@ fn main() {
     );
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::raise(app);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .manage(deeplink::Routes::default())
+        .manage(tray::TrayState::default())
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             backend_origin,
@@ -112,21 +108,28 @@ fn main() {
             select_folder
         ])
         .setup(|app| {
+            deeplink::install(app.handle());
+            if let Err(error) = shortcuts::install(app.handle()) {
+                eprintln!("lattice-ai-desktop: global shortcut unavailable: {error}");
+            }
+            if let Err(error) = tray::install(app.handle()) {
+                eprintln!("lattice-ai-desktop: tray initialization failed: {error}");
+            }
             boot(app);
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                stop_worker(window);
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && tray::resident(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .build(tauri::generate_context!())
         .expect("failed to build Lattice AI desktop shell")
         .run(|app_handle, event| {
-            if matches!(
-                event,
-                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-            ) {
+            if matches!(event, tauri::RunEvent::Exit) {
                 stop_worker(app_handle);
             }
         });

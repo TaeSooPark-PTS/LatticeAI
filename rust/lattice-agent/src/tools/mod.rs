@@ -8,6 +8,7 @@ pub mod exec;
 pub mod files;
 pub mod host;
 pub mod local;
+pub mod native_readonly;
 pub mod render;
 pub mod safe_io;
 pub mod sandbox;

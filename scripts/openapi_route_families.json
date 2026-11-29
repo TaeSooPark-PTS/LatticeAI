@@ -19,31 +19,31 @@
       "wp": "R4"
     },
     "knowledge_search": {
-      "operations": 61,
+      "operations": 66,
       "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",
       "target": "lattice-ingest / lattice-retrieval",
       "wp": "R6"
     },
     "mcp_market": {
-      "operations": 87,
+      "operations": 98,
       "summary": "MCP, marketplace, plugin SDK, agent registry, multi-agent runtime and the direct tool surface.",
       "target": "lattice-platform / lattice-agent",
       "wp": "R8"
     },
     "memory_brain": {
-      "operations": 53,
+      "operations": 54,
       "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",
       "target": "lattice-retrieval / lattice-platform",
       "wp": "R5"
     },
     "models_misc": {
-      "operations": 31,
+      "operations": 32,
       "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
       "target": "lattice-platform (misc)",
       "wp": "R10"
     },
     "portability_network": {
-      "operations": 61,
+      "operations": 64,
       "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",
       "target": "lattice-platform (portability)",
       "wp": "R9"
@@ -55,7 +55,7 @@
       "wp": "R7"
     },
     "static_ui": {
-      "operations": 9,
+      "operations": 10,
       "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
       "target": "lattice-host (ServeDir + SPA shells)",
       "wp": "I4"
@@ -67,8 +67,8 @@
       "wp": "I4"
     },
     "worker_keep": {
-      "operations": 19,
-      "summary": "The surface whose handler stays inside the Python worker's interpreter: scout_routes.md's KEEP_WORKER set and the graph single-writer seam, less the eight caller-less routes v11.8.0 deleted end-to-end (embeddings providers, the two document-tool reads, the multimodal and voice-status probes, model switch/unload-all and engine pull-model).",
+      "operations": 9,
+      "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
       "target": "Python AI worker (proxy allowlist)",
       "wp": "—"
     },
@@ -95,6 +95,14 @@
     "PATCH /agents/api/registry/{agent_id}": "agent_id"
   },
   "module_family": {
+    "lattice_host.gateway.metrics": "static_ui",
+    "lattice_ingest.local_files_api": "knowledge_search",
+    "lattice_platform.governance.workflow_designer.stream": "models_misc",
+    "lattice_platform.toolsurface.agents.multi_agent": "mcp_market",
+    "lattice_platform.toolsurface.mcp.client": "mcp_market",
+    "lattice_platform.workspaceos.realtime_ws": "portability_network",
+    "lattice_retrieval.brain_api.communities": "memory_brain",
+    "lattice_retrieval.search_api.global": "knowledge_search",
     "latticeai.api.admin": "admin",
     "latticeai.api.agent_registry": "mcp_market",
     "latticeai.api.agent_worker_seam": "worker_keep",
@@ -352,6 +360,18 @@
       "family": "mcp_market",
       "module": "latticeai.api.agents"
     },
+    "GET /agents/api/multi-agent/runs": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.agents.multi_agent"
+    },
+    "GET /agents/api/multi-agent/runs/{run_id}": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.agents.multi_agent"
+    },
+    "GET /agents/api/multi-agent/runs/{run_id}/events": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.agents.multi_agent"
+    },
     "GET /agents/api/registry": {
       "family": "mcp_market",
       "module": "latticeai.api.agent_registry"
@@ -423,6 +443,10 @@
     "GET /api/brain/clusters": {
       "family": "memory_brain",
       "module": "latticeai.api.brain_intelligence"
+    },
+    "GET /api/brain/communities": {
+      "family": "memory_brain",
+      "module": "lattice_retrieval.brain_api.communities"
     },
     "GET /api/brain/contradictions": {
       "family": "memory_brain",
@@ -672,6 +696,10 @@
       "family": "review_proposals",
       "module": "latticeai.api.change_proposals"
     },
+    "GET /api/realtime/ws": {
+      "family": "portability_network",
+      "module": "lattice_platform.workspaceos.realtime_ws"
+    },
     "GET /api/search/hybrid": {
       "family": "knowledge_search",
       "module": "latticeai.api.search"
@@ -767,6 +795,10 @@
     "GET /history/search": {
       "family": "chat",
       "module": "latticeai.api.chat_history"
+    },
+    "GET /host/metrics": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.metrics"
     },
     "GET /invitations": {
       "family": "workspace",
@@ -952,6 +984,10 @@
       "family": "portability_network",
       "module": "latticeai.api.realtime"
     },
+    "GET /realtime/ws": {
+      "family": "portability_network",
+      "module": "lattice_platform.workspaceos.realtime_ws"
+    },
     "GET /runtime_features": {
       "family": "models_misc",
       "module": "latticeai.api.health"
@@ -1063,6 +1099,10 @@
     "GET /workflows/api/runs/{run_id}/replay": {
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
+    },
+    "GET /workflows/api/runs/{run_id}/stream": {
+      "family": "models_misc",
+      "module": "lattice_platform.governance.workflow_designer.stream"
     },
     "GET /workflows/api/runs/{run_id}/trace": {
       "family": "models_misc",
@@ -1224,10 +1264,6 @@
       "family": "chat",
       "module": "latticeai.api.chat_agent_http"
     },
-    "POST /agent/change-proposal": {
-      "family": "worker_keep",
-      "module": "latticeai.api.agent_worker_seam"
-    },
     "POST /agent/eval": {
       "family": "chat",
       "module": "latticeai.api.chat_agent_http"
@@ -1247,6 +1283,14 @@
     "POST /agents/api/memory/snapshots": {
       "family": "mcp_market",
       "module": "latticeai.api.agents"
+    },
+    "POST /agents/api/multi-agent/run": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.agents.multi_agent"
+    },
+    "POST /agents/api/multi-agent/runs/{run_id}/stop": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.agents.multi_agent"
     },
     "POST /agents/api/registry": {
       "family": "mcp_market",
@@ -1337,7 +1381,7 @@
       "module": "latticeai.api.browser"
     },
     "POST /api/capture/voice": {
-      "family": "worker_keep",
+      "family": "portability_network",
       "module": "latticeai.api.voice_capture"
     },
     "POST /api/collections": {
@@ -1393,11 +1437,11 @@
       "module": "latticeai.api.hooks"
     },
     "POST /api/index/drain": {
-      "family": "worker_keep",
+      "family": "knowledge_search",
       "module": "latticeai.api.index_jobs"
     },
     "POST /api/index/rebuild": {
-      "family": "worker_keep",
+      "family": "knowledge_search",
       "module": "latticeai.api.search"
     },
     "POST /api/ingestion/folder": {
@@ -1544,6 +1588,10 @@
       "family": "review_proposals",
       "module": "latticeai.api.change_proposals"
     },
+    "POST /api/search/global": {
+      "family": "knowledge_search",
+      "module": "lattice_retrieval.search_api.global"
+    },
     "POST /api/search/graph": {
       "family": "knowledge_search",
       "module": "latticeai.api.search"
@@ -1673,7 +1721,7 @@
       "module": "latticeai.api.knowledge_graph"
     },
     "POST /knowledge-graph/ingest": {
-      "family": "worker_keep",
+      "family": "knowledge_search",
       "module": "latticeai.api.knowledge_graph"
     },
     "POST /knowledge-graph/local/audit": {
@@ -1755,6 +1803,14 @@
     "POST /mcp/registry/refresh": {
       "family": "mcp_market",
       "module": "latticeai.api.mcp"
+    },
+    "POST /mcp/servers/{mcp_id}/call": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.mcp.client"
+    },
+    "POST /mcp/servers/{mcp_id}/discover": {
+      "family": "mcp_market",
+      "module": "lattice_platform.toolsurface.mcp.client"
     },
     "POST /models/load": {
       "family": "worker_keep",
@@ -1853,19 +1909,19 @@
       "module": "latticeai.api.tools"
     },
     "POST /tools/create_docx": {
-      "family": "worker_keep",
+      "family": "mcp_market",
       "module": "latticeai.api.tools"
     },
     "POST /tools/create_pdf": {
-      "family": "worker_keep",
+      "family": "mcp_market",
       "module": "latticeai.api.tools"
     },
     "POST /tools/create_pptx": {
-      "family": "worker_keep",
+      "family": "mcp_market",
       "module": "latticeai.api.tools"
     },
     "POST /tools/create_xlsx": {
-      "family": "worker_keep",
+      "family": "mcp_market",
       "module": "latticeai.api.tools"
     },
     "POST /tools/deploy_project": {
@@ -1949,8 +2005,8 @@
       "module": "latticeai.api.tools"
     },
     "POST /upload/document": {
-      "family": "worker_keep",
-      "module": "latticeai.api.tools"
+      "family": "knowledge_search",
+      "module": "lattice_ingest.local_files_api"
     },
     "POST /workflows/api/automation/recipes/{recipe_id}": {
       "family": "models_misc",
@@ -2142,27 +2198,11 @@
       "family": "ui_redirects",
       "reason": "scout_routes.md classifies this route STATIC: an SPA page shell the gateway answers (WP-I4)."
     },
-    "POST /agent/change-proposal": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
     "POST /agent/llm": {
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
     },
     "POST /agent/tool": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /api/capture/voice": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /api/index/drain": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /api/index/rebuild": {
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
     },
@@ -2174,31 +2214,7 @@
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
     },
-    "POST /knowledge-graph/ingest": {
-      "family": "worker_keep",
-      "reason": "v11.6.0 plan, '최종 Python 워커 표면': the graph single-writer seam stays with the worker even though scout_routes.md scores it PORT_ORCH."
-    },
     "POST /models/load": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /tools/create_docx": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /tools/create_pdf": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /tools/create_pptx": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /tools/create_xlsx": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
-    "POST /upload/document": {
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
     }
@@ -2206,8 +2222,8 @@
   "source": {
     "classification": "scout_routes.md (v11.6.0 route inventory) + docs/v11.6.0_ONE_DOOR_PLAN.md",
     "module_attribution": "FastAPI route.endpoint.__module__ of the app built by scripts/export_openapi.py",
-    "operations": 484,
-    "paths": 439,
+    "operations": 496,
+    "paths": 451,
     "spec": "frontend/openapi.json",
     "spec_version": "11.8.0"
   }

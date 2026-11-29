@@ -1,6 +1,7 @@
 mod docx;
 mod html;
 mod ooxml;
+pub mod pdf;
 mod pptx;
 mod xlsx;
 
@@ -20,6 +21,8 @@ pub enum ParseError {
     Xml,
     #[error("invalid or missing Office package part: {0}")]
     Part(String),
+    #[error("invalid PDF: {0}")]
+    Pdf(lopdf::Error),
     #[error("document parser task failed")]
     Task,
 }
@@ -30,6 +33,7 @@ enum Format {
     Docx,
     Xlsx,
     Pptx,
+    Pdf,
 }
 
 impl Format {
@@ -39,6 +43,7 @@ impl Format {
             ".docx" => Some(Self::Docx),
             ".xlsx" => Some(Self::Xlsx),
             ".pptx" => Some(Self::Pptx),
+            ".pdf" => Some(Self::Pdf),
             _ => None,
         }
     }
@@ -52,30 +57,74 @@ pub async fn native_parse(
     filename: &str,
     bytes: &[u8],
 ) -> Result<Option<Map<String, Value>>, ParseError> {
-    let ext = crate::pystr::py_suffix(filename).to_ascii_lowercase();
-    let Some(format) = Format::detect(&ext) else {
+    let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
-    lattice_core::archive_limits::check_size(bytes.len() as u64, INPUT_LIMIT)
-        .map_err(|_| ParseError::Limit)?;
     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let permit = SLOTS.acquire().await.map_err(|_| ParseError::Task)?;
     let filename = filename.to_owned();
     let bytes = bytes.to_vec();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let mut output = TextOutput::default();
-        let count = match format {
-            Format::Html => {
-                html::read(&bytes, &mut output);
-                None
-            }
-            Format::Docx => Some(("paragraphs", docx::read(&bytes, &mut output)?)),
-            Format::Xlsx => Some(("sheets", xlsx::read(&bytes, &mut output)?)),
-            Format::Pptx => Some(("slides", pptx::read(&bytes, &mut output)?)),
+        parse_bytes(&filename, &bytes, format, ext).map(Some)
+    })
+    .await
+    .map_err(|_| ParseError::Task)?
+}
+
+pub fn native_parse_bytes(
+    filename: &str,
+    bytes: &[u8],
+) -> Result<Option<Map<String, Value>>, ParseError> {
+    let Some((format, ext)) = checked_format(filename, bytes)? else {
+        return Ok(None);
+    };
+    parse_bytes(filename, bytes, format, ext).map(Some)
+}
+
+fn checked_format(filename: &str, bytes: &[u8]) -> Result<Option<(Format, String)>, ParseError> {
+    let ext = crate::pystr::py_suffix(filename).to_ascii_lowercase();
+    let format = if bytes.starts_with(b"%PDF-") {
+        Some(Format::Pdf)
+    } else {
+        Format::detect(&ext)
+    };
+    let Some(format) = format else {
+        return Ok(None);
+    };
+    let limit = if matches!(format, Format::Pdf) {
+        if std::env::var("LATTICEAI_NATIVE_PDF").as_deref() == Ok("0") {
+            return Ok(None);
+        }
+        pdf::MAX_BYTES as u64
+    } else {
+        INPUT_LIMIT
+    };
+    lattice_core::archive_limits::check_size(bytes.len() as u64, limit)
+        .map_err(|_| ParseError::Limit)?;
+    Ok(Some((format, ext)))
+}
+
+fn parse_bytes(
+    filename: &str,
+    bytes: &[u8],
+    format: Format,
+    ext: String,
+) -> Result<Map<String, Value>, ParseError> {
+    if matches!(format, Format::Pdf) {
+        let parsed = match pdf::parse(bytes) {
+            Err(ParseError::Pdf(_)) if bytes.starts_with(b"%PDF-") => pdf::ParseOutcome {
+                text: String::new(),
+                pages: Vec::new(),
+                tables: Vec::new(),
+                needs_ocr_fallback: true,
+            },
+            result => result?,
         };
-        let mut map = Map::from_iter([
-            ("ext".into(), json!(ext)),
+        let mut output = TextOutput::default();
+        output.push(&parsed.text);
+        return Ok(Map::from_iter([
+            ("ext".into(), json!(".pdf")),
             ("filename".into(), json!(filename)),
             ("chars".into(), json!(output.chars)),
             (
@@ -87,14 +136,54 @@ pub async fn native_parse(
                     .collect::<String>()),
             ),
             ("content".into(), json!(output.content)),
-        ]);
-        if let Some((name, count)) = count {
-            map.insert(name.into(), json!(count));
+            (
+                "pages".into(),
+                json!(parsed
+                    .pages
+                    .iter()
+                    .map(|page| json!({
+                        "page": page.page,
+                        "chars": page.chars,
+                        "preview": page.text.chars().take(PREVIEW_CHARS).collect::<String>(),
+                    }))
+                    .collect::<Vec<_>>()),
+            ),
+            ("tables".into(), json!(parsed.tables)),
+            (
+                "needs_ocr_fallback".into(),
+                json!(parsed.needs_ocr_fallback),
+            ),
+        ]));
+    }
+    let mut output = TextOutput::default();
+    let count = match format {
+        Format::Html => {
+            html::read(bytes, &mut output);
+            None
         }
-        Ok(Some(map))
-    })
-    .await
-    .map_err(|_| ParseError::Task)?
+        Format::Docx => Some(("paragraphs", docx::read(bytes, &mut output)?)),
+        Format::Xlsx => Some(("sheets", xlsx::read(bytes, &mut output)?)),
+        Format::Pptx => Some(("slides", pptx::read(bytes, &mut output)?)),
+        Format::Pdf => unreachable!(),
+    };
+    let mut map = Map::from_iter([
+        ("ext".into(), json!(ext)),
+        ("filename".into(), json!(filename)),
+        ("chars".into(), json!(output.chars)),
+        (
+            "preview".into(),
+            json!(output
+                .content
+                .chars()
+                .take(PREVIEW_CHARS)
+                .collect::<String>()),
+        ),
+        ("content".into(), json!(output.content)),
+    ]);
+    if let Some((name, count)) = count {
+        map.insert(name.into(), json!(count));
+    }
+    Ok(map)
 }
 
 #[derive(Default)]

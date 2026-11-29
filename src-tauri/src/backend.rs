@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use lattice_host::gateway::{bind_loopback, mounts, serve_gateway, GatewayState};
 use lattice_host::supervisor::{
-    wait_for_health, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig, SystemProbe,
-    WorkerStatus,
+    proxy_client, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig, SystemProbe,
+    WorkerMode, WorkerStatus,
 };
 
 use serde::Serialize;
@@ -36,7 +36,8 @@ pub struct BackendStatus {
 }
 
 struct RunningGateway {
-    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    shutdown: tokio::sync::oneshot::Sender<()>,
+    jobs_shutdown: Option<tokio::sync::oneshot::Sender<()>>,
     task: tauri::async_runtime::JoinHandle<()>,
 }
 
@@ -46,6 +47,7 @@ pub struct DesktopBackend {
     supervisor: Supervisor,
     health_deadline: Duration,
     gateway_lifecycle: tokio::sync::Mutex<()>,
+    restart_lock: tokio::sync::Mutex<()>,
     gateway: Mutex<Option<RunningGateway>>,
     jobs: Mutex<Option<Arc<lattice_jobs::Scheduler>>>,
     gateway_error: Mutex<Option<String>>,
@@ -227,7 +229,9 @@ impl DesktopBackend {
         extra_env: Vec<(String, String)>,
     ) -> Result<Self, String> {
         let plan = topology::resolve_with_policy(&*probe, port_policy)?;
-        let mut config = SupervisorConfig::new(plan.worker_port).with_system_dirs(&*probe);
+        let mut config = SupervisorConfig::new(plan.worker_port)
+            .with_system_dirs(&*probe)
+            .with_worker_mode(WorkerMode::Auto);
         config.supervise = plan.supervised();
         config.gateway_port = plan.gateway_port;
         config.extra_env.extend(extra_env);
@@ -242,6 +246,7 @@ impl DesktopBackend {
             supervisor,
             health_deadline,
             gateway_lifecycle: tokio::sync::Mutex::new(()),
+            restart_lock: tokio::sync::Mutex::new(()),
             gateway: Mutex::new(None),
             jobs: Mutex::new(jobs),
             gateway_error: Mutex::new(None),
@@ -271,16 +276,34 @@ impl DesktopBackend {
             .clone()
     }
 
+    #[cfg(test)]
     pub async fn start(&self) -> BackendStatus {
+        if self.prepare_gateway().await {
+            self.start_worker().await;
+        }
+        self.status().await
+    }
+
+    pub async fn prepare_gateway(&self) -> bool {
         self.start_gateway().await;
-        if self.gateway_error().is_some() {
-            return self.status().await;
+        if let Some(reason) = self.gateway_error() {
+            eprintln!("lattice-ai-desktop: staying on the bundled shell — {reason}");
+            return false;
+        }
+        if self.plan.supervised() {
+            return true;
+        }
+        self.wait_until_serving().await
+    }
+
+    pub async fn start_worker(&self) {
+        if !self.plan.supervised() {
+            return;
         }
         let outcome = self.supervisor.start().await;
         if let Err(err) = &outcome {
             eprintln!("lattice-ai-desktop: worker did not come up: {err}");
         }
-        self.status().await
     }
 
     async fn start_gateway(&self) {
@@ -358,12 +381,11 @@ impl DesktopBackend {
         });
         *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.gateway.lock().unwrap_or_else(|e| e.into_inner()) = Some(RunningGateway {
-            shutdown: Some(tx),
+            shutdown: tx,
+            jobs_shutdown: self.start_jobs(),
             task,
         });
         eprintln!("lattice-ai-desktop: gateway listening on {}", self.origin());
-
-        self.start_jobs();
     }
 
     fn attach_product_scheduler(&self, mut state: GatewayState) -> GatewayState {
@@ -385,17 +407,23 @@ impl DesktopBackend {
         state
     }
 
-    fn start_jobs(&self) {
-        let Some(scheduler) = self.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
-            return;
-        };
+    fn start_jobs(&self) -> Option<tokio::sync::oneshot::Sender<()>> {
+        let scheduler = self
+            .jobs
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()?;
         if !mounts::jobs_enabled_from_env() {
             eprintln!("lattice-ai-desktop: jobs scheduler off (LATTICEAI_JOBS); /host/jobs is manual only");
-            return;
+            return None;
         }
         let interval = scheduler.config().interval.as_secs();
-        scheduler.spawn(std::future::pending::<()>());
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        scheduler.spawn(async move {
+            let _ = receiver.await;
+        });
         eprintln!("lattice-ai-desktop: jobs scheduler every {interval}s");
+        Some(sender)
     }
 
     fn agent_root(&self) -> Option<std::path::PathBuf> {
@@ -404,13 +432,30 @@ impl DesktopBackend {
             .agent_root()
     }
 
-    pub async fn wait_until_serving(&self) -> bool {
-        wait_for_health(
-            &self.supervisor.client(),
-            &self.plan.origin,
-            Duration::from_millis(250),
-            self.health_deadline,
-        )
+    async fn wait_until_serving(&self) -> bool {
+        let Ok(client) = proxy_client() else {
+            return false;
+        };
+        let url = format!("{}/host/health", self.origin().trim_end_matches('/'));
+        tokio::time::timeout(self.health_deadline, async {
+            loop {
+                let response = client
+                    .get(&url)
+                    .timeout(Duration::from_secs(3))
+                    .send()
+                    .await;
+                if let Ok(response) = response.and_then(reqwest::Response::error_for_status) {
+                    if response
+                        .json::<serde_json::Value>()
+                        .await
+                        .is_ok_and(|body| body["host"] == "ok")
+                    {
+                        return;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        })
         .await
         .is_ok()
     }
@@ -428,10 +473,20 @@ impl DesktopBackend {
     }
 
     pub async fn restart(&self) -> Result<BackendStatus, String> {
-        if let Err(err) = self.supervisor.restart().await {
-            eprintln!("lattice-ai-desktop: restart failed: {err}");
-            return Err(format!("worker restart failed: {err}"));
+        if !self.supervised() {
+            return Err("The backend is managed by another process.".into());
         }
+        let _restart = self.restart_lock.lock().await;
+        self.stop_gateway().await;
+        self.stop().await;
+        self.start_gateway().await;
+        if let Some(reason) = self.gateway_error() {
+            return Err(reason);
+        }
+        self.supervisor
+            .start()
+            .await
+            .map_err(|error| error.to_string())?;
         Ok(self.status().await)
     }
 
@@ -442,10 +497,17 @@ impl DesktopBackend {
             guard.take()
         };
         if let Some(mut gw) = running {
-            if let Some(tx) = gw.shutdown.take() {
-                let _ = tx.send(());
+            if let Some(stop) = gw.jobs_shutdown.take() {
+                let _ = stop.send(());
             }
-            let _ = tokio::time::timeout(Duration::from_secs(5), gw.task).await;
+            let _ = gw.shutdown.send(());
+            if tokio::time::timeout(Duration::from_secs(5), &mut gw.task)
+                .await
+                .is_err()
+            {
+                gw.task.abort();
+                let _ = gw.task.await;
+            }
         }
     }
 

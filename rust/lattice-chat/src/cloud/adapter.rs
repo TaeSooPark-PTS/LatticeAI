@@ -1,9 +1,7 @@
 use std::time::Duration;
 
-use lattice_core::worker::{
-    deadline_from_env, read_body, read_stream_chunk, send_headers, DEFAULT_CONNECT_TIMEOUT,
-    DEFAULT_TIMEOUT,
-};
+use lattice_core::llm_http::{Completion, LlmHttp, Provider};
+use lattice_core::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
 use serde_json::{json, Map, Value};
 
 use crate::boundary::NetworkMode;
@@ -59,14 +57,24 @@ pub struct CloudTurnResult {
     pub model: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct OpenAiCompatibleAdapter {
+    protocol: Provider,
     api_key: String,
     base_url: String,
     default_model: String,
     client: reqwest::Client,
     header_timeout: Duration,
     idle_timeout: Duration,
+}
+
+impl std::fmt::Debug for OpenAiCompatibleAdapter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("OpenAiCompatibleAdapter")
+            .field("protocol", &self.protocol)
+            .finish_non_exhaustive()
+    }
 }
 
 impl OpenAiCompatibleAdapter {
@@ -98,10 +106,12 @@ impl OpenAiCompatibleAdapter {
         model: impl Into<String>,
     ) -> Self {
         Self {
+            protocol: Provider::OpenAi,
             api_key: api_key.into(),
             base_url: base_url.into(),
             default_model: model.into(),
             client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
                 .build()
                 .expect("default cloud transport configuration"),
@@ -114,6 +124,21 @@ impl OpenAiCompatibleAdapter {
                 DEFAULT_TIMEOUT,
             ),
         }
+    }
+
+    pub fn with_provider(mut self, provider: Provider) -> Self {
+        self.protocol = provider;
+        self
+    }
+
+    fn transport(&self) -> Result<LlmHttp, String> {
+        let mut transport = LlmHttp::new(self.protocol, &self.base_url, &self.api_key)
+            .map_err(|error| error.to_string())?
+            .with_deadlines(self.header_timeout, self.idle_timeout);
+        if self.protocol == Provider::OpenAi {
+            transport = transport.with_client(self.client.clone());
+        }
+        Ok(transport)
     }
 
     pub fn with_client(mut self, client: reqwest::Client) -> Self {
@@ -154,48 +179,12 @@ impl OpenAiCompatibleAdapter {
         if !self.configured() {
             return Err("The API key is empty.".into());
         }
-        let url = format!("{}/models", self.base_url.trim_end_matches('/'));
-        let request = self
-            .client
-            .get(&url)
-            .header("authorization", format!("Bearer {}", self.api_key))
-            .header("content-type", "application/json")
-            .timeout(Duration::from_secs(3));
-        let response = send_headers(request, "/models", Duration::from_secs(3))
+        let ids = self
+            .transport()?
+            .with_deadlines(Duration::from_secs(3), Duration::from_secs(3))
+            .models()
             .await
             .map_err(|error| format!("cloud provider unreachable: {error}"))?;
-        if !response.status().is_success() {
-            return Err(format!(
-                "cloud provider answered {}",
-                response.status().as_u16()
-            ));
-        }
-        let bytes = read_body(response, "/models")
-            .await
-            .map_err(|error| format!("cloud /models body failed: {error}"))?;
-        let body: Value = serde_json::from_slice(&bytes)
-            .map_err(|error| format!("cloud /models was not JSON: {error}"))?;
-        let ids = body
-            .get("data")
-            .and_then(Value::as_array)
-            .map(|rows| {
-                rows.iter()
-                    .filter_map(|row| row.get("id").and_then(Value::as_str))
-                    .map(str::to_string)
-                    .collect::<Vec<_>>()
-            })
-            .or_else(|| {
-                body.get("models").and_then(Value::as_array).map(|rows| {
-                    rows.iter()
-                        .filter_map(|row| {
-                            row.as_str()
-                                .or_else(|| row.get("id").and_then(Value::as_str))
-                        })
-                        .map(str::to_string)
-                        .collect()
-                })
-            })
-            .unwrap_or_default();
         if ids.is_empty() {
             return Err("cloud /models listed no models".into());
         }
@@ -235,63 +224,33 @@ impl OpenAiCompatibleAdapter {
             .map(str::trim)
             .filter(|model| !model.is_empty())
             .unwrap_or(&self.default_model);
-        let body = json!({
-            "model": chosen,
-            "messages": Self::messages(system, user, context),
-            "stream": true,
-            "temperature": 0.2,
-        });
-        let request = self
-            .client
-            .post(format!(
-                "{}/chat/completions",
-                self.base_url.trim_end_matches('/')
-            ))
-            .header("authorization", format!("Bearer {}", self.api_key))
-            .header("content-type", "application/json")
-            .body(serde_json::to_vec(&body).map_err(|error| error.to_string())?);
-        let mut response = send_headers(request, "/chat/completions", self.header_timeout)
+        let system = if context.is_empty() {
+            system.to_owned()
+        } else {
+            format!("{system}\n\nLocal Knowledge Graph context (minimal related nodes only):\n{context}")
+        };
+        let mut stream = self
+            .transport()?
+            .stream(Completion {
+                model: chosen,
+                system: &system,
+                user,
+                max_tokens: 0,
+                temperature: 0.2,
+                image_data: None,
+            })
             .await
-            .map_err(|error| format!("cloud provider unreachable: {error}"))?;
-        if !response.status().is_success() {
-            return Err(format!(
-                "cloud provider answered {}",
-                response.status().as_u16()
-            ));
-        }
-        let mut reader = crate::worker::FrameReader::new();
-        loop {
-            let chunk = read_stream_chunk(&mut response, "/chat/completions", self.idle_timeout)
-                .await
-                .map_err(|error| format!("cloud stream failed: {error}"))?;
-            let Some(chunk) = chunk else { break };
-            for frame in reader.push_data(&chunk) {
-                if !Self::emit(&frame, on_piece) {
-                    return Ok(());
-                }
+            .map_err(|error| error.to_string())?;
+        while let Some(piece) = stream
+            .next_text()
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            if !on_piece(&piece) {
+                break;
             }
         }
-        if let Some(frame) = reader.finish_data() {
-            Self::emit(&frame, on_piece);
-        }
         Ok(())
-    }
-
-    fn emit(
-        frame: &crate::worker::DataFrame,
-        on_piece: &mut (dyn FnMut(&str) -> bool + Send),
-    ) -> bool {
-        let crate::worker::DataFrame::Payload(payload) = frame else {
-            return false;
-        };
-        let Ok(parsed) = serde_json::from_str::<Value>(payload) else {
-            return true;
-        };
-        let piece = Self::delta_text(&parsed);
-        if piece.is_empty() {
-            return true;
-        }
-        on_piece(&piece)
     }
 
     pub fn delta_text(payload: &Value) -> String {

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -9,7 +8,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "rust" / "fixtures" / "worker_allowlist.json"
-GENERATOR = REPO / "scripts" / "gen_worker_allowlist_fixture.py"
 
 sys.path.insert(0, str(REPO / "scripts"))
 
@@ -42,19 +40,12 @@ def test_regenerating_reproduces_the_committed_bytes():
     )
 
 
-def test_the_generator_is_deterministic(tmp_path):
-    runs = []
-    for _ in range(2):
-        result = subprocess.run(
-            [sys.executable, str(GENERATOR)],
-            cwd=str(REPO),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        assert "routes" in result.stdout
-        runs.append(FIXTURE.read_bytes())
-    assert runs[0] == runs[1]
+def test_the_generator_is_deterministic():
+    first = build()
+    second = build()
+    assert first == second
+    assert first["count"] == len(first["routes"]) == 16
+    assert all(not row["path"].startswith("/worker/render/") for row in first["routes"])
 
 
 def test_greedy_converters_become_axum_wildcards(committed):

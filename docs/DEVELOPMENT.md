@@ -5,7 +5,7 @@
 > **Status: canonical** — current contributor guidance, kept in sync with the
 > current release.
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 This document is the contributor onboarding path: how to boot the tree, where
 a change belongs, which gates will go red, and the house rules that keep the
@@ -276,7 +276,7 @@ capture script's own hatch, not a commit-time escape.
 [FEATURE_STATUS.md](../FEATURE_STATUS.md) or
 [SURFACE_PARITY.md](SURFACE_PARITY.md) states why it is a design boundary.
 Do not write "Current" over a surface that 404s. See
-[PROJECT_PRINCIPLES.md](../PROJECT_PRINCIPLES.md).
+[PROJECT_PRINCIPLES.md](./PROJECT_PRINCIPLES.md).
 
 **Fail-closed verification is law.** An unverifiable agent outcome is
 `NEEDS_REVIEW`, not success. An unknown permission case is a refusal. A
@@ -333,13 +333,13 @@ that lane.
 Release/publish examples must use exact target-version filenames. Do not
 document wildcard artifact upload commands.
 
-For 14.9.0 release work, exact artifacts are:
+For 15.0.0 release work, exact artifacts are:
 
-- `dist/ltcai-14.9.0-py3-none-any.whl`
-- `dist/ltcai-14.9.0.tar.gz`
-- `ltcai-14.9.0.tgz`
-- `dist/ltcai-14.9.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
+- `dist/ltcai-15.0.0-py3-none-any.whl`
+- `dist/ltcai-15.0.0.tar.gz`
+- `ltcai-15.0.0.tgz`
+- `dist/ltcai-15.0.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`
 
 `npm run release:validate` checks exact artifact names and package metadata.
 On macOS, `npm run release:validate:signed` also verifies Developer ID signatures,

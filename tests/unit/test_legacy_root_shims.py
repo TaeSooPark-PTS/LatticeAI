@@ -52,7 +52,6 @@ def test_canonical_replacements_still_import():
         "latticeai.models.router",
         "latticeai.services.p_reinforce",
         "latticeai.tools",
-        "latticeai.tools.knowledge",
         "lattice_brain.embeddings",
         "lattice_brain.ingestion",
     ):

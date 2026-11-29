@@ -14,6 +14,7 @@ RUST_CRATES: Tuple[str, ...] = (
     "lattice-ingest",
     "lattice-jobs",
     "lattice-platform",
+    "lattice-render",
     "lattice-retrieval",
 )
 

@@ -26,15 +26,31 @@ pub(crate) struct Shared {
     pub config: SupervisorConfig,
     pub probe: Arc<dyn HostProbe>,
     pub client: Client,
+    pub process_port: u16,
+    pub deferred: bool,
     state: Mutex<State>,
 }
 
 impl Shared {
+    #[cfg(test)]
     pub fn new(config: SupervisorConfig, probe: Arc<dyn HostProbe>, client: Client) -> Self {
+        let process_port = config.port;
+        Self::with_mode(config, probe, client, process_port, false)
+    }
+
+    pub fn with_mode(
+        config: SupervisorConfig,
+        probe: Arc<dyn HostProbe>,
+        client: Client,
+        process_port: u16,
+        deferred: bool,
+    ) -> Self {
         Self {
             config,
             probe,
             client,
+            process_port,
+            deferred,
             state: Mutex::new(State::default()),
         }
     }
@@ -44,7 +60,7 @@ impl Shared {
     }
 
     pub fn origin(&self) -> String {
-        origin_for(self.config.port)
+        origin_for(self.process_port)
     }
 
     pub fn snapshot(&self) -> WorkerStatus {
@@ -52,6 +68,10 @@ impl Shared {
         WorkerStatus {
             running: state.running,
             healthy: state.healthy,
+            ready: state.started
+                && (state.healthy
+                    || self.deferred
+                    || self.config.worker_mode == super::WorkerMode::Disabled),
             pid: state.pid,
             port: self.config.port,
             origin: origin_for(self.config.port),
@@ -64,7 +84,8 @@ impl Shared {
                 .map(|cwd| cwd.to_string_lossy().into_owned()),
             restarts: state.restarts,
             last_error: state.last_error.clone(),
-            supervised: self.config.supervise,
+            supervised: self.config.supervise
+                && self.config.worker_mode != super::WorkerMode::Disabled,
             uptime_seconds: state
                 .running
                 .then(|| state.started_at.map(|at| at.elapsed().as_secs()))
@@ -123,7 +144,7 @@ pub(crate) async fn run_monitor(
         if *stop_rx.borrow() {
             break;
         }
-        let command = match resolve_worker_command(shared.probe.as_ref(), shared.config.port) {
+        let command = match resolve_worker_command(shared.probe.as_ref(), shared.process_port) {
             Ok(command) => command,
             Err(err) => {
                 let error = SupervisorError::Resolve(err);
@@ -139,7 +160,7 @@ pub(crate) async fn run_monitor(
 
         let child = spawn_worker(
             &command,
-            shared.config.port,
+            shared.process_port,
             shared.config.gateway_port,
             shared.config.runtime_dir.as_deref(),
             shared.config.log_dir.as_deref(),

@@ -2,11 +2,11 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — point-in-time gap inventory, refreshed at **v14.9.0**
+> **Status: reference** — point-in-time gap inventory, refreshed at **v15.0.0**
 > (2026-11-29). Not a canonical current-release document; version gates do not
 > bind it.
 
-As of **2026-11-29**, against the **14.9.0 — Native Paths, Inspectable Runs** tree. This page
+As of **2026-11-29**, against the **15.0.0 — Native Runtime, Living Studio** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
@@ -20,10 +20,11 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 ---
 
-## Recently Closed (`v13.0.0` – `v14.9.0`) — Do Not Reopen
+## Recently Closed (`v13.0.0` – `v15.0.0`) — Do Not Reopen
 
 | Item | Shipped In | Resolution |
 | --- | --- | --- |
+| Pure Rust `lattice-render`, PDF/AST ingest, direct HTTP LLM/embed, SIMD `LATHNSW1`, Leiden Global GraphRAG, 3D layout, SQLite `durable_workflow_runs` & `MultiAgentRunner`, outbound MCP, WS/SSE, SIEM audit, ReactFlow Studio, 16-route worker slimdown & native CLI | `15.0.0` | Completed all 8 waves of the v15.0.0 major release across Rust crates (`451` paths / `496` ops), slimmed Python worker (`20 -> 16`), desktop/Web Studio, VS Code, and Browser extensions. |
 | Native HNSW, extraction, OOXML parsing, and graph layout in Rust | `14.9.0` | Moved 10k-vector HNSW (`22.78x` p50), rule extraction (`300/300` parity), HTML/OOXML parsing (`3.27x`–`42.00x`), and 2D force-directed graph layout (`0.285 ms` warm p50) into Rust with post-scope edge truncation. |
 | Durable Run Inspector, Saved Collections, and safe archive merge | `14.9.0` | Shipped `RunInspector.tsx`/`StepTimeline.tsx` step approval/3-retry/stop/resume/`trace.v2`, `collections_api` + `SavedCollections.tsx` + `CommandPalette.tsx`, shared `CloudBudgetMeter`, folder pause/resume auditing, and `merge`-default archive import. |
 | Private documents inside a workspace | `14.7.0` | Added owner-only `visibility` (`workspace` vs `private`) across `lattice-core` (`viewer_scope.rs`, `graph_write/`), `lattice-retrieval` (BM25F/vector/graph/ingest), `lattice-ingest` (`/upload/document`), `lattice-platform` (share & admin security dashboard), and Brain ingestion UI/API. |

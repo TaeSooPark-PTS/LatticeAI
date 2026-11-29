@@ -12,7 +12,6 @@ from latticeai.models import router as router_mod
 from latticeai.models.router import loading as router_loading
 from latticeai.models.router import local_models as router_local_models
 from latticeai.services import model_engines, model_loading
-from latticeai.tools import filesystem as filesystem_mod
 
 STREAM_TIMEOUT = 10.0
 
@@ -187,21 +186,3 @@ def test_an_unrecognised_worker_frame_is_ignored_instead_of_ending_the_stream(
 
     assert any("event: done" in frame for frame in frames)
     assert not any("wpb05-unknown" in frame for frame in frames)
-
-
-def test_search_reads_a_whole_file_before_moving_on_when_nothing_matches(
-    monkeypatch, tmp_path: Path
-):
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    monkeypatch.setattr("latticeai.tools.AGENT_ROOT", workspace)
-    monkeypatch.setattr(filesystem_mod.tools, "AGENT_ROOT", workspace)
-    (workspace / "a-miss.md").write_text("첫 줄\n두 번째 줄\n", encoding="utf-8")
-    (workspace / "b-hit.md").write_text("앞줄\nwpb05-needle 여기\n", encoding="utf-8")
-
-    result = filesystem_mod.search_files("wpb05-needle", ".")
-
-    assert result["query"] == "wpb05-needle"
-    assert result["matches"] == [
-        {"path": "b-hit.md", "line": 2, "preview": "wpb05-needle 여기"}
-    ]

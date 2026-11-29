@@ -2,7 +2,7 @@ import * as React from "react";
 import "@/i18n/workspace";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, GitBranch, ShieldCheck } from "lucide-react";
-import type { Edge, Node } from "reactflow";
+import type { Connection, Edge, Node } from "reactflow";
 import { latticeApi } from "@/api/client";
 import { LazyPanel } from "@/components/ErrorBoundary";
 import { ActionButton, DataPanel, EmptyState, EntityList, OperationResult, StructuredView } from "@/components/primitives";
@@ -14,7 +14,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { AutomationSuggestions } from "@/features/act/AutomationSuggestions";
 import { BrainEventTriggerForm } from "@/features/act/BrainEventTriggerForm";
 import { InstalledAutomations } from "@/features/act/InstalledAutomations";
+import { StepInspectorDrawer } from "@/features/act/StepInspectorDrawer";
 import { downloadJson, firstString } from "@/features/act/actHelpers";
+import {
+  computeDagLayout,
+  serializeDagNodes,
+  type DagNodeData,
+  type DagWorkflowNode,
+} from "@/features/act/dagLayout";
+import { useRunStream } from "@/features/act/useRunStream";
 import { useAppStore } from "@/store/appStore";
 import { asArray } from "@/lib/utils";
 import { t, type Language } from "@/i18n";
@@ -61,6 +69,95 @@ export function WorkflowsPanel() {
     },
   });
   const workflows = asArray<Record<string, unknown>>((defs.data?.data as Record<string, unknown>)?.workflows);
+  const [selectedWorkflowId, setSelectedWorkflowId] = React.useState<string>("");
+  const activeWorkflow = workflows.find((w) => String(w.id || w.workflow_id) === selectedWorkflowId) || workflows[0];
+  const activeWfId = activeWorkflow ? String(activeWorkflow.id || activeWorkflow.workflow_id) : "";
+  const runHistory = useQuery({
+    queryKey: ["workflowDefinitionRuns", activeWfId],
+    queryFn: () => latticeApi.workflowDefinitionRuns(activeWfId),
+    enabled: Boolean(activeWfId),
+  });
+  const activeRunId = runHistory.data?.data?.runs?.[0]?.id ?? null;
+  const runStream = useRunStream(activeRunId ? `/workflows/api/runs/${encodeURIComponent(activeRunId)}/stream` : null);
+  const [draftNodes, setDraftNodes] = React.useState<Array<Node<DagNodeData>>>([]);
+  const [draftEdges, setDraftEdges] = React.useState<Edge[]>([]);
+  const [selectedStepId, setSelectedStepId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const rawSteps = activeWorkflow && Array.isArray(activeWorkflow.nodes) && activeWorkflow.nodes.length > 0
+      ? (activeWorkflow.nodes as DagWorkflowNode[])
+      : workflows.slice(0, 12).map((workflow, index) => ({
+          id: String(workflow.id || workflow.workflow_id || index),
+          type: "tool",
+          name: String(workflow.name || workflow.id || t(language, "act.workflow.fallbackName", { index: index + 1 })),
+          next: workflows[index + 1] ? String(workflows[index + 1]!.id || workflows[index + 1]!.workflow_id || index + 1) : null,
+        }));
+    const layout = computeDagLayout(rawSteps);
+    setDraftNodes(layout.nodes);
+    setDraftEdges(layout.edges);
+    setSelectedStepId(null);
+  }, [activeWfId, workflows.length, language]);
+
+  const saveDag = useMutation({
+    mutationFn: () =>
+      latticeApi.updateWorkflow(activeWfId, {
+        nodes: serializeDagNodes(draftNodes, draftEdges),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["workflowDefinitions"] }),
+  });
+
+  const addDagStep = () => {
+    const nextIndex = draftNodes.length + 1;
+    const id = `step-${nextIndex}`;
+    const lastId = draftNodes.length > 0 ? draftNodes[draftNodes.length - 1]!.id : null;
+    const raw: DagWorkflowNode[] = [
+      ...draftNodes.map((n) => ({
+        id: n.id,
+        type: n.data.nodeType,
+        name: n.data.label,
+        next: n.id === lastId ? id : n.data.next,
+        config: n.data.config,
+      })),
+      { id, type: "tool", name: id, next: null, config: {} },
+    ];
+    const layout = computeDagLayout(raw);
+    setDraftNodes(layout.nodes);
+    setDraftEdges(layout.edges);
+    setSelectedStepId(id);
+  };
+
+  const applyStepPatch = (id: string, patch: Partial<DagNodeData>) => {
+    const raw: DagWorkflowNode[] = draftNodes.map((n) => {
+      const merged = n.id === id ? { ...n.data, ...patch } : n.data;
+      return { id: n.id, type: merged.nodeType, name: merged.label, next: merged.next, config: merged.config };
+    });
+    const layout = computeDagLayout(raw);
+    setDraftNodes(layout.nodes);
+    setDraftEdges(layout.edges);
+  };
+
+  const removeStep = (id: string) => {
+    const raw: DagWorkflowNode[] = draftNodes
+      .filter((n) => n.id !== id)
+      .map((n) => ({
+        id: n.id,
+        type: n.data.nodeType,
+        name: n.data.label,
+        next: n.data.next === id ? null : n.data.next,
+        config: n.data.config,
+      }));
+    const layout = computeDagLayout(raw);
+    setDraftNodes(layout.nodes);
+    setDraftEdges(layout.edges);
+    setSelectedStepId(null);
+  };
+
+  const handleConnect = (connection: Connection) => {
+    if (!connection.source || !connection.target || connection.source === connection.target) return;
+    applyStepPatch(connection.source, { next: connection.target });
+  };
+
+  const selectedNode = draftNodes.find((n) => n.id === selectedStepId) || null;
   const installedRecipes = new Map(
     workflows
       .filter((workflow) => {
@@ -72,12 +169,6 @@ export function WorkflowsPanel() {
         return [String(metadata.recipe_id), workflow] as [string, Record<string, unknown>];
       }),
   );
-  const nodes: Node[] = workflows.slice(0, 12).map((workflow, index) => ({
-    id: String(workflow.id || workflow.workflow_id || index),
-    position: { x: (index % 4) * 190, y: Math.floor(index / 4) * 120 },
-    data: { label: String(workflow.name || workflow.id || t(language, "act.workflow.fallbackName", { index: index + 1 })) },
-  }));
-  const edges: Edge[] = nodes.slice(1).map((node, index) => ({ id: `e-${index}`, source: nodes[index]!.id, target: node.id }));
   return (
     <div className="flex flex-col gap-4">
       <AutomationSuggestions language={language} />
@@ -187,13 +278,61 @@ export function WorkflowsPanel() {
         <>
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><GitBranch className="h-4 w-4" /> {t(language, "act.workflow.graph")}</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2"><GitBranch className="h-4 w-4" /> {t(language, "act.workflow.graph")}</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              {workflows.length > 0 ? (
+                <select
+                  aria-label={t(language, "act.dag.selectWorkflow")}
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                  value={activeWfId}
+                  onChange={(e) => setSelectedWorkflowId(e.target.value)}
+                >
+                  {workflows.map((w) => {
+                    const wid = String(w.id || w.workflow_id);
+                    return (
+                      <option key={wid} value={wid}>
+                        {String(w.name || wid)}
+                      </option>
+                    );
+                  })}
+                </select>
+              ) : null}
+              <Badge variant={runStream.connected ? "success" : "muted"}>
+                {t(language, runStream.connected ? "act.dag.streamLive" : "act.dag.streamIdle")}
+              </Badge>
+              <Button size="sm" variant="outline" onClick={addDagStep}>
+                {t(language, "act.dag.addStep")}
+              </Button>
+              {activeWfId ? (
+                <Button size="sm" disabled={saveDag.isPending} onClick={() => saveDag.mutate()}>
+                  {t(language, "act.dag.save")}
+                </Button>
+              ) : null}
+            </div>
+          </div>
           <CardDescription>{t(language, "act.workflow.graphDetail")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          {saveDag.data ? <OperationResult result={saveDag.data} successLabel={t(language, "act.dag.saved")} /> : null}
           <LazyPanel language={language} resetKey="workflow-graph">
-            <WorkflowGraph nodes={nodes} edges={edges} />
+            <WorkflowGraph
+              nodes={draftNodes}
+              edges={draftEdges}
+              onConnect={handleConnect}
+              onNodeClick={(node) => setSelectedStepId(node.id)}
+            />
           </LazyPanel>
+          {selectedNode ? (
+            <StepInspectorDrawer
+              node={selectedNode}
+              allNodeIds={draftNodes.map((n) => n.id)}
+              language={language}
+              onApply={applyStepPatch}
+              onRemove={removeStep}
+              onClose={() => setSelectedStepId(null)}
+            />
+          ) : null}
         </CardContent>
       </Card>
       <DataPanel title={t(language, "act.panel.definitions")} result={defs.data}>

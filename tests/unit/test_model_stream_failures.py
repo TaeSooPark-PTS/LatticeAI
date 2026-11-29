@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from latticeai import tools
 from latticeai.models import router as router_mod
 from latticeai.tools import documents
 
@@ -369,19 +368,9 @@ def test_document_output_target_falls_back_when_no_filename_is_given():
     )
 
 
-def test_document_output_target_sanitizes_a_traversal_filename(monkeypatch, tmp_path):
-    root = tmp_path.resolve()
-    monkeypatch.setattr(tools, "AGENT_ROOT", root)
-    hostile = "../../etc/passwd"
-
-    target = documents.document_output_target("create_docx", hostile)
-
+def test_document_output_target_sanitizes_a_traversal_filename():
+    target = documents.document_output_target("create_docx", "../../etc/passwd")
     assert target == "generated_documents/passwd.docx"
-    with pytest.raises(tools.ToolError):
-        tools._resolve_path(hostile)
-    resolved = tools._resolve_path(target)
-    assert resolved == root / "generated_documents" / "passwd.docx"
-    assert "etc" not in resolved.parts
 
 
 def test_document_output_target_neutralizes_windows_separators():

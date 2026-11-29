@@ -62,8 +62,8 @@ def test_every_committed_operation_has_exactly_one_family(spec, mapping):
         f"unmapped={sorted(set(keys) - set(mapping['operations']))[:10]} "
         f"orphans={sorted(set(mapping['operations']) - set(keys))[:10]}"
     )
-    assert len(keys) == mapping["source"]["operations"] == 484
-    assert len(spec["paths"]) == mapping["source"]["paths"] == 439
+    assert len(keys) == mapping["source"]["operations"] == 496
+    assert len(spec["paths"]) == mapping["source"]["paths"] == 451
 
 
 def test_family_names_are_the_plan_work_packages(mapping):
@@ -118,23 +118,15 @@ def test_the_worker_surface_is_the_keep_worker_set(mapping):
         for key, entry in mapping["operations"].items()
         if entry["family"] == "worker_keep"
     }
-    assert len(worker) == 19
-    for key in (
-        "GET /health",
-        "POST /agent/llm",
-        "POST /agent/tool",
-        "POST /agent/change-proposal",
-        "POST /api/index/drain",
-        "POST /api/index/rebuild",
-        "GET /api/embeddings/status",
-        "GET /models",
-        "POST /engines/prepare-model/stream",
-        "POST /upload/document",
-        "POST /api/capture/voice",
-        "POST /knowledge-graph/ingest",
-    ):
-        assert key in worker, f"{key} must stay inside the Python worker box"
-    assert "POST /chat" not in worker, "chat orchestration moves to lattice-chat"
+    from latticeai.runtime.build_phases.worker_profile import worker_route_keys
+
+    public_worker = {
+        f"{method} {path.replace(':path}', '}')}"
+        for method, path in worker_route_keys()
+        if path not in composer.INTERNAL_WORKER_PATHS
+    }
+    assert len(public_worker) == 9
+    assert worker == public_worker
 
 
 def test_the_routes_deleted_in_11_8_0_left_the_whole_contract(spec, mapping):
@@ -160,7 +152,7 @@ def test_committed_fragments_compose_into_the_committed_spec():
 def test_compose_cli_is_green_and_reports_what_it_proved(capsys):
     assert composer.main([]) == 0
     out = capsys.readouterr().out
-    assert "439 paths / 484 operations" in out
+    assert "451 paths / 496 operations" in out
     assert "byte-identical" in out
 
 
@@ -181,7 +173,7 @@ def test_generation_is_deterministic(spec, mapping, rendered, tmp_path):
 
 def test_generator_cli_writes_the_committed_tree(tmp_path, capsys):
     assert generator.main(["--out", str(tmp_path)]) == 0
-    assert "439 paths / 484 operations" in capsys.readouterr().out
+    assert "451 paths / 496 operations" in capsys.readouterr().out
     for path in generator.FRAGMENT_DIR.glob("*.json"):
         assert (tmp_path / path.name).read_text(encoding="utf-8") == path.read_text(
             encoding="utf-8"
@@ -247,9 +239,9 @@ def test_index_totals_and_hashes_describe_the_files_on_disk():
     assert index["serialization"] == generator.SERIALIZATION
     assert index["totals"] == {
         "families": 13,
-        "operations": 484,
-        "paths": 439,
-        "schemas": 199,
+        "operations": 496,
+        "paths": 451,
+        "schemas": 208,
     }
     for entry in index["fragments"]:
         text = (generator.FRAGMENT_DIR / entry["file"]).read_text(encoding="utf-8")
@@ -296,8 +288,8 @@ def test_a_gutted_fragment_names_what_the_composition_lost(fragment_copy, capsys
     _write(fragment_copy / "mcp_market.json", fragment)
     assert composer.main(["--fragments", str(fragment_copy)]) == 1
     out = capsys.readouterr().out
-    assert "87 operation(s) missing from the composition" in out
-    assert "47 more" in out, "long lists must be capped, not dumped"
+    assert "98 operation(s) missing from the composition" in out
+    assert "58 more" in out, "long lists must be capped, not dumped"
     assert "schema(s) missing from the composition" in out
 
 
@@ -414,10 +406,6 @@ def test_internal_worker_seams_are_exempt_from_the_subset_check(tmp_path, capsys
         "/worker/llm/stream",
         "/worker/embed",
         "/worker/parse",
-        "/worker/render/docx",
-        "/worker/render/xlsx",
-        "/worker/render/pptx",
-        "/worker/render/pdf",
         "/worker/asr",
         "/worker/extract",
         "/worker/rerank",

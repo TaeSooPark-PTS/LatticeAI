@@ -352,7 +352,7 @@ fn mounted_local_and_browser_routes_are_in_the_committed_contract() {
         .collect();
     ours.sort();
     for key in &ours {
-        if key.ends_with("/upload/document") || key.ends_with("/folder/prune") {
+        if key.ends_with("/folder/prune") {
             continue;
         }
         assert!(

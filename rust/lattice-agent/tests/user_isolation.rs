@@ -158,6 +158,7 @@ async fn user_a_cannot_read_write_traverse_symlink_or_exec_user_b_files() {
         brain_dir: brain.clone(),
         role: "owner".into(),
         blocked_write_prefixes: default_blocked_write_prefixes(),
+        native_readonly: false,
     };
     let tools_a = NativeTools::new(ws_a.clone(), cfg, WorkerClient::new("http://127.0.0.1:1"));
 

@@ -19,6 +19,7 @@ mod handlers;
 mod handlers_runs;
 mod recipes;
 mod store;
+mod stream;
 mod time;
 pub mod triggers;
 
@@ -34,6 +35,7 @@ use time::json_hash;
 pub use triggers::{BrainEventPayload, TriggerEngine, TriggerKind, TriggerTickReport};
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("GET", "/workflows/api/runs/:run_id/stream"),
     ("GET", "/workflows/api/automation/recipes"),
     ("POST", "/workflows/api/automation/recipes/:recipe_id"),
     ("GET", "/workflows/api/definitions"),
@@ -91,6 +93,7 @@ pub struct WorkflowDesignerState {
     pub(crate) trigger_tick_seconds: f64,
     tools: Option<crate::toolsurface::tools::ToolsState>,
     graph_db: std::path::PathBuf,
+    pub(crate) events_tx: tokio::sync::broadcast::Sender<stream::WorkflowStreamEvent>,
 }
 
 impl WorkflowDesignerState {
@@ -108,6 +111,7 @@ impl WorkflowDesignerState {
             trigger_tick_seconds: tick,
             tools: None,
             graph_db: data_dir.as_ref().join(lattice_core::db::tables::GRAPH_DB),
+            events_tx: stream::channel(),
         }
     }
 
@@ -188,6 +192,10 @@ pub fn router(state: WorkflowDesignerState) -> Router {
         .route(
             "/workflows/api/runs/{run_id}/trace",
             get(handlers_runs::trace),
+        )
+        .route(
+            "/workflows/api/runs/{run_id}/stream",
+            get(stream::run_stream),
         )
         .route(
             "/workflows/api/runs/{run_id}/steps/{step_id}/approve",
