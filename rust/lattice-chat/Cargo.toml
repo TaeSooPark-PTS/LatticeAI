@@ -21,6 +21,7 @@ lattice-auth = { workspace = true }
 # workspace sandbox + file-target inference for the direct file-action branch.
 lattice-retrieval = { workspace = true }
 lattice-agent = { workspace = true }
+lattice-render = { workspace = true }
 # WP-W3a: the chat-turn audit row is written by **R2's** helper, not a second
 # copy of it — `admin::{append_audit_event, classify_sensitive_message}` are the
 # format `audit_log.json` already holds, parity-tested there. A path dependency

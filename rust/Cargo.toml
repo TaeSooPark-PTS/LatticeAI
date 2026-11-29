@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-auth", "lattice-platform", "lattice-chat"]
+members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -27,6 +27,7 @@ lattice-agent = { path = "lattice-agent" }
 lattice-auth = { path = "lattice-auth" }
 lattice-platform = { path = "lattice-platform" }
 lattice-chat = { path = "lattice-chat" }
+lattice-render = { path = "lattice-render" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-core
@@ -49,6 +50,16 @@ sha2 = "0.11"
 base64 = "0.23"
 getrandom = "0.4"
 futures-core = "0.3"
+zip = { version = "=9.8.0", default-features = false, features = ["deflate"] }
+pdf-writer = "0.15"
+ttf-parser = "0.25"
+flate2 = "1"
+lopdf = { version = "0.47", default-features = false, features = ["rayon"] }
+tree-sitter-go = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-cpp = "0.23"
+tree-sitter-json = "0.24"
+tokio-tungstenite = "0.29"
 
 # Test-only conveniences.
 tempfile = "3"
