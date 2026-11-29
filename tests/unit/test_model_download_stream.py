@@ -130,7 +130,7 @@ def test_download_hf_model_unauthenticated_proactive_mirror_fallback(
     monkeypatch.setattr(
         download_mod,
         "hf_repo_files_with_sizes",
-        lambda repo: [
+        lambda repo, **_kw: [
             {"name": "model.safetensors", "size": 4096},
             {"name": "config.json", "size": 512},
         ],
@@ -179,7 +179,7 @@ def test_download_hf_model_gated_403_falls_back_to_public_mirror(
         download_mod, "hf_model_ready", lambda repo, _p="local_mlx": repo in ready_repos
     )
 
-    def fake_files(repo: str):
+    def fake_files(repo: str, **_kwargs):
         if repo == "google/embeddinggemma-2":
             raise RuntimeError(
                 "403 Forbidden: Cannot access gated repo for url https://huggingface.co/google/embeddinggemma-2"

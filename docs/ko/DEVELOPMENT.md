@@ -2,6 +2,8 @@
 
 # Lattice AI 개발 가이드
 
+[첫 30분 개발자 안내서](MINIMAL_MENTAL_MODEL.md)
+
 [Developer Quick Start](../../README.ko.md#developer-quick-start)에서 파일 등록과 검색을 먼저 확인하세요. 앱을 이미 띄웠다면 [아키텍처의 코드 지도](ARCHITECTURE.md#수정할-코드-찾기)에서 수정하려는 기능이 어디에 있는지 찾을 수 있습니다.
 
 ## 소스에서 웹 스튜디오 실행

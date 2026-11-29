@@ -2,6 +2,8 @@
 
 # Lattice AI 기여 가이드
 
+[첫 30분 개발자 안내서](MINIMAL_MENTAL_MODEL.md)
+
 [Developer Quick Start](../../README.ko.md#developer-quick-start)로 시작하세요. 웹 스튜디오 실행과 변경 사항에 필요한 검사는 [개발 가이드](DEVELOPMENT.md)를 참고하세요.
 
 ## PR 가이드라인

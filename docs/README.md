@@ -2,6 +2,8 @@
 
 # Lattice AI documentation
 
+[First 30 minutes for developers](MINIMAL_MENTAL_MODEL.md)
+
 | I want to… | Start here |
 | --- | --- |
 | Install the app or ask my first question | [Getting started](ONBOARDING.md) |

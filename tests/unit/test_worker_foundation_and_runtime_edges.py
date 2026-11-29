@@ -271,6 +271,7 @@ def test_third_wave_download_lifespan_and_foundation_gaps(tmp_path: Path, monkey
     monkeypatch.setattr(model_engines.time, "sleep", lambda *_a, **_k: None)
     model_engines.ensure_ollama_server()
 
+    monkeypatch.setenv("LATTICEAI_HF_REVISIONS", "org/m=" + "a" * 40)
     monkeypatch.setattr(download_mod.importlib.util, "find_spec", lambda _n: object())
     monkeypatch.setattr(download_mod, "hf_model_dir", lambda _r: tmp_path / "dl")
     checks = {"n": 0}
@@ -283,7 +284,7 @@ def test_third_wave_download_lifespan_and_foundation_gaps(tmp_path: Path, monkey
     monkeypatch.setattr(
         download_mod,
         "hf_repo_files_with_sizes",
-        lambda _r: [{"name": "big.bin", "size": 10_000}],
+        lambda _r, **_kw: [{"name": "big.bin", "size": 10_000}],
     )
 
     class FakeTqdm:

@@ -17,6 +17,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.0.1 — Native Runtime, Living Studio (2026-11-30)
+
+- Hugging Face downloads require commit pins by default, verify SHA-256 digests where available, and retain offline loading of cached models.
+- Local inference requests accept HTTP and HTTPS URLs only, including redirects. Bandit no longer reports B615 or B310 in the Python worker.
+- Added a one-page developer guide in English and Korean and simplified both READMEs.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.0.1.md).
+
+Build artifacts — `dist/ltcai-15.0.1-py3-none-any.whl`, `dist/ltcai-15.0.1.tar.gz`, `ltcai-15.0.1.tgz`, `dist/ltcai-15.0.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.1_aarch64.dmg`.
+
 ## v15.0.0 — Native Runtime, Living Studio (2026-11-29)
 
 - Added the `lattice-render` Rust crate, native PDF extraction (`360.68x` speedup) + 4 Tree-sitter ASTs, direct `llm_http`/`embed_http`, SQLite `cloud_budget_ledger`, SIMD `LATHNSW1` + Leiden Global GraphRAG (`/api/brain/communities`, `/api/search/global`), and 3D Brain Explorer layout (`dim=3d`, `CommunitiesPanel.tsx`, `?node=` deep links).

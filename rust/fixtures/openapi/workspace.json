@@ -3023,7 +3023,7 @@
   },
   "schema_count": 23,
   "source": "frontend/openapi.json",
-  "spec_version": "15.0.0",
+  "spec_version": "15.0.1",
   "summary": "Workspace OS and org surface plus scope, invitations and the permission approval queue.",
   "target": "lattice-platform (workspace)",
   "wp": "R1"

@@ -183,6 +183,7 @@ def test_resolve_local_hf_model_prefers_an_existing_explicit_path(tmp_path):
 def test_resolve_local_hf_model_returns_the_repo_id_when_nothing_is_local(
     monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(router_local_models, "HF_MODELS_ROOT", tmp_path / "hf-models")
 

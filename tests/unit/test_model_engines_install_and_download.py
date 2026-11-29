@@ -247,6 +247,8 @@ def test_hf_model_ready_cache_and_tokenizers(tmp_path: Path, monkeypatch):
 
 
 def test_hf_repo_files_with_sizes(monkeypatch):
+    monkeypatch.setenv("LATTICEAI_HF_REVISIONS", "org/m=" + "a" * 40)
+
     class Sib:
         def __init__(self, name, size):
             self.rfilename = name
@@ -306,6 +308,7 @@ def test_hf_repo_files_with_sizes(monkeypatch):
 
 
 def test_download_hf_model_missing_hub_and_uncached(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("LATTICEAI_HF_REVISIONS", "org/m=" + "a" * 40)
     monkeypatch.setattr(download_mod.importlib.util, "find_spec", lambda _n: None)
     with pytest.raises(ModelRuntimeError) as exc:
         download_mod.download_hf_model("org/m")
@@ -324,7 +327,9 @@ def test_download_hf_model_missing_hub_and_uncached(tmp_path: Path, monkeypatch)
         {"name": "model.safetensors", "size": 8},
         {"name": "zero.bin", "size": 0},
     ]
-    monkeypatch.setattr(download_mod, "hf_repo_files_with_sizes", lambda _r: files)
+    monkeypatch.setattr(
+        download_mod, "hf_repo_files_with_sizes", lambda _r, **_kw: files
+    )
 
     class FakeTqdm:
         def __init__(self, *a, **k):
@@ -377,7 +382,9 @@ def test_download_hf_model_missing_hub_and_uncached(tmp_path: Path, monkeypatch)
         {"name": "model-q3_k_m.gguf", "size": 3},
         {"name": "model-q4_k_m.gguf", "size": 4},
     ]
-    monkeypatch.setattr(download_mod, "hf_repo_files_with_sizes", lambda _r: ggufs)
+    monkeypatch.setattr(
+        download_mod, "hf_repo_files_with_sizes", lambda _r, **_kw: ggufs
+    )
     checks["n"] = 0
     result = download_mod.download_hf_model(
         "org/m", provider="llamacpp", progress_emit=seen.append
@@ -388,7 +395,7 @@ def test_download_hf_model_missing_hub_and_uncached(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(
         download_mod,
         "hf_repo_files_with_sizes",
-        lambda _r: [{"name": "only.bin", "size": 1}],
+        lambda _r, **_kw: [{"name": "only.bin", "size": 1}],
     )
     with pytest.raises(ModelRuntimeError):
         download_mod.download_hf_model("org/m", provider="llamacpp")
@@ -403,7 +410,7 @@ def test_download_hf_model_missing_hub_and_uncached(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(
         download_mod,
         "hf_repo_files_with_sizes",
-        lambda _r: [{"name": "a.bin", "size": 2}],
+        lambda _r, **_kw: [{"name": "a.bin", "size": 2}],
     )
     checks["n"] = 0
     download_mod.download_hf_model("org/m", progress_emit=seen.append)

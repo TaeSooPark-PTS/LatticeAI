@@ -1,7 +1,7 @@
 {
   "envelope": {
     "file": "_envelope.json",
-    "sha256": "df5cb873962753b0aef4ab34b631196878666c3de0e4e5f69fd580cf7ef13233",
+    "sha256": "874b7ef98620bb9133fcc58c39b3589334ba7f5931a31ae3555829c7ca562934",
     "unattributed_schemas": 0
   },
   "fragments": [
@@ -11,7 +11,7 @@
       "operations": 41,
       "paths": 37,
       "schemas": 9,
-      "sha256": "8760bd0457e0ab1f189d72fe2cadcb3df92937578cc643c994f53a98e6f734ea"
+      "sha256": "2435bdab62003e9bde5258006ee335e035d97b33e38a1fe7bff7c8355d77b625"
     },
     {
       "family": "auth",
@@ -19,7 +19,7 @@
       "operations": 9,
       "paths": 8,
       "schemas": 6,
-      "sha256": "33d1a30d149fcfb77e0d8e105f3d68b64665dbef9ea0e0de0198e649240e831b"
+      "sha256": "e5d9efffc0fba508a922b4d5ccd53258893d76a1caa415bd07ed462c3839c773"
     },
     {
       "family": "chat",
@@ -27,7 +27,7 @@
       "operations": 12,
       "paths": 10,
       "schemas": 6,
-      "sha256": "8cd3055e3a1aaf55cf32ac60c4dc8c55afe8afa66df3505e325f8c4cd7ea9cdc"
+      "sha256": "504d6d4ce667f26d7db39724df4be73c579249f1951a043b78f685e8131e054e"
     },
     {
       "family": "knowledge_search",
@@ -35,7 +35,7 @@
       "operations": 66,
       "paths": 55,
       "schemas": 38,
-      "sha256": "d6d6bc4d190cda042018ecb74da74940c14ccd036f7ef922bae51e75c14feaef"
+      "sha256": "03fd28e5f16fcab8fbfa95b4bea2dde192535cbfd333b9f5931629eb95d2d64e"
     },
     {
       "family": "mcp_market",
@@ -43,7 +43,7 @@
       "operations": 98,
       "paths": 93,
       "schemas": 44,
-      "sha256": "463f186c452977167896883c3da2641fa7cba9258e5af8f950ae1a9b83ae3730"
+      "sha256": "e5af27838c3598f3a97a45cf1e774976d39a4f19a437b8a4ab4ffc38bb095cbb"
     },
     {
       "family": "memory_brain",
@@ -51,7 +51,7 @@
       "operations": 54,
       "paths": 52,
       "schemas": 21,
-      "sha256": "7a3ba614ae39d15bc3cfb4435008c6da0e0d6d4005ddd9bfc8e611201ef48178"
+      "sha256": "9b35f56780bc611da245ae763eae3b191cffeb9ad742d4d819ea196a511bd25e"
     },
     {
       "family": "models_misc",
@@ -59,7 +59,7 @@
       "operations": 32,
       "paths": 29,
       "schemas": 18,
-      "sha256": "0601d40534b0350268bdfb33ee489e1f588252aa66cd18c2541bf12021627255"
+      "sha256": "aa0d0ed976f96afd33c4bea022b10d7e603e1c9b9fbd72fbb19f6a30a1b05d2e"
     },
     {
       "family": "portability_network",
@@ -67,7 +67,7 @@
       "operations": 64,
       "paths": 58,
       "schemas": 40,
-      "sha256": "3e3ec35cf1653b0209e10f8ebd7acafddffbd98ac78c3a5844df1b4e33df7075"
+      "sha256": "836a95b751492800c3dfffd49f583c2779b516559127092d4f31854610b4733c"
     },
     {
       "family": "review_proposals",
@@ -75,7 +75,7 @@
       "operations": 33,
       "paths": 31,
       "schemas": 18,
-      "sha256": "460e8be1ad3ce8e051ecf275d358c289c551a81beb01012c0a76cfdfdd487162"
+      "sha256": "e1d59e136b5367d3d6918f265f7b9661741e5b575a3684226f391968fc02a94f"
     },
     {
       "family": "static_ui",
@@ -83,7 +83,7 @@
       "operations": 10,
       "paths": 10,
       "schemas": 2,
-      "sha256": "f98671525a13253e73c2d85c583d4eb9c88eb53b69c105c133ec3fa4cf5bb8e9"
+      "sha256": "dfc308d9ff6d4780c3d7556edcda7fe6e1a40a6c9f38c04b215d1381fc3ba8e4"
     },
     {
       "family": "ui_redirects",
@@ -91,7 +91,7 @@
       "operations": 7,
       "paths": 7,
       "schemas": 0,
-      "sha256": "406007a21a9611cfd4c13adfd97cfdef9c812b5af68d00ef279493f363cfa4bb"
+      "sha256": "ca777273113638a508372f7c577cf881b9f9acccedda2f9a56ccb4118f988271"
     },
     {
       "family": "worker_keep",
@@ -99,7 +99,7 @@
       "operations": 9,
       "paths": 9,
       "schemas": 6,
-      "sha256": "501e4570d6a41cc4c162080ddf4fa16939cc936662c8929f558d1a97bb19ffdd"
+      "sha256": "6508c0c62884ac3a9e21242553c9ad6da9ce0375a0a63cb9d07ee4b266a5503b"
     },
     {
       "family": "workspace",
@@ -107,7 +107,7 @@
       "operations": 61,
       "paths": 53,
       "schemas": 23,
-      "sha256": "221b88b8a92a8ae4c4fd9fb98f2698f6d224c9d31dab1a9d5668a1e3c38730d0"
+      "sha256": "57efc114e5250f17d1efa6eb1e01eda975a5b4f0e16166213b929aa192b7b75c"
     }
   ],
   "generated_by": "scripts/gen_openapi_fragments.py",
@@ -126,7 +126,7 @@
     "trailing_newline": true
   },
   "source": "frontend/openapi.json",
-  "spec_version": "15.0.0",
+  "spec_version": "15.0.1",
   "totals": {
     "families": 13,
     "operations": 496,

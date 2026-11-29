@@ -344,6 +344,7 @@ def _prepare_local_load(monkeypatch, tmp_path) -> None:
 def test_load_model_without_mlx_vlm_still_loads_gemma4_through_mlx_lm(
     monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     monkeypatch.setattr(router_loading, "vlm_load", None)
     loaded = []
@@ -365,6 +366,7 @@ def test_load_model_without_mlx_vlm_still_loads_gemma4_through_mlx_lm(
 def test_load_model_without_mlx_vlm_refuses_a_model_that_declares_vision(
     monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     monkeypatch.setattr(router_loading, "vlm_load", None)
     monkeypatch.setattr(
@@ -382,6 +384,7 @@ def test_load_model_without_mlx_vlm_refuses_a_model_that_declares_vision(
 def test_load_model_falls_back_to_text_for_any_model_without_vision(
     monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     monkeypatch.setattr(router_loading, "vlm_load", None)
     loaded: list = []
@@ -401,6 +404,7 @@ def test_load_model_falls_back_to_text_for_any_model_without_vision(
 
 
 def test_a_failed_text_retry_reports_the_original_loader_failure(monkeypatch, tmp_path):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
 
     def broken_vlm_load(_model_id):
@@ -419,6 +423,7 @@ def test_a_failed_text_retry_reports_the_original_loader_failure(monkeypatch, tm
 
 
 def test_load_model_loads_a_draft_model_on_the_vlm_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     target, draft = object(), object()
     requested = []
@@ -445,6 +450,7 @@ def test_load_model_loads_a_draft_model_on_the_vlm_path(monkeypatch, tmp_path):
 
 
 def test_load_model_loads_a_draft_model_on_the_text_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     target, draft = object(), object()
     requested = []
@@ -475,6 +481,7 @@ def test_load_model_loads_a_draft_model_on_the_text_path(monkeypatch, tmp_path):
 def test_load_model_evicts_a_resident_local_model_to_stay_in_budget(
     monkeypatch, tmp_path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     _prepare_local_load(monkeypatch, tmp_path)
     monkeypatch.setattr(
         router_loading, "vlm_load", lambda _model_id: (object(), _TemplateTokenizer())

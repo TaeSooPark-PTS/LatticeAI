@@ -2,6 +2,8 @@
 
 # Lattice AI 문서
 
+[첫 30분 개발자 안내서](MINIMAL_MENTAL_MODEL.md)
+
 | 하려는 일 | 시작할 문서 |
 | --- | --- |
 | 앱을 설치하고 첫 질문 하기 | [시작하기](ONBOARDING.md) |

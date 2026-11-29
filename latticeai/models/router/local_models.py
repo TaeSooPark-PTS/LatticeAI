@@ -53,7 +53,7 @@ def _resolve_local_hf_model(model_id: str) -> str:
     explicit_path = Path(model_id).expanduser()
     if explicit_path.exists():
         return str(explicit_path)
-    request = require_pinned_revision(resolve_revision(model_id))
+    request = resolve_revision(model_id)
     local_dir = hf_model_dir(model_id)
     if _looks_like_hf_model_dir(local_dir) and managed_revision_matches(
         local_dir, request
@@ -63,6 +63,7 @@ def _resolve_local_hf_model(model_id: str) -> str:
     cached_dir = hf_cache_model_dir(model_id)
     if cached_dir is not None:
         return str(cached_dir)
+    require_pinned_revision(request)
     if request.source == REVISION_UNPINNED and not require_sha256_enabled():
         return model_id
     return str(fetch_pinned_snapshot(request).path)
