@@ -299,30 +299,6 @@ pub fn dangling_edge_count(conn: &Connection) -> i64 {
     .unwrap_or(0)
 }
 
-pub async fn refresh_sidecar(
-    seam: Option<&lattice_core::worker::WorkerSeamClient>,
-    graph: Option<&GraphWriter>,
-) {
-    let Some(seam) = seam else {
-        return;
-    };
-    let (model_id, dim) = graph
-        .and_then(|g| g.current_index_contract().ok().flatten())
-        .map(|contract| (contract.model_id, contract.dimension))
-        .unwrap_or_else(|| {
-            let model = lattice_core::LocalEmbeddingModel::from_env();
-            (model.model_id().to_string(), model.dim())
-        });
-    let zeros = vec![0.0f32; dim];
-    let body = json!({
-        "embedding_model": model_id,
-        "embedding_dim": dim as i64,
-        "vector": zeros,
-        "k": 1,
-    });
-    let _ = seam.post_json("/worker/vector/query", &body).await;
-}
-
 #[cfg(test)]
 mod scope_tests {
     use std::sync::Arc;

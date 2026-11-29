@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v14.9.0 - Native Paths, Inspectable Runs] (2026-11-29)
+
+- Migrated vector HNSW hot paths (`lattice-retrieval`), rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust (`22.78x` faster 10k-vector p50, `300/300` extract parity, `3.27x` 1,000-file ingest, `0.285 ms` 500-node cached layout p50).
+- Shipped the durable Workflow Run Inspector (`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` trace export, 3 manual step retries with `manual_retries_remaining`) and Saved Searches / Smart Collections (`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`).
+- Defaulted archive import to `merge` with verified preview + confirmation for `replace`, bounded runtime cloud token reservations/SSE/restore paths, wired shared `CloudBudgetMeter` + folder watch pause/resume timeline events, and enforced exact `14.9.0` release artifact validation and signing.
+
+[Release notes](docs/releases/RELEASE_NOTES_v14.9.0.md).
+
 # [v14.8.0 - Safe Restore, Reliable Runs] (2026-11-29)
 
 - Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.
@@ -171,9 +179,12 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 14.8.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `14.x` and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 14.9.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `14.x` and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
+
+- [v14.9.0 - Native Paths, Inspectable Runs](docs/releases/RELEASE_NOTES_v14.9.0.md)
+- [v14.8.0 - Safe Restore, Reliable Runs](docs/releases/RELEASE_NOTES_v14.8.0.md)
 
 - [v14.4.0 - Measured Retrieval](docs/releases/RELEASE_NOTES_v14.4.0.md)
 - [v14.3.0 - Temporal Synthesis](docs/releases/RELEASE_NOTES_v14.3.0.md)

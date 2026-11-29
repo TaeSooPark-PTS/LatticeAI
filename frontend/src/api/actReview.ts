@@ -1,6 +1,8 @@
 import { get, post } from "./base";
 
 export type WorkflowRunRecord = {
+  durable_id?: string;
+
   id?: string;
   workflow_id?: string;
   name?: string;

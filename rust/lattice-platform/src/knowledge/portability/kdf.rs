@@ -42,8 +42,14 @@ fn prepare_hmac_states(key: &[u8]) -> (Sha256, Sha256) {
 }
 
 pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    hmac_sha256_parts(key, &[data])
+}
+
+pub(super) fn hmac_sha256_parts(key: &[u8], data: &[&[u8]]) -> [u8; 32] {
     let (mut inner, mut outer) = prepare_hmac_states(key);
-    inner.update(data);
+    for part in data {
+        inner.update(part);
+    }
     let inner_digest = inner.finalize();
     outer.update(inner_digest);
     let out = outer.finalize();
@@ -190,6 +196,9 @@ pub(crate) fn scrypt_kdf(
     }
     if r == 0 || r > 32 || p == 0 || p > 8 {
         return Err(format!("Unsupported scrypt r/p parameters: r={r}, p={p}"));
+    }
+    if n * r > 524_288 || n * r * p > 1_048_576 {
+        return Err("Archive scrypt work exceeds its cost limit.".into());
     }
     let block_bytes = 128usize * (r as usize);
     let mut b_bytes = vec![0u8; (p as usize) * block_bytes];

@@ -4,11 +4,9 @@
 
 > Status: reference 2026-07-21
 >
-> **Active CI retrieval baseline gate:** `scripts/bench_retrieval_baseline.py --check-budgets`
-> runs on every CI workflow (`ubuntu-latest`, Python 3.11 + `hnswlib`) to enforce
-> HNSW recall@10 (`>= 0.90`), p95 query latency (`<= 50 ms`), and incremental
-> insert/delete sidecar refresh latency (`<= 250 ms`). Run locally with:
-> `.venv/bin/python scripts/bench_retrieval_baseline.py --check-budgets --json bench-retrieval.json`.
+> **Active Rust retrieval gate:** CI requires recall@10 of at least 0.99 on
+> the RAG evaluation and index churn suites. See [Retrieval Performance](PERFORMANCE.md)
+> for the 10,000-vector warm latency benchmark.
 >
 > **Dated snapshot below.** The model-output repair harness documented in the
 > remainder of this page (`scripts/bench_models.py`) went with the Python agent

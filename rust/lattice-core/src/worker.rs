@@ -1,15 +1,29 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use futures_core::Stream;
 use serde_json::Value;
 
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+use crate::embeddings::EmbeddingIndexContract;
+
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 const ERROR_BODY_CHARS: usize = 400;
+pub const MAX_SUCCESS_BODY: usize = 32 * 1024 * 1024;
+pub const MAX_ERROR_BODY: usize = 16 * 1024;
+
+pub fn deadline_from_env(name: &str, default: Duration) -> Duration {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(Duration::from_secs)
+        .unwrap_or(default)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkerSeamError {
@@ -22,6 +36,10 @@ pub enum WorkerSeamError {
         path: String,
         status: u16,
         detail: String,
+    },
+    BodyTooLarge {
+        path: String,
+        limit: usize,
     },
     Malformed {
         path: String,
@@ -42,6 +60,7 @@ impl WorkerSeamError {
             WorkerSeamError::Client(_) => None,
             WorkerSeamError::Transport { path, .. }
             | WorkerSeamError::Rejected { path, .. }
+            | WorkerSeamError::BodyTooLarge { path, .. }
             | WorkerSeamError::Malformed { path, .. } => Some(path),
         }
     }
@@ -52,7 +71,9 @@ impl WorkerSeamError {
             WorkerSeamError::Rejected { status, .. } => {
                 matches!(*status, 429 | 502 | 503 | 504)
             }
-            WorkerSeamError::Client(_) | WorkerSeamError::Malformed { .. } => false,
+            WorkerSeamError::Client(_)
+            | WorkerSeamError::BodyTooLarge { .. }
+            | WorkerSeamError::Malformed { .. } => false,
         }
     }
 }
@@ -86,6 +107,9 @@ impl std::fmt::Display for WorkerSeamError {
                 status,
                 detail,
             } => write!(formatter, "worker seam {path} answered {status}: {detail}"),
+            WorkerSeamError::BodyTooLarge { path, limit } => {
+                write!(formatter, "upstream {path} response exceeds {limit} bytes")
+            }
             WorkerSeamError::Malformed { path, detail } => {
                 write!(formatter, "worker seam {path} answered non-JSON: {detail}")
             }
@@ -95,12 +119,21 @@ impl std::fmt::Display for WorkerSeamError {
 
 impl std::error::Error for WorkerSeamError {}
 
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+pub struct WorkerCapabilities {
+    #[serde(default)]
+    pub llm_extraction_ready: bool,
+    pub hash_embedding_contract: Option<EmbeddingIndexContract>,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkerSeamClient {
     client: reqwest::Client,
     origin: String,
     headers: BTreeMap<String, String>,
     timeout: Duration,
+    idle_timeout: Duration,
+    capabilities: Arc<tokio::sync::Mutex<Option<(Instant, WorkerCapabilities)>>>,
 }
 
 impl WorkerSeamClient {
@@ -118,17 +151,28 @@ impl WorkerSeamClient {
             client,
             origin: origin.as_ref().trim().trim_end_matches('/').to_string(),
             headers: BTreeMap::new(),
-            timeout: DEFAULT_TIMEOUT,
+            capabilities: Arc::default(),
+            timeout: deadline_from_env("LATTICEAI_WORKER_TIMEOUT_SECONDS", DEFAULT_TIMEOUT),
+            idle_timeout: deadline_from_env(
+                "LATTICEAI_WORKER_IDLE_TIMEOUT_SECONDS",
+                DEFAULT_TIMEOUT,
+            ),
         }
     }
 
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.insert(name.into(), value.into());
+        self.capabilities = Arc::default();
         self
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    pub fn with_idle_timeout(mut self, timeout: Duration) -> Self {
+        self.idle_timeout = timeout;
         self
     }
 
@@ -149,14 +193,39 @@ impl WorkerSeamClient {
     }
 
     pub async fn post_json(&self, path: &str, body: &Value) -> Result<Value, WorkerSeamError> {
+        read_json(self.json_post(path, body)?, path).await
+    }
+
+    pub async fn post_json_status(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> Result<(u16, Value), WorkerSeamError> {
+        let response = send_headers(self.json_post(path, body)?, path, self.timeout).await?;
+        let status = response.status();
+        let bytes = read_body(response, path).await?;
+        let value = if status.is_success() {
+            decode_json(&bytes, path)?
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                serde_json::json!({"detail": truncate(String::from_utf8_lossy(&bytes).trim(), ERROR_BODY_CHARS)})
+            })
+        };
+        Ok((status.as_u16(), value))
+    }
+
+    fn json_post(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> Result<reqwest::RequestBuilder, WorkerSeamError> {
         let payload =
             serde_json::to_vec(body).map_err(|error| WorkerSeamError::Client(error.to_string()))?;
-        let request = self
+        Ok(self
             .request(reqwest::Method::POST, path)
             .header("content-type", "application/json")
             .timeout(self.timeout)
-            .body(payload);
-        read_json(request, path).await
+            .body(payload))
     }
 
     pub async fn post_idempotent_compute(
@@ -196,11 +265,16 @@ impl WorkerSeamClient {
             serde_json::to_vec(body).map_err(|error| WorkerSeamError::Client(error.to_string()))?;
         let mut attempt = 0usize;
         let mut backoff = policy.initial_backoff;
+        let started = tokio::time::Instant::now();
         loop {
+            let remaining = self.timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Err(deadline_error(path, "request"));
+            }
             let mut request = self
                 .request(reqwest::Method::POST, path)
                 .header("content-type", "application/json")
-                .timeout(self.timeout)
+                .timeout(remaining)
                 .body(payload.clone());
             if !idempotency_key.trim().is_empty() {
                 request = request.header("x-lattice-idempotency-key", idempotency_key.trim());
@@ -208,6 +282,9 @@ impl WorkerSeamClient {
             match read_json(request, path).await {
                 Ok(val) => return Ok(val),
                 Err(err) if attempt < policy.max_retries && err.is_transient() => {
+                    if backoff >= self.timeout.saturating_sub(started.elapsed()) {
+                        return Err(err);
+                    }
                     attempt += 1;
                     if !backoff.is_zero() {
                         tokio::time::sleep(backoff).await;
@@ -217,6 +294,27 @@ impl WorkerSeamClient {
                 Err(err) => return Err(err),
             }
         }
+    }
+
+    pub async fn capabilities(&self) -> WorkerCapabilities {
+        let mut cache = self.capabilities.lock().await;
+        if let Some((checked, capabilities)) = &*cache {
+            if checked.elapsed() < Duration::from_secs(10) {
+                return capabilities.clone();
+            }
+        }
+        let path = "/worker/sysinfo";
+        let request = self
+            .request(reqwest::Method::GET, path)
+            .timeout(self.timeout.min(Duration::from_secs(1)));
+        let capabilities: WorkerCapabilities = read_json(request, path)
+            .await
+            .ok()
+            .and_then(|mut payload| payload.get_mut("capabilities").map(Value::take))
+            .and_then(|capabilities| serde_json::from_value(capabilities).ok())
+            .unwrap_or_default();
+        *cache = Some((Instant::now(), capabilities.clone()));
+        capabilities
     }
 
     pub async fn get_json(&self, path: &str) -> Result<Value, WorkerSeamError> {
@@ -233,27 +331,24 @@ impl WorkerSeamClient {
     ) -> Result<SseUpstream, WorkerSeamError> {
         let payload =
             serde_json::to_vec(body).map_err(|error| WorkerSeamError::Client(error.to_string()))?;
-        let response = self
+        let request = self
             .request(reqwest::Method::POST, path)
             .header("content-type", "application/json")
             .header("accept", "text/event-stream")
-            .body(payload)
-            .send()
-            .await
-            .map_err(|error| WorkerSeamError::Transport {
-                path: path.to_string(),
-                detail: error.to_string(),
-            })?;
+            .body(payload);
+        let response = send_headers(request, path, self.timeout).await?;
         let status = response.status();
         if !status.is_success() {
-            let detail = response.text().await.unwrap_or_default();
-            return Err(WorkerSeamError::Rejected {
-                path: path.to_string(),
-                status: status.as_u16(),
-                detail: truncate(detail.trim(), ERROR_BODY_CHARS),
-            });
+            let body = tokio::time::timeout(self.idle_timeout, read_body(response, path))
+                .await
+                .map_err(|_| deadline_error(path, "error body"))??;
+            return Err(rejected(path, status, &body));
         }
-        Ok(SseUpstream { response })
+        Ok(SseUpstream {
+            response,
+            idle_timeout: self.idle_timeout,
+            path: path.to_owned(),
+        })
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
@@ -268,6 +363,8 @@ impl WorkerSeamClient {
 #[derive(Debug)]
 pub struct SseUpstream {
     response: reqwest::Response,
+    idle_timeout: Duration,
+    path: String,
 }
 
 impl SseUpstream {
@@ -286,41 +383,108 @@ impl SseUpstream {
             .and_then(|value| value.to_str().ok())
     }
 
-    pub fn into_byte_stream(self) -> impl Stream<Item = Result<Bytes, reqwest::Error>> {
-        self.response.bytes_stream()
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, WorkerSeamError> {
+        read_stream_chunk(&mut self.response, &self.path, self.idle_timeout).await
     }
 
-    pub fn into_response(self) -> reqwest::Response {
-        self.response
+    pub fn into_byte_stream(self) -> impl Stream<Item = Result<Bytes, WorkerSeamError>> {
+        futures_util::stream::try_unfold(self, |mut upstream| async move {
+            Ok(upstream.chunk().await?.map(|bytes| (bytes, upstream)))
+        })
     }
+}
+
+fn transport_error(path: &str, error: impl std::fmt::Display) -> WorkerSeamError {
+    WorkerSeamError::Transport {
+        path: path.to_owned(),
+        detail: error.to_string(),
+    }
+}
+
+fn deadline_error(path: &str, phase: &str) -> WorkerSeamError {
+    transport_error(path, format!("{phase} timed out"))
+}
+
+pub async fn send_headers(
+    request: reqwest::RequestBuilder,
+    path: &str,
+    timeout: Duration,
+) -> Result<reqwest::Response, WorkerSeamError> {
+    tokio::time::timeout(timeout, request.send())
+        .await
+        .map_err(|_| deadline_error(path, "response headers"))?
+        .map_err(|error| transport_error(path, error.without_url()))
+}
+
+pub async fn read_stream_chunk(
+    response: &mut reqwest::Response,
+    path: &str,
+    timeout: Duration,
+) -> Result<Option<Bytes>, WorkerSeamError> {
+    tokio::time::timeout(timeout, response.chunk())
+        .await
+        .map_err(|_| deadline_error(path, "idle stream read"))?
+        .map_err(|error| transport_error(path, error.without_url()))
+}
+
+pub async fn read_body(
+    mut response: reqwest::Response,
+    path: &str,
+) -> Result<Vec<u8>, WorkerSeamError> {
+    let limit = if response.status().is_success() {
+        MAX_SUCCESS_BODY
+    } else {
+        MAX_ERROR_BODY
+    };
+    let oversized = || WorkerSeamError::BodyTooLarge {
+        path: path.to_owned(),
+        limit,
+    };
+    if response
+        .content_length()
+        .is_some_and(|size| size > limit as u64)
+    {
+        return Err(oversized());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| transport_error(path, err.without_url()))?
+    {
+        if chunk.len() > limit - bytes.len() {
+            return Err(oversized());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 async fn read_json(request: reqwest::RequestBuilder, path: &str) -> Result<Value, WorkerSeamError> {
     let response = request
         .send()
         .await
-        .map_err(|error| WorkerSeamError::Transport {
-            path: path.to_string(),
-            detail: error.to_string(),
-        })?;
+        .map_err(|err| transport_error(path, err.without_url()))?;
     let status = response.status();
-    let text = response
-        .text()
-        .await
-        .map_err(|error| WorkerSeamError::Transport {
-            path: path.to_string(),
-            detail: format!("answered {status} with an unreadable body: {error}"),
-        })?;
+    let bytes = read_body(response, path).await?;
     if !status.is_success() {
-        return Err(WorkerSeamError::Rejected {
-            path: path.to_string(),
-            status: status.as_u16(),
-            detail: truncate(text.trim(), ERROR_BODY_CHARS),
-        });
+        return Err(rejected(path, status, &bytes));
     }
-    serde_json::from_str(&text).map_err(|_| WorkerSeamError::Malformed {
-        path: path.to_string(),
-        detail: truncate(text.trim(), ERROR_BODY_CHARS),
+    decode_json(&bytes, path)
+}
+
+fn rejected(path: &str, status: reqwest::StatusCode, body: &[u8]) -> WorkerSeamError {
+    WorkerSeamError::Rejected {
+        path: path.to_owned(),
+        status: status.as_u16(),
+        detail: truncate(String::from_utf8_lossy(body).trim(), ERROR_BODY_CHARS),
+    }
+}
+
+fn decode_json(bytes: &[u8], path: &str) -> Result<Value, WorkerSeamError> {
+    serde_json::from_slice(bytes).map_err(|_| WorkerSeamError::Malformed {
+        path: path.to_owned(),
+        detail: truncate(String::from_utf8_lossy(bytes).trim(), ERROR_BODY_CHARS),
     })
 }
 

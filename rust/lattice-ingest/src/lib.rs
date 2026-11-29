@@ -13,6 +13,8 @@ pub mod incremental_sync;
 pub mod incremental_watch;
 pub mod local_files_api;
 pub mod pages;
+pub mod parse;
+
 pub mod pystr;
 pub mod sections;
 pub mod strategy;

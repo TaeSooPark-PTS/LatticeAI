@@ -27,6 +27,7 @@ pub enum WorkflowStatus {
     WaitingApproval,
     Completed,
     PartialSuccess,
+    NeedsReview,
     Failed,
     Cancelled,
     RolledBack,
@@ -265,6 +266,8 @@ pub struct WorkflowRunRecord {
     pub crash_recoveries: u32,
     pub cancel_reason: Option<String>,
     pub updated_at: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub designer_context: Option<Value>,
     pending_approval: Option<PendingStepApproval>,
     rollback_snapshots: Vec<FileRollbackSnapshot>,
 }
@@ -337,9 +340,95 @@ impl WorkflowRunRecord {
             crash_recoveries: 0,
             cancel_reason: None,
             updated_at: now_secs,
+            designer_context: None,
             pending_approval: None,
             rollback_snapshots: Vec::new(),
         })
+    }
+
+    pub fn request_step_approval(
+        &mut self,
+        step_id: &str,
+        now_secs: f64,
+    ) -> Result<(String, f64), String> {
+        if self.status == WorkflowStatus::WaitingApproval
+            && self
+                .pending_approval
+                .as_ref()
+                .is_none_or(|pending| pending.step_id != step_id)
+        {
+            return Err("workflow is awaiting a different step".into());
+        }
+        let step = self.steps.get_mut(step_id).ok_or("unknown approval step")?;
+        if !step.spec.requires_approval
+            || step.approved
+            || !matches!(
+                step.status,
+                WorkflowStepStatus::Pending | WorkflowStepStatus::WaitingApproval
+            )
+        {
+            return Err("step does not require approval".into());
+        }
+        let token = token_urlsafe(24).map_err(|error| error.to_string())?;
+        let expires_at = now_secs + APPROVAL_TTL_SECONDS;
+        self.status = WorkflowStatus::WaitingApproval;
+        self.pending_approval = Some(PendingStepApproval {
+            step_id: step_id.to_string(),
+            token_sha256: sha256_hex(&token),
+            expires_at,
+        });
+        step.status = WorkflowStepStatus::WaitingApproval;
+        step.updated_at = now_secs;
+        self.updated_at = now_secs;
+        Ok((token, expires_at))
+    }
+
+    pub fn consume_step_approval(
+        &mut self,
+        step_id: &str,
+        presented_token: &str,
+        user_email: Option<&str>,
+        now_secs: f64,
+    ) -> Result<(), String> {
+        if self.status != WorkflowStatus::WaitingApproval
+            || self.spec.user_email.as_deref() != user_email
+        {
+            return Err("workflow is not awaiting this approval".into());
+        }
+        let pending = self
+            .pending_approval
+            .as_ref()
+            .ok_or("missing pending approval")?;
+        if pending.step_id != step_id
+            || now_secs >= pending.expires_at
+            || !token_matches(&pending.token_sha256, presented_token)
+        {
+            return Err("invalid or expired approval".into());
+        }
+        self.pending_approval = None;
+        let step = self.steps.get_mut(step_id).ok_or("unknown approval step")?;
+        step.approved = true;
+        step.status = WorkflowStepStatus::Pending;
+        step.updated_at = now_secs;
+        self.status = WorkflowStatus::Pending;
+        self.updated_at = now_secs;
+        Ok(())
+    }
+
+    pub fn mark_cancelled(&mut self, reason: &str, now_secs: f64) {
+        self.status = WorkflowStatus::Cancelled;
+        self.cancel_reason = Some(reason.to_string());
+        self.pending_approval = None;
+        for step in self.steps.values_mut() {
+            if matches!(
+                step.status,
+                WorkflowStepStatus::Pending | WorkflowStepStatus::WaitingApproval
+            ) {
+                step.status = WorkflowStepStatus::Cancelled;
+                step.updated_at = now_secs;
+            }
+        }
+        self.updated_at = now_secs;
     }
 
     pub fn recover_after_crash(&mut self, now_secs: f64) {
@@ -474,18 +563,50 @@ impl DurableWorkflowStore {
     }
 
     pub fn save(&self, record: &WorkflowRunRecord) -> Result<(), String> {
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        self.write_checkpoint(record, false)
+    }
+
+    pub fn create_checkpoint(&self, record: &WorkflowRunRecord) -> Result<(), String> {
+        self.write_checkpoint(record, true)
+    }
+
+    fn write_checkpoint(&self, record: &WorkflowRunRecord, create: bool) -> Result<(), String> {
+        std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         let dest = self.path_for(&record.spec.workflow_id)?;
-        let nonce = token_urlsafe(6).map_err(|e| e.to_string())?;
-        let tmp = self
-            .dir
-            .join(format!(".tmp_{}_{nonce}.json", record.spec.workflow_id));
-        let bytes = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &dest).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            e.to_string()
-        })
+        let nonce = token_urlsafe(6).map_err(|error| error.to_string())?;
+        let tmp = self.dir.join(format!(".tmp_{nonce}.json"));
+        let result = (|| {
+            let mut options = std::fs::OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut file = options.open(&tmp)?;
+            serde_json::to_writer(&mut file, record)?;
+            file.sync_all()?;
+            drop(file);
+            if create {
+                std::fs::hard_link(&tmp, dest)?;
+            } else {
+                std::fs::rename(&tmp, dest)?;
+            }
+            #[cfg(unix)]
+            std::fs::File::open(&self.dir)?.sync_all()?;
+            Ok::<_, std::io::Error>(())
+        })();
+        let _ = std::fs::remove_file(tmp);
+        result.map_err(|error| error.to_string())
+    }
+
+    pub fn read_checkpoint(&self, workflow_id: &str) -> Result<Option<WorkflowRunRecord>, String> {
+        let path = self.path_for(workflow_id)?;
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| error.to_string())
     }
 
     pub fn load(
@@ -493,18 +614,15 @@ impl DurableWorkflowStore {
         workflow_id: &str,
         now_secs: f64,
     ) -> Result<Option<WorkflowRunRecord>, String> {
-        let path = self.path_for(workflow_id)?;
-        let bytes = match std::fs::read(&path) {
-            Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.to_string()),
+        let Some(mut record) = self.read_checkpoint(workflow_id)? else {
+            return Ok(None);
         };
-        let mut record: WorkflowRunRecord =
-            serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        let prev_recoveries = record.crash_recoveries;
-        record.recover_after_crash(now_secs);
-        if record.crash_recoveries != prev_recoveries {
-            self.save(&record)?;
+        if record.designer_context.is_none() {
+            let prev_recoveries = record.crash_recoveries;
+            record.recover_after_crash(now_secs);
+            if record.crash_recoveries != prev_recoveries {
+                self.save(&record)?;
+            }
         }
         Ok(Some(record))
     }
@@ -555,7 +673,7 @@ impl DurableWorkflowStore {
 
     pub fn create(&self, spec: WorkflowSpec, now_secs: f64) -> Result<WorkflowRunRecord, String> {
         let record = WorkflowRunRecord::from_spec(spec, now_secs)?;
-        self.save(&record)?;
+        self.create_checkpoint(&record)?;
         Ok(record)
     }
 
@@ -570,37 +688,7 @@ impl DurableWorkflowStore {
         let mut record = self
             .load(workflow_id, now_secs)?
             .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        if record.status != WorkflowStatus::WaitingApproval {
-            return Err("workflow is not awaiting approval".into());
-        }
-        if record.spec.user_email.as_deref() != user_email {
-            return Err("approval user mismatch".into());
-        }
-        let pending = record
-            .pending_approval
-            .as_ref()
-            .ok_or_else(|| "missing pending approval record".to_string())?;
-        if pending.step_id != step_id {
-            return Err(format!(
-                "approval step mismatch: expected '{}', got '{step_id}'",
-                pending.step_id
-            ));
-        }
-        if now_secs > pending.expires_at {
-            return Err("approval token expired".into());
-        }
-        if !token_matches(&pending.token_sha256, presented_token) {
-            return Err("invalid approval token".into());
-        }
-
-        record.pending_approval = None;
-        record.status = WorkflowStatus::Pending;
-        if let Some(st) = record.steps.get_mut(step_id) {
-            st.approved = true;
-            st.status = WorkflowStepStatus::Pending;
-            st.updated_at = now_secs;
-        }
-        record.updated_at = now_secs;
+        record.consume_step_approval(step_id, presented_token, user_email, now_secs)?;
         self.save(&record)?;
         Ok(record)
     }
@@ -696,19 +784,8 @@ impl DurableWorkflowStore {
                 let is_approved = record.steps[&step_id].approved;
 
                 if spec_snapshot.requires_approval && !is_approved {
-                    let raw_token = token_urlsafe(24).map_err(|e| e.to_string())?;
-                    let expires_at = now_secs + APPROVAL_TTL_SECONDS;
-                    record.status = WorkflowStatus::WaitingApproval;
-                    record.pending_approval = Some(PendingStepApproval {
-                        step_id: step_id.clone(),
-                        token_sha256: sha256_hex(&raw_token),
-                        expires_at,
-                    });
-                    if let Some(st) = record.steps.get_mut(&step_id) {
-                        st.status = WorkflowStepStatus::WaitingApproval;
-                        st.updated_at = now_secs;
-                    }
-                    record.updated_at = now_secs;
+                    let (raw_token, expires_at) =
+                        record.request_step_approval(&step_id, now_secs)?;
                     self.save(&record)?;
                     return Ok(WorkflowAdvanceOutcome::PausedForApproval {
                         workflow_id: workflow_id.to_string(),

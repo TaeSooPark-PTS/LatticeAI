@@ -378,6 +378,9 @@ Choose one of these exact names: {known}."
         req: &RunRequest,
         chosen: Chosen<'_>,
     ) -> StepFlow {
+        if self.disconnected() {
+            return StepFlow::Break;
+        }
         let Chosen {
             name,
             thoughts,
@@ -479,7 +482,10 @@ Choose one of these exact names: {known}."
 
         if name == "final" {
             let said = match final_message {
-                None => "작업을 완료했습니다.".to_string(),
+                None => crate::kernel::agentloop::localized_run_message(
+                    "agent.completed_fallback",
+                    &req.language_hint,
+                ),
                 Some(message) => py_str_or_empty(Some(&message)),
             };
             let settled =
@@ -598,6 +604,9 @@ with its own path and its own content.";
         dispatched: Dispatched<'_>,
         args: &Map<String, Value>,
     ) -> bool {
+        if self.disconnected() {
+            return false;
+        }
         let Dispatched {
             original,
             name,
@@ -615,7 +624,7 @@ with its own path and its own content.";
             remember_catalog_name(ctx, name, original);
             return false;
         }
-        if self.blocked_by_gates(ctx, req, call, allows_additive) {
+        if self.disconnected() || self.blocked_by_gates(ctx, req, call, allows_additive) {
             remember_catalog_name(ctx, name, original);
             return false;
         }

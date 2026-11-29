@@ -16,7 +16,7 @@
 
 <br/>
 
-![v14.8.0 Living Brain 둘러보기](output/release/v14.8.0/gifs/v14.8.0-living-brain-walkthrough.gif)
+![v14.9.0 Living Brain 둘러보기](output/release/v14.9.0/gifs/v14.9.0-living-brain-walkthrough.gif)
 
 </div>
 
@@ -56,7 +56,7 @@ LatticeAI 13.4.0은 **범용 적응형 에이전트 하네스(Universal Adaptive
 
 ### 1. 데스크톱 앱 (macOS)
 
-[GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases)에서 `Lattice AI_14.6.0_aarch64.dmg`를 내려받아 실행하세요.
+[GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases)에서 `Lattice AI_14.9.0_aarch64.dmg`를 내려받아 실행하세요.
 
 ### 2. 한 줄 명령 CLI & 웹 스튜디오
 
@@ -94,15 +94,15 @@ ltcai search "릴리스 담당자" --sort newest --limit 5
 
 | 온보딩 & 하드웨어 맞춤 추천 | 실시간 모델 라이브러리 & SSE 진행률 |
 | --- | --- |
-| ![추천 모델](output/release/v14.6.0/screenshots/02-recommended-models.png) | ![설치 및 로드 진행률](output/release/v14.6.0/screenshots/03-install-load-progress.png) |
+| ![추천 모델](output/release/v14.9.0/screenshots/02-recommended-models.png) | ![설치 및 로드 진행률](output/release/v14.9.0/screenshots/03-install-load-progress.png) |
 | **브레인 채팅 홈** — 출처 근거가 함께 제시되는 답변 | **기억 그래프** — 2-Hop 개념 및 파일 연결 탐색 |
-| ![브레인 채팅 홈](output/release/v14.6.0/screenshots/04-brain-chat-home.png) | ![기억 그래프](output/release/v14.6.0/screenshots/05-memory-graph.png) |
+| ![브레인 채팅 홈](output/release/v14.9.0/screenshots/04-brain-chat-home.png) | ![기억 그래프](output/release/v14.9.0/screenshots/05-memory-graph.png) |
 | **자료 수집 & 지식 여정** — 자료가 기억으로 정리되는 과정 | **검토 센터** — 모든 수정이 반영되기 전 diff 확인 |
-| ![자료에서 기억으로](output/release/v14.6.0/screenshots/11-knowledge-journey.png) | ![검토 센터](output/release/v14.6.0/screenshots/12-review-center.png) |
+| ![자료에서 기억으로](output/release/v14.9.0/screenshots/11-knowledge-journey.png) | ![검토 센터](output/release/v14.9.0/screenshots/12-review-center.png) |
 | **브레인 연대기** — 성장 곡선, 히트맵, 일일 기록 | **자율성 다이얼 & 시스템** — 쉬운 언어로 제어하는 권한 |
-| ![브레인 연대기](output/release/v14.6.0/screenshots/13-chronicle.png) | ![설정 화면](output/release/v14.6.0/screenshots/08-system.png) |
+| ![브레인 연대기](output/release/v14.9.0/screenshots/13-chronicle.png) | ![설정 화면](output/release/v14.9.0/screenshots/08-system.png) |
 
-전체 화면 인덱스: [output/release/v14.6.0/SCREENSHOT_INDEX.md](output/release/v14.6.0/SCREENSHOT_INDEX.md) (로그인 및 라이브러리 화면: [01-login.png](output/release/v14.6.0/screenshots/01-login.png), [06-capture.png](output/release/v14.6.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.6.0/screenshots/07-model-library.png)).
+전체 화면 인덱스: [output/release/v14.9.0/SCREENSHOT_INDEX.md](output/release/v14.9.0/SCREENSHOT_INDEX.md) (로그인 및 라이브러리 화면: [01-login.png](output/release/v14.9.0/screenshots/01-login.png), [06-capture.png](output/release/v14.9.0/screenshots/06-capture.png), [07-model-library.png](output/release/v14.9.0/screenshots/07-model-library.png)).
 
 ---
 
@@ -126,29 +126,26 @@ ltcai search "릴리스 담당자" --sort newest --limit 5
 
 ## 현재 릴리스
 
-현재 최신 릴리스는 **14.8.0 — Safe Restore, Reliable Runs**입니다:
+현재 최신 릴리스는 **14.9.0 — Native Paths, Inspectable Runs**입니다:
 
-- 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.
-- 워크플로 조건은 실행 입력과 완료된 단계 출력을 평가합니다. 승인 후에는 해당 단계를 실행하고 앞선 결과를 보존합니다.
-- 워크스페이스를 전환하면 진행 중인 대화 요청을 취소하고 늦게 도착한 응답을 폐기합니다.
-- Hub 모델은 선택한 리비전과 캐시 파일의 SHA-256 설정을 적용합니다. 관리 다운로드는 완료한 커밋을 기록합니다.
-- 아카이브를 가져오면 네이티브 HNSW 캐시를 무효화해 복원된 벡터를 검색할 수 있습니다.
-- 활동 화면은 백엔드 주소를 확인한 뒤 서버 전송 이벤트 연결을 엽니다.
+- **네이티브 Rust 성능 경로 (W8.1–W8.4):** 네이티브 HNSW 인덱스(`22.78x` 빠른 1만 벡터 p50, RAG recall@10 `0.99625` / churn `1.000`), Rust 규칙 추출(`300/300` 동등성), Rust HTML/OOXML 파서(`1,000`파일 수집 `3.27x`, DOCX `11.47x`, PPTX `42.00x`, 5만 셀 XLSX `10.78x`), 접근 범위 필터링 이후 엣지 상한을 적용하는 캐시형 Rust 2D 그래프 레이아웃(500노드 워밍 p50 `0.285 ms`)을 제공합니다.
+- **내구성 실행 검사기 및 저장된 컬렉션 (W6, W7):** 단계별 승인, 3회 수동 재시도(`manual_retries_remaining`), 중단/재개, `lattice.workflow.trace.v2` 트레이스 내보내기를 지원하며, Brain 홈과 `Cmd/Ctrl+K`에 소유자별 실행 영수증 기반의 저장된 검색을 고정할 수 있습니다.
+- **안전 아카이브 병합 및 도달 가능한 제어 (W1–W4):** 아카이브 가져오기 기본값을 `merge`로 두고 `replace` 시 미리보기·확인 절차를 강제하며, 공유 클라우드 토큰 예산 미터(`CloudBudgetMeter`)와 폴더 일시중지/재개 타임라인 기록, 정확 버전 릴리스 아티팩트 서명·검증을 제공합니다.
 
-상세 내용과 검증 결과는 [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v14.8.0.md)를 참고하세요.
+상세 내용과 검증 결과는 [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v14.9.0.md)를 참고하세요.
 
 <details>
-<summary>14.8.0 릴리스 노트 및 정확한 배포 아티팩트 목록</summary>
+<summary>14.9.0 릴리스 노트 및 정확한 배포 아티팩트 목록</summary>
 
-릴리스 가이드: [docs/ko/RELEASE.md](docs/ko/RELEASE.md) · 변경 이력: [docs/ko/CHANGELOG.md](docs/ko/CHANGELOG.md) · 상세 릴리스 노트: [docs/ko/releases/RELEASE_NOTES_v14.8.0.md](docs/ko/releases/RELEASE_NOTES_v14.8.0.md).
+릴리스 가이드: [docs/ko/RELEASE.md](docs/ko/RELEASE.md) · 변경 이력: [docs/ko/CHANGELOG.md](docs/ko/CHANGELOG.md) · 상세 릴리스 노트: [docs/ko/releases/RELEASE_NOTES_v14.9.0.md](docs/ko/releases/RELEASE_NOTES_v14.9.0.md).
 
-14.8.0 배포 아티팩트는 반드시 정확한 파일명만 사용합니다:
+14.9.0 배포 아티팩트는 반드시 정확한 파일명만 사용합니다:
 
-- `dist/ltcai-14.8.0-py3-none-any.whl`
-- `dist/ltcai-14.8.0.tar.gz`
-- `ltcai-14.8.0.tgz`
-- `dist/ltcai-14.8.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
+- `dist/ltcai-14.9.0-py3-none-any.whl`
+- `dist/ltcai-14.9.0.tar.gz`
+- `ltcai-14.9.0.tgz`
+- `dist/ltcai-14.9.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
 
 와일드카드(`dist/*`) 업로드는 금지됩니다. 패키지 레지스트리 배포는 `CI` 통과 후 `.github/workflows/release.yml` → `.github/workflows/publish.yml`(CD) 파이프라인을 통해 자동 검증·실행됩니다.
 
@@ -171,6 +168,7 @@ ltcai search "릴리스 담당자" --sort newest --limit 5
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 14.9.0 | Native Paths, Inspectable Runs | [RELEASE_NOTES_v14.9.0.md](docs/ko/releases/RELEASE_NOTES_v14.9.0.md) |
 | 14.8.0 | Safe Restore, Reliable Runs | [RELEASE_NOTES_v14.8.0.md](docs/ko/releases/RELEASE_NOTES_v14.8.0.md) |
 | 14.7.0 | Private Scope, Verified Index | [RELEASE_NOTES_v14.7.0.md](docs/ko/releases/RELEASE_NOTES_v14.7.0.md) |
 | 14.6.0 | Within Your Scope | [RELEASE_NOTES_v14.6.0.md](docs/ko/releases/RELEASE_NOTES_v14.6.0.md) |

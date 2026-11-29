@@ -5,6 +5,14 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [14.9.0] - 2026-11-29 — Native Paths, Inspectable Runs
+
+- 벡터 HNSW 검색, 규칙 추출(`lattice-core::extract`), HTML/OOXML 파싱(`lattice-ingest::parse`), 2D 힘 기반 그래프 레이아웃(`graph_layout.rs`)을 네이티브 Rust로 전환해 동등성·속도 게이트를 통과했습니다.
+- 내구성 워크플로 실행 검사기(`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` 트레이스 내보내기, `manual_retries_remaining` 3회 재시도)와 저장된 검색/스마트 컬렉션(`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`)을 출시했습니다.
+- Brain 돌보기와 설정의 아카이브 가져오기를 기본 `merge`(`replace` 시 드라이런 미리보기·확인 필수)로 보호하고, 토큰 예산 예약·정산(`try_reserve_budget`/`settle_budget`), SSE 스트림, OOXML 상한, 스냅샷 SQLite 검증, 공유 `CloudBudgetMeter`, 폴더 감시 일시중지/재개 타임라인 감사, 정확 `14.9.0` 배포 아티팩트 서명·검증을 적용했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v14.9.0.md).
+
 ## [14.8.0] - 2026-11-29 — Safe Restore, Reliable Runs
 
 - 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.

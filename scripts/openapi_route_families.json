@@ -19,7 +19,7 @@
       "wp": "R4"
     },
     "knowledge_search": {
-      "operations": 55,
+      "operations": 61,
       "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",
       "target": "lattice-ingest / lattice-retrieval",
       "wp": "R6"
@@ -37,7 +37,7 @@
       "wp": "R5"
     },
     "models_misc": {
-      "operations": 27,
+      "operations": 31,
       "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
       "target": "lattice-platform (misc)",
       "wp": "R10"
@@ -70,7 +70,7 @@
       "operations": 19,
       "summary": "The surface whose handler stays inside the Python worker's interpreter: scout_routes.md's KEEP_WORKER set and the graph single-writer seam, less the eight caller-less routes v11.8.0 deleted end-to-end (embeddings providers, the two document-tool reads, the multimodal and voice-status probes, model switch/unload-all and engine pull-model).",
       "target": "Python AI worker (proxy allowlist)",
-      "wp": "\u2014"
+      "wp": "—"
     },
     "workspace": {
       "operations": 61,
@@ -144,7 +144,7 @@
     "latticeai.services.local_knowledge": "knowledge_search"
   },
   "note": [
-    "WP-I5 route \u2192 family map for the v11.6.0 One Door OpenAPI contract pipeline.",
+    "WP-I5 route → family map for the v11.6.0 One Door OpenAPI contract pipeline.",
     "Every operation in the committed frontend/openapi.json is listed exactly once,",
     "keyed 'METHOD /path' with the path template as the schema spells it.",
     "'family' is derived: module_family[module], unless the operation appears in",
@@ -167,6 +167,10 @@
     "DELETE /agents/api/registry/{agent_id}": {
       "family": "mcp_market",
       "module": "latticeai.api.agent_registry"
+    },
+    "DELETE /api/collections/{id}": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
     },
     "DELETE /api/hooks/{hook_id}": {
       "family": "review_proposals",
@@ -503,6 +507,10 @@
     "GET /api/cloud/status": {
       "family": "chat",
       "module": "latticeai.api.chat"
+    },
+    "GET /api/collections": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
     },
     "GET /api/command/briefing": {
       "family": "memory_brain",
@@ -1048,7 +1056,15 @@
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },
+    "GET /workflows/api/runs/{run_id}/inspect": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
     "GET /workflows/api/runs/{run_id}/replay": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
+    "GET /workflows/api/runs/{run_id}/trace": {
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },
@@ -1175,6 +1191,10 @@
     "PATCH /agents/api/registry/{agent_id}": {
       "family": "mcp_market",
       "module": "latticeai.api.agent_registry"
+    },
+    "PATCH /api/collections/{id}": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
     },
     "PATCH /api/projects/{session_id}": {
       "family": "portability_network",
@@ -1319,6 +1339,18 @@
     "POST /api/capture/voice": {
       "family": "worker_keep",
       "module": "latticeai.api.voice_capture"
+    },
+    "POST /api/collections": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
+    },
+    "POST /api/collections/{id}/run": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
+    },
+    "POST /api/collections/{id}/seen": {
+      "family": "knowledge_search",
+      "module": "latticeai.api.search"
     },
     "POST /api/evidence/actions": {
       "family": "memory_brain",
@@ -1940,6 +1972,14 @@
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/approve": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/retry": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
     "POST /workflows/api/runs/{run_id}/stop": {
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
@@ -2136,7 +2176,7 @@
     },
     "POST /knowledge-graph/ingest": {
       "family": "worker_keep",
-      "reason": "v11.6.0 plan, '\ucd5c\uc885 Python \uc6cc\ucee4 \ud45c\uba74': the graph single-writer seam stays with the worker even though scout_routes.md scores it PORT_ORCH."
+      "reason": "v11.6.0 plan, '최종 Python 워커 표면': the graph single-writer seam stays with the worker even though scout_routes.md scores it PORT_ORCH."
     },
     "POST /models/load": {
       "family": "worker_keep",
@@ -2166,8 +2206,8 @@
   "source": {
     "classification": "scout_routes.md (v11.6.0 route inventory) + docs/v11.6.0_ONE_DOOR_PLAN.md",
     "module_attribution": "FastAPI route.endpoint.__module__ of the app built by scripts/export_openapi.py",
-    "operations": 474,
-    "paths": 431,
+    "operations": 484,
+    "paths": 439,
     "spec": "frontend/openapi.json",
     "spec_version": "11.8.0"
   }

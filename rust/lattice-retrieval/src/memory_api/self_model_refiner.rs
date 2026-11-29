@@ -171,7 +171,7 @@ async fn request_worker_llm(seam: &WorkerSeamClient, prompt: String) -> Result<S
         .stream_sse("/worker/llm/stream", &body)
         .await
         .map_err(|err| err.to_string())?;
-    let mut response = stream.into_response();
+    let mut response = stream;
     let mut collected = String::new();
     let mut buffer = String::new();
     while let Some(chunk) = response.chunk().await.map_err(|err| err.to_string())? {

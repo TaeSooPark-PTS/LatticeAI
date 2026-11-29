@@ -16,7 +16,7 @@
   ],
   "family_route_counts": {
     "tools.py": 118,
-    "portability.py": 52,
+    "portability.py": 56,
     "project_sessions.py": 25,
     "realtime.py": 20,
     "voice_capture.py": 3,
@@ -589,7 +589,7 @@
       "reason": "Would talk to Docker / a real Postgres. Only the no-consent / dry-run / denial branches are captured."
     }
   ],
-  "fixture_count": 322,
+  "fixture_count": 330,
   "fixtures": [
     {
       "family": "tools.py",
@@ -6114,6 +6114,58 @@
     {
       "family": "portability.py",
       "name": "archive_import",
+      "branch": "replacement_confirmation_required",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/import",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": "replace"
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Set confirm to true to replace the Knowledge Graph."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_import",
+      "branch": "invalid_mode",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/import",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": 3
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Archive import mode must be merge or replace."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_import",
       "branch": "auth_denied",
       "method": "POST",
       "path": "/api/knowledge-graph/archive/import",
@@ -6158,6 +6210,58 @@
       },
       "response_body": {
         "detail": "Brain archive not found: /no/such/archive.latticebrain"
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_restore",
+      "branch": "replacement_confirmation_required",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/restore",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x"
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Set confirm to true to replace the Knowledge Graph."
+      }
+    },
+    {
+      "family": "portability.py",
+      "name": "archive_restore",
+      "branch": "merge_mode_rejected",
+      "method": "POST",
+      "path": "/api/knowledge-graph/archive/restore",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825",
+        "content-type": "application/json",
+        "x-lattice-language": "en"
+      },
+      "request_body": {
+        "path": "/no/such/archive.latticebrain",
+        "passphrase": "x",
+        "mode": "merge",
+        "dry_run": true
+      },
+      "status": 400,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "Archive restore mode must be replace."
       }
     },
     {
@@ -12772,7 +12876,8 @@
           },
           "execution_mode": "async",
           "inputs": {},
-          "updated_at": "@ts"
+          "updated_at": "@ts",
+          "durable_id": "$workflow_run_id"
         },
         "execution_mode": "async",
         "accepted": true,
@@ -13188,15 +13293,12 @@
         "origin": "http://127.0.0.1:4825"
       },
       "request_body": null,
-      "status": 200,
+      "status": 409,
       "response_headers": {
         "content-type": "application/json"
       },
       "response_body": {
-        "stopped": false,
-        "reason": "run already finished",
-        "run_id": "$workflow_run_id",
-        "status": "ok"
+        "detail": "현재 실행 상태에서는 이 작업을 할 수 없습니다."
       }
     },
     {
@@ -13211,14 +13313,12 @@
         "origin": "http://127.0.0.1:4825"
       },
       "request_body": null,
-      "status": 200,
+      "status": 404,
       "response_headers": {
         "content-type": "application/json"
       },
       "response_body": {
-        "stopped": false,
-        "reason": "run not found",
-        "run_id": "run-missing"
+        "detail": "워크플로 실행을 찾을 수 없습니다."
       }
     },
     {
@@ -13281,7 +13381,7 @@
         "content-type": "application/json"
       },
       "response_body": {
-        "detail": "run is not awaiting approval"
+        "detail": "현재 실행 상태에서는 이 작업을 할 수 없습니다."
       },
       "note": "a finished run is 409 — not awaiting approval"
     },
@@ -13300,12 +13400,12 @@
       "request_body": {
         "approved": true
       },
-      "status": 500,
+      "status": 404,
       "response_headers": {
-        "content-type": "text/plain; charset=utf-8"
+        "content-type": "application/json"
       },
       "response_body": {
-        "@text": "Internal Server Error"
+        "detail": "워크플로 실행을 찾을 수 없습니다."
       }
     },
     {
@@ -14236,6 +14336,86 @@
       },
       "response_body": {
         "detail": "인증이 필요합니다."
+      }
+    },
+    {
+      "family": "workflow_designer.py",
+      "name": "inspect_workflow_run",
+      "branch": "error_not_found",
+      "method": "GET",
+      "path": "/workflows/api/runs/run-missing/inspect",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825"
+      },
+      "request_body": null,
+      "status": 404,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "워크플로 실행을 찾을 수 없습니다."
+      }
+    },
+    {
+      "family": "workflow_designer.py",
+      "name": "export_workflow_run_trace",
+      "branch": "error_not_found",
+      "method": "GET",
+      "path": "/workflows/api/runs/run-missing/trace",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825"
+      },
+      "request_body": null,
+      "status": 404,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "워크플로 실행을 찾을 수 없습니다."
+      }
+    },
+    {
+      "family": "workflow_designer.py",
+      "name": "approve_workflow_step",
+      "branch": "error_not_found",
+      "method": "POST",
+      "path": "/workflows/api/runs/run-missing/steps/step/approve",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825"
+      },
+      "request_body": null,
+      "status": 404,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "워크플로 실행을 찾을 수 없습니다."
+      }
+    },
+    {
+      "family": "workflow_designer.py",
+      "name": "retry_workflow_step",
+      "branch": "error_not_found",
+      "method": "POST",
+      "path": "/workflows/api/runs/run-missing/steps/step/retry",
+      "query": {},
+      "request_headers": {
+        "cookie": "session:owner",
+        "origin": "http://127.0.0.1:4825"
+      },
+      "request_body": null,
+      "status": 404,
+      "response_headers": {
+        "content-type": "application/json"
+      },
+      "response_body": {
+        "detail": "워크플로 실행을 찾을 수 없습니다."
       }
     }
   ]

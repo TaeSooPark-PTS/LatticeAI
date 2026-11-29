@@ -10,19 +10,38 @@ use super::super::DEFAULT_WORKSPACE_ID;
 use super::{step_id, ToolContext};
 use crate::toolsurface::mcp;
 
+fn tool_name<'a>(step: &'a Value, config: &'a Value) -> &'a str {
+    config
+        .get("tool")
+        .or_else(|| config.get("name"))
+        .or_else(|| step.get("tool"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+pub(in crate::governance::workflow_designer) fn tool_is_read_only(
+    step: &Value,
+    config: &Value,
+) -> bool {
+    matches!(
+        tool_name(step, config),
+        "list_dir"
+            | "read_file"
+            | "workspace_tree"
+            | "grep"
+            | "knowledge_search"
+            | "knowledge_tree"
+            | "git_status"
+    )
+}
+
 pub(super) fn execute_tool(
     step: &Value,
     config: &Value,
     inputs: &Value,
     tools: Option<&ToolContext<'_>>,
 ) -> Value {
-    let name = config
-        .get("tool")
-        .or_else(|| config.get("name"))
-        .or_else(|| step.get("tool"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let name = tool_name(step, config);
     if name.is_empty() {
         return json!({
             "status": "manual",
@@ -35,7 +54,7 @@ pub(super) fn execute_tool(
             "detail": format!("tool '{name}' has no governed dispatch attached to this process"),
         });
     };
-    if !mcp::is_native_tool(&name) {
+    if !mcp::is_native_tool(name) {
         return json!({
             "status": "manual",
             "detail": format!("tool '{name}' has no native executor"),
@@ -56,7 +75,7 @@ pub(super) fn execute_tool(
         Path::new(""),
         ctx.identity,
         ctx.headers,
-        &name,
+        name,
         &args,
     ) {
         Ok(result) => json!({
@@ -83,13 +102,15 @@ pub(super) fn execute_notification(
         .or_else(|| step.get("message"))
         .and_then(Value::as_str)
         .unwrap_or("workflow notification");
-    let event = store.record_notification(
+    let Ok(event) = store.record_notification(
         scope,
         json!({
             "node": step_id(step),
             "message": message,
         }),
-    );
+    ) else {
+        return json!({"status": "failed", "detail": "could not save the notification"});
+    };
     json!({
         "status": "ok",
         "detail": "recorded a workspace timeline notification",
@@ -167,6 +188,18 @@ pub(super) fn execute_graph(
     }
 }
 
+pub(in crate::governance::workflow_designer) fn output_writes_timeline(
+    step: &Value,
+    config: &Value,
+) -> bool {
+    config["review_queue"].as_bool() == Some(true)
+        || config
+            .get("value")
+            .or_else(|| step.get("value"))
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.to_ascii_lowercase().contains("review"))
+}
+
 pub(super) fn execute_output(
     step: &Value,
     config: &Value,
@@ -178,19 +211,16 @@ pub(super) fn execute_output(
         .or_else(|| step.get("value"))
         .cloned()
         .unwrap_or(json!("output recorded"));
-    let review_inbox = config.get("review_queue").and_then(Value::as_bool) == Some(true)
-        || config
-            .get("value")
-            .and_then(Value::as_str)
-            .is_some_and(|text| text.to_ascii_lowercase().contains("review"));
-    if review_inbox {
-        let event = store.record_notification(
+    if output_writes_timeline(step, config) {
+        let Ok(event) = store.record_notification(
             scope,
             json!({
                 "node": step_id(step),
                 "message": value,
             }),
-        );
+        ) else {
+            return json!({"status": "failed", "detail": "could not save the notification"});
+        };
         return json!({
             "status": "ok",
             "detail": "delivered output to the workspace timeline (review inbox)",

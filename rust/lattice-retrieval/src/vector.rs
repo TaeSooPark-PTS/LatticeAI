@@ -17,7 +17,6 @@ pub const VECTOR_INDEX_ENV: &str = "LATTICEAI_VECTOR_INDEX";
 pub const DEFAULT_VECTOR_MAX_CANDIDATES: i64 = 10_000;
 pub const VECTOR_MAX_CANDIDATES_CEILING: i64 = 500_000;
 pub const BRUTE_FORCE_BACKEND: &str = "bruteforce-cosine";
-pub const HNSW_AUTO_MIN_ROWS: i64 = 512;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackendSelection {
@@ -37,7 +36,13 @@ impl BackendSelection {
         map.insert("name".into(), Value::String(self.name.clone()));
         map.insert("approx".into(), Value::Bool(self.approx));
         map.insert("exhaustive".into(), Value::Bool(self.exhaustive));
-        map.insert("honored".into(), Value::Bool(self.requested == self.name));
+        map.insert(
+            "honored".into(),
+            Value::Bool(
+                self.requested == self.name
+                    || (self.requested == "hnsw" && self.name == "hnsw+rescore"),
+            ),
+        );
         map.insert(
             "detail".into(),
             self.detail
@@ -58,14 +63,6 @@ fn brute(requested: &str, detail: Option<String>) -> BackendSelection {
         exhaustive: true,
         detail,
     }
-}
-
-pub fn explicit_bruteforce_pinned() -> bool {
-    let raw = std::env::var(VECTOR_INDEX_ENV).unwrap_or_default();
-    matches!(
-        raw.trim().to_ascii_lowercase().as_str(),
-        "brute" | "bruteforce"
-    )
 }
 
 pub fn resolve_vector_index() -> BackendSelection {
@@ -150,8 +147,7 @@ pub(crate) fn recall_report_custom(
             "partial recall: scored the {scanned} most recently indexed vectors of {total}. \
              The cut is by index recency, not similarity, so older matches were never \
              compared. Raise {VECTOR_MAX_CANDIDATES_ENV} (0 = scan everything), or switch to \
-             an index that covers the whole set: {VECTOR_INDEX_ENV}=hnsw (needs the optional \
-             hnsw extra) or install sqlite-vec."
+             an index that covers the whole set: {VECTOR_INDEX_ENV}=hnsw or install sqlite-vec."
         ))
     } else {
         approx_detail.map(str::to_string)
@@ -264,16 +260,6 @@ pub fn vector_match(row: &VectorRow, score: f64) -> Map<String, Value> {
     item
 }
 
-pub fn should_try_hnsw(selection: &BackendSelection, candidates_total: i64) -> bool {
-    if selection.requested == "hnsw" && selection.name == "hnsw" {
-        return true;
-    }
-    selection.requested == "brute"
-        && selection.detail.is_none()
-        && candidates_total >= HNSW_AUTO_MIN_ROWS
-        && crate::vector_hnsw::hnsw_worker_is_bound()
-}
-
 pub fn vector_search(
     conn: &Connection,
     model: &LocalEmbeddingModel,
@@ -322,17 +308,21 @@ pub fn vector_search(
         }
     }
 
-    let mut index_block = selection.as_json();
-    if should_try_hnsw(&selection, candidates_total) {
-        match crate::vector_hnsw::try_hnsw(&query, &query_vector, conn, model, limit, min_score) {
+    let selection = if selection.name == "hnsw" {
+        let request = crate::vector_hnsw::SearchQuery {
+            text: &query,
+            vector: &query_vector,
+            limit,
+            min_score,
+            total: candidates_total,
+        };
+        match crate::vector_hnsw::try_hnsw(conn, model, request) {
             Ok(payload) => return Ok(payload),
-            Err(reason) => {
-                if selection.requested == "hnsw" {
-                    index_block = crate::vector_hnsw::fallback_selection(&reason).as_json();
-                }
-            }
+            Err(reason) => crate::vector_hnsw::fallback_selection(&reason),
         }
-    }
+    } else {
+        selection
+    };
 
     let mut sql = format!("{VECTOR_ROW_SELECT} ORDER BY ve.indexed_at DESC");
     if cap.is_some() {
@@ -352,7 +342,13 @@ pub fn vector_search(
             .collect(),
     };
 
-    let recall = recall_report(&backend, cap, candidates_total, rows.len() as i64, None);
+    let recall = recall_report(
+        &selection.backend,
+        cap,
+        candidates_total,
+        rows.len() as i64,
+        None,
+    );
 
     let mut scored: Vec<Map<String, Value>> = Vec::new();
     for row in &rows {
@@ -379,7 +375,7 @@ pub fn vector_search(
         Value::Array(scored.into_iter().map(Value::Object).collect()),
     );
     out.insert("recall".into(), recall);
-    out.insert("index".into(), index_block);
+    out.insert("index".into(), selection.as_json());
     Ok(Value::Object(out))
 }
 
@@ -396,30 +392,6 @@ pub(crate) fn sort_key(item: &Map<String, Value>) -> (f64, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn auto_hnsw_stays_off_for_small_stores_and_unbound_workers() {
-        assert!(!should_try_hnsw(&brute("brute", None), 10));
-        assert!(
-            !should_try_hnsw(&brute("brute", None), HNSW_AUTO_MIN_ROWS),
-            "a store at the threshold still needs a bound worker"
-        );
-        assert!(should_try_hnsw(
-            &BackendSelection {
-                requested: "hnsw".into(),
-                name: "hnsw".into(),
-                backend: "hnsw".into(),
-                approx: true,
-                exhaustive: false,
-                detail: None,
-            },
-            1
-        ));
-        assert!(!should_try_hnsw(
-            &brute("quantized", Some("not implemented".into())),
-            HNSW_AUTO_MIN_ROWS
-        ));
-    }
 
     #[test]
     fn backend_selection_reports_what_it_did() {

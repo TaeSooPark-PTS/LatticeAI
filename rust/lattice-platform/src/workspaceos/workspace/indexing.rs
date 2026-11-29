@@ -101,28 +101,9 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-pub fn pause_answer(source: Value, watch: Value) -> Value {
-    json!({"status": "ok", "source": source, "watch": watch})
-}
-
-pub fn stopped_without_watcher(source_id: &str) -> Value {
-    json!({"stopped": false, "source_id": source_id})
-}
-
-pub fn not_watching(source_id: &str) -> Value {
-    json!({"watching": false, "source_id": source_id})
-}
-
-pub fn source_by_id(graph: Option<&dyn GraphReads>, source_id: &str) -> Option<Value> {
-    let sources = listify(
-        graph?
-            .local_sources()
-            .unwrap_or_else(|| json!({}))
-            .get("sources"),
-    );
-    sources
-        .into_iter()
-        .find(|item| item.get("id").and_then(Value::as_str) == Some(source_id))
+pub fn watch_dashboard(mut payload: Value) -> Value {
+    payload["totals"] = json!({"success": 0, "failed": 0, "nodes": 0, "edges": 0});
+    payload
 }
 
 pub fn remove_answer(result: Value) -> Value {
@@ -232,34 +213,11 @@ mod tests {
     }
 
     #[test]
-    fn the_control_answers_are_the_shapes_python_builds() {
-        assert_eq!(
-            pause_answer(json!({"id": "s"}), stopped_without_watcher("s")),
-            json!({"status": "ok", "source": {"id": "s"},
-                   "watch": {"stopped": false, "source_id": "s"}})
-        );
-        assert_eq!(
-            not_watching("s"),
-            json!({"watching": false, "source_id": "s"})
-        );
+    fn removal_preserves_the_result() {
         assert_eq!(
             remove_answer(json!({"removed": 3, "source_id": "s"})),
             json!({"status": "ok", "removed": 3, "source_id": "s"})
         );
-        assert_eq!(
-            remove_answer(json!("not an object")),
-            json!({"status": "ok"})
-        );
-    }
-
-    #[test]
-    fn a_source_can_be_looked_up_for_the_resume_path() {
-        let graph = Graph {
-            stats: json!({}),
-            sources: json!({"sources": [{"id": "s1"}, {"id": "s2"}]}),
-        };
-        assert_eq!(source_by_id(Some(&graph), "s2"), Some(json!({"id": "s2"})));
-        assert_eq!(source_by_id(Some(&graph), "nope"), None);
-        assert_eq!(source_by_id(None, "s1"), None);
+        assert_eq!(remove_answer(json!("invalid")), json!({"status": "ok"}));
     }
 }

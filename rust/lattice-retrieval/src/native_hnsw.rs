@@ -3,61 +3,11 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
-use rusqlite::Connection;
-use serde_json::Value;
+use rusqlite::{Connection, OpenFlags};
 
 const MAX_NEIGHBORS: usize = 24;
 const EF_CONSTRUCTION: usize = 64;
 const TOMBSTONE_REBUILD_RATIO: f64 = 0.20;
-
-#[derive(Debug, Clone)]
-pub struct SidecarMeta {
-    pub embedding_model: String,
-    pub embedding_dim: i64,
-    pub active_count: usize,
-    pub deleted_count: usize,
-}
-
-pub fn read_sidecar_meta(db_path: &Path) -> Option<SidecarMeta> {
-    let meta_path = db_path.with_extension("hnsw.meta.json");
-    let raw = std::fs::read_to_string(meta_path).ok()?;
-    let val: Value = serde_json::from_str(&raw).ok()?;
-    let model = val.get("embedding_model")?.as_str()?.to_string();
-    let dim = val.get("embedding_dim")?.as_i64()?;
-    let labels = val
-        .get("labels")
-        .and_then(Value::as_array)
-        .map(Vec::len)
-        .unwrap_or(0);
-    let deleted = val
-        .get("deleted_labels")
-        .and_then(Value::as_array)
-        .map(Vec::len)
-        .unwrap_or(0);
-    Some(SidecarMeta {
-        embedding_model: model,
-        embedding_dim: dim,
-        active_count: labels.saturating_sub(deleted),
-        deleted_count: deleted,
-    })
-}
-
-pub fn check_disk_sidecar_alignment(
-    db_path: &Path,
-    model_id: &str,
-    dim: i64,
-) -> Result<(), String> {
-    let Some(meta) = read_sidecar_meta(db_path) else {
-        return Ok(());
-    };
-    if meta.embedding_dim != dim || meta.embedding_model != model_id {
-        return Err(format!(
-            "disk HNSW sidecar mismatch ({} / {}d vs active {} / {}d)",
-            meta.embedding_model, meta.embedding_dim, model_id, dim
-        ));
-    }
-    Ok(())
-}
 
 #[derive(Clone, Copy, PartialEq)]
 struct ScoredSlot {
@@ -115,7 +65,6 @@ pub struct NativeHnswGraph {
     nodes: Vec<GraphNode>,
     by_id: HashMap<String, usize>,
     deleted_slots: usize,
-    watermark_indexed_at: String,
 }
 
 impl NativeHnswGraph {
@@ -125,7 +74,6 @@ impl NativeHnswGraph {
             nodes: Vec::new(),
             by_id: HashMap::new(),
             deleted_slots: 0,
-            watermark_indexed_at: String::new(),
         }
     }
 
@@ -236,8 +184,11 @@ impl NativeHnswGraph {
         if raw_vec.len() != self.dim {
             return;
         }
+        let unit_vec = Self::normalize(raw_vec);
         if let Some(&existing) = self.by_id.get(&item_id) {
-            if self.nodes[existing].text_hash == text_hash && !self.nodes[existing].deleted {
+            if self.nodes[existing].text_hash == text_hash
+                && self.nodes[existing].unit_vec == unit_vec
+            {
                 return;
             }
             self.nodes[existing].deleted = true;
@@ -245,7 +196,6 @@ impl NativeHnswGraph {
             self.by_id.remove(&item_id);
         }
 
-        let unit_vec = Self::normalize(raw_vec);
         let near = self.beam_search(&unit_vec, EF_CONSTRUCTION);
         let neighbors: Vec<usize> = near
             .into_iter()
@@ -352,7 +302,14 @@ fn decode_f32_blob(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
 
 const MAX_CACHED_GRAPHS: usize = 32;
 
-type NativeGraphs = HashMap<(std::path::PathBuf, String, usize), NativeHnswGraph>;
+struct CachedGraph {
+    monitor: Connection,
+    version: Option<i64>,
+    watermark: Option<(i64, String, i64)>,
+    graph: NativeHnswGraph,
+}
+
+type NativeGraphs = HashMap<(std::path::PathBuf, String, usize), CachedGraph>;
 
 static NATIVE_CACHE: OnceLock<Mutex<NativeGraphs>> = OnceLock::new();
 
@@ -365,7 +322,12 @@ pub fn invalidate_db(path: &Path) {
     cache()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .retain(|(db_path, _, _), _| db_path != &path);
+        .retain(|(db_path, _, _), _| {
+            db_path != &path
+                && db_path
+                    .canonicalize()
+                    .map_or(true, |canonical| canonical != path)
+        });
 }
 
 pub fn query_native_hnsw(
@@ -375,44 +337,80 @@ pub fn query_native_hnsw(
     query_vector: &[f64],
     k: usize,
 ) -> Result<(Vec<String>, usize), String> {
-    if let Some(p) = conn.path().filter(|p| !p.is_empty()) {
-        check_disk_sidecar_alignment(Path::new(p), model_id, dim as i64)?;
+    if std::env::var("LATTICEAI_NATIVE_HNSW").is_ok_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "off"
+        )
+    }) {
+        return Err("LATTICEAI_NATIVE_HNSW disables native HNSW".into());
     }
-    let db_key = conn
-        .path()
-        .filter(|p| !p.is_empty())
-        .map(Path::new)
-        .map(|path| {
-            (
-                path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
-                model_id.to_owned(),
-                dim,
-            )
-        });
 
-    if let Some(key) = db_key {
+    if let Some(path) = conn
+        .path()
+        .filter(|p| !p.is_empty() && conn.is_autocommit())
+    {
+        let path = Path::new(path).to_path_buf();
+        let key = (path, model_id.to_owned(), dim);
         let mut guard = cache()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !guard.contains_key(&key) && guard.len() >= MAX_CACHED_GRAPHS {
-            if let Some(evict) = guard.keys().next().cloned() {
-                guard.remove(&evict);
+        let cached = match guard.get_mut(&key) {
+            Some(cached) => cached,
+            None => {
+                if guard.len() >= MAX_CACHED_GRAPHS {
+                    if let Some(evict) = guard.keys().next().cloned() {
+                        guard.remove(&evict);
+                    }
+                }
+                let monitor = Connection::open_with_flags(&key.0, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .map_err(|e| e.to_string())?;
+                guard.entry(key).or_insert(CachedGraph {
+                    monitor,
+                    version: None,
+                    watermark: None,
+                    graph: NativeHnswGraph::new(dim),
+                })
             }
+        };
+        let version: i64 = cached
+            .monitor
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        if cached.version != Some(version) {
+            let watermark =
+                vector_watermark(&cached.monitor, model_id, dim).map_err(|e| e.to_string())?;
+            if cached.watermark.as_ref() != Some(&watermark) {
+                cached.version = None;
+                cached.watermark = None;
+                sync_graph_with_conn(&cached.monitor, model_id, dim, &mut cached.graph)
+                    .map_err(|e| e.to_string())?;
+                cached.watermark = Some(watermark);
+            }
+            cached.version = Some(version);
         }
-        let graph = guard
-            .entry(key)
-            .or_insert_with(|| NativeHnswGraph::new(dim));
-        sync_graph_with_conn(conn, model_id, dim, graph)?;
-        let active = graph.active_len();
-        let ids = graph.query(query_vector, k);
-        Ok((ids, active))
+        Ok((
+            cached.graph.query(query_vector, k),
+            cached.graph.active_len(),
+        ))
     } else {
         let mut graph = NativeHnswGraph::new(dim);
-        sync_graph_with_conn(conn, model_id, dim, &mut graph)?;
-        let active = graph.active_len();
-        let ids = graph.query(query_vector, k);
-        Ok((ids, active))
+        sync_graph_with_conn(conn, model_id, dim, &mut graph).map_err(|e| e.to_string())?;
+        Ok((graph.query(query_vector, k), graph.active_len()))
     }
+}
+
+fn vector_watermark(
+    conn: &Connection,
+    model_id: &str,
+    dim: usize,
+) -> rusqlite::Result<(i64, String, i64)> {
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(indexed_at), ''), COALESCE(SUM(rowid), 0)
+         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2",
+        rusqlite::params![model_id, dim as i64],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
 }
 
 fn sync_graph_with_conn(
@@ -420,79 +418,34 @@ fn sync_graph_with_conn(
     model_id: &str,
     dim: usize,
     graph: &mut NativeHnswGraph,
-) -> Result<(), String> {
-    let mut id_stmt = conn
-        .prepare(
-            "SELECT item_id FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2",
-        )
-        .map_err(|e| e.to_string())?;
-    let present: HashSet<String> = id_stmt
-        .query_map(rusqlite::params![model_id, dim as i64], |r| {
-            r.get::<_, String>(0)
-        })
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .collect();
-
-    let needs_full_rebuild = graph.remove_missing(&present) || graph.active_len() == 0;
-    if needs_full_rebuild {
-        *graph = NativeHnswGraph::new(dim);
-    }
-
-    let sql = if graph.watermark_indexed_at.is_empty() {
-        "SELECT item_id, COALESCE(text_hash, ''), embedding, COALESCE(indexed_at, '') 
-         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2 
-         ORDER BY indexed_at ASC"
-    } else {
-        "SELECT item_id, COALESCE(text_hash, ''), embedding, COALESCE(indexed_at, '') 
-         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2 
-         AND COALESCE(indexed_at, '') >= ?3 ORDER BY indexed_at ASC"
-    };
-
-    let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-    let prev_wm = graph.watermark_indexed_at.clone();
-    let mut max_ts = prev_wm.clone();
-
-    if prev_wm.is_empty() {
-        let rows = stmt
-            .query_map(rusqlite::params![model_id, dim as i64], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for (id, hash, blob, ts) in rows.flatten() {
-            if let Some(vec) = decode_f32_blob(&blob, dim) {
-                graph.upsert(id, hash, &vec);
-            }
-            if ts > max_ts {
-                max_ts = ts;
-            }
-        }
-    } else {
-        let rows = stmt
-            .query_map(rusqlite::params![model_id, dim as i64, prev_wm], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for (id, hash, blob, ts) in rows.flatten() {
-            if let Some(vec) = decode_f32_blob(&blob, dim) {
-                graph.upsert(id, hash, &vec);
-            }
-            if ts > max_ts {
-                max_ts = ts;
-            }
+) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT item_id, COALESCE(text_hash, ''), embedding
+         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2
+         ORDER BY indexed_at ASC, item_id ASC",
+    )?;
+    let vectors = stmt.query_map(rusqlite::params![model_id, dim as i64], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Vec<u8>>(2)?,
+        ))
+    })?;
+    let mut present = HashSet::new();
+    for vector in vectors {
+        let (id, hash, blob) = vector?;
+        if let Some(vector) = decode_f32_blob(&blob, dim) {
+            present.insert(id.clone());
+            graph.upsert(id, hash, &vector);
         }
     }
-    graph.watermark_indexed_at = max_ts;
+    if graph.remove_missing(&present) {
+        let mut rebuilt = NativeHnswGraph::new(dim);
+        for node in graph.nodes.iter().filter(|node| !node.deleted) {
+            rebuilt.upsert(node.item_id.clone(), node.text_hash.clone(), &node.unit_vec);
+        }
+        *graph = rebuilt;
+    }
     Ok(())
 }
 
@@ -505,6 +458,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("brain.sqlite");
         let conn = Connection::open(&db).unwrap();
+        std::fs::write(
+            db.with_extension("hnsw.meta.json"),
+            r#"{"embedding_model":"legacy","embedding_dim":384}"#,
+        )
+        .unwrap();
         conn.execute_batch(
             "CREATE TABLE vector_embeddings (
             item_id TEXT, text_hash TEXT, embedding BLOB, indexed_at TEXT,
@@ -530,6 +488,16 @@ mod tests {
                 .1,
             1
         );
+        insert("ingested", "2026-11-30");
+        let another_reader = Connection::open(&db).unwrap();
+        let (hits, count) = query_native_hnsw(&another_reader, "model", 2, &[1.0, 0.0], 5).unwrap();
+        assert_eq!(count, 2);
+        assert!(hits.iter().any(|id| id == "ingested"));
+        conn.execute(
+            "DELETE FROM vector_embeddings WHERE item_id = 'ingested'",
+            [],
+        )
+        .unwrap();
         insert("restored", "2026-11-27");
         invalidate_db(&db);
         let (hits, count) = query_native_hnsw(&conn, "model", 2, &[1.0, 0.0], 5).unwrap();

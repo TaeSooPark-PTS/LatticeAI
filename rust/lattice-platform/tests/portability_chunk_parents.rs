@@ -265,7 +265,7 @@ async fn the_backup_zip_restores_parent_sections() {
 async fn the_encrypted_archive_carries_parents_through_replace_and_merge() {
     let source = Install::start().await;
     source.seed(true);
-    let path = source.data.join("full.latticebrain");
+    let path = source.data.join("workspace_exports/full.latticebrain");
     let created = source
         .ok(
             "/api/knowledge-graph/archive",
@@ -283,6 +283,7 @@ async fn the_encrypted_archive_carries_parents_through_replace_and_merge() {
                     "path": path.to_string_lossy(),
                     "passphrase": "correct-horse",
                     "mode": mode,
+                    "confirm": mode == "replace",
                 }),
             )
             .await;
@@ -295,7 +296,7 @@ async fn the_encrypted_archive_carries_parents_through_replace_and_merge() {
 async fn an_archive_of_a_store_without_the_parent_table_still_restores() {
     let source = Install::start().await;
     source.seed(false);
-    let path = source.data.join("legacy.latticebrain");
+    let path = source.data.join("workspace_exports/legacy.latticebrain");
     let created = source
         .ok(
             "/api/knowledge-graph/archive",
@@ -312,6 +313,7 @@ async fn an_archive_of_a_store_without_the_parent_table_still_restores() {
                     "path": path.to_string_lossy(),
                     "passphrase": "correct-horse",
                     "mode": mode,
+                    "confirm": mode == "replace",
                 }),
             )
             .await;

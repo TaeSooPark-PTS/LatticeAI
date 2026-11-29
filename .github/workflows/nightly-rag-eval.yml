@@ -24,10 +24,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
 
@@ -42,7 +42,8 @@ jobs:
           cargo test --release -p lattice-retrieval --test neural_rag_eval \
             the_chat_retriever_report_is_written_for_the_nightly_workflow -- --ignored --exact
 
-      - name: Run real-model RAG evaluation (graceful skip when endpoints unset)
+      - name: Run retrieval and real-model RAG gates
+        id: rag-gate
         env:
           LATTICE_EVAL_LOCAL_ENDPOINT: ${{ vars.LATTICE_EVAL_LOCAL_ENDPOINT || secrets.LATTICE_EVAL_LOCAL_ENDPOINT }}
           LATTICE_EVAL_LOCAL_MODEL: ${{ vars.LATTICE_EVAL_LOCAL_MODEL || 'mlx-community/Qwen3.8-27B-4bit' }}
@@ -55,6 +56,10 @@ jobs:
             --limit "$SAMPLE_LIMIT" \
             --retrieval-report chat_retrieval_report.json \
             > rag_eval_report.json
+      - name: Summarize RAG evaluation
+        if: always() && steps.rag-gate.outcome != 'skipped'
+        run: |
+          test -s rag_eval_report.json
           cat rag_eval_report.json
           python3 - <<'PY'
           import json
@@ -63,7 +68,9 @@ jobs:
           report = json.loads(Path("rag_eval_report.json").read_text(encoding="utf-8"))
           retrieval = report.get("retrieval", {})
           def pct(value):
-              return f"{value*100:.1f}%" if isinstance(value, (int, float)) else "-"
+              return f"{value*100:.1f}%" if type(value) in (int, float) else "-"
+          def score(value):
+              return f"{value:.3f}" if type(value) in (int, float) else "-"
           lines = [
               "## Nightly Real-Model RAG Evaluation Summary",
               f"- Dataset: `{report['dataset_version']}`",
@@ -72,7 +79,7 @@ jobs:
               "",
               "| Recall@5 | MRR | NDCG@10 | Superseded Excluded | Workspace Leaks | Queries |",
               "|---|---|---|---|---|---|",
-              f"| {pct(retrieval.get('recall_at_5'))} | {retrieval.get('mrr', 0):.3f} | {retrieval.get('ndcg_at_10', 0):.3f} | {pct(retrieval.get('superseded_exclusion_rate'))} | {retrieval.get('workspace_boundary_leaks', '-')} | {retrieval.get('answerable_queries', '-')} |",
+              f"| {pct(retrieval.get('recall_at_5'))} | {score(retrieval.get('mrr'))} | {score(retrieval.get('ndcg_at_10'))} | {pct(retrieval.get('superseded_exclusion_rate'))} | {retrieval.get('workspace_boundary_leaks', '-')} | {retrieval.get('answerable_queries', '-')} |",
               "",
               "### Generation",
               "",
@@ -90,6 +97,8 @@ jobs:
               lines.append(
                   f"| {r.get('provider')} | {r.get('execution_location')} | `{r.get('model_id')}` | `{status}` | {csr} | {faith} | {recency} | {unsup} | {fab} | {abst} |"
               )
+          for error in report.get("gate_errors", []):
+              lines.append(f"- Gate failure: {error}")
           summary_path = Path(
               __import__("os").environ.get("GITHUB_STEP_SUMMARY", "/tmp/rag_eval_summary.md")
           )
@@ -97,7 +106,8 @@ jobs:
           PY
 
       - name: Upload RAG evaluation report artifact
-        uses: actions/upload-artifact@v4
+        if: always() && steps.rag-gate.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nightly-rag-eval-report
           path: rag_eval_report.json

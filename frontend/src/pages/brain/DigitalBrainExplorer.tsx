@@ -23,7 +23,6 @@ const Brain3DCanvas = React.lazy(() =>
 export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
-  const theme = useAppStore((state) => state.theme);
   const focusedGraphNodeId = useAppStore((state) => state.focusedGraphNodeId);
   const setFocusedGraphNodeId = useAppStore((state) => state.setFocusedGraphNodeId);
   const graphViewMode = useAppStore((state) => state.graphViewMode);
@@ -31,7 +30,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const showSuperseded = useAppStore((state) => state.showSuperseded);
   const setShowSuperseded = useAppStore((state) => state.setShowSuperseded);
   const activeFiringTrace = useAppStore((state) => state.activeFiringTrace);
-  const parsed = React.useMemo(() => parseGraph(data, language), [data, language, theme]);
+  const parsed = React.useMemo(() => parseGraph(data, language), [data, language]);
   const [search, setSearch] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("all");
   const [conflictsOnly, setConflictsOnly] = React.useState(false);
@@ -76,7 +75,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
     collapsedGroups,
     selectedId,
     labelMode,
-    maxNodes: 220,
+    maxNodes: 500,
     conflictsOnly,
     showSuperseded,
   }), [parsed, search, groupFilter, minImportance, collapsedGroups, selectedId, labelMode, conflictsOnly, showSuperseded]);

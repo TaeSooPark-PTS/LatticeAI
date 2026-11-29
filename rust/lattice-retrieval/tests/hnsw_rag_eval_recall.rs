@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 const K: usize = 10;
 const CHURN_ROUNDS: usize = 5;
-const RECALL_FLOOR: f64 = 0.90;
+const RECALL_FLOOR: f64 = 0.99;
 
 #[derive(Debug, Deserialize)]
 struct EvalDataset {

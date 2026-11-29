@@ -1,6 +1,120 @@
 {
   "components": {
     "schemas": {
+      "ArchiveMergeReport": {
+        "properties": {
+          "additions": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicts": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tables": {
+            "additionalProperties": {
+              "properties": {
+                "additions": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "conflicts": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "unchanged": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "additions",
+                "unchanged",
+                "conflicts"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "unchanged": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "additions",
+          "unchanged",
+          "conflicts",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "ArchiveModeResult": {
+        "additionalProperties": true,
+        "properties": {
+          "merge": {
+            "$ref": "#/components/schemas/ArchiveMergeReport"
+          },
+          "mode": {
+            "enum": [
+              "merge",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pre_restore_backup": {
+            "type": "string"
+          },
+          "preview": {
+            "properties": {
+              "current_counts": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              "merge": {
+                "$ref": "#/components/schemas/ArchiveMergeReport"
+              },
+              "point_in_time": {
+                "const": true,
+                "type": "boolean"
+              },
+              "resulting_counts": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "point_in_time"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "dry_run",
+              "imported",
+              "restored"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "path"
+        ],
+        "type": "object"
+      },
       "BackupRequest": {
         "properties": {
           "path": {
@@ -16,6 +130,29 @@
           }
         },
         "title": "BackupRequest",
+        "type": "object"
+      },
+      "CloudTokenBudget": {
+        "properties": {
+          "max_tokens_per_session": {
+            "type": "integer"
+          },
+          "max_tokens_per_turn": {
+            "type": "integer"
+          },
+          "session_remaining": {
+            "type": "integer"
+          },
+          "session_used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_tokens_per_turn",
+          "max_tokens_per_session",
+          "session_used",
+          "session_remaining"
+        ],
         "type": "object"
       },
       "CreateProjectRequest": {
@@ -279,6 +416,44 @@
         "title": "EncryptedArchiveRequest",
         "type": "object"
       },
+      "EncryptedImportRequest": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "Must be true when applying a replacement. Previews do not require confirmation.",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "Calculate a point-in-time estimate without changing the graph or its attachments.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "merge",
+            "enum": [
+              "merge",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "passphrase": {
+            "title": "Passphrase",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "passphrase"
+        ],
+        "title": "EncryptedImportRequest",
+        "type": "object"
+      },
       "EncryptedInspectRequest": {
         "properties": {
           "passphrase": {
@@ -307,13 +482,22 @@
         "properties": {
           "confirm": {
             "default": false,
+            "description": "Must be true when applying a replacement. Previews do not require confirmation.",
             "title": "Confirm",
             "type": "boolean"
           },
           "dry_run": {
             "default": false,
+            "description": "Calculate a point-in-time estimate without changing the graph or its attachments.",
             "title": "Dry Run",
             "type": "boolean"
+          },
+          "mode": {
+            "default": "replace",
+            "enum": [
+              "replace"
+            ],
+            "type": "string"
           },
           "passphrase": {
             "title": "Passphrase",
@@ -1269,7 +1453,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EncryptedRestoreRequest"
+                "$ref": "#/components/schemas/EncryptedImportRequest"
               }
             }
           },
@@ -1279,10 +1463,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveModeResult"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid mode, replacement confirmation, or archive."
           },
           "422": {
             "content": {
@@ -1351,10 +1540,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveModeResult"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Invalid mode, replacement confirmation, or archive."
           },
           "422": {
             "content": {
@@ -1881,7 +2075,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2100,7 +2305,29 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    },
+                    "would_block": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token_budget",
+                    "would_block"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2148,7 +2375,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -3103,9 +3341,9 @@
       }
     }
   },
-  "schema_count": 35,
+  "schema_count": 39,
   "source": "frontend/openapi.json",
-  "spec_version": "14.8.0",
+  "spec_version": "14.9.0",
   "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",
   "target": "lattice-platform (portability)",
   "wp": "R9"

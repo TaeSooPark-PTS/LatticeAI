@@ -500,12 +500,9 @@ pub fn ensure_bm25_node_stats_schema(conn: &Connection) -> Result<(), CoreError>
 }
 
 pub fn bm25_node_stats_exists(conn: &Connection) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bm25_node_stats'",
-        [],
-        |_| Ok(()),
-    )
-    .is_ok()
+    conn.prepare_cached("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bm25_node_stats'")
+        .and_then(|mut statement| statement.exists([]))
+        .unwrap_or(false)
 }
 
 pub fn upsert_bm25_node_stats(

@@ -290,6 +290,12 @@ impl SeamLog {
 fn fake_worker(seams: SeamLog, embedder: Option<(String, usize)>) -> Router {
     Router::new()
         .route(
+            "/worker/sysinfo",
+            axum::routing::get(|| async {
+                axum::Json(json!({"capabilities": {"llm_extraction_ready": true}}))
+            }),
+        )
+        .route(
             "/worker/extract",
             post({
                 let seams = seams.clone();

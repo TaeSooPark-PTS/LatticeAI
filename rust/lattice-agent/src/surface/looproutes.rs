@@ -224,7 +224,7 @@ fn refuse(status: StatusCode, detail: Value) -> Response {
 enum Outcome {
     Finished(AgentRunContext, Vec<Value>, Workspace),
     Paused(AgentRunContext, Value),
-    Unreachable(String),
+    Unreachable(String, Value),
     Denied(StatusCode, Value),
 }
 
@@ -232,7 +232,7 @@ async fn drive(
     state: &Arc<LoopState>,
     body: &RunBody,
     request: &RunRequest,
-    observer: Option<crate::kernel::agentloop::StepObserver>,
+    stream: Option<(mpsc::Sender<String>, Arc<std::sync::atomic::AtomicU64>)>,
 ) -> Outcome {
     let workspace = match state.resolve_workspace_for(body) {
         Ok(ws) => ws,
@@ -240,8 +240,20 @@ async fn drive(
     };
     let deps = state.deps_with_workspace(body, workspace.clone());
     let mut runtime = Runtime::new(deps);
-    if let Some(observer) = observer {
-        runtime = runtime.with_observer(observer);
+    if let Some((sender, dropped)) = &stream {
+        let steps = sender.clone();
+        let dropped = dropped.clone();
+        runtime = runtime
+            .with_stream(sender.clone())
+            .with_observer(Box::new(move |event| {
+                let frame = format!("event: agent_step\ndata: {event}\n\n");
+                if matches!(
+                    steps.try_send(frame),
+                    Err(mpsc::error::TrySendError::Full(_))
+                ) {
+                    dropped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }));
     }
     let mut ctx = AgentRunContext::new();
     ctx.executing_model = body.executing_model.clone();
@@ -251,17 +263,30 @@ async fn drive(
     ctx.state = AgentState::Planning;
     ctx.state_history.push(ctx.state.as_str().to_string());
 
-    if let Err(error) = runtime.plan(&mut ctx, request).await {
-        return Outcome::Unreachable(error.0);
+    let plan = runtime.plan(&mut ctx, request).await;
+    set_dropped_steps(&mut ctx, stream.as_ref());
+    if let Err(error) = plan {
+        return Outcome::Unreachable(error.0, ctx.trace.summary());
     }
     let requirements = runtime.approval_requirements(&ctx, request);
     if body.human_in_loop || requirements["requires_approval"] == json!(true) {
         return Outcome::Paused(ctx, requirements);
     }
     runtime.approve(&mut ctx, request, false);
-    match runtime.run_to_completion(&mut ctx, request).await {
+    let outcome = runtime.run_to_completion(&mut ctx, request).await;
+    set_dropped_steps(&mut ctx, stream.as_ref());
+    match outcome {
         Ok(()) => Outcome::Finished(ctx, runtime.audit, workspace),
-        Err(error) => Outcome::Unreachable(error.0),
+        Err(error) => Outcome::Unreachable(error.0, ctx.trace.summary()),
+    }
+}
+
+fn set_dropped_steps(
+    ctx: &mut AgentRunContext,
+    stream: Option<&(mpsc::Sender<String>, Arc<std::sync::atomic::AtomicU64>)>,
+) {
+    if let Some((_, dropped)) = stream {
+        ctx.trace.dropped_agent_steps = dropped.load(std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -282,7 +307,7 @@ fn pause(
     let (expires_epoch, expires_at) = approval_deadline();
     ctx.state_history
         .push(AgentState::WaitingApproval.as_str().to_string());
-    state.store.save(
+    if !state.store.save(
         &PausedRun {
             run_id: &run_id,
             user: body.user_email.as_deref().unwrap_or(""),
@@ -294,7 +319,16 @@ fn pause(
             request: serde_json::to_value(body).unwrap_or(Value::Null),
         },
         ctx,
-    );
+    ) {
+        return refuse(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!(crate::kernel::agentloop::localized_run_message(
+                "agent.approval_checkpoint_failed",
+                &body.language_hint,
+            )),
+        );
+    }
+
     Json(pause_payload(
         ctx,
         body,
@@ -326,21 +360,15 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
             ))
             .into_response(),
             Outcome::Paused(mut ctx, requirements) => pause(&state, &body, &mut ctx, &requirements),
-            Outcome::Unreachable(detail) => refuse(StatusCode::BAD_GATEWAY, json!(detail)),
+            Outcome::Unreachable(detail, _) => refuse(StatusCode::BAD_GATEWAY, json!(detail)),
             Outcome::Denied(status, detail) => refuse(status, detail),
         };
     }
 
     let (sender, receiver) = mpsc::channel::<String>(256);
-    let steps = sender.clone();
-    let observer: crate::kernel::agentloop::StepObserver = Box::new(move |event: Value| {
-        let _ = steps.try_send(format!(
-            "event: agent_step\ndata: {}\n\n",
-            serde_json::to_string(&event).unwrap_or_default()
-        ));
-    });
+    let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
     tokio::spawn(async move {
-        let payload = match drive(&state, &body, &request, Some(observer)).await {
+        let payload = match drive(&state, &body, &request, Some((sender.clone(), dropped))).await {
             Outcome::Finished(ctx, audit, workspace) => {
                 let deps = state.deps_for(&body);
                 finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
@@ -349,13 +377,13 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
                 let response = pause(&state, &body, &mut ctx, &requirements);
                 body_json(response).await
             }
-            Outcome::Unreachable(detail) => json!({"error": detail}),
+            Outcome::Unreachable(detail, summary) => json!({"error": detail, "loop": summary}),
             Outcome::Denied(_status, detail) => json!({"error": detail}),
         };
         let answer = payload
             .get("response")
             .and_then(Value::as_str)
-            .unwrap_or("작업을 완료했습니다.")
+            .unwrap_or_default()
             .to_string();
         for frame in [
             json!({"chunk": answer, "agent": payload.clone()}),
@@ -375,19 +403,38 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
         .header(header::CONTENT_TYPE, "text/event-stream")
         .header(header::CACHE_CONTROL, "no-cache")
         .header("X-Routed-To", "rust-agent")
-        .body(Body::from_stream(FrameStream { receiver }))
+        .body(Body::from_stream(FrameStream::new(receiver)))
         .unwrap_or_else(|err| bad_request(format!("cannot open the stream: {err}")))
 }
 
 struct FrameStream {
     receiver: mpsc::Receiver<String>,
+    heartbeat: tokio::time::Interval,
+}
+
+impl FrameStream {
+    fn new(receiver: mpsc::Receiver<String>) -> Self {
+        let period = std::time::Duration::from_secs(15);
+        let mut heartbeat = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+        heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        Self {
+            receiver,
+            heartbeat,
+        }
+    }
 }
 
 impl futures_core::Stream for FrameStream {
     type Item = Result<String, Infallible>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        self.receiver.poll_recv(context).map(|frame| frame.map(Ok))
+        match self.receiver.poll_recv(context) {
+            Poll::Ready(frame) => Poll::Ready(frame.map(Ok)),
+            Poll::Pending => self
+                .heartbeat
+                .poll_tick(context)
+                .map(|_| Some(Ok(": keepalive\n\n".into()))),
+        }
     }
 }
 
@@ -516,3 +563,7 @@ async fn approvals(
     }
     Json(json!({"pending": state.store.pending_summaries(query.user.as_deref())})).into_response()
 }
+
+#[cfg(test)]
+#[path = "looproutes_tests.rs"]
+mod tests;

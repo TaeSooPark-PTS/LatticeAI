@@ -320,8 +320,16 @@ pub async fn traces(
 }
 
 pub async fn indexing(State(state): State<WorkspaceState>, headers: HeaderMap) -> Response {
-    if let Err(refusal) = user(&state.auth, &headers) {
-        return refusal;
+    let identity = match user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
+    if let Some(sources) = &state.deps.providers.indexing_sources {
+        let scope = match gate_read(&state.resolver(), &headers, None, &identity) {
+            Ok(scope) => scope,
+            Err(refusal) => return refusal,
+        };
+        return ok(&indexing::watch_dashboard(sources(&identity.email, &scope)));
     }
     let watcher = state
         .deps
@@ -337,32 +345,7 @@ pub async fn indexing_pause(
     headers: HeaderMap,
     Path(source_id): Path<String>,
 ) -> Response {
-    if let Err(refusal) = user(&state.auth, &headers) {
-        return refusal;
-    }
-    if let Err(refusal) = require_graph(&state) {
-        return refusal;
-    }
-    match state
-        .deps
-        .seam
-        .set_local_source_watch(&source_id, false)
-        .await
-    {
-        Ok(source) => {
-            state.store.record_timeline_event(
-                "graph",
-                "indexing_paused",
-                json!({"source_id": source_id}),
-                None,
-            );
-            ok(&indexing::pause_answer(
-                source,
-                indexing::stopped_without_watcher(&source_id),
-            ))
-        }
-        Err(_) => internal_error(),
-    }
+    set_indexing(&state, &headers, &source_id, false)
 }
 
 pub async fn indexing_resume(
@@ -370,31 +353,50 @@ pub async fn indexing_resume(
     headers: HeaderMap,
     Path(source_id): Path<String>,
 ) -> Response {
-    if let Err(refusal) = user(&state.auth, &headers) {
-        return refusal;
-    }
-    if let Err(refusal) = require_graph(&state) {
-        return refusal;
-    }
-    match state
-        .deps
-        .seam
-        .set_local_source_watch(&source_id, true)
-        .await
-    {
-        Ok(source) => {
+    set_indexing(&state, &headers, &source_id, true)
+}
+
+fn set_indexing(
+    state: &WorkspaceState,
+    headers: &HeaderMap,
+    source_id: &str,
+    enabled: bool,
+) -> Response {
+    use super::deps::IndexingControlError;
+
+    let identity = match user(&state.auth, headers) {
+        Ok(identity) => identity,
+        Err(refusal) => return refusal,
+    };
+    let not_found = || detail(StatusCode::NOT_FOUND, "Indexing source not found");
+    let requested = lattice_auth::workspace_scope_from_request(headers, None);
+    let Ok(scope) = state
+        .resolver()
+        .resolve_write(requested.as_deref(), email_of(&identity))
+    else {
+        return not_found();
+    };
+    let Some(control) = &state.deps.providers.indexing_control else {
+        return not_found();
+    };
+    match control(source_id, &identity.email, &scope, enabled) {
+        Ok(result) => {
             state.store.record_timeline_event(
                 "graph",
-                "indexing_resumed",
+                if enabled {
+                    "indexing_resumed"
+                } else {
+                    "indexing_paused"
+                },
                 json!({"source_id": source_id}),
-                None,
+                Some(&scope),
             );
-            ok(&indexing::pause_answer(
-                source,
-                indexing::not_watching(&source_id),
-            ))
+            ok(&result)
         }
-        Err(_) => internal_error(),
+        Err(IndexingControlError::NotFound) => not_found(),
+        Err(IndexingControlError::Unavailable) => {
+            detail(StatusCode::SERVICE_UNAVAILABLE, GRAPH_DISABLED)
+        }
     }
 }
 

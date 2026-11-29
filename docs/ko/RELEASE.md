@@ -17,6 +17,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v14.9.0 — Native Paths, Inspectable Runs (2026-11-29)
+
+- HNSW 벡터 검색(`lattice-retrieval`), 규칙 추출(`lattice-core::extract`), HTML/OOXML 파싱(`lattice-ingest::parse`), 2D 힘 기반 그래프 레이아웃(`graph_layout.rs`)을 네이티브 Rust로 전환해 동등성·속도 게이트를 통과했습니다.
+- 내구성 워크플로 실행 검사기(`RunInspector.tsx`, `StepTimeline.tsx`, `lattice.workflow.trace.v2` 트레이스 내보내기, `manual_retries_remaining` 3회 재시도)와 저장된 검색/스마트 컬렉션(`collections_api`, `SavedCollections.tsx`, `SaveSearchButton.tsx`, `CommandPalette.tsx`)을 출시했습니다.
+- Brain 돌보기·설정 아카이브 가져오기의 기본값을 `merge`로 두고 `replace` 미리보기/확인을 강제했으며, 토큰 예산 예약/SSE/복원 경계, 공유 `CloudBudgetMeter` 및 폴더 감시 타임라인 감사, 정확 아티팩트 검증·서명 게이트를 적용했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v14.9.0.md).
+
+빌드 산출물 — `dist/ltcai-14.9.0-py3-none-any.whl`, `dist/ltcai-14.9.0.tar.gz`, `ltcai-14.9.0.tgz`, `dist/ltcai-14.9.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`.
+
 ## v14.8.0 — Safe Restore, Reliable Runs (2026-11-29)
 
 - 암호화 아카이브 병합은 기존 첨부를 보존하고, 같은 이름의 파일을 검증한 뒤 가져온 파일을 추가합니다.

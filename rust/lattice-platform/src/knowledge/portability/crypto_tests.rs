@@ -122,3 +122,46 @@ fn v2_pbkdf2_600k_and_v2_scrypt_16k_roundtrip_cleanly() {
             .unwrap();
     assert_eq!(dec2.plaintext, payload);
 }
+
+#[test]
+fn kdf_values_are_checked_before_they_are_narrowed() {
+    for value in [
+        json!(-1),
+        json!("16384"),
+        json!(u64::from(u32::MAX) + 16_385),
+    ] {
+        let params = json!({"n": value});
+        assert!(kdf_parameter(Some(&params), "n", SCRYPT_N).is_err());
+    }
+    assert_eq!(
+        kdf_parameter(None, "n", SCRYPT_N_V1_LEGACY).unwrap(),
+        SCRYPT_N_V1_LEGACY
+    );
+    let mut output = [0; 32];
+    assert!(scrypt_kdf(b"pw", b"salt", 65_536, 32, 8, &mut output).is_err());
+}
+
+#[test]
+fn preflight_rejects_entry_count_and_declared_expansion_limits() {
+    let options = zip::write::SimpleFileOptions::default();
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..=MAX_ENTRIES {
+        archive
+            .start_file(format!("entry-{index}"), options)
+            .unwrap();
+    }
+    let file = archive.finish().unwrap();
+    assert!(open_zip(file).unwrap_err().contains("entry limit"));
+    let mut budget = ArchiveBudget::default();
+    assert!(budget
+        .add_entry(lattice_core::archive_limits::MAX_ENTRY_BYTES + 1)
+        .is_err());
+    let mut budget = ArchiveBudget::default();
+    for _ in 0..2 {
+        budget
+            .add_entry(lattice_core::archive_limits::MAX_ENTRY_BYTES)
+            .unwrap();
+    }
+    assert!(budget.add_entry(1).is_err());
+    assert!(lattice_core::archive_limits::read_bounded(&b"four"[..], 3).is_err());
+}

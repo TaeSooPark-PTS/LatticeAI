@@ -349,7 +349,12 @@ pub fn finish_payload(
     audit: &[Value],
 ) -> Value {
     let message = if ctx.final_message.is_empty() {
-        "작업을 완료했습니다.".to_string()
+        let key = if ctx.state == AgentState::Done {
+            "agent.completed_fallback"
+        } else {
+            "agent.failed_fallback"
+        };
+        crate::kernel::agentloop::localized_run_message(key, &body.language_hint)
     } else {
         ctx.final_message.clone()
     };

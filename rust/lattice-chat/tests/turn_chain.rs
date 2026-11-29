@@ -66,6 +66,12 @@ async fn spawn_embed_worker(model_id: &'static str, dim: usize) -> String {
             }),
         )
         .route(
+            "/worker/sysinfo",
+            axum::routing::get(|| async {
+                axum::Json(json!({"capabilities": {"llm_extraction_ready": true}}))
+            }),
+        )
+        .route(
             "/worker/extract",
             post(|Json(_body): Json<Value>| async move {
                 axum::Json(json!({
@@ -416,6 +422,12 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
     .expect("graph");
     let app = Router::new()
         .route(
+            "/worker/sysinfo",
+            axum::routing::get(|| async {
+                axum::Json(json!({"capabilities": {"llm_extraction_ready": true}}))
+            }),
+        )
+        .route(
             "/worker/extract",
             post(|| async { axum::http::StatusCode::INTERNAL_SERVER_ERROR }),
         )
@@ -469,7 +481,7 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
     assert!(turn.stored, "extract failure must not lose the turn");
     let ingested = turn
         .ingested
-        .expect("ingest is best-effort: empty concepts, not a failed write");
+        .expect("native extraction preserves the write");
     assert_eq!(ingested["status"], "ok");
 
     let conn = rusqlite::Connection::open(&db).expect("db");
@@ -480,10 +492,7 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
             |row| row.get(0),
         )
         .expect("concepts");
-    assert_eq!(
-        concepts, 0,
-        "a failed extract leaves the concept subgraph empty"
-    );
+    assert!(concepts > 0, "native rules populate the concept subgraph");
 }
 
 #[tokio::test]

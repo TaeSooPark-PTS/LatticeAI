@@ -45,11 +45,12 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 4] = [
+const SKIPPED: [&str; 5] = [
     "kgv2_nodes",
     "kgv2_edges",
     FTS_TABLE,
     "conversation_messages",
+    "saved_collections",
 ];
 const SKIPPED_PREFIXES: [&str; 2] = ["node_fts_", "sqlite_"];
 

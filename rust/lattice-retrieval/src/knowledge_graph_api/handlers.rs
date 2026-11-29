@@ -1,3 +1,4 @@
+use super::view::graph_view_with_layout;
 use std::sync::Arc;
 
 use axum::extract::{Path as AxumPath, RawQuery, State};
@@ -9,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::read;
 use super::{
-    context_for_query, filter_scoped, graph_view, list_documents, neighbors, pending_promotions,
+    context_for_query, filter_scoped, list_documents, neighbors, pending_promotions,
     pipeline_payload, provenance_coverage, scoped_documents, stats,
 };
 use crate::search_api::{http_error, language, ok, Query, RetrievalApiState};
@@ -98,12 +99,18 @@ pub(crate) async fn graph_route(
         Ok(pair) => pair,
         Err(refusal) => return refusal,
     };
-    let limit = match Query::parse(raw.as_deref()).int_or("limit", 300) {
+    let query = Query::parse(raw.as_deref());
+    let limit = match query.int_or("limit", 300) {
         Ok(limit) => limit,
         Err(refusal) => return refusal,
     };
     let now = crate::routes::naive_local_now();
-    match read(&state, move |conn| graph_view(conn, limit, &scope, now)).await {
+    let layout = (query.raw("layout") == Some("precomputed")).then(|| state.graph_layout.clone());
+    match read(&state, move |conn| {
+        graph_view_with_layout(conn, limit, &scope, now, layout.as_deref())
+    })
+    .await
+    {
         Ok(value) => ok(&value),
         Err(refusal) => refusal,
     }

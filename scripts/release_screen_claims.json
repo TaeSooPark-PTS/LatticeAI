@@ -20,6 +20,12 @@
     "whole-image delta: naming where the change is makes the claim more",
     "specific, not less."
   ],
+  "14.9.0": {
+    "_why": [
+      "Native Paths, Inspectable Runs (14.9.0) migrates HNSW, rule extraction, HTML/OOXML parsing, and graph layout to native Rust, hardens archive import/restore, bounds runtime paths, and adds Run Inspector controls and Saved Collections behind drawers/tabs without redesigning idle page shells."
+    ],
+    "claims": []
+  },
   "14.8.0": {
     "_why": ["Behavior fixes for archive restore, workflows, workspace switching, model loading, and live activity preserve the initial page layouts."],
     "claims": []

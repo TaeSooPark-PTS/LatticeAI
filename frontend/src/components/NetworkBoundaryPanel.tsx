@@ -7,6 +7,7 @@ import {
   normalizeCloudStatus,
   type CloudContextPreview,
   type CloudProviderStatus,
+  type CloudTokenBudget,
   type NetworkBoundaryOption,
   type NetworkBoundaryState,
 } from "@/api/client";
@@ -39,11 +40,12 @@ function optionWarning(option: NetworkBoundaryOption, language: Language): strin
 export function NetworkBoundaryPanel() {
   const qc = useQueryClient();
   const language = useAppStore((state) => state.language);
+  const workspaceId = useAppStore((state) => state.workspaceId);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [acknowledged, setAcknowledged] = React.useState(false);
   const [probe, setProbe] = React.useState("");
 
-  const state = useQuery({ queryKey: ["networkBoundary"], queryFn: latticeApi.networkBoundary });
+  const state = useQuery({ queryKey: ["networkBoundary", workspaceId], queryFn: latticeApi.networkBoundary });
   const cloud = useQuery({ queryKey: ["cloudStatus"], queryFn: latticeApi.cloudStatus });
   const apply = useMutation({
     mutationFn: (input: { mode: string; ack: boolean }) =>
@@ -118,7 +120,14 @@ export function NetworkBoundaryPanel() {
   }
 
   return (
-    <Card className="settings-dial" id="network-boundary-panel" data-testid="network-boundary-panel">
+    <Card
+      className="settings-dial"
+      id="network-boundary-panel"
+      data-testid="network-boundary-panel"
+      onFocusCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) void state.refetch();
+      }}
+    >
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Globe className="h-4 w-4" aria-hidden="true" />
@@ -133,6 +142,8 @@ export function NetworkBoundaryPanel() {
             {language === "ko" ? data.label_ko || data.label : data.label}
           </strong>
         </p>
+
+        <CloudBudgetMeter language={language} budget={data.token_budget} />
 
         <div
           className="space-y-2"
@@ -198,14 +209,18 @@ export function NetworkBoundaryPanel() {
           {t(language, "system.network.apply")}
         </Button>
 
-        {apply.data && !apply.data.ok ? (
-          <EmptyState title={t(language, "ui.requestUnavailable")} detail={apply.data.error} />
-        ) : null}
-        {apply.data?.ok ? (
-          <Badge variant="success" data-testid="network-boundary-applied">
-            {t(language, "ui.requestCompleted")}
-          </Badge>
-        ) : null}
+        <div role="alert" className={apply.data && !apply.data.ok ? "" : "sr-only"}>
+          {apply.data && !apply.data.ok ? (
+            <EmptyState title={t(language, "ui.requestUnavailable")} detail={apply.data.error} />
+          ) : null}
+        </div>
+        <div role="status" className={apply.data?.ok ? "" : "sr-only"}>
+          {apply.data?.ok ? (
+            <Badge variant="success" data-testid="network-boundary-applied">
+              {t(language, "ui.requestCompleted")}
+            </Badge>
+          ) : null}
+        </div>
 
         <div className="space-y-2 rounded-md border border-border p-3">
           <p className="text-xs font-medium">{t(language, "system.network.preview.title")}</p>
@@ -353,6 +368,42 @@ export function NetworkBoundaryPanel() {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function CloudBudgetMeter({ language, budget }: { language: Language; budget?: CloudTokenBudget }) {
+  const limit = budget?.max_tokens_per_session;
+  const used = budget?.session_used;
+  const title = t(language, "system.network.budget.title");
+  if (limit == null || used == null) {
+    return <p role="status" className="text-xs text-muted-foreground">{t(language, "system.network.budget.unavailable")}</p>;
+  }
+  const usage = t(language, "system.network.budget.usage", {
+    used: used.toLocaleString(language),
+    limit: limit.toLocaleString(language),
+  });
+  const label = limit === 0
+    ? t(language, "system.network.budget.zero")
+    : used >= limit
+      ? t(language, "system.network.budget.exhausted", { usage })
+      : usage;
+
+  return (
+    <div className="space-y-1 text-xs tabular-nums">
+      <p className="font-medium">{title}</p>
+      <div
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+        role="meter"
+        aria-label={title}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(limit, 1)}
+        aria-valuenow={Math.min(used, limit)}
+        aria-valuetext={label}
+      >
+        <div className="h-full bg-primary" style={{ width: `${limit === 0 ? 0 : Math.min(used / limit, 1) * 100}%` }} />
+      </div>
+      <p className="text-muted-foreground">{label}</p>
+    </div>
   );
 }
 

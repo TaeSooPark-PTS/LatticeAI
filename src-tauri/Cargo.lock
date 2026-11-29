@@ -1919,7 +1919,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1938,7 +1938,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ai-desktop"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "lattice-host",
  "lattice-jobs",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-auth"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1965,12 +1965,13 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.11.1",
+ "tempfile",
  "tokio",
 ]
 
 [[package]]
 name = "lattice-chat"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1992,12 +1993,14 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "blake2",
  "bytes",
  "fancy-regex",
  "futures-core",
+ "futures-util",
+ "icu_normalizer",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2008,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-host"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "lattice-agent",
@@ -2030,17 +2033,20 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
+ "html5ever",
  "lattice-auth",
  "lattice-core",
  "notify",
+ "quick-xml",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "thiserror 2.0.21",
  "tokio",
  "tree-sitter",
  "tree-sitter-javascript",
@@ -2052,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-jobs"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -2067,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2093,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval"
-version = "14.8.0"
+version = "14.9.0"
 dependencies = [
  "axum",
  "fancy-regex",
@@ -5266,9 +5272,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "721c8158b9503b2660291ad3056a20f722deaeed21bb908a9a363d7e17b34f0e"
 dependencies = [
  "constant_time_eq",
  "crc32fast",

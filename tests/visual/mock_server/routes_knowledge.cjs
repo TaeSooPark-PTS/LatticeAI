@@ -1,6 +1,28 @@
 const { repoRoot, json } = require("./http.cjs");
 const { graphNodes, graphEdges, workspaceOs } = require("./fixtures.cjs");
 
+const collections = new Map();
+let collectionId = 0;
+const largeNodes = Array.from({ length: 500 }, (_, index) => ({
+  id: `fixture-${index}`,
+  type: "Concept",
+  title: `Fixture node ${index}`,
+  position: { x: (index % 25) * 84, y: Math.floor(index / 25) * 76 },
+}));
+const largeEdges = largeNodes.flatMap((node, index) => [1, 13, 37].map((offset) => ({
+  id: `edge-${index}-${offset}`,
+  from: node.id,
+  to: largeNodes[(index + offset) % largeNodes.length].id,
+  type: "RELATED_TO",
+})));
+
+function withBody(req, handle) {
+  let raw = "";
+  req.on("data", (chunk) => { raw += chunk; });
+  req.on("end", () => handle(JSON.parse(raw || "{}")));
+  return true;
+}
+
 module.exports = function handleKnowledge({ req, res, url, pathname }) {
   if (pathname === "/api/ingestion/interop" && req.method === "GET") return json(res, {
     sources: { notion: { available: true }, git: { available: true }, mail: { available: true } },
@@ -28,7 +50,33 @@ module.exports = function handleKnowledge({ req, res, url, pathname }) {
     });
     return true;
   }
-  if (pathname === "/knowledge-graph/graph") return json(res, { nodes: graphNodes, edges: graphEdges });
+  if (pathname === "/knowledge-graph/graph") {
+    if (url.searchParams.get("layout") !== "precomputed") return json(res, { nodes: graphNodes, edges: graphEdges });
+    if (req.headers["x-visual-large-graph"] === "1") return json(res, { nodes: largeNodes, edges: largeEdges });
+    return json(res, { nodes: graphNodes.map((node, index) => ({
+      ...node, position: { x: Math.cos(index) * 140, y: Math.sin(index) * 140 },
+    })), edges: graphEdges });
+  }
+  if (pathname === "/api/collections") {
+    if (req.method === "GET") return json(res, { collections: [...collections.values()] });
+    return withBody(req, (body) => {
+      const item = { id: `saved-${++collectionId}`, revision: 1, last_seen_at: null, created_at: 1, updated_at: 1, ...body };
+      collections.set(item.id, item);
+      return json(res, item);
+    });
+  }
+  const collection = /^\/api\/collections\/([^/]+)(?:\/(run|seen))?$/.exec(pathname);
+  if (collection) {
+    const item = collections.get(collection[1]);
+    if (!item) return json(res, { detail: "Collection not found" }, 404);
+    if (collection[2] === "run") return json(res, { matches: [{ ...graphNodes[0], is_new: true }], revision: item.revision, run_id: "preview-run", new_count: 1 });
+    if (collection[2] === "seen") return json(res, { seen: true });
+    if (req.method === "DELETE") return json(res, { deleted: collections.delete(item.id) });
+    return withBody(req, (body) => {
+      Object.assign(item, body);
+      return json(res, item);
+    });
+  }
   if (pathname === "/knowledge-graph/stats") return json(res, workspaceOs.graph);
   if (pathname === "/knowledge-graph/pipeline/status") return json(res, {
     received: graphNodes.length,
@@ -138,12 +186,18 @@ module.exports = function handleKnowledge({ req, res, url, pathname }) {
     encrypted: true,
     verified: true,
   });
-  if (pathname === "/api/knowledge-graph/archive/import" && req.method === "POST") return json(res, {
-    operation: "import",
-    restored: true,
-    encrypted: true,
-    verified: true,
-  });
+  if (pathname === "/api/knowledge-graph/archive/import" && req.method === "POST") {
+    return withBody(req, (body) => {
+      if (body.mode === "replace" && !body.dry_run && !body.confirm) {
+        return json(res, { detail: "Replacement needs confirmation" }, 400);
+      }
+      if (body.mode !== "merge" && body.mode !== "replace") return json(res, { detail: "Missing mode" }, 400);
+      const merge = { conflicts: 1, tables: { nodes: { conflicts: ["fixture-overlap"] } } };
+      return json(res, { verified: true, mode: body.mode, ...(body.dry_run
+        ? { dry_run: true, status: "dry_run", preview: body.mode === "merge" ? { merge } : { added: 3 } }
+        : { status: "imported", imported: true, ...(body.mode === "merge" ? { merge } : {}) }) });
+    });
+  }
   if (pathname === "/knowledge-graph/provenance/coverage") return json(res, {
     total_nodes: graphNodes.length,
     nodes_with_provenance: graphNodes.length - 1,

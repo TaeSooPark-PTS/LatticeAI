@@ -1,5 +1,9 @@
 use std::time::Duration;
 
+use lattice_core::worker::{
+    deadline_from_env, read_body, read_stream_chunk, send_headers, DEFAULT_CONNECT_TIMEOUT,
+    DEFAULT_TIMEOUT,
+};
 use serde_json::{json, Map, Value};
 
 use crate::boundary::NetworkMode;
@@ -61,6 +65,8 @@ pub struct OpenAiCompatibleAdapter {
     base_url: String,
     default_model: String,
     client: reqwest::Client,
+    header_timeout: Duration,
+    idle_timeout: Duration,
 }
 
 impl OpenAiCompatibleAdapter {
@@ -95,12 +101,29 @@ impl OpenAiCompatibleAdapter {
             api_key: api_key.into(),
             base_url: base_url.into(),
             default_model: model.into(),
-            client: reqwest::Client::new(),
+            client: reqwest::Client::builder()
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .build()
+                .expect("default cloud transport configuration"),
+            header_timeout: deadline_from_env(
+                "LATTICEAI_CLOUD_HEADER_TIMEOUT_SECONDS",
+                DEFAULT_TIMEOUT,
+            ),
+            idle_timeout: deadline_from_env(
+                "LATTICEAI_CLOUD_IDLE_TIMEOUT_SECONDS",
+                DEFAULT_TIMEOUT,
+            ),
         }
     }
 
     pub fn with_client(mut self, client: reqwest::Client) -> Self {
         self.client = client;
+        self
+    }
+
+    pub fn with_stream_deadlines(mut self, headers: Duration, idle: Duration) -> Self {
+        self.header_timeout = headers;
+        self.idle_timeout = idle;
         self
     }
 
@@ -137,10 +160,9 @@ impl OpenAiCompatibleAdapter {
             .get(&url)
             .header("authorization", format!("Bearer {}", self.api_key))
             .header("content-type", "application/json")
-            .send();
-        let response = tokio::time::timeout(Duration::from_secs(3), request)
+            .timeout(Duration::from_secs(3));
+        let response = send_headers(request, "/models", Duration::from_secs(3))
             .await
-            .map_err(|_| "cloud provider unreachable: timed out".to_string())?
             .map_err(|error| format!("cloud provider unreachable: {error}"))?;
         if !response.status().is_success() {
             return Err(format!(
@@ -148,8 +170,7 @@ impl OpenAiCompatibleAdapter {
                 response.status().as_u16()
             ));
         }
-        let bytes = response
-            .bytes()
+        let bytes = read_body(response, "/models")
             .await
             .map_err(|error| format!("cloud /models body failed: {error}"))?;
         let body: Value = serde_json::from_slice(&bytes)
@@ -220,7 +241,7 @@ impl OpenAiCompatibleAdapter {
             "stream": true,
             "temperature": 0.2,
         });
-        let mut response = self
+        let request = self
             .client
             .post(format!(
                 "{}/chat/completions",
@@ -228,8 +249,8 @@ impl OpenAiCompatibleAdapter {
             ))
             .header("authorization", format!("Bearer {}", self.api_key))
             .header("content-type", "application/json")
-            .body(serde_json::to_vec(&body).map_err(|error| error.to_string())?)
-            .send()
+            .body(serde_json::to_vec(&body).map_err(|error| error.to_string())?);
+        let mut response = send_headers(request, "/chat/completions", self.header_timeout)
             .await
             .map_err(|error| format!("cloud provider unreachable: {error}"))?;
         if !response.status().is_success() {
@@ -240,8 +261,7 @@ impl OpenAiCompatibleAdapter {
         }
         let mut reader = crate::worker::FrameReader::new();
         loop {
-            let chunk = response
-                .chunk()
+            let chunk = read_stream_chunk(&mut response, "/chat/completions", self.idle_timeout)
                 .await
                 .map_err(|error| format!("cloud stream failed: {error}"))?;
             let Some(chunk) = chunk else { break };
@@ -286,3 +306,7 @@ impl OpenAiCompatibleAdapter {
             .to_string()
     }
 }
+
+#[cfg(test)]
+#[path = "adapter_tests.rs"]
+mod tests;

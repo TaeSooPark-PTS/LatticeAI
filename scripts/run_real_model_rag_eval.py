@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
+import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -160,15 +161,141 @@ def score_grounded_answer(
     }
 
 
+def _reject_nonfinite(token: str) -> None:
+    raise ValueError(f"non-finite JSON value {token}")
+
+
 def load_retrieval_report(path: str) -> dict[str, Any]:
     if not path:
         return {"status": "not_run", "reason": "no --retrieval-report given"}
-    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        report = json.loads(
+            Path(path).read_text(encoding="utf-8"), parse_constant=_reject_nonfinite
+        )
+    except (OSError, ValueError) as exc:
+        return {"status": "invalid", "reason": f"cannot read retrieval report: {exc}"}
+    if not isinstance(report, dict):
+        return {"status": "invalid", "reason": "retrieval report must be a JSON object"}
     return {
+        **report,
         "status": "executed",
         "retriever": "product_chat_path_hash_embedder",
-        **report,
     }
+
+
+def _rate_errors(report: dict[str, Any], floors: dict[str, float]) -> list[str]:
+    errors = []
+    for field, floor in floors.items():
+        value = report.get(field)
+        if type(value) not in (float, int) or not 0 <= value <= 1:
+            errors.append(f"{field} must be a number from 0 to 1")
+        elif value < floor:
+            errors.append(f"{field} = {value} is below {floor}")
+    return errors
+
+
+def _count_errors(report: dict[str, Any], minimums: dict[str, int]) -> list[str]:
+    return [
+        f"{field} must be an integer >= {minimum}"
+        for field, minimum in minimums.items()
+        if type(report.get(field)) is not int or report[field] < minimum
+    ]
+
+
+def gate_errors(
+    retrieval: dict[str, Any],
+    targets: list[tuple[bool, dict[str, Any]]],
+) -> list[str]:
+    errors = []
+    if retrieval.get("status") != "executed":
+        errors.append(retrieval.get("reason", "retrieval evaluation did not execute"))
+    else:
+        errors.extend(
+            _rate_errors(
+                retrieval,
+                {
+                    "recall_at_5": 0.98,
+                    "mrr": 0.88,
+                    "ndcg_at_10": 0.88,
+                    "superseded_exclusion_rate": 1.0,
+                },
+            )
+        )
+        errors.extend(
+            _count_errors(
+                retrieval,
+                {
+                    "answerable_queries": 1,
+                    "workspace_boundary_queries": 1,
+                    "workspace_boundary_leaks": 0,
+                    "vector_channel_matches": 1,
+                    "grounding_required_queries": 1,
+                    "expanded_retrievals": 1,
+                },
+            )
+        )
+        if (
+            type(retrieval.get("workspace_boundary_leaks")) is int
+            and retrieval["workspace_boundary_leaks"] > 0
+        ):
+            errors.append(
+                f"workspace_boundary_leaks = {retrieval['workspace_boundary_leaks']}"
+            )
+    for configured, target in targets:
+        if not configured:
+            continue
+        label = target.get("execution_location", "configured target")
+        errors.extend(f"{label}: {error}" for error in _target_errors(target))
+    return errors
+
+
+def _target_errors(target: dict[str, Any]) -> list[str]:
+    if target.get("status") != "executed":
+        return [
+            f"evaluation did not execute: {target.get('reason', target.get('status'))}"
+        ]
+    errors = _rate_errors(
+        target,
+        dict.fromkeys(
+            (
+                "claim_support_rate",
+                "expected_claim_recall",
+                "citation_precision",
+                "faithfulness",
+                "recency_accuracy",
+                "abstention_accuracy",
+            ),
+            0.0,
+        ),
+    )
+    errors.extend(
+        _count_errors(
+            target,
+            {
+                "queries_evaluated": 1,
+                "unsupported_claims": 0,
+                "valid_citations": 0,
+                "fabricated_citations": 0,
+                "temporal_cases": 0,
+            },
+        )
+    )
+    latency = target.get("avg_latency_ms")
+    if (
+        type(latency) not in (int, float)
+        or latency < 0
+        or latency > sys.float_info.max
+        or not math.isfinite(latency)
+    ):
+        errors.append("avg_latency_ms must be a finite nonnegative number")
+    if target.get("grounding_gate_passed") is not True:
+        errors.append("grounding_gate_passed must be true")
+    if (
+        type(target.get("fabricated_citations")) is int
+        and target["fabricated_citations"] > 0
+    ):
+        errors.append(f"fabricated_citations = {target['fabricated_citations']}")
+    return errors
 
 
 def _post_chat(
@@ -204,7 +331,9 @@ def _post_chat(
         body = json.loads(resp.read().decode("utf-8"))
     latency_ms = (time.perf_counter() - t0) * 1000.0
     content = body["choices"][0]["message"]["content"]
-    return str(content), latency_ms
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("inference response lacks answer text")
+    return content, latency_ms
 
 
 def evaluate_target(
@@ -260,7 +389,7 @@ def evaluate_target(
         prompt = f"Evidence:\n{ctx}\n\nQuestion: {q['query']}"
         try:
             answer, lat = _post_chat(endpoint, api_key, model_id, prompt)
-        except (urllib.error.URLError, TimeoutError, OSError, KeyError) as exc:
+        except (OSError, KeyError, IndexError, ValueError, TypeError) as exc:
             return {
                 **meta,
                 "status": "unavailable",
@@ -322,7 +451,7 @@ def evaluate_target(
     }
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(
         description="Run authentic local/cloud real-model RAG evaluation."
     )
@@ -354,6 +483,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.limit < 1:
+        parser.error("--limit must be positive")
+    args.local_endpoint = args.local_endpoint.strip()
+    args.cloud_endpoint = args.cloud_endpoint.strip()
     dataset = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
     results = [
         evaluate_target(
@@ -377,18 +510,31 @@ def main() -> None:
             sample_limit=args.limit,
         ),
     ]
+    retrieval = load_retrieval_report(args.retrieval_report)
+    configured = [bool(args.local_endpoint), bool(args.cloud_endpoint)]
+    if not any(configured):
+        print(
+            "::warning::Both real-model endpoints are unset. Only retrieval was evaluated.",
+            file=sys.stderr,
+        )
+    errors = gate_errors(retrieval, list(zip(configured, results, strict=True)))
     print(
         json.dumps(
             {
                 "dataset_version": dataset["dataset_version"],
-                "retrieval": load_retrieval_report(args.retrieval_report),
+                "retrieval": retrieval,
                 "results": results,
+                "gate_errors": errors,
             },
             indent=2,
             ensure_ascii=False,
+            allow_nan=False,
         )
     )
+    for error in errors:
+        print(f"RAG evaluation gate: {error}", file=sys.stderr)
+    return int(bool(errors))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

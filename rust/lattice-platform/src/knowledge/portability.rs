@@ -82,7 +82,11 @@ impl PortabilityState {
 }
 
 mod archive;
+mod archive_blobs;
+mod archive_merge;
+mod archive_restore;
 mod archive_tables;
+mod bounded_io;
 mod crypto;
 mod graph;
 mod kdf;

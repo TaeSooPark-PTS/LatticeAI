@@ -9,9 +9,38 @@ use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
 use crate::cloud::{
-    budget_for, cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, record_budget,
-    scope_key, CloudProvider, CloudTurnResult, MinimalContext,
+    budget_for, cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, scope_key,
+    settle_budget, try_reserve_budget, CloudProvider, CloudTurnResult, MinimalContext,
 };
+
+struct BudgetReservation {
+    key: String,
+    reserved: i64,
+    settled: bool,
+}
+
+impl BudgetReservation {
+    fn new(key: &str, reserved: i64) -> Self {
+        Self {
+            key: key.to_string(),
+            reserved,
+            settled: false,
+        }
+    }
+
+    fn settle(mut self, actual: i64) {
+        self.settled = true;
+        let _ = settle_budget(&self.key, self.reserved, actual);
+    }
+}
+
+impl Drop for BudgetReservation {
+    fn drop(&mut self) {
+        if !self.settled {
+            let _ = settle_budget(&self.key, self.reserved, 0);
+        }
+    }
+}
 use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
@@ -226,17 +255,6 @@ pub(crate) struct CloudRetrieval<'a> {
     pub historical: bool,
 }
 
-fn cloud_system_prompt(minimal: &MinimalContext) -> String {
-    if minimal.compact_text.is_empty() {
-        return crate::cloud::HYBRID_SYSTEM_PROMPT.to_string();
-    }
-    format!(
-        "{} {}",
-        crate::cloud::HYBRID_SYSTEM_PROMPT,
-        lattice_retrieval::context::EVIDENCE_RULES
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn hybrid_response(
     state: &ChatState,
@@ -317,54 +335,51 @@ pub(crate) async fn hybrid_response(
         return None;
     }
     let key = scope_key(effective_email, workspace_id);
-    let budget = budget_for(&key);
     let cloud_question = lattice_core::redact_pii_and_secrets(&question);
-    let composed = crate::cloud::compose_prompt(
-        &cloud_system_prompt(&minimal),
-        &cloud_question,
-        &minimal.compact_text,
-    );
-    let token_estimate = crate::cloud::rough_token_estimate(&composed).max(minimal.token_estimate);
-    if let Some(refusal) = budget.check_turn(token_estimate) {
-        if let Some(egress) = state.egress.as_ref() {
-            egress.record(&cloud_egress_event(
-                &minimal.node_ids,
-                token_estimate,
-                mode,
-                "(refused)",
-                Some(provider.model()),
-                effective_email,
-                workspace_id,
-                "refused_token_guard",
-                Some(&refusal),
-                Some(reason.as_str()),
+    let token_estimate = crate::cloud::estimated_prompt_tokens(&question, &minimal.compact_text);
+    let (budget, reservation) = match try_reserve_budget(&key, token_estimate) {
+        Ok((budget, reserved)) => (budget, BudgetReservation::new(&key, reserved)),
+        Err(refusal) => {
+            if let Some(egress) = state.egress.as_ref() {
+                egress.record(&cloud_egress_event(
+                    &minimal.node_ids,
+                    token_estimate,
+                    mode,
+                    "(refused)",
+                    Some(provider.model()),
+                    effective_email,
+                    workspace_id,
+                    "refused_token_guard",
+                    Some(&refusal),
+                    Some(reason.as_str()),
+                ));
+            }
+            if !req.stream {
+                return Some(json_body(
+                    StatusCode::BAD_REQUEST,
+                    &json!({"detail": format!("cloud token guard: {refusal}")}),
+                ));
+            }
+            let (sink, stream) = frame_channel();
+            let mut payload = OrderedMap::new();
+            payload.insert("type", json!("error"));
+            payload.insert("detail", json!(format!("cloud token guard: {refusal}")));
+            let _ = sink
+                .send(data_frame(
+                    &serde_json::to_value(payload).unwrap_or(Value::Null),
+                ))
+                .await;
+            let _ = sink.send(DONE).await;
+            return Some(stream_response(
+                Body::from_stream(stream),
+                &[
+                    ("X-Model", provider.model()),
+                    ("X-Network-Mode", mode.as_str()),
+                    ("X-Hybrid", "1"),
+                ],
             ));
         }
-        if !req.stream {
-            return Some(json_body(
-                StatusCode::BAD_REQUEST,
-                &json!({"detail": format!("cloud token guard: {refusal}")}),
-            ));
-        }
-        let (sink, stream) = frame_channel();
-        let mut payload = OrderedMap::new();
-        payload.insert("type", json!("error"));
-        payload.insert("detail", json!(format!("cloud token guard: {refusal}")));
-        let _ = sink
-            .send(data_frame(
-                &serde_json::to_value(payload).unwrap_or(Value::Null),
-            ))
-            .await;
-        let _ = sink.send(DONE).await;
-        return Some(stream_response(
-            Body::from_stream(stream),
-            &[
-                ("X-Model", provider.model()),
-                ("X-Network-Mode", mode.as_str()),
-                ("X-Hybrid", "1"),
-            ],
-        ));
-    }
+    };
 
     if !req.stream {
         return Some(
@@ -375,6 +390,7 @@ pub(crate) async fn hybrid_response(
                 provider,
                 reason,
                 minimal,
+                reservation,
                 &key,
                 &cloud_question,
                 effective_email,
@@ -396,6 +412,7 @@ pub(crate) async fn hybrid_response(
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
     tokio::spawn(async move {
+        let _reservation = reservation;
         let context_frame = hybrid_context_frame(&minimal, &budget, reason);
         if !sink
             .send(data_frame(
@@ -420,7 +437,7 @@ pub(crate) async fn hybrid_response(
         let mut answer = String::new();
         let (piece_tx, mut piece_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
         let mut on_piece = move |piece: &str| piece_tx.send(piece.to_string()).is_ok();
-        let system = cloud_system_prompt(&minimal);
+        let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
         let call = provider.stream(
             &system,
             &cloud_question,
@@ -430,6 +447,8 @@ pub(crate) async fn hybrid_response(
         tokio::pin!(call);
         let result = loop {
             tokio::select! {
+                biased;
+                _ = sink.closed() => return,
                 piece = piece_rx.recv() => {
                     let Some(piece) = piece else { continue };
                     if piece.is_empty() {
@@ -491,7 +510,7 @@ pub(crate) async fn hybrid_response(
             &answer,
             &cloud_name,
             &cloud_model,
-            &key,
+            _reservation,
             email.as_deref(),
             workspace.as_deref(),
             hist_email.as_deref(),
@@ -580,7 +599,7 @@ async fn finish_hybrid_turn(
     answer: &str,
     provider: &str,
     model: &str,
-    key: &str,
+    reservation: BudgetReservation,
     email: Option<&str>,
     workspace: Option<&str>,
     hist_email: Option<&str>,
@@ -598,7 +617,7 @@ async fn finish_hybrid_turn(
     let plan = plan_kg_expansion_rich(&turn);
     let ingest = ingest_expansion(&plan, state.review.as_deref(), email, workspace);
     let used = minimal.token_estimate + (answer.chars().count() as i64 / 4).max(1);
-    let _ = record_budget(key, used);
+    reservation.settle(used);
     let meta = HistoryMeta {
         email: hist_email,
         nickname: hist_nick,
@@ -619,12 +638,14 @@ async fn hybrid_json(
     provider: CloudProvider,
     reason: EscalationReason,
     minimal: MinimalContext,
+    reservation: BudgetReservation,
     key: &str,
     question: &str,
     email: Option<&str>,
     workspace: Option<&str>,
     meta: &HistoryMeta<'_>,
 ) -> Response {
+    let reservation = reservation;
     record_sent_egress(
         state,
         &minimal,
@@ -638,7 +659,7 @@ async fn hybrid_json(
     let mut answer = String::new();
     let result = provider
         .stream(
-            &cloud_system_prompt(&minimal),
+            &crate::cloud::hybrid_system_prompt(&minimal.compact_text),
             question,
             &minimal.compact_text,
             &mut |piece| {
@@ -660,7 +681,7 @@ async fn hybrid_json(
         &answer,
         provider.name(),
         provider.model(),
-        key,
+        reservation,
         email,
         workspace,
         meta.email,

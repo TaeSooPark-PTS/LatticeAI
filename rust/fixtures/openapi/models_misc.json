@@ -159,6 +159,25 @@
         "title": "VerifyCloudRequest",
         "type": "object"
       },
+      "WorkflowApprovalChallenge": {
+        "properties": {
+          "approval_token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "number"
+          },
+          "step_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_id",
+          "approval_token",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "WorkflowDefinitionRequest": {
         "properties": {
           "metadata": {
@@ -210,15 +229,87 @@
         "title": "WorkflowRecipeInstallRequest",
         "type": "object"
       },
-      "WorkflowResumeRequest": {
+      "WorkflowRunControl": {
         "properties": {
-          "approved": {
-            "default": true,
-            "title": "Approved",
+          "resumed": {
             "type": "boolean"
+          },
+          "run": {
+            "additionalProperties": true,
+            "type": "object"
           }
         },
-        "title": "WorkflowResumeRequest",
+        "required": [
+          "run",
+          "resumed"
+        ],
+        "type": "object"
+      },
+      "WorkflowRunInspection": {
+        "properties": {
+          "can_cancel": {
+            "type": "boolean"
+          },
+          "can_resume": {
+            "type": "boolean"
+          },
+          "durable_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepInspection"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "durable_id",
+          "status",
+          "updated_at",
+          "receipt_count",
+          "steps",
+          "warning",
+          "can_cancel",
+          "can_resume"
+        ],
         "type": "object"
       },
       "WorkflowRunRequest": {
@@ -231,6 +322,163 @@
           }
         },
         "title": "WorkflowRunRequest",
+        "type": "object"
+      },
+      "WorkflowRunStop": {
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "stopped",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WorkflowRunTrace": {
+        "properties": {
+          "durable_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "schema_version": {
+            "enum": [
+              "lattice.workflow.trace.v2"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepInspection"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "run_id",
+          "durable_id",
+          "status",
+          "updated_at",
+          "receipt_count",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "WorkflowStepInspection": {
+        "properties": {
+          "attempts": {
+            "type": "integer"
+          },
+          "brain_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "can_approve": {
+            "type": "boolean"
+          },
+          "can_retry": {
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "manual_retries": {
+            "type": "integer"
+          },
+          "manual_retries_remaining": {
+            "type": "integer"
+          },
+          "receipt_count": {
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "attempts",
+          "manual_retries",
+          "manual_retries_remaining",
+          "started_at",
+          "finished_at",
+          "error",
+          "receipt_count",
+          "brain_references",
+          "can_approve",
+          "can_retry"
+        ],
         "type": "object"
       },
       "WorkflowUpdateRequest": {
@@ -302,7 +550,7 @@
   "family": "models_misc",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 27,
+  "operation_count": 31,
   "operation_order": [
     "GET /api/permission-mode",
     "POST /api/permission-mode",
@@ -326,13 +574,17 @@
     "GET /workflows/api/export/{workflow_id}",
     "POST /workflows/api/import",
     "GET /workflows/api/runs",
+    "GET /workflows/api/runs/{run_id}/inspect",
     "GET /workflows/api/runs/{run_id}/replay",
     "POST /workflows/api/runs/{run_id}/resume",
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/approve",
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/retry",
     "POST /workflows/api/runs/{run_id}/stop",
+    "GET /workflows/api/runs/{run_id}/trace",
     "GET /workflows/api/triggers",
     "POST /workflows/api/validate"
   ],
-  "path_count": 24,
+  "path_count": 28,
   "path_order": [
     "/api/permission-mode",
     "/api/permission-mode/catalog",
@@ -353,9 +605,13 @@
     "/workflows/api/export/{workflow_id}",
     "/workflows/api/import",
     "/workflows/api/runs",
+    "/workflows/api/runs/{run_id}/inspect",
     "/workflows/api/runs/{run_id}/replay",
     "/workflows/api/runs/{run_id}/resume",
+    "/workflows/api/runs/{run_id}/steps/{step_id}/approve",
+    "/workflows/api/runs/{run_id}/steps/{step_id}/retry",
     "/workflows/api/runs/{run_id}/stop",
+    "/workflows/api/runs/{run_id}/trace",
     "/workflows/api/triggers",
     "/workflows/api/validate"
   ],
@@ -1096,6 +1352,116 @@
         "summary": "List All Runs"
       }
     },
+    "/workflows/api/runs/{run_id}/inspect": {
+      "get": {
+        "operationId": "inspect_workflow_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunInspection"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Inspect workflow run"
+      }
+    },
     "/workflows/api/runs/{run_id}/replay": {
       "get": {
         "operationId": "workflow_run_replay_workflows_api_runs__run_id__replay_get",
@@ -1135,7 +1501,7 @@
     },
     "/workflows/api/runs/{run_id}/resume": {
       "post": {
-        "description": "Decide a paused (awaiting_approval) run: approve \u2192 the paused node\nexecutes and the run continues; deny \u2192 the run fails honestly.",
+        "description": "Continue a pending run.",
         "operationId": "resume_run_workflows_api_runs__run_id__resume_post",
         "parameters": [
           {
@@ -1148,41 +1514,354 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkflowResumeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunControl"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
           }
         },
         "summary": "Resume Run"
       }
     },
+    "/workflows/api/runs/{run_id}/steps/{step_id}/approve": {
+      "post": {
+        "description": "Send no token to issue an owner-only challenge. To approve the step, send the challenge token back before it expires.",
+        "operationId": "approve_workflow_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approval_token": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowApprovalChallenge"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkflowRunControl"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Approve workflow step"
+      }
+    },
+    "/workflows/api/runs/{run_id}/steps/{step_id}/retry": {
+      "post": {
+        "operationId": "retry_workflow_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunControl"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Retry workflow step"
+      }
+    },
     "/workflows/api/runs/{run_id}/stop": {
       "post": {
+        "description": "Request cancellation at the next step boundary.",
         "operationId": "stop_run_workflows_api_runs__run_id__stop_post",
         "parameters": [
           {
@@ -1199,23 +1878,197 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunStop"
+                }
               }
             },
             "description": "Successful Response"
           },
-          "422": {
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
           }
         },
         "summary": "Stop Run"
+      }
+    },
+    "/workflows/api/runs/{run_id}/trace": {
+      "get": {
+        "operationId": "export_workflow_run_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRunTrace"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Invalid run transition"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Checkpoint unavailable"
+          }
+        },
+        "summary": "Export workflow run trace"
       }
     },
     "/workflows/api/triggers": {
@@ -1271,9 +2124,9 @@
       }
     }
   },
-  "schema_count": 13,
+  "schema_count": 18,
   "source": "frontend/openapi.json",
-  "spec_version": "14.8.0",
+  "spec_version": "14.9.0",
   "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
   "target": "lattice-platform (misc)",
   "wp": "R10"

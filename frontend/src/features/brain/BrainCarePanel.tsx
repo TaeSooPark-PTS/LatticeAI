@@ -1,3 +1,4 @@
+import { ArchiveImportControls, useArchiveImport } from "@/components/ArchiveImportControls";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ChevronDown, DatabaseBackup, Download, Eye, RotateCcw, ShieldCheck } from "lucide-react";
@@ -8,6 +9,7 @@ import { isRecord, textValue } from "./brainData";
 
 export function BrainCarePanel({ language }: { language: Language }) {
   const qc = useQueryClient();
+  const archiveImport = useArchiveImport();
   const [expanded, setExpanded] = React.useState(false);
   const [archivePath, setArchivePath] = React.useState("");
   const [passphrase, setPassphrase] = React.useState("");
@@ -142,6 +144,8 @@ export function BrainCarePanel({ language }: { language: Language }) {
               </Button>
             </div>
           </div>
+
+          <ArchiveImportControls path={canUseExistingArchive ? archivePath : ""} passphrase={passphrase} language={language} namespace="care" operation={archiveImport} />
 
           {latestResult ? (
             <div className={`brain-care-result ${latestResult.ok ? "is-ok" : "is-error"}`} role="status">

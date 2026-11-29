@@ -63,7 +63,7 @@ pub(crate) fn project_node_v2(
         }
         .to_string(),
     };
-    txn.execute(
+    txn.prepare_cached(
         "INSERT INTO nodes_v2(id, type, legacy_type, label, summary, attrs, 
                               owner_id, workspace_id, visibility, 
                               created_at, updated_at, importance_score) 
@@ -77,20 +77,20 @@ pub(crate) fn project_node_v2(
            visibility=CASE WHEN excluded.visibility != 'legacy' 
                            THEN excluded.visibility 
                            ELSE nodes_v2.visibility END",
-        rusqlite::params![
-            spec.node_id,
-            norm_type,
-            spec.node_type,
-            spec.title,
-            spec.summary,
-            spec.metadata_json.unwrap_or("{}"),
-            owner,
-            workspace_id,
-            visibility,
-            spec.created_at.unwrap_or(ts),
-            ts,
-        ],
-    )?;
+    )?
+    .execute(rusqlite::params![
+        spec.node_id,
+        norm_type,
+        spec.node_type,
+        spec.title,
+        spec.summary,
+        spec.metadata_json.unwrap_or("{}"),
+        owner,
+        workspace_id,
+        visibility,
+        spec.created_at.unwrap_or(ts),
+        ts,
+    ])?;
     Ok(())
 }
 
@@ -168,7 +168,7 @@ pub(crate) fn project_edge_v2(
         .unwrap_or_default();
     let evidence_json = serde_json::to_string(&initial_evidence).unwrap_or_else(|_| "[]".into());
     let created_at = spec.created_at.unwrap_or("");
-    txn.execute(
+    txn.prepare_cached(
         "INSERT INTO edges_v2(id, source, target, type, legacy_type, weight,
                               confidence, evidence, metadata, created_by, created_at,
                               valid_from, valid_to, superseded_by)
@@ -184,23 +184,23 @@ pub(crate) fn project_edge_v2(
            valid_from=COALESCE(excluded.valid_from, edges_v2.valid_from),
            valid_to=COALESCE(excluded.valid_to, edges_v2.valid_to),
            superseded_by=COALESCE(excluded.superseded_by, edges_v2.superseded_by)",
-        rusqlite::params![
-            eid,
-            spec.from_node,
-            spec.to_node,
-            norm_type,
-            leg_type,
-            spec.weight,
-            confidence,
-            evidence_json,
-            meta_str,
-            created_by,
-            created_at,
-            valid_from,
-            valid_to,
-            superseded_by,
-        ],
-    )?;
+    )?
+    .execute(rusqlite::params![
+        eid,
+        spec.from_node,
+        spec.to_node,
+        norm_type,
+        leg_type,
+        spec.weight,
+        confidence,
+        evidence_json,
+        meta_str,
+        created_by,
+        created_at,
+        valid_from,
+        valid_to,
+        superseded_by,
+    ])?;
     let row_id: Option<String> = txn
         .query_row(
             "SELECT id FROM edges_v2 WHERE source=? AND target=? AND type=? AND legacy_type=?",
@@ -210,10 +210,7 @@ pub(crate) fn project_edge_v2(
         .ok();
     if let Some(row_id) = row_id {
         let source = meta.get("source").cloned().unwrap_or(Value::Null);
-        txn.execute(
-            "INSERT INTO edge_occurrences(edge_id, observed_at, weight, source) VALUES (?, ?, ?, ?)",
-            rusqlite::params![row_id, created_at, spec.weight, JsonScalar(&source)],
-        )?;
+        txn.prepare_cached("INSERT INTO edge_occurrences(edge_id, observed_at, weight, source) VALUES (?, ?, ?, ?)")?.execute(rusqlite::params![row_id, created_at, spec.weight, JsonScalar(&source)])?;
     }
     Ok(())
 }

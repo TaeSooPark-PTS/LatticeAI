@@ -69,7 +69,10 @@ pub(crate) fn workflow_run_contract(run: &OrderedMap) -> OrderedMap {
             .or_else(|| run.get("paused_node").cloned())
             .unwrap_or(Value::Null),
     );
-    body.insert("retries", json!(0));
+    body.insert(
+        "retries",
+        run.get("retries").cloned().unwrap_or_else(|| json!(0)),
+    );
     body.insert(
         "timeline",
         run.get("timeline").cloned().unwrap_or_else(|| json!([])),

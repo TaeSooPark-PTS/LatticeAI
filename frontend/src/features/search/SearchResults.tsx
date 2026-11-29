@@ -1,6 +1,7 @@
 import "@/i18n/brain";
 
 import * as React from "react";
+import type { CollectionFilters } from "@/api/collections";
 import { FileText, MessageCircleQuestion } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ import { t, type Language } from "@/i18n";
 import { asArray, isRecord, plainText } from "@/lib/utils";
 import { useAppStore } from "@/store/appStore";
 
+const SaveSearchButton = React.lazy(() => import("./SaveSearchButton").then((module) => ({ default: module.SaveSearchButton })));
+
 function record(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
 }
@@ -20,10 +23,12 @@ export function SearchResults({
   language,
   data,
   query,
+  saveFilters,
 }: {
   language: Language;
   data: Record<string, unknown>;
   query: string;
+  saveFilters?: CollectionFilters;
 }) {
   const setPendingChatPrompt = useAppStore((state) => state.setPendingChatPrompt);
   const [source, setSource] = React.useState<{ nodeId: string; title: string } | null>(null);
@@ -38,6 +43,11 @@ export function SearchResults({
   const sortedBy = data.sort_by === "newest" || data.sort_by === "relevance" ? data.sort_by : "";
   return (
     <div className="space-y-2">
+      {saveFilters ? (
+        <React.Suspense fallback={null}>
+          <SaveSearchButton key={JSON.stringify([query, saveFilters])} language={language} query={query} filters={saveFilters} />
+        </React.Suspense>
+      ) : null}
       {windowFallback ? (
         <p role="status" className="rounded-md border border-border p-2 text-sm">
           {t(language, "brain.filters.windowFallback")}

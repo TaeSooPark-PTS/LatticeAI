@@ -1,5 +1,37 @@
 {
   "catalog": {
+    "archive.confirm_replacement": {
+      "en": "Set confirm to true to replace the Knowledge Graph.",
+      "ko": "그래프를 교체하려면 confirm: true로 확인해 주세요."
+    },
+    "archive.invalid_import_mode": {
+      "en": "Archive import mode must be merge or replace.",
+      "ko": "가져오기 모드는 merge 또는 replace여야 합니다."
+    },
+    "archive.invalid_restore_mode": {
+      "en": "Archive restore mode must be replace.",
+      "ko": "복원 모드는 replace여야 합니다."
+    },
+    "archive.merge_requires_export": {
+      "en": "Merge requires graph_export.json. Use replace mode to restore a SQLite-only archive.",
+      "ko": "병합하려면 graph_export.json이 필요합니다. 이 아카이브는 교체 모드로 복원할 수 있습니다."
+    },
+    "agent.failed_fallback": {
+      "en": "The task could not be completed.",
+      "ko": "작업을 완료하지 못했습니다."
+    },
+    "agent.approval_checkpoint_failed": {
+      "en": "The approval checkpoint could not be saved.",
+      "ko": "승인 대기 상태를 저장할 수 없습니다."
+    },
+    "agent.completed_fallback": {
+      "en": "The task is complete.",
+      "ko": "작업을 완료했습니다."
+    },
+    "auth.session_persistence_failed": {
+      "en": "The session change could not be saved.",
+      "ko": "세션 변경 사항을 저장할 수 없습니다."
+    },
     "agent_seam.disabled": {
       "en": "The worker seam is off. It opens only in a worker the host started itself.",
       "ko": "워커 시임이 꺼져 있습니다. 호스트가 직접 띄운 워커에서만 열립니다."
@@ -104,6 +136,10 @@
       "en": "'{kind}' is not an extraction kind. Use one of {allowed}.",
       "ko": "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다."
     },
+    "worker_compute.extract_llm_unavailable": {
+      "en": "A model is unavailable for concept extraction.",
+      "ko": "개념 추출에 사용할 모델이 준비되지 않았습니다."
+    },
     "worker_compute.kind_invalid": {
       "en": "'{kind}' is not an embedding kind. Use one of {allowed}.",
       "ko": "'{kind}' 은(는) 임베딩 종류가 아닙니다. {allowed} 중 하나여야 합니다."
@@ -119,6 +155,26 @@
     "worker_compute.render_unavailable": {
       "en": "This worker cannot render '{kind}' documents: {reason}",
       "ko": "이 워커는 '{kind}' 문서를 만들 수 없습니다: {reason}"
+    },
+    "workflow.checkpoint_failed": {
+      "en": "The workflow checkpoint could not be saved.",
+      "ko": "워크플로 실행 상태를 저장하지 못했습니다."
+    },
+    "workflow.recovery_required": {
+      "en": "Review this run. The last step may already have applied changes.",
+      "ko": "실행 결과를 확인해야 합니다. 마지막 단계가 이미 변경을 적용했을 수 있습니다."
+    },
+    "workflow.run_not_found": {
+      "en": "Workflow run not found.",
+      "ko": "워크플로 실행을 찾을 수 없습니다."
+    },
+    "workflow.step_failed": {
+      "en": "The workflow step could not be completed.",
+      "ko": "워크플로 단계를 완료하지 못했습니다."
+    },
+    "workflow.transition_conflict": {
+      "en": "This action is unavailable in the current run state.",
+      "ko": "현재 실행 상태에서는 이 작업을 할 수 없습니다."
     }
   },
   "default_language": "ko",
@@ -649,6 +705,24 @@
       "id": "worker_compute.extract_kind_invalid",
       "lang": "en",
       "text": "'docx' is not an extraction kind. Use one of user, assistant."
+    },
+    {
+      "args": {},
+      "http_error": {
+        "detail": "개념 추출에 사용할 모델이 준비되지 않았습니다."
+      },
+      "id": "worker_compute.extract_llm_unavailable",
+      "lang": "ko",
+      "text": "개념 추출에 사용할 모델이 준비되지 않았습니다."
+    },
+    {
+      "args": {},
+      "http_error": {
+        "detail": "A model is unavailable for concept extraction."
+      },
+      "id": "worker_compute.extract_llm_unavailable",
+      "lang": "en",
+      "text": "A model is unavailable for concept extraction."
     },
     {
       "args": {

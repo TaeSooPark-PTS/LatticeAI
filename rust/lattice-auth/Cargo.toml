@@ -27,8 +27,9 @@ sha1 = "0.11"
 # layer we do not use (and its rand_core dependency); we only need the raw KDF.
 scrypt = { version = "0.12", default-features = false }
 
-[dev-dependencies]
 tempfile = { workspace = true }
+
+[dev-dependencies]
 # The fixture replay drives the router over a real loopback socket, the same
 # way `lattice-ingest`'s route tests do, so `ConnectInfo` carries a real peer.
 reqwest = { workspace = true }

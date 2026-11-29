@@ -508,3 +508,11 @@ emits a `workflow_imported` audit event. A successful import returns
 - **Same persistence layer.** Workflows and runs are stored by the existing
   `WorkspaceOSStore`, remain workspace-scoped, and continue to feed the
   Knowledge Graph and Workspace timeline.
+
+## Durable run inspector
+
+The workflow run inspector is available from Act run history and definition history. New designer runs retain the definition and inputs used at launch and checkpoint each step under the run ID. A receipt lets the executor reuse the completed step outcome on recovery. If a mutation was in progress and no receipt survived, the run requires review.
+
+The run owner can request and consume a one-time approval challenge for the current step. The owner can also retry a failed step up to three times when the executor can safely repeat it. Workspace admins can inspect, export, and cancel runs in their workspace. Cancellation waits for an in-flight step to reach its consistency boundary before preventing further work. Older runs with a recorded owner remain available as read-only history.
+
+Use `GET /workflows/api/runs/{run_id}/inspect` to read the current run and `GET /workflows/api/runs/{run_id}/trace` to export `lattice.workflow.trace.v2`. The exported trace includes step status, timing, attempt and receipt counts, and Brain references visible to the caller.

@@ -519,9 +519,9 @@ describe("SystemPage — settings panels", () => {
     await waitFor(() => expect(latticeApi.brainArchiveRestore).toHaveBeenCalledWith({
       path: "/tmp/a.tgz", passphrase: "pp", dry_run: true, confirm: false,
     }));
-    await userEvent.click(screen.getByRole("button", { name: "가져오기 미리 실행" }));
+    await userEvent.click(screen.getByRole("button", { name: "가져오기 미리보기" }));
     await waitFor(() => expect(latticeApi.brainArchiveImport).toHaveBeenCalledWith({
-      path: "/tmp/a.tgz", passphrase: "pp", dry_run: true, confirm: false,
+      path: "/tmp/a.tgz", passphrase: "pp", dry_run: true, confirm: false, mode: "merge",
     }));
 
     await userEvent.click(screen.getByLabelText("복원 확인"));
@@ -529,10 +529,9 @@ describe("SystemPage — settings panels", () => {
     await waitFor(() => expect(latticeApi.brainArchiveRestore).toHaveBeenCalledWith({
       path: "/tmp/a.tgz", passphrase: "pp", dry_run: false, confirm: true,
     }));
-    await userEvent.click(screen.getByLabelText("가져오기 확인"));
-    await userEvent.click(screen.getByRole("button", { name: "가져오기" }));
+    await userEvent.click(screen.getByRole("button", { name: "Brain 가져오기" }));
     await waitFor(() => expect(latticeApi.brainArchiveImport).toHaveBeenCalledWith({
-      path: "/tmp/a.tgz", passphrase: "pp", dry_run: false, confirm: true,
+      path: "/tmp/a.tgz", passphrase: "pp", dry_run: false, confirm: false, mode: "merge",
     }));
   });
 

@@ -117,16 +117,16 @@ where
     store.read(work).await.map_err(engine_error)
 }
 
-struct HybridRequest {
-    query: String,
-    limit: i64,
-    keyword_limit: i64,
-    vector_limit: i64,
-    graph_limit: i64,
-    expand_depth: i64,
-    weights: Option<Map<String, Value>>,
-    image_fusion: bool,
-    ranking: TemporalRanking,
+pub(crate) struct HybridRequest {
+    pub(crate) query: String,
+    pub(crate) limit: i64,
+    pub(crate) keyword_limit: i64,
+    pub(crate) vector_limit: i64,
+    pub(crate) graph_limit: i64,
+    pub(crate) expand_depth: i64,
+    pub(crate) weights: Option<Map<String, Value>>,
+    pub(crate) image_fusion: bool,
+    pub(crate) ranking: TemporalRanking,
 }
 
 fn wants_graphrag(bm25f: bool, mode: &str) -> bool {
@@ -173,10 +173,10 @@ async fn hybrid_get(
         image_fusion,
         ranking,
     };
-    if graphrag {
-        return hybrid_graphrag(&state, scope, request).await;
+    match hybrid_report(&state, scope, request, graphrag).await {
+        Ok(report) => ok(&report),
+        Err(refusal) => refusal,
     }
-    hybrid(&state, scope, request).await
 }
 
 async fn hybrid_post(
@@ -212,10 +212,10 @@ async fn hybrid_post(
         image_fusion: model.bool("image_fusion", false),
         ranking,
     };
-    if graphrag {
-        return hybrid_graphrag(&state, scope, request).await;
+    match hybrid_report(&state, scope, request, graphrag).await {
+        Ok(report) => ok(&report),
+        Err(refusal) => refusal,
     }
-    hybrid(&state, scope, request).await
 }
 
 async fn finish_ranked(
@@ -223,11 +223,8 @@ async fn finish_ranked(
     outcome: Result<(Value, TemporalPlan), Response>,
     limit: i64,
     image_fusion: bool,
-) -> Response {
-    let (mut report, mut plan) = match outcome {
-        Ok(pair) => pair,
-        Err(refusal) => return refusal,
-    };
+) -> Result<Value, Response> {
+    let (mut report, mut plan) = outcome?;
     crate::rerank::rerank_report(
         state.seam(),
         plan.search_query(),
@@ -244,18 +241,28 @@ async fn finish_ranked(
             );
         }
     }
-    ok(&report)
+    Ok(report)
+}
+
+pub(crate) async fn hybrid_report(
+    state: &RetrievalApiState,
+    scope: Scope,
+    request: HybridRequest,
+    graphrag: bool,
+) -> Result<Value, Response> {
+    if graphrag {
+        hybrid_graphrag(state, scope, request).await
+    } else {
+        hybrid(state, scope, request).await
+    }
 }
 
 async fn hybrid_graphrag(
     state: &RetrievalApiState,
     scope: Scope,
     request: HybridRequest,
-) -> Response {
-    let store = match state.require_graph() {
-        Ok(store) => Arc::clone(store),
-        Err(refusal) => return refusal,
-    };
+) -> Result<Value, Response> {
+    let store = Arc::clone(state.require_graph()?);
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&request.query, now, &request.ranking);
     let effective = crate::query_embed::effective_graphrag_query(&search_text);
@@ -328,11 +335,12 @@ pub(crate) fn pinned_weights(supplied: Option<&Value>) -> Map<String, Value> {
     }
 }
 
-async fn hybrid(state: &RetrievalApiState, scope: Scope, request: HybridRequest) -> Response {
-    let store = match state.require_graph() {
-        Ok(store) => Arc::clone(store),
-        Err(refusal) => return refusal,
-    };
+async fn hybrid(
+    state: &RetrievalApiState,
+    scope: Scope,
+    request: HybridRequest,
+) -> Result<Value, Response> {
+    let store = Arc::clone(state.require_graph()?);
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&request.query, now, &request.ranking);
     let effective =

@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -30,13 +31,20 @@ fn looks_hashed(key: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SessionStore {
     path: PathBuf,
     ttl: f64,
     refresh_threshold: f64,
     clock: Clock,
+    inner: Arc<SessionData>,
+}
+
+#[derive(Debug, Default)]
+struct SessionData {
     sessions: Mutex<OrderedMap>,
+    disk: Mutex<()>,
+    scheduled: AtomicBool,
 }
 
 impl SessionStore {
@@ -51,7 +59,7 @@ impl SessionStore {
             },
             refresh_threshold: SESSION_REFRESH_THRESHOLD,
             clock,
-            sessions: Mutex::new(OrderedMap::new()),
+            inner: Arc::new(SessionData::default()),
         };
         store.load();
         store
@@ -62,42 +70,101 @@ impl SessionStore {
     }
 
     fn load(&self) {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
-            return;
+        let text = match std::fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+            Err(err) => {
+                log_error("load", &err);
+                return;
+            }
         };
         let Ok(raw) = serde_json::from_str::<OrderedMap>(&text) else {
+            eprintln!("Session load failed: invalid JSON.");
             return;
         };
         let mut sessions = OrderedMap::new();
-        let mut migrated = false;
+        let mut changed = false;
+        let now = self.clock.now();
         for (key, value) in raw.iter() {
-            if looks_hashed(key) {
+            if self.expired(value, now) {
+                changed = true;
+            } else if looks_hashed(key) {
                 sessions.insert(key, value.clone());
             } else {
                 sessions.insert(hash_token(key), value.clone());
-                migrated = true;
+                changed = true;
             }
         }
-        let mut guard = self.sessions.lock().expect("session lock");
-        *guard = sessions;
-        if migrated {
-            self.persist(&guard);
+        *self.inner.sessions.lock().expect("session lock") = sessions;
+        if changed {
+            self.schedule_persist();
         }
     }
 
-    fn persist(&self, sessions: &OrderedMap) {
-        if let Ok(text) = dumps_indent2(sessions) {
-            crate::atomic::write_text(&self.path, &text);
+    fn expired(&self, entry: &Value, now: f64) -> bool {
+        entry_subject(entry).is_none() || now - entry_created_at(entry) > self.ttl
+    }
+
+    fn persist(&self, background: bool) -> std::io::Result<()> {
+        let _disk = self.inner.disk.lock().expect("session persistence lock");
+        if background {
+            self.inner.scheduled.store(false, Ordering::Release);
+        }
+        self.persist_snapshot()
+    }
+
+    fn persist_snapshot(&self) -> std::io::Result<()> {
+        let sessions = {
+            let mut guard = self.inner.sessions.lock().expect("session lock");
+            let now = self.clock.now();
+            guard.retain(|_, entry| !self.expired(entry, now));
+            guard.clone()
+        };
+        let text = dumps_indent2(&sessions).map_err(std::io::Error::other)?;
+        crate::atomic::try_write_text(&self.path, &text)
+    }
+
+    fn schedule_persist(&self) {
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            if !self.inner.scheduled.swap(true, Ordering::AcqRel) {
+                let store = self.clone();
+                runtime.spawn_blocking(move || {
+                    if let Err(err) = store.persist(true) {
+                        log_error("refresh", &err);
+                    }
+                });
+            }
+        } else if let Err(err) = self.persist(false) {
+            log_error("refresh", &err);
         }
     }
 
     pub fn create(&self, subject: &str, email: Option<&str>) -> String {
+        self.try_create(subject, email).unwrap_or_else(|err| {
+            log_error("create", &err);
+            String::new()
+        })
+    }
+
+    pub fn try_create(&self, subject: &str, email: Option<&str>) -> std::io::Result<String> {
         let token = new_token();
-        let entry = json!([subject, self.clock.now(), email.unwrap_or(subject),]);
-        let mut guard = self.sessions.lock().expect("session lock");
-        guard.insert(hash_token(&token), entry);
-        self.persist(&guard);
-        token
+        let key = hash_token(&token);
+        let entry = json!([subject, self.clock.now(), email.unwrap_or(subject)]);
+        let _disk = self.inner.disk.lock().expect("session persistence lock");
+        self.inner
+            .sessions
+            .lock()
+            .expect("session lock")
+            .insert(key.clone(), entry);
+        if let Err(err) = self.persist_snapshot() {
+            self.inner
+                .sessions
+                .lock()
+                .expect("session lock")
+                .remove(&key);
+            return Err(err);
+        }
+        Ok(token)
     }
 
     pub fn get_email(&self, token: &str) -> Option<String> {
@@ -109,42 +176,47 @@ impl SessionStore {
     }
 
     pub fn invalidate(&self, token: &str) {
-        let mut guard = self.sessions.lock().expect("session lock");
-        guard.remove(&hash_token(token));
-        self.persist(&guard);
+        if let Err(err) = self.try_invalidate(token) {
+            log_error("invalidate", &err);
+        }
+    }
+
+    pub fn try_invalidate(&self, token: &str) -> std::io::Result<()> {
+        self.inner
+            .sessions
+            .lock()
+            .expect("session lock")
+            .remove(&hash_token(token));
+        self.persist(false)
     }
 
     pub fn revoke_for_email(&self, email: &str) -> usize {
-        let needle = email.trim().to_ascii_lowercase();
+        self.try_revoke_for_email(email).unwrap_or_else(|err| {
+            log_error("revoke", &err);
+            0
+        })
+    }
+
+    pub fn try_revoke_for_email(&self, email: &str) -> std::io::Result<usize> {
+        let needle = email.trim();
         if needle.is_empty() {
-            return 0;
+            return Ok(0);
         }
-        let mut guard = self.sessions.lock().expect("session lock");
-        let keys: Vec<String> = guard
-            .iter()
-            .filter_map(|(key, value)| {
-                let matches = entry_email(value)
-                    .map(|candidate| candidate.trim().eq_ignore_ascii_case(&needle))
-                    .unwrap_or(false);
-                if matches {
-                    Some(key.to_string())
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let count = keys.len();
-        if count > 0 {
-            for key in keys {
-                guard.remove(&key);
-            }
-            self.persist(&guard);
-        }
-        count
+        let count = {
+            let mut guard = self.inner.sessions.lock().expect("session lock");
+            let before = guard.len();
+            guard.retain(|_, entry| {
+                !entry_email(entry)
+                    .is_some_and(|candidate| candidate.trim().eq_ignore_ascii_case(needle))
+            });
+            before - guard.len()
+        };
+        self.persist(false)?;
+        Ok(count)
     }
 
     pub fn len(&self) -> usize {
-        self.sessions.lock().expect("session lock").len()
+        self.inner.sessions.lock().expect("session lock").len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -154,22 +226,27 @@ impl SessionStore {
     fn entry(&self, token: &str) -> Option<Value> {
         let now = self.clock.now();
         let key = hash_token(token);
-        let mut guard = self.sessions.lock().expect("session lock");
+        let mut guard = self.inner.sessions.lock().expect("session lock");
         let entry = guard.get(&key)?.clone();
-        let created_at = entry_created_at(&entry);
-        if now - created_at > self.ttl {
+        if self.expired(&entry, now) {
             guard.remove(&key);
-            self.persist(&guard);
+            drop(guard);
+            self.schedule_persist();
             return None;
         }
-        if now - created_at > self.refresh_threshold {
-            let refreshed = json!([entry_subject(&entry), now, entry_email(&entry),]);
+        if now - entry_created_at(&entry) > self.refresh_threshold {
+            let refreshed = json!([entry_subject(&entry), now, entry_email(&entry)]);
             guard.insert(key, refreshed.clone());
-            self.persist(&guard);
+            drop(guard);
+            self.schedule_persist();
             return Some(refreshed);
         }
         Some(entry)
     }
+}
+
+pub(crate) fn log_error(operation: &str, err: &std::io::Error) {
+    eprintln!("Session {operation} failed ({:?}).", err.kind());
 }
 
 fn entry_subject(entry: &Value) -> Option<String> {
@@ -330,5 +407,26 @@ mod tests {
         assert!(!looks_hashed("short"));
         assert!(!looks_hashed(&"A".repeat(64)));
         assert!(!looks_hashed(&"z".repeat(64)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_persist_still_evicts_in_memory_and_returns_error() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let reloaded = store(dir.path(), Clock::frozen(1_000.0));
+        let token = reloaded.create("user:one", Some("a@b.com"));
+        let token2 = reloaded.create("user:two", Some("c@d.com"));
+        let _ = reloaded.persist(false);
+        let orig = std::fs::metadata(dir.path()).unwrap().permissions().mode();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let inv_err = reloaded.try_invalidate(&token);
+        let rev_err = reloaded.try_revoke_for_email("c@d.com");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(orig)).unwrap();
+        assert!(inv_err.is_err());
+        assert!(rev_err.is_err());
+        assert!(reloaded.get_email(&token).is_none());
+        assert!(reloaded.get_email(&token2).is_none());
     }
 }

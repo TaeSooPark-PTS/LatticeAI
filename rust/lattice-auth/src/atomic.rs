@@ -2,53 +2,23 @@ use std::io::Write;
 use std::path::Path;
 
 pub fn write_text(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut temp = path.as_os_str().to_os_string();
-    temp.push(".tmp");
-    let temp = std::path::PathBuf::from(temp);
-
-    let written = (|| -> std::io::Result<()> {
-        let mut file = create_private(&temp)?;
-        file.write_all(text.as_bytes())?;
-        file.flush()
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-        return;
-    }
-    if std::fs::rename(&temp, path).is_err() {
-        let _ = std::fs::remove_file(&temp);
-        return;
-    }
-    set_private(path);
+    let _ = try_write_text(path, text);
 }
 
-#[cfg(unix)]
-fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
+pub fn try_write_text(path: &Path, text: &str) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|err| err.error)?;
+    #[cfg(unix)]
+    std::fs::File::open(parent)?.sync_all()?;
+    Ok(())
 }
-
-#[cfg(not(unix))]
-fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::File::create(path)
-}
-
-#[cfg(unix)]
-fn set_private(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-}
-
-#[cfg(not(unix))]
-fn set_private(_path: &Path) {}
 
 pub fn ensure_private_dir(path: &Path) {
     let _ = std::fs::create_dir_all(path);

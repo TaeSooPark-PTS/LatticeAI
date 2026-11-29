@@ -260,3 +260,82 @@ strict = true
 "
     );
 }
+
+#[test]
+fn a_checkpoint_can_be_created_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = DurableWorkflowStore::new(dir.path());
+    let spec = WorkflowSpec {
+        workflow_id: "workflow-run-dupe".into(),
+        goal: "keep the original".into(),
+        user_email: None,
+        workspace_id: None,
+        rollback_on_failure: false,
+        steps: vec![WorkflowStepSpec {
+            step_id: "approval".into(),
+            title: "Approve".into(),
+            action: "approval".into(),
+            args: json!({}),
+            depends_on: vec![],
+            mutating: false,
+            requires_approval: true,
+            max_retries: 0,
+            rollback_path: None,
+            consulted_node_ids: vec![],
+        }],
+    };
+    let first = store.create(spec.clone(), 1.0).unwrap();
+    let mut replacement = spec;
+    replacement.goal = "replace it".into();
+    assert!(store.create(replacement, 2.0).is_err());
+    assert_eq!(
+        store.read_checkpoint("workflow-run-dupe").unwrap(),
+        Some(first)
+    );
+}
+
+#[test]
+fn a_step_challenge_expires_and_cannot_be_used_for_a_different_step() {
+    let step = |id: &str| WorkflowStepSpec {
+        step_id: id.into(),
+        title: id.into(),
+        action: "approval".into(),
+        args: json!({}),
+        depends_on: vec![],
+        mutating: false,
+        requires_approval: true,
+        max_retries: 0,
+        rollback_path: None,
+        consulted_node_ids: vec![],
+    };
+    let mut record = WorkflowRunRecord::from_spec(
+        WorkflowSpec {
+            workflow_id: "workflow-run-gated".into(),
+            goal: "Review".into(),
+            user_email: Some("owner".into()),
+            workspace_id: Some("personal".into()),
+            rollback_on_failure: false,
+            steps: vec![step("first"), step("second")],
+        },
+        10.0,
+    )
+    .unwrap();
+    let (token, expiry) = record.request_step_approval("first", 10.0).unwrap();
+    assert!(record.request_step_approval("second", 11.0).is_err());
+    assert!(record
+        .consume_step_approval("second", &token, Some("owner"), 11.0)
+        .is_err());
+    assert!(record
+        .consume_step_approval("first", &token, Some("owner"), expiry)
+        .is_err());
+    let (current, _) = record.request_step_approval("first", expiry).unwrap();
+    assert!(record
+        .consume_step_approval("first", &token, Some("owner"), expiry)
+        .is_err());
+    record
+        .consume_step_approval("first", &current, Some("owner"), expiry)
+        .unwrap();
+    assert!(record
+        .consume_step_approval("first", &current, Some("owner"), expiry)
+        .is_err());
+}

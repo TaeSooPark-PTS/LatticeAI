@@ -140,3 +140,7 @@ Contract tests: `tests/vscode-extension.test.cjs` (19),
 `tests/unit/test_telegram_security.py`. Every test asserts exact sidecar
 payload shapes and verifies that extensions and bots never recompute server
 verdicts.
+
+### Folder watch controls
+
+Capture shows Pause and Resume for connected folder watches. Pausing stops new background work for that source and lets scheduled work finish. Resuming scans for changes made while paused. The indexing dashboard reports the desired state and whether the watcher is available.

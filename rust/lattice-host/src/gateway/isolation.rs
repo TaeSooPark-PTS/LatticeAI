@@ -465,6 +465,8 @@ fn classify_surface(path: &str) -> Option<SurfaceKind> {
         || path == "/api/activity/runs"
         || path == "/automations/runs/combined"
         || path.starts_with("/api/browser/")
+        || path == "/api/collections"
+        || path.starts_with("/api/collections/")
         || path == "/upload/document"
         || path.starts_with("/api/review-queue")
         || path.starts_with("/api/proposals")
@@ -476,7 +478,12 @@ fn classify_surface(path: &str) -> Option<SurfaceKind> {
 }
 
 fn write_intent_for(method: &Method, path: &str) -> bool {
-    if *method == Method::GET || *method == Method::HEAD || *method == Method::OPTIONS {
+    if *method == Method::GET
+        || *method == Method::HEAD
+        || *method == Method::OPTIONS
+        || path == "/api/collections"
+        || path.starts_with("/api/collections/")
+    {
         return false;
     }
     if matches!(

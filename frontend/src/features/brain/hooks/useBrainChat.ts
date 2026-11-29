@@ -261,6 +261,7 @@ export function useBrainChat({
           || parseGrounding(result.trace);
         const hybridContext = parseHybridContext("hybridContext" in result ? result.hybridContext : null);
         const hybridDone = parseHybridDone("hybridDone" in result ? result.hybridDone : null);
+        if (hybridDone) void qc.invalidateQueries({ queryKey: ["networkBoundary"] });
         if (contextQuality || grounding || hybridContext || hybridDone) {
           setMessages((items) => {
             const next = [...items];

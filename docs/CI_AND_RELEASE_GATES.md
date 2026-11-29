@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-11-28. Current release: **14.8.0 — Safe Restore, Reliable Runs**.
+> **Status: canonical** — updated 2026-11-29. Current release: **14.9.0 — Native Paths, Inspectable Runs**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -18,7 +18,7 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently re-enforces green `CI` on exact commit SHA, reuses checksum-verified GitHub Release assets (zero duplicate build), publishes npm / PyPI / Marketplace / Open VSX (idempotent), and skips macOS runner allocation when DMG already exists |
 | Visual Smoke | `.github/workflows/visual.yml` | nightly cron, dispatch | Scheduled / on-demand Playwright visual smoke with cached Chromium and fast-path shared-lib check (PR and `main` push visual smoke run inside `ci.yml`) |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
-| Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Real-model RAG evaluation against `datasets/rag_eval_v1.json` with claim-level grounding & fabricated-citation gates; reports `skipped`/`unavailable` honestly when endpoints are unset |
+| Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + CycloneDX SBOMs |
 | Postgres Integration | `.github/workflows/postgres-integration.yml` | dispatch only | **Skipped / Planned** — retired Python SQLite-to-Postgres live suite guard (`SQLite` is the live default; PostgreSQL live migration is `Planned`) |
 
@@ -36,17 +36,17 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `npm run docs:check-current`, `npm run docs:check-links`, `npm run docs:check-languages`
 - `node scripts/check_ubuntu_runner_compat.mjs --diagnostic`
 - `npm run test:browser-extension && npm run test:vscode-extension`
-- `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across 113 test files / 1,852 tests)
+- `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 
 ### 2. Python Matrix (`test`)
 Four legs (`Test (Python <ver> on <os>)`):
 
-| Leg | OpenAPI sync | Python lint (`ruff` + `mypy`) | Retrieval baseline (`hnswlib`) | Unit tests | Coverage floor (>=90%) | Product readiness |
-| --- | --- | --- | --- | --- | --- | --- |
-| 3.11 + ubuntu-latest | yes | yes (`ruff format --check .`, `BLE`, global McCabe <= 20 with zero `C901` ignores, Bandit `S608` + minimal ignores) | yes (`.[ann]`) | `pytest tests/unit/` | no | yes |
-| 3.12 + ubuntu-latest | no | no | no | `pytest tests/unit/` | no | no |
-| 3.14 + ubuntu-latest | no | no | no | via `--cov` invocation | yes (`fail_under = 90`) | no |
-| 3.11 + macos-latest | no | no | no | `pytest tests/unit/` | no | no |
+| Leg | OpenAPI sync | Python lint (`ruff` + `mypy`) | Unit tests | Coverage floor (>=90%) | Product readiness |
+| --- | --- | --- | --- | --- | --- |
+| 3.11 + ubuntu-latest | yes | yes (`ruff format --check .`, `BLE`, global McCabe <= 20 with zero `C901` ignores, Bandit `S608` + minimal ignores) | `pytest tests/unit/` | no | yes |
+| 3.12 + ubuntu-latest | no | no | `pytest tests/unit/` | no | no |
+| 3.14 + ubuntu-latest | no | no | via `--cov` invocation | yes (`fail_under = 90`) | no |
+| 3.11 + macos-latest | no | no | `pytest tests/unit/` | no | no |
 
 ### 3. Parallel Downstream Jobs (`integration` & `build`)
 After `frontend` and `test` pass, both run in parallel:
@@ -128,5 +128,12 @@ Advisory / scheduled checks:
 ## Honest Limitations
 
 - Branch-protection rules live in GitHub repository settings rather than workflow files.
-- Hosted GitHub Actions macOS runners without `APPLE_CERTIFICATE` secrets produce ad-hoc signed DMGs; Developer ID signing and notarization execute automatically only when repository signing secrets are configured.
+- macOS runners use ad-hoc signing when all Apple signing and notarization
+  secrets are unset. Partial configuration fails the build. Developer ID
+  builds verify the DMG signature, the mounted app's hardened runtime, the
+  stapled notarization ticket, and Gatekeeper assessment.
+- Release checks the producer's SHA-256 file for each artifact before assembling
+  the manifest. CD verifies the exact asset set and runs both package smoke
+  tests and `twine check` on reused and rebuilt artifacts. Reruns backfill
+  missing GitHub Release assets and reject digest conflicts.
 - Dependency audits rely on upstream advisory databases (OSV, npm registry); zero findings means no known advisories rather than formal proof of absence.
