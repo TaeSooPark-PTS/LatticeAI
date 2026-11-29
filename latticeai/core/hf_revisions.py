@@ -109,7 +109,6 @@ _PINNED_BY_KEY: Dict[str, str] = {
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 _SHA256_HEX = re.compile(r"[0-9a-fA-F]{64}")
 _TRUTHY = {"1", "true", "yes", "on"}
-_FALSY = {"0", "false", "no", "off"}
 
 
 def is_commit_sha(value: Optional[str]) -> bool:
@@ -126,11 +125,7 @@ def allow_unpinned(env: Optional[Mapping[str, str]] = None) -> bool:
     if require_raw in _TRUTHY:
         return False
     allow_raw = str(source.get(HF_ALLOW_UNPINNED_ENV) or "").strip().lower()
-    if allow_raw in _FALSY:
-        return False
-    if allow_raw in _TRUTHY:
-        return True
-    return True
+    return allow_raw in _TRUTHY
 
 
 def require_sha256_enabled(env: Optional[Mapping[str, str]] = None) -> bool:
@@ -273,7 +268,6 @@ def verified_cached_snapshot(
     is_complete: Completeness,
     env: Optional[Mapping[str, str]] = None,
 ) -> Optional[CachedSnapshot]:
-    require_pinned_revision(request, env=env)
     found = find_cached_snapshot(request, roots, is_complete)
     if found is None or (
         request.revision is not None
@@ -301,13 +295,19 @@ def fetch_pinned_snapshot(
     require_pinned_revision(request, env=env)
     from huggingface_hub import snapshot_download
 
-    raw_path = (
-        snapshot_download(repo_id=request.repo_id, revision=request.revision)
-        if request.revision
-        else snapshot_download(repo_id=request.repo_id)
-    )
+    raw_path = snapshot_download(repo_id=request.repo_id, revision=request.revision)
     path = Path(raw_path)
-    verify_snapshot_integrity(path, request.repo_id, env=env)
+    verified = verify_snapshot_integrity(path, request.repo_id, env=env)
+    blobs = (path.parent.parent / "blobs").resolve()
+    for file_path in path.rglob("*"):
+        if (
+            not file_path.is_symlink()
+            or file_path.relative_to(path).as_posix() in verified
+        ):
+            continue
+        blob = file_path.resolve()
+        if blob.parent == blobs and is_sha256_hex(blob.name):
+            verify_file_sha256(file_path, blob.name)
     revision = path.name if is_commit_sha(path.name) else request.revision
     return CachedSnapshot(path, revision, request.source)
 
@@ -320,7 +320,7 @@ def require_pinned_revision(
         raise ValueError(
             f"Unpinned Hugging Face repo {request.repo_id!r} refused; "
             f"set {HF_REVISIONS_ENV}='{request.repo_id}=<40-char-sha>' "
-            f"or opt in with {HF_ALLOW_UNPINNED_ENV}=1"
+            f"or opt in with {HF_ALLOW_UNPINNED_ENV}=1 (when {HF_REQUIRE_PINNED_ENV} is off)"
         )
     return request
 

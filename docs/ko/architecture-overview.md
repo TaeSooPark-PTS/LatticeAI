@@ -2,6 +2,8 @@
 
 # Lattice AI 하위 시스템
 
+현재 릴리스: **15.0.1 — Native Runtime, Living Studio**.
+
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 
 그래프가 저장되는 방식은 [그래프 스키마](kg-schema.md)에서 확인할 수 있습니다.

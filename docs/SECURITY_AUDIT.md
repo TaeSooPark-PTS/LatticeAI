@@ -15,6 +15,12 @@ Related: [CI & Release Gates](CI_AND_RELEASE_GATES.md) documents how these scans
 are wired into continuous integration (`.github/workflows/dependency-audit.yml`
 and `.github/workflows/ci.yml`).
 
+## v15.0.1 verification
+
+Bandit 1.9.4 rescanned `latticeai/` and reported zero `B615` and `B310` findings. The medium-severity scan reported four remaining `B604` findings, all tool-policy declarations described below.
+
+Hugging Face downloads require a commit SHA by default. Cached models load offline, and downloads verify SHA-256 digests where available. Set `LATTICEAI_HF_ALLOW_UNPINNED=1` to opt in to unpinned custom models. Local inference requests and redirects accept HTTP and HTTPS only.
+
 ## Tooling & commands
 
 Scanners ran from the project virtualenv (`.venv`) and root npm workspace:
@@ -50,9 +56,9 @@ findings across 54,795 LOC in the `v9.8.0` monolith snapshot).
 
 | Rule | Location(s) | Verdict | Rationale |
 |------|-------------|---------|-----------|
-| **`B615`** HF download | `latticeai/core/embedding_providers/text.py:471,472,474,475` (plus unflagged wrapper `_call_hf_hub_download` in `latticeai/services/model_runtime/download.py:294,303`) | **Real, supply-chain relevant** | `AutoTokenizer.from_pretrained` / `AutoModel.from_pretrained` (and `_call_hf_hub_download`) do not currently pass a pinned commit `revision=`. Local snapshot loading uses `local_files_only=True` when cached, and `EmbeddingIndexContract` now tracks `model_revision`, but explicit Hub commit/hash pinning on download remains a tracked hardening item. |
+| **`B615`** HF download | `latticeai/core/embedding_providers/text.py:471,472,474,475` (plus unflagged wrapper `_call_hf_hub_download` in `latticeai/services/model_runtime/download.py:294,303`) | **Resolved in v15.0.1** | `AutoTokenizer.from_pretrained` / `AutoModel.from_pretrained` (and `_call_hf_hub_download`) do not currently pass a pinned commit `revision=`. Local snapshot loading uses `local_files_only=True` when cached, and `EmbeddingIndexContract` now tracks `model_revision`, but explicit Hub commit/hash pinning on download remains a tracked hardening item. |
 | **`B604`** `shell=True` | `latticeai/core/tool_registry.py:129,136,161,168` | **False positive** | `ToolPolicy(..., shell=True)` declarative metadata specifying whether a tool policy represents a shell capability — not a `subprocess(..., shell=True)` invocation. |
-| **`B310`** `urlopen` | `latticeai/services/model_engines.py:123,240` | **Low real risk — harden** | Targets operator-configured local inference engines (LM Studio / Ollama). Asserting an `http`/`https` URL scheme before calling `urlopen` closes any `file:` / custom-scheme edge case. |
+| **`B310`** `urlopen` | `latticeai/services/model_engines.py:123,240` | **Resolved in v15.0.1** | Targets operator-configured local inference engines (LM Studio / Ollama). Asserting an `http`/`https` URL scheme before calling `urlopen` closes any `file:` / custom-scheme edge case. |
 | **`B608`** SQL `IN (%s)` | `latticeai/core/vector_index/sidecar.py:109` | **Low real risk (safe parameterized query)** | Formats only `"?"` placeholders matching `len(chunk)` (`IN (?,?,...)`) while passing `(model_id, int(dim), *chunk)` as bound SQLite parameters — no user data is interpolated. |
 
 ## Security & supply-chain remediation completed (since v9.8.0 snapshot)
@@ -84,13 +90,7 @@ findings across 54,795 LOC in the `v9.8.0` monolith snapshot).
 
 ## Remaining hardening backlog
 
-1. Wire explicit commit `revision=` (and SHA-256 checksum verification where
-   published) into `latticeai/services/model_runtime/download.py`
-   (`_call_hf_hub_download`) and `latticeai/core/embedding_providers/text.py`
-   (`from_pretrained`), eliminating the 4 `B615` findings.
-2. Enforce `http`/`https` scheme validation before `urllib.request.urlopen` in
-   `latticeai/services/model_engines.py:123,240` (`B310`).
-3. Rotate any legacy external tokens if any file previously stored in
+1. Rotate any legacy external tokens if any file previously stored in
    `scratchpad/` was ever valid outside local test verification.
 
 ## Limitations (honest)

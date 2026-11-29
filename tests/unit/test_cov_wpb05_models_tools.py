@@ -45,6 +45,7 @@ def test_touching_the_registry_with_nothing_loaded_records_no_timestamp():
 def test_a_draft_model_is_skipped_when_the_text_loader_vanishes_mid_load(
     monkeypatch, tmp_path: Path
 ):
+    monkeypatch.setenv("LATTICEAI_HF_ALLOW_UNPINNED", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(router_local_models, "HF_MODELS_ROOT", tmp_path / "hf-models")
     monkeypatch.setattr(router_loading, "ensure_mlx_runtime", lambda: None)

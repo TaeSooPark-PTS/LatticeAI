@@ -3,8 +3,6 @@ from __future__ import annotations
 import json
 import sys
 import types
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -28,16 +26,7 @@ class _Response:
 
 
 def _fake_urllib(monkeypatch, urlopen) -> None:
-    monkeypatch.setattr(
-        model_engines,
-        "urllib",
-        types.SimpleNamespace(
-            request=types.SimpleNamespace(
-                Request=urllib.request.Request, urlopen=urlopen
-            ),
-            error=urllib.error,
-        ),
-    )
+    monkeypatch.setattr(model_engines._HTTP_OPENER, "open", urlopen)
 
 
 def _fake_platform(
@@ -258,7 +247,7 @@ def test_json_request_treats_a_whitespace_body_as_empty(monkeypatch):
 
 
 def test_json_request_and_openai_models_reject_non_http_schemes(monkeypatch):
-    with pytest.raises(ValueError, match="Unsupported URL scheme"):
+    with pytest.raises(ValueError, match="must be an HTTP or HTTPS URL"):
         model_engines._json_request("file:///etc/passwd")
 
     monkeypatch.setenv("OPENAI_BASE_URL", "file:///etc/passwd")

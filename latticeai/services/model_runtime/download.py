@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set
 
 from latticeai.core.hf_revisions import (
     MANAGED_REVISION_FILE,
+    RevisionRequest,
     is_commit_sha,
     managed_revision_matches,
     require_pinned_revision,
@@ -200,7 +201,7 @@ def _shards_complete(model_dir: Path) -> bool:
 def hf_model_ready(repo_id: str, provider: str = "local_mlx") -> bool:
     if provider == "omlx" and "/" not in repo_id and "--" in repo_id:
         repo_id = repo_id.replace("--", "/", 1)
-    request = require_pinned_revision(resolve_revision(repo_id))
+    request = resolve_revision(repo_id)
     model_dir = hf_model_dir(repo_id)
     managed_ready = model_dir.is_dir() and managed_revision_matches(model_dir, request)
     if provider in {"local_mlx", "omlx", "vllm"} and (not managed_ready):
@@ -347,16 +348,17 @@ def _build_hf_api() -> Any:
 
 
 def _call_hf_hub_download(
-    hf_hub_download_fn: Any,
     *,
     repo_id: str,
     filename: str,
     local_dir: str,
     tqdm_class: Any,
-    revision: Optional[str] = None,
+    revision: Optional[str],
 ) -> str:
+    from huggingface_hub import hf_hub_download
+
     os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
-    return hf_hub_download_fn(
+    return hf_hub_download(
         repo_id=repo_id,
         filename=filename,
         local_dir=local_dir,
@@ -366,9 +368,11 @@ def _call_hf_hub_download(
     )
 
 
-def hf_repo_files_with_sizes(repo_id: str) -> List[Dict[str, Any]]:
+def hf_repo_files_with_sizes(
+    repo_id: str, *, request: Optional[RevisionRequest] = None
+) -> List[Dict[str, Any]]:
+    revision = require_pinned_revision(request or resolve_revision(repo_id)).revision
     api = _build_hf_api()
-    revision = require_pinned_revision(resolve_revision(repo_id)).revision
     try:
         info = api.model_info(repo_id, revision=revision, files_metadata=True)
         files = []
@@ -450,11 +454,9 @@ def _download_single_hf_repo(
     progress_emit: Any,
     used_fallback: bool,
 ) -> Dict[str, Any]:
-    from huggingface_hub import hf_hub_download
-
+    revision_request = require_pinned_revision(resolve_revision(active_repo))
     target_dir = hf_model_dir(active_repo)
     target_dir.mkdir(parents=True, exist_ok=True)
-    revision_request = require_pinned_revision(resolve_revision(active_repo))
     started_at = time.time()
     fallback_kwargs: Dict[str, Any] = (
         {"gated_fallback": True, "fallback_repo": active_repo} if used_fallback else {}
@@ -472,7 +474,7 @@ def _download_single_hf_repo(
             )
         )
 
-    all_files = hf_repo_files_with_sizes(active_repo)
+    all_files = hf_repo_files_with_sizes(active_repo, request=revision_request)
     selected_files = _select_repo_files_for_provider(all_files, provider)
     marker = target_dir / MANAGED_REVISION_FILE
     marker.unlink(missing_ok=True)
@@ -606,7 +608,6 @@ def _download_single_hf_repo(
                 tqdm_class = None
 
         local_path = _call_hf_hub_download(
-            hf_hub_download,
             repo_id=active_repo,
             filename=filename,
             local_dir=str(target_dir),

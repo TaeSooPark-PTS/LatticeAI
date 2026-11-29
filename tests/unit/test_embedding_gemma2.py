@@ -174,11 +174,16 @@ def test_huggingface_provider_with_sentence_transformers(
 def test_huggingface_provider_with_transformers_mean_pooling(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delitem(sys.modules, "sentence_transformers", raising=False)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    revision_sha = "a" * 40
 
     class FakeTokenizer:
         @classmethod
-        def from_pretrained(cls, name: str) -> "FakeTokenizer":
+        def from_pretrained(
+            cls, name: str, *, revision, local_files_only
+        ) -> "FakeTokenizer":
+            assert revision == revision_sha
+            assert local_files_only is True
             return cls()
 
         def __call__(self, texts: List[str], **kwargs: Any) -> dict[str, Any]:
@@ -195,7 +200,11 @@ def test_huggingface_provider_with_transformers_mean_pooling(
 
     class FakeModel:
         @classmethod
-        def from_pretrained(cls, name: str) -> "FakeModel":
+        def from_pretrained(
+            cls, name: str, *, revision, local_files_only
+        ) -> "FakeModel":
+            assert revision == revision_sha
+            assert local_files_only is True
             return cls()
 
         def __call__(self, **encoded: Any) -> FakeOutputs:
@@ -207,7 +216,11 @@ def test_huggingface_provider_with_transformers_mean_pooling(
     monkeypatch.setitem(sys.modules, "transformers", tf_mod)
 
     prov = HuggingFaceEmbeddingProvider(
-        _RemoteConfig(model="sentence-transformers/all-MiniLM-L6-v2", dim=4)
+        _RemoteConfig(
+            model="sentence-transformers/all-MiniLM-L6-v2",
+            dim=4,
+            extra={"model_revision": revision_sha},
+        )
     )
     vecs = prov.embed_batch(["hello world"])
     assert vecs == [[1.0, 0.0, 0.0, 0.0]]

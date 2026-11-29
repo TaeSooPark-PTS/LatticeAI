@@ -166,14 +166,13 @@ def pinned_model_target(
     raw = str(model or "").strip()
     if not _is_hub_repo_id(raw) or Path(raw).expanduser().exists():
         return raw
-    request = require_pinned_revision(
-        resolve_revision(raw, override=override, env=env), env=env
-    )
+    request = resolve_revision(raw, override=override, env=env)
     found = verified_cached_snapshot(
         request, hf_cache_roots(env), _has_model_files, env
     )
     if found is not None:
         return str(found.path)
+    require_pinned_revision(request, env=env)
     if request.source == REVISION_UNPINNED and not require_sha256_enabled(env):
         return raw
     return str(fetch_pinned_snapshot(request, env=env).path)

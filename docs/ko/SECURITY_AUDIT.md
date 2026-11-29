@@ -8,6 +8,12 @@
 
 관련 문서: [CI 및 릴리스 게이트](./CI_AND_RELEASE_GATES.md)에서 이러한 스캔들이 지속적 통합(`.github/workflows/dependency-audit.yml` 및 `.github/workflows/ci.yml`)에 어떻게 연결되어 있는지 확인할 수 있습니다.
 
+## v15.0.1 재검사
+
+Bandit 1.9.4로 `latticeai/`를 다시 검사했습니다. `B615`와 `B310` 탐지는 0건입니다. 중간 심각도의 `B604` 4건이 남아 있으며, 모두 아래에 설명된 도구 정책 선언입니다.
+
+Hugging Face 다운로드는 기본적으로 커밋 SHA를 요구합니다. 캐시된 모델은 오프라인으로 로드하며, 다운로드에서 확인할 수 있는 SHA-256 다이제스트를 검증합니다. 고정되지 않은 사용자 지정 모델이 필요하면 `LATTICEAI_HF_ALLOW_UNPINNED=1`을 명시적으로 설정할 수 있습니다. 로컬 추론 요청과 리디렉션은 HTTP와 HTTPS만 허용합니다.
+
 ## 실행 도구 및 명령어
 
 스캐너는 프로젝트 가상환경(`.venv`)과 루트 npm 워크스페이스에서 실행되었습니다.
@@ -40,9 +46,9 @@
 
 | 규칙 | 위치 | 판정 | 근거 |
 |------|-------------|---------|-----------|
-| **`B615`** HF 다운로드 | `latticeai/core/embedding_providers/text.py:471,472,474,475` (및 `latticeai/services/model_runtime/download.py:294,303`의 래퍼 `_call_hf_hub_download`) | **실제 공급망 관련 항목** | `AutoTokenizer.from_pretrained` / `AutoModel.from_pretrained`(및 `_call_hf_hub_download`)가 현재 고정된 커밋 `revision=`을 전달하지 않습니다. 로컬 스냅샷 로드는 캐시 존재 시 `local_files_only=True`를 사용하고 `EmbeddingIndexContract`가 `model_revision`을 추적하지만, 다운로드 시점의 명시적 Hub 커밋/해시 고정은 추적 중인 강화 과제로 남아 있습니다. |
+| **`B615`** HF 다운로드 | `latticeai/core/embedding_providers/text.py:471,472,474,475` (및 `latticeai/services/model_runtime/download.py:294,303`의 래퍼 `_call_hf_hub_download`) | **v15.0.1에서 해결** | `AutoTokenizer.from_pretrained` / `AutoModel.from_pretrained`(및 `_call_hf_hub_download`)가 현재 고정된 커밋 `revision=`을 전달하지 않습니다. 로컬 스냅샷 로드는 캐시 존재 시 `local_files_only=True`를 사용하고 `EmbeddingIndexContract`가 `model_revision`을 추적하지만, 다운로드 시점의 명시적 Hub 커밋/해시 고정은 추적 중인 강화 과제로 남아 있습니다. |
 | **`B604`** `shell=True` | `latticeai/core/tool_registry.py:129,136,161,168` | **오탐 (False positive)** | 실제 `subprocess(..., shell=True)` 호출이 아니라 해당 도구 정책이 셸 기능을 나타내는지 명시하는 선언적 메타데이터(`ToolPolicy(..., shell=True)`)입니다. |
-| **`B310`** `urlopen` | `latticeai/services/model_engines.py:123,240` | **낮은 실제 위험 — 추가 강화 대상** | 운영자가 구성한 로컬 추론 엔진(LM Studio / Ollama)을 대상으로 합니다. `urlopen` 호출 전에 `http`/`https` URL 스킴을 검증하면 `file:`이나 커스텀 스킴 엣지 케이스를 완전히 닫을 수 있습니다. |
+| **`B310`** `urlopen` | `latticeai/services/model_engines.py:123,240` | **v15.0.1에서 해결** | 운영자가 구성한 로컬 추론 엔진(LM Studio / Ollama)을 대상으로 합니다. `urlopen` 호출 전에 `http`/`https` URL 스킴을 검증하면 `file:`이나 커스텀 스킴 엣지 케이스를 완전히 닫을 수 있습니다. |
 | **`B608`** SQL `IN (%s)` | `latticeai/core/vector_index/sidecar.py:109` | **낮은 실제 위험 (안전한 파라미터 바인딩 쿼리)** | `len(chunk)` 길이에 맞춰 `"?"` 플레이스홀더(`IN (?,?,...)`)만 조립하며 실제 값인 `(model_id, int(dim), *chunk)`는 바인딩된 SQLite 파라미터로 전달하므로 사용자 데이터가 SQL 문자열에 직접 보간되지 않습니다. |
 
 ## 완료된 보안 및 공급망 개선 조치 (v9.8.0 스냅샷 이후)
@@ -55,9 +61,7 @@
 
 ## 남아 있는 보안 강화 백로그
 
-1. `latticeai/services/model_runtime/download.py`(`_call_hf_hub_download`)와 `latticeai/core/embedding_providers/text.py`(`from_pretrained`)에 명시적 커밋 `revision=`(및 게시된 경우 SHA-256 체크섬 검증)을 연결하여 4건의 `B615` 탐지를 해소합니다.
-2. `latticeai/services/model_engines.py:123,240`(`B310`)에서 `urllib.request.urlopen` 호출 전 `http`/`https` 스킴 검증을 강제합니다.
-3. 과거 `scratchpad/`에 저장되었던 파일 중 로컬 테스트 검증 외부에서 유효했던 레거시 외부 토큰이 있다면 교체(rotate)합니다.
+1. 과거 `scratchpad/`에 저장되었던 파일 중 로컬 테스트 검증 외부에서 유효했던 레거시 외부 토큰이 있다면 교체(rotate)합니다.
 
 ## 한계점 (정직한 공개)
 

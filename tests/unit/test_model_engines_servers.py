@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -70,15 +72,15 @@ def test_find_lmstudio_and_vllm_bins(monkeypatch, tmp_path: Path):
 
 def test_json_request_and_lmstudio_bases(monkeypatch):
     monkeypatch.setattr(
-        model_engines.urllib.request,
-        "urlopen",
+        model_engines._HTTP_OPENER,
+        "open",
         lambda *_a, **_k: _UrlResp(b""),
     )
     assert model_engines._json_request("http://x") == {}
 
     monkeypatch.setattr(
-        model_engines.urllib.request,
-        "urlopen",
+        model_engines._HTTP_OPENER,
+        "open",
         lambda *_a, **_k: _UrlResp(b'{"ok": true}'),
     )
     assert (
@@ -206,8 +208,8 @@ def test_get_openai_compatible_server_models_lmstudio_and_http(monkeypatch):
     monkeypatch.setenv("VLLM_BASE_URL", "http://127.0.0.1:8000/v1")
     monkeypatch.setenv("VLLM_API_KEY", "vk")
     monkeypatch.setattr(
-        model_engines.urllib.request,
-        "urlopen",
+        model_engines._HTTP_OPENER,
+        "open",
         lambda *_a, **_k: _UrlResp(
             json.dumps({"data": [{"id": "m1"}, {"id": None}, "x"]}).encode()
         ),
@@ -217,8 +219,35 @@ def test_get_openai_compatible_server_models_lmstudio_and_http(monkeypatch):
     def boom(*_a, **_k):
         raise urllib.error.URLError("down")
 
-    monkeypatch.setattr(model_engines.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(model_engines._HTTP_OPENER, "open", boom)
     assert model_engines.get_openai_compatible_server_models("vllm") == []
+
+
+def test_inference_requests_allow_http_redirects_and_block_other_schemes():
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/json":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+                return
+            self.send_response(302)
+            self.send_header(
+                "Location", "/json" if self.path == "/http" else "ftp://127.0.0.1/model"
+            )
+            self.end_headers()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler) as server:
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            assert model_engines._json_request(f"{base}/http") == {"ok": True}
+            with pytest.raises(urllib.error.URLError, match="Unsupported URL scheme"):
+                model_engines._json_request(f"{base}/ftp")
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 def test_reap_local_server_paths(monkeypatch):

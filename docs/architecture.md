@@ -2,6 +2,8 @@
 
 # Lattice AI subsystem overview
 
+Current release: **15.0.1 — Native Runtime, Living Studio**.
+
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 
 For deeper subsystem details, see [graph storage](kg-schema.md), [trust and permissions](TRUST_MODEL.md), and [model setup](MODEL_POLICY.md).

@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.0.1 - Native Runtime, Living Studio] (2026-11-30)
+
+- Hugging Face 다운로드는 기본적으로 커밋을 고정하고, 확인 가능한 SHA-256 다이제스트를 검증합니다. 캐시된 모델은 오프라인에서 계속 로드할 수 있습니다.
+- 로컬 추론 요청은 리디렉션을 포함해 HTTP와 HTTPS URL만 허용합니다. Python 워커의 Bandit 검사에서 B615와 B310이 해소되었습니다.
+- 영어와 한국어로 한 페이지 개발자 안내서를 추가하고 두 README를 간결하게 정리했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.1.md).
+
 # [v15.0.0 - Native Runtime, Living Studio] (2026-11-29)
 
 - 10번째 Rust 크레이트 `lattice-render`(네이티브 `.docx`/`.xlsx`/`.pptx`/PDF 생성), 네이티브 PDF 텍스트 추출(`360.68x` 가속), 4개 Tree-sitter AST 청커, 직접 `llm_http`/`embed_http`, SQLite `cloud_budget_ledger`, Zero-Worker Supervisor 모드를 추가했습니다.
@@ -187,10 +195,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.0.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.0.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.0.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.1.md)
 - [v15.0.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.0.md)
 - [v14.9.0 - Native Paths, Inspectable Runs](./releases/RELEASE_NOTES_v14.9.0.md)
 - [v14.8.0 - Safe Restore, Reliable Runs](./releases/RELEASE_NOTES_v14.8.0.md)

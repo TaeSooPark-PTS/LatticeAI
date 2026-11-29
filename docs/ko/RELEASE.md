@@ -17,6 +17,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.0.1 — Native Runtime, Living Studio (2026-11-30)
+
+- Hugging Face 다운로드는 기본적으로 커밋을 고정하고, 확인 가능한 SHA-256 다이제스트를 검증합니다. 캐시된 모델은 오프라인에서 계속 로드할 수 있습니다.
+- 로컬 추론 요청은 리디렉션을 포함해 HTTP와 HTTPS URL만 허용합니다. Python 워커의 Bandit 검사에서 B615와 B310이 해소되었습니다.
+- 영어와 한국어로 한 페이지 개발자 안내서를 추가하고 두 README를 간결하게 정리했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.1.md).
+
+빌드 산출물 — `dist/ltcai-15.0.1-py3-none-any.whl`, `dist/ltcai-15.0.1.tar.gz`, `ltcai-15.0.1.tgz`, `dist/ltcai-15.0.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.1_aarch64.dmg`.
+
 ## v15.0.0 — Native Runtime, Living Studio (2026-11-29)
 
 - `lattice-render` Rust 크레이트, 네이티브 PDF 추출(`360.68x` 가속) + 4개 Tree-sitter AST 청커, 직접 `llm_http`/`embed_http`, SQLite `cloud_budget_ledger`, SIMD `LATHNSW1` + Leiden 글로벌 GraphRAG(`/api/brain/communities`, `/api/search/global`), 3D 브레인 탐색기 레이아웃(`dim=3d`, `CommunitiesPanel.tsx`, `?node=` 딥링크)을 추가했습니다.
