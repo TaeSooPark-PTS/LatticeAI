@@ -6,7 +6,7 @@
 > the current release. The full system map, crate inventory, and exact release
 > artifact map live in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 Lattice AI is a local-first **Digital Brain Platform**. The architecture is
 organized around one durable center owned by the user: the single-writer SQLite
@@ -94,7 +94,7 @@ match the local machine's OS, GPU/unified memory, and live available RAM:
 Every catalog entry exposes first-class disclosure fields (`source_country`,
 `source_company`, `execution_method`, `internet_requirement`, `model_name`).
 For the full policy and supported families (including Qwen3.8, Gemma 4, and
-EmbeddingGemma 2), see [`MODEL_POLICY.md`](../MODEL_POLICY.md).
+EmbeddingGemma 2), see [`MODEL_POLICY.md`](./MODEL_POLICY.md).
 
 ## Canonical Subsystem Map
 

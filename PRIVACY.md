@@ -2,7 +2,7 @@
 
 # Privacy
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can

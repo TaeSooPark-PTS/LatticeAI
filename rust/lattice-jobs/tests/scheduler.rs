@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use common::{client, jobs_payload, json, queue_fixture, wait_until, Behaviour, FakeWorker};
 use lattice_jobs::{router, Scheduler, SchedulerConfig};
+use rusqlite::{params, Connection};
 
 const DRAIN: &str = "/api/index/drain";
 const JOBS: &str = "/api/ingestion/jobs";
@@ -247,89 +248,124 @@ async fn autoresume_reads_the_env_switch() {
     worker.shutdown();
 }
 
+fn native_jobs(path: &std::path::Path, jobs: &[(&str, &str, i64, i64)]) -> Connection {
+    let conn = Connection::open(path).expect("jobs store");
+    conn.execute_batch(
+        "CREATE TABLE ingestion_jobs (
+            job_id TEXT PRIMARY KEY, status TEXT, total INTEGER, processed INTEGER, failed INTEGER,
+            created_at TEXT, updated_at TEXT, items_json TEXT, done_indices_json TEXT,
+            workspace_id TEXT, owner_email TEXT
+        )",
+    )
+    .expect("jobs table");
+    for (age, (id, status, total, processed)) in jobs.iter().rev().enumerate() {
+        conn.execute(
+            "INSERT INTO ingestion_jobs VALUES (?1,?2,?3,?4,0,?5,?5,'[]','[]','personal','')",
+            params![
+                id,
+                status,
+                total,
+                processed,
+                format!("2026-11-{:02}", age + 1)
+            ],
+        )
+        .expect("job fixture");
+    }
+    conn
+}
+
 #[tokio::test]
-async fn autoresume_resumes_the_oldest_job_with_work_left() {
-    let worker = FakeWorker::start_with(Behaviour {
-        jobs_body: jobs_payload(&[
+async fn autoresume_chooses_the_oldest_resumable_job_from_the_native_store() {
+    let worker = FakeWorker::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join("jobs.sqlite");
+    let _store = native_jobs(
+        &db,
+        &[
             ("newest-running", "running", 10, 2),
             ("newer-partial", "partial", 10, 4),
             ("oldest-failed", "failed", 6, 0),
             ("done", "completed", 3, 3),
-        ]),
-        ..Behaviour::default()
-    })
-    .await;
-    let scheduler = scheduler(config(&worker).with_autoresume(true));
-
-    let report = scheduler.tick().await;
-
-    let listed = worker.requests_to(JOBS);
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].query(), Some("limit=20"));
-    let resumes = worker.requests_to("/api/ingestion/jobs/oldest-failed/resume");
-    assert_eq!(resumes.len(), 1, "one resume, and it is the oldest");
+        ],
+    );
+    let report = scheduler(config(&worker).with_autoresume(true).with_db_path(db))
+        .tick()
+        .await;
+    assert_eq!(worker.count_to(JOBS), 0);
+    assert_eq!(
+        worker.count_to("/api/ingestion/jobs/oldest-failed/resume"),
+        0
+    );
     assert_eq!(report.resumed.len(), 1);
     assert_eq!(report.resumed[0].job_id, "oldest-failed");
-    assert_eq!(report.resumed[0].status, "resuming");
+    assert_eq!(report.resumed[0].status, "no_replayable_items");
     assert_eq!(report.resume_error, None);
     worker.shutdown();
 }
 
 #[tokio::test]
-async fn a_job_a_resume_could_not_advance_is_not_resumed_again() {
-    let worker = FakeWorker::start_with(Behaviour {
-        jobs_body: jobs_payload(&[("stuck", "failed", 5, 0)]),
-        ..Behaviour::default()
-    })
-    .await;
-    let scheduler = scheduler(config(&worker).with_autoresume(true));
+async fn a_job_that_cannot_advance_is_retried_only_after_progress_changes() {
+    let worker = FakeWorker::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join("jobs.sqlite");
+    let store = native_jobs(&db, &[("stuck", "partial", 5, 1)]);
+    let scheduler = scheduler(config(&worker).with_autoresume(true).with_db_path(db));
 
-    scheduler.tick().await;
-    let second = scheduler.tick().await;
-
-    assert_eq!(worker.count_to("/api/ingestion/jobs/stuck/resume"), 1);
-    assert!(second.resumed.is_empty());
-
-    worker.set(|behaviour| behaviour.jobs_body = jobs_payload(&[("stuck", "partial", 5, 2)]));
-    let third = scheduler.tick().await;
-
-    assert_eq!(third.resumed.len(), 1);
+    assert_eq!(
+        scheduler.tick().await.resumed[0].status,
+        "no_replayable_items"
+    );
+    assert!(scheduler.tick().await.resumed.is_empty());
+    store
+        .execute(
+            "UPDATE ingestion_jobs SET processed=2 WHERE job_id='stuck'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(scheduler.tick().await.resumed[0].job_id, "stuck");
+    assert_eq!(worker.count_to("/api/ingestion/jobs/stuck/resume"), 0);
     worker.shutdown();
 }
 
 #[tokio::test]
-async fn nothing_resumable_means_no_resume_request_at_all() {
-    let worker = FakeWorker::start_with(Behaviour {
-        jobs_body: jobs_payload(&[("running", "running", 4, 1), ("done", "completed", 4, 4)]),
-        ..Behaviour::default()
-    })
-    .await;
-
-    let report = scheduler(config(&worker).with_autoresume(true))
+async fn no_native_resumable_job_means_no_resume() {
+    let worker = FakeWorker::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join("jobs.sqlite");
+    let _store = native_jobs(
+        &db,
+        &[("running", "running", 4, 1), ("done", "completed", 4, 4)],
+    );
+    let report = scheduler(config(&worker).with_autoresume(true).with_db_path(db))
         .tick()
         .await;
 
-    assert_eq!(worker.count_to(JOBS), 1);
     assert!(report.resumed.is_empty());
     assert_eq!(report.resume_error, None);
+    assert_eq!(worker.count_to(JOBS), 0);
     worker.shutdown();
 }
 
 #[tokio::test]
-async fn a_failing_jobs_list_never_fails_the_drain() {
-    let worker = FakeWorker::start_with(Behaviour {
-        jobs_status: 401,
-        jobs_body: r#"{"detail":"sign in first"}"#.into(),
-        ..Behaviour::default()
-    })
-    .await;
-    let scheduler = scheduler(config(&worker).with_autoresume(true));
+async fn a_failing_native_jobs_list_never_fails_the_drain() {
+    let worker = FakeWorker::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join("jobs.sqlite");
+    let store = Connection::open(&db).unwrap();
+    store
+        .execute_batch("CREATE TABLE ingestion_jobs (unreadable TEXT)")
+        .unwrap();
+    let scheduler = scheduler(config(&worker).with_autoresume(true).with_db_path(db));
 
     let report = scheduler.tick().await;
 
-    assert!(report.ok, "the drain succeeded; autoresume is a passenger");
-    assert!(report.resume_error.expect("a reason").contains("401"));
+    assert!(report.ok);
+    assert!(report
+        .resume_error
+        .expect("a reason")
+        .contains("no such column"));
     assert_eq!(scheduler.next_delay(), scheduler.config().interval);
+    assert_eq!(worker.count_to(JOBS), 0);
     worker.shutdown();
 }
 

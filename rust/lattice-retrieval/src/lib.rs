@@ -8,6 +8,7 @@ pub mod bm25;
 pub mod brain_api;
 pub mod chronicle_api;
 pub mod command_center_api;
+pub mod communities;
 pub mod concepts;
 pub mod context;
 pub mod context_budget;

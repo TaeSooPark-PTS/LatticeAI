@@ -3,6 +3,7 @@ import type { ChronicleSeriesPoint } from "@/api/client";
 
 const DAY_MS = 86_400_000;
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+export const MAX_TIMELINE_DAYS = 730;
 
 export type ChronicleTimelinePoint = {
   date: string;
@@ -42,8 +43,9 @@ export function buildTimeline(series: ChronicleSeriesPoint[]): ChronicleTimeline
   const days = [...byDate.keys()].sort();
   if (!days.length) return [];
 
-  const start = dayToMs(days[0]!) as number;
+  const rawStart = dayToMs(days[0]!) as number;
   const end = dayToMs(days[days.length - 1]!) as number;
+  const start = Math.max(rawStart, end - (MAX_TIMELINE_DAYS - 1) * DAY_MS);
   const timeline: ChronicleTimelinePoint[] = [];
   let sources = 0;
   let entities = 0;

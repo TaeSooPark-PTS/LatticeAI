@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
 
 from latticeai.api.agent_worker_seam import SEAM_RATE_BUCKET
 from latticeai.api.agent_worker_seam import _seam_open as seam_open
@@ -32,7 +33,7 @@ from latticeai.services.voice_capture import (
     MAX_AUDIO_BYTES,
     SUPPORTED_AUDIO_EXTENSIONS,
 )
-from latticeai.tools import _CJK_FONT_CANDIDATES, ToolError
+from latticeai.tools import ToolError
 from latticeai.tools.documents import read_document
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,6 @@ PASSAGE_MAX_CHARS = 50_000
 
 EMBED_MAX_BATCH = 256
 
-CJK_FONT_CANDIDATES: List[str] = list(_CJK_FONT_CANDIDATES)
 
 WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
     "worker_compute.embedder_unavailable": {
@@ -64,14 +64,6 @@ WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
     "worker_compute.parse_failed": {
         "ko": "문서를 읽지 못했습니다: {reason}",
         "en": "The document could not be parsed: {reason}",
-    },
-    "worker_compute.render_unavailable": {
-        "ko": "이 워커는 '{kind}' 문서를 만들 수 없습니다: {reason}",
-        "en": "This worker cannot render '{kind}' documents: {reason}",
-    },
-    "worker_compute.render_failed": {
-        "ko": "'{kind}' 문서 생성이 실패했습니다: {reason}",
-        "en": "Rendering the '{kind}' document failed: {reason}",
     },
     "worker_compute.audio_unsupported": {
         "ko": "'{suffix}' 은(는) 지원하는 오디오 형식이 아닙니다. {allowed} 만 가능합니다.",
@@ -102,6 +94,32 @@ WORKER_COMPUTE_MESSAGES: Dict[str, Dict[str, str]] = {
         "en": "The rerank batch has {count} documents; the limit is {limit}.",
     },
 }
+
+
+class EmbedRequest(BaseModel):
+    texts: List[str] = Field(default_factory=list)
+    kind: str = "passage"
+
+
+class ParseRequest(BaseModel):
+    filename: str
+    content_b64: str
+
+
+class AsrRequest(BaseModel):
+    audio_b64: str
+    mime: Optional[str] = None
+    filename: Optional[str] = None
+
+
+class ExtractRequest(BaseModel):
+    text: str = ""
+    kind: str = "message"
+
+
+class RerankRequest(BaseModel):
+    query: str = ""
+    documents: List[str] = Field(default_factory=list)
 
 
 def pointer_tools_available() -> bool:
@@ -151,23 +169,6 @@ def _callable_identity(fn: Any) -> str:
     module = str(getattr(fn, "__module__", "") or "")
     name = str(getattr(fn, "__qualname__", "") or type(fn).__name__)
     return f"{module}.{name}" if module else name
-
-
-from .worker_compute_render import (
-    AsrRequest,
-    EmbedRequest,
-    ExtractRequest,
-    ParseRequest,
-    RenderDocxRequest,
-    RenderPdfRequest,
-    RenderPptxRequest,
-    RenderXlsxRequest,
-    RerankRequest,
-    build_docx_bytes,
-    build_pdf_bytes,
-    build_pptx_bytes,
-    build_xlsx_bytes,
-)
 
 
 def build_extract_reply(text: str, kind: str, language: str = "en") -> Dict[str, Any]:
@@ -257,38 +258,6 @@ def _decode_b64_payload(payload: str, language: str) -> bytes:
         raise http_error(
             422, "worker_compute.content_invalid", language, reason=str(exc)
         ) from exc
-
-
-async def _render_document_payload(
-    kind: str,
-    builder: Callable[[], bytes],
-    language: str,
-    **extra: Any,
-) -> Dict[str, Any]:
-    try:
-        payload = await asyncio.to_thread(builder)
-    except ToolError as exc:
-        raise http_error(
-            503,
-            "worker_compute.render_unavailable",
-            language,
-            kind=kind,
-            reason=str(exc),
-        ) from exc
-    except Exception as exc:
-        logger.warning("worker render %s failed: %s", kind, exc)
-        raise http_error(
-            500,
-            "worker_compute.render_failed",
-            language,
-            kind=kind,
-            reason=str(exc),
-        ) from exc
-    return {
-        "content_b64": base64.b64encode(payload).decode("ascii"),
-        "bytes": len(payload),
-        **extra,
-    }
 
 
 def _resolve_embed_contract(embedder: Any, provider: Any) -> Tuple[str, Dict[str, Any]]:
@@ -391,50 +360,6 @@ def _register_embed_and_parse_routes(
         parsed.pop("path", None)
         parsed["filename"] = req.filename
         return parsed
-
-
-def _register_render_routes(router: APIRouter, deps: _WorkerComputeDeps) -> None:
-    @router.post("/worker/render/docx")
-    async def worker_render_docx(req: RenderDocxRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        return await _render_document_payload(
-            "docx",
-            lambda: build_docx_bytes(req.title, req.body),
-            resolve_language(request),
-        )
-
-    @router.post("/worker/render/xlsx")
-    async def worker_render_xlsx(req: RenderXlsxRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        return await _render_document_payload(
-            "xlsx",
-            lambda: build_xlsx_bytes(req.rows, req.sheet_name),
-            resolve_language(request),
-            rows=len(req.rows),
-        )
-
-    @router.post("/worker/render/pptx")
-    async def worker_render_pptx(req: RenderPptxRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        return await _render_document_payload(
-            "pptx",
-            lambda: build_pptx_bytes(req.title, req.slides),
-            resolve_language(request),
-            slides=len(req.slides) + 1,
-        )
-
-    @router.post("/worker/render/pdf")
-    async def worker_render_pdf(req: RenderPdfRequest, request: Request):
-        _require_seam(request)
-        _admit(deps, request)
-        return await _render_document_payload(
-            "pdf",
-            lambda: build_pdf_bytes(req.title, req.body),
-            resolve_language(request),
-        )
 
 
 def _register_media_and_extract_routes(
@@ -581,14 +506,12 @@ def create_worker_compute_router(
     )
     router = APIRouter()
     _register_embed_and_parse_routes(router, deps)
-    _register_render_routes(router, deps)
     _register_media_and_extract_routes(router, deps)
     _register_rerank_route(router, deps)
     return router
 
 
 __all__ = [
-    "CJK_FONT_CANDIDATES",
     "EMBED_KINDS",
     "EMBED_MAX_BATCH",
     "EXTRACT_KINDS",
@@ -600,15 +523,7 @@ __all__ = [
     "ExtractRequest",
     "ParseRequest",
     "RerankRequest",
-    "RenderDocxRequest",
-    "RenderPdfRequest",
-    "RenderPptxRequest",
-    "RenderXlsxRequest",
-    "build_docx_bytes",
     "build_extract_reply",
-    "build_pdf_bytes",
-    "build_pptx_bytes",
-    "build_xlsx_bytes",
     "create_worker_compute_router",
     "pointer_tools_available",
     "register_worker_compute_messages",

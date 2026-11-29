@@ -14,11 +14,14 @@ export async function fetchPendingApprovals(c: LatticeAIClient): Promise<Pending
     : Array.isArray(payload)
       ? payload
       : [];
+  const seen = new Set<string>();
   return items
     .map((entry: any): PendingApprovalItem | null => {
-      const runId = String(entry.run_id || entry.id || "");
-      if (!runId) return null;
-      const token = String(c.takeCachedApprovalToken(runId) || "");
+      const runId = typeof entry?.run_id === "string" ? entry.run_id.trim()
+        : typeof entry?.id === "string" ? entry.id.trim() : "";
+      if (!runId || seen.has(runId)) return null;
+      seen.add(runId);
+      const token = String(c.peekCachedApprovalToken(runId) || "");
       const planSummary = String(
         entry.plan_summary || entry.summary || entry.goal || entry.approval?.plan_summary || "(plan)"
       );
@@ -38,7 +41,8 @@ export async function fetchPendingApprovals(c: LatticeAIClient): Promise<Pending
 }
 
 export async function resolveToken(c: LatticeAIClient, item: PendingApprovalItem): Promise<string | undefined> {
-  if (item.token) return item.token;
+  const cached = c.peekCachedApprovalToken(item.runId);
+  if (cached) return cached;
   const pasted = await vscode.window.showInputBox({
     prompt: `Paste approval token for run ${item.runId.slice(0, 12)}…`,
     placeHolder: "token from the pause response or web UI",
@@ -75,22 +79,7 @@ export async function showPendingApprovals(c: LatticeAIClient, approveSelected: 
       matchOnDetail: true,
     });
     if (!chosen) return;
-    const token = await resolveToken(c, chosen);
-    if (!token) {
-      vscode.window.showWarningMessage("Lattice AI: Approval token required to resume.");
-      return;
-    }
-    const result = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: "Lattice AI: Resuming approved run..." },
-      async () => c.resumeAgent({
-        run_id: chosen.runId,
-        approval_token: token,
-        approved: true,
-      })
-    );
-    const status = String(result?.status || "ok");
-    const response = String(result?.response || result?.final_message || status);
-    vscode.window.showInformationMessage(`Lattice AI: ${status} — ${response.slice(0, 200)}`);
+    await submitApproval(c, chosen, true);
   } catch (err: any) {
     vscode.window.showErrorMessage(`Lattice AI approval failed: ${err?.message || err}`);
   }
@@ -107,20 +96,22 @@ export async function rejectPendingApproval(c: LatticeAIClient) {
       placeHolder: "Select a paused agent run to reject",
     });
     if (!chosen) return;
-    const token = await resolveToken(c, chosen);
-    if (!token) {
-      vscode.window.showWarningMessage("Lattice AI: Approval token required to reject.");
-      return;
-    }
-    const result = await c.resumeAgent({
-      run_id: chosen.runId,
-      approval_token: token,
-      approved: false,
-    });
-    vscode.window.showInformationMessage(
-      `Lattice AI: ${result?.status || "cancelled"} — run rejected.`
-    );
+    await submitApproval(c, chosen, false);
   } catch (err: any) {
     vscode.window.showErrorMessage(`Lattice AI reject failed: ${err?.message || err}`);
   }
+}
+
+
+export async function submitApproval(c: LatticeAIClient, item: PendingApprovalItem, approved: boolean): Promise<void> {
+  const token = await resolveToken(c, item);
+  if (!token) return;
+  const result = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: "Lattice AI: Submitting approval decision..." },
+    () => c.resumeAgent({ run_id: item.runId, approval_token: token, approved })
+  );
+  await vscode.commands.executeCommand("ltcai.refreshReview");
+  const status = String(result?.status || (approved ? "approved" : "cancelled"));
+  const response = String(result?.response || result?.final_message || status);
+  vscode.window.showInformationMessage(`Lattice AI: ${status} — ${response.slice(0, 200)}`);
 }

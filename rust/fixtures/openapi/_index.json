@@ -1,7 +1,7 @@
 {
   "envelope": {
     "file": "_envelope.json",
-    "sha256": "7bb9ade5c91ca1d498b77905b61a82d98fa6ab34950d2737edf7364abd711133",
+    "sha256": "df5cb873962753b0aef4ab34b631196878666c3de0e4e5f69fd580cf7ef13233",
     "unattributed_schemas": 0
   },
   "fragments": [
@@ -11,7 +11,7 @@
       "operations": 41,
       "paths": 37,
       "schemas": 9,
-      "sha256": "4e937101ed9a75b5c377197612550500252a81dc57ba393964ed164ae2317ccf"
+      "sha256": "8760bd0457e0ab1f189d72fe2cadcb3df92937578cc643c994f53a98e6f734ea"
     },
     {
       "family": "auth",
@@ -19,7 +19,7 @@
       "operations": 9,
       "paths": 8,
       "schemas": 6,
-      "sha256": "d36afc268de25630b5c9a2ecf3156e340a28340e9ba045d50f6c394fca81124e"
+      "sha256": "33d1a30d149fcfb77e0d8e105f3d68b64665dbef9ea0e0de0198e649240e831b"
     },
     {
       "family": "chat",
@@ -27,47 +27,47 @@
       "operations": 12,
       "paths": 10,
       "schemas": 6,
-      "sha256": "13c1db8bb0303d23d3461dca340f85c5c1972e291cdcaf467af4f1d3d9305b48"
+      "sha256": "8cd3055e3a1aaf55cf32ac60c4dc8c55afe8afa66df3505e325f8c4cd7ea9cdc"
     },
     {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
-      "operations": 61,
-      "paths": 50,
-      "schemas": 29,
-      "sha256": "926e1cfd64a3facf067b1531b153e476efde2d43608b46b47bea3191acaadf18"
+      "operations": 66,
+      "paths": 55,
+      "schemas": 38,
+      "sha256": "d6d6bc4d190cda042018ecb74da74940c14ccd036f7ef922bae51e75c14feaef"
     },
     {
       "family": "mcp_market",
       "file": "mcp_market.json",
-      "operations": 87,
-      "paths": 82,
-      "schemas": 36,
-      "sha256": "aedadf6078917296519b3a5d55fcf525efa2b3cbaeb788a940bd701c77f37661"
+      "operations": 98,
+      "paths": 93,
+      "schemas": 44,
+      "sha256": "463f186c452977167896883c3da2641fa7cba9258e5af8f950ae1a9b83ae3730"
     },
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 53,
-      "paths": 51,
-      "schemas": 19,
-      "sha256": "699359d70ef51be9c0ccf3cc6a9c5af7e72017220f2ec330b7dacb07e2fe412f"
+      "operations": 54,
+      "paths": 52,
+      "schemas": 21,
+      "sha256": "7a3ba614ae39d15bc3cfb4435008c6da0e0d6d4005ddd9bfc8e611201ef48178"
     },
     {
       "family": "models_misc",
       "file": "models_misc.json",
-      "operations": 31,
-      "paths": 28,
+      "operations": 32,
+      "paths": 29,
       "schemas": 18,
-      "sha256": "d069404be3bc0f12aa2b5d61bea48c63bc98e9c55d31835473270f07e88c2388"
+      "sha256": "0601d40534b0350268bdfb33ee489e1f588252aa66cd18c2541bf12021627255"
     },
     {
       "family": "portability_network",
       "file": "portability_network.json",
-      "operations": 61,
-      "paths": 55,
-      "schemas": 39,
-      "sha256": "34b841f07341a7a0d271732c104a1b398e8b9d547feeebd68c80c383737af168"
+      "operations": 64,
+      "paths": 58,
+      "schemas": 40,
+      "sha256": "3e3ec35cf1653b0209e10f8ebd7acafddffbd98ac78c3a5844df1b4e33df7075"
     },
     {
       "family": "review_proposals",
@@ -75,15 +75,15 @@
       "operations": 33,
       "paths": 31,
       "schemas": 18,
-      "sha256": "ab9f604cab10d0a8f7cf9289160d563e7515a010caedd1ad155e8a9c91e4654a"
+      "sha256": "460e8be1ad3ce8e051ecf275d358c289c551a81beb01012c0a76cfdfdd487162"
     },
     {
       "family": "static_ui",
       "file": "static_ui.json",
-      "operations": 9,
-      "paths": 9,
+      "operations": 10,
+      "paths": 10,
       "schemas": 2,
-      "sha256": "82929da9bbefe74827d8fd2041b5d29e54f0c138c15c24ff27b594679a8a9e07"
+      "sha256": "f98671525a13253e73c2d85c583d4eb9c88eb53b69c105c133ec3fa4cf5bb8e9"
     },
     {
       "family": "ui_redirects",
@@ -91,15 +91,15 @@
       "operations": 7,
       "paths": 7,
       "schemas": 0,
-      "sha256": "a1cfb2948342f25d98577ae90a6903f8bd2cec55dad24001fbc3f65dd15586a1"
+      "sha256": "406007a21a9611cfd4c13adfd97cfdef9c812b5af68d00ef279493f363cfa4bb"
     },
     {
       "family": "worker_keep",
       "file": "worker_keep.json",
-      "operations": 19,
-      "paths": 19,
-      "schemas": 16,
-      "sha256": "8cdbb274142b667c27b7346cda866444fd46856ad4674ea828717d03cfd0e958"
+      "operations": 9,
+      "paths": 9,
+      "schemas": 6,
+      "sha256": "501e4570d6a41cc4c162080ddf4fa16939cc936662c8929f558d1a97bb19ffdd"
     },
     {
       "family": "workspace",
@@ -107,7 +107,7 @@
       "operations": 61,
       "paths": 53,
       "schemas": 23,
-      "sha256": "116291dd33a791306d9c731cc9ca51e9d750e4a82ab9daa7e99c6bbcd43201e5"
+      "sha256": "221b88b8a92a8ae4c4fd9fb98f2698f6d224c9d31dab1a9d5668a1e3c38730d0"
     }
   ],
   "generated_by": "scripts/gen_openapi_fragments.py",
@@ -126,11 +126,11 @@
     "trailing_newline": true
   },
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "totals": {
     "families": 13,
-    "operations": 484,
-    "paths": 439,
-    "schemas": 199
+    "operations": 496,
+    "paths": 451,
+    "schemas": 208
   }
 }

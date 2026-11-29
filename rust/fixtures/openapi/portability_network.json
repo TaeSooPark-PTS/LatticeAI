@@ -132,6 +132,35 @@
         "title": "BackupRequest",
         "type": "object"
       },
+      "Body_voice_capture_api_capture_voice_post": {
+        "properties": {
+          "conversation_id": {
+            "default": "",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "transcript": {
+            "default": "",
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_voice_capture_api_capture_voice_post",
+        "type": "object"
+      },
       "CloudTokenBudget": {
         "properties": {
           "max_tokens_per_session": {
@@ -1199,11 +1228,12 @@
   "family": "portability_network",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 61,
+  "operation_count": 64,
   "operation_order": [
     "GET /api/brain/storage",
     "POST /api/brain/storage/migrate-postgres",
     "POST /api/brain/storage/postgres/docker",
+    "POST /api/capture/voice",
     "POST /api/knowledge-graph/archive",
     "POST /api/knowledge-graph/archive/import",
     "POST /api/knowledge-graph/archive/inspect",
@@ -1238,6 +1268,7 @@
     "GET /api/projects/{session_id}",
     "PATCH /api/projects/{session_id}",
     "PUT /api/projects/{session_id}/todos",
+    "GET /api/realtime/ws",
     "POST /cu/agent",
     "POST /cu/click",
     "POST /cu/drag",
@@ -1260,14 +1291,16 @@
     "POST /realtime/presence/join",
     "POST /realtime/presence/leave",
     "GET /realtime/stream",
+    "GET /realtime/ws",
     "GET /tools/chrome_status",
     "GET /tools/computer_use_status"
   ],
-  "path_count": 55,
+  "path_count": 58,
   "path_order": [
     "/api/brain/storage",
     "/api/brain/storage/migrate-postgres",
     "/api/brain/storage/postgres/docker",
+    "/api/capture/voice",
     "/api/knowledge-graph/archive",
     "/api/knowledge-graph/archive/import",
     "/api/knowledge-graph/archive/inspect",
@@ -1297,6 +1330,7 @@
     "/api/projects",
     "/api/projects/{session_id}",
     "/api/projects/{session_id}/todos",
+    "/api/realtime/ws",
     "/cu/agent",
     "/cu/click",
     "/cu/drag",
@@ -1318,6 +1352,7 @@
     "/realtime/presence/join",
     "/realtime/presence/leave",
     "/realtime/stream",
+    "/realtime/ws",
     "/tools/chrome_status",
     "/tools/computer_use_status"
   ],
@@ -1408,6 +1443,42 @@
           }
         },
         "summary": "Setup Postgres Docker"
+      }
+    },
+    "/api/capture/voice": {
+      "post": {
+        "operationId": "voice_capture_api_capture_voice_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_voice_capture_api_capture_voice_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Capture"
       }
     },
     "/api/knowledge-graph/archive": {
@@ -2644,6 +2715,48 @@
         "summary": "Set Todos"
       }
     },
+    "/api/realtime/ws": {
+      "get": {
+        "operationId": "api_realtime_websocket",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay events after this sequence, optionally prefixed with rt:.",
+            "in": "query",
+            "name": "last_event_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Overrides last_event_id.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade with workspace-scoped event replay"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Open a realtime WebSocket"
+      }
+    },
     "/cu/agent": {
       "post": {
         "operationId": "cu_agent_cu_agent_post",
@@ -3308,6 +3421,48 @@
         "summary": "Realtime Stream"
       }
     },
+    "/realtime/ws": {
+      "get": {
+        "operationId": "realtime_websocket",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay events after this sequence, optionally prefixed with rt:.",
+            "in": "query",
+            "name": "last_event_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Overrides last_event_id.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade with workspace-scoped event replay"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Open a realtime WebSocket"
+      }
+    },
     "/tools/chrome_status": {
       "get": {
         "operationId": "tools_chrome_status_tools_chrome_status_get",
@@ -3341,9 +3496,9 @@
       }
     }
   },
-  "schema_count": 39,
+  "schema_count": 40,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",
   "target": "lattice-platform (portability)",
   "wp": "R9"

@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
 import { LatticeAIClient } from "./client";
+import { BrainChatViewProvider } from "./ChatPanel";
+import { FileProposals } from "./fileProposals";
+import { migrateAuthToken, registerAuthTokenCommands, savedAuthToken } from "./secrets";
+import { BrainCodeActions, registerStudioTrees } from "./studioTrees";
 import { registerCommands } from "./commands";
 import { DiffContentProvider } from "./editorActions";
 import {
@@ -13,34 +17,43 @@ import {
 import { loadModelSilently, refreshSyncStatus, updateStatusBar } from "./syncStatus";
 
 export async function activate(context: vscode.ExtensionContext) {
-  const readClientConfig = () => {
-    const cfg = vscode.workspace.getConfiguration("ltcai");
-    const url = cfg.get<string>("serverUrl") ?? "http://localhost:4825";
-    const token =
-      cfg.get<string>("authToken")?.trim() ||
-      process.env.LATTICEAI_API_TOKEN?.trim() ||
-      undefined;
-    return { cfg, url, token };
+  const config = vscode.workspace.getConfiguration("ltcai");
+  const serverUrl = () => vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") ?? "http://localhost:4825";
+  const migrate = async () => {
+    await migrateAuthToken(context.secrets, vscode.workspace.getConfiguration("ltcai"));
   };
-
-  const { cfg: config, url: serverUrl, token: authToken } = readClientConfig();
+  await migrate().catch(() => {
+    vscode.window.showWarningMessage("Lattice AI: Could not clear legacy token settings. Run Migrate Legacy Auth Token to retry.");
+  });
   setExtensionVersion(String(context.extension.packageJSON?.version || ""));
 
-  const client = new LatticeAIClient(serverUrl, authToken);
+  const client = new LatticeAIClient(serverUrl(), await savedAuthToken(context.secrets));
   setClient(client);
+  const drafts = new FileProposals();
+  registerStudioTrees(context, client, drafts);
+  registerAuthTokenCommands(context, migrate);
   context.subscriptions.push(
+    drafts,
     vscode.workspace.registerTextDocumentContentProvider("ltcai-diff", new DiffContentProvider()),
+    vscode.window.registerWebviewViewProvider("ltcai.brainChat", new BrainChatViewProvider(context.extensionUri, client), {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.languages.registerCodeActionsProvider([{ scheme: "file" }, { scheme: "untitled" }, { scheme: "vscode-remote" }], new BrainCodeActions(), {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (
-        event.affectsConfiguration("ltcai.serverUrl") ||
-        event.affectsConfiguration("ltcai.authToken")
-      ) {
-        const next = readClientConfig();
-        client.setBaseUrl(next.url);
-        client.setAuthToken(next.token);
+      if (event.affectsConfiguration("ltcai.serverUrl")) {
+        client.setBaseUrl(serverUrl());
         void refreshSyncStatus(false);
+        void vscode.commands.executeCommand("ltcai.refreshReview");
       }
-    })
+    }),
+    context.secrets.onDidChange(async (event) => {
+      if (event.key !== "ltcai.authToken") return;
+      client.setAuthToken(await savedAuthToken(context.secrets));
+      void refreshSyncStatus(false);
+      void vscode.commands.executeCommand("ltcai.refreshReview");
+    }),
   );
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -68,7 +81,7 @@ export async function activate(context: vscode.ExtensionContext) {
     updateStatusBar(null);
   }
 
-  registerCommands(context);
+  registerCommands(context, drafts);
 
   let syncInFlight = false;
   const runSyncProbe = () => {

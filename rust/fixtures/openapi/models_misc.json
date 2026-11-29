@@ -550,7 +550,7 @@
   "family": "models_misc",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 31,
+  "operation_count": 32,
   "operation_order": [
     "GET /api/permission-mode",
     "POST /api/permission-mode",
@@ -580,11 +580,12 @@
     "POST /workflows/api/runs/{run_id}/steps/{step_id}/approve",
     "POST /workflows/api/runs/{run_id}/steps/{step_id}/retry",
     "POST /workflows/api/runs/{run_id}/stop",
+    "GET /workflows/api/runs/{run_id}/stream",
     "GET /workflows/api/runs/{run_id}/trace",
     "GET /workflows/api/triggers",
     "POST /workflows/api/validate"
   ],
-  "path_count": 28,
+  "path_count": 29,
   "path_order": [
     "/api/permission-mode",
     "/api/permission-mode/catalog",
@@ -611,6 +612,7 @@
     "/workflows/api/runs/{run_id}/steps/{step_id}/approve",
     "/workflows/api/runs/{run_id}/steps/{step_id}/retry",
     "/workflows/api/runs/{run_id}/stop",
+    "/workflows/api/runs/{run_id}/stream",
     "/workflows/api/runs/{run_id}/trace",
     "/workflows/api/triggers",
     "/workflows/api/validate"
@@ -1961,6 +1963,40 @@
         "summary": "Stop Run"
       }
     },
+    "/workflows/api/runs/{run_id}/stream": {
+      "get": {
+        "operationId": "workflow_run_stream",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Initial snapshot and run updates as named SSE events"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Run not found"
+          }
+        },
+        "summary": "Stream workflow run changes"
+      }
+    },
     "/workflows/api/runs/{run_id}/trace": {
       "get": {
         "operationId": "export_workflow_run_trace",
@@ -2126,7 +2162,7 @@
   },
   "schema_count": 18,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
   "target": "lattice-platform (misc)",
   "wp": "R10"

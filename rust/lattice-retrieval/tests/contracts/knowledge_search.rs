@@ -31,6 +31,9 @@ const SIBLING: &[(&str, &str)] = &[
     ("POST", "/api/browser/read-url"),
     ("GET", "/api/index/queue"),
     ("GET", "/api/index/status"),
+    ("POST", "/api/index/drain"),
+    ("POST", "/api/index/rebuild"),
+    ("POST", "/upload/document"),
     ("POST", "/api/ingestion/folder"),
     ("GET", "/api/ingestion/interop"),
     ("POST", "/api/ingestion/interop"),
@@ -71,7 +74,6 @@ fn mounted_routes_match_the_committed_contract() {
         .iter()
         .chain(lattice_retrieval::knowledge_graph_api::MOUNTED.iter())
         .chain(lattice_retrieval::collections_api::MOUNTED.iter())
-        .filter(|(_, path)| *path != "/knowledge-graph/ingest")
         .map(|(m, p)| format!("{m} {}", to_openapi(p)))
         .chain(SIBLING.iter().map(|(m, p)| format!("{m} {p}")))
         .collect();

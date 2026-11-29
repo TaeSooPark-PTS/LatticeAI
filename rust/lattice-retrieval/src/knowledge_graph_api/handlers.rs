@@ -106,8 +106,9 @@ pub(crate) async fn graph_route(
     };
     let now = crate::routes::naive_local_now();
     let layout = (query.raw("layout") == Some("precomputed")).then(|| state.graph_layout.clone());
+    let dim = crate::graph_layout::LayoutDim::from_query(query.raw("dim"));
     match read(&state, move |conn| {
-        graph_view_with_layout(conn, limit, &scope, now, layout.as_deref())
+        graph_view_with_layout(conn, limit, &scope, now, layout.as_deref(), dim)
     })
     .await
     {

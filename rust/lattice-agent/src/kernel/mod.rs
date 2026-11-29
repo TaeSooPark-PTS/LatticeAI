@@ -4,6 +4,7 @@ pub mod eval;
 pub mod governor;
 pub mod mode;
 pub mod multi_agent;
+pub mod multi_agent_runner;
 pub mod permission;
 pub mod plan;
 pub mod policy;

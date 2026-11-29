@@ -6,6 +6,7 @@ use super::command::CommandOrigin;
 pub struct WorkerStatus {
     pub running: bool,
     pub healthy: bool,
+    pub ready: bool,
     pub pid: Option<u32>,
     pub port: u16,
     pub origin: String,
@@ -23,6 +24,7 @@ impl WorkerStatus {
         Self {
             running: false,
             healthy: false,
+            ready: false,
             pid: None,
             port,
             origin: origin_for(port),

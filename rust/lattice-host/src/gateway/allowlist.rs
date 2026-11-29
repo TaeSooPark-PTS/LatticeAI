@@ -157,7 +157,7 @@ mod tests {
     fn the_compiled_fixture_parses_and_is_not_empty() {
         let allowlist = Allowlist::shared();
         assert!(!allowlist.is_empty());
-        assert_eq!(allowlist.len(), 20);
+        assert_eq!(allowlist.len(), 16);
         assert_eq!(allowlist.len(), allowlist.routes().len());
         for group in ["product", "state_seam", "compute_seam"] {
             assert!(
@@ -196,6 +196,15 @@ mod tests {
             (Method::GET, "/nonsense"),
         ] {
             assert!(!allowlist.allows(&method, path), "{method} {path}");
+        }
+    }
+
+    #[test]
+    fn retired_render_formats_are_not_forwarded() {
+        let allowlist = Allowlist::shared();
+        for kind in ["docx", "pdf", "pptx", "xlsx"] {
+            let path = format!("{}/{kind}", concat!("/worker", "/render"));
+            assert!(!allowlist.allows(&Method::POST, &path), "{path}");
         }
     }
 

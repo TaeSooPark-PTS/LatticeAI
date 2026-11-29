@@ -218,4 +218,25 @@ describe("DigitalBrainExplorer view controls", () => {
     expect(screen.queryByTestId("graph-node-inspector")).toBeNull();
     expect(screen.getByTestId("graph-inspector-drawer").className).not.toContain("is-docked-open");
   });
+
+  it("toggles CommunitiesPanel in advanced mode and focuses clicked member node", async () => {
+    const communitiesMod = await import("@/api/communities");
+    vi.spyOn(communitiesMod.communitiesApi, "list").mockResolvedValue({
+      ok: true,
+      status: 200,
+      source: "live",
+      data: { communities: [{ community_id: "c1", level: 0, title: "Cluster", summary: "S", member_count: 1, member_ids: ["n1"] }] },
+    } as never);
+    useAppStore.setState({ graphViewMode: "2d", showSuperseded: true, language: "en" });
+    renderPage(<DigitalBrainExplorer data={SAMPLE_GRAPH} />, {
+      mode: "advanced",
+      api: { graphNodeInspect: ok({ node: { id: "n1" }, neighborhood: { nodes: [], edges: [] } }) },
+    });
+    const toggle = screen.getByTestId("graph-communities-toggle");
+    await userEvent.click(toggle);
+    await waitFor(() => expect(screen.getByTestId("brain-communities-panel")).toBeTruthy());
+    const memberBtn = await screen.findByRole("button", { name: "n1" });
+    await userEvent.click(memberBtn);
+    await waitFor(() => expect(screen.getByTestId("graph-node-inspector")).toBeTruthy());
+  });
 });

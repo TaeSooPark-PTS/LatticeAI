@@ -23,9 +23,7 @@ interface CachedToken {
   expiresAt: number;
 }
 
-const approvalTokenCache = new Map<string, CachedToken>();
-
-function pruneApprovalTokenCache(now = Date.now()): void {
+function pruneApprovalTokenCache(approvalTokenCache: Map<string, CachedToken>, now: number): void {
   for (const [key, entry] of approvalTokenCache.entries()) {
     if (entry.expiresAt <= now) {
       approvalTokenCache.delete(key);
@@ -39,14 +37,18 @@ function pruneApprovalTokenCache(now = Date.now()): void {
 }
 
 export class LatticeAIClient {
+  private readonly approvalTokenCache = new Map<string, CachedToken>();
   constructor(private baseUrl: string, private authToken?: string) { }
 
   setBaseUrl(baseUrl: string): void {
+    if (this.baseUrl !== baseUrl) this.approvalTokenCache.clear();
     this.baseUrl = baseUrl;
   }
 
   setAuthToken(authToken?: string): void {
-    this.authToken = authToken && authToken.trim() ? authToken.trim() : undefined;
+    const token = authToken?.trim() || undefined;
+    if (this.authToken !== token) this.approvalTokenCache.clear();
+    this.authToken = token;
   }
 
   private authHeaders(extra: Record<string, string | number> = {}): Record<string, string | number> {
@@ -59,22 +61,27 @@ export class LatticeAIClient {
   cacheApprovalToken(runId: string, token: string): void {
     if (!runId || !token) return;
     const now = Date.now();
-    pruneApprovalTokenCache(now);
-    approvalTokenCache.set(runId, { token, expiresAt: now + APPROVAL_TOKEN_TTL_MS });
+    pruneApprovalTokenCache(this.approvalTokenCache, now);
+    this.approvalTokenCache.set(runId, { token, expiresAt: now + APPROVAL_TOKEN_TTL_MS });
+  }
+
+  peekCachedApprovalToken(runId: string): string | undefined {
+    const entry = this.approvalTokenCache.get(runId);
+    if (!entry) return undefined;
+    if (entry.expiresAt > Date.now()) return entry.token;
+    this.clearCachedApprovalToken(runId);
+    return undefined;
   }
 
   takeCachedApprovalToken(runId: string): string | undefined {
-    const entry = approvalTokenCache.get(runId);
-    if (!entry) return undefined;
-    approvalTokenCache.delete(runId);
-    if (entry.expiresAt <= Date.now()) return undefined;
-    return entry.token;
+    const token = this.peekCachedApprovalToken(runId);
+    this.clearCachedApprovalToken(runId);
+    return token;
   }
 
   clearCachedApprovalToken(runId: string): void {
-    approvalTokenCache.delete(runId);
+    this.approvalTokenCache.delete(runId);
   }
-
 
   async health(): Promise<any> {
     return this._get("/health");
@@ -145,7 +152,8 @@ export class LatticeAIClient {
     message: string,
     context?: string,
     maxTokens = 2048,
-    temperature = 0.2
+    temperature = 0.2,
+    options: { signal?: AbortSignal; onGrounding?: (payload: unknown) => void } = {}
   ): AsyncGenerator<string> {
     const body = JSON.stringify({
       message,
@@ -153,9 +161,14 @@ export class LatticeAIClient {
       max_tokens: maxTokens,
       temperature,
       stream: true,
+      source: "vscode",
     });
 
-    yield* this._streamPost("/chat", body);
+    for await (const { data } of this._streamEvents("/chat", body, options.signal)) {
+      if (data?.error) throw new Error(String(data.error));
+      if (data?.grounding) options.onGrounding?.(data);
+      if (typeof data?.chunk === "string" && data.chunk) yield data.chunk;
+    }
   }
 
 
@@ -233,7 +246,8 @@ export class LatticeAIClient {
     edited_plan?: any;
   }): Promise<any> {
     const runId = payload.run_id || payload.context_id || "";
-    const token = payload.approval_token || (runId ? this.takeCachedApprovalToken(runId) : undefined);
+    const cached = runId ? this.takeCachedApprovalToken(runId) : undefined;
+    const token = payload.approval_token || cached;
     const body: any = {
       run_id: payload.run_id,
       approval_token: token,
@@ -242,9 +256,7 @@ export class LatticeAIClient {
       edited_plan: payload.edited_plan,
     };
     body.approve = body.approved;
-    const result = await this._post("/agent/resume", body);
-    if (runId) this.clearCachedApprovalToken(runId);
-    return result;
+    return this._post("/agent/resume", body);
   }
 
   async runAgentLive(
@@ -293,6 +305,14 @@ export class LatticeAIClient {
 
   async listProposals(): Promise<any> {
     return this._get("/api/proposals");
+  }
+
+  async proposal(itemId: string): Promise<any> {
+    return this._get(`/api/proposals/${encodeURIComponent(itemId)}`);
+  }
+
+  async listMemories(): Promise<any> {
+    return this._get("/workspace/memories");
   }
 
   async approveProposal(itemId: string): Promise<any> {
@@ -437,11 +457,13 @@ export class LatticeAIClient {
 
   private async *_streamEvents(
     path: string,
-    body: string
+    body: string,
+    signal?: AbortSignal
   ): AsyncGenerator<{ event: string; data: any }> {
     const url = new URL(this.baseUrl + path);
     const mod = url.protocol === "https:" ? https : http;
 
+    signal?.throwIfAborted();
     const frames: Array<{ event: string; data: any }> = [];
     let resolve: (() => void) | null = null;
     let done = false;
@@ -475,8 +497,9 @@ export class LatticeAIClient {
         }
         let buffer = "";
         let pendingEvent = "message";
-        res.on("data", (raw: Buffer) => {
-          buffer += raw.toString();
+        res.setEncoding("utf8");
+        res.on("data", (raw: string) => {
+          buffer += raw;
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
           for (const line of lines) {
@@ -517,110 +540,26 @@ export class LatticeAIClient {
 
     req.on("timeout", () => req.destroy(new Error(`Stream timed out after ${STREAM_TIMEOUT_MS}ms`)));
     req.on("error", (err) => { failure = err; done = true; wake(); });
-    req.write(body);
-    req.end();
-
-    while (!done || frames.length > 0) {
-      if (frames.length === 0) {
-        await new Promise<void>((r) => { resolve = r; });
-      }
-      while (frames.length > 0) {
-        yield frames.shift()!;
-      }
-    }
-    if (failure) throw failure;
-  }
-
-  private async *_streamPost(path: string, body: string): AsyncGenerator<string> {
-    const url = new URL(this.baseUrl + path);
-    const mod = url.protocol === "https:" ? https : http;
-
-    const chunks: string[] = [];
-    let resolve: (() => void) | null = null;
-    let done = false;
-    let failure: Error | null = null;
-
-    const wake = () => {
-      resolve?.();
-      resolve = null;
-    };
-
-    const req = mod.request(
-      {
-        hostname: url.hostname,
-        port: url.port || (url.protocol === "https:" ? 443 : 80),
-        path: url.pathname + url.search,
-        method: "POST",
-        timeout: STREAM_TIMEOUT_MS,
-        headers: this.authHeaders({
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(body),
-        }),
-      },
-      (res) => {
-        if ((res.statusCode ?? 500) >= 400) {
-          failure = new Error(`HTTP ${res.statusCode}`);
-          (failure as any).status = res.statusCode;
-          done = true;
-          wake();
-          res.resume();
-          return;
+    const abort = () => req.destroy(new Error("Stream stopped"));
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      req.end(body);
+      while (!done || frames.length > 0) {
+        signal?.throwIfAborted();
+        if (frames.length === 0) {
+          await new Promise<void>((r) => { resolve = r; });
+          signal?.throwIfAborted();
         }
-        let buffer = "";
-        res.on("data", (raw: Buffer) => {
-          buffer += raw.toString();
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              const payload = line.slice(6).trim();
-              if (payload === "[DONE]") {
-                done = true;
-              } else {
-                try {
-                  const parsed = JSON.parse(payload);
-                  if (typeof parsed?.chunk === "string") {
-                    chunks.push(parsed.chunk);
-                  }
-                } catch (parseErr) {
-                  console.warn("Lattice AI stream skipped malformed JSON frame:", parseErr);
-                }
-              }
-              wake();
-            }
-          }
-        });
-        res.on("error", (err) => { failure = err; done = true; wake(); });
-        res.on("aborted", () => {
-          if (!done) failure = failure ?? new Error("Stream aborted");
-          done = true;
-          wake();
-        });
-        res.on("close", () => {
-          if (!done && !res.complete) {
-            failure = failure ?? new Error("Stream closed prematurely");
-          }
-          done = true;
-          wake();
-        });
-        res.on("end", () => { done = true; wake(); });
+        while (frames.length > 0) {
+          signal?.throwIfAborted();
+          yield frames.shift()!;
+        }
       }
-    );
-
-    req.on("timeout", () => req.destroy(new Error(`Stream timed out after ${STREAM_TIMEOUT_MS}ms`)));
-    req.on("error", (err) => { failure = err; done = true; wake(); });
-    req.write(body);
-    req.end();
-
-    while (!done || chunks.length > 0) {
-      if (chunks.length === 0) {
-        await new Promise<void>((r) => { resolve = r; });
-      }
-      while (chunks.length > 0) {
-        yield chunks.shift()!;
-      }
+      if (failure) throw failure;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      req.destroy();
     }
-    if (failure) throw failure;
   }
 
   private _delete(path: string): Promise<any> {

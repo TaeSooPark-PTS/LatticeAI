@@ -33,7 +33,32 @@ describe("unifiedDiffLines", () => {
     expect(diff).toEqual(["--- a/gone.txt", "+++ b/gone.txt", "-keep", "-drop"]);
   });
 
-  it("falls back to a coarse remove-all/add-all listing for very large files", () => {
+  it("computes minimal linear-space Myers diff on a 600-line file", () => {
+    const beforeLines = Array.from({ length: 600 }, (_, i) => `line ${i}`);
+    const afterLines = [...beforeLines];
+    afterLines[300] = "line 300 updated";
+    const diff = unifiedDiffLines(beforeLines.join("\n"), afterLines.join("\n"), "large.txt");
+    expect(diff).toEqual(["--- a/large.txt", "+++ b/large.txt", "-line 300", "+line 300 updated"]);
+  });
+
+  it("handles interleaved changes with middle matching anchor across Hirschberg", () => {
+    const diff = unifiedDiffLines("x1\nkeep\nx2\nx3", "y1\nkeep\ny2\ny3", "mid.txt");
+    expect(diff).toEqual(["--- a/mid.txt", "+++ b/mid.txt", "-x1", "+y1", "-x2", "-x3", "+y2", "+y3"]);
+  });
+
+  it("handles single unchanged line surrounded by additions (n=1 match branch)", () => {
+    const diff = unifiedDiffLines("anchor", "head\nanchor\ntail", "anchor.txt");
+    expect(diff).toEqual(["--- a/anchor.txt", "+++ b/anchor.txt", "+head", "+tail"]);
+  });
+
+  it("caps emitted diff lines at 400 across large Hirschberg splits", () => {
+    const before = Array.from({ length: 450 }, (_, i) => `old ${i}`).join("\n");
+    const after = Array.from({ length: 450 }, (_, i) => `new ${i}`).join("\n");
+    const diff = unifiedDiffLines(before, after, "big2.txt");
+    expect(diff).toHaveLength(400);
+  });
+
+  it("caps emitted diff lines at 400 for totally disjoint large files", () => {
     const before = Array.from({ length: 401 }, (_, i) => `old ${i}`).join("\n");
     const after = Array.from({ length: 401 }, (_, i) => `new ${i}`).join("\n");
     const diff = unifiedDiffLines(before, after, "big.txt");
@@ -41,6 +66,14 @@ describe("unifiedDiffLines", () => {
     expect(diff[0]).toBe("--- a/big.txt");
     expect(diff[2]).toBe("-old 0");
     expect(diff[3]).toBe("-old 1");
+  });
+
+  it("falls back to coarse diff when input exceeds 4096 lines", () => {
+    const before = Array.from({ length: 4100 }, (_, i) => `a ${i}`).join("\n");
+    const after = Array.from({ length: 4100 }, (_, i) => `b ${i}`).join("\n");
+    const diff = unifiedDiffLines(before, after, "huge.txt");
+    expect(diff).toHaveLength(400);
+    expect(diff[2]).toBe("-a 0");
   });
 });
 

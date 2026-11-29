@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**14.9.0 — Native Paths, Inspectable Runs** keeps the extension in step with a Lattice AI host supporting native Rust HNSW/extraction/OOXML/graph-layout hot paths, durable workflow run inspection and step controls, saved searches & smart collections, private workspace documents, SHA-256-pinned Hugging Face models, and safe archive merge. Full disclosure is in `docs/releases/RELEASE_NOTES_v14.9.0.md`.
+**15.0.0 — Native Runtime, Living Studio** keeps the extension in step with a Lattice AI host (`451` paths / `496` operations) featuring `lattice-render`, native PDF/AST ingest, SIMD HNSW + Global GraphRAG + 3D layout, durable multi-agent workflows, outbound MCP client, Realtime WS/SSE streams, slimmed 16-route Python worker, and Tauri 2.11 desktop integration. Full disclosure is in `docs/releases/RELEASE_NOTES_v15.0.0.md`.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 
@@ -83,14 +83,21 @@ Lattice AI supports local and cloud model choices:
 - Model cards disclose maker country, maker company, run mode, internet usage,
   model name, HF verification status, download/load strategy, and hardware fit.
 
+## Lattice AI Activity Bar
+
+- **Brain Chat** streams answers from the selected model. Click the file pill to attach the active file. Press Enter or Cmd+Enter to send and Shift+Enter for a newline. Use **Stop Streaming**, **Copy code**, or **Insert code** as needed.
+- **Proposals & Approvals** shows pending server proposals, paused agent runs, and file overwrites staged by **Create File**. Inspect the diff or plan before approving or rejecting. Local overwrite proposals last for the editor session. Approval applies the reviewed text as an editor edit that you can save.
+- **Brain Memories & Artifacts** opens saved memory text and files from the latest agent run. The editor's **Lattice AI** context menu offers Explain, Refactor, Generate Tests, Ask Brain, and Save Selection to Brain. Explain is also available as a quick fix on a selection.
+
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `ltcai.serverUrl` | `http://localhost:4825` | Lattice AI workspace URL |
-| `ltcai.authToken` | empty | Optional Bearer token (also reads `LATTICEAI_API_TOKEN`) |
 | `ltcai.autoLoadModel` | `false` | Load the default model on extension activation |
 | `ltcai.defaultModel` | empty | Optional default model id |
+
+Use **Lattice AI: Set Auth Token** to store your Bearer token in VS Code SecretStorage. An empty value clears the saved token, and `LATTICEAI_API_TOKEN` remains an environment fallback. Activation migrates the legacy `ltcai.authToken` setting. **Lattice AI: Migrate Legacy Auth Token** retries a migration if needed.
 
 Remote or tunnel server example:
 

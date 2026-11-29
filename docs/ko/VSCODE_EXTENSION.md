@@ -12,7 +12,7 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**14.4.0 — Measured Retrieval**은 실제 EmbeddingGemma 2 및 `BAAI/bge-reranker-v2-m3` 가중치로 검색을 측정하고, 그 측정에서 드러난 검색 결함을 고친 Lattice AI 호스트에 맞춘 버전입니다. 상세 내역은 [docs/ko/releases/RELEASE_NOTES_v14.4.0.md](./releases/RELEASE_NOTES_v14.4.0.md)에서 확인할 수 있습니다.
+**15.0.0 — Native Runtime, Living Studio**는 `lattice-render`, 네이티브 PDF/AST 수집, SIMD HNSW + 글로벌 GraphRAG + 3D 레이아웃, 내구성 멀티에이전트 워크플로, 아웃바운드 MCP 클라이언트, 실시간 WS/SSE 스트림, 슬림화된 16개 라우트 Python 워커 및 Tauri 2.11 통합을 지원하는 Lattice AI 호스트(`451` 경로 / `496` 오퍼레이션)에 맞춘 버전입니다. 상세 내역은 [docs/ko/releases/RELEASE_NOTES_v15.0.0.md](./releases/RELEASE_NOTES_v15.0.0.md)에서 확인할 수 있습니다.
 
 **핵심 프로토콜은 기존과 호환됩니다.** 동기화, 상태, 회상, 임시 제안, `POST /agent`(`stream:true`), `strict`/`trusted`/`bypass` 모드는 이전과 동일하게 동작하며, 클라우드 에스컬레이션과 MCP는 에디터가 아닌 호스트에서 실행됩니다.
 

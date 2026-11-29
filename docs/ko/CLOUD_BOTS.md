@@ -1,4 +1,4 @@
-[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../CLOUD_BOTS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./CLOUD_BOTS.md)
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../CLOUD_BOTS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./CLOUD_BOTS.md)
 
 # 클라우드 텔레그램 봇 (Cloud Telegram Bots)
 

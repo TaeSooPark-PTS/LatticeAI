@@ -23,6 +23,8 @@ export type Brain3DSceneOptions = {
   onContextRestored?: () => void;
 };
 
+const DENSE_GRAPH_MIN_NODES = 250;
+
 type SparkSlot = {
   ax: number;
   ay: number;
@@ -85,6 +87,7 @@ export class Brain3DSceneController {
   private targetDistance = 8.4;
   private lookTarget = new THREE.Vector3(0, 0, 0);
   private desiredLookTarget = new THREE.Vector3(0, 0, 0);
+  private pixelRatio = 1;
   private resizeObserver: ResizeObserver | null = null;
 
   constructor(options: Brain3DSceneOptions) {
@@ -111,7 +114,8 @@ export class Brain3DSceneController {
       alpha: true,
       powerPreference: this.ambientOnly ? "low-power" : "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = this.isDark ? 1.18 : 1.0;
@@ -289,6 +293,11 @@ export class Brain3DSceneController {
     showSuperseded: boolean,
   ): void {
     this.points = showSuperseded ? points : points.filter((p) => !p.superseded);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, this.points.length >= DENSE_GRAPH_MIN_NODES ? 0.75 : 2);
+    if (pixelRatio !== this.pixelRatio) {
+      this.pixelRatio = pixelRatio;
+      this.renderer.setPixelRatio(pixelRatio);
+    }
     this.pointIndex = new Map(this.points.map((p) => [p.id, p]));
     this.edges = edges.filter((e) => this.pointIndex.has(e.source) && this.pointIndex.has(e.target));
     this.growth = growth;
@@ -348,22 +357,31 @@ export class Brain3DSceneController {
   }
 
   private rebuildNodes(): void {
-    if (this.nodeMesh) {
+    const count = this.points.length;
+    if (this.nodeMesh && this.nodeMesh.count !== count) {
       this.brainGroup.remove(this.nodeMesh);
       this.releaseNodeMesh(this.nodeMesh);
       this.nodeMesh = null;
     }
-    const count = this.points.length;
-    if (count === 0) return;
+    if (!count) return;
 
-    const geometry = new THREE.SphereGeometry(1, 14, 14);
-    const material = new THREE.MeshStandardMaterial({
-      roughness: 0.25,
-      metalness: 0.15,
-      emissive: new THREE.Color(this.isDark ? 0x0ea5e9 : 0x2563eb),
-      emissiveIntensity: this.growth.luminosity * (this.isDark ? 0.55 : 0.2),
-    });
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    if (!this.nodeMesh) {
+      const dense = count >= DENSE_GRAPH_MIN_NODES;
+      const geometry = dense
+        ? new THREE.IcosahedronGeometry(1, 1)
+        : new THREE.SphereGeometry(1, 14, 14);
+      const material = dense
+        ? new THREE.MeshBasicMaterial()
+        : new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.15 });
+      this.nodeMesh = new THREE.InstancedMesh(geometry, material, count);
+      this.nodeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.brainGroup.add(this.nodeMesh);
+    }
+    const mesh = this.nodeMesh;
+    if (mesh.material instanceof THREE.MeshStandardMaterial) {
+      mesh.material.emissive.setHex(this.isDark ? 0x0ea5e9 : 0x2563eb);
+      mesh.material.emissiveIntensity = this.growth.luminosity * (this.isDark ? 0.55 : 0.2);
+    }
     const highlight = computeOneHopHighlight(this.selectedId, this.edges);
     const firingNodes = new Set(this.firingTrace?.nodeIds ?? []);
     const matrix = new THREE.Matrix4();
@@ -399,23 +417,32 @@ export class Brain3DSceneController {
 
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor!.needsUpdate = true;
-    this.brainGroup.add(mesh);
-    this.nodeMesh = mesh;
+    mesh.boundingSphere = null;
   }
 
   private rebuildEdges(): void {
-    if (this.edgeLines) {
+    const vertexCount = this.edges.length * 2;
+    if (this.edgeLines && this.edgeLines.geometry.getAttribute("position").count !== vertexCount) {
       this.brainGroup.remove(this.edgeLines);
       this.edgeLines.geometry.dispose();
       this.edgeLines = null;
     }
-    if (this.edges.length === 0) return;
+    if (!vertexCount) return;
 
-    const vertexCount = this.edges.length * 2;
-    const positions = new Float32Array(vertexCount * 3);
-    const colors = new Float32Array(vertexCount * 3);
-    const pulses = new Float32Array(vertexCount);
-    const alphas = new Float32Array(vertexCount);
+    if (!this.edgeLines) {
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, itemSize] of [["position", 3], ["color", 3], ["aPulse", 1], ["aAlpha", 1]] as const) {
+        const attribute = new THREE.BufferAttribute(new Float32Array(vertexCount * itemSize), itemSize);
+        geometry.setAttribute(name, attribute.setUsage(THREE.DynamicDrawUsage));
+      }
+      this.edgeLines = new THREE.LineSegments(geometry, this.edgeMaterial);
+      this.brainGroup.add(this.edgeLines);
+    }
+    const geometry = this.edgeLines.geometry;
+    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const color = geometry.getAttribute("color") as THREE.BufferAttribute;
+    const pulseBuffer = geometry.getAttribute("aPulse") as THREE.BufferAttribute;
+    const alphaBuffer = geometry.getAttribute("aAlpha") as THREE.BufferAttribute;
     const highlight = computeOneHopHighlight(this.selectedId, this.edges);
     const firingEdgeKeys = new Set(
       (this.firingTrace?.edges ?? []).flatMap((e) => [`${e.source}->${e.target}`, `${e.target}->${e.source}`]),
@@ -444,36 +471,23 @@ export class Brain3DSceneController {
       const pulse = isFiring ? 1.0 : isFocused ? 0.72 : 0.0;
       const alpha = isFiring ? 1.0 : isFocused ? 0.95 : isDimmed ? 0.14 : (src.superseded || dst.superseded ? 0.25 : 0.75);
 
-      positions[offset * 3] = src.x;
-      positions[offset * 3 + 1] = src.y;
-      positions[offset * 3 + 2] = src.z;
-      colors[offset * 3] = cA.r;
-      colors[offset * 3 + 1] = cA.g;
-      colors[offset * 3 + 2] = cA.b;
-      pulses[offset] = pulse;
-      alphas[offset] = alpha;
+      position.setXYZ(offset, src.x, src.y, src.z);
+      color.setXYZ(offset, cA.r, cA.g, cA.b);
+      pulseBuffer.setX(offset, pulse);
+      alphaBuffer.setX(offset, alpha);
       offset += 1;
 
-      positions[offset * 3] = dst.x;
-      positions[offset * 3 + 1] = dst.y;
-      positions[offset * 3 + 2] = dst.z;
-      colors[offset * 3] = cB.r;
-      colors[offset * 3 + 1] = cB.g;
-      colors[offset * 3 + 2] = cB.b;
-      pulses[offset] = pulse;
-      alphas[offset] = alpha;
+      position.setXYZ(offset, dst.x, dst.y, dst.z);
+      color.setXYZ(offset, cB.r, cB.g, cB.b);
+      pulseBuffer.setX(offset, pulse);
+      alphaBuffer.setX(offset, alpha);
       offset += 1;
     }
 
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("aPulse", new THREE.BufferAttribute(pulses, 1));
-    geometry.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
-
-    const lines = new THREE.LineSegments(geometry, this.edgeMaterial);
-    this.brainGroup.add(lines);
-    this.edgeLines = lines;
+    for (const attribute of [position, color, pulseBuffer, alphaBuffer]) {
+      attribute.needsUpdate = true;
+    }
+    geometry.boundingSphere = null;
   }
 
   private rebuildSparks(): void {
@@ -603,7 +617,7 @@ export class Brain3DSceneController {
         posAttr.needsUpdate = true;
       }
 
-      if (this.composer && this.isDark) {
+      if (this.composer && this.isDark && this.points.length < DENSE_GRAPH_MIN_NODES) {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);

@@ -20,7 +20,11 @@ fn is_same_document_index(name: &str) -> bool {
 fn without_same_document_indexes(schema: &Value) -> Value {
     let mut trimmed = schema.clone();
     if let Some(objects) = trimmed["objects"].as_array_mut() {
-        objects.retain(|object| !is_same_document_index(object["name"].as_str().unwrap_or("")));
+        objects.retain(|object| {
+            let name = object["name"].as_str().unwrap_or("");
+            !is_same_document_index(name)
+                && !lattice_core::graph_write::schema_v15::is_v15_object(name)
+        });
     }
     trimmed
 }
@@ -104,7 +108,10 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
     }
     for object in actual_objects {
         let name = object["name"].as_str().expect("a name");
-        if is_platform_conversation_object(name) || is_same_document_index(name) {
+        if is_platform_conversation_object(name)
+            || is_same_document_index(name)
+            || lattice_core::graph_write::schema_v15::is_v15_object(name)
+        {
             continue;
         }
         assert!(

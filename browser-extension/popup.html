@@ -1,50 +1,77 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lattice AI</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="ui.title"></title>
   <style>
     :root { color-scheme: light dark; }
-    body { font: 13px/1.4 -apple-system, system-ui, sans-serif; width: 320px; margin: 0; padding: 14px; }
-    h1 { font-size: 14px; margin: 0 0 4px; }
-    p.sub { margin: 0 0 12px; color: #888; font-size: 11px; }
-    label { display: block; font-size: 11px; color: #888; margin: 8px 0 3px; }
-    input, textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #5557; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
-    textarea { resize: vertical; min-height: 44px; }
-    button { width: 100%; margin-top: 10px; padding: 9px; border: 0; border-radius: 8px; background: #4f46e5; color: #fff; font-weight: 600; cursor: pointer; }
-    button.secondary { background: transparent; border: 1px solid #5557; color: inherit; }
+    body { font: 13px/1.4 system-ui, sans-serif; width: 320px; margin: 0; padding: 14px; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    p { margin: 0 0 8px; }
+    label { display: block; font-size: 12px; margin: 8px 0 3px; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #5557; border-radius: 6px; background: Canvas; color: CanvasText; font: inherit; }
+    textarea { resize: vertical; min-height: 50px; }
+    button { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid transparent; border-radius: 7px; background: #4f46e5; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button.secondary { background: transparent; border-color: #5557; color: inherit; }
     button:disabled { opacity: .6; cursor: default; }
-    .status { margin-top: 10px; font-size: 12px; min-height: 16px; }
-    .ok { color: #16a34a; } .err { color: #dc2626; } .warn { color: #b45309; }
-    .local { margin-top: 12px; font-size: 10px; color: #999; }
-    section { border-top: 1px solid #5553; margin-top: 14px; padding-top: 10px; }
-    .answer { margin-top: 8px; font-size: 12px; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+    #connection { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 8px; }
+    #save { grid-column: 1 / -1; }
+    .status, .approvals { margin-top: 8px; overflow-wrap: anywhere; }
+    .ok { color: light-dark(#126134, #73d09e); }
+    .err { color: light-dark(#9f232e, #ffa5aa); }
+    section { border-top: 1px solid #5555; margin-top: 12px; padding-top: 4px; }
+    .answer { margin-top: 8px; white-space: pre-wrap; max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
     .badge { margin-top: 6px; font-size: 11px; font-weight: 700; }
-    .badge.is-supported { color: #16a34a; }
-    .badge.is-none { color: #b45309; }
-    .badge.is-unknown { color: #888; }
-    .approvals { margin-top: 10px; font-size: 11px; color: #b45309; min-height: 14px; }
+    .badge.is-supported { color: light-dark(#126134, #73d09e); }
+    .badge.is-none { color: light-dark(#8a4700, #f6be62); }
+    .local { margin-top: 10px; font-size: 11px; }
+    #sources { display: flex; flex-wrap: wrap; gap: 4px; }
+    #sources details { max-width: 100%; overflow-wrap: anywhere; }
+    #sources summary { cursor: pointer; border: 1px solid #5557; border-radius: 12px; padding: 3px 8px; }
+    #sources details[open] { width: 100%; }
+    #sources details p { padding: 6px 8px 0; }
   </style>
 </head>
 <body>
-  <h1>Lattice AI</h1>
-  <p class="sub">Capture pages into — and recall from — your local Knowledge Graph.</p>
-  <label for="port">Local runtime port</label>
-  <input id="port" type="number" value="4825" min="1" max="65535" />
-  <button id="send">Send this page</button>
-  <div id="status" class="status"></div>
+  <h1 data-i18n="ui.heading"></h1>
+  <p data-i18n="ui.subtitle"></p>
+  <div id="connection">
+    <div>
+      <label for="port" data-i18n="ui.port"></label>
+      <input id="port" type="number" value="4825" min="1" max="65535">
+    </div>
+    <div>
+      <label for="token" data-i18n="ui.token"></label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false">
+    </div>
+    <button id="save" type="button" class="secondary" data-i18n="ui.save" disabled></button>
+  </div>
 
-  <section>
-    <label for="question">Ask your Brain</label>
-    <textarea id="question" placeholder="What did I save about the budget?"></textarea>
-    <button id="ask" class="secondary">Ask</button>
-    <div id="answer" class="answer" data-testid="answer"></div>
-    <div id="grounding" class="badge" data-testid="grounding"></div>
+  <section id="capture">
+    <select id="mode" data-i18n="ui.capture" data-i18n-attribute="aria-label">
+      <option value="page" data-i18n="ui.page"></option>
+      <option value="selection" data-i18n="ui.selection"></option>
+    </select>
+    <label for="tags" data-i18n="ui.tags"></label>
+    <input id="tags" maxlength="400" data-i18n="ui.tagPlaceholder" data-i18n-attribute="placeholder">
+    <button id="send" type="button" data-i18n="ui.capture" disabled></button>
   </section>
 
-  <div id="approvals" class="approvals" data-testid="approvals"></div>
-  <div class="local">Local-only — posts to http://127.0.0.1 on your machine. No cloud upload.</div>
+  <section>
+    <label for="question" data-i18n="ui.question"></label>
+    <textarea id="question" data-i18n="ui.questionPlaceholder" data-i18n-attribute="placeholder"></textarea>
+    <button id="ask" type="button" class="secondary" data-i18n="ui.ask" disabled></button>
+    <div id="answer" class="answer" data-testid="answer" aria-live="polite"></div>
+    <div id="grounding" class="badge" data-testid="grounding"></div>
+    <div id="sources" data-i18n="ui.sourceDetails" data-i18n-attribute="aria-label" role="group"></div>
+  </section>
+
+  <div id="status" class="status" role="status"></div>
+  <a id="approvals" class="approvals" data-testid="approvals" target="_blank" rel="noopener noreferrer" hidden></a>
+  <div class="local" data-i18n="ui.local"></div>
+  <script src="i18n.js"></script>
+  <script src="runtime.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

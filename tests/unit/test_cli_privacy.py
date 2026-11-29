@@ -9,7 +9,9 @@ import latticeai.cli.entrypoint as ltcai_cli
 def test_cli_starts_the_worker_factory(monkeypatch):
     ran = []
 
-    monkeypatch.setattr(sys, "argv", ["LTCAI", "--host", "127.0.0.1", "--port", "8999"])
+    monkeypatch.setattr(
+        sys, "argv", ["LTCAI", "--worker-only", "--host", "127.0.0.1", "--port", "8999"]
+    )
     monkeypatch.setitem(
         sys.modules,
         "uvicorn",

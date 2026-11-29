@@ -5,9 +5,9 @@
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화되는 최신 아키텍처 정본 문서입니다.
 > 서브시스템 설계 원칙과 운영 관점 개요는 [`docs/ko/architecture-overview.md`](./architecture-overview.md)를 참고하세요.
 
-현재 릴리스: **14.9.0 — Native Paths, Inspectable Runs**.
+현재 릴리스: **15.0.0 — Native Runtime, Living Studio**.
 
-Lattice AI는 단일 라이터 Rust 제품 호스트(`lattice-host`), 20개 라우트의 루프백 Python AI 연산 워커(`latticeai.worker_app`), 로컬 SQLite 지식 그래프, 모델 비종속 범용 적응형 에이전트 하네스(Universal Adaptive Agent Harness), 엄격 모드 TypeScript 7 / React / Vite 8 UI로 구성된 로컬 우선 Digital Brain 플랫폼입니다.
+Lattice AI는 단일 라이터 Rust 제품 호스트(`lattice-host`), 16개 라우트의 루프백 Python AI 연산 워커(`latticeai.worker_app`), 로컬 SQLite 지식 그래프, 모델 비종속 범용 적응형 에이전트 하네스(Universal Adaptive Agent Harness), 엄격 모드 TypeScript 7 / React / Vite 8 UI로 구성된 로컬 우선 Digital Brain 플랫폼입니다.
 
 ## 시스템 맵
 
@@ -26,8 +26,8 @@ flowchart TB
 
   subgraph host["Lattice Host — 제품 서버 (Rust, 127.0.0.1)"]
     direction TB
-    door["One Door: 네이티브 422 오퍼레이션 · 41 라우트 패밀리<br/>네이티브도 20개 허용 워커 라우트도 아니면 ⇒ 404"]
-    subgraph crates["9개 워크스페이스 크레이트"]
+    door["One Door: 451 경로 / 496 오퍼레이션 · 41 라우트 패밀리<br/>네이티브도 16개 허용 워커 라우트도 아니면 ⇒ 404"]
+    subgraph crates["10개 워크스페이스 크레이트 (lattice-render 포함)"]
       direction TB
       plat["lattice-platform (317 ops · 7 도메인)<br/>workspaceos · toolsurface · governance · adminops<br/>knowledge · modelops · shell"]
       retr["lattice-retrieval (65 ops)<br/>BM25F 사이드카 · 상한 캐시 NativeHnswIndex · 3-way RRF<br/>grounding · chronicle as_of · self_model"]
@@ -168,13 +168,13 @@ flowchart LR
 
 ## 릴리스 산출물 맵
 
-14.9.0 정확 버전 산출물 이름:
+15.0.0 정확 버전 산출물 이름:
 
-- Python 휠: `dist/ltcai-14.9.0-py3-none-any.whl`
-- Python sdist: `dist/ltcai-14.9.0.tar.gz`
-- npm tarball: `ltcai-14.9.0.tgz`
-- VS Code / Cursor / Antigravity 확장: `dist/ltcai-14.9.0.vsix`
-- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
+- Python 휠: `dist/ltcai-15.0.0-py3-none-any.whl`
+- Python sdist: `dist/ltcai-15.0.0.tar.gz`
+- npm tarball: `ltcai-15.0.0.tgz`
+- VS Code / Cursor / Antigravity 확장: `dist/ltcai-15.0.0.vsix`
+- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`
 
 ## 알려진 경계
 

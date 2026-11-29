@@ -1,4 +1,4 @@
-[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../FIGMA_SPEC.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./FIGMA_SPEC.md)
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../FIGMA_SPEC.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./FIGMA_SPEC.md)
 
 # Lattice AI Figma 동급 제품 사양서 (v6.1.0)
 

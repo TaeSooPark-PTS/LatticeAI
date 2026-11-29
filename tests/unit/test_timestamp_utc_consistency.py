@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from lattice_brain.graph._kg_fsutil import _recency_score, _safe_iso_from_stat_mtime
 from lattice_brain.utils import local_now, now_iso, parse_iso, utc_now_iso
 
 
@@ -69,16 +68,3 @@ def test_now_iso_matches_rust_iso_seconds_for_and_utc_now_iso(
     assert naive_dt is not None and aware_dt is not None
     diff = abs((naive_dt - aware_dt.replace(tzinfo=None)).total_seconds())
     assert diff <= 2.0
-
-
-def test_recency_score_and_stat_mtime_have_no_9h_skew_under_utc_plus_9(
-    monkeypatch: pytest.MonkeyPatch, restore_tz: None
-) -> None:
-    _set_tz(monkeypatch, "Asia/Seoul")
-
-    fresh_naive_utc = now_iso()
-    fresh_aware_utc = utc_now_iso(timespec="seconds")
-    assert _recency_score(fresh_naive_utc) > 0.999
-    assert _recency_score(fresh_aware_utc) > 0.999
-
-    assert _safe_iso_from_stat_mtime(1_785_542_400) == "2026-08-01T00:00:00"

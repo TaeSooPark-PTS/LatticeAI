@@ -11,6 +11,9 @@ let agentOutput: vscode.OutputChannel | undefined;
 
 export let lastRecall: { question: string; sourceIds: string[] } | null = null;
 
+const artifactsChanged = new vscode.EventEmitter<void>();
+export const onArtifactsChanged = artifactsChanged.event;
+
 export let lastArtifacts: { goal: string; cards: ArtifactCard[] } | null = null;
 
 export function setClient(next: LatticeAIClient): void {
@@ -39,6 +42,7 @@ export function setLastRecall(next: { question: string; sourceIds: string[] } | 
 
 export function setLastArtifacts(next: { goal: string; cards: ArtifactCard[] } | null): void {
   lastArtifacts = next;
+  artifactsChanged.fire();
 }
 
 export function outputChannel(): vscode.OutputChannel {

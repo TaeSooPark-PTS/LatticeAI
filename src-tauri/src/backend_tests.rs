@@ -137,7 +137,8 @@ async fn stop_gateway_clears_slot_so_subsequent_restart_is_allowed() {
         let _ = (&mut rx).await;
     });
     *shell.gateway.lock().unwrap() = Some(RunningGateway {
-        shutdown: Some(tx),
+        shutdown: tx,
+        jobs_shutdown: None,
         task,
     });
     shell.stop_gateway().await;
@@ -291,4 +292,57 @@ async fn production_policy_fails_fast_with_clear_error_when_pinned_port_is_occup
         );
     }
     drop(occupied);
+}
+
+#[test]
+fn resident_tray_hides_windows_until_quit() {
+    assert!(crate::tray::minimize_on_close(true, false));
+    assert!(!crate::tray::minimize_on_close(false, false));
+    assert!(!crate::tray::minimize_on_close(true, true));
+}
+
+#[test]
+fn desktop_protocol_routes_only_allowlisted_destinations() {
+    for (uri, expected) in [
+        ("lattice://chat", "/chat"),
+        ("lattice://capture", "/capture"),
+        ("lattice://review", "/review"),
+        (
+            "lattice://node/doc:8f-a_b",
+            "/knowledge-graph?node=doc:8f-a_b",
+        ),
+    ] {
+        assert_eq!(crate::deeplink::route(uri).as_deref(), Some(expected));
+    }
+    for uri in [
+        "https://example.com/chat",
+        "javascript:alert(1)",
+        "lattice://node/../review",
+        "lattice://node/%2f%2fevil",
+        "lattice://node/%3Cscript%3E",
+        "lattice://node/doc@example.com",
+        "lattice://node/abc?script=1",
+        "lattice://node/xyz#review",
+        "lattice://user@chat",
+        "lattice://chat:9000",
+        "lattice://capture/anything",
+    ] {
+        assert_eq!(crate::deeplink::route(uri), None, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn auto_worker_mode_keeps_the_desktop_idle_with_native_providers() {
+    let shell = backend(
+        StaticProbe::new()
+            .with_env("LATTICEAI_LLM_PROVIDER", "ollama")
+            .with_env("LATTICEAI_EMBEDDING_PROVIDER", "hash"),
+    );
+    shell.start_worker().await;
+    let status = shell.status().await;
+    assert!(status.supervised);
+    assert!(!status.running);
+    assert!(status.pid.is_none());
+    assert!(status.last_error.is_none());
+    shell.stop().await;
 }

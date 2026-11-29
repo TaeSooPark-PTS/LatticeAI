@@ -20,11 +20,14 @@ pub const NATIVE_FAMILIES: [&str; 6] = [
 pub async fn host_health(State(state): State<Arc<GatewayState>>) -> Response {
     let worker_healthy = state.probe_worker_health().await;
     let snapshot = state.status();
-    let overall = if worker_healthy { "ok" } else { "degraded" };
+    let ready = worker_healthy || (snapshot.ready && state.worker_optional(&snapshot));
+    let overall = if ready { "ok" } else { "degraded" };
     Json(serde_json::json!({
         "host": "ok",
         "status": overall,
         "version": VERSION,
+        "ready": ready,
+        "worker_mode": state.worker_mode().as_str(),
         "worker_healthy": worker_healthy,
         "worker_origin": state.worker_origin(),
         "worker": snapshot,
@@ -37,6 +40,7 @@ pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
         "gateway": {
             "version": VERSION,
             "worker_origin": state.worker_origin(),
+            "worker_mode": state.worker_mode().as_str(),
         },
         "worker": state.status(),
     }))
@@ -163,6 +167,13 @@ pub async fn gateway_fallback(state: State<Arc<GatewayState>>, request: Request)
     }
     if !state.allowlist().allows(request.method(), &path) {
         return not_found();
+    }
+    if state.worker_mode() == crate::supervisor::WorkerMode::Disabled {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({"error": "worker_disabled"})),
+        )
+            .into_response();
     }
     proxy::proxy_handler(state, request).await
 }

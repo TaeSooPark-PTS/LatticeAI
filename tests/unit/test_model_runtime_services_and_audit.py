@@ -245,7 +245,6 @@ def test_resolution_compat_governor_registry_local_models_origin(
 def test_kg_hooks_access_readiness_and_profiles(tmp_path: Path, monkeypatch):
     from fastapi import HTTPException
 
-    from lattice_brain.graph import _kg_fsutil as fs
     from lattice_brain.graph._kg_common.relations import (
         _classify_node_type,
         _infer_edge,
@@ -262,19 +261,6 @@ def test_kg_hooks_access_readiness_and_profiles(tmp_path: Path, monkeypatch):
     assert _classify_node_type("helper", "def helper():\n    return 1") == "Code"
 
     assert _chunks("abc", size=10, overlap=0)
-
-    now = __import__("datetime").datetime.now()
-    iso = now.isoformat()
-    assert fs._recency_score(iso, now=now) >= 0
-    assert fs._slug("Hello World!")
-    assert fs._path_fingerprint(tmp_path)
-    assert fs._file_category(".py")
-    assert fs._node_type_for_category("code") == "CodeFile"
-    assert fs._size_limit_for_category("nope")
-    linux_path = Path("/proc")
-    fs._excluded_directory_reason(linux_path, os_type="linux")
-    assert fs._sensitive_file_reason(tmp_path / ".env")
-    assert fs._root_warning(tmp_path, "macos") is None
 
     class BoomArgs:
         def keys(self):

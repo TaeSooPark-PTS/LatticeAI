@@ -80,6 +80,7 @@ pub const REDIRECTS_OWNED_ELSEWHERE: [&str; 1] = ["/plugins/sdk"];
 
 pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str)])> {
     vec![
+        ("host::metrics", super::metrics::MOUNTED),
         ("platform::admin", admin::MOUNTED),
         ("platform::agent_registry", agent_registry::MOUNTED),
         ("platform::agents", agents::MOUNTED),

@@ -52,10 +52,23 @@ module.exports = function handleKnowledge({ req, res, url, pathname }) {
   }
   if (pathname === "/knowledge-graph/graph") {
     if (url.searchParams.get("layout") !== "precomputed") return json(res, { nodes: graphNodes, edges: graphEdges });
-    if (req.headers["x-visual-large-graph"] === "1") return json(res, { nodes: largeNodes, edges: largeEdges });
-    return json(res, { nodes: graphNodes.map((node, index) => ({
+    const large = req.headers["x-visual-large-graph"] === "1";
+    const nodes = large ? largeNodes : graphNodes.map((node, index) => ({
       ...node, position: { x: Math.cos(index) * 140, y: Math.sin(index) * 140 },
-    })), edges: graphEdges });
+    }));
+    const edges = large ? largeEdges : graphEdges;
+    if (url.searchParams.get("dim") !== "3d") return json(res, { nodes, edges });
+    return json(res, {
+      nodes: nodes.map((node, index) => ({
+        ...node, community_id: "community-retrieval",
+        position3d: { ...node.position, z: index % 7 * 15 },
+      })),
+      edges,
+      community_hulls: [{
+        community_id: "community-retrieval", label: "Retrieval Core", center: { x: 0, y: 0, z: 0 },
+        radius: 150, color_index: 0, member_count: nodes.length, hemisphere: "left",
+      }],
+    });
   }
   if (pathname === "/api/collections") {
     if (req.method === "GET") return json(res, { collections: [...collections.values()] });

@@ -603,6 +603,49 @@ describe("useBrainChat regenerate edges", () => {
 
     expect(result.current.messages).toEqual([]);
   });
+
+  it("cancels pending rAF chunk on unmount and skips commit when session cleared mid-burst", async () => {
+    const stream1 = fakeChatStream({
+      frames: [{ kind: "chunk", text: "first " }],
+      pauseAfter: 1,
+    });
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(stream1.streamChat as never);
+
+    const view1 = setup();
+    let send1: Promise<void>;
+    await act(async () => {
+      send1 = view1.result.current.sendText("burst1");
+      await stream1.started;
+    });
+    view1.unmount();
+    await act(async () => {
+      stream1.resume();
+      await send1;
+    });
+
+    const stream2 = fakeChatStream({
+      frames: [
+        { kind: "chunk", text: "first " },
+        { kind: "chunk", text: "second" },
+      ],
+      pauseAfter: 1,
+    });
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(stream2.streamChat as never);
+    const view2 = setup();
+    let send2: Promise<void>;
+    await act(async () => {
+      send2 = view2.result.current.sendText("burst2");
+      await stream2.started;
+    });
+    act(() => {
+      useConversationSession.getState().setMessages([]);
+    });
+    await act(async () => {
+      stream2.resume();
+      await send2;
+    });
+    expect(useConversationSession.getState().messages).toEqual([]);
+  });
 });
 
 describe("useBrainChat retrieval firing", () => {

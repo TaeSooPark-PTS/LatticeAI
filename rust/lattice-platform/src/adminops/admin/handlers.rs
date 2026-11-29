@@ -16,7 +16,7 @@ use super::config::{
     load_chat_history, load_sso_config, load_vpc_config, matches_workspace_scope,
     public_sso_config, save_sso_config, save_vpc_config,
 };
-use super::enterprise::{poc_overview, siem_export_stub};
+use super::enterprise::{build_siem_export, poc_overview};
 use super::http::{json_ok, json_ok_value, language_from, message_error, workspace_from_headers};
 use super::internal::{
     external_origin, filter_audit_log, json_from_ordered, parse_object_body, parse_timestamp_unix,
@@ -680,7 +680,46 @@ pub(crate) async fn admin_enterprise(
 pub(crate) async fn admin_enterprise_siem(
     State(state): State<AdminState>,
     headers: HeaderMap,
+    Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Response, Response> {
     require_admin(&state, &headers)?;
-    Ok(json_ok(&siem_export_stub()))
+    let limit = query
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(500)
+        .clamp(1, 5000);
+    let mut events = scoped_audit(&state, &headers);
+    if events.is_empty() {
+        let scope = workspace_from_headers(&headers);
+        events = super::audit_sqlite::query_events(&state.data_dir, limit)
+            .into_iter()
+            .filter(|item| matches_workspace_scope(item, scope.as_deref()))
+            .collect();
+    }
+    if events.len() > limit {
+        events = events.split_off(events.len() - limit);
+    }
+    let (body, ndjson) = build_siem_export(&events);
+    let wants_ndjson = query
+        .get("format")
+        .map(|s| s.eq_ignore_ascii_case("ndjson"))
+        .unwrap_or(false)
+        || headers
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .map(|a| a.contains("application/x-ndjson"))
+            .unwrap_or(false);
+    if wants_ndjson {
+        let bytes = if ndjson.is_empty() {
+            Vec::new()
+        } else {
+            format!("{ndjson}\n").into_bytes()
+        };
+        return Ok(Response::builder()
+            .status(axum::http::StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8")
+            .body(axum::body::Body::from(bytes))
+            .unwrap_or_else(|_| Response::new(axum::body::Body::empty())));
+    }
+    Ok(json_ok(&body))
 }

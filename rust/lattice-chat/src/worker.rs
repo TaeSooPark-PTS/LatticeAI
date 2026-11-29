@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use lattice_core::embed_http::Embedder;
+use lattice_core::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
 use lattice_core::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use serde_json::{json, Value};
 
@@ -38,6 +40,84 @@ fn text(value: Option<&Value>) -> Option<String> {
     }
 }
 
+pub enum ChatUpstream {
+    Worker(SseUpstream),
+    Native(Box<LlmStream>),
+}
+
+impl ChatUpstream {
+    pub async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, WorkerSeamError> {
+        match self {
+            Self::Worker(worker) => worker.chunk().await,
+            Self::Native(native) => native
+                .next_text()
+                .await
+                .map(|piece| {
+                    piece.map(|piece| {
+                        bytes::Bytes::from(format!("data: {}\n\n", json!({"text": piece})))
+                    })
+                })
+                .map_err(native_error),
+        }
+    }
+}
+
+fn native_error(error: TransportError) -> WorkerSeamError {
+    WorkerSeamError::Client(error.to_string())
+}
+
+fn local_transport(
+    timeout: Duration,
+) -> Result<Option<(LlmHttp, Option<String>)>, WorkerSeamError> {
+    let read = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    };
+    let Some(name) = read("LATTICEAI_LLM_PROVIDER") else {
+        return Ok(None);
+    };
+    let name = name.trim().to_ascii_lowercase();
+    let url_key = match name.as_str() {
+        "ollama" | "llamacpp" | "lmstudio" | "omlx" | "vllm" => {
+            format!("{}_BASE_URL", name.to_uppercase())
+        }
+        "openai_compatible" | "openai-compatible" => "OPENAI_BASE_URL".into(),
+        _ => return Ok(None),
+    };
+    let api_key_var = if matches!(name.as_str(), "openai_compatible" | "openai-compatible") {
+        "OPENAI_API_KEY".into()
+    } else {
+        format!("{}_API_KEY", name.to_uppercase())
+    };
+    let url = read("LATTICEAI_LLM_BASE_URL")
+        .or_else(|| read(&url_key))
+        .unwrap_or_else(|| Provider::default_base_url(&name).unwrap_or_default().into());
+    let mut endpoint =
+        reqwest::Url::parse(&url).map_err(|_| native_error(TransportError::Endpoint))?;
+    match endpoint.host_str() {
+        Some("localhost") => endpoint
+            .set_host(Some("127.0.0.1"))
+            .map_err(|_| native_error(TransportError::Endpoint))?,
+        Some(host)
+            if host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback()) => {}
+        _ => return Err(native_error(TransportError::Endpoint)),
+    }
+    if endpoint.path() == "/" {
+        endpoint.set_path("/v1");
+    }
+    let key = read("LATTICEAI_LLM_API_KEY")
+        .or_else(|| read(&api_key_var))
+        .unwrap_or_default();
+    let transport = LlmHttp::new(Provider::OpenAi, endpoint.as_str(), key)
+        .map_err(native_error)?
+        .with_deadlines(timeout, timeout);
+    Ok(Some((transport, read("LATTICEAI_LLM_MODEL"))))
+}
+
 impl ChatWorker {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
         Ok(Self {
@@ -65,6 +145,18 @@ impl ChatWorker {
     }
 
     pub async fn models(&self) -> Result<ModelSnapshot, WorkerSeamError> {
+        if let Some((transport, model)) = local_transport(self.client.timeout())? {
+            let mut loaded = transport.models().await.map_err(native_error)?;
+            if let Some(model) = model.as_ref() {
+                if !loaded.contains(model) {
+                    loaded.push(model.clone());
+                }
+            }
+            return Ok(ModelSnapshot {
+                current: model.or_else(|| loaded.first().cloned()),
+                loaded,
+            });
+        }
         let payload = self.client.get_json(MODELS_PATH).await?;
         Ok(ModelSnapshot {
             loaded: payload
@@ -81,6 +173,18 @@ impl ChatWorker {
     }
 
     pub async fn embed(&self, texts: &[String], kind: &str) -> Result<EmbedReply, WorkerSeamError> {
+        if let Some(native) = Embedder::from_env() {
+            let batch = native
+                .map_err(native_error)?
+                .embed(texts)
+                .await
+                .map_err(native_error)?;
+            return Ok(EmbedReply {
+                vectors: batch.vectors,
+                dim: batch.contract.dimension,
+                model_id: batch.contract.model_id,
+            });
+        }
         let body = json!({"texts": texts, "kind": kind});
         let payload = self
             .client
@@ -126,7 +230,19 @@ impl ChatWorker {
         max_tokens: i64,
         temperature: f64,
         image_data: Option<&str>,
-    ) -> Result<SseUpstream, WorkerSeamError> {
+    ) -> Result<ChatUpstream, WorkerSeamError> {
+        if let Some((transport, default_model)) = local_transport(self.client.timeout())? {
+            return Self::native_stream(
+                transport,
+                model_id.or(default_model.as_deref()),
+                message,
+                context,
+                max_tokens,
+                temperature,
+                image_data,
+            )
+            .await;
+        }
         let body = json!({
             "model_id": model_id,
             "message": message,
@@ -136,7 +252,10 @@ impl ChatWorker {
             "image_data": image_data,
             "mode": "chat",
         });
-        self.client.stream_sse(LLM_STREAM_PATH, &body).await
+        self.client
+            .stream_sse(LLM_STREAM_PATH, &body)
+            .await
+            .map(ChatUpstream::Worker)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -147,7 +266,19 @@ impl ChatWorker {
         system_prompt: &str,
         max_tokens: i64,
         temperature: f64,
-    ) -> Result<SseUpstream, WorkerSeamError> {
+    ) -> Result<ChatUpstream, WorkerSeamError> {
+        if let Some((transport, default_model)) = local_transport(self.client.timeout())? {
+            return Self::native_stream(
+                transport,
+                model_id.or(default_model.as_deref()),
+                message,
+                system_prompt,
+                max_tokens,
+                temperature,
+                None,
+            )
+            .await;
+        }
         let body = json!({
             "model_id": model_id,
             "message": message,
@@ -157,7 +288,32 @@ impl ChatWorker {
             "image_data": Value::Null,
             "mode": "document",
         });
-        self.client.stream_sse(LLM_STREAM_PATH, &body).await
+        self.client
+            .stream_sse(LLM_STREAM_PATH, &body)
+            .await
+            .map(ChatUpstream::Worker)
+    }
+    async fn native_stream(
+        transport: LlmHttp,
+        model: Option<&str>,
+        user: &str,
+        system: &str,
+        max_tokens: i64,
+        temperature: f64,
+        image_data: Option<&str>,
+    ) -> Result<ChatUpstream, WorkerSeamError> {
+        let stream = transport
+            .stream(Completion {
+                model: model.ok_or_else(|| native_error(TransportError::Model))?,
+                user,
+                system,
+                max_tokens,
+                temperature,
+                image_data,
+            })
+            .await
+            .map_err(native_error)?;
+        Ok(ChatUpstream::Native(Box::new(stream)))
     }
 }
 

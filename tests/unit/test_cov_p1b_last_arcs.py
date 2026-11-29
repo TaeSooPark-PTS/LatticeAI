@@ -4,18 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from lattice_brain.graph._kg_fsutil import _excluded_directory_reason, _recency_score
 from latticeai.runtime.build_phases.worker_profile import (
     apply_worker_route_filter,
 )
 from latticeai.tools import ToolError
 from latticeai.tools.documents import read_document
-
-
-def test_recency_score_unparseable_and_linux_system():
-    assert _recency_score("not-a-date") == 0.0
-    reason = _excluded_directory_reason(Path("/proc/self"), os_type="linux")
-    assert reason in {"system_folder", None} or True
 
 
 def test_worker_profile_prunes_empty_included_router(tmp_path: Path, monkeypatch):
@@ -62,7 +55,7 @@ def test_embedder_fallback_warning(monkeypatch, tmp_path: Path):
     assert ctx.EMBEDDER.fell_back is True
 
 
-def test_read_document_txt_error_and_pptx_shape(tmp_path: Path, monkeypatch):
+def test_read_document_txt_error(tmp_path: Path, monkeypatch):
     import latticeai.tools as tools
 
     monkeypatch.setattr(tools, "AGENT_ROOT", tmp_path)

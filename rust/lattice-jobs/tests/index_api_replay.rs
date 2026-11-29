@@ -191,9 +191,6 @@ fn mounted_index_routes_are_in_the_committed_contract() {
         .map(|v| v.as_str().unwrap().to_string())
         .collect();
     for (method, path) in lattice_jobs::index_api::MOUNTED {
-        if *path == "/api/index/drain" || *path == "/api/index/rebuild" {
-            continue;
-        }
         let key = format!("{method} {}", to_openapi(path));
         assert!(
             expected.contains(&key),
@@ -205,7 +202,7 @@ fn mounted_index_routes_are_in_the_committed_contract() {
         .copied()
         .filter(|(_, p)| expected.iter().any(|key| key.ends_with(*p)))
         .collect();
-    assert_eq!(native.len(), 2);
+    assert_eq!(native.len(), 4);
     assert!(lattice_jobs::index_api::MOUNTED.contains(&("POST", "/api/index/drain")));
     assert!(lattice_jobs::index_api::MOUNTED.contains(&("POST", "/api/index/rebuild")));
 }

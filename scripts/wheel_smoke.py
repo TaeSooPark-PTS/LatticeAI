@@ -31,10 +31,10 @@ WHEEL_MODULES = [
     "latticeai.services.model_runtime",
     "latticeai.services.p_reinforce",
     "latticeai.tools",
-    "latticeai.tools.knowledge",
 ]
 
 REMOVED_ROOT_MODULES = [
+    "latticeai.tools.knowledge",
     "server",
     "latticeai.core.vector_index",
     "latticeai.server_app",

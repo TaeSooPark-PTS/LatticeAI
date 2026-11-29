@@ -1,7 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use lattice_core::db::{open_read_only, Store};
+use lattice_core::graph_write::types::IngestContentRequest;
+use lattice_core::graph_write::GraphWriter;
+use lattice_core::CoreError;
 use reqwest::Client;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -146,29 +153,214 @@ pub async fn drain_with_limit(
     Ok(DrainOutcome::from_json(&value))
 }
 
-pub async fn list_jobs(client: &Client, config: &SchedulerConfig) -> Result<Vec<JobView>, String> {
-    let url = config.worker_url(&format!("/api/ingestion/jobs?limit={RESUME_SCAN_LIMIT}"));
-    let request = client.get(url).timeout(config.request_timeout);
-    let value = read_json(request, "GET /api/ingestion/jobs").await?;
-    Ok(value
-        .get("jobs")
-        .and_then(Value::as_array)
-        .map(|jobs| jobs.iter().filter_map(JobView::from_json).collect())
-        .unwrap_or_default())
+pub async fn list_jobs(_client: &Client, config: &SchedulerConfig) -> Result<Vec<JobView>, String> {
+    let path = config.db_path.clone();
+    tokio::task::spawn_blocking(move || {
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let conn = open_read_only(&path).map_err(|error| error.to_string())?;
+        if !has_jobs_table(&conn)? {
+            return Ok(Vec::new());
+        }
+        let mut stmt = conn
+            .prepare(
+                "SELECT job_id, COALESCE(status,''), COALESCE(total,0), COALESCE(processed,0)
+             FROM ingestion_jobs ORDER BY created_at DESC, job_id DESC LIMIT ?1",
+            )
+            .map_err(|error| error.to_string())?;
+        let rows = stmt
+            .query_map([RESUME_SCAN_LIMIT], |row| {
+                Ok(JobView {
+                    job_id: row.get(0)?,
+                    status: row.get(1)?,
+                    total: row.get::<_, i64>(2)?.max(0) as u64,
+                    processed: row.get::<_, i64>(3)?.max(0) as u64,
+                })
+            })
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub async fn resume(
-    client: &Client,
+    _client: &Client,
     config: &SchedulerConfig,
     job_id: &str,
 ) -> Result<String, String> {
-    let url = config.worker_url(&format!("/api/ingestion/jobs/{job_id}/resume"));
-    let value = post_json(client, config, &url, "{}".to_string()).await?;
-    Ok(value
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown")
-        .to_string())
+    let db_path = config.db_path.clone();
+    let job_id = job_id.to_owned();
+    tokio::task::spawn_blocking(move || resume_from_store(&db_path, &job_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn has_jobs_table(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingestion_jobs'",
+        [],
+        |_| Ok(()),
+    )
+    .optional()
+    .map(|row| row.is_some())
+    .map_err(|error| error.to_string())
+}
+
+struct PersistedJob {
+    view: JobView,
+    items: String,
+    done: String,
+    workspace: String,
+    owner: String,
+}
+
+fn load_job(conn: &Connection, id: &str) -> Result<Option<PersistedJob>, String> {
+    if !has_jobs_table(conn)? {
+        return Ok(None);
+    }
+    let mut columns = conn
+        .prepare("PRAGMA table_info(ingestion_jobs)")
+        .map_err(|error| error.to_string())?;
+    let columns = columns
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|error| error.to_string())?
+        .collect::<Result<BTreeSet<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let workspace = if columns.contains("workspace_id") {
+        "COALESCE(workspace_id,'personal')"
+    } else {
+        "'personal'"
+    };
+    let owner = if columns.contains("owner_email") {
+        "COALESCE(owner_email,'')"
+    } else {
+        "''"
+    };
+    let sql = format!(
+        "SELECT job_id, COALESCE(status,''), COALESCE(total,0), COALESCE(processed,0),
+                COALESCE(items_json,''), COALESCE(done_indices_json,'[]'), {workspace}, {owner}
+         FROM ingestion_jobs WHERE job_id=?1",
+    );
+    conn.query_row(&sql, [id], |row| {
+        Ok(PersistedJob {
+            view: JobView {
+                job_id: row.get(0)?,
+                status: row.get(1)?,
+                total: row.get::<_, i64>(2)?.max(0) as u64,
+                processed: row.get::<_, i64>(3)?.max(0) as u64,
+            },
+            items: row.get(4)?,
+            done: row.get(5)?,
+            workspace: row.get(6)?,
+            owner: row.get(7)?,
+        })
+    })
+    .optional()
+    .map_err(|error| error.to_string())
+}
+
+fn resume_from_store(path: &Path, id: &str) -> Result<String, String> {
+    let conn = open_read_only(path).map_err(|error| error.to_string())?;
+    let Some(job) = load_job(&conn, id)? else {
+        return Ok("job_not_found".into());
+    };
+    if !job.view.is_resumable() {
+        return Ok(if job.view.status == "running" {
+            "already_running"
+        } else {
+            "nothing_to_resume"
+        }
+        .into());
+    }
+    let items: Vec<Value> = match serde_json::from_str(&job.items) {
+        Ok(items) => items,
+        Err(_) => return Ok("no_replayable_items".into()),
+    };
+    let mut done: BTreeSet<usize> =
+        serde_json::from_str(&job.done).map_err(|_| "invalid ingestion checkpoint")?;
+    if items.len() as u64 != job.view.total
+        || done.len() as u64 != job.view.processed
+        || done.iter().any(|&index| index >= items.len())
+    {
+        return Ok("no_replayable_items".into());
+    }
+    let requests = items
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !done.contains(index))
+        .map(|(index, item)| {
+            let content = item.get("content_request").unwrap_or(item).clone();
+            let mut request: IngestContentRequest = serde_json::from_value(content).ok()?;
+            if request.text.trim().is_empty() {
+                return None;
+            }
+            request.owner = (!job.owner.trim().is_empty()).then(|| job.owner.clone());
+            request.workspace_id = Some(job.workspace.clone());
+            request.metadata.remove("owner");
+            request.metadata.remove("workspace_id");
+            Some((index, request))
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(requests) = requests else {
+        return Ok("no_replayable_items".into());
+    };
+    drop(conn);
+    let store = Arc::new(Store::open(path).map_err(|error| error.to_string())?);
+    let blobs = path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("blobs");
+    let graph = GraphWriter::open(store, blobs).map_err(|error| error.to_string())?;
+    let mut checkpoint = job.done;
+    let mut status = job.view.status;
+    for (index, request) in requests {
+        done.insert(index);
+        let next = serde_json::to_string(&done).map_err(|error| error.to_string())?;
+        let processed = done.len() as i64;
+        let next_status = if done.len() == items.len() {
+            "completed"
+        } else {
+            "partial"
+        };
+        let updated_at = graph.clock().now_iso();
+        let (_, checkpoint_written) = graph
+            .ingest_content_with(&request, &mut |txn, _, _, _| {
+                let applied = txn.execute(
+                    "UPDATE ingestion_jobs SET processed=?1, status=?2, done_indices_json=?3,
+                     failed=CASE WHEN ?2='completed' THEN 0 ELSE COALESCE(failed,0) END,
+                     updated_at=?4
+                 WHERE job_id=?5 AND status IN ('partial','failed')
+                   AND items_json=?6 AND COALESCE(done_indices_json,'[]')=?7
+                   AND COALESCE(processed,0)=?8",
+                    params![
+                        processed,
+                        next_status,
+                        next,
+                        updated_at,
+                        id,
+                        job.items,
+                        checkpoint,
+                        processed - 1
+                    ],
+                )?;
+                if applied != 1 {
+                    return Err(CoreError::InvalidRequest(
+                        "ingestion checkpoint changed".into(),
+                    ));
+                }
+                Ok(applied)
+            })
+            .map_err(|error| error.to_string())?;
+        if checkpoint_written != 1 {
+            return Err("ingestion item cannot be written in its recorded owner scope".into());
+        }
+        checkpoint = next;
+        status = next_status.into();
+    }
+    Ok(status)
 }
 
 async fn post_json(

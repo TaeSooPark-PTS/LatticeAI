@@ -1,0 +1,298 @@
+use std::net::SocketAddr;
+use std::process::Stdio;
+use std::sync::Arc;
+
+use axum::extract::Query;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use lattice_host::gateway::{serve_gateway, GatewayState, StatusProvider};
+use lattice_host::supervisor::WorkerStatus;
+use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpListener;
+use tokio::process::Command;
+
+fn cli(port: u16) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lattice-host"));
+    command
+        .env("LATTICEAI_HOST", "127.0.0.1")
+        .env("LATTICEAI_HOST_PORT", port.to_string())
+        .env_remove("LATTICEAI_API_TOKEN")
+        .kill_on_drop(true);
+    command
+}
+
+async fn mock(router: Router) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    addr
+}
+
+#[tokio::test]
+async fn doctor_reports_the_sqlite_journal_integrity_and_optional_worker() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = directory.path().join(lattice_core::DB_FILE_NAME);
+    let connection = lattice_core::db::open_read_write(&db).unwrap();
+    connection
+        .execute_batch("CREATE TABLE sample (id INTEGER)")
+        .unwrap();
+    let addr = mock(Router::new().route(
+        "/host/status",
+        get(|| async {
+            Json(json!({"worker": {"running": false, "healthy": false, "port": 4826}}))
+        }),
+    ))
+    .await;
+
+    let report = cli(addr.port())
+        .env("LATTICEAI_DATA_DIR", directory.path())
+        .args(["doctor", "--json"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        report.status.success(),
+        "{}",
+        String::from_utf8_lossy(&report.stderr)
+    );
+    let value: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(value["sqlite"]["integrity"], "ok");
+    assert_eq!(value["sqlite"]["journal_mode"], "wal");
+    assert_eq!(value["sqlite"]["hnsw_snapshots"]["count"], 0);
+    assert_eq!(value["gateway"]["port_open"], true);
+    assert_eq!(value["worker"]["running"], false);
+}
+
+#[tokio::test]
+async fn search_json_uses_the_selected_mode_and_workspace() {
+    let addr = mock(Router::new().route("/api/search/keyword", get(
+        |headers: HeaderMap, Query(params): Query<std::collections::BTreeMap<String, String>>| async move {
+            assert_eq!(headers["x-workspace-id"], "engineering");
+            assert_eq!(params["q"], "release notes");
+            assert_eq!(params["workspace_id"], "engineering");
+            assert_eq!(params["type"], "Document");
+            Json(json!({"matches": [
+                {"id": "match", "type": "Document", "metadata": {"workspace_id": "engineering"}},
+                {"id": "other", "type": "Document", "metadata": {"workspace_id": "other"}},
+                {"id": "wrong-type", "type": "Note", "metadata": {"workspace_id": "engineering"}}
+            ]}))
+        },
+    ))).await;
+    let response = cli(addr.port())
+        .args([
+            "search",
+            "release",
+            "notes",
+            "--json",
+            "--mode",
+            "keyword",
+            "--workspace",
+            "engineering",
+            "--type",
+            "Document",
+            "--limit",
+            "1",
+        ])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        response.status.success(),
+        "{}",
+        String::from_utf8_lossy(&response.stderr)
+    );
+    let payload: Value = serde_json::from_slice(&response.stdout).unwrap();
+    assert_eq!(payload["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(payload["matches"][0]["id"], "match");
+}
+
+#[tokio::test]
+async fn mcp_stdio_forwards_rpc_messages_and_suppresses_notification_responses() {
+    let addr = mock(Router::new().route(
+        "/mcp",
+        post(|Json(body): Json<Value>| async move {
+            if body["method"] == "notifications/initialized" {
+                return StatusCode::ACCEPTED.into_response();
+            }
+            Json(json!({"jsonrpc":"2.0","id":body["id"],"result":{"method":body["method"]}}))
+                .into_response()
+        }),
+    ))
+    .await;
+    let mut child = cli(addr.port())
+        .arg("mcp-stdio")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin
+        .write_all(
+            concat!(
+                r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#,
+                "\n",
+                r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+                "\n",
+                r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+                "\n",
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    stdin.shutdown().await.unwrap();
+    drop(stdin);
+    let response = child.wait_with_output().await.unwrap();
+    assert!(
+        response.status.success(),
+        "{}",
+        String::from_utf8_lossy(&response.stderr)
+    );
+    assert!(response.stderr.is_empty());
+    let lines: Vec<Value> = String::from_utf8(response.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[1]["result"]["method"], "tools/list");
+}
+
+struct Worker(SocketAddr);
+
+impl StatusProvider for Worker {
+    fn status(&self) -> WorkerStatus {
+        WorkerStatus::idle(self.0.port(), false)
+    }
+
+    fn worker_origin(&self) -> String {
+        format!("http://{}", self.0)
+    }
+}
+
+#[tokio::test]
+async fn metrics_correlate_proxied_requests_and_export_bounded_route_labels() {
+    let worker = mock(Router::new().route(
+        "/health",
+        get(|headers: HeaderMap| async move {
+            Json(json!({"correlation": headers["x-request-id"].to_str().unwrap()}))
+        }),
+    ))
+    .await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gateway = format!("http://{}", listener.local_addr().unwrap());
+    let state = Arc::new(GatewayState::new(Arc::new(Worker(worker))).unwrap());
+    tokio::spawn(serve_gateway(listener, state, std::future::pending()));
+    let client = reqwest::Client::new();
+
+    let id = "a9241cb2-9a77-4f58-9dde-01020af79070";
+    let response = client
+        .get(format!("{gateway}/health"))
+        .header("x-request-id", id)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-request-id"], id);
+    let payload: Value = serde_json::from_slice(&response.bytes().await.unwrap()).unwrap();
+    assert_eq!(payload["correlation"], id);
+
+    let response = client
+        .get(format!("{gateway}/never-label-this-path"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let assigned = response.headers()["x-request-id"].to_str().unwrap();
+    assert_eq!(assigned.len(), 36);
+    assert_eq!(&assigned[14..15], "4");
+
+    let response = client
+        .get(format!("{gateway}/host/metrics"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers()["content-type"]
+        .to_str()
+        .unwrap()
+        .starts_with("text/plain; version=0.0.4"));
+    let output = response.text().await.unwrap();
+    assert!(
+        output.contains("lattice_http_requests_total{route=\"/health\",status_class=\"2xx\"} 1"),
+        "{output}"
+    );
+    assert!(output.contains("lattice_http_request_duration_seconds_count{route=\"/health\"} 1"));
+    assert!(output.contains("lattice_worker_running 0"));
+    assert!(output.contains("lattice_hnsw_cache_total"));
+    assert!(!output.contains("never-label-this-path"));
+}
+
+#[tokio::test]
+async fn ingest_keeps_a_non_ascii_filename_and_explicit_privacy_on_the_wire() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("분기 요약.txt");
+    std::fs::write(&file, "a private note").unwrap();
+    let addr = mock(Router::new().route(
+        "/upload/document",
+        post(|headers: HeaderMap, bytes: axum::body::Bytes| async move {
+            assert_eq!(headers["x-workspace-id"], "engineering");
+            assert_eq!(headers["x-lattice-visibility"], "private");
+            assert!(headers["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("multipart/form-data; boundary="));
+            let body = std::str::from_utf8(&bytes).unwrap();
+            assert!(body.contains("filename=\"분기 요약.txt\""));
+            assert!(body.contains("a private note"));
+            Json(json!({"status": "ok"}))
+        }),
+    ))
+    .await;
+
+    let response = cli(addr.port())
+        .arg("ingest")
+        .arg(file)
+        .args(["--workspace", "engineering", "--private"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        response.status.success(),
+        "{}",
+        String::from_utf8_lossy(&response.stderr)
+    );
+}
+
+#[tokio::test]
+async fn local_only_chat_passes_the_network_boundary_and_collects_stream_frames() {
+    let addr = mock(Router::new().route(
+        "/chat",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(body["network_mode"], "local_only");
+            assert_eq!(body["stream"], true);
+            (
+                [("content-type", "text/event-stream")],
+                concat!("data: ", r#"{"chunk":"안녕"}"#, "\n\ndata: [DONE]\n\n"),
+            )
+        }),
+    ))
+    .await;
+
+    let response = cli(addr.port())
+        .args(["chat", "hi", "--stream", "--local-only", "--json"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        response.status.success(),
+        "{}",
+        String::from_utf8_lossy(&response.stderr)
+    );
+    let payload: Value = serde_json::from_slice(&response.stdout).unwrap();
+    assert_eq!(payload["chunk"], "안녕");
+}

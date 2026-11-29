@@ -1,1 +1,0 @@
-import{nt as e}from"./index-C_4XPsIC.js";import{n as t}from"./collections-Cp7JkgXN.js";import{t as n}from"./appStore-CCBA5jfl.js";function r(r){let i=n(e=>e.workspaceId);return e({queryKey:[`collections`,i],queryFn:t.list,enabled:r})}export{r as t};

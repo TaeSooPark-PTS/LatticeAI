@@ -14,12 +14,14 @@ include!(concat!(
 ));
 
 mod catalog;
+pub mod client;
 mod dispatch;
 mod handlers;
 mod http;
 mod protocol;
 mod store;
 
+use client::{mcp_server_call, mcp_server_discover};
 pub use dispatch::{dispatch, dispatch_for_agent, is_native_tool, DispatchError, NATIVE_TOOLS};
 pub(crate) use http::{
     detail, dump_indent2, json_status, json_text, localized, missing_fields, now_iso_seconds,
@@ -38,6 +40,8 @@ use handlers::{
 use protocol::mcp_jsonrpc;
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/mcp/servers/:mcp_id/discover"),
+    ("POST", "/mcp/servers/:mcp_id/call"),
     ("POST", "/mcp"),
     ("GET", "/mcp/tools"),
     ("POST", "/mcp/recommend"),
@@ -244,5 +248,7 @@ pub fn router(state: McpState) -> Router {
             post(plugins_directory_refresh),
         )
         .route("/mcp/call", post(mcp_call))
+        .route("/mcp/servers/{mcp_id}/discover", post(mcp_server_discover))
+        .route("/mcp/servers/{mcp_id}/call", post(mcp_server_call))
         .with_state(state)
 }

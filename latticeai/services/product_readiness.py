@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from latticeai.services.architecture_readiness import architecture_readiness
 
-PRODUCT_VERSION_TARGET = "14.9.0"
+PRODUCT_VERSION_TARGET = "15.0.0"
 
 
 @dataclass(frozen=True)
@@ -45,10 +45,10 @@ PRODUCT_GATES: List[ProductGate] = [
         evidence=[
             "latticeai/api/worker_compute.py::create_worker_compute_router",
             "latticeai/tools/documents.py::read_document",
-            "latticeai/tools/filesystem.py::read_file",
+            "rust/lattice-agent/src/tools/native_readonly/mod.rs",
             "latticeai/core/tool_governor.py::classify_tool_call",
             "rust/lattice-agent/src/kernel/permission.rs::pub fn block_reason_for_tool",
-            "tests/unit/test_worker_compute.py::test_the_docx_bytes_open_as_a_document_with_the_blocks_that_were_sent",
+            "tests/unit/test_worker_compute.py::test_a_text_document_comes_back_as_the_parser_matrix_reports_it",
             "tests/unit/test_tool_registry.py::test_execute_tool_uses_registry",
         ],
     ),

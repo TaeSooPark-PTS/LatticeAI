@@ -59,6 +59,7 @@ RUST_CRATES = (
     "lattice-ingest",
     "lattice-jobs",
     "lattice-platform",
+    "lattice-render",
     "lattice-retrieval",
 )
 

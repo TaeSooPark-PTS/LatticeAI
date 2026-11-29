@@ -3,6 +3,7 @@ pub mod agent_catalog;
 pub mod allowlist;
 pub mod identity;
 pub mod isolation;
+pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
 pub mod params;
@@ -26,12 +27,18 @@ use axum::Router;
 use lattice_jobs::Scheduler;
 use tokio::net::TcpListener;
 
-use crate::supervisor::{http_client, probe_health, proxy_client, Supervisor, WorkerStatus};
+use crate::supervisor::{
+    http_client, probe_health, proxy_client, Supervisor, WorkerMode, WorkerStatus,
+};
 use posture::{Posture, POSTURE_TTL};
 
 pub trait StatusProvider: Send + Sync + 'static {
     fn status(&self) -> WorkerStatus;
     fn worker_origin(&self) -> String;
+
+    fn worker_mode(&self) -> WorkerMode {
+        WorkerMode::Required
+    }
 }
 
 impl StatusProvider for Supervisor {
@@ -41,6 +48,10 @@ impl StatusProvider for Supervisor {
 
     fn worker_origin(&self) -> String {
         Supervisor::worker_origin(self)
+    }
+
+    fn worker_mode(&self) -> WorkerMode {
+        Supervisor::worker_mode(self)
     }
 }
 
@@ -196,7 +207,22 @@ impl GatewayState {
         &self.proxy_client
     }
 
+    pub fn worker_mode(&self) -> WorkerMode {
+        self.provider.worker_mode()
+    }
+
+    pub fn worker_optional(&self, status: &WorkerStatus) -> bool {
+        match self.worker_mode() {
+            WorkerMode::Disabled => true,
+            WorkerMode::Auto => status.supervised && status.ready && !status.running,
+            WorkerMode::Required => false,
+        }
+    }
+
     pub async fn probe_worker_health(&self) -> bool {
+        if self.worker_optional(&self.status()) {
+            return false;
+        }
         let report = probe_health(&self.client, &self.worker_origin()).await;
         self.remember_posture(Posture::from_report(&report));
         report.healthy
@@ -205,6 +231,15 @@ impl GatewayState {
     pub async fn worker_posture(&self) -> Posture {
         if let Some(pinned) = self.pinned_posture {
             return pinned;
+        }
+        if self.worker_optional(&self.status()) {
+            return self.product().map_or(Posture::Unknown, |product| {
+                if product.auth.trusted_local_owner() {
+                    Posture::Open
+                } else {
+                    Posture::Closed
+                }
+            });
         }
         if let Some(fresh) = self.cached_posture() {
             return fresh;
@@ -350,7 +385,7 @@ pub fn build_router(state: Arc<GatewayState>) -> Router {
                 lattice_auth::csrf_guard,
             ));
     }
-    app
+    metrics::router(app, state)
 }
 
 pub async fn bind_loopback(addr: SocketAddr) -> Result<TcpListener, GatewayError> {
@@ -408,8 +443,8 @@ where
     F: Future<Output = ()> + Send + 'static,
 {
     axum::serve(
-        listener,
-        build_router(state).into_make_service_with_connect_info::<SocketAddr>(),
+        metrics::MeasuredListener(listener),
+        build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
     )
     .with_graceful_shutdown(shutdown)
     .await

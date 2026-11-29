@@ -1,13 +1,6 @@
-use base64::Engine;
 use serde_json::{json, Map, Value};
 
 pub const SEAM_ENV: &str = "LATTICEAI_AGENT_TOOL_SEAM";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rendered {
-    pub content: Vec<u8>,
-    pub report: Value,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerError(pub String);
@@ -37,10 +30,148 @@ pub struct Completion<'a> {
     pub prefix: &'a str,
 }
 
+pub type CompletionFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, WorkerError>> + Send + 'a>>;
+
+pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
+    fn label(&self) -> String;
+    fn complete<'a>(&'a self, request: Completion<'a>) -> CompletionFuture<'a>;
+}
+
+pub const DIRECT_ENDPOINT_ENV: &str = "LATTICEAI_AGENT_LLM_ENDPOINT";
+pub const DIRECT_MODEL_ENV: &str = "LATTICEAI_AGENT_LLM_MODEL";
+pub const DIRECT_KEY_ENV: &str = "LATTICEAI_AGENT_LLM_API_KEY";
+
+pub fn apply_prefix(prefix: &str, text: &str) -> String {
+    if prefix.is_empty() {
+        return text.to_string();
+    }
+    let stripped = text.trim_start();
+    if stripped.starts_with(prefix) {
+        return stripped.to_string();
+    }
+    format!("{prefix}{text}")
+}
+
+#[derive(Clone)]
+pub struct OpenAiCompatTransport {
+    endpoint: String,
+    model: String,
+    api_key: Option<String>,
+    client: reqwest::Client,
+}
+
+impl std::fmt::Debug for OpenAiCompatTransport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("OpenAiCompatTransport")
+            .field("endpoint", &self.endpoint)
+            .field("model", &self.model)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
+}
+
+impl OpenAiCompatTransport {
+    pub fn new(endpoint: &str, model: &str, api_key: Option<String>) -> Self {
+        Self {
+            endpoint: endpoint.trim().trim_end_matches('/').to_string(),
+            model: model.trim().to_string(),
+            api_key: api_key.filter(|key| !key.trim().is_empty()),
+            client: reqwest::Client::new(),
+        }
+    }
+
+    pub fn from_env() -> Option<Self> {
+        let endpoint = std::env::var(DIRECT_ENDPOINT_ENV).ok()?;
+        let model = std::env::var(DIRECT_MODEL_ENV).ok()?;
+        if endpoint.trim().is_empty() || model.trim().is_empty() {
+            return None;
+        }
+        Some(Self::new(
+            &endpoint,
+            &model,
+            std::env::var(DIRECT_KEY_ENV).ok(),
+        ))
+    }
+
+    fn body(&self, request: &Completion<'_>) -> Value {
+        let mut messages = vec![
+            json!({"role": "system", "content": request.context}),
+            json!({"role": "user", "content": request.message}),
+        ];
+        if !request.prefix.is_empty() {
+            messages.push(json!({"role": "assistant", "content": request.prefix}));
+        }
+        let mut body = json!({
+            "model": request.model_id.filter(|id| !id.trim().is_empty()).unwrap_or(&self.model),
+            "messages": messages,
+            "max_tokens": request.max_tokens,
+            "temperature": request.temperature,
+            "stream": false,
+        });
+        let stops: Vec<&str> = request
+            .stop
+            .iter()
+            .copied()
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !stops.is_empty() {
+            body["stop"] = json!(stops);
+        }
+        body
+    }
+}
+
+impl CompletionTransport for OpenAiCompatTransport {
+    fn label(&self) -> String {
+        format!("openai-compat:{}", self.model)
+    }
+
+    fn complete<'a>(&'a self, request: Completion<'a>) -> CompletionFuture<'a> {
+        Box::pin(async move {
+            let url = format!("{}/chat/completions", self.endpoint);
+            let payload = serde_json::to_vec(&self.body(&request))
+                .map_err(|error| WorkerError(error.to_string()))?;
+            let mut call = self
+                .client
+                .post(&url)
+                .header("content-type", "application/json")
+                .body(payload);
+            if let Some(key) = &self.api_key {
+                call = call.header("authorization", format!("Bearer {key}"));
+            }
+            let response = call
+                .send()
+                .await
+                .map_err(|error| WorkerError(format!("direct completion unreachable: {error}")))?;
+            let status = response.status().as_u16();
+            let bytes = response
+                .bytes()
+                .await
+                .map_err(|error| WorkerError(format!("direct completion unreadable: {error}")))?;
+            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            if status != 200 {
+                return Err(WorkerError(format!(
+                    "direct completion answered {status}: {}",
+                    detail_of(&value)
+                )));
+            }
+            let text = value["choices"][0]["message"]["content"]
+                .as_str()
+                .ok_or_else(|| {
+                    WorkerError("direct completion returned no message content".into())
+                })?;
+            Ok(apply_prefix(request.prefix, text))
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
     transport: lattice_core::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
+    direct: Option<std::sync::Arc<dyn CompletionTransport>>,
 }
 
 impl WorkerClient {
@@ -49,6 +180,7 @@ impl WorkerClient {
             transport: lattice_core::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
+            direct: None,
         }
     }
 
@@ -56,6 +188,29 @@ impl WorkerClient {
         Self {
             transport: lattice_core::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
+            direct: None,
+        }
+    }
+
+    pub fn with_direct_completion(
+        mut self,
+        transport: std::sync::Arc<dyn CompletionTransport>,
+    ) -> Self {
+        self.direct = Some(transport);
+        self
+    }
+
+    pub fn with_direct_completion_from_env(self) -> Self {
+        match OpenAiCompatTransport::from_env() {
+            Some(transport) => self.with_direct_completion(std::sync::Arc::new(transport)),
+            None => self,
+        }
+    }
+
+    pub fn completion_route(&self) -> String {
+        match &self.direct {
+            Some(transport) => format!("direct:{}", transport.label()),
+            None => "worker:/agent/llm".into(),
         }
     }
 
@@ -97,6 +252,12 @@ impl WorkerClient {
     }
 
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {
+        if let Some(direct) = &self.direct {
+            return self
+                .until_disconnect(direct.complete(request))
+                .await
+                .ok_or_else(|| WorkerError("Agent stream disconnected.".into()))?;
+        }
         let mut body = json!({
             "message": request.message,
             "context": request.context,
@@ -156,34 +317,6 @@ impl WorkerClient {
                 detail_of(&value)
             )),
         }
-    }
-
-    pub async fn render(&self, kind: &str, body: Value) -> Result<Rendered, String> {
-        let path = format!("/worker/render/{kind}");
-        let (status, value) = self.post(&path, body).await?;
-        if status != 200 {
-            return Err(match value.get("error") {
-                Some(error) => crate::parse::pystr::py_str(error),
-                None => format!(
-                    "worker seam {path} answered {status}: {}",
-                    detail_of(&value)
-                ),
-            });
-        }
-        if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
-            return Err(crate::parse::pystr::py_str(error));
-        }
-        let encoded = ["content_b64", "bytes_b64"]
-            .iter()
-            .find_map(|key| value.get(*key).and_then(Value::as_str))
-            .ok_or_else(|| format!("worker seam {path} returned no document bytes"))?;
-        let content = base64::engine::general_purpose::STANDARD
-            .decode(encoded)
-            .map_err(|error| format!("worker seam {path} returned unreadable bytes: {error}"))?;
-        Ok(Rendered {
-            content,
-            report: value,
-        })
     }
 }
 
@@ -290,6 +423,84 @@ mod tests {
         assert_eq!(detail_of(&json!({"detail": "blocked"})), "blocked");
         assert_eq!(detail_of(&json!({"other": 1})), "{'other': 1}");
         assert_eq!(detail_of(&Value::Null), "None");
+    }
+
+    #[test]
+    fn a_prefix_is_applied_once_the_way_the_python_router_applies_it() {
+        assert_eq!(apply_prefix("", "x"), "x");
+        assert_eq!(apply_prefix("{\"a", "  {\"a\": 1}"), "{\"a\": 1}");
+        assert_eq!(apply_prefix("{\"a", "\": 1}"), "{\"a\": 1}");
+        let transport = OpenAiCompatTransport::new("http://h/v1/", "m", Some("k".into()));
+        assert!(!format!("{transport:?}").contains("\"k\""));
+        assert_eq!(transport.label(), "openai-compat:m");
+    }
+
+    #[tokio::test]
+    async fn a_direct_transport_answers_without_ever_calling_agent_llm() {
+        use std::sync::{Arc, Mutex};
+        let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        let app = axum::Router::new()
+            .route(
+                "/v1/chat/completions",
+                axum::routing::post(
+                    move |headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| {
+                        let sink = Arc::clone(&sink);
+                        async move {
+                            let auth = headers
+                                .get("authorization")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or_default()
+                                .to_string();
+                            sink.lock().expect("lock").push((auth, body));
+                            axum::Json(json!({"choices": [{"message": {"content": "\"done\"}"}}]}))
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/agent/llm",
+                axum::routing::post(|| async { (axum::http::StatusCode::IM_A_TEAPOT, "no") }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let origin = format!("http://{}", listener.local_addr().expect("addr"));
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let transport = OpenAiCompatTransport::new(
+            &format!("{origin}/v1"),
+            "local-model",
+            Some("sk-test".into()),
+        );
+        let client = WorkerClient::new(&origin).with_direct_completion(Arc::new(transport));
+        assert_eq!(
+            client.completion_route(),
+            "direct:openai-compat:local-model"
+        );
+        let text = client
+            .llm(Completion {
+                model_id: None,
+                message: "m",
+                context: "sys",
+                max_tokens: 32,
+                temperature: 0.1,
+                stop: &["\n\n"],
+                prefix: "{\"thoughts\": ",
+            })
+            .await
+            .expect("direct");
+        assert_eq!(text, "{\"thoughts\": \"done\"}");
+        let (auth, body) = seen.lock().expect("lock")[0].clone();
+        assert_eq!(auth, "Bearer sk-test");
+        assert_eq!(body["model"], "local-model");
+        assert_eq!(body["messages"][2]["role"], "assistant");
+        assert_eq!(body["stop"], json!(["\n\n"]));
+        assert_eq!(
+            WorkerClient::new(&origin).completion_route(),
+            "worker:/agent/llm"
+        );
     }
 
     #[test]

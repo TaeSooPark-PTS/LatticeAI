@@ -1,5 +1,5 @@
 {
-  "count": 20,
+  "count": 16,
   "generated_by": "scripts/gen_worker_allowlist_fixture.py",
   "note": "The gateway's reverse proxy allowlist. Generated from latticeai.runtime.build_phases.worker_profile.worker_route_keys() by scripts/gen_worker_allowlist_fixture.py; a path absent here is answered natively or 404, never forwarded.",
   "routes": [
@@ -92,30 +92,6 @@
       "group": "compute_seam",
       "method": "POST",
       "path": "/worker/parse"
-    },
-    {
-      "axum": "/worker/render/docx",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/render/docx"
-    },
-    {
-      "axum": "/worker/render/pdf",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/render/pdf"
-    },
-    {
-      "axum": "/worker/render/pptx",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/render/pptx"
-    },
-    {
-      "axum": "/worker/render/xlsx",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/render/xlsx"
     },
     {
       "axum": "/worker/rerank",

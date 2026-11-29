@@ -19,6 +19,9 @@ import { graphTypeLabel } from "./sourceMeta";
 const Brain3DCanvas = React.lazy(() =>
   import("@/features/brain3d/Brain3DCanvas").then((module) => ({ default: module.Brain3DCanvas })),
 );
+const CommunitiesPanel = React.lazy(() =>
+  import("@/features/brain/CommunitiesPanel").then((module) => ({ default: module.CommunitiesPanel })),
+);
 
 export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const mode = useAppStore((state) => state.mode);
@@ -38,6 +41,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [labelMode, setLabelMode] = React.useState<LabelMode>("important");
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [showCommunities, setShowCommunities] = React.useState(false);
   const [fitSignal, setFitSignal] = React.useState(0);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const backendSearch = useMutation({ mutationFn: () => latticeApi.hybridSearch(search.trim()) });
@@ -67,18 +71,19 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedId, conflictsOnly]);
 
+  const layoutSelection = graphViewMode === "3d" ? null : selectedId;
   const model = React.useMemo(() => buildExplorerModel({
     graph: parsed,
     search,
     groupFilter,
     minImportance,
     collapsedGroups,
-    selectedId,
+    selectedId: layoutSelection,
     labelMode,
     maxNodes: 500,
     conflictsOnly,
     showSuperseded,
-  }), [parsed, search, groupFilter, minImportance, collapsedGroups, selectedId, labelMode, conflictsOnly, showSuperseded]);
+  }), [parsed, search, groupFilter, minImportance, collapsedGroups, layoutSelection, labelMode, conflictsOnly, showSuperseded]);
 
   const labels = React.useMemo(() => nodeDisplayLabels(model), [model]);
 
@@ -162,6 +167,18 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
         <Button variant="outline" onClick={() => setFitSignal((value) => value + 1)}>
           <LocateFixed className="h-4 w-4" /> {t(language, "graph.fit")}
         </Button>
+        {mode !== "basic" ? (
+          <Button
+            type="button"
+            variant={showCommunities ? "default" : "outline"}
+            aria-pressed={showCommunities}
+            data-testid="graph-communities-toggle"
+            onClick={() => setShowCommunities((prev) => !prev)}
+          >
+            <Network className="h-4 w-4" aria-hidden="true" />
+            {t(language, "graph.communities.toggle")}
+          </Button>
+        ) : null}
       </div>
 
       <div className="graph-explorer-stage" data-testid="brain-graph-stage">
@@ -319,6 +336,11 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
           )}
         </aside>
       </div>
+      {showCommunities && mode !== "basic" ? (
+        <React.Suspense fallback={null}>
+          <CommunitiesPanel language={language} onFocusNode={(id) => { setSelectedId(id); setFitSignal((v) => v + 1); }} />
+        </React.Suspense>
+      ) : null}
       {backendSearch.data ? (
         <DataPanel title={t(language, "brain.search.results")} result={backendSearch.data}>
           {(result) => <EntityList items={(result as Record<string, unknown>).matches || result} titleKey="title" metaKey="type" limit={8} />}

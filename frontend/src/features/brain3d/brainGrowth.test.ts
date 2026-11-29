@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyHemisphere,
+  colorForCommunity,
   computeBrainGrowth,
   colorForNodeType,
   computeBrainStage,
@@ -163,5 +164,21 @@ describe("brainGrowth edge cases", () => {
     });
     expect(trace!.nodeIds).toEqual(["m1", "m2", "m3", "s", "t"]);
     expect(trace!.edges).toEqual([{ source: "s", target: "t" }]);
+  });
+
+  it("uses precomputed server 3D coordinates and community colors when supplied", () => {
+    const growth = computeBrainGrowth(20, 30);
+    const [spatial, fallback] = layoutBrainHemispheres(
+      [
+        { id: "s1", label: "Spatial", type: "Concept", x: 1, y: -2, z: 3, communityId: 2 },
+        { id: "s2", label: "Fallback", type: "Concept", raw: { x: 2, y: 1, z: 0, community_id: 9 } },
+      ],
+      growth,
+    );
+    expect(spatial!.x).toBeCloseTo(growth.scale, 3);
+    expect(spatial!.y).toBeCloseTo(-2 * growth.scale, 3);
+    expect(spatial!.colorHex).toBe(colorForCommunity(2, "Concept"));
+    expect(fallback!.colorHex).toBe(colorForCommunity(9, "Concept"));
+    expect(colorForCommunity(undefined, "Decision")).toBe(colorForNodeType("Decision"));
   });
 });

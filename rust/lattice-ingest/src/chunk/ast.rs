@@ -13,6 +13,10 @@ pub enum CodeLanguage {
     TypeScript,
     Tsx,
     JavaScript,
+    Go,
+    Java,
+    Cpp,
+    Json,
 }
 
 impl CodeLanguage {
@@ -26,6 +30,10 @@ impl CodeLanguage {
             "ts" | "mts" | "cts" => Some(Self::TypeScript),
             "tsx" => Some(Self::Tsx),
             "js" | "jsx" | "mjs" | "cjs" => Some(Self::JavaScript),
+            "go" => Some(Self::Go),
+            "java" => Some(Self::Java),
+            "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx" | "h" => Some(Self::Cpp),
+            "json" => Some(Self::Json),
             _ => None,
         }
     }
@@ -37,6 +45,10 @@ impl CodeLanguage {
             Self::TypeScript => "typescript",
             Self::Tsx => "tsx",
             Self::JavaScript => "javascript",
+            Self::Go => "go",
+            Self::Java => "java",
+            Self::Cpp => "cpp",
+            Self::Json => "json",
         }
     }
 
@@ -47,6 +59,10 @@ impl CodeLanguage {
             Self::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Self::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+            Self::Go => tree_sitter_go::LANGUAGE.into(),
+            Self::Java => tree_sitter_java::LANGUAGE.into(),
+            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
+            Self::Json => tree_sitter_json::LANGUAGE.into(),
         }
     }
 }
@@ -78,14 +94,14 @@ fn short_kind(kind: &str) -> String {
         "mod_item" => "mod",
         "const_item" => "const",
         "static_item" => "static",
-        "type_item" | "type_alias_declaration" => "type",
+        "type_item" | "type_alias_declaration" | "type_spec" | "type_alias" => "type",
         "macro_definition" => "macro",
         "function_definition" => "def",
         "class_definition" | "class_declaration" | "abstract_class_declaration" | "class" => {
             "class"
         }
         "function_declaration" | "generator_function_declaration" => "function",
-        "method_definition" => "method",
+        "method_definition" | "method_declaration" | "constructor_declaration" => "method",
         "interface_declaration" => "interface",
         "lexical_declaration" | "variable_declaration" => "const",
         other => {
@@ -106,6 +122,7 @@ fn unwrap_declaration(node: Node<'_>) -> Node<'_> {
     match node.kind() {
         "export_statement" => node.child_by_field_name("declaration").unwrap_or(node),
         "decorated_definition" => node.child_by_field_name("definition").unwrap_or(node),
+        "type_declaration" if node.named_child_count() == 1 => node.named_child(0).unwrap_or(node),
         _ => node,
     }
 }
@@ -118,6 +135,16 @@ fn compact(text: &str) -> String {
 fn symbol_name(node: Node<'_>, source: &Source<'_>) -> Option<String> {
     if let Some(name) = node.child_by_field_name("name") {
         return Some(compact(source.node_text(name)));
+    }
+    if node.kind() == "pair" {
+        let key = node.child_by_field_name("key")?;
+        return Some(compact(source.node_text(key)));
+    }
+    if let Some(mut declarator) = node.child_by_field_name("declarator") {
+        while let Some(inner) = declarator.child_by_field_name("declarator") {
+            declarator = inner;
+        }
+        return Some(compact(source.node_text(declarator)));
     }
     if node.kind() == "impl_item" {
         let ty = node.child_by_field_name("type")?;
@@ -179,7 +206,18 @@ impl Walk<'_, '_> {
             }
             let path = join_path(parent_path, symbol_label(child, self.source));
             let oversized = self.prefix.tokens(cursor_at, child_end) > self.split_over_tokens;
-            let body = unwrap_declaration(child).child_by_field_name("body");
+            let target = unwrap_declaration(child);
+            let body = target
+                .child_by_field_name("body")
+                .or_else(|| {
+                    target
+                        .child_by_field_name("value")
+                        .filter(|value| matches!(value.kind(), "array" | "object"))
+                })
+                .or_else(|| {
+                    matches!(target.kind(), "array" | "object" | "type_declaration")
+                        .then_some(target)
+                });
             if oversized && depth < MAX_AST_DEPTH {
                 if let Some(body) = body.filter(|body| body.named_child_count() > 0) {
                     let inner =
@@ -243,7 +281,14 @@ pub fn ast_segments(
         prefix,
         split_over_tokens: split_over_tokens.max(1),
     };
-    let segments = walk.collect(root, None, 0, cleaned.len(), 0);
+    let container = if language == CodeLanguage::Json {
+        root.named_child(0)
+            .filter(|node| matches!(node.kind(), "array" | "object"))
+            .unwrap_or(root)
+    } else {
+        root
+    };
+    let segments = walk.collect(container, None, 0, cleaned.len(), 0);
     (!segments.is_empty()).then_some(segments)
 }
 
@@ -295,7 +340,7 @@ mod tests {
             CodeLanguage::from_filename("a.mjs?x=1"),
             Some(CodeLanguage::JavaScript)
         );
-        assert_eq!(CodeLanguage::from_filename("a.go"), None);
+        assert_eq!(CodeLanguage::from_filename("a.go"), Some(CodeLanguage::Go));
         assert_eq!(CodeLanguage::from_filename("Makefile"), None);
         for language in [
             CodeLanguage::Rust,

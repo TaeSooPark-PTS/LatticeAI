@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChronicleSeriesPoint } from "@/api/client";
 import {
+  MAX_TIMELINE_DAYS,
   buildHeatmap,
   buildTimeline,
   dayToMs,
@@ -162,5 +163,14 @@ describe("growthPaths", () => {
 describe("endOfDay", () => {
   it("asks about the day's last second, with no offset the store never wrote", () => {
     expect(endOfDay("2026-06-06")).toBe("2026-06-06T23:59:59");
+  });
+
+  it("clamps multi-year gaps to MAX_TIMELINE_DAYS", () => {
+    const timeline = buildTimeline([
+      point("1970-01-01", { sources: 1 }),
+      point("2026-11-29", { sources: 2 }),
+    ]);
+    expect(timeline).toHaveLength(MAX_TIMELINE_DAYS);
+    expect(timeline[timeline.length - 1]?.date).toBe("2026-11-29");
   });
 });

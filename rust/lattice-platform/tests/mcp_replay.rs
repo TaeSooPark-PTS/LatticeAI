@@ -122,7 +122,6 @@ fn mcp_market_mounted_routes_match_the_committed_contract() {
         .chain(agent_registry::MOUNTED)
         .chain(agents::MOUNTED)
         .chain(tools::MOUNTED)
-        .filter(|(_, p)| !p.starts_with("/tools/create_"))
         .map(|(m, p)| format!("{m} {}", to_openapi(p)))
         .collect();
     expected.sort();

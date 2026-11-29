@@ -24,10 +24,6 @@ WORKER_SEAM_ROUTES: Tuple[Tuple[str, str], ...] = (
 WORKER_COMPUTE_ROUTES: Tuple[Tuple[str, str], ...] = (
     ("POST", "/worker/embed"),
     ("POST", "/worker/parse"),
-    ("POST", "/worker/render/docx"),
-    ("POST", "/worker/render/xlsx"),
-    ("POST", "/worker/render/pptx"),
-    ("POST", "/worker/render/pdf"),
     ("POST", "/worker/asr"),
     ("POST", "/worker/extract"),
     ("POST", "/worker/rerank"),

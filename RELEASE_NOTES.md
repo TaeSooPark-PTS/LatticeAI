@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.0.0 - Native Runtime, Living Studio] (2026-11-29)
+
+- Added the 10th Rust crate `lattice-render` (native `.docx`/`.xlsx`/`.pptx`/PDF output), native PDF text extraction (`360.68x` speedup), 4 Tree-sitter AST chunkers, direct `llm_http`/`embed_http` transport, SQLite `cloud_budget_ledger`, and Zero-Worker Supervisor mode.
+- Upgraded `lattice-retrieval` to SIMD `LATHNSW1` vector persistence, Leiden community detection, Global GraphRAG (`/api/brain/communities`, `/api/search/global`), and server-computed 3D graph layout (`dim=3d`) paired with `CommunitiesPanel.tsx`, `?node=` deep links, `730`-day Chronicle timelines, and rAF chat coalescing.
+- Shipped SQLite `durable_workflow_runs`, `MultiAgentRunner` (5-role Blackboard + 25 native tools), outbound stdio/HTTP MCP client (`/mcp/servers/{id}/{discover,call}`), SSE workflow streaming, `/api/realtime/ws` replay, SQLite `audit_events` SIEM export, ReactFlow DAG Studio + `StepInspectorDrawer` + linear-space Myers diff, Python worker slimdown (`20 -> 16` routes), native `ltcai` CLI, Tauri 2.11 tray/shortcuts/deeplinks, and updated VS Code & Browser extensions (`451` paths / `496` operations).
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.0.0.md).
+
 # [v14.9.0 - Native Paths, Inspectable Runs] (2026-11-29)
 
 - Migrated vector HNSW hot paths (`lattice-retrieval`), rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust (`22.78x` faster 10k-vector p50, `300/300` extract parity, `3.27x` 1,000-file ingest, `0.285 ms` 500-node cached layout p50).
@@ -179,10 +187,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 14.9.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `14.x` and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.0.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `14.x` and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.0.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.0.0.md)
 - [v14.9.0 - Native Paths, Inspectable Runs](docs/releases/RELEASE_NOTES_v14.9.0.md)
 - [v14.8.0 - Safe Restore, Reliable Runs](docs/releases/RELEASE_NOTES_v14.8.0.md)
 

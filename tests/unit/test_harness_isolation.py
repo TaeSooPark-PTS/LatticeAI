@@ -69,7 +69,7 @@ def test_integration_runner_and_ci_use_disposable_state():
 
 
 def test_launchers_never_pin_the_guardless_module_form():
-    for name in ("bin/ltcai.js", "start_ai.sh"):
+    for name in ("bin/ltcai.js", "scripts/start_ai.sh"):
         launcher = (ROOT / name).read_text(encoding="utf-8")
         assert "LTCAI_PYTHON" in launcher, name
         assert "LATTICEAI_DESKTOP_BACKEND_CMD = `" not in launcher, name

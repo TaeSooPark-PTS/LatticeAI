@@ -6,10 +6,10 @@
 > with the current release. Subsystem design principles and operational views
 > live in [`docs/architecture.md`](docs/architecture.md).
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 Lattice AI is a local-first Digital Brain platform built around a single-writer
-Rust product host (`lattice-host`), a 20-route loopback Python AI compute worker
+Rust product host (`lattice-host`), a 16-route loopback Python AI compute worker
 (`latticeai.worker_app`), a private SQLite Knowledge Graph, a model-agnostic
 Adaptive Agent Harness, and a strict TypeScript 7 / React / Vite 8 UI.
 
@@ -30,8 +30,8 @@ flowchart TB
 
   subgraph host["Lattice Host — the product server (Rust, 127.0.0.1)"]
     direction TB
-    door["One Door: 422 native operations · 41 route families<br/>anything not native and not on the 20-route allowlist ⇒ 404"]
-    subgraph crates["Nine Workspace Crates"]
+    door["One Door: 451 paths / 496 operations · 41 route families<br/>anything not native and not on the 16-route allowlist ⇒ 404"]
+    subgraph crates["Ten Workspace Crates (incl. lattice-render)"]
       direction TB
       plat["lattice-platform (317 ops · 7 domains)<br/>workspaceos · toolsurface · governance · adminops<br/>knowledge · modelops · shell"]
       retr["lattice-retrieval (65 ops)<br/>BM25F sidecar · bounded NativeHnswIndex · 3-way RRF<br/>grounding · chronicle as_of · self_model"]
@@ -164,9 +164,8 @@ use `/worker/parse`.
 ## Python AI Worker & Cross-Platform Model Runtime
 
 `latticeai.worker_app` (`create_worker_app`) is a loopback-only compute worker
-serving **20** allow-listed routes (`/agent/{llm,tool}`,
-`/worker/{llm/stream,sysinfo,embed,extract,parse,asr,render/{docx,pdf,pptx,xlsx},rerank}`,
-`/models*`, `/engines/*`, `GET /api/embeddings/status`, `/health`) with
+serving **16** allow-listed compute routes ahead of the `451`-path / `496`-op
+`lattice-host` gateway with
 `worker_resilience.py` (`x-lattice-idempotency-key` coalescing and unary timeout
 isolation), `ContextVar`-scoped LLM router dependency injection
 (`lattice_brain.graph.runtime.llm_router_scope`), pre-compiled async-capable
@@ -253,13 +252,13 @@ security primitives (`latticeai.core.security`).
 
 ## Release Artifact Map
 
-14.9.0 exact artifact names:
+15.0.0 exact artifact names:
 
-- Python wheel: `dist/ltcai-14.9.0-py3-none-any.whl`
-- Python sdist: `dist/ltcai-14.9.0.tar.gz`
-- npm tarball: `ltcai-14.9.0.tgz`
-- VS Code / Cursor / Antigravity extension: `dist/ltcai-14.9.0.vsix`
-- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_14.9.0_aarch64.dmg`
+- Python wheel: `dist/ltcai-15.0.0-py3-none-any.whl`
+- Python sdist: `dist/ltcai-15.0.0.tar.gz`
+- npm tarball: `ltcai-15.0.0.tgz`
+- VS Code / Cursor / Antigravity extension: `dist/ltcai-15.0.0.vsix`
+- macOS Apple Silicon DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`
 
 ## Known Boundaries
 

@@ -1,19 +1,27 @@
 const assert = require("node:assert/strict");
-const { execFile } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
 const http = require("node:http");
 const path = require("node:path");
 const test = require("node:test");
 
 const repo = path.resolve(__dirname, "..");
 const cli = path.join(repo, "bin", "ltcai.js");
-const { parseSearchArgs, serverBase, formatResults } = require("../bin/search.js");
+const binary = process.env.LTCAI_TEST_HOST || path.join(repo, "rust", "target", "debug", process.platform === "win32" ? "lattice-host.exe" : "lattice-host");
 
-function ltcai(args, env = {}) {
+test.before(() => {
+  if (!process.env.LTCAI_TEST_HOST) {
+    execFileSync("cargo", ["build", "--locked", "--manifest-path", "rust/Cargo.toml", "-p", "lattice-host", "--bin", "lattice-host", "--features", "reqwest/json"], { cwd: repo, stdio: "inherit" });
+  }
+});
+
+function ltcai(args, env = {}, command = "search") {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      [cli, "search", ...args],
-      { env: { ...process.env, LATTICEAI_HOST: "127.0.0.1", LATTICEAI_API_TOKEN: "", ...env } },
+      [cli, command, ...args],
+      { env: { ...process.env, LATTICEAI_HOST: "127.0.0.1", LATTICEAI_API_TOKEN: "", LATTICEAI_HOST_PORT: "", LATTICEAI_HOST_BIN: binary, ...env } },
       (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }),
     );
   });
@@ -96,7 +104,7 @@ test("a stopped server is reported as unreachable", async () => {
   await server.close();
   const run = await ltcai(["x"], { LATTICEAI_PORT: server.port });
   assert.equal(run.code, 3);
-  assert.match(run.stderr, /Cannot reach Lattice AI at http:\/\/127\.0\.0\.1:\d+ \(ECONNREFUSED\)/);
+  assert.match(run.stderr, /Cannot reach Lattice AI at http:\/\/127\.0\.0\.1:\d+/);
 });
 
 test("server errors, foreign answers and redirects fail clearly", async () => {
@@ -143,12 +151,51 @@ test("bad arguments exit 2 with usage and never call the server", async () => {
   assert.equal(server.seen.length, 0);
 });
 
-test("argument and address helpers cover the edge forms", () => {
-  assert.equal(parseSearchArgs(["--", "--sort"]).query, "--sort");
-  assert.equal(serverBase({ host: null, port: null }, {}), "http://127.0.0.1:4825");
-  assert.equal(serverBase({ host: null, port: null }, { LATTICEAI_HOST: "0.0.0.0" }), "http://127.0.0.1:4825");
-  assert.equal(serverBase({ host: "::1", port: "9" }, {}), "http://[::1]:9");
-  assert.match(formatResults({ matches: [{ id: "n1", status: "superseded" }] }), /\(no timestamp\) {2}n1 \(superseded\)/);
+test("literal query arguments are passed through to the native CLI", async () => {
+  const server = await mockServer(reply(200, { matches: [] }));
+  try {
+    const run = await ltcai(["--port", server.port, "--", "--sort"]);
+    assert.equal(run.code, 0, run.stderr);
+    assert.equal(server.seen[0].url.searchParams.get("q"), "--sort");
+  } finally {
+    await server.close();
+  }
+});
+
+test("client commands skip venv bootstrap and scoped JSON search uses the selected mode", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-launch-"));
+  const venv = path.join(folder, "venv");
+  const server = await mockServer(reply(200, { matches: [
+    { id: "own", type: "Document", metadata: { workspace_id: "team-a" } },
+    { id: "other", type: "Document", metadata: { workspace_id: "team-b" } },
+  ] }));
+  const env = {
+    LATTICEAI_PORT: server.port,
+    LTCAI_NPM_VENV: venv,
+    LTCAI_SKIP_NPM_BOOTSTRAP: "0",
+    PYTHON: path.join(folder, "error-if-run"),
+  };
+  try {
+    const run = await ltcai(["release", "--json", "--mode", "vector", "--workspace", "team-a"], env);
+    assert.equal(run.code, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout).matches.map((match) => match.id), ["own"]);
+    assert.equal(server.seen[0].url.pathname, "/api/search/vector");
+    assert.equal(server.seen[0].headers["x-workspace-id"], "team-a");
+    for (const command of ["chat", "doctor", "ingest", "mcp-stdio", "models", "index", "backup"]) {
+      const bad = await ltcai(["--invalid"], env, command);
+      assert.equal(bad.code, 2, bad.stderr);
+      assert.doesNotMatch(bad.stderr, /Python|bootstrap/);
+    }
+    for (const options of [["--no-spawn"], ["--worker-mode", "disabled"], ["--worker-mode=disabled"]]) {
+      const bad = await ltcai([...options, "--invalid"], env, "serve");
+      assert.equal(bad.code, 1, bad.stderr);
+      assert.doesNotMatch(bad.stderr, /Python|bootstrap/);
+    }
+    assert.equal(fs.existsSync(venv), false);
+  } finally {
+    await server.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("the npm package ships the search module", () => {

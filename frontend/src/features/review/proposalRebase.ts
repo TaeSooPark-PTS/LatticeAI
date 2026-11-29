@@ -1,12 +1,11 @@
 import { latticeApi } from "@/api/client";
 import { isRecord } from "@/lib/utils";
 
-
 export type RebaseOutcome = "rebased" | "already_applied";
 
 const MAX_DIFF_LINES = 400;
 const SMALL_TIER_DIFF_LINES = 40;
-const MAX_DIFF_INPUT_LINES = 400;
+const LINEAR_MYERS_LIMIT = 4096;
 
 function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -21,46 +20,108 @@ async function sha256Hex(text: string): Promise<string> {
     .join("");
 }
 
+function lcsRowLengths(a: string[], aStart: number, aEnd: number, b: string[], bStart: number, bEnd: number, reverse: boolean): Int32Array {
+  const n = aEnd - aStart;
+  const m = bEnd - bStart;
+  let prev = new Int32Array(m + 1);
+  let curr = new Int32Array(m + 1);
+  for (let i = 1; i <= n; i += 1) {
+    const lineA = reverse ? a[aEnd - i]! : a[aStart + i - 1]!;
+    curr[0] = 0;
+    for (let j = 1; j <= m; j += 1) {
+      const lineB = reverse ? b[bEnd - j]! : b[bStart + j - 1]!;
+      curr[j] = lineA === lineB ? prev[j - 1]! + 1 : Math.max(prev[j]!, curr[j - 1]!);
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev;
+}
+
+function hirschberg(
+  a: string[],
+  aStart: number,
+  aEnd: number,
+  b: string[],
+  bStart: number,
+  bEnd: number,
+  out: string[],
+): void {
+  if (out.length >= MAX_DIFF_LINES) return;
+  let i0 = aStart;
+  let i1 = aEnd;
+  let j0 = bStart;
+  let j1 = bEnd;
+  while (i0 < i1 && j0 < j1 && a[i0] === b[j0]) {
+    i0 += 1;
+    j0 += 1;
+  }
+  while (i0 < i1 && j0 < j1 && a[i1 - 1] === b[j1 - 1]) {
+    i1 -= 1;
+    j1 -= 1;
+  }
+  const n = i1 - i0;
+  const m = j1 - j0;
+  if (n === 0) {
+    for (let j = j0; j < j1 && out.length < MAX_DIFF_LINES; j += 1) {
+      out.push(`+${b[j]}`);
+    }
+    return;
+  }
+  if (m === 0) {
+    for (let i = i0; i < i1 && out.length < MAX_DIFF_LINES; i += 1) {
+      out.push(`-${a[i]}`);
+    }
+    return;
+  }
+  if (n === 1) {
+    const line = a[i0]!;
+    const matchIdx = b.slice(j0, j1).indexOf(line);
+    if (matchIdx === -1) {
+      out.push(`-${line}`);
+      for (let j = j0; j < j1 && out.length < MAX_DIFF_LINES; j += 1) {
+        out.push(`+${b[j]}`);
+      }
+      return;
+    }
+    for (let j = j0; j < j0 + matchIdx && out.length < MAX_DIFF_LINES; j += 1) {
+      out.push(`+${b[j]}`);
+    }
+    for (let j = j0 + matchIdx + 1; j < j1 && out.length < MAX_DIFF_LINES; j += 1) {
+      out.push(`+${b[j]}`);
+    }
+    return;
+  }
+  const mid = i0 + (n >> 1);
+  const top = lcsRowLengths(a, i0, mid, b, j0, j1, false);
+  const bot = lcsRowLengths(a, mid, i1, b, j0, j1, true);
+  let bestScore = -1;
+  let split = 0;
+  for (let k = 0; k <= m; k += 1) {
+    const score = top[k]! + bot[m - k]!;
+    if (score > bestScore) {
+      bestScore = score;
+      split = k;
+    }
+  }
+  hirschberg(a, i0, mid, b, j0, j0 + split, out);
+  hirschberg(a, mid, i1, b, j0 + split, j1, out);
+}
+
 export function unifiedDiffLines(before: string, after: string, path: string): string[] {
   const header = [`--- a/${path}`, `+++ b/${path}`];
   const beforeLines = before.length ? before.split("\n") : [];
   const afterLines = after.length ? after.split("\n") : [];
-  if (beforeLines.length > MAX_DIFF_INPUT_LINES || afterLines.length > MAX_DIFF_INPUT_LINES) {
+  if (beforeLines.length > LINEAR_MYERS_LIMIT || afterLines.length > LINEAR_MYERS_LIMIT) {
     return [
       ...header,
       ...beforeLines.map((line) => `-${line}`),
       ...afterLines.map((line) => `+${line}`),
     ].slice(0, MAX_DIFF_LINES);
   }
-  const rows = beforeLines.length;
-  const cols = afterLines.length;
-  const table: Uint32Array[] = Array.from({ length: rows + 1 }, () => new Uint32Array(cols + 1));
-  for (let i = rows - 1; i >= 0; i -= 1) {
-    const row = table[i]!;
-    const nextRow = table[i + 1]!;
-    for (let j = cols - 1; j >= 0; j -= 1) {
-      row[j] = beforeLines[i] === afterLines[j]
-        ? nextRow[j + 1]! + 1
-        : Math.max(nextRow[j]!, row[j + 1]!);
-    }
-  }
   const body: string[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < rows && j < cols) {
-    if (beforeLines[i] === afterLines[j]) {
-      i += 1;
-      j += 1;
-    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) {
-      body.push(`-${beforeLines[i]}`);
-      i += 1;
-    } else {
-      body.push(`+${afterLines[j]}`);
-      j += 1;
-    }
-  }
-  while (i < rows) body.push(`-${beforeLines[i++]}`);
-  while (j < cols) body.push(`+${afterLines[j++]}`);
+  hirschberg(beforeLines, 0, beforeLines.length, afterLines, 0, afterLines.length, body);
   if (!body.length) return [];
   return [...header, ...body].slice(0, MAX_DIFF_LINES);
 }
