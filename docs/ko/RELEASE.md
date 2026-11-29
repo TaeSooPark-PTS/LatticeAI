@@ -17,6 +17,14 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.0.2 — Native Runtime, Living Studio (2026-11-30)
+
+- `src-tauri`의 Tauri 데스크톱 의존성 `serde_with`를 `3.17.0`에서 `3.25.0`으로 업데이트했습니다. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.2.md).
+
+빌드 산출물 — `dist/ltcai-15.0.2-py3-none-any.whl`, `dist/ltcai-15.0.2.tar.gz`, `ltcai-15.0.2.tgz`, `dist/ltcai-15.0.2.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.2_aarch64.dmg`.
+
 ## v15.0.1 — Native Runtime, Living Studio (2026-11-30)
 
 - Hugging Face 다운로드는 기본적으로 커밋을 고정하고, 확인 가능한 SHA-256 다이제스트를 검증합니다. 캐시된 모델은 오프라인에서 계속 로드할 수 있습니다.

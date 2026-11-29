@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.0.2 - Native Runtime, Living Studio] (2026-11-30)
+
+- `src-tauri`의 Tauri 데스크톱 의존성 `serde_with`를 `3.17.0`에서 `3.25.0`으로 업데이트했습니다. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.2.md).
+
 # [v15.0.1 - Native Runtime, Living Studio] (2026-11-30)
 
 - Hugging Face 다운로드는 기본적으로 커밋을 고정하고, 확인 가능한 SHA-256 다이제스트를 검증합니다. 캐시된 모델은 오프라인에서 계속 로드할 수 있습니다.
@@ -195,10 +201,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.0.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.0.2까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.0.2 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.2.md)
 - [v15.0.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.1.md)
 - [v15.0.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.0.md)
 - [v14.9.0 - Native Paths, Inspectable Runs](./releases/RELEASE_NOTES_v14.9.0.md)

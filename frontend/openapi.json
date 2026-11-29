@@ -6805,7 +6805,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.0.1"
+    "version": "15.0.2"
   },
   "openapi": "3.1.0",
   "paths": {
