@@ -286,11 +286,31 @@ async fn every_run_checks_current_membership_and_the_acknowledgement_checks_revi
         StatusCode::OK
     );
 
+    let before: Vec<String> = install
+        .graph
+        .store()
+        .with_read_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT id FROM nodes")?;
+            let rows = stmt
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<Vec<String>, _>>()?;
+            Ok(rows)
+        })
+        .unwrap();
     let late = install.add_note("Late Fact Launch", ALICE, "personal", "workspace");
     install.graph.store().with_write_txn(|txn| {
         let temporal = json!({"valid_from": "2018-01-01", "recorded_at": "2099-01-01"});
-        txn.execute("UPDATE nodes SET created_at = '2018-01-01', metadata_json = json_set(metadata_json, '$.temporal', json(?)) WHERE id = ?", rusqlite::params![temporal.to_string(), late])?;
-        txn.execute("UPDATE nodes_v2 SET created_at = '2018-01-01', attrs = json_set(attrs, '$.temporal', json(?)) WHERE id = ?", rusqlite::params![temporal.to_string(), late])?;
+        let mut stmt = txn.prepare("SELECT id FROM nodes")?;
+        let all: Vec<String> = stmt.query_map([], |row| row.get(0))?.collect::<Result<_, _>>()?;
+        drop(stmt);
+        for id in all {
+            if !before.contains(&id) {
+                txn.execute("UPDATE nodes SET created_at = '2018-01-01' WHERE id = ?", [&id])?;
+                txn.execute("UPDATE nodes_v2 SET created_at = '2018-01-01' WHERE id = ?", [&id])?;
+            }
+        }
+        txn.execute("UPDATE nodes SET metadata_json = json_set(metadata_json, '$.temporal', json(?)) WHERE id = ?", rusqlite::params![temporal.to_string(), late])?;
+        txn.execute("UPDATE nodes_v2 SET attrs = json_set(attrs, '$.temporal', json(?)) WHERE id = ?", rusqlite::params![temporal.to_string(), late])?;
         Ok(())
     }).unwrap();
     let (_, next) = install.collection(Method::POST, &run, json!({})).await;
