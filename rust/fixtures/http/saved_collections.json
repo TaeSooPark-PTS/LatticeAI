@@ -1,0 +1,17 @@
+{
+  "create": {
+    "name": "Launch notes",
+    "query": "obsidianfalcon",
+    "pinned": false,
+    "filters": {
+      "sort_by": "relevance"
+    }
+  },
+  "expected": {
+    "name": "Launch notes",
+    "query": "obsidianfalcon",
+    "pinned": false,
+    "revision": 1,
+    "last_seen_at": null
+  }
+}

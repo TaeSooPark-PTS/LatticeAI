@@ -51,6 +51,7 @@ export { normalizeCloudStatus, CLOUD_STATUS_UNCONFIGURED } from "./cloud";
 export type { SelfModelFact, SelfModelKind, SelfModelSnapshot } from "./selfModel";
 
 export type { ApiResult } from "./base";
+export type ArchiveImportMode = "merge" | "replace";
 export type {
   ChronicleAsOf,
   ChronicleChangeCard,
@@ -333,7 +334,7 @@ export const latticeApi = {
   }),
   indexStatus: () => get("/api/index/status", {}),
   rebuildIndex: () => post("/api/index/rebuild", { full: false, include_nodes: true, include_chunks: true }, {}),
-  graph: () => get("/knowledge-graph/graph", { nodes: [], edges: [] }),
+  graph: () => get("/knowledge-graph/graph", { nodes: [], edges: [] }, { layout: "precomputed", limit: 500 }),
   graphPreview: (limit = 48) => get("/knowledge-graph/graph", { nodes: [], edges: [] }, { limit }),
   graphStats: () => get("/knowledge-graph/stats", { nodes: {}, edges: {}, total_nodes: 0, total_edges: 0 }),
   graphPortability: () => get("/api/knowledge-graph/portability", {}),
@@ -350,7 +351,7 @@ export const latticeApi = {
   brainArchiveInspect: (body: { path: string; passphrase?: string | null }) => post("/api/knowledge-graph/archive/inspect", body, {}),
   brainArchiveVerify: (body: { path: string; passphrase: string }) => post("/api/knowledge-graph/archive/verify", body, {}),
   brainArchiveRestore: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean; mode?: "replace" }) => post("/api/knowledge-graph/archive/restore", body, {}),
-  brainArchiveImport: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean; mode?: "merge" | "replace" }) => post("/api/knowledge-graph/archive/import", body, {}),
+  brainArchiveImport: (body: { path: string; passphrase: string; dry_run?: boolean; confirm?: boolean; mode: ArchiveImportMode }) => post("/api/knowledge-graph/archive/import", body, {}),
   hybridSearch: async (query: string, weights?: unknown, sortBy?: SearchSortBy, filters?: SearchFilterBody) => {
     const res = await post<Record<string, unknown>>(
       "/api/search/hybrid",

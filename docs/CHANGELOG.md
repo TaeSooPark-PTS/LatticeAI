@@ -6,6 +6,12 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## Unreleased
+
+- Save Brain searches with their filters and pin collections to Brain Home and the command palette. Runs check current access and count newly recorded matches until acknowledged.
+- The 2D Brain graph uses positions computed by Rust after visibility filtering. Native layout supports up to 500 nodes and 1,500 edges.
+- Brain Care and Settings offer archive merge by default. Replacement requires a successful preview of the selected archive and separate confirmation.
+
 ## [14.8.0] - 2026-11-29 — Safe Restore, Reliable Runs
 
 - Encrypted archive merge preserves existing attachments and adds imported files after validating any name collisions.

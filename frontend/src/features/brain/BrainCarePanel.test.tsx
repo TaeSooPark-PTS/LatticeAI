@@ -303,3 +303,15 @@ describe("BrainCarePanel archive gating", () => {
     expect(restoreButton()).toBeEnabled();
   });
 });
+
+it("imports a Brain from the care panel in merge mode by default", async () => {
+  renderCare({ brainArchiveImport: ok({ imported: true }) });
+  await expand();
+  fireEvent.change(pathInput(), { target: { value: "/tmp/brain.latticebrain" } });
+  fireEvent.change(passInput(), { target: { value: STRONG } });
+  await userEvent.click(screen.getByRole("button", { name: "Brain 가져오기" }));
+  expect(await screen.findByText("Brain 가져오기 완료")).toBeVisible();
+  expect(latticeApi.brainArchiveImport).toHaveBeenCalledWith({
+    path: "/tmp/brain.latticebrain", passphrase: STRONG, mode: "merge", dry_run: false, confirm: false,
+  });
+});

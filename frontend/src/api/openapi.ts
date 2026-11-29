@@ -1647,6 +1647,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_saved_collections"];
+        put?: never;
+        post: operations["create_saved_collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_saved_collection"];
+        options?: never;
+        head?: never;
+        patch: operations["update_saved_collection"];
+        trace?: never;
+    };
+    "/api/collections/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run_saved_collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/collections/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acknowledge_saved_collection_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/command/briefing": {
         parameters: {
             query?: never;
@@ -7158,6 +7222,44 @@ export interface components {
             session_remaining: number;
             session_used: number;
         };
+        CollectionAcknowledgement: {
+            revision: number;
+            run_id: string;
+        };
+        CollectionCreate: {
+            filters?: components["schemas"]["CollectionFilters"];
+            name: string;
+            pinned?: boolean;
+            query: string;
+        };
+        CollectionFilters: {
+            include_historical?: boolean;
+            multi_hop?: boolean;
+            since?: string | null;
+            sort_by?: "auto" | "newest" | "relevance";
+            until?: string | null;
+            visibility?: "workspace" | "private" | null;
+        };
+        CollectionRun: {
+            matches: ({
+                id: string;
+                is_new: boolean;
+                summary: string | null;
+                title: string | null;
+                type: string | null;
+            })[];
+            new_count: number;
+            revision: number;
+            run_id: string;
+            sort_by?: string;
+            temporal?: Record<string, unknown>;
+        };
+        CollectionUpdate: {
+            filters?: components["schemas"]["CollectionFilters"];
+            name?: string;
+            pinned?: boolean;
+            query?: string;
+        };
         ConsolidateRequest: {
             apply?: boolean;
             dry_run?: boolean | null;
@@ -7299,6 +7401,10 @@ export interface components {
             include_neighbors?: boolean;
             limit?: number;
             node_id: string;
+        };
+        GraphPosition: {
+            x: number;
+            y: number;
         };
         GraphSearchRequest: {
             expand_depth?: number;
@@ -7615,6 +7721,17 @@ export interface components {
             dry_run?: boolean;
             dsn: string;
             schema_name?: string;
+        };
+        SavedCollection: {
+            created_at: number;
+            filters: components["schemas"]["CollectionFilters"];
+            id: string;
+            last_seen_at: number | null;
+            name: string;
+            pinned: boolean;
+            query: string;
+            revision: number;
+            updated_at: number;
         };
         SearchRequest: {
             include_historical?: boolean;
@@ -10774,6 +10891,246 @@ export interface operations {
                         mode: "api_key" | "cli_oauth" | "none";
                         model?: string | null;
                         provider?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    list_saved_collections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        collections: components["schemas"]["SavedCollection"][];
+                    };
+                };
+            };
+        };
+    };
+    create_saved_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCollection"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    delete_saved_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    update_saved_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCollection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    run_saved_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionRun"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    acknowledge_saved_collection_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionAcknowledgement"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        seen: boolean;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
                     };
                 };
             };
@@ -15143,6 +15500,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                layout?: "precomputed";
             };
             header?: never;
             path?: never;
@@ -15155,7 +15513,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        edges: Record<string, unknown>[];
+                        nodes: {
+                            id: string;
+                            position?: components["schemas"]["GraphPosition"];
+                            [key: string]: unknown;
+                        }[];
+                        [key: string]: unknown;
+                    };
                 };
             };
             422: {

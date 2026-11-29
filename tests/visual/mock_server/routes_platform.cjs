@@ -1,6 +1,9 @@
 const { repoRoot, json } = require("./http.cjs");
 const { appVersion, graphNodes, graphEdges, shortestPath, workspaceOs, snapshots, peers } = require("./fixtures.cjs");
 
+let watching = true;
+let stepApproved = false;
+
 module.exports = function handlePlatform({ req, res, url, pathname }) {
   if (pathname === "/health") return json(res, { status: "ok", version: appVersion, mode: "visual" });
   if (pathname === "/vpc/status") return json(res, { provider: "local", region: "visual", vpn_status: "standby", peering_status: "not_configured", private_subnets: [] });
@@ -33,7 +36,33 @@ module.exports = function handlePlatform({ req, res, url, pathname }) {
     },
   });
   if (pathname === "/workspace/traces") return json(res, { traces: [{ question: "What changed in v1.7.0?", confidence: 0.92, created_at: "2026-06-01T12:00:00", graph_nodes: graphNodes.slice(0, 2), source_files: [{ source: "README.md" }] }] });
-  if (pathname === "/workspace/indexing") return json(res, { sources: [{ id: "source-demo", label: "Demo Repo", root_path: repoRoot, status: "indexed", success_count: 128, failure_count: 0, last_run_at: "2026-06-01T12:00:00", watch_active: true, file_status: { indexed: 128 } }] });
+  if (pathname === "/workspace/indexing") return json(res, { sources: [{ id: "source-demo", label: "Demo Repo", root_path: repoRoot, status: "indexed", success_count: 128, failure_count: 0, last_run_at: "2026-06-01T12:00:00", watch_active: watching, watch_enabled: watching, file_status: { indexed: 128 } }] });
+  if (pathname === "/knowledge-graph/local/health") return json(res, {
+    folders: [{ id: "source-demo", root_path: repoRoot, label: "Demo Repo", files: { total: 128, indexed: 128 }, coverage: 1, watch_active: watching }],
+  });
+  if (/^\/workspace\/indexing\/source-demo\/(pause|resume)$/.test(pathname) && req.method === "POST") {
+    watching = pathname.endsWith("/resume");
+    return json(res, { watch_enabled: watching, watch_active: watching });
+  }
+  if (pathname === "/workflows/api/runs/wf-run-approval/inspect") {
+    const status = stepApproved ? "done" : "waiting_approval";
+    return json(res, {
+      run_id: "wf-run-approval", durable_id: "wf-run-approval", status, updated_at: null, receipt_count: Number(stepApproved),
+      can_cancel: !stepApproved, can_resume: false,
+      steps: [{ id: "review", kind: "tool", status, attempts: Number(stepApproved), manual_retries: 0,
+        started_at: null, finished_at: null, error: null, receipt_count: Number(stepApproved), brain_references: [], can_approve: !stepApproved, can_retry: false }],
+    });
+  }
+  if (pathname === "/workflows/api/runs/wf-run-approval/steps/review/approve" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      if (!JSON.parse(raw || "{}").approval_token) return json(res, { approval_token: "visual-step-challenge" });
+      stepApproved = true;
+      return json(res, { approved: true });
+    });
+    return true;
+  }
   if (pathname === "/workspace/snapshots") {
     if (req.method === "POST") return json(res, { snapshot: snapshots[0] });
     return json(res, { snapshots });
@@ -121,7 +150,7 @@ module.exports = function handlePlatform({ req, res, url, pathname }) {
         titles: ["릴리스 절차 정리", "배포 전 확인 목록"], types: ["Document", "Note"],
         token_estimate: 412, quality: "ok",
         compact_preview: "릴리스 절차 정리 · 배포 전 확인 목록",
-        token_budget: { turn_limit: 2500, session_limit: 50000, session_used: 0 },
+        token_budget: { turn_limit: 2500, max_tokens_per_session: 50000, session_used: 12500 },
         would_block: null,
       });
     }
@@ -131,7 +160,7 @@ module.exports = function handlePlatform({ req, res, url, pathname }) {
       mode, label: entry.label, label_ko: entry.label_ko, risk: entry.risk,
       requires_ack: entry.requires_ack, allows_cloud: mode === "cloud_allowed",
       warning_ko: entry.warning_ko || null,
-      policy, token_budget: { turn_limit: 2500, session_limit: 50000, session_used: 0 },
+      policy, token_budget: { turn_limit: 2500, max_tokens_per_session: 50000, session_used: 12500 },
       catalog, scope: { user_email: "admin@example.com", workspace_id: null },
     });
   }

@@ -47,6 +47,8 @@ pub struct RetrievalApiState {
     graph: Option<GraphWriter>,
     seam: Option<WorkerSeamClient>,
     scopes: Option<Arc<dyn AllowedScopes>>,
+    pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
+    pub(crate) graph_layout: Arc<crate::graph_layout::LayoutCache>,
 }
 
 impl std::fmt::Debug for RetrievalApiState {
@@ -69,6 +71,8 @@ impl RetrievalApiState {
             graph: None,
             seam: None,
             scopes: None,
+            graph_layout: Arc::default(),
+            collection_runs: Arc::default(),
         }
     }
 
@@ -110,6 +114,19 @@ impl RetrievalApiState {
     pub fn scope_for(&self, identity: &Identity) -> Scope {
         Scope {
             allowed_workspaces: self.allowed_workspaces(identity),
+            include_legacy_global: false,
+        }
+    }
+
+    pub(crate) fn collection_scope(&self, identity: &Identity) -> Scope {
+        let allowed_workspaces = lattice_core::viewer_scope::normalize_viewer(&identity.email)
+            .and_then(|viewer| {
+                self.scopes.as_ref().map(|resolver| {
+                    lattice_core::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+                })
+            });
+        Scope {
+            allowed_workspaces,
             include_legacy_global: false,
         }
     }

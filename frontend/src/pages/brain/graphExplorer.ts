@@ -18,6 +18,7 @@ export type GraphNode = {
   updatedAt?: string;
   searchText: string;
   raw: Record<string, unknown>;
+  position?: ElementDefinition["position"];
 };
 
 export type GraphEdge = {
@@ -178,7 +179,9 @@ export function parseGraph(data: unknown, language: Language = "en"): ParsedGrap
     const status = field(node, ["status"]) || field(metadata, ["lifecycle_status", "status"]) || (field(metadata, ["superseded_by"]) ? "superseded" : "active");
     const updatedAt = field(node, ["updated_at", "created_at"]) || field(metadata, ["updated_at", "created_at", "captured_at"]);
     const searchText = [id, label, type, summary, source, Object.keys(metadata).join(" ")].join(" ").toLowerCase();
-    return [{ id, label, type, group: groupForType(type), summary, source, importance, degree: nodeDegree, status, updatedAt, searchText, raw: node }];
+    const { x, y } = nestedRecord(node, "position");
+    const position = typeof x === "number" && typeof y === "number" && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+    return [{ position, id, label, type, group: groupForType(type), summary, source, importance, degree: nodeDegree, status, updatedAt, searchText, raw: node }];
   });
   const conflictNodeIds = new Set<string>();
   edges.forEach((edge) => {
@@ -241,6 +244,17 @@ export function buildExplorerModel({
     .sort((a, b) => (b.importance + b.degree / 25) - (a.importance + a.degree / 25));
   const capped = filtered.slice(0, maxNodes);
   const visibleCandidateIds = new Set(capped.map((node) => node.id));
+  const ink = graphInkColor();
+  const groupPositions = new Map<string, { x: number; y: number; count: number }>();
+  const allPositioned = graph.nodes.every((node) => node.position !== undefined);
+  for (const node of graph.nodes) {
+    if (!node.position) continue;
+    const sum = groupPositions.get(node.group) ?? { x: 0, y: 0, count: 0 };
+    sum.x += node.position.x;
+    sum.y += node.position.y;
+    sum.count += 1;
+    groupPositions.set(node.group, sum);
+  }
   const aggregateNodes = new Map<string, { id: string; group: GraphGroup; count: number; maxImportance: number }>();
   const visibleNodes = capped.filter((node) => {
     if (!collapsedGroups.has(node.group)) return true;
@@ -250,7 +264,7 @@ export function buildExplorerModel({
     const current = aggregateNodes.get(aggregateId);
     aggregateNodes.set(aggregateId, {
       id: aggregateId,
-      group: { id: definition.id, label: group?.label || definition.id, color: graphGroupColor(definition.id), count: 0, visibleCount: 0, collapsed: true },
+      group: { id: definition.id, label: group?.label || definition.id, color: group?.color ?? graphGroupColor(definition.id), count: 0, visibleCount: 0, collapsed: true },
       count: (current?.count || 0) + 1,
       maxImportance: Math.max(current?.maxImportance || 0, node.importance),
     });
@@ -259,9 +273,10 @@ export function buildExplorerModel({
   const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
   const aggregateIds = new Set(aggregateNodes.keys());
   const visibleEdges = graph.edges.filter((edge) => visibleCandidateIds.has(edge.source) && visibleCandidateIds.has(edge.target));
+  const nodesById = new Map(graph.nodes.slice().reverse().map((node) => [node.id, node]));
   const mappedEdges = visibleEdges.flatMap((edge, index): ElementDefinition[] => {
-    const sourceNode = graph.nodes.find((node) => node.id === edge.source);
-    const targetNode = graph.nodes.find((node) => node.id === edge.target);
+    const sourceNode = nodesById.get(edge.source);
+    const targetNode = nodesById.get(edge.target);
     const source = visibleNodeIds.has(edge.source) ? edge.source : sourceNode && aggregateIds.has(`group:${sourceNode.group}`) ? `group:${sourceNode.group}` : "";
     const target = visibleNodeIds.has(edge.target) ? edge.target : targetNode && aggregateIds.has(`group:${targetNode.group}`) ? `group:${targetNode.group}` : "";
     if (!source || !target || source === target) return [];
@@ -282,14 +297,16 @@ export function buildExplorerModel({
     const matched = query && node.searchText.includes(query);
     const label = labelMode === "off" ? "" : labelMode === "all" || node.importance > 0.55 || node.degree > 1 || matched || selectedId === node.id ? node.label : "";
     return {
+      position: node.position,
       data: {
+        groupId: node.group,
         id: node.id,
         label: node.label,
         displayLabel: label,
         type: node.type,
         group: group?.label || definition.id,
-        color: graphGroupColor(definition.id),
-        borderColor: selectedId === node.id ? graphInkColor() : graphGroupColor(definition.id),
+        color: group?.color ?? graphGroupColor(definition.id),
+        borderColor: selectedId === node.id ? ink : group?.color ?? graphGroupColor(definition.id),
         size: Math.round(20 + node.importance * 34 + Math.min(node.degree, 10) * 2),
       },
       classes: [
@@ -298,19 +315,24 @@ export function buildExplorerModel({
       ].filter(Boolean).join(" "),
     };
   });
-  const aggregateElements: ElementDefinition[] = Array.from(aggregateNodes.values()).map((aggregate) => ({
+  const aggregateElements: ElementDefinition[] = Array.from(aggregateNodes.values()).map((aggregate) => {
+    const sum = groupPositions.get(aggregate.group.id);
+    return {
+    position: allPositioned && sum ? { x: sum.x / sum.count, y: sum.y / sum.count } : undefined,
     data: {
+      groupId: aggregate.group.id,
       id: aggregate.id,
       label: aggregate.group.label,
       displayLabel: `${aggregate.group.label} (${aggregate.count})`,
       type: "Cluster",
       group: aggregate.group.label,
       color: aggregate.group.color,
-      borderColor: graphInkColor(),
+      borderColor: ink,
       size: Math.round(34 + Math.min(aggregate.count, 28) * 2 + aggregate.maxImportance * 16),
     },
     classes: "cluster",
-  }));
+  };
+  });
   const visibleCounts = new Map<string, number>();
   visibleNodes.forEach((node) => visibleCounts.set(node.group, (visibleCounts.get(node.group) || 0) + 1));
   const currentCounts = new Map<string, number>();

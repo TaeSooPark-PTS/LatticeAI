@@ -22,6 +22,8 @@ import { useBrainIngestion } from "./hooks/useBrainIngestion";
 import { useBrainProof } from "./hooks/useBrainProof";
 import { useGlobalFileDrop } from "./hooks/useGlobalFileDrop";
 
+const SavedCollections = React.lazy(() => import("@/features/search/SavedCollections").then((module) => ({ default: module.SavedCollections })));
+
 export function BrainHome({
   brainState,
   intensity,
@@ -219,6 +221,7 @@ export function BrainHome({
         onExploreBrain={() => openDepth(5)}
         onRequestDetails={proof.requestDetails}
       />
+      <React.Suspense fallback={null}><SavedCollections language={language} pinnedOnly /></React.Suspense>
     </main>
   );
 }

@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchFilters } from "@/features/search/SearchFilters";
 import { SearchResults } from "@/features/search/SearchResults";
-import { EMPTY_SEARCH_FILTERS, isReversedRange, searchFilterBody } from "@/features/search/searchFilterModel";
+import { EMPTY_SEARCH_FILTERS, isReversedRange, savedSearchFilters, searchFilterBody } from "@/features/search/searchFilterModel";
 import { StaleEmbedderNotice, VectorFreshnessNotice } from "@/features/brain/BrainSignals";
 import { MultiHopSynthesisView } from "@/features/brain/MultiHopSynthesisView";
 import { SelfModelPanel } from "@/features/brain/SelfModelPanel";
@@ -50,8 +50,11 @@ const viewPaths: Record<BrainView, string> = {
   graph: "knowledge-graph",
 };
 
-export function BrainPage({ initialTab }: { initialTab?: string }) {
+const SavedCollections = React.lazy(() => import("@/features/search/SavedCollections").then((module) => ({ default: module.SavedCollections })));
+
+export function BrainPage({ initialTab, collectionId }: { initialTab?: string; collectionId?: string | null }) {
   const language = useAppStore((state) => state.language);
+  const workspace = useAppStore((state) => state.workspaceId);
   const [view, setView] = React.useState<BrainView>(() => normalizeBrainView(initialTab));
   React.useEffect(() => {
     setView(normalizeBrainView(initialTab));
@@ -60,9 +63,9 @@ export function BrainPage({ initialTab }: { initialTab?: string }) {
     setView(next);
     navigateHash("/" + viewPaths[next]);
   };
-  const graph = useQuery({ queryKey: ["graph"], queryFn: latticeApi.graph });
-  const coverage = useQuery({ queryKey: ["coverage"], queryFn: latticeApi.graphCoverage });
   const isGraph = view === "graph";
+  const graph = useQuery({ queryKey: ["graph"], queryFn: latticeApi.graph, enabled: isGraph });
+  const coverage = useQuery({ queryKey: ["coverage"], queryFn: latticeApi.graphCoverage });
 
   return (
     <div className="product-page memory-page space-y-5">
@@ -94,6 +97,9 @@ export function BrainPage({ initialTab }: { initialTab?: string }) {
             selectView("graph");
           }}
         />
+      ) : null}
+      {view === "knowledge" ? (
+        <React.Suspense fallback={null}><SavedCollections key={workspace} language={language} focusId={collectionId} /></React.Suspense>
       ) : null}
       {view === "memory" ? <UnifiedMemoryPanel /> : null}
       {isGraph ? (
@@ -164,7 +170,8 @@ function HybridSearch({ onOpenGraphNode }: { onOpenGraphNode: (nodeId: string) =
   const [newestFirst, setNewestFirst] = React.useState(false);
   const [filters, setFilters] = React.useState(EMPTY_SEARCH_FILTERS);
   const search = useMutation({
-    mutationFn: () => {
+    mutationFn: (submitted: { query: string; filters: typeof filters; newestFirst: boolean; multiHop: boolean }) => {
+      const { query, filters, newestFirst, multiHop } = submitted;
       const body = searchFilterBody(filters);
       const sortBy: SearchSortBy | undefined = newestFirst ? "newest" : body ? "relevance" : undefined;
       const extra: [] | [NonNullable<typeof body>] = body ? [body] : [];
@@ -173,6 +180,8 @@ function HybridSearch({ onOpenGraphNode }: { onOpenGraphNode: (nodeId: string) =
         : latticeApi.hybridSearch(query, undefined, sortBy, ...extra);
     },
   });
+  const submitSearch = () => search.mutate({ query, filters, newestFirst, multiHop });
+  const submitted = search.variables;
   const canSearch = Boolean(query.trim()) && !isReversedRange(filters);
   return (
     <Card>
@@ -208,23 +217,23 @@ function HybridSearch({ onOpenGraphNode }: { onOpenGraphNode: (nodeId: string) =
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Input placeholder={t(language, "brain.search.placeholder")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && canSearch && search.mutate()} />
-          <Button onClick={() => search.mutate()} disabled={!canSearch || search.isPending}>{t(language, "brain.search.cta")}</Button>
+          <Input placeholder={t(language, "brain.search.placeholder")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && canSearch && submitSearch()} />
+          <Button onClick={submitSearch} disabled={!canSearch || search.isPending}>{t(language, "brain.search.cta")}</Button>
         </div>
         <SearchFilters language={language} value={filters} onChange={setFilters} />
         {search.isPending ? <p role="status" className="text-sm text-muted-foreground">{t(language, "ui.loading")}</p> : null}
-        {search.data ? (
+        {search.data && submitted ? (
           <DataPanel title={t(language, "brain.search.results")} result={search.data}>
             {(data) => (
               <div className="space-y-3">
-                {multiHop ? (
+                {submitted.multiHop ? (
                   <MultiHopSynthesisView
                     language={language}
                     data={data as Record<string, unknown>}
                     onSelectNode={(nodeId) => onOpenGraphNode(nodeId)}
                   />
                 ) : null}
-                <SearchResults language={language} data={data as Record<string, unknown>} query={query} />
+                <SearchResults language={language} data={data as Record<string, unknown>} query={submitted.query} saveFilters={savedSearchFilters(submitted.filters, submitted.newestFirst, submitted.multiHop)} />
               </div>
             )}
           </DataPanel>

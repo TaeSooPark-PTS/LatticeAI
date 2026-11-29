@@ -15,7 +15,22 @@ pub fn graph_view(
     scope: &Scope,
     now: f64,
 ) -> Result<Value, CoreError> {
-    let limit = if limit == 0 { 300 } else { limit }.clamp(1, 2000);
+    graph_view_with_layout(conn, limit, scope, now, None)
+}
+
+pub(super) fn graph_view_with_layout(
+    conn: &Connection,
+    limit: i64,
+    scope: &Scope,
+    now: f64,
+    layout: Option<&crate::graph_layout::LayoutCache>,
+) -> Result<Value, CoreError> {
+    let max_limit = if layout.is_some() {
+        crate::graph_layout::MAX_NODES
+    } else {
+        2000
+    };
+    let limit = if limit == 0 { 300 } else { limit }.clamp(1, max_limit);
     let (nodes_table, edges_table) = read_tables(conn);
     let visible = GRAPH_VISIBLE_TYPES
         .iter()
@@ -58,17 +73,19 @@ pub fn graph_view(
     })?;
     let mut nodes: Vec<OrderedMap> = rows.filter_map(Result::ok).collect();
 
+    let edge_limit = layout.map_or(-1, |_| crate::graph_layout::MAX_EDGES as i64);
     let mut edges: Vec<Value> = Vec::new();
     if !nodes.is_empty() {
         let mut edge_params = node_params.clone();
         edge_params.extend(node_params);
+        edge_params.push(rusqlite::types::Value::Integer(edge_limit));
         let mut statement = conn.prepare(&format!(
             "SELECT id, from_node, to_node, type, weight, metadata_json FROM {edges_table} \
              WHERE from_node IN (SELECT id FROM {nodes_table} WHERE type IN ({visible}){scope_clause} \
                                  ORDER BY updated_at DESC, id ASC LIMIT ?) \
              AND to_node IN (SELECT id FROM {nodes_table} WHERE type IN ({visible}){scope_clause} \
                              ORDER BY updated_at DESC, id ASC LIMIT ?) \
-             ORDER BY weight DESC, created_at DESC, id ASC"
+             ORDER BY weight DESC, created_at DESC, id ASC LIMIT ?"
         ))?;
         let rows = statement.query_map(rusqlite::params_from_iter(edge_params.iter()), |row| {
             let mut edge = OrderedMap::new();
@@ -94,21 +111,39 @@ pub fn graph_view(
             .map(|node| serde_json::to_value(node).unwrap_or(Value::Null))
             .collect();
         let kept = filter_scoped(conn, as_values, scope)?;
-        let kept_ids: Vec<String> = kept
+        let kept_ids: std::collections::HashSet<&str> = kept
             .iter()
             .filter_map(|node| node.get("id").and_then(Value::as_str))
-            .map(str::to_string)
             .collect();
         nodes.retain(|node| {
             node.get("id")
                 .and_then(Value::as_str)
-                .is_some_and(|id| kept_ids.iter().any(|kept| kept == id))
+                .is_some_and(|id| kept_ids.contains(id))
         });
         edges.retain(|edge| {
             let endpoint = |key: &str| edge.get(key).and_then(Value::as_str).unwrap_or_default();
-            kept_ids.iter().any(|id| id == endpoint("from"))
-                && kept_ids.iter().any(|id| id == endpoint("to"))
+            kept_ids.contains(endpoint("from")) && kept_ids.contains(endpoint("to"))
         });
+    }
+    if let Some(layout) = layout {
+        let ids = nodes
+            .iter()
+            .filter_map(|node| node.get("id").and_then(Value::as_str))
+            .collect();
+        let endpoints = edges
+            .iter()
+            .filter_map(|edge| Some((edge["from"].as_str()?, edge["to"].as_str()?)))
+            .collect();
+        let positions = layout.positions(scope, limit, ids, endpoints);
+        for node in &mut nodes {
+            if let Some(position) = node
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| positions.get(id))
+            {
+                node.insert("position", json!(position));
+            }
+        }
     }
 
     let mut degrees: std::collections::HashMap<String, i64> = std::collections::HashMap::new();

@@ -328,3 +328,39 @@ async fn native_paths() {
 fn warm_speedup(baseline: &Value, native: &Value) -> f64 {
     baseline["warm_p50_ms"].as_f64().unwrap() / native["warm_p50_ms"].as_f64().unwrap()
 }
+
+#[test]
+#[ignore]
+fn native_graph_layout_500() {
+    let ids: Vec<_> = (0..500).map(|index| format!("node-{index:03}")).collect();
+    let nodes: Vec<_> = ids.iter().map(String::as_str).collect();
+    let edges: Vec<_> = (0..500)
+        .flat_map(|index| [1, 11, 43].map(|gap| (nodes[index], nodes[(index + gap) % 500])))
+        .collect();
+    let scope = lattice_retrieval::service::Scope::for_workspace("bench");
+    let cache = lattice_retrieval::graph_layout::LayoutCache::default();
+    let times = |cache: &lattice_retrieval::graph_layout::LayoutCache| {
+        let start = Instant::now();
+        assert_eq!(
+            cache
+                .positions(&scope, 500, nodes.clone(), edges.clone())
+                .len(),
+            500
+        );
+        start.elapsed().as_secs_f64() * 1000.0
+    };
+    let cached = timing_summary((0..21).map(|_| times(&cache)).collect());
+    let uncached = timing_summary((0..12).map(|_| times(&Default::default())).collect());
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../output/bench/v14.9.0/native_paths.json");
+    let mut report = fixture_json(&path);
+    report["graph_layout"] = json!({
+        "nodes": nodes.len(),
+        "edges": edges.len(),
+        "algorithm": "seeded Fruchterman–Reingold with Barnes–Hut",
+        "cached": cached,
+        "uncached": uncached,
+    });
+    write_report(&path, &report);
+    println!("Native graph layout: {}", report["graph_layout"]);
+}

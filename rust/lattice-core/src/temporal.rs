@@ -21,7 +21,7 @@ fn parse_temporal_iso(value: Option<&str>) -> Option<f64> {
         return parse_iso(Some(stripped));
     }
     if raw.len() > 16 {
-        let (date_prefix, tail) = raw.split_at(10);
+        let (date_prefix, tail) = raw.split_at_checked(10)?;
         if let Some(pos) = tail.rfind(['+', '-']) {
             if pos > 0 {
                 let clock = &tail[..pos];
@@ -165,6 +165,13 @@ impl TemporalTimelineSummary {
                 && active_ids.contains(c.to_node.as_str())
         })
     }
+}
+
+pub fn recording_time(metadata: &Value, created_at: &str) -> Option<f64> {
+    let stamp = metadata
+        .pointer("/temporal/recorded_at")
+        .and_then(Value::as_str);
+    parse_temporal_iso(stamp).or_else(|| parse_temporal_iso(Some(created_at)))
 }
 
 pub(crate) fn read_temporal_interval(

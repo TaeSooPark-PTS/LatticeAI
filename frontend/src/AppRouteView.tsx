@@ -79,7 +79,7 @@ export function resolveAppRoute({
           parsed.tab === "graph" || parsed.tab === "knowledge" || parsed.tab === "memory"
             ? "memory"
             : "brain";
-        return { kind: "shell", active, contentOwnsMain: false, element: <BrainPage initialTab={parsed.tab} /> };
+        return { kind: "shell", active, contentOwnsMain: false, element: <BrainPage initialTab={parsed.tab} collectionId={new URLSearchParams(rawRoute.split("?")[1]).get("collection")} /> };
       }
       return {
         kind: "shell",

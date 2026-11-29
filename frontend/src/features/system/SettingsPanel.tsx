@@ -1,3 +1,4 @@
+import { ArchiveImportControls } from "@/components/ArchiveImportControls";
 import { CheckCircle2, Sparkles } from "lucide-react";
 import { latticeApi } from "@/api/client";
 import { NetworkBoundaryPanel } from "@/components/NetworkBoundaryPanel";
@@ -36,8 +37,6 @@ export function SettingsPanel() {
     setArchivePassphrase,
     restoreConfirm,
     setRestoreConfirm,
-    importConfirm,
-    setImportConfirm,
     docker,
     migration,
     archiveCreate,
@@ -45,7 +44,6 @@ export function SettingsPanel() {
     archiveVerify,
     archiveDryRun,
     archiveRestore,
-    archiveImportDryRun,
     archiveImport,
   } = useSettingsPanel();
 
@@ -136,19 +134,14 @@ export function SettingsPanel() {
               <Button variant="outline" onClick={() => archiveInspect.mutate()} disabled={!restorePath || archiveInspect.isPending}>{t(language, "system.archive.inspect")}</Button>
               <Button variant="outline" onClick={() => archiveVerify.mutate()} disabled={!restorePath || !archivePassphrase || archiveVerify.isPending}>{t(language, "system.archive.verify")}</Button>
               <Button variant="outline" onClick={() => archiveDryRun.mutate()} disabled={!restorePath || !archivePassphrase || archiveDryRun.isPending}>{t(language, "system.archive.restoreDryRun")}</Button>
-              <Button variant="outline" onClick={() => archiveImportDryRun.mutate()} disabled={!restorePath || !archivePassphrase || archiveImportDryRun.isPending}>{t(language, "system.archive.importDryRun")}</Button>
               <label className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
                 <input type="checkbox" checked={restoreConfirm} onChange={(e) => setRestoreConfirm(e.target.checked)} />
                 {t(language, "system.archive.confirmRestore")}
               </label>
               <Button variant="destructive" onClick={() => archiveRestore.mutate()} disabled={!restorePath || !archivePassphrase || !restoreConfirm || archiveRestore.isPending}>{t(language, "system.archive.restore")}</Button>
-              <label className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                <input type="checkbox" checked={importConfirm} onChange={(e) => setImportConfirm(e.target.checked)} />
-                {t(language, "system.archive.confirmImport")}
-              </label>
-              <Button variant="outline" onClick={() => archiveImport.mutate()} disabled={!restorePath || !archivePassphrase || !importConfirm || archiveImport.isPending}>{t(language, "system.archive.import")}</Button>
             </div>
-            {[archiveCreate.data, archiveInspect.data, archiveVerify.data, archiveDryRun.data, archiveRestore.data, archiveImportDryRun.data, archiveImport.data].filter(Boolean).map((item, i) => (
+            <ArchiveImportControls path={restorePath} passphrase={archivePassphrase} language={language} namespace="system.archive" operation={archiveImport} />
+            {[archiveCreate.data, archiveInspect.data, archiveVerify.data, archiveDryRun.data, archiveRestore.data].filter(Boolean).map((item, i) => (
               <OperationResult key={i} result={item} successLabel={t(language, "system.archive.requestDone")} />
             ))}
           </CardContent>

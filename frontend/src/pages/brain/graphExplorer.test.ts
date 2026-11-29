@@ -532,3 +532,28 @@ describe("nodeDisplayLabels", () => {
     expect([...labels]).toEqual([["a", "Atlas"]]);
   });
 });
+
+it("uses finite native positions and keeps aggregate coordinates stable during filtering", () => {
+  const graph = parseGraph({
+    nodes: [
+      { id: "a", type: "Concept", title: "Alpha", position: { x: 10, y: 30 } },
+      { id: "b", type: "Concept", title: "Beta", position: { x: 30, y: 50 } },
+      { id: "note", type: "Document", title: "Source", position: { x: 70, y: 100 } },
+    ],
+    edges: [{ from: "a", to: "note" }],
+  }, "en");
+  const collapsed = new Set(["knowledge"]);
+  const all = model(graph, { collapsedGroups: collapsed });
+  const one = model(graph, { collapsedGroups: collapsed, search: "Alpha" });
+  const cluster = (view: ReturnType<typeof model>) => view.elements.find((el) => el.data.id === "group:knowledge")?.position;
+  expect(cluster(all)).toEqual({ x: 20, y: 40 });
+  expect(cluster(one)).toEqual(cluster(all));
+  expect(all.elements.find((el) => el.data.id === "note")?.position).toEqual({ x: 70, y: 100 });
+  const invalid = parseGraph({ nodes: [
+    { id: "a", position: { x: "bad", y: 2 } },
+    { id: "b", position: { x: 3, y: "bad" } },
+    { id: "c", position: { x: Infinity, y: 3 } },
+    { id: "d", position: { x: 3, y: -Infinity } },
+  ] }, "en");
+  expect(invalid.nodes.map((node) => node.position)).toEqual([undefined, undefined, undefined, undefined]);
+});
