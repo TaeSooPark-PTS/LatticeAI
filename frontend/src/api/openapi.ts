@@ -6047,6 +6047,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/api/runs/{run_id}/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["inspect_workflow_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/api/runs/{run_id}/replay": {
         parameters: {
             query?: never;
@@ -6079,6 +6095,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/api/runs/{run_id}/steps/{step_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approve_workflow_step"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/api/runs/{run_id}/steps/{step_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retry_workflow_step"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/api/runs/{run_id}/stop": {
         parameters: {
             query?: never;
@@ -6089,6 +6137,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["stop_run_workflows_api_runs__run_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/api/runs/{run_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_workflow_run_trace"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7088,6 +7152,12 @@ export interface components {
             confirm?: boolean;
             scope: string;
         };
+        CloudTokenBudget: {
+            max_tokens_per_session: number;
+            max_tokens_per_turn: number;
+            session_remaining: number;
+            session_used: number;
+        };
         ConsolidateRequest: {
             apply?: boolean;
             dry_run?: boolean | null;
@@ -7288,6 +7358,28 @@ export interface components {
             full?: boolean;
             include_chunks?: boolean;
             include_nodes?: boolean;
+        };
+        IndexingControlResult: {
+            source: {
+                id: string;
+                source_id: string;
+                watch_enabled: boolean;
+            };
+            status: string;
+            watch: {
+                available: boolean;
+                source_id: string;
+                watching: boolean;
+            };
+        };
+        IndexingDashboard: {
+            sources: {
+                id: string;
+                watch_active: boolean;
+                watch_enabled: boolean;
+            }[];
+            totals: Record<string, unknown>;
+            watcher: Record<string, unknown>;
         };
         IngestTabRequest: {
             captured_at?: string | null;
@@ -7788,6 +7880,11 @@ export interface components {
             region?: string | null;
             vpn_status?: string | null;
         };
+        WorkflowApprovalChallenge: {
+            approval_token: string;
+            expires_at: number;
+            step_id: string;
+        };
         WorkflowDefinitionRequest: {
             metadata?: Record<string, unknown>;
             name: string;
@@ -7799,11 +7896,51 @@ export interface components {
         WorkflowRecipeInstallRequest: {
             enabled?: boolean;
         };
-        WorkflowResumeRequest: {
-            approved?: boolean;
+        WorkflowRunControl: {
+            resumed: boolean;
+            run: Record<string, unknown>;
+        };
+        WorkflowRunInspection: {
+            can_cancel: boolean;
+            can_resume: boolean;
+            durable_id: string | null;
+            receipt_count: number;
+            run_id: string;
+            status: string;
+            steps: components["schemas"]["WorkflowStepInspection"][];
+            updated_at: number | null;
+            warning: string | null;
         };
         WorkflowRunRequest: {
             inputs?: Record<string, unknown>;
+        };
+        WorkflowRunStop: {
+            run_id: string;
+            status: string;
+            stopped: boolean;
+        };
+        WorkflowRunTrace: {
+            durable_id: string | null;
+            receipt_count: number;
+            run_id: string;
+            schema_version: "lattice.workflow.trace.v2";
+            status: string;
+            steps: components["schemas"]["WorkflowStepInspection"][];
+            updated_at: number | null;
+        };
+        WorkflowStepInspection: {
+            attempts: number;
+            brain_references: string[];
+            can_approve: boolean;
+            can_retry: boolean;
+            error: string | null;
+            finished_at: number | null;
+            id: string;
+            kind: string;
+            manual_retries: number;
+            receipt_count: number;
+            started_at: number | null;
+            status: string;
         };
         WorkflowUpdateRequest: {
             metadata?: Record<string, unknown> | null;
@@ -12660,7 +12797,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        token_budget: components["schemas"]["CloudTokenBudget"];
+                        [key: string]: unknown;
+                    };
                 };
             };
             422: {
@@ -12832,7 +12972,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        token_budget: components["schemas"]["CloudTokenBudget"];
+                        would_block: string | null;
+                        [key: string]: unknown;
+                    };
                 };
             };
             422: {
@@ -12861,7 +13005,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        token_budget: components["schemas"]["CloudTokenBudget"];
+                        [key: string]: unknown;
+                    };
                 };
             };
             422: {
@@ -18847,6 +18994,67 @@ export interface operations {
             };
         };
     };
+    inspect_workflow_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunInspection"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
     workflow_run_replay_workflows_api_runs__run_id__replay_get: {
         parameters: {
             query?: never;
@@ -18885,9 +19093,73 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunControl"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    approve_workflow_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["WorkflowResumeRequest"];
+                "application/json": {
+                    approval_token?: string;
+                };
             };
         };
         responses: {
@@ -18896,15 +19168,109 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["WorkflowApprovalChallenge"] | components["schemas"]["WorkflowRunControl"];
                 };
             };
-            422: {
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    retry_workflow_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunControl"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
                 };
             };
         };
@@ -18925,15 +19291,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["WorkflowRunStop"];
                 };
             };
-            422: {
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+        };
+    };
+    export_workflow_run_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRunTrace"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
                 };
             };
         };
@@ -19236,7 +19695,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IndexingDashboard"];
                 };
             };
         };
@@ -19257,15 +19716,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IndexingControlResult"];
                 };
             };
-            422: {
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
                 };
             };
         };
@@ -19315,15 +19796,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IndexingControlResult"];
                 };
             };
-            422: {
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
                 };
             };
         };

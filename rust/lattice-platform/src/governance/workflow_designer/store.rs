@@ -228,11 +228,20 @@ impl WorkflowStore {
             let now = now_iso();
             let id = format!(
                 "workflow-run-{}",
-                &json_hash(&json!([workflow_id, name, status, now]))[..16]
+                &json_hash(&json!([
+                    workflow_id,
+                    name,
+                    status,
+                    now,
+                    super::time::now_epoch()
+                ]))[..16]
             );
             let mut run = OrderedMap::new();
             run.insert("id", json!(id));
             run.insert("record_schema_version", json!(2));
+            if status == "queued" {
+                run.insert("durable_id", json!(id));
+            }
             run.insert("workflow_id", json!(workflow_id));
             run.insert(
                 "name",
@@ -287,26 +296,6 @@ impl WorkflowStore {
         workspace_id: &str,
         patch: &[(&str, Value)],
     ) -> Result<OrderedMap, ()> {
-        self.patch_workflow_run(run_id, workspace_id, None, patch)
-    }
-
-    pub(crate) fn transition_paused_run(
-        &self,
-        run_id: &str,
-        workspace_id: &str,
-        node: &str,
-        patch: &[(&str, Value)],
-    ) -> Result<OrderedMap, ()> {
-        self.patch_workflow_run(run_id, workspace_id, Some(node), patch)
-    }
-
-    fn patch_workflow_run(
-        &self,
-        run_id: &str,
-        workspace_id: &str,
-        paused_node: Option<&str>,
-        patch: &[(&str, Value)],
-    ) -> Result<OrderedMap, ()> {
         self.mutate(|doc| {
             let mut runs = Self::listify(doc, "workflow_runs");
             let now = now_iso();
@@ -324,14 +313,6 @@ impl WorkflowStore {
                 }
             }
             let index = found_idx.ok_or(())?;
-            if let Some(node) = paused_node {
-                let item = &runs[index];
-                if item.get("status").and_then(Value::as_str) != Some("awaiting_approval")
-                    || item.pointer("/pause/node").and_then(Value::as_str) != Some(node)
-                {
-                    return Err(());
-                }
-            }
             let Some(object) = runs[index].as_object_mut() else {
                 return Err(());
             };
@@ -374,6 +355,12 @@ impl WorkflowStore {
         })
     }
 
+    pub(crate) fn find_workflow_run(&self, run_id: &str) -> Option<Value> {
+        Self::listify(&self.load(), "workflow_runs")
+            .into_iter()
+            .find(|record| record["id"].as_str() == Some(run_id))
+    }
+
     pub(crate) fn get_workflow_run(&self, run_id: &str, workspace_id: &str) -> Result<Value, ()> {
         let doc = self.load();
         Self::listify(&doc, "workflow_runs")
@@ -389,9 +376,12 @@ impl WorkflowStore {
             .ok_or(())
     }
 
-    pub(crate) fn record_notification(&self, workspace_id: &str, payload: Value) -> Value {
-        self.os
-            .record_timeline_event("workflow", "notification", payload, Some(workspace_id))
+    pub(crate) fn record_notification(
+        &self,
+        workspace_id: &str,
+        payload: Value,
+    ) -> Result<Value, StoreError> {
+        self.os.record_durable_notification(workspace_id, payload)
     }
 
     pub(crate) fn list_workflow_runs(

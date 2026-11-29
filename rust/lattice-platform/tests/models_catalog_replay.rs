@@ -158,7 +158,7 @@ async fn permission_mode_fixtures_replay() {
 async fn workflow_designer_fixtures_replay() {
     let root = support::fixture("tools_misc.json");
     let records = support::family_records(&root, "workflow_designer.py");
-    assert_eq!(records.len(), 65, "workflow fixture count");
+    assert_eq!(records.len(), 69, "workflow fixture count");
 
     let install = support::Install::start();
     let state = WorkflowDesignerState::new(install.auth.clone(), install.data_dir())

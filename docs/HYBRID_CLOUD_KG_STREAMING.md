@@ -105,3 +105,7 @@ export LATTICEAI_CLOUD_MAX_TOKENS_PER_SESSION=50000
 - Cloud KG growth appears in Review Center as actionable proposals
 - Multimodal path cannot fire without both cloud mode and policy flag
 - UI panel works without rebuilding the main React bundle
+
+## Cloud session usage
+
+Settings shows the cloud session usage for the signed-in user and active workspace. The context preview checks the current session and per-turn limits using the same budget as chat. The meter refreshes when the network boundary panel regains focus and after a cloud chat finishes.

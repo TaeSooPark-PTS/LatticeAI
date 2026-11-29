@@ -199,10 +199,10 @@ Python(`[tool.coverage.report] fail_under = 90`, `pyproject.toml`)은 **라인 �
 
 14.2.0 릴리스 작업의 정확한 아티팩트 파일명은 다음과 같습니다.
 
-- `dist/ltcai-14.2.0-py3-none-any.whl`
-- `dist/ltcai-14.2.0.tar.gz`
-- `ltcai-14.2.0.tgz`
-- `dist/ltcai-14.2.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.2.0_aarch64.dmg`
+- `dist/ltcai-14.8.0-py3-none-any.whl`
+- `dist/ltcai-14.8.0.tar.gz`
+- `ltcai-14.8.0.tgz`
+- `dist/ltcai-14.8.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
 
 `npm run release:validate`는 정확한 파일명과 패키지 메타데이터를 검증합니다. macOS에서는 `npm run release:validate:signed`로 Developer ID 서명, 앱의 강화된 런타임 및 DMG 공증도 검증할 수 있습니다.

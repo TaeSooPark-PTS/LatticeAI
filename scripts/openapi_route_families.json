@@ -37,7 +37,7 @@
       "wp": "R5"
     },
     "models_misc": {
-      "operations": 27,
+      "operations": 31,
       "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
       "target": "lattice-platform (misc)",
       "wp": "R10"
@@ -1048,7 +1048,15 @@
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },
+    "GET /workflows/api/runs/{run_id}/inspect": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
     "GET /workflows/api/runs/{run_id}/replay": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
+    "GET /workflows/api/runs/{run_id}/trace": {
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },
@@ -1937,6 +1945,14 @@
       "module": "latticeai.api.workflow_designer"
     },
     "POST /workflows/api/runs/{run_id}/resume": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/approve": {
+      "family": "models_misc",
+      "module": "latticeai.api.workflow_designer"
+    },
+    "POST /workflows/api/runs/{run_id}/steps/{step_id}/retry": {
       "family": "models_misc",
       "module": "latticeai.api.workflow_designer"
     },

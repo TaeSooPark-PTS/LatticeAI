@@ -185,7 +185,31 @@ fn authenticated_redirects() -> &'static [ui_redirects::UiRedirect] {
     })
 }
 
+fn local_files_state(
+    state: &OneDoorState,
+) -> Arc<lattice_ingest::local_files_api::LocalFilesState> {
+    let auth = || Arc::clone(&state.auth);
+    Arc::new(
+        lattice_ingest::local_files_api::LocalFilesState::new(
+            auth(),
+            Some(Arc::clone(&state.store)),
+            state.config.clone(),
+        )
+        .with_graph(state.graph.clone())
+        .with_seam(state.seam.clone())
+        .with_permissions(Arc::clone(&state.local_approvals))
+        .with_workspaces(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>),
+    )
+}
+
 pub fn platform_router(state: &OneDoorState) -> Router {
+    platform_router_with_files(state, local_files_state(state))
+}
+
+fn platform_router_with_files(
+    state: &OneDoorState,
+    local_files: Arc<lattice_ingest::local_files_api::LocalFilesState>,
+) -> Router {
     let auth = || Arc::clone(&state.auth);
     let data_dir = state.data_dir.clone();
 
@@ -204,7 +228,8 @@ pub fn platform_router(state: &OneDoorState) -> Router {
     network_state.graph = Some(state.graph.clone());
 
     let mut boundary = network_boundary::NetworkBoundaryState::new(auth(), state.config.clone())
-        .with_workspaces(Arc::clone(&state.resolver));
+        .with_workspaces(Arc::clone(&state.resolver))
+        .with_preview_tokens(lattice_chat::cloud::estimated_prompt_tokens);
     boundary.graph = Some(state.graph.clone());
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
@@ -212,8 +237,30 @@ pub fn platform_router(state: &OneDoorState) -> Router {
 
     let governance = state.governance.clone();
 
+    let mut workspace_state = state.workspace_state.clone();
+    let files = Arc::clone(&local_files);
+    workspace_state.deps.providers.indexing_sources = Some(Arc::new(move |user, scope| {
+        lattice_ingest::local_files_api::indexing_sources(&files, user, scope)
+    }));
+    workspace_state.deps.providers.indexing_control =
+        Some(Arc::new(move |id, user, scope, enabled| {
+            use lattice_ingest::local_files_api::IndexingError;
+            use lattice_platform::workspaceos::workspace::deps::IndexingControlError;
+            lattice_ingest::local_files_api::set_indexing_watch(
+                &local_files,
+                id,
+                user,
+                scope,
+                enabled,
+            )
+            .map_err(|error| match error {
+                IndexingError::NotFound => IndexingControlError::NotFound,
+                IndexingError::Unavailable => IndexingControlError::Unavailable,
+            })
+        }));
+
     Router::new()
-        .merge(workspace::router(state.workspace_state.clone()))
+        .merge(workspace::router(workspace_state))
         .merge(invitations::router(
             invitations::InvitationsState::from_workspace(&state.workspace_state),
         ))
@@ -287,10 +334,23 @@ pub fn platform_router(state: &OneDoorState) -> Router {
         .merge(permission_mode::router(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
         ))
-        .merge(workflow_designer::router(state.workflow_designer.clone()))
+        .merge(workflow_designer::router(
+            state.workflow_designer.clone().with_execution(
+                tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
+                    .with_worker(state.seam.clone()),
+                state.config.graph_db_path(),
+            ),
+        ))
 }
 
 pub fn knowledge_router(state: &OneDoorState) -> Router {
+    knowledge_router_with_files(state, local_files_state(state))
+}
+
+fn knowledge_router_with_files(
+    state: &OneDoorState,
+    local_files: Arc<lattice_ingest::local_files_api::LocalFilesState>,
+) -> Router {
     let auth = || Arc::clone(&state.auth);
     let store = Some(Arc::clone(&state.store));
 
@@ -312,17 +372,6 @@ pub fn knowledge_router(state: &OneDoorState) -> Router {
         .with_graph(state.graph.clone())
         .with_seam(state.seam.clone())
         .with_scopes(Arc::new(WorkspaceScopes::new(Arc::clone(&state.resolver)))),
-    );
-
-    let local_files = Arc::new(
-        lattice_ingest::local_files_api::LocalFilesState::new(
-            auth(),
-            store.clone(),
-            state.config.clone(),
-        )
-        .with_graph(state.graph.clone())
-        .with_seam(state.seam.clone())
-        .with_permissions(Arc::clone(&state.local_approvals)),
     );
 
     let index = Arc::new(
@@ -371,9 +420,10 @@ pub fn knowledge_router(state: &OneDoorState) -> Router {
 }
 
 pub fn product_router(state: &OneDoorState) -> Router {
+    let local_files = local_files_state(state);
     shell_router(state)
-        .merge(platform_router(state))
-        .merge(knowledge_router(state))
+        .merge(platform_router_with_files(state, local_files.clone()))
+        .merge(knowledge_router_with_files(state, local_files))
 }
 
 #[cfg(test)]

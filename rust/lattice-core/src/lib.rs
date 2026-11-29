@@ -1,5 +1,6 @@
 pub mod archive_limits;
 pub mod bm25_stats;
+pub mod cloud_budget;
 pub mod correction_signals;
 pub mod db;
 pub mod embedding_contract;

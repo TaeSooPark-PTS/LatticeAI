@@ -132,6 +132,29 @@
         "title": "BackupRequest",
         "type": "object"
       },
+      "CloudTokenBudget": {
+        "properties": {
+          "max_tokens_per_session": {
+            "type": "integer"
+          },
+          "max_tokens_per_turn": {
+            "type": "integer"
+          },
+          "session_remaining": {
+            "type": "integer"
+          },
+          "session_used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_tokens_per_turn",
+          "max_tokens_per_session",
+          "session_used",
+          "session_remaining"
+        ],
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "properties": {
           "goal": {
@@ -2052,7 +2075,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2271,7 +2305,29 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    },
+                    "would_block": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "token_budget",
+                    "would_block"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -2319,7 +2375,18 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "token_budget": {
+                      "$ref": "#/components/schemas/CloudTokenBudget"
+                    }
+                  },
+                  "required": [
+                    "token_budget"
+                  ],
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -3274,7 +3341,7 @@
       }
     }
   },
-  "schema_count": 38,
+  "schema_count": 39,
   "source": "frontend/openapi.json",
   "spec_version": "14.8.0",
   "summary": "Portability/backup/share, peer network, network boundary, realtime, project sessions and computer use.",

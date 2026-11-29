@@ -349,35 +349,3 @@ fn merge_obj(target: &mut Value, patch: &Value) {
         }
     }
 }
-
-pub(crate) struct TokenBudget {
-    max_tokens_per_turn: u64,
-    max_tokens_per_session: u64,
-    session_used: u64,
-}
-
-impl Default for TokenBudget {
-    fn default() -> Self {
-        Self {
-            max_tokens_per_turn: 2500,
-            max_tokens_per_session: 50_000,
-            session_used: 0,
-        }
-    }
-}
-
-impl TokenBudget {
-    pub(super) fn snapshot(&self) -> OrderedMap {
-        let mut map = OrderedMap::new();
-        map.insert("max_tokens_per_turn", json!(self.max_tokens_per_turn));
-        map.insert("max_tokens_per_session", json!(self.max_tokens_per_session));
-        map.insert("session_used", json!(self.session_used));
-        map.insert(
-            "session_remaining",
-            json!(self
-                .max_tokens_per_session
-                .saturating_sub(self.session_used)),
-        );
-        map
-    }
-}

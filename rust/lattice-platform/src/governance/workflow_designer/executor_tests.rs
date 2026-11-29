@@ -135,7 +135,7 @@ fn resume_executes_the_approved_step_once_and_keeps_prior_outputs() {
         &store,
         &workflow,
         "personal",
-        None,
+        Some(""),
         json!({}),
         None,
         Some(dir.path()),
@@ -143,44 +143,19 @@ fn resume_executes_the_approved_step_once_and_keeps_prior_outputs() {
     let run_id = accepted["id"].as_str().unwrap();
     let paused = store.get_workflow_run(run_id, "personal").unwrap();
     assert_eq!(paused["status"], "awaiting_approval", "{paused}");
-    assert!(is_awaiting_approval(&paused));
-    let finished = resume_paused(
-        &store,
-        &workflow,
-        &paused,
-        "personal",
-        true,
-        None,
-        Some(dir.path()),
-    )
-    .expect("resume");
+    use crate::governance::workflow_designer::durable_runs::{control, Action};
+    let challenge = control(&store, run_id, Action::Challenge("gate"), None).unwrap();
+    let token = challenge["approval_token"].as_str().unwrap();
+    let finished = control(&store, run_id, Action::Approve("gate", token, ""), None)
+        .expect("resume")["run"]
+        .clone();
     assert_eq!(finished["status"], "ok", "{finished}");
-    assert!(!is_awaiting_approval(&finished));
     let steps = finished["outputs"]["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0]["node"], "trigger");
     assert_eq!(steps[1]["result"], "hold");
     assert_eq!(steps[2]["result"], "after");
-    assert!(resume_paused(
-        &store,
-        &workflow,
-        &paused,
-        "personal",
-        true,
-        None,
-        Some(dir.path())
-    )
-    .is_err());
-    assert!(resume_paused(
-        &store,
-        &workflow,
-        &finished,
-        "personal",
-        true,
-        None,
-        Some(dir.path()),
-    )
-    .is_err());
+    assert!(control(&store, run_id, Action::Approve("gate", token, ""), None).is_err());
 }
 
 #[test]

@@ -1,0 +1,95 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import "@/i18n/workspace";
+import { workflowRunsApi, type WorkflowInspection } from "@/api/workflowRuns";
+import RunInspector from "./RunInspector";
+
+vi.mock("@/api/workflowRuns", () => ({
+  workflowRunsApi: {
+    inspect: vi.fn(), trace: vi.fn(), stop: vi.fn(), resume: vi.fn(), approve: vi.fn(), retry: vi.fn(),
+  },
+}));
+
+const run: WorkflowInspection = {
+  run_id: "run", durable_id: "run", status: "waiting_approval", updated_at: null,
+  warning: "Saved checkpoint warning", receipt_count: 0, can_cancel: true, can_resume: true,
+  steps: [{
+    id: "step", kind: "tool", status: "waiting_approval", attempts: 0, manual_retries: 0,
+    started_at: null, finished_at: null, error: null, receipt_count: 0, brain_references: [],
+    can_approve: true, can_retry: true,
+  }],
+};
+const ok = { ok: true, status: 200, source: "live" } as const;
+const fail = { ok: false, status: 503, source: "unavailable" } as const;
+
+function mount() {
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidations = vi.spyOn(query, "invalidateQueries");
+  render(<QueryClientProvider client={query}><RunInspector runId="run" language="en" /></QueryClientProvider>);
+  return invalidations;
+}
+
+beforeEach(() => vi.resetAllMocks());
+
+it("shows loading and a missing run", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...fail, status: 404, data: null });
+  mount();
+  expect(screen.getByRole("status")).toBeTruthy();
+  expect(await screen.findByText("Run not found.")).toBeTruthy();
+});
+
+it.each(["response", "empty", "exception"])("shows other unavailable runs (%s)", async (kind) => {
+  const inspect = vi.mocked(workflowRunsApi.inspect);
+  if (kind === "response") inspect.mockResolvedValue({ ...fail, data: null });
+  else if (kind === "empty") inspect.mockResolvedValue({ ...ok, data: null });
+  else inspect.mockRejectedValue(new Error("down"));
+  mount();
+  expect(await screen.findByText("Run details are unavailable.")).toBeTruthy();
+});
+
+it.each([
+  ["Approve step", "approve", ["run", "step"]],
+  ["Retry step (3 left)", "retry", ["run", "step"]],
+  ["Stop", "stop", ["run"]],
+  ["Continue run", "resume", ["run"]],
+] as const)("handles %s and refetches the inspector and history", async (button, action, args) => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...ok, data: { ...run, status: action === "stop" ? "running" : run.status } });
+  vi.mocked(workflowRunsApi[action]).mockResolvedValue({ ...ok, data: {} });
+  const invalidations = mount();
+  await userEvent.click(await screen.findByRole("button", { name: button }));
+  expect(workflowRunsApi[action]).toHaveBeenCalledWith(...args);
+  await waitFor(() => expect(workflowRunsApi.inspect).toHaveBeenCalledTimes(2));
+  expect(invalidations).toHaveBeenCalledWith({ queryKey: ["activityRuns"] });
+  expect(screen.getByText("Saved checkpoint warning")).toBeTruthy();
+});
+
+it("downloads the trace and shows failures without changing controls", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({
+    ...ok, data: { ...run, warning: null, can_cancel: false, can_resume: false, steps: [] },
+  });
+  vi.mocked(workflowRunsApi.trace)
+    .mockResolvedValueOnce({ ...ok, data: { ...run, schema_version: "lattice.workflow.trace.v2" } })
+    .mockResolvedValueOnce({ ...fail, data: null })
+    .mockResolvedValueOnce({ ...ok, data: null })
+    .mockRejectedValueOnce(new Error("down"));
+  Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  try {
+    const invalidations = mount();
+    const exportButton = await screen.findByRole("button", { name: "Export trace" });
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    await userEvent.click(exportButton);
+    expect(click).toHaveBeenCalledTimes(1);
+    await userEvent.click(exportButton);
+    expect(await screen.findByText("Could not complete this action.")).toBeTruthy();
+    await userEvent.click(exportButton);
+    await waitFor(() => expect(screen.queryByText("Could not complete this action.")).toBeNull());
+    await userEvent.click(exportButton);
+    expect(await screen.findByText("Could not complete this action.")).toBeTruthy();
+    expect(invalidations).not.toHaveBeenCalled();
+  } finally {
+    click.mockRestore();
+  }
+});

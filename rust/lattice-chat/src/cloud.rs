@@ -15,7 +15,9 @@ mod expansion;
 mod provider;
 
 pub use adapter::{cloud_egress_event, CloudTurnResult, EgressAudit, OpenAiCompatibleAdapter};
-pub use budget::{budget_for, record_budget, reset_budget, scope_key, TokenBudget};
+pub use budget::{
+    budget_for, record_budget, reset_budget, scope_key, TokenBudget, MAX_BUDGET_SCOPES,
+};
 pub use context::{
     build_chat_minimal_context, build_minimal_context, build_minimal_context_with_policy,
     build_minimal_context_with_policy_and_query, extract_keywords, rough_token_estimate,
@@ -29,6 +31,22 @@ pub use provider::{
     compose_prompt, CloudMode, CloudProvider, CloudStatus, ResolveInput, AGY_DEFAULT_MODEL,
     CLI_TIMEOUT, CLOUD_PROVIDER_FILE, GROK_DEFAULT_MODEL,
 };
+
+pub(crate) fn hybrid_system_prompt(context: &str) -> String {
+    if context.is_empty() {
+        return HYBRID_SYSTEM_PROMPT.to_string();
+    }
+    format!(
+        "{HYBRID_SYSTEM_PROMPT} {}",
+        lattice_retrieval::context::EVIDENCE_RULES
+    )
+}
+
+pub fn estimated_prompt_tokens(question: &str, context: &str) -> i64 {
+    let question = lattice_core::redact_pii_and_secrets(question);
+    let prompt = compose_prompt(&hybrid_system_prompt(context), &question, context);
+    rough_token_estimate(&prompt).max(rough_token_estimate(context))
+}
 
 #[cfg(test)]
 mod tests {

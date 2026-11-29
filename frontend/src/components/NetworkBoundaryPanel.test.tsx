@@ -521,3 +521,52 @@ describe("NetworkBoundaryPanel — cloud provider status", () => {
     await waitFor(() => expect(screen.getByTestId("network-cloud-status-none")).toBeTruthy());
   });
 });
+
+describe("Cloud session meter", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useAppStore.setState({ language: "en" });
+    mockCloudStatus();
+  });
+
+  it.each([
+    [100, 25, "25 of 100 tokens used", 25],
+    [100, 110, "110 of 100 tokens used. Session limit reached.", 100],
+    [0, 0, "This session allows zero cloud tokens.", 0],
+  ])("shows usage for a session limit of %s with %s used", async (limit, used, label, value) => {
+    mockGet().mockResolvedValue({
+      ok: true,
+      data: { ...state("local_only"), token_budget: { max_tokens_per_session: limit, session_used: used } },
+    } as never);
+    renderPanel();
+    const meter = await screen.findByRole("meter", { name: "Cloud session usage" });
+    expect(meter.getAttribute("aria-valuetext")).toBe(label);
+    expect(meter.getAttribute("aria-valuenow")).toBe(String(value));
+  });
+
+  it("refreshes a missing budget when the panel regains focus", async () => {
+    const api = mockGet();
+    api.mockResolvedValueOnce({
+      ok: true,
+      data: { ...state("local_only"), token_budget: undefined },
+    } as never).mockResolvedValue({
+      ok: true,
+      data: { ...state("local_only"), token_budget: { max_tokens_per_session: 100, session_used: 9 } },
+    } as never);
+    renderPanel();
+    expect(await screen.findByText("Cloud session usage is unavailable.")).toBeTruthy();
+    screen.getByTestId("network-boundary-option-local_only").focus();
+    const meter = await screen.findByRole("meter");
+    expect(meter.getAttribute("aria-valuenow")).toBe("9");
+    expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles a limit with no usage field", async () => {
+    mockGet().mockResolvedValue({
+      ok: true,
+      data: { ...state("local_only"), token_budget: { max_tokens_per_session: 100 } },
+    } as never);
+    renderPanel();
+    expect(await screen.findByText("Cloud session usage is unavailable.")).toBeTruthy();
+  });
+});

@@ -226,17 +226,6 @@ pub(crate) struct CloudRetrieval<'a> {
     pub historical: bool,
 }
 
-fn cloud_system_prompt(minimal: &MinimalContext) -> String {
-    if minimal.compact_text.is_empty() {
-        return crate::cloud::HYBRID_SYSTEM_PROMPT.to_string();
-    }
-    format!(
-        "{} {}",
-        crate::cloud::HYBRID_SYSTEM_PROMPT,
-        lattice_retrieval::context::EVIDENCE_RULES
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn hybrid_response(
     state: &ChatState,
@@ -319,12 +308,7 @@ pub(crate) async fn hybrid_response(
     let key = scope_key(effective_email, workspace_id);
     let budget = budget_for(&key);
     let cloud_question = lattice_core::redact_pii_and_secrets(&question);
-    let composed = crate::cloud::compose_prompt(
-        &cloud_system_prompt(&minimal),
-        &cloud_question,
-        &minimal.compact_text,
-    );
-    let token_estimate = crate::cloud::rough_token_estimate(&composed).max(minimal.token_estimate);
+    let token_estimate = crate::cloud::estimated_prompt_tokens(&question, &minimal.compact_text);
     if let Some(refusal) = budget.check_turn(token_estimate) {
         if let Some(egress) = state.egress.as_ref() {
             egress.record(&cloud_egress_event(
@@ -420,7 +404,7 @@ pub(crate) async fn hybrid_response(
         let mut answer = String::new();
         let (piece_tx, mut piece_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
         let mut on_piece = move |piece: &str| piece_tx.send(piece.to_string()).is_ok();
-        let system = cloud_system_prompt(&minimal);
+        let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
         let call = provider.stream(
             &system,
             &cloud_question,
@@ -640,7 +624,7 @@ async fn hybrid_json(
     let mut answer = String::new();
     let result = provider
         .stream(
-            &cloud_system_prompt(&minimal),
+            &crate::cloud::hybrid_system_prompt(&minimal.compact_text),
             question,
             &minimal.compact_text,
             &mut |piece| {

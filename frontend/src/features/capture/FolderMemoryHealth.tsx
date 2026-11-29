@@ -2,6 +2,8 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { latticeApi } from "@/api/client";
+import { indexingApi, type IndexingSource } from "@/api/indexing";
+import { useAppStore } from "@/store/appStore";
 import { t, type Language } from "@/i18n";
 import { asArray, isRecord } from "@/lib/utils";
 
@@ -91,13 +93,43 @@ function previewCounts(data: unknown): PrunePreview {
   return { nodes: n("nodes"), edges: n("edges"), chunks: n("chunks"), vectors: n("vectors"), files };
 }
 
+function FolderWatchControl({ source, language }: { source: IndexingSource; language: Language }) {
+  const queryClient = useQueryClient();
+  const action = useMutation({
+    mutationFn: () => indexingApi.setWatching(source.id, !source.watch_enabled),
+    onSuccess: async (result) => {
+      if (!result.ok) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["indexingSources"] }),
+        queryClient.invalidateQueries({ queryKey: ["folderMemoryHealth"] }),
+      ]);
+    },
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className="folder-memory-prune-open" disabled={action.isPending} onClick={() => action.mutate()}>
+        {t(language, source.watch_enabled ? "capture.folderHealth.pause" : "capture.folderHealth.resume")}
+      </button>
+      {action.isError || action.data?.ok === false ? (
+        <small role="alert">{t(language, "capture.folderHealth.watchError")}</small>
+      ) : null}
+    </div>
+  );
+}
+
 export function FolderMemoryHealthCard({ language }: { language: Language }) {
   const queryClient = useQueryClient();
+  const workspaceId = useAppStore((state) => state.workspaceId);
+  const sources = useQuery({
+    queryKey: ["indexingSources", workspaceId],
+    queryFn: indexingApi.sources,
+  });
+  const byId = new Map(sources.data?.data.sources.map((source) => [source.id, source]));
   const [previewFor, setPreviewFor] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<PrunePreview | null>(null);
   const [pruneError, setPruneError] = React.useState("");
   const healthQ = useQuery({
-    queryKey: ["folderMemoryHealth"],
+    queryKey: ["folderMemoryHealth", workspaceId],
     queryFn: () => latticeApi.localFolderHealth(),
     staleTime: 30_000,
   });
@@ -142,7 +174,9 @@ export function FolderMemoryHealthCard({ language }: { language: Language }) {
     <section className="folder-memory-health" data-testid="folder-memory-health">
       <h3>{t(language, "capture.folderHealth.title")}</h3>
       <ul>
-        {parsed.folders.map((folder) => (
+        {parsed.folders.map((folder) => {
+          const source = byId.get(folder.id);
+          return (
           <li key={folder.id} data-testid={`folder-health-${folder.id}`}>
             <div className="folder-memory-head">
               <strong>{folder.label}</strong>
@@ -167,6 +201,7 @@ export function FolderMemoryHealthCard({ language }: { language: Language }) {
                 <span style={{ width: `${Math.round(folder.coverage * 100)}%` }} />
               </div>
             )}
+            {source ? <FolderWatchControl source={source} language={language} /> : null}
             {folder.watchActive ? (
               <small>{t(language, "capture.folderHealth.watching")}</small>
             ) : null}
@@ -232,7 +267,8 @@ export function FolderMemoryHealthCard({ language }: { language: Language }) {
               </div>
             ) : null}
           </li>
-        ))}
+          );
+        })}
       </ul>
       {parsed.vectorPending > 0 ? (
         <small className="folder-memory-vector">

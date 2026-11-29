@@ -1,16 +1,18 @@
 import * as React from "react";
 import "@/i18n/workspace";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { latticeApi } from "@/api/client";
 import { ActionButton, DataPanel, EntityList } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InstalledAutomations } from "@/features/act/InstalledAutomations";
-import { ACTIVE_RUN_STATUSES, approvalActionLabel, firstString, humanRunTitle, runStatusLabel } from "@/features/act/actHelpers";
+import { approvalActionLabel, firstString, humanRunTitle, runStatusLabel } from "@/features/act/actHelpers";
 import { useAppStore } from "@/store/appStore";
 import { asArray, shortId } from "@/lib/utils";
 import { t, type Language } from "@/i18n";
+
+const RunInspector = React.lazy(() => import("./RunInspector"));
 
 const ACTIVITY_LIMIT = 100;
 const PAGE_SIZE = 10;
@@ -133,39 +135,18 @@ function HumanPermissionDetails({ data, language }: { data: Record<string, unkno
   );
 }
 
-function WorkflowRunActions({ runId, status, language }: { runId: string; status: string; language: Language }) {
-  const qc = useQueryClient();
-  const [notice, setNotice] = React.useState<{ ok: boolean; text: string } | null>(null);
-  const action = useMutation({
-    mutationFn: async (kind: "stop" | "approve" | "deny") => {
-      const result = kind === "stop"
-        ? await latticeApi.stopWorkflowRun(runId)
-        : await latticeApi.resumeWorkflowRun(runId, kind === "approve");
-      const body = result.data as Record<string, unknown>;
-      if (!result.ok) setNotice({ ok: false, text: result.error || t(language, "ui.status.unavailable") });
-      else if (kind === "stop" && body.stopped !== true) {
-        setNotice({ ok: false, text: t(language, body.reason === "run already finished" ? "act.run.alreadyFinished" : "act.run.notStopped") });
-      } else setNotice({ ok: true, text: t(language, kind === "stop" ? "act.run.stopped" : "ui.done") });
-      await Promise.all(
-        ["workflowRuns", "activityRuns", "agentRuntime", "workflowDefinitionRuns", "workflowReplay"]
-          .map((key) => qc.invalidateQueries({ queryKey: [key] })),
-      );
-    },
-  });
-  const active = ACTIVE_RUN_STATUSES.includes(status);
-  if (!active && !notice) return null;
+function WorkflowRunActions({ runId, language }: { runId: string; language: Language }) {
+  const [open, setOpen] = React.useState(false);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      {active ? (
-        <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate("stop")}>{t(language, "act.action.stop")}</Button>
+    <div className="mt-2 space-y-2">
+      <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t(language, "act.inspector.title")}
+      </Button>
+      {open ? (
+        <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
+          <RunInspector runId={runId} language={language} />
+        </React.Suspense>
       ) : null}
-      {status === "awaiting_approval" ? (
-        <>
-          <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate("approve")}>{t(language, "act.action.resumeApproved")}</Button>
-          <Button variant="destructive" disabled={action.isPending} onClick={() => action.mutate("deny")}>{t(language, "act.action.resumeDenied")}</Button>
-        </>
-      ) : null}
-      {notice ? <span role="status" className={`text-xs ${notice.ok ? "text-success" : "text-warning"}`}>{notice.text}</span> : null}
     </div>
   );
 }
@@ -219,7 +200,7 @@ function RunList({ runs }: { runs: Array<Record<string, unknown>> }) {
               <Badge variant={isSuccess ? "success" : needsApproval ? "warning" : "muted"}>{label}</Badge>
             </div>
             {mode === "basic" ? null : <div className="mt-1 text-xs text-muted-foreground">{shortId(id, 18)}</div>}
-            {isWorkflow ? <WorkflowRunActions runId={id} status={status} language={language} /> : null}
+            {isWorkflow ? <WorkflowRunActions runId={id} language={language} /> : null}
           </div>
         );
       })}

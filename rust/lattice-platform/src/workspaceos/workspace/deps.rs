@@ -201,6 +201,16 @@ fn native_dispatch(graph: &GraphWriter, op: &str, args: &Value) -> Result<Value,
     result.map_err(|error| error.to_string())
 }
 
+#[derive(Debug)]
+pub enum IndexingControlError {
+    NotFound,
+    Unavailable,
+}
+
+pub type IndexingSources = Arc<dyn Fn(&str, &str) -> Value + Send + Sync>;
+pub type IndexingControl =
+    Arc<dyn Fn(&str, &str, &str, bool) -> Result<Value, IndexingControlError> + Send + Sync>;
+
 pub type JsonProvider = Arc<dyn Fn() -> Value + Send + Sync>;
 pub type RecordsProvider = Arc<dyn Fn() -> Vec<Value> + Send + Sync>;
 pub type AuditAppender = Arc<dyn Fn(&str, &Value) + Send + Sync>;
@@ -223,6 +233,8 @@ pub struct WorkspaceProviders {
     pub local_sysinfo: Option<JsonProvider>,
     pub model_recommendations: Option<ModelRecommender>,
     pub watcher_status: Option<JsonProvider>,
+    pub indexing_sources: Option<IndexingSources>,
+    pub indexing_control: Option<IndexingControl>,
     pub local_model: String,
     pub public_model: String,
 }
@@ -243,6 +255,8 @@ impl Default for WorkspaceProviders {
             local_sysinfo: None,
             model_recommendations: None,
             watcher_status: None,
+            indexing_sources: None,
+            indexing_control: None,
             local_model: env_or("LATTICEAI_LOCAL_MODEL", "mlx-community/gemma-4-12B-it-4bit"),
             public_model: env_or(
                 "LATTICEAI_PUBLIC_MODEL",

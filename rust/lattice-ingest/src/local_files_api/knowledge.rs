@@ -91,9 +91,19 @@ pub(super) async fn health(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
+    let requested = lattice_auth::workspace_scope_from_request(&headers, None);
+    let workspace = if let Some(resolver) = state.workspaces.as_ref() {
+        match resolver.resolve_read_scope(requested.as_deref(), Some(&user)) {
+            Ok(workspace) => workspace,
+            Err(error) => return detail(403, &error),
+        }
+    } else {
+        requested
+    };
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
@@ -126,9 +136,13 @@ pub(super) async fn health(
                     }
                 }
             }
-            attach_watch_deletions(&state, &mut payload);
+            attach_watch_deletions(
+                &state,
+                &user,
+                workspace.as_deref().unwrap_or("personal"),
+                &mut payload,
+            );
             if let Some(object) = payload.as_object_mut() {
-                object.insert("watch".into(), json!({"available": false, "active": {}}));
                 object.insert(
                     "vector_freshness_global".into(),
                     json!({"status": "unavailable", "detail": "index status lives on lattice-jobs", "pending_items": 0, "total_items": 0}),
@@ -163,39 +177,31 @@ pub(super) async fn watch_stop(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let model = match Model::parse(&body, WATCH_STOP_REQUEST) {
         Ok(model) => model,
         Err(refusal) => return refusal,
     };
-    let lang = language(&headers);
-    if let Err(refusal) = state.require_graph(lang) {
-        return refusal;
-    }
-    let source_id = model.str("source_id").trim().to_string();
-    if source_id.is_empty() {
-        return detail(404, "source_id required");
-    }
-    let Some(graph) = state.graph().cloned() else {
-        return detail(404, &format!("knowledge source not found: {source_id}"));
+    let source_id = model.str("source_id");
+    let not_found = || detail(404, &format!("knowledge source not found: {source_id}"));
+    let Ok(workspace) = state.watch_workspace(&headers, None, &user) else {
+        return not_found();
     };
-    let sid = source_id.clone();
-    match tokio::task::spawn_blocking(move || graph.set_local_source_watch(&sid, false)).await {
-        Ok(Ok(_)) => ok(&json!({
-            "status": "ok",
-            "watch": {"stopped": false, "source_id": source_id}
-        })),
-        Ok(Err(error)) => {
-            let message = error.to_string();
-            if message.contains("not found") {
-                detail(404, &format!("knowledge source not found: {source_id}"))
-            } else {
-                detail(500, &message)
-            }
+    match super::local::set_indexing_watch(
+        &state,
+        source_id,
+        &user,
+        workspace.as_deref().unwrap_or("personal"),
+        false,
+    ) {
+        Ok(_) => ok(&json!({"status": "ok", "watch": {"stopped": true, "source_id": source_id}})),
+        Err(super::local::IndexingError::NotFound) => not_found(),
+        Err(super::local::IndexingError::Unavailable) => {
+            http_error(503, "capture.ingestion_disabled", language(&headers))
         }
-        Err(error) => detail(500, &error.to_string()),
     }
 }
 
@@ -304,11 +310,10 @@ pub(super) async fn index(
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
     };
-    let workspace_id = model
-        .get("workspace_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
+    let workspace_id = match state.watch_workspace(&headers, None, &user) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
     let owner = if user.is_empty() { None } else { Some(user) };
     match super::folder::ingest_folder_native(
         &state,
@@ -321,7 +326,21 @@ pub(super) async fn index(
     )
     .await
     {
-        Ok(value) => ok(&value),
+        Ok(mut value) => {
+            if model.bool("watch_enabled", false) {
+                let watch = super::watch_bridge::enable_watch(
+                    &state,
+                    path,
+                    "folder",
+                    true,
+                    owner.as_deref().unwrap_or_default(),
+                    workspace_id.as_deref(),
+                );
+                super::watch_bridge::ensure_poller(&state);
+                value["source_id"] = watch["watch"]["id"].clone();
+            }
+            ok(&value)
+        }
         Err(message) => detail(400, &message),
     }
 }
@@ -551,57 +570,28 @@ fn preview_tree(path: &str, max_items: i64) -> Result<Value, String> {
     }))
 }
 
-fn attach_watch_deletions(state: &LocalFilesState, payload: &mut Value) {
-    let watch = super::watch_bridge::read_watch_file(state.config.data_dir());
-    let watches = watch
-        .get("watches")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let existing: std::collections::HashSet<String> = payload
-        .get("folders")
-        .and_then(Value::as_array)
-        .map(|folders| {
-            folders
-                .iter()
-                .filter_map(|folder| {
-                    folder
-                        .get("root_path")
-                        .and_then(Value::as_str)
-                        .map(str::to_string)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+fn attach_watch_deletions(state: &LocalFilesState, user: &str, scope: &str, payload: &mut Value) {
+    let watch = super::local::indexing_sources(state, user, scope);
+    payload["watch"] = watch["watcher"].clone();
     let mut extra = Vec::new();
-    for entry in &watches {
-        let path = entry
-            .get("path")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let deleted = entry
-            .get("last_result")
-            .and_then(|result| result.get("deleted"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        if deleted.is_empty() || existing.contains(path) {
+    for entry in watch["sources"].as_array().into_iter().flatten() {
+        let deleted = entry["deleted"].as_array().cloned().unwrap_or_default();
+        if let Some(row) = payload["folders"].as_array_mut().and_then(|folders| {
+            folders
+                .iter_mut()
+                .find(|row| row["root_path"] == entry["root_path"])
+        }) {
+            row["watch_active"] = entry["watch_active"].clone();
+            row["watch_enabled"] = entry["watch_enabled"].clone();
             continue;
         }
         extra.push(json!({
-            "id": entry.get("id").cloned().unwrap_or(Value::Null),
-            "label": path,
-            "root_path": path,
-            "status": "watching",
-            "watch_active": true,
-            "files": {
-                "total": 0,
-                "indexed": 0,
-                "failed": 0,
-                "skipped": 0,
-                "pending": 0,
-                "deleted": deleted.len()
-            },
+            "id": entry["id"],
+            "label": entry["label"],
+            "root_path": entry["root_path"],
+            "watch_active": entry["watch_active"],
+            "watch_enabled": entry["watch_enabled"],
+            "files": {"deleted": deleted.len()},
             "coverage": Value::Null,
             "recent_errors": [],
             "deleted": deleted,

@@ -163,6 +163,11 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("worker_seam.history_unavailable", "대화 기록 저장소가 연결되어 있지 않습니다.", "The conversation history store is not connected."),
     ("worker_seam.op_not_allowed", "'{op}' 은(는) 위임할 수 있는 그래프 쓰기가 아닙니다. {allowed} 중 하나여야 합니다.", "'{op}' is not a graph write this seam delegates. Use one of {allowed}."),
     ("worker_seam.role_invalid", "'{role}' 은(는) 기록할 수 있는 역할이 아닙니다. {allowed} 중 하나여야 합니다.", "'{role}' is not a role a turn can be recorded under. Use one of {allowed}."),
+    ("workflow.checkpoint_failed", "워크플로 실행 상태를 저장하지 못했습니다.", "The workflow checkpoint could not be saved."),
+    ("workflow.recovery_required", "실행 결과를 확인해야 합니다. 마지막 단계가 이미 변경을 적용했을 수 있습니다.", "Review this run. The last step may already have applied changes."),
+    ("workflow.run_not_found", "워크플로 실행을 찾을 수 없습니다.", "Workflow run not found."),
+    ("workflow.step_failed", "워크플로 단계를 완료하지 못했습니다.", "The workflow step could not be completed."),
+    ("workflow.transition_conflict", "현재 실행 상태에서는 이 작업을 할 수 없습니다.", "This action is unavailable in the current run state."),
 ];
 
 #[derive(Debug, Clone, PartialEq)]

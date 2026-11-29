@@ -13,6 +13,8 @@ import { runStatusLabel } from "@/features/act/actHelpers";
 import { shortWhen } from "@/features/act/InstalledAutomations";
 import { t, type Language } from "@/i18n";
 
+const RunInspector = React.lazy(() => import("./RunInspector"));
+
 function Note({ text, alert }: { text: string; alert?: boolean }) {
   return <p role={alert ? "alert" : "status"} className={`text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{text}</p>;
 }
@@ -37,7 +39,7 @@ export function WorkflowRunHistory({
     enabled: Boolean(workflowId),
   });
   const rows = runs.data?.data.runs || [];
-  const selected = rows.some((run) => run.id === runId) ? runId : "";
+  const selectedRun = rows.find((run) => run.id === runId);
 
   return (
     <Card data-testid="workflow-run-history">
@@ -72,8 +74,8 @@ export function WorkflowRunHistory({
                   <li key={run.id}>
                     <button
                       type="button"
-                      aria-pressed={selected === run.id}
-                      className={`flex w-full flex-wrap items-center justify-between gap-2 p-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selected === run.id ? "bg-muted" : ""}`}
+                      aria-pressed={selectedRun === run}
+                      className={`flex w-full flex-wrap items-center justify-between gap-2 p-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selectedRun === run ? "bg-muted" : ""}`}
                       onClick={() => setRunId(String(run.id))}
                     >
                       <span className="tabular-nums">{shortWhen(run.created_at)}</span>
@@ -85,7 +87,16 @@ export function WorkflowRunHistory({
                 ))}
               </ul>
             ) : null}
-            {selected ? <RunReplay key={selected} language={language} runId={selected} /> : null}
+            {selectedRun ? (
+              <>
+                <React.Suspense fallback={<Note text={t(language, "ui.loading")} />}>
+                  <RunInspector key={runId} language={language} runId={runId} />
+                </React.Suspense>
+                {selectedRun.durable_id ? null : (
+                  <RunReplay key={runId} language={language} runId={runId} />
+                )}
+              </>
+            ) : null}
           </>
         )}
       </CardContent>

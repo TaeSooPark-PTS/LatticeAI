@@ -25,6 +25,7 @@ pub(crate) mod prune;
 pub(crate) mod upload_parse;
 mod watch_bridge;
 
+pub use local::{indexing_sources, set_indexing_watch, IndexingError};
 pub use watch_bridge::{resume_watches, scan_watches};
 
 pub use http::{detail, language, ok, FieldSpec, Kind, Model, Query};
@@ -278,6 +279,8 @@ pub struct LocalFilesState {
     permissions: Arc<LocalApprovals>,
     agent_root: PathBuf,
     version: String,
+    watch_scan: Arc<tokio::sync::Mutex<()>>,
+    workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
 }
 
 impl std::fmt::Debug for LocalFilesState {
@@ -303,6 +306,28 @@ impl LocalFilesState {
                 std::env::var("LATTICEAI_AGENT_ROOT").unwrap_or_else(|_| "agent_workspace".into()),
             ),
             version: env!("CARGO_PKG_VERSION").to_string(),
+            watch_scan: Arc::new(tokio::sync::Mutex::new(())),
+            workspaces: None,
+        }
+    }
+
+    pub fn with_workspaces(mut self, workspaces: Arc<dyn lattice_auth::WorkspaceResolver>) -> Self {
+        self.workspaces = Some(workspaces);
+        self
+    }
+
+    fn watch_workspace(
+        &self,
+        headers: &HeaderMap,
+        requested: Option<&str>,
+        user: &str,
+    ) -> Result<Option<String>, Response> {
+        let requested = lattice_auth::scope::requested_workspace(headers, None, requested)?;
+        match self.workspaces.as_ref() {
+            Some(workspaces) => workspaces
+                .resolve_write_scope(requested.as_deref(), Some(user))
+                .map_err(|err| detail(403, &err)),
+            None => Ok(requested),
         }
     }
 

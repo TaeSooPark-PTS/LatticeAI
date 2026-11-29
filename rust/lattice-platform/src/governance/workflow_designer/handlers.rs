@@ -13,10 +13,10 @@ use super::definition::{
     export_workflow, import_workflow, legacy_steps_from_nodes, validate_definition,
 };
 use super::recipes::{build_recipe_workflow, find_installed_recipe, recipe_as_dict, RECIPES};
-use super::time::{now_epoch, now_iso};
+use super::time::now_epoch;
 use super::{
-    is_awaiting_approval, ok, require_user, resume_paused, scope_from_request, start_run,
-    store_data_dir, WorkflowDesignerState, ACTIVE_STATUSES, DEFAULT_WORKSPACE_ID,
+    ok, require_user, scope_from_request, start_run, store_data_dir, ToolContext,
+    WorkflowDesignerState, DEFAULT_WORKSPACE_ID,
 };
 
 pub(crate) fn problem(kind: &str, loc: Value, msg: &str, input: Value) -> OrderedMap {
@@ -272,21 +272,60 @@ pub(crate) async fn run_definition(
                 &format!("Workflow not found: {workflow_id}"),
             )
         })?;
-    let user_email = if user.email.is_empty() {
-        None
-    } else {
-        Some(user.email.as_str())
-    };
-    let inputs = object.get("inputs").cloned().unwrap_or_else(|| json!({}));
-    let response_run = start_run(
-        &state.store,
-        &workflow,
+    let user_id = state
+        .auth
+        .users()
+        .load()
+        .user_id_for_email(Some(&user.email));
+    if !crate::workspaceos::workspace::orgs::has_permission(
+        &state.store.os,
         &scope,
-        user_email,
-        inputs,
-        None,
-        Some(&store_data_dir(&state.store)),
-    );
+        user_id.as_deref(),
+        "write",
+    ) {
+        return Err(lattice_auth::messages::http_error(
+            StatusCode::NOT_FOUND,
+            "workflow.run_not_found",
+            lattice_auth::messages::resolve_language(&headers),
+        ));
+    }
+    let inputs = object.get("inputs").cloned().unwrap_or_else(|| json!({}));
+    let lang = lattice_auth::messages::resolve_language(&headers);
+    let response_run = tokio::task::spawn_blocking(move || {
+        let mut tool_headers = HeaderMap::new();
+        if let Ok(workspace) = scope.parse() {
+            tool_headers.insert("x-workspace-id", workspace);
+        }
+        let tools = state.tools.as_ref().map(|tools| ToolContext {
+            tools,
+            identity: &user,
+            headers: &tool_headers,
+        });
+        start_run(
+            &state.store,
+            &workflow,
+            &scope,
+            Some(&user.email),
+            inputs,
+            tools.as_ref(),
+            Some(&store_data_dir(&state.store)),
+        )
+    })
+    .await
+    .map_err(|_| {
+        lattice_auth::messages::http_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "workflow.checkpoint_failed",
+            lang,
+        )
+    })?;
+    if response_run["checkpoint_warning"] == true {
+        return Err(lattice_auth::messages::http_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "workflow.checkpoint_failed",
+            lang,
+        ));
+    }
     let run_id = response_run
         .get("id")
         .and_then(Value::as_str)
@@ -310,148 +349,24 @@ pub(crate) async fn run_definition(
     Ok(ok(&body))
 }
 
-pub(crate) async fn stop_run(
-    State(state): State<WorkflowDesignerState>,
-    headers: HeaderMap,
-    AxumPath(run_id): AxumPath<String>,
-) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
-    let scope = scope_from_request(&headers, None);
-    let Ok(run) = state.store.get_workflow_run(&run_id, &scope) else {
-        let mut body = OrderedMap::new();
-        body.insert("stopped", json!(false));
-        body.insert("reason", json!("run not found"));
-        body.insert("run_id", json!(run_id));
-        return Ok(ok(&body));
-    };
-    let status = run.get("status").and_then(Value::as_str).unwrap_or("");
-    if !ACTIVE_STATUSES.contains(&status) {
-        let mut body = OrderedMap::new();
-        body.insert("stopped", json!(false));
-        body.insert("reason", json!("run already finished"));
-        body.insert("run_id", json!(run_id));
-        body.insert("status", json!(status));
-        return Ok(ok(&body));
-    }
-    let mut timeline = run
-        .get("timeline")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    timeline.push(json!({
-        "event": "execution_cancelled",
-        "status": "cancelled",
-        "reason": "cancelled; no active worker owned this run",
-        "timestamp": now_iso(),
-    }));
-    let _ = state.store.update_workflow_run(
-        &run_id,
-        &scope,
-        &[
-            ("status", json!("cancelled")),
-            (
-                "cancel_reason",
-                json!("cancelled; no active worker owned this run"),
-            ),
-            ("cancelled_at", json!(now_iso())),
-            ("timeline", json!(timeline)),
-            ("pause", Value::Null),
-        ],
-    );
-    let mut body = OrderedMap::new();
-    body.insert("stopped", json!(true));
-    body.insert("run_id", json!(run_id));
-    body.insert("status", json!("cancelled"));
-    body.insert("cancellation", json!("cooperative"));
-    body.insert(
-        "reason",
-        json!("cancellation requested; synchronous work finishes its current step before the final cancelled status is stored"),
-    );
-    Ok(ok(&body))
-}
-
-pub(crate) async fn resume_run(
-    State(state): State<WorkflowDesignerState>,
-    headers: HeaderMap,
-    AxumPath(run_id): AxumPath<String>,
-    body: Bytes,
-) -> Result<Response, Response> {
-    let object = if body.is_empty() {
-        Map::new()
-    } else {
-        parse_object(&body).unwrap_or_default()
-    };
-    require_user(&state, &headers)?;
-    let scope = scope_from_request(&headers, None);
-    let Ok(run) = state.store.get_workflow_run(&run_id, &scope) else {
-        return Err(plain_500());
-    };
-    if !is_awaiting_approval(&run) {
-        return Err(detail_error(
-            StatusCode::CONFLICT,
-            "run is not awaiting approval",
-        ));
-    }
-    let workflow_id = run
-        .get("workflow_id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let workflow = state
-        .store
-        .get_workflow(&workflow_id, &scope)
-        .map_err(|_| {
-            detail_error(
-                StatusCode::NOT_FOUND,
-                &format!("Workflow not found: {workflow_id}"),
-            )
-        })?;
-    let approved = object
-        .get("approved")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    match resume_paused(
-        &state.store,
-        &workflow,
-        &run,
-        &scope,
-        approved,
-        None,
-        Some(&store_data_dir(&state.store)),
-    ) {
-        Ok(updated) => {
-            let mut body = OrderedMap::new();
-            body.insert("run", updated);
-            body.insert("resumed", json!(true));
-            Ok(ok(&body))
-        }
-        Err(detail) => Err(detail_error(StatusCode::CONFLICT, &detail)),
-    }
-}
-
-fn plain_500() -> Response {
-    Response::builder()
-        .status(StatusCode::INTERNAL_SERVER_ERROR)
-        .header(
-            axum::http::header::CONTENT_TYPE,
-            "text/plain; charset=utf-8",
-        )
-        .body(axum::body::Body::from("Internal Server Error"))
-        .unwrap_or_else(|_| Response::new(axum::body::Body::from("Internal Server Error")))
-}
-
 pub(crate) async fn list_definition_runs(
     State(state): State<WorkflowDesignerState>,
     headers: HeaderMap,
     AxumPath(workflow_id): AxumPath<String>,
     Query(query): Query<LimitQuery>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, query.workspace_id.as_deref());
     let limit = query.limit.unwrap_or(50).clamp(1, 300) as usize;
     let runs = state
         .store
         .list_workflow_runs(Some(&workflow_id), limit, &scope);
+    let runs: Vec<_> = runs
+        .into_iter()
+        .filter_map(|run| {
+            super::handlers_runs::history_for_viewer(&state.auth, &state.store.os, &user, run)
+        })
+        .collect();
     let mut body = OrderedMap::new();
     body.insert("runs", json!(runs));
     Ok(ok(&body))
@@ -462,10 +377,16 @@ pub(crate) async fn list_all_runs(
     headers: HeaderMap,
     Query(query): Query<LimitQuery>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, query.workspace_id.as_deref());
     let limit = query.limit.unwrap_or(50).clamp(1, 300) as usize;
     let runs = state.store.list_workflow_runs(None, limit, &scope);
+    let runs: Vec<_> = runs
+        .into_iter()
+        .filter_map(|run| {
+            super::handlers_runs::history_for_viewer(&state.auth, &state.store.os, &user, run)
+        })
+        .collect();
     let mut body = OrderedMap::new();
     body.insert("runs", json!(runs));
     Ok(ok(&body))
@@ -595,14 +516,22 @@ pub(crate) async fn run_replay(
     headers: HeaderMap,
     AxumPath(run_id): AxumPath<String>,
 ) -> Result<Response, Response> {
-    require_user(&state, &headers)?;
+    let user = require_user(&state, &headers)?;
     let scope = scope_from_request(&headers, None);
-    let run = state.store.get_workflow_run(&run_id, &scope).map_err(|_| {
-        detail_error(
-            StatusCode::NOT_FOUND,
-            &format!("Workflow run not found: {run_id}"),
-        )
-    })?;
+    let run = state
+        .store
+        .get_workflow_run(&run_id, &scope)
+        .ok()
+        .filter(|run| {
+            super::handlers_runs::access(&state, &user, run)
+                == Some(super::handlers_runs::Access::Owner)
+        })
+        .ok_or_else(|| {
+            detail_error(
+                StatusCode::NOT_FOUND,
+                &format!("Workflow run not found: {run_id}"),
+            )
+        })?;
     let mut ordered = OrderedMap::new();
     if let Some(map) = run.as_object() {
         for (key, value) in map {

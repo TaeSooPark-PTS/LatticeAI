@@ -335,11 +335,11 @@ document wildcard artifact upload commands.
 
 For 14.8.0 release work, exact artifacts are:
 
-- `dist/ltcai-14.2.0-py3-none-any.whl`
-- `dist/ltcai-14.2.0.tar.gz`
-- `ltcai-14.2.0.tgz`
-- `dist/ltcai-14.2.0.vsix`
-- `src-tauri/target/release/bundle/dmg/Lattice AI_14.2.0_aarch64.dmg`
+- `dist/ltcai-14.8.0-py3-none-any.whl`
+- `dist/ltcai-14.8.0.tar.gz`
+- `ltcai-14.8.0.tgz`
+- `dist/ltcai-14.8.0.vsix`
+- `src-tauri/target/release/bundle/dmg/Lattice AI_14.8.0_aarch64.dmg`
 
 `npm run release:validate` checks exact artifact names and package metadata.
 On macOS, `npm run release:validate:signed` also verifies Developer ID signatures,

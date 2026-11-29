@@ -7,8 +7,6 @@ export function firstString(...values: unknown[]): string {
   return "";
 }
 
-export const ACTIVE_RUN_STATUSES = ["queued", "running", "cancelling", "awaiting_approval"];
-
 export function downloadJson(data: unknown, name: string) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
   const anchor = document.createElement("a");

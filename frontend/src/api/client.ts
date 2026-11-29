@@ -162,10 +162,10 @@ export type HybridPolicy = {
 };
 
 export type CloudTokenBudget = {
-  turn_limit?: number | null;
-  session_limit?: number | null;
+  max_tokens_per_turn?: number | null;
+  max_tokens_per_session?: number | null;
   session_used?: number | null;
-  [key: string]: unknown;
+  session_remaining?: number | null;
 };
 
 export type NetworkBoundaryState = {
@@ -551,8 +551,6 @@ export const latticeApi = {
   exportWorkflow: (id: string) => get(`/workflows/api/export/${encodeURIComponent(id)}`, {}),
   runWorkflow: (id: string) => post(`/workflows/api/definitions/${encodeURIComponent(id)}/run`, {}, {}),
   updateWorkflow: (id: string, body: unknown) => patch(`/workflows/api/definitions/${encodeURIComponent(id)}`, body, {}),
-  stopWorkflowRun: (id: string) => post(`/workflows/api/runs/${encodeURIComponent(id)}/stop`, {}, {}),
-  resumeWorkflowRun: (id: string, approved: boolean) => post(`/workflows/api/runs/${encodeURIComponent(id)}/resume`, { approved }, {}),
   hooks: () => get("/api/hooks", { hooks: [] }),
   hookRuns: () => get("/api/hooks/runs", { runs: [] }, { limit: 50 }),
   hookRun: (body: Record<string, unknown> = {}) => post("/api/hooks/run", { kind: "pre_run", event: "manual", ...body }, {}),

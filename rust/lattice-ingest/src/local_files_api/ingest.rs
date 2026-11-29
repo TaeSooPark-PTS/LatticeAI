@@ -444,13 +444,21 @@ pub(super) async fn watch_enable(
             "vault watch is off by default; turn it on to let an external vault re-sync in the background (LATTICEAI_VAULT_WATCH)",
         );
     }
+    let workspace_id = match state.watch_workspace(
+        &headers,
+        model.get("workspace_id").and_then(Value::as_str),
+        &user,
+    ) {
+        Ok(workspace) => workspace,
+        Err(refusal) => return refusal,
+    };
     let enabled = enable_watch(
         &state,
         &path,
         kind,
         model.bool("recursive", true),
         &user,
-        model.get("workspace_id").and_then(Value::as_str),
+        workspace_id.as_deref(),
     );
     ensure_poller(&state);
     ok(&enabled)

@@ -56,18 +56,18 @@
     {
       "family": "models_misc",
       "file": "models_misc.json",
-      "operations": 27,
-      "paths": 24,
-      "schemas": 13,
-      "sha256": "5b0c86cd5c629ba5bea9e985a6b0ea128bd9b32b6d68cf1f50db59777d69e6cf"
+      "operations": 31,
+      "paths": 28,
+      "schemas": 18,
+      "sha256": "881c128bb9bb7eb7dd2a3d135529225e9a91f14f4cafe6e423bb87c73571ef3f"
     },
     {
       "family": "portability_network",
       "file": "portability_network.json",
       "operations": 61,
       "paths": 55,
-      "schemas": 38,
-      "sha256": "977ce440db595be15d27ec6d7d9348654950904bb2babc1846b1bcb21a82b1aa"
+      "schemas": 39,
+      "sha256": "9f4173e720f3115c601d59d319efa5a53000bff0199fdc40aa66450bcb9044a2"
     },
     {
       "family": "review_proposals",
@@ -106,8 +106,8 @@
       "file": "workspace.json",
       "operations": 61,
       "paths": 53,
-      "schemas": 21,
-      "sha256": "ebb2acf1e56175a575f359cc5124bc2b766a7cf497af56bb58f3414d3a5076eb"
+      "schemas": 23,
+      "sha256": "24eb3c4d85f4577346f32717c9ee1bc03f02d3f0c2cd10ce1d75a8614562daf6"
     }
   ],
   "generated_by": "scripts/gen_openapi_fragments.py",
@@ -129,8 +129,8 @@
   "spec_version": "14.8.0",
   "totals": {
     "families": 13,
-    "operations": 474,
-    "paths": 431,
-    "schemas": 184
+    "operations": 478,
+    "paths": 435,
+    "schemas": 192
   }
 }
