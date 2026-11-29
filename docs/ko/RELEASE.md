@@ -17,6 +17,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.0.0 — Native Runtime, Living Studio (2026-11-29)
+
+- `lattice-render` Rust 크레이트, 네이티브 PDF 추출(`360.68x` 가속) + 4개 Tree-sitter AST 청커, 직접 `llm_http`/`embed_http`, SQLite `cloud_budget_ledger`, SIMD `LATHNSW1` + Leiden 글로벌 GraphRAG(`/api/brain/communities`, `/api/search/global`), 3D 브레인 탐색기 레이아웃(`dim=3d`, `CommunitiesPanel.tsx`, `?node=` 딥링크)을 추가했습니다.
+- SQLite `durable_workflow_runs`, `MultiAgentRunner`(5역할 블랙보드 + 25개 네이티브 도구), 아웃바운드 MCP 클라이언트(`/mcp/servers/{id}/{discover,call}`), 워크플로 SSE 스트림, `/api/realtime/ws` 재연결 재생, SQLite `audit_events` SIEM 내보내기, ReactFlow DAG 스튜디오 + `StepInspectorDrawer` + 선형 Myers diff를 출시했습니다.
+- Python 워커를 `16`개 연산 라우트로 슬림화하고 `lattice-host`(`451`개 경로 / `496`개 오퍼레이션) 네이티브 `ltcai` Rust CLI·`/host/metrics`·Tauri 2.11 트레이/단축키/딥링크 및 v15 VS Code·브라우저 확장을 통합했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.0.md).
+
+빌드 산출물 — `dist/ltcai-15.0.0-py3-none-any.whl`, `dist/ltcai-15.0.0.tar.gz`, `ltcai-15.0.0.tgz`, `dist/ltcai-15.0.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`.
+
 ## v14.9.0 — Native Paths, Inspectable Runs (2026-11-29)
 
 - HNSW 벡터 검색(`lattice-retrieval`), 규칙 추출(`lattice-core::extract`), HTML/OOXML 파싱(`lattice-ingest::parse`), 2D 힘 기반 그래프 레이아웃(`graph_layout.rs`)을 네이티브 Rust로 전환해 동등성·속도 게이트를 통과했습니다.

@@ -84,13 +84,6 @@ pub(crate) async fn file_action(
     workspace_id: Option<&str>,
     target: &str,
 ) -> Response {
-    if office::classify(target) == office::Target::Unsupported {
-        return named_refusal(
-            "office_format_unsupported",
-            &office::unsupported(crate::intents::language_of(headers), target),
-            "use_agent",
-        );
-    }
     let deduped = match next_available_path(&state.config.agent_root, target) {
         Ok(path) => path,
         Err(name) => {
@@ -276,14 +269,12 @@ impl Turn {
         progress: Option<&FrameSink>,
     ) -> Result<Produced, Refusal> {
         let kind = office::classify(target);
-        if kind == office::Target::Unsupported {
-            return Err(Refusal::Named {
-                error: "office_format_unsupported",
-                detail: office::unsupported(self.lang, target),
-                action: "use_agent",
-            });
-        }
-
+        let inline = inline.filter(|content| match kind {
+            office::Target::Rendered(format) if self.model.is_some() => {
+                office::validate(format, content).is_ok()
+            }
+            _ => true,
+        });
         let (text, mut valid, repaired, attempts, authored) = match inline {
             Some(content) => {
                 let (ok, _reason) = validate_file_content(&content, target);
@@ -325,12 +316,13 @@ impl Turn {
         let bytes = match kind {
             office::Target::Rendered(kind) => {
                 let filename = file_name_of(target);
-                match office::render(&self.state, kind, &filename, &text).await {
+                match office::render(kind, &filename, &text).await {
                     Ok(bytes) => {
-                        action = if kind == "pdf" {
-                            "create_pdf"
-                        } else {
-                            "create_docx"
+                        action = match kind {
+                            lattice_render::RenderFormat::Docx => "create_docx",
+                            lattice_render::RenderFormat::Pdf => "create_pdf",
+                            lattice_render::RenderFormat::Xlsx => "create_xlsx",
+                            lattice_render::RenderFormat::Pptx => "create_pptx",
                         };
                         valid = true;
                         bytes
@@ -344,7 +336,7 @@ impl Turn {
                     }
                 }
             }
-            office::Target::Text | office::Target::Unsupported => text.as_bytes().to_vec(),
+            office::Target::Text => text.as_bytes().to_vec(),
         };
 
         Ok(Produced {

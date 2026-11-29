@@ -11,7 +11,7 @@ from lattice_brain.runtime.hooks import dispatch_tool
 from latticeai.core.messages import http_error, resolve_language
 from latticeai.core.permission_mode import is_circuit_breaker
 from latticeai.core.tool_governor import classify_tool_call
-from latticeai.tools import ToolError
+from latticeai.tools import ToolError, registered_tools
 
 SEAM_ENV_VAR = "LATTICEAI_AGENT_TOOL_SEAM"
 
@@ -151,6 +151,9 @@ def create_agent_worker_seam_router(
             dispatch_service.check_role(tool, current_user)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        if tool not in registered_tools():
+            return {"error": f"Unknown worker pointer tool: {tool}"}
 
         def _run() -> Any:
             return dispatch_tool(

@@ -1,67 +1,202 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{nonce}}'; style-src 'nonce-{{nonce}}'; base-uri 'none'; form-action 'none'">
   <title>Lattice AI</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; }
-    .wrap { display: grid; grid-template-rows: 1fr auto; height: 100vh; }
-    #messages { padding: 12px; overflow: auto; white-space: pre-wrap; }
-    .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px; border-top: 1px solid #3333; }
-    textarea { width: 100%; min-height: 72px; resize: vertical; font: inherit; }
-    button { padding: 8px 12px; font: inherit; cursor: pointer; }
+  <style nonce="{{nonce}}">
+    body { margin: 0; padding: 0 12px; color: var(--vscode-foreground); font: var(--vscode-font-size) var(--vscode-font-family); }
+    main { display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; }
+    header, footer { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 0; }
+    footer { position: sticky; bottom: 0; background: var(--vscode-sideBar-background, var(--vscode-editor-background)); border-top: 1px solid var(--vscode-panel-border); }
+    textarea { box-sizing: border-box; flex: 1 0 100%; min-height: 65px; resize: vertical; padding: 8px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent); font: inherit; }
+    button { border: 1px solid transparent; padding: 4px 8px; font: inherit; cursor: pointer; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+    button:hover { background: var(--vscode-button-hoverBackground); }
+    button:focus-visible, textarea:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+    .secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+    .secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+    #context { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 12px; }
+    #context[aria-pressed="true"] { border-color: var(--vscode-focusBorder); }
+    #model { overflow-wrap: anywhere; }
+    article { padding: 12px 0; overflow-wrap: anywhere; border-top: 1px solid var(--vscode-panel-border); }
+    article div { white-space: pre-wrap; }
+    article h2, article h3, article p, article ul, article ol { margin: 6px 0; }
+    article blockquote { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--vscode-textBlockQuote-border); }
+    pre { overflow: auto; padding: 8px; background: var(--vscode-textCodeBlock-background); }
+    pre, code { font-family: var(--vscode-editor-font-family, monospace); }
+    small { display: block; margin-top: 8px; color: var(--vscode-descriptionForeground); }
+    #status { color: var(--vscode-errorForeground); }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div id="messages"></div>
-    <div class="row">
-      <textarea id="input" placeholder="Ask Lattice AI..."></textarea>
-      <button id="send">Send</button>
-    </div>
-  </div>
-  <script>
+  <main>
+    <header>
+      <button id="model" type="button" class="secondary">Choose model</button>
+      <button id="context" type="button" class="secondary" aria-pressed="false" hidden></button>
+    </header>
+    <section id="messages" aria-label="Conversation"></section>
+    <footer>
+      <textarea id="input" aria-label="Prompt" placeholder="Ask Lattice AI…"></textarea>
+      <button id="send" type="button">Send</button>
+      <button id="stop" type="button" class="secondary" hidden>Stop Streaming</button>
+      <span id="status" role="status"></span>
+    </footer>
+  </main>
+  <script nonce="{{nonce}}">
     const vscode = acquireVsCodeApi();
-    const messagesEl = document.getElementById("messages");
-    const inputEl = document.getElementById("input");
-    const sendBtn = document.getElementById("send");
-    let assistantBuffer = "";
+    const byId = (id) => document.getElementById(id);
+    const messages = byId("messages");
+    const input = byId("input");
+    const send = byId("send");
+    const stop = byId("stop");
+    const model = byId("model");
+    const context = byId("context");
+    const status = byId("status");
+    let attach = false;
+    let contextVersion;
+    let buffer = "";
+    let assistant;
+    let frame;
 
-    function appendLine(prefix, text) {
-      const p = document.createElement("div");
-      p.textContent = prefix + text;
-      messagesEl.appendChild(p);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+    function append(parent, tag, text) {
+      const element = document.createElement(tag);
+      element.textContent = text ?? "";
+      parent.appendChild(element);
+      return element;
     }
 
-    sendBtn.addEventListener("click", () => {
-      const text = inputEl.value.trim();
-      if (!text) return;
-      appendLine("You: ", text);
-      assistantBuffer = "";
-      vscode.postMessage({ type: "send", text });
-      inputEl.value = "";
-    });
+    function turn(label, text) {
+      const article = append(messages, "article");
+      append(article, "strong", label);
+      return append(article, "div", text);
+    }
 
-    window.addEventListener("message", (event) => {
-      const msg = event.data;
-      if (msg.type === "prefill") {
-        inputEl.value = msg.text || "";
-        inputEl.focus();
+    function inline(parent, text) {
+      for (const value of text.split(/(\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*)/g)) {
+        if (value.startsWith("`") && value.endsWith("`") && value.length > 1) append(parent, "code", value.slice(1, -1));
+        else if (value.startsWith("**") && value.endsWith("**") && value.length > 4) append(parent, "strong", value.slice(2, -2));
+        else parent.appendChild(document.createTextNode(value));
       }
-      if (msg.type === "startAssistant") {
-        appendLine("AI: ", "");
+    }
+
+    function renderProse(part) {
+      let paragraph;
+      let list;
+      for (const line of part.trim().split("\n")) {
+        const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+        const bullet = /^(?:([-*+])|(\d+)\.)\s+(.+)$/.exec(line);
+        const quote = /^>\s?(.*)$/.exec(line);
+        if (bullet) {
+          const tag = bullet[1] ? "UL" : "OL";
+          if (list?.tagName !== tag) {
+            list = append(assistant, tag.toLowerCase());
+            if (bullet[2]) list.start = Number(bullet[2]);
+          }
+          inline(append(list, "li"), bullet[3]);
+        } else {
+          list = undefined;
+          if (heading) inline(append(assistant, heading[1].length < 3 ? "h2" : "h3"), heading[2]);
+          else if (quote) inline(append(assistant, "blockquote"), quote[1]);
+          else if (line.trim()) {
+            if (paragraph) paragraph.appendChild(document.createTextNode("\n"));
+            else paragraph = append(assistant, "p");
+            inline(paragraph, line);
+            continue;
+          }
+        }
+        paragraph = undefined;
       }
-      if (msg.type === "chunk") {
-        assistantBuffer += msg.chunk || "";
-        const last = messagesEl.lastElementChild;
-        if (last) last.textContent = "AI: " + assistantBuffer;
+    }
+
+    function renderMarkdown() {
+      if (!assistant) return;
+      assistant.replaceChildren();
+      for (const [index, part] of buffer.split(/^\x60\x60\x60[^\r\n]*\r?$/m).entries()) {
+        if (index % 2 === 0) {
+          renderProse(part);
+          continue;
+        }
+        const code = part.replace(/^\r?\n|\r?\n$/g, "");
+        append(append(assistant, "pre"), "code", code);
+        for (const [type, label] of [["copy", "Copy code"], ["insert", "Insert code"]]) {
+          const button = append(assistant, "button", label);
+          button.className = "secondary";
+          button.addEventListener("click", () => vscode.postMessage({ type, text: code }));
+        }
       }
-      if (msg.type === "error") {
-        appendLine("Error: ", msg.message || "Unknown error");
+    }
+
+    function submit() {
+      if (send.disabled || !input.value.trim()) return;
+      send.disabled = true;
+      vscode.postMessage({ type: "send", text: input.value, contextVersion: attach ? contextVersion : undefined });
+      input.value = "";
+    }
+
+    send.addEventListener("click", submit);
+    stop.addEventListener("click", () => vscode.postMessage({ type: "stop" }));
+    model.addEventListener("click", () => vscode.postMessage({ type: "pickModel" }));
+    context.addEventListener("click", () => {
+      attach = !attach;
+      context.setAttribute("aria-pressed", String(attach));
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        submit();
       }
     });
+    window.addEventListener("message", ({ data: message }) => {
+      switch (message.type) {
+        case "prefill":
+          input.value = message.text;
+          input.focus();
+          break;
+        case "start":
+          send.disabled = true;
+          stop.hidden = false;
+          status.textContent = "";
+          buffer = "";
+          turn("You", message.text);
+          assistant = turn("Lattice AI", "");
+          input.scrollIntoView({ block: "end" });
+          break;
+        case "chunk":
+          buffer += message.chunk;
+          if (!frame) frame = requestAnimationFrame(() => {
+            frame = undefined;
+            if (assistant) assistant.textContent = buffer;
+          });
+          break;
+        case "grounding":
+          if (assistant) append(assistant.parentElement, "small", message.text);
+          break;
+        case "done":
+          if (frame) cancelAnimationFrame(frame);
+          frame = undefined;
+          renderMarkdown();
+          if (message.stopped && assistant) append(assistant.parentElement, "small", "Streaming stopped.");
+          send.disabled = false;
+          stop.hidden = true;
+          break;
+        case "context":
+          attach = attach && contextVersion === message.version;
+          contextVersion = message.version;
+          context.setAttribute("aria-pressed", String(attach));
+          context.textContent = message.label;
+          context.title = message.label ? "Attach active file context" : "";
+          context.hidden = !message.label;
+          break;
+        case "model":
+          model.textContent = message.current || "Choose model";
+          break;
+        case "error":
+          status.textContent = message.message;
+          break;
+      }
+    });
+    vscode.postMessage({ type: "ready" });
   </script>
 </body>
 </html>

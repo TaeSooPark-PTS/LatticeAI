@@ -247,12 +247,6 @@ async fn create_document(
     if let Err(r) = require_user(&state.auth, &headers) {
         return r;
     }
-    let Some(worker) = state.worker.clone() else {
-        return detail(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "render seam is not configured",
-        );
-    };
     let payload: Value = if body.is_empty() {
         json!({})
     } else {
@@ -261,48 +255,195 @@ async fn create_document(
             Err(_) => return detail(StatusCode::UNPROCESSABLE_ENTITY, "invalid JSON"),
         }
     };
-    match worker
-        .post_idempotent_compute(&format!("/worker/render/{kind}"), &payload)
-        .await
+    let (default_name, bytes, row_count, slide_count) = match render_native_document(&payload, kind)
     {
-        Ok(answer) => {
-            let filename = answer
-                .get("filename")
+        Ok(rendered) => rendered,
+        Err(err) => return detail(StatusCode::BAD_REQUEST, &err),
+    };
+    let filename = payload
+        .get("filename")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| normalize_ext(s, kind))
+        .unwrap_or_else(|| default_name.to_string());
+    let path = match state.workspace.resolve(&filename) {
+        Ok(p) => p,
+        Err(err) => return tool_err(&err.message),
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Err(err) = std::fs::write(&path, &bytes) {
+        return tool_err(&err.to_string());
+    }
+    let mut result = serde_json::Map::new();
+    result.insert("path".into(), json!(state.workspace.relative(&path)));
+    result.insert("bytes".into(), json!(bytes.len() as i64));
+    result.insert("renderer".into(), json!("native"));
+    if let Some(rows) = row_count {
+        result.insert("rows".into(), json!(rows));
+    }
+    if let Some(slides) = slide_count {
+        result.insert("slides".into(), json!(slides));
+    }
+    tool_ok(&state.workspace, Value::Object(result))
+}
+
+fn normalize_ext(name: &str, ext: &str) -> String {
+    let suffix = format!(".{ext}");
+    if name.to_ascii_lowercase().ends_with(&suffix) {
+        name.to_string()
+    } else {
+        format!("{name}{suffix}")
+    }
+}
+
+type RenderedDocument = (&'static str, Vec<u8>, Option<usize>, Option<usize>);
+
+fn render_native_document(payload: &Value, kind: &str) -> Result<RenderedDocument, String> {
+    match kind {
+        "docx" => {
+            let title = payload
+                .get("title")
                 .and_then(Value::as_str)
-                .unwrap_or("document");
-            let b64 = answer
-                .get("content_b64")
+                .unwrap_or("Document");
+            let body = payload
+                .get("body")
+                .or_else(|| payload.get("content"))
+                .or_else(|| payload.get("text"))
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            use base64::Engine;
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(b64)
+            let sections: Vec<lattice_render::DocSection> = payload
+                .get("sections")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            let obj = item.as_object()?;
+                            Some(lattice_render::DocSection {
+                                heading: obj
+                                    .get("heading")
+                                    .or_else(|| obj.get("title"))
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                                body: obj
+                                    .get("body")
+                                    .or_else(|| obj.get("text"))
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .to_string(),
+                            })
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
-            let path = match state.workspace.resolve(filename) {
-                Ok(p) => p,
-                Err(err) => return tool_err(&err.message),
-            };
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            if let Err(err) = std::fs::write(&path, &bytes) {
-                return tool_err(&err.to_string());
-            }
-            let mut result = serde_json::Map::new();
-            result.insert("path".into(), json!(state.workspace.relative(&path)));
-            result.insert("bytes".into(), json!(bytes.len() as i64));
-            if let Some(rows) = answer.get("rows") {
-                result.insert("rows".into(), rows.clone());
-            }
-            if let Some(slides) = answer.get("slides") {
-                result.insert("slides".into(), slides.clone());
-            }
-            tool_ok(&state.workspace, Value::Object(result))
+            let bytes =
+                lattice_render::render_docx(title, body, &sections).map_err(|e| e.to_string())?;
+            Ok(("document.docx", bytes, None, None))
         }
-        Err(err) => detail(
-            StatusCode::from_u16(err.status().unwrap_or(502)).unwrap_or(StatusCode::BAD_GATEWAY),
-            &err.to_string(),
-        ),
+        "xlsx" => {
+            let sheet_name = payload
+                .get("sheet_name")
+                .and_then(Value::as_str)
+                .unwrap_or("Sheet1");
+            let rows: Vec<Vec<lattice_render::Cell>> = payload
+                .get("rows")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .map(|row| {
+                            row.as_array()
+                                .map(|cells| {
+                                    cells
+                                        .iter()
+                                        .map(|cell| match cell {
+                                            Value::Null => lattice_render::Cell::Empty,
+                                            Value::Number(n) => n
+                                                .as_f64()
+                                                .map(lattice_render::Cell::Number)
+                                                .unwrap_or_else(|| {
+                                                    lattice_render::Cell::Text(n.to_string())
+                                                }),
+                                            Value::String(s) => {
+                                                lattice_render::Cell::Text(s.clone())
+                                            }
+                                            other => lattice_render::Cell::Text(other.to_string()),
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let count = rows.len();
+            let bytes =
+                lattice_render::render_xlsx(sheet_name, &rows).map_err(|e| e.to_string())?;
+            Ok(("spreadsheet.xlsx", bytes, Some(count), None))
+        }
+        "pptx" => {
+            let title = payload
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("Presentation");
+            let slides: Vec<lattice_render::Slide> = payload
+                .get("slides")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            let obj = item.as_object()?;
+                            let slide_title = obj
+                                .get("title")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let bullets = obj
+                                .get("bullets")
+                                .and_then(Value::as_array)
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(Value::as_str)
+                                        .map(str::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_else(|| {
+                                    obj.get("body")
+                                        .and_then(Value::as_str)
+                                        .map(|text| text.lines().map(str::to_string).collect())
+                                        .unwrap_or_default()
+                                });
+                            Some(lattice_render::Slide {
+                                title: slide_title,
+                                bullets,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let count = slides.len();
+            let bytes = lattice_render::render_pptx(title, &slides).map_err(|e| e.to_string())?;
+            Ok(("presentation.pptx", bytes, None, Some(count)))
+        }
+        "pdf" => {
+            let title = payload
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("Document");
+            let body = payload
+                .get("body")
+                .or_else(|| payload.get("content"))
+                .or_else(|| payload.get("text"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let bytes = lattice_render::render_pdf(title, body).map_err(|e| e.to_string())?;
+            Ok(("document.pdf", bytes, None, None))
+        }
+        _ => Err(format!("unsupported format '{kind}'")),
     }
 }
 

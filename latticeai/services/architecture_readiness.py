@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List
 
-ARCHITECTURE_VERSION_TARGET = "14.9.0"
+ARCHITECTURE_VERSION_TARGET = "15.0.0"
 
 PREFERRED_REFACTORING_ORDER = [
     "agent-runtime",

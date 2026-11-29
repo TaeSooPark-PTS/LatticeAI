@@ -23,6 +23,10 @@ export type Brain3DNodeInput = {
   degree?: number;
   status?: string;
   updatedAt?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  communityId?: number;
   raw?: Record<string, unknown>;
 };
 
@@ -181,8 +185,38 @@ export function classifyHemisphere(nodeType: string): BrainHemisphere {
   return LEFT_HEMISPHERE_TYPES.has(nodeType.trim().toLowerCase()) ? "left" : "right";
 }
 
+const COMMUNITY_COLORS = [
+  0x38bdf8,
+  0xa78bfa,
+  0x34d399,
+  0xf59e0b,
+  0xf472b6,
+  0x22d3ee,
+  0x818cf8,
+  0xfb923c,
+];
+
 export function colorForNodeType(nodeType: string): number {
   return TYPE_COLORS[nodeType.trim().toLowerCase()] ?? 0x38bdf8;
+}
+
+export function colorForCommunity(communityId: number | undefined, nodeType: string): number {
+  if (typeof communityId === "number" && Number.isFinite(communityId) && communityId >= 0) {
+    return COMMUNITY_COLORS[Math.floor(communityId) % COMMUNITY_COLORS.length]!;
+  }
+  return colorForNodeType(nodeType);
+}
+
+function readAxis(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function spatialCoords(node: Brain3DNodeInput): { x: number; y: number; z: number } | null {
+  const x = readAxis(node.x ?? node.raw?.x);
+  const y = readAxis(node.y ?? node.raw?.y);
+  const z = readAxis(node.z ?? node.raw?.z);
+  if (x === null || y === null || z === null) return null;
+  return { x, y, z };
 }
 
 export function isSupersededNode(node: Brain3DNodeInput): boolean {
@@ -258,15 +292,17 @@ export function layoutBrainHemispheres(
     const shellZ = Math.sin(phi) * Math.sin(theta) * 1.18;
 
     const gyri = 1 + 0.09 * Math.sin(theta * 5 + phi * 3);
-    const rx = sign * (fissure + (Math.abs(lobe[0]) * 0.46 + shellX * radial * 0.68) * volume * gyri);
-    const ry = (lobe[1] * 0.44 + shellY * radial * 0.76) * volume * gyri;
-    const rz = (lobe[2] * 0.46 + shellZ * radial * 0.88) * volume * gyri;
+    const server3d = spatialCoords(node);
+    const rx = server3d ? server3d.x * growth.scale : sign * (fissure + (Math.abs(lobe[0]) * 0.46 + shellX * radial * 0.68) * volume * gyri);
+    const ry = server3d ? server3d.y * growth.scale : (lobe[1] * 0.44 + shellY * radial * 0.76) * volume * gyri;
+    const rz = server3d ? server3d.z * growth.scale : (lobe[2] * 0.46 + shellZ * radial * 0.88) * volume * gyri;
 
     const importance = clampValue(node.importance ?? 0.45, 0.1, 1);
     const degreeBoost = Math.min(0.45, (node.degree ?? 0) * 0.035);
     const superseded = isSupersededNode(node);
     const recent = !superseded && isRecentNode(node, nowMs);
     const radius = Number(((0.055 + importance * 0.065 + degreeBoost * 0.05) * (superseded ? 0.72 : 1)).toFixed(4));
+    const communityId = node.communityId ?? readAxis(node.raw?.community_id) ?? undefined;
 
     return {
       id: node.id,
@@ -281,7 +317,7 @@ export function layoutBrainHemispheres(
       importance,
       superseded,
       recent,
-      colorHex: colorForNodeType(normalizedType),
+      colorHex: colorForCommunity(communityId, normalizedType),
     };
   });
 }

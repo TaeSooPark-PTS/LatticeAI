@@ -142,6 +142,56 @@ pub async fn resolve_query_embedding_with_contract(
         QueryEmbeddingPlan::Neural(active) => active,
         QueryEmbeddingPlan::LocalFallback(_) => return QueryEmbedResolution::default(),
     };
+    if let Some(embedder_res) = lattice_core::embed_http::Embedder::from_env() {
+        let query_vec = match embedder_res {
+            Ok(embedder) => match embedder.embed(std::slice::from_ref(&trimmed)).await {
+                Ok(out) => {
+                    let is_hash = matches!(embedder, lattice_core::embed_http::Embedder::Hash(_))
+                        || EmbeddingIndexContract::is_hash_model_id(&out.contract.model_id);
+                    let Some(first) = out.vectors.into_iter().next() else {
+                        return QueryEmbedResolution {
+                            semantic_contract: Some(contract),
+                            query_vector: None,
+                            degraded_reason: Some("query_embed_empty_vectors".into()),
+                        };
+                    };
+                    QueryVectorOverride {
+                        model_id: out.contract.model_id,
+                        vector: first,
+                        is_hash_fallback: is_hash,
+                    }
+                }
+                Err(err) => {
+                    return QueryEmbedResolution {
+                        semantic_contract: Some(contract),
+                        query_vector: None,
+                        degraded_reason: Some(format!("query_embed_http_failed: {err}")),
+                    };
+                }
+            },
+            Err(err) => {
+                return QueryEmbedResolution {
+                    semantic_contract: Some(contract),
+                    query_vector: None,
+                    degraded_reason: Some(format!("query_embed_http_config: {err}")),
+                };
+            }
+        };
+        if let Some(reason) =
+            contract.query_vector_mismatch(&query_vec.model_id, query_vec.vector.len())
+        {
+            return QueryEmbedResolution {
+                semantic_contract: Some(contract),
+                query_vector: None,
+                degraded_reason: Some(format!("query_embed_contract_mismatch: {reason}")),
+            };
+        }
+        return QueryEmbedResolution {
+            semantic_contract: Some(contract),
+            query_vector: Some(query_vec),
+            degraded_reason: None,
+        };
+    }
     let Some(seam) = seam else {
         return QueryEmbedResolution {
             semantic_contract: Some(contract),

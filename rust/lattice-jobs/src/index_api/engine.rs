@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use lattice_core::embed_http::Embedder;
 use lattice_core::graph_write::types::SuppliedVector;
 use lattice_core::graph_write::{Clock, GraphWriter, SystemClock};
 use lattice_core::worker::WorkerSeamClient;
@@ -11,17 +14,26 @@ pub(crate) async fn drain_once(
     limit: usize,
     seam: Option<WorkerSeamClient>,
 ) -> Result<crate::tick::DrainOutcome, String> {
-    let Some(seam) = seam else {
+    let native = Embedder::from_env()
+        .transpose()
+        .map_err(|error| error.to_string())?
+        .map(Arc::new);
+    if seam.is_none() && native.is_none() {
         return tokio::task::spawn_blocking(move || drain_queue(&graph, &db, limit))
             .await
             .map_err(|error| error.to_string());
-    };
+    }
+    let semantic_upgrade = native
+        .as_deref()
+        .is_none_or(|provider| matches!(provider, Embedder::Http(_)));
     let claimed = {
         let db = db.clone();
         tokio::task::spawn_blocking(move || {
-            let upgraded = enqueue_fallback_upgrade_jobs(&db, limit.saturating_mul(2).max(32));
-            if upgraded > 0 {
-                eprintln!("lattice-jobs: enqueued {upgraded} semantic upgrade job(s)");
+            if semantic_upgrade {
+                let upgraded = enqueue_fallback_upgrade_jobs(&db, limit.saturating_mul(2).max(32));
+                if upgraded > 0 {
+                    eprintln!("lattice-jobs: enqueued {upgraded} semantic upgrade job(s)");
+                }
             }
             claim_pending(&db, limit)
         })
@@ -38,7 +50,7 @@ pub(crate) async fn drain_once(
             .await
             .map_err(|error| error.to_string())?
     };
-    let supplied = match embed_texts_batched(&seam, &items).await {
+    let supplied = match embed_texts_batched(seam.as_ref(), native, &items).await {
         Ok(supplied) => supplied,
         Err(error) => {
             let db = db.clone();
@@ -61,7 +73,8 @@ pub(crate) async fn drain_once(
 }
 
 async fn embed_texts_batched(
-    seam: &WorkerSeamClient,
+    seam: Option<&WorkerSeamClient>,
+    native: Option<Arc<Embedder>>,
     items: &[(String, String, String)],
 ) -> Result<Vec<(String, SuppliedVector)>, String> {
     use crate::drain::{embed_batches, embed_inflight, is_worker_busy_status, EMBED_BATCH};
@@ -76,27 +89,39 @@ async fn embed_texts_batched(
     for wave in batches.chunks(width) {
         let mut set = tokio::task::JoinSet::new();
         for batch in wave {
-            let seam = seam.clone();
+            let seam = seam.cloned();
+            let native = native.clone();
             let texts: Vec<String> = batch.iter().map(|item| item.2.clone()).collect();
             let ids: Vec<String> = batch.iter().map(|item| item.1.clone()).collect();
             set.spawn(async move {
-                let payload = seam
-                    .post_json(
+                let payload = if let Some(native) = native {
+                    native
+                        .embed(&texts)
+                        .await
+                        .map(|batch| batch.worker_payload())
+                        .map_err(|error| error.to_string())
+                } else {
+                    let seam = seam.expect("embedding transport selected");
+                    seam.post_idempotent_compute(
                         "/worker/embed",
                         &serde_json::json!({ "texts": texts, "kind": "passage" }),
                     )
-                    .await;
+                    .await
+                    .map_err(|error| match &error {
+                        WorkerSeamError::Rejected { status, .. }
+                            if is_worker_busy_status(*status) =>
+                        {
+                            format!("worker embed answered {status}: busy")
+                        }
+                        other => other.to_string(),
+                    })
+                };
                 (ids, payload)
             });
         }
         while let Some(joined) = set.join_next().await {
             let (ids, payload) = joined.map_err(|error| error.to_string())?;
-            let payload = payload.map_err(|error| match &error {
-                WorkerSeamError::Rejected { status, .. } if is_worker_busy_status(*status) => {
-                    format!("worker embed answered {status}: busy")
-                }
-                other => other.to_string(),
-            })?;
+            let payload = payload?;
             let model_id = payload
                 .get("model_id")
                 .and_then(Value::as_str)

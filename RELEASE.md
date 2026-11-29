@@ -17,6 +17,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.0.0 — Native Runtime, Living Studio (2026-11-29)
+
+- Added the `lattice-render` Rust crate, native PDF extraction (`360.68x` speedup) + 4 Tree-sitter ASTs, direct `llm_http`/`embed_http`, SQLite `cloud_budget_ledger`, SIMD `LATHNSW1` + Leiden Global GraphRAG (`/api/brain/communities`, `/api/search/global`), and 3D Brain Explorer layout (`dim=3d`, `CommunitiesPanel.tsx`, `?node=` deep links).
+- Shipped SQLite `durable_workflow_runs`, `MultiAgentRunner` (5-role Blackboard + 25 native tools), outbound MCP client (`/mcp/servers/{id}/{discover,call}`), SSE workflow streaming, `/api/realtime/ws` replay, SQLite `audit_events` SIEM export, and ReactFlow DAG Studio + `StepInspectorDrawer` + linear Myers diff.
+- Slimmed Python worker to `16` compute routes ahead of the `451`-path / `496`-op `lattice-host` gateway, shipped native `ltcai` CLI + `/host/metrics` + Tauri 2.11 tray/shortcuts/deeplinks, and updated VS Code & Browser extensions.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.0.0.md).
+
+Build artifacts — `dist/ltcai-15.0.0-py3-none-any.whl`, `dist/ltcai-15.0.0.tar.gz`, `ltcai-15.0.0.tgz`, `dist/ltcai-15.0.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.0.0_aarch64.dmg`.
+
 ## v14.9.0 — Native Paths, Inspectable Runs (2026-11-29)
 
 - Moved HNSW vector search (`lattice-retrieval`), rule extraction (`lattice-core::extract`), HTML/OOXML parsing (`lattice-ingest::parse`), and 2D force-directed graph layout (`graph_layout.rs`) natively into Rust with parity and speedup gates.

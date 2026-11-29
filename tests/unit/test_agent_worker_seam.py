@@ -324,7 +324,7 @@ def test_a_rate_limited_worker_gets_the_limiters_own_answer():
 @pytest.mark.parametrize(
     ("path", "body"),
     [
-        ("/agent/tool", {"tool": "read_file", "args": {"path": "a.md"}}),
+        ("/agent/tool", {"tool": "computer_click", "args": {"x": 5, "y": 7}}),
     ],
 )
 def test_the_side_effecting_routes_are_404_until_the_host_opens_the_seam(
@@ -338,7 +338,7 @@ def test_the_side_effecting_routes_are_404_until_the_host_opens_the_seam(
 def test_the_gate_is_read_per_request_so_it_follows_the_environment(monkeypatch):
     client = _client()
     monkeypatch.delenv(SEAM_ENV_VAR, raising=False)
-    body = {"tool": "read_file", "args": {"path": "a.md"}}
+    body = {"tool": "computer_click", "args": {"x": 5, "y": 7}}
     assert client.post("/agent/tool", json=body).status_code == 404
     monkeypatch.setenv(SEAM_ENV_VAR, "1")
     assert client.post("/agent/tool", json=body).status_code == 200
@@ -347,14 +347,14 @@ def test_the_gate_is_read_per_request_so_it_follows_the_environment(monkeypatch)
 @pytest.mark.parametrize("value", ["0", "true", "yes", ""])
 def test_only_the_exact_value_one_opens_the_seam(monkeypatch, value):
     monkeypatch.setenv(SEAM_ENV_VAR, value)
-    response = _client().post("/agent/tool", json={"tool": "read_file"})
+    response = _client().post("/agent/tool", json={"tool": "computer_click"})
     assert response.status_code == 404
 
 
 def test_a_closed_seam_answers_before_authentication_is_even_consulted(seam_off):
     limiter = RecordingLimiter()
     response = _client(user=None, limiter=limiter).post(
-        "/agent/tool", json={"tool": "read_file"}
+        "/agent/tool", json={"tool": "computer_click"}
     )
     assert response.status_code == 404
     assert limiter.calls == []
@@ -421,36 +421,10 @@ def test_overwriting_a_binary_document_is_fail_closed(seam_on):
     assert dispatch.probe_calls == [("create_docx", "report.docx")]
 
 
-def test_creating_a_new_document_is_additive_and_runs(seam_on):
-    dispatch = FakeDispatch(exists=False)
-    response = _client(dispatch=dispatch).post(
-        "/agent/tool",
-        json={"tool": "create_docx", "args": {"filename": "report.docx"}},
-    )
-    assert response.status_code == 200
-    assert dispatch.probe_calls == [("create_docx", "report.docx")]
-
-
-def test_a_dispatch_port_without_the_probe_classifies_as_additive(seam_on):
-    response = _client(dispatch=ProbelessDispatch()).post(
-        "/agent/tool",
-        json={"tool": "create_docx", "args": {"filename": "report.docx"}},
-    )
-    assert response.status_code == 200
-
-
-def test_an_overwrite_of_a_text_file_is_allowed_because_it_can_be_staged(seam_on):
-    response = _client(dispatch=FakeDispatch(exists=True)).post(
-        "/agent/tool",
-        json={"tool": "write_file", "args": {"path": "notes.md", "content": "x"}},
-    )
-    assert response.status_code == 200
-
-
 def test_a_role_denial_from_the_shipped_service_stays_a_403(seam_on):
     denial = HTTPException(status_code=403, detail="admin only")
     response = _client(dispatch=FakeDispatch(role_error=denial)).post(
-        "/agent/tool", json={"tool": "read_file", "args": {"path": "a.md"}}
+        "/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}}
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "admin only"
@@ -459,7 +433,7 @@ def test_a_role_denial_from_the_shipped_service_stays_a_403(seam_on):
 def test_a_port_that_raises_permission_error_gets_the_same_403(seam_on):
     response = _client(
         dispatch=FakeDispatch(role_error=PermissionError("no capability"))
-    ).post("/agent/tool", json={"tool": "read_file", "args": {"path": "a.md"}})
+    ).post("/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}})
     assert response.status_code == 403
     assert response.json()["detail"] == "no capability"
 
@@ -471,20 +445,28 @@ def test_a_successful_tool_call_returns_the_handlers_result_verbatim(seam_on):
         execute_tool=lambda name, args: {"lines": 3, "tool": name, "args": args},
     ).post(
         "/agent/tool",
-        json={"tool": "read_file", "args": {"path": "a.md"}, "workspace_id": "ws-1"},
+        json={
+            "tool": "computer_click",
+            "args": {"x": 5, "y": 7},
+            "workspace_id": "ws-1",
+        },
     )
     assert response.status_code == 200
     assert response.json() == {
-        "result": {"lines": 3, "tool": "read_file", "args": {"path": "a.md"}}
+        "result": {"lines": 3, "tool": "computer_click", "args": {"x": 5, "y": 7}}
     }
-    assert dispatch.role_calls == [("read_file", USER)]
+    assert dispatch.role_calls == [("computer_click", USER)]
 
 
 def test_the_call_fires_the_shared_hook_lifecycle_as_an_agent(seam_on):
     hooks = FakeHooks()
     _client(hooks=hooks).post(
         "/agent/tool",
-        json={"tool": "read_file", "args": {"path": "a.md"}, "workspace_id": "ws-1"},
+        json={
+            "tool": "computer_click",
+            "args": {"x": 5, "y": 7},
+            "workspace_id": "ws-1",
+        },
     )
     assert [entry["kind"] for entry in hooks.fired] == ["pre_tool", "post_tool"]
     assert every_source_is_agent(hooks)
@@ -511,7 +493,7 @@ def test_a_tool_failure_is_the_steps_outcome_not_the_requests(seam_on, exc):
         raise exc
 
     response = _client(execute_tool=boom).post(
-        "/agent/tool", json={"tool": "read_file", "args": {"path": "a.md"}}
+        "/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}}
     )
     assert response.status_code == 200
     assert response.json() == {"error": str(exc)}
@@ -522,7 +504,7 @@ def test_a_blocking_pre_tool_hook_is_reported_as_a_step_error(seam_on):
     response = _client(
         hooks=FakeHooks(block="a hook said no"),
         execute_tool=lambda name, args: executed.append(name),
-    ).post("/agent/tool", json={"tool": "read_file", "args": {"path": "a.md"}})
+    ).post("/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}})
     assert response.status_code == 200
     assert response.json() == {"error": "a hook said no"}
     assert executed == []
@@ -538,7 +520,7 @@ def test_a_blank_tool_name_is_a_422(seam_on, tool):
 
 
 def test_tool_requires_an_authenticated_user(seam_on):
-    response = _client(user=None).post("/agent/tool", json={"tool": "read_file"})
+    response = _client(user=None).post("/agent/tool", json={"tool": "computer_click"})
     assert response.status_code == 401
 
 
@@ -546,7 +528,7 @@ def test_args_default_to_an_empty_object(seam_on):
     seen: list = []
     response = _client(
         execute_tool=lambda name, args: seen.append(args) or {"ok": True}
-    ).post("/agent/tool", json={"tool": "todo_read"})
+    ).post("/agent/tool", json={"tool": "computer_move"})
     assert response.status_code == 200
     assert seen == [{}]
 
@@ -574,3 +556,14 @@ def test_the_router_registers_exactly_the_two_seam_paths():
 def test_the_seam_variable_is_not_left_set_by_this_module():
     assert SEAM_ENV_VAR == "LATTICEAI_AGENT_TOOL_SEAM"
     assert os.environ.get(SEAM_ENV_VAR) in (None, "1", "0", "true", "yes", "")
+
+
+def test_native_read_only_tools_do_not_dispatch_on_the_worker(seam_on):
+    calls = []
+    response = _client(execute_tool=lambda name, args: calls.append(name)).post(
+        "/agent/tool", json={"tool": "read_file", "args": {"path": "notes.md"}}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"error": "Unknown worker pointer tool: read_file"}
+    assert calls == []

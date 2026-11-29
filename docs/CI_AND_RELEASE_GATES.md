@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-11-29. Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+> **Status: canonical** — updated 2026-11-29. Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

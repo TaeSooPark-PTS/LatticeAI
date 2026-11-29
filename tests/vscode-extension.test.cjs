@@ -288,3 +288,267 @@ test("LatticeAIClient approvalTokenCache is single-use and attaches Bearer Autho
     server.close();
   }
 });
+
+const moduleLoader = require("node:module");
+const path = require("node:path");
+const { terminalPlatform } = require("../vscode-extension/out/terminalPlatform.js");
+
+const noEvent = () => ({ dispose() {} });
+const fakeVSCode = {
+  __esModule: true,
+  window: { onDidChangeActiveTextEditor: noEvent, showInformationMessage: () => {} },
+  workspace: { onDidCloseTextDocument: noEvent },
+  ViewColumn: { One: 1, Beside: 2 },
+  ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+  EventEmitter: class { fire() {} dispose() {} },
+  TreeItem: class {},
+};
+const originalLoad = moduleLoader._load;
+let studio;
+try {
+  moduleLoader._load = function (name, ...args) {
+    if (name === "vscode") return fakeVSCode;
+    return originalLoad.call(this, name, ...args);
+  };
+  studio = Object.assign(
+    {},
+    require("../vscode-extension/out/editorActions.js"),
+    require("../vscode-extension/out/approvals.js"),
+    require("../vscode-extension/out/ChatPanel.js"),
+    require("../vscode-extension/out/secrets.js"),
+    require("../vscode-extension/out/studioTrees.js"),
+    require("../vscode-extension/out/fileProposals.js"),
+  );
+} finally {
+  moduleLoader._load = originalLoad;
+}
+
+test("Knowledge Garden escapes all server interpolation under a per-document nonce", () => {
+  const injection = '<img src=x onerror="alert(1)">&\'';
+  const input = {
+    brain_dir: injection,
+    structure: { [injection]: { description: injection, count: injection, recent: [injection] } },
+  };
+  const html = studio.renderGardenHTML(input);
+  assert.equal(html.split("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&amp;&#39;").length - 1, 5);
+  assert.doesNotMatch(html, /<img|<script|unsafe-inline/);
+  const styleNonce = html.match(/<style nonce="([^"]+)"/)[1];
+  assert.ok(html.includes(`default-src 'none'; style-src 'nonce-${styleNonce}'`));
+  assert.notEqual(studio.renderGardenHTML(input).match(/<style nonce="([^"]+)"/)[1], styleNonce);
+  assert.match(studio.renderGardenHTML({ root: "/brain", folders: [{ name: "notes", files: [{ name: "test.md" }] }] }), /test\.md/);
+});
+
+test("repeated approval listings peek, and submitting consumes the cached token", async () => {
+  let submitted;
+  const client = new LatticeAIClient("http://127.0.0.1:4825");
+  client.listApprovals = async () => ({ pending: [null, {}, { run_id: "run", goal: "Review plan" }] });
+  client._post = async (route, body) => {
+    assert.equal(route, "/agent/resume");
+    submitted = body.approval_token;
+    return { status: "approved" };
+  };
+  client.cacheApprovalToken("run", "single-use");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const approvals = await studio.fetchPendingApprovals(client);
+    assert.equal(approvals.length, 1);
+    assert.equal(approvals[0].token, "single-use");
+    assert.equal(client.peekCachedApprovalToken("run"), "single-use");
+  }
+  await client.resumeAgent({ run_id: "run", approved: false });
+  assert.equal(submitted, "single-use");
+  assert.equal(client.peekCachedApprovalToken("run"), undefined);
+});
+
+test("SecretStorage migration saves the effective token before clearing plaintext", async () => {
+  const scopes = { globalValue: "  older-token ", workspaceValue: " current-token " };
+  const events = [];
+  let secret;
+  const storage = {
+    get: async () => secret,
+    store: async (key, value) => {
+      assert.equal(key, "ltcai.authToken");
+      events.push(["store", value]);
+      secret = value;
+    },
+  };
+  const config = {
+    inspect: () => scopes,
+    update: async (key, value, scope) => {
+      assert.equal(key, "authToken");
+      assert.equal(value, undefined);
+      assert.equal(secret, "current-token");
+      events.push(["clear", scope]);
+      delete scopes[scope === 1 ? "globalValue" : "workspaceValue"];
+    },
+  };
+  assert.equal(await studio.migrateAuthToken(storage, config), "current-token");
+  assert.equal(await studio.migrateAuthToken(storage, config), "current-token");
+  assert.deepEqual(events, [["store", "current-token"], ["clear", 2], ["clear", 1]]);
+  const failingStorage = { get: async () => undefined, store: async () => { throw new Error("locked"); } };
+  scopes.globalValue = "preserve";
+  await assert.rejects(studio.migrateAuthToken(failingStorage, config), /locked/);
+  assert.equal(scopes.globalValue, "preserve");
+});
+
+test("first-open ChatPanel waits for ready, then sends the pending prompt once", async () => {
+  const sent = [];
+  const webview = {
+    postMessage: async (message) => { sent.push(message); return true; },
+    onDidReceiveMessage: (callback) => { webview.receive = callback; return noEvent(); },
+  };
+  let dispose;
+  const panel = { webview, reveal() {}, onDidDispose(callback) { dispose = callback; } };
+  fakeVSCode.window.createWebviewPanel = () => panel;
+  const client = {
+    getCurrentModel: async () => "local",
+    async *streamGenerate(text) { assert.equal(text, "Recall this"); yield "Reply"; },
+  };
+  const uri = { fsPath: path.resolve(__dirname, "../vscode-extension") };
+  studio.ChatPanel.createOrShow(uri, client);
+  studio.ChatPanel.sendMessage("Prefill this");
+  studio.ChatPanel.createOrShow(uri, client);
+  assert.deepEqual(sent, []);
+  const nonce = webview.html.match(/<script nonce="([^"]+)"/)[1];
+  assert.ok(webview.html.includes(`script-src 'nonce-${nonce}'`));
+  assert.ok(webview.html.includes(`<style nonce="${nonce}"`));
+  assert.doesNotMatch(webview.html, /unsafe-inline|\.innerHTML/);
+  await webview.receive({ type: "ready" });
+  await webview.receive({ type: "ready" });
+  assert.deepEqual(sent.filter(({ type }) => type === "prefill"), [{ type: "prefill", text: "Prefill this" }]);
+  studio.ChatPanel.sendMessage("Recall this", "Recall this");
+  await new Promise(setImmediate);
+  assert.equal(sent.filter(({ type }) => type === "start").length, 1);
+  assert.deepEqual(sent.find(({ type }) => type === "chunk"), { type: "chunk", chunk: "Reply" });
+  dispose();
+});
+
+test("terminal guidance follows the extension host platform", () => {
+  assert.equal(terminalPlatform("win32"), "Windows (PowerShell)");
+  assert.equal(terminalPlatform("darwin"), "macOS (zsh)");
+  assert.equal(terminalPlatform("linux"), "Linux (POSIX shell)");
+  assert.equal(terminalPlatform(), terminalPlatform(process.platform));
+});
+
+test("tree memory normalization handles real payloads and missing fields", () => {
+  const memories = [
+    { id: "m1", title: "Project notes", content: "Content", kind: "workspace" },
+    { id: "m2", content: "First line\nNext line" },
+    null, { id: "m3", content: "" }, { content: "No ID" },
+  ];
+  const expected = [
+    { id: "m1", title: "Project notes", content: "Content", kind: "workspace" },
+    { id: "m2", title: "First line", content: "First line\nNext line", kind: "" },
+  ];
+  assert.deepEqual(studio.normalizeMemories(memories), expected);
+  assert.deepEqual(studio.normalizeMemories({ memories }), expected);
+  assert.deepEqual(studio.normalizeMemories({ memories: 2 }), []);
+});
+
+test("overwrites stage a proposal and reject stale bases before applying", async () => {
+  const drafts = new studio.FileProposals();
+  const uri = { toString: () => "file:///note.md" };
+  let current = "original";
+  let edits = 0;
+  fakeVSCode.workspace.fs = { stat: async () => ({ type: 1 }) };
+  fakeVSCode.workspace.openTextDocument = async () => ({ getText: () => current, positionAt: (n) => n });
+  fakeVSCode.workspace.applyEdit = async (edit) => {
+    edits++;
+    current = edit.content;
+    return true;
+  };
+  fakeVSCode.window.showTextDocument = async () => {};
+  fakeVSCode.FileType = { File: 1 };
+  fakeVSCode.WorkspaceEdit = class {
+    replace(_uri, _range, content) { this.content = content; }
+  };
+  fakeVSCode.Range = class {};
+  await studio.createOrStageFile(drafts, uri, "note.md", current, "first draft");
+  assert.equal(edits, 0);
+  const [first] = drafts.list();
+  current = "changed elsewhere";
+  await assert.rejects(drafts.decide(first.id, true), /changed/);
+  assert.equal(edits, 0);
+  await drafts.decide(first.id, false);
+  assert.deepEqual(drafts.list(), []);
+  await studio.createOrStageFile(drafts, uri, "note.md", current, "second draft");
+  await drafts.decide(drafts.list()[0].id, true);
+  assert.equal(current, "second draft");
+  assert.equal(edits, 1);
+  drafts.dispose();
+});
+
+test("stopping chat aborts an open HTTP stream and preserves split UTF-8 and grounding", async () => {
+  const seen = [];
+  let disconnected;
+  const closed = new Promise((resolve) => { disconnected = resolve; });
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    const frame = Buffer.from('data: {"chunk":"한"}\n\n');
+    const index = frame.indexOf(Buffer.from("한")) + 1;
+    response.write(frame.subarray(0, index));
+    setImmediate(() => {
+      response.write(frame.subarray(index));
+      response.write('data: {"grounding":{"status":"supported"}}\n\n');
+    });
+    response.on("close", disconnected);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const client = new LatticeAIClient(`http://127.0.0.1:${server.address().port}`);
+    const stop = new AbortController();
+    const options = { signal: stop.signal, onGrounding: (payload) => {
+      seen.push(payload.grounding.status);
+      stop.abort();
+    } };
+    await assert.rejects(async () => {
+      for await (const chunk of client.streamGenerate("hi", undefined, undefined, undefined, options)) seen.push(chunk);
+    }, { name: "AbortError" });
+    await closed;
+    assert.deepEqual(seen, ["한", "supported"]);
+  } finally {
+    server.close();
+  }
+});
+
+test("Brain Chat renders Markdown as safe DOM and dispatches keyboard and code actions", () => {
+  const { JSDOM } = require("jsdom");
+  const { readFileSync } = require("node:fs");
+  const html = readFileSync(path.resolve(__dirname, "../vscode-extension/chatPanel.html"), "utf8");
+  const outgoing = [];
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    beforeParse(window) {
+      window.acquireVsCodeApi = () => ({ postMessage: (message) => outgoing.push(message) });
+      window.HTMLElement.prototype.scrollIntoView = () => {};
+    },
+  });
+  const { document } = dom.window;
+  const emit = (data) => dom.window.dispatchEvent(new dom.window.MessageEvent("message", { data }));
+  assert.equal(outgoing[0].type, "ready");
+  emit({ type: "context", label: "notes.md", version: 1 });
+  document.getElementById("context").click();
+  const input = document.getElementById("input");
+  input.value = "Summarize";
+  input.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", metaKey: true }));
+  assert.equal(outgoing.at(-1).type, "send");
+  assert.equal(outgoing.at(-1).contextVersion, 1);
+  emit({ type: "start", text: "Summarize" });
+  document.getElementById("stop").click();
+  assert.equal(outgoing.at(-1).type, "stop");
+  emit({ type: "chunk", chunk: '# Summary\n- **Point**\n<img src=x>\n```js\nconst value = "<tag>";\n```' });
+  emit({ type: "done" });
+  assert.equal(document.querySelector("article h2").textContent, "Summary");
+  assert.equal(document.querySelector("article li strong").textContent, "Point");
+  assert.equal(document.querySelector("article img"), null);
+  assert.match(document.querySelector("article p").textContent, /<img src=x>/);
+  const buttons = [...document.querySelectorAll("article button")];
+  assert.deepEqual(buttons.map((button) => button.textContent), ["Copy code", "Insert code"]);
+  buttons.forEach((button) => button.click());
+  assert.deepEqual(outgoing.slice(-2).map(({ type, text }) => [type, text]), [
+    ["copy", 'const value = "<tag>";'],
+    ["insert", 'const value = "<tag>";'],
+  ]);
+  assert.equal(document.getElementById("send").disabled, false);
+  dom.window.close();
+});

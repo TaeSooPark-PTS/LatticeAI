@@ -1,6 +1,7 @@
 pub mod backoff;
 pub mod command;
 pub mod health;
+mod lazy;
 mod monitor;
 pub mod port;
 pub mod process;
@@ -36,11 +37,44 @@ pub use worker_env::{
 
 use monitor::{run_health_poller, run_monitor, Shared};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum WorkerMode {
+    #[default]
+    Auto,
+    Required,
+    Disabled,
+}
+
+impl WorkerMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Required => "required",
+            Self::Disabled => "disabled",
+        }
+    }
+
+    fn from_probe(probe: &dyn HostProbe) -> Option<Self> {
+        match probe
+            .env_var("LATTICEAI_WORKER_MODE")?
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "auto" => Some(Self::Auto),
+            "required" => Some(Self::Required),
+            "disabled" => Some(Self::Disabled),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SupervisorConfig {
     pub port: u16,
     pub gateway_port: Option<u16>,
     pub supervise: bool,
+    pub worker_mode: WorkerMode,
     pub runtime_dir: Option<PathBuf>,
     pub log_dir: Option<PathBuf>,
     pub health_interval: Duration,
@@ -57,6 +91,7 @@ impl SupervisorConfig {
             port,
             gateway_port: None,
             supervise: true,
+            worker_mode: WorkerMode::Auto,
             runtime_dir: None,
             log_dir: None,
             health_interval: Duration::from_millis(250),
@@ -66,6 +101,11 @@ impl SupervisorConfig {
             stop_grace: Duration::from_secs(5),
             extra_env: Vec::new(),
         }
+    }
+
+    pub fn with_worker_mode(mut self, mode: WorkerMode) -> Self {
+        self.worker_mode = mode;
+        self
     }
 
     pub fn with_system_dirs(mut self, probe: &dyn HostProbe) -> Self {
@@ -137,6 +177,7 @@ impl std::error::Error for SupervisorError {}
 struct Tasks {
     monitor: Option<JoinHandle<()>>,
     health: Option<JoinHandle<()>>,
+    lazy: Option<JoinHandle<()>>,
 }
 
 #[derive(Clone)]
@@ -144,6 +185,7 @@ pub struct Supervisor {
     shared: Arc<Shared>,
     stop_tx: watch::Sender<bool>,
     tasks: Arc<AsyncMutex<Tasks>>,
+    boot: Arc<AsyncMutex<()>>,
 }
 
 impl Supervisor {
@@ -152,15 +194,42 @@ impl Supervisor {
     }
 
     pub fn with_probe(
-        config: SupervisorConfig,
+        mut config: SupervisorConfig,
         probe: Arc<dyn HostProbe>,
     ) -> Result<Self, SupervisorError> {
+        if config.worker_mode == WorkerMode::Auto {
+            config.worker_mode = WorkerMode::from_probe(probe.as_ref()).unwrap_or(WorkerMode::Auto);
+        }
+        let deferred = config.worker_mode == WorkerMode::Auto
+            && config.supervise
+            && lazy::providers_are_native(probe.as_ref());
+        let process_port = if deferred {
+            find_free_port(
+                config.port.checked_add(1).unwrap_or(DEFAULT_PORT),
+                DEFAULT_SCAN_ATTEMPTS,
+                &[config.port, config.gateway_port.unwrap_or(0)],
+            )
+            .map_err(|error| SupervisorError::Spawn(error.to_string()))?
+        } else {
+            config.port
+        };
         let client = http_client().map_err(|err| SupervisorError::Client(err.to_string()))?;
         Ok(Self {
-            shared: Arc::new(Shared::new(config, probe, client)),
+            shared: Arc::new(Shared::with_mode(
+                config,
+                probe,
+                client,
+                process_port,
+                deferred,
+            )),
             stop_tx: watch::channel(false).0,
             tasks: Arc::new(AsyncMutex::new(Tasks::default())),
+            boot: Arc::new(AsyncMutex::new(())),
         })
+    }
+
+    pub fn worker_mode(&self) -> WorkerMode {
+        self.shared.config.worker_mode
     }
 
     pub fn port(&self) -> u16 {
@@ -168,7 +237,7 @@ impl Supervisor {
     }
 
     pub fn worker_origin(&self) -> String {
-        self.shared.origin()
+        origin_for(self.port())
     }
 
     pub fn client(&self) -> reqwest::Client {
@@ -180,26 +249,69 @@ impl Supervisor {
     }
 
     pub async fn probe_health(&self) -> bool {
+        if self.shared.config.worker_mode == WorkerMode::Disabled
+            || (self.shared.deferred && !self.status().running)
+        {
+            return false;
+        }
         let healthy = check_health(&self.shared.client, &self.shared.origin()).await;
         self.shared.observe_health(healthy);
         self.shared.snapshot().healthy
     }
 
     pub async fn start(&self) -> Result<WorkerStatus, SupervisorError> {
-        let already_started = {
-            let mut state = self.shared.state();
-            let started = state.started;
-            if !started {
-                state.started = true;
-                state.last_error = None;
-            }
-            started
-        };
-        if already_started {
-            return Ok(self.shared.snapshot());
-        }
+        let _boot = self.boot.lock().await;
         self.stop_tx.send_replace(false);
+        if self.shared.config.worker_mode == WorkerMode::Disabled {
+            self.shared.state().started = true;
+            return Ok(self.status());
+        }
+        if self.shared.deferred {
+            let mut tasks = self.tasks.lock().await;
+            if tasks.lazy.is_none() {
+                tasks.lazy = Some(lazy::serve(self.clone()).await?);
+            }
+            self.shared.state().started = true;
+            return Ok(self.status());
+        }
+        if self.shared.state().started {
+            return Ok(self.status());
+        }
+        self.shared.state().started = true;
+        self.start_worker().await
+    }
 
+    pub async fn ensure_worker(&self) -> Result<WorkerStatus, SupervisorError> {
+        let _boot = self.boot.lock().await;
+        if self.shared.config.worker_mode == WorkerMode::Disabled {
+            return Err(SupervisorError::Stopped("worker mode is disabled".into()));
+        }
+        if !self.shared.state().started || *self.stop_tx.borrow() {
+            return Err(SupervisorError::Stopped("supervisor is stopped".into()));
+        }
+        if self.status().healthy {
+            return Ok(self.status());
+        }
+        {
+            let tasks = self.tasks.lock().await;
+            if tasks
+                .monitor
+                .as_ref()
+                .is_some_and(|task| !task.is_finished())
+                || tasks
+                    .health
+                    .as_ref()
+                    .is_some_and(|task| !task.is_finished())
+                    && !self.shared.config.supervise
+            {
+                return Err(SupervisorError::Health("worker is recovering".into()));
+            }
+        }
+        self.start_worker().await
+    }
+
+    async fn start_worker(&self) -> Result<WorkerStatus, SupervisorError> {
+        self.shared.state().last_error = None;
         if !self.shared.config.supervise {
             let mut tasks = self.tasks.lock().await;
             tasks.health = Some(tokio::spawn(run_health_poller(
@@ -214,6 +326,9 @@ impl Supervisor {
         let (gate_tx, gate_rx) = oneshot::channel();
         {
             let mut tasks = self.tasks.lock().await;
+            if let Some(task) = tasks.health.take() {
+                task.abort();
+            }
             tasks.monitor = Some(tokio::spawn(run_monitor(
                 Arc::clone(&self.shared),
                 self.stop_tx.subscribe(),
@@ -236,6 +351,7 @@ impl Supervisor {
 
     pub async fn stop(&self) -> WorkerStatus {
         self.stop_tx.send_replace(true);
+        let _boot = self.boot.lock().await;
         let pid = self.shared.state().pid;
         if let Some(pid) = pid {
             process::terminate(pid);
@@ -259,6 +375,10 @@ impl Supervisor {
         }
         if let Some(handle) = tasks.health.take() {
             handle.abort();
+        }
+        if let Some(handle) = tasks.lazy.take() {
+            handle.abort();
+            let _ = handle.await;
         }
         drop(tasks);
 

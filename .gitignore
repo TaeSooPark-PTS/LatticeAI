@@ -94,5 +94,6 @@ openapi-artifacts/
 
 # Local verification dumps and temporary SQLite WAL/SHM journals (never commit)
 /scratchpad/
+/verification_report.json
 *.db-wal
 *.db-shm

@@ -2,7 +2,7 @@
   "name": "ltcai",
   "displayName": "Lattice AI",
   "description": "Lattice AI extension for the local-first Digital Brain that keeps your knowledge durable across any AI model.",
-  "version": "14.9.0",
+  "version": "15.0.0",
   "publisher": "parktaesoo",
   "license": "MIT",
   "homepage": "https://github.com/TaeSooPark-PTS/LatticeAI#readme",
@@ -106,7 +106,7 @@
       },
       {
         "command": "ltcai.garden",
-        "title": "Lattice AI: Save to Knowledge Garden"
+        "title": "Lattice AI: Save Selection to Brain"
       },
       {
         "command": "ltcai.showGarden",
@@ -159,6 +159,34 @@
       {
         "command": "ltcai.showArtifacts",
         "title": "Lattice AI: Show Run Artifacts"
+      },
+      {
+        "command": "ltcai.setAuthToken",
+        "title": "Lattice AI: Set Auth Token"
+      },
+      {
+        "command": "ltcai.migrateAuthToken",
+        "title": "Lattice AI: Migrate Legacy Auth Token"
+      },
+      {
+        "command": "ltcai.refreshReview",
+        "title": "Refresh Lattice AI Views",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ltcai.reviewApprove",
+        "title": "Approve",
+        "icon": "$(check)"
+      },
+      {
+        "command": "ltcai.reviewReject",
+        "title": "Reject",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ltcai.reviewDiff",
+        "title": "Inspect Diff or Plan",
+        "icon": "$(diff)"
       }
     ],
     "configuration": {
@@ -172,7 +200,8 @@
         "ltcai.authToken": {
           "type": "string",
           "default": "",
-          "description": "Optional Bearer token for authenticated Lattice AI servers (falls back to LATTICEAI_API_TOKEN)."
+          "description": "Legacy Bearer token setting.",
+          "deprecationMessage": "Use the Lattice AI: Set Auth Token command to store credentials securely."
         },
         "ltcai.autoLoadModel": {
           "type": "boolean",
@@ -185,6 +214,123 @@
           "description": "Default model id to auto-load."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ltcai.studio",
+          "title": "Lattice AI",
+          "icon": "media/studio.png"
+        }
+      ]
+    },
+    "views": {
+      "ltcai.studio": [
+        {
+          "type": "webview",
+          "id": "ltcai.brainChat",
+          "name": "Brain Chat"
+        },
+        {
+          "id": "ltcai.proposals",
+          "name": "Proposals & Approvals"
+        },
+        {
+          "id": "ltcai.memories",
+          "name": "Brain Memories & Artifacts"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ltcai.proposals",
+        "contents": "No pending proposals or approvals.\n[Refresh](command:ltcai.refreshReview)"
+      },
+      {
+        "view": "ltcai.memories",
+        "contents": "Saved memories and run artifacts appear here.\n[Refresh](command:ltcai.refreshReview)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "ltcai.editor",
+        "label": "Lattice AI"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "ltcai.editor",
+          "group": "navigation@50"
+        }
+      ],
+      "ltcai.editor": [
+        {
+          "command": "ltcai.explainSelection",
+          "group": "navigation@1",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "ltcai.refactorSelection",
+          "group": "navigation@2",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "ltcai.generateTests",
+          "group": "navigation@3"
+        },
+        {
+          "command": "ltcai.askBrain",
+          "group": "navigation@4"
+        },
+        {
+          "command": "ltcai.garden",
+          "group": "navigation@5",
+          "when": "editorHasSelection"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ltcai.refreshReview",
+          "when": "view == ltcai.proposals || view == ltcai.memories",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ltcai.reviewDiff",
+          "when": "view == ltcai.proposals && viewItem =~ /^(agentApproval|serverProposal|fileProposal)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "ltcai.reviewApprove",
+          "when": "view == ltcai.proposals && viewItem =~ /^(agentApproval|serverProposal|fileProposal)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "ltcai.reviewReject",
+          "when": "view == ltcai.proposals && viewItem =~ /^(agentApproval|serverProposal|fileProposal)$/",
+          "group": "inline@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ltcai.refreshReview",
+          "when": "false"
+        },
+        {
+          "command": "ltcai.reviewApprove",
+          "when": "false"
+        },
+        {
+          "command": "ltcai.reviewReject",
+          "when": "false"
+        },
+        {
+          "command": "ltcai.reviewDiff",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {
@@ -196,7 +342,8 @@
     "publish:vscode": "node ./scripts/vsix-cli.mjs publish-vscode",
     "publish:openvsx": "node ./scripts/vsix-cli.mjs publish-openvsx",
     "publish:all": "npm run build && npm run package:vsix && npm run publish:vscode && npm run publish:openvsx",
-    "install:all": "bash ./scripts/install-all-editors.sh"
+    "install:all": "bash ./scripts/install-all-editors.sh",
+    "typecheck": "tsc -p . --noEmit"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

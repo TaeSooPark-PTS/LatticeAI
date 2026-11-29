@@ -566,22 +566,10 @@ async fn a_docx_is_a_real_render_and_never_prose_under_a_docx_name() {
     assert_eq!(status, 200, "{body}");
     let bytes = std::fs::read(install.agent_root.join("fixture-report.docx")).expect("document");
     assert_eq!(
-        bytes, b"PK\x03\x04 a real enough document",
-        "the bytes are the builder's, not the prose"
-    );
-    assert_ne!(
         bytes,
-        "리트리벌 가중치 정리".as_bytes(),
-        "v11.7.0 wrote exactly this and called it a Word document"
+        lattice_render::render_docx("", "리트리벌 가중치 정리", &[]).expect("native document")
     );
-    let rendered = install.script.rendered();
-    assert_eq!(rendered.len(), 1);
-    assert_eq!(rendered[0]["kind"], "docx");
-    assert_eq!(rendered[0]["body"], "리트리벌 가중치 정리");
-    assert_eq!(
-        rendered[0]["title"], "",
-        "a heading nobody asked for is content this surface invented"
-    );
+    assert!(install.script.rendered().is_empty());
     assert_eq!(body["created_files"][0]["action"], "create_docx");
     assert_eq!(body["artifacts"][0]["previewable"], false);
     assert_eq!(body["artifacts"][0]["valid"], true);
@@ -595,9 +583,12 @@ async fn a_generated_pdf_is_typeset_from_the_model_authored_text() {
     let (status, body) = install.chat(ask("report.pdf 파일 만들어줘")).await;
 
     assert_eq!(status, 200, "{body}");
-    let rendered = install.script.rendered();
-    assert_eq!(rendered[0]["kind"], "pdf");
-    assert_eq!(rendered[0]["body"], "첫 문단.\n\n둘째 문단.");
+    let bytes = std::fs::read(install.agent_root.join("report.pdf")).expect("PDF");
+    assert_eq!(
+        bytes,
+        lattice_render::render_pdf("", "첫 문단.\n\n둘째 문단.").expect("native PDF")
+    );
+    assert!(install.script.rendered().is_empty());
     assert_eq!(body["created_files"][0]["action"], "create_pdf");
     assert_eq!(install.script.asked(), 1);
     let system = install.script.prompts()[0]["context"]
@@ -611,61 +602,47 @@ async fn a_generated_pdf_is_typeset_from_the_model_authored_text() {
 }
 
 #[tokio::test]
-async fn a_worker_that_cannot_build_documents_refuses_instead_of_faking_one() {
+async fn document_rendering_does_not_require_a_worker_builder() {
     let install = Install::start(Script::new(&[]).without_a_document_builder()).await;
     let (status, body) = install
         .chat(ask("report.docx 파일 만들어줘. 내용: 분기 요약"))
         .await;
 
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body["error"], "document_render_failed");
-    assert!(
-        body["detail"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("cannot render"),
-        "the worker's own reason reaches the user: {body}"
-    );
-    assert!(
-        !install.exists("report.docx"),
-        "a failed render writes nothing at all"
-    );
+    assert_eq!(status, 200, "{body}");
+    assert!(install.exists("report.docx"));
+    assert!(install.script.rendered().is_empty());
 }
 
 #[tokio::test]
-async fn a_spreadsheet_names_the_agent_rather_than_guessing_at_rows() {
-    let install = Install::start(Script::new(&[])).await;
-    let (status, body) = install
-        .chat(ask("sales.xlsx 파일 만들어줘. 내용: 1월 100, 2월 200"))
-        .await;
+async fn native_office_generation_uses_model_authored_cells_and_slides() {
+    let install = Install::start(Script::new(&[
+        r#"[["Month","Sales"],["January",100],["February",200]]"#,
+        r#"[{"title":"Results","bullets":["Growth"]}]"#,
+    ]))
+    .await;
+    let (status, body) = install.chat(ask("sales.xlsx 파일 만들어줘")).await;
 
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(body["error"], "office_format_unsupported");
-    assert_eq!(body["action"], "use_agent");
-    let detail = body["detail"].as_str().unwrap_or_default();
-    assert!(
-        detail.contains("sales.xlsx") && detail.contains("에이전트"),
-        "{detail}"
-    );
-    assert!(!install.exists("sales.xlsx"));
-    assert!(
-        install.script.rendered().is_empty(),
-        "nothing was even attempted"
-    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["created_files"][0]["action"], "create_xlsx");
+    let workbook = std::fs::read(install.agent_root.join("sales.xlsx")).expect("workbook");
+    assert!(workbook.starts_with(b"PK\x03\x04"));
 
     let response = install
         .send(json!({"message": "deck.pptx 파일 만들어줘", "stream": true}))
         .await;
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert!(!response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers()["content-type"]
+        .to_str()
+        .unwrap()
         .starts_with("text/event-stream"));
-    let body: Value =
-        serde_json::from_str(&response.text().await.expect("text")).expect("a JSON refusal");
-    assert_eq!(body["error"], "office_format_unsupported");
+    assert!(response
+        .text()
+        .await
+        .expect("slides stream")
+        .contains("[DONE]"));
+    let deck = std::fs::read(install.agent_root.join("deck.pptx")).expect("deck");
+    assert!(deck.starts_with(b"PK\x03\x04"));
+    assert!(install.script.rendered().is_empty());
 }
 
 #[tokio::test]

@@ -327,6 +327,210 @@
         "title": "MemorySnapshotRequest",
         "type": "object"
       },
+      "MultiAgentBlackboardArtifact": {
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "author_role": {
+            "type": "string"
+          },
+          "content": {},
+          "kind": {
+            "type": "string"
+          },
+          "provenance_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "version",
+          "author_role",
+          "kind",
+          "content",
+          "provenance_sources"
+        ],
+        "type": "object"
+      },
+      "MultiAgentConflict": {
+        "properties": {
+          "claim_a": {
+            "type": "string"
+          },
+          "claim_b": {
+            "type": "string"
+          },
+          "conflict_id": {
+            "type": "string"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "role_a": {
+            "type": "string"
+          },
+          "role_b": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "conflict_id",
+          "role_a",
+          "role_b",
+          "claim_a",
+          "claim_b",
+          "sources",
+          "severity",
+          "resolution",
+          "rationale"
+        ],
+        "type": "object"
+      },
+      "MultiAgentRoleView": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool_calls": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "status",
+          "summary",
+          "error",
+          "tool_calls"
+        ],
+        "type": "object"
+      },
+      "MultiAgentRunView": {
+        "properties": {
+          "blackboard": {
+            "items": {
+              "$ref": "#/components/schemas/MultiAgentBlackboardArtifact"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/MultiAgentConflict"
+            },
+            "type": "array"
+          },
+          "final_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal": {
+            "type": "string"
+          },
+          "loop_traces": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/MultiAgentRoleView"
+            },
+            "type": "array"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "goal",
+          "workspace_id",
+          "status",
+          "roles",
+          "blackboard",
+          "conflicts",
+          "final_answer",
+          "review_reason",
+          "loop_traces",
+          "metrics"
+        ],
+        "type": "object"
+      },
       "PluginActionRequest": {
         "properties": {
           "enabled": {
@@ -466,6 +670,27 @@
           }
         },
         "title": "ToolClearHistoryRequest",
+        "type": "object"
+      },
+      "ToolDocxRequest": {
+        "properties": {
+          "body": {
+            "default": "",
+            "title": "Body",
+            "type": "string"
+          },
+          "filename": {
+            "default": "document.docx",
+            "title": "Filename",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "ToolDocxRequest",
         "type": "object"
       },
       "ToolEditFileRequest": {
@@ -695,6 +920,52 @@
         "title": "ToolPathRequest",
         "type": "object"
       },
+      "ToolPdfRequest": {
+        "properties": {
+          "body": {
+            "default": "",
+            "title": "Body",
+            "type": "string"
+          },
+          "filename": {
+            "default": "document.pdf",
+            "title": "Filename",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "ToolPdfRequest",
+        "type": "object"
+      },
+      "ToolPptxRequest": {
+        "properties": {
+          "filename": {
+            "default": "presentation.pptx",
+            "title": "Filename",
+            "type": "string"
+          },
+          "slides": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Slides",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "ToolPptxRequest",
+        "type": "object"
+      },
       "ToolReadFileRequest": {
         "properties": {
           "limit": {
@@ -843,6 +1114,31 @@
         "title": "ToolWriteFileRequest",
         "type": "object"
       },
+      "ToolXlsxRequest": {
+        "properties": {
+          "filename": {
+            "default": "spreadsheet.xlsx",
+            "title": "Filename",
+            "type": "string"
+          },
+          "rows": {
+            "default": [],
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sheet_name": {
+            "default": "Sheet1",
+            "title": "Sheet Name",
+            "type": "string"
+          }
+        },
+        "title": "ToolXlsxRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -893,11 +1189,16 @@
     "GET /agents/api/registry/{agent_id}": "agent_id",
     "PATCH /agents/api/registry/{agent_id}": "agent_id"
   },
-  "operation_count": 87,
+  "operation_count": 98,
   "operation_order": [
     "GET /agents/api/handoffs",
     "GET /agents/api/memory/snapshots",
     "POST /agents/api/memory/snapshots",
+    "POST /agents/api/multi-agent/run",
+    "GET /agents/api/multi-agent/runs",
+    "GET /agents/api/multi-agent/runs/{run_id}",
+    "GET /agents/api/multi-agent/runs/{run_id}/events",
+    "POST /agents/api/multi-agent/runs/{run_id}/stop",
     "GET /agents/api/registry",
     "POST /agents/api/registry",
     "GET /agents/api/registry/capabilities",
@@ -934,6 +1235,8 @@
     "GET /mcp/installed",
     "POST /mcp/recommend",
     "POST /mcp/registry/refresh",
+    "POST /mcp/servers/{mcp_id}/call",
+    "POST /mcp/servers/{mcp_id}/discover",
     "GET /mcp/tools",
     "GET /obsidian/status",
     "GET /plugins/directory",
@@ -953,6 +1256,10 @@
     "POST /skills/marketplace/refresh",
     "POST /tools/build_project",
     "POST /tools/clear_history",
+    "POST /tools/create_docx",
+    "POST /tools/create_pdf",
+    "POST /tools/create_pptx",
+    "POST /tools/create_xlsx",
     "POST /tools/deploy_project",
     "GET /tools/download",
     "GET /tools/download_zip",
@@ -983,10 +1290,15 @@
     "POST /tools/workspace_tree",
     "POST /tools/write_file"
   ],
-  "path_count": 82,
+  "path_count": 93,
   "path_order": [
     "/agents/api/handoffs",
     "/agents/api/memory/snapshots",
+    "/agents/api/multi-agent/run",
+    "/agents/api/multi-agent/runs",
+    "/agents/api/multi-agent/runs/{run_id}",
+    "/agents/api/multi-agent/runs/{run_id}/events",
+    "/agents/api/multi-agent/runs/{run_id}/stop",
     "/agents/api/registry",
     "/agents/api/registry/capabilities",
     "/agents/api/registry/discover",
@@ -1019,6 +1331,8 @@
     "/mcp/installed",
     "/mcp/recommend",
     "/mcp/registry/refresh",
+    "/mcp/servers/{mcp_id}/call",
+    "/mcp/servers/{mcp_id}/discover",
     "/mcp/tools",
     "/obsidian/status",
     "/plugins/directory",
@@ -1038,6 +1352,10 @@
     "/skills/marketplace/refresh",
     "/tools/build_project",
     "/tools/clear_history",
+    "/tools/create_docx",
+    "/tools/create_pdf",
+    "/tools/create_pptx",
+    "/tools/create_xlsx",
     "/tools/deploy_project",
     "/tools/download",
     "/tools/download_zip",
@@ -1177,6 +1495,259 @@
           }
         },
         "summary": "Agent Memory Snapshot"
+      }
+    },
+    "/agents/api/multi-agent/run": {
+      "post": {
+        "operationId": "multi_agent_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "goal": {
+                    "type": "string"
+                  },
+                  "max_budget_steps": {
+                    "type": "integer"
+                  },
+                  "role_outputs": {
+                    "additionalProperties": true,
+                    "properties": {},
+                    "type": "object"
+                  },
+                  "roles": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "wait": {
+                    "type": "boolean"
+                  },
+                  "workspace_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "goal"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/MultiAgentRunView"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Completed run in wait mode"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/MultiAgentRunView"
+                    },
+                    "run_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run_id",
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Accepted run and initial snapshot"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "Start a multi-agent run"
+      }
+    },
+    "/agents/api/multi-agent/runs": {
+      "get": {
+        "operationId": "multi_agent_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "runs": {
+                      "items": {
+                        "$ref": "#/components/schemas/MultiAgentRunView"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "runs"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run snapshots"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        },
+        "summary": "List retained multi-agent runs"
+      }
+    },
+    "/agents/api/multi-agent/runs/{run_id}": {
+      "get": {
+        "operationId": "multi_agent_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/MultiAgentRunView"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Run snapshot"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Run not found"
+          }
+        },
+        "summary": "Get a multi-agent run"
+      }
+    },
+    "/agents/api/multi-agent/runs/{run_id}/events": {
+      "get": {
+        "operationId": "multi_agent_events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Run snapshot and live role, blackboard, conflict and terminal events"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Run not found"
+          }
+        },
+        "summary": "Stream multi-agent run events"
+      }
+    },
+    "/agents/api/multi-agent/runs/{run_id}/stop": {
+      "post": {
+        "operationId": "multi_agent_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/MultiAgentRunView"
+                    },
+                    "run_id": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "stopped",
+                    "run_id",
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Cancellation requested"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Run not found"
+          }
+        },
+        "summary": "Stop a multi-agent run"
       }
     },
     "/agents/api/registry": {
@@ -2291,6 +2862,191 @@
         "summary": "Mcp Registry Refresh"
       }
     },
+    "/mcp/servers/{mcp_id}/call": {
+      "post": {
+        "operationId": "mcp_server_call",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mcp_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "anyOf": [
+                  {
+                    "required": [
+                      "tool"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "arguments": {},
+                  "name": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {},
+                    "server_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "server_id",
+                    "tool",
+                    "result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Tool result"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Unknown server"
+          },
+          "502": {
+            "description": "MCP server failed"
+          },
+          "504": {
+            "description": "MCP server timed out"
+          }
+        },
+        "summary": "Call a configured MCP server tool"
+      }
+    },
+    "/mcp/servers/{mcp_id}/discover": {
+      "post": {
+        "operationId": "mcp_server_discover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mcp_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {},
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "server_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "tools": {
+                      "items": {
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          },
+                          "input_schema": {},
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "description",
+                          "input_schema"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "server_id",
+                    "count",
+                    "tools"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Discovered tools"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Unknown server"
+          },
+          "502": {
+            "description": "MCP server failed"
+          },
+          "504": {
+            "description": "MCP server timed out"
+          }
+        },
+        "summary": "Discover MCP server tools"
+      }
+    },
     "/mcp/tools": {
       "get": {
         "operationId": "mcp_tools_mcp_tools_get",
@@ -2898,6 +3654,150 @@
           }
         },
         "summary": "Tools Clear History"
+      }
+    },
+    "/tools/create_docx": {
+      "post": {
+        "operationId": "tools_create_docx_tools_create_docx_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolDocxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tools Create Docx"
+      }
+    },
+    "/tools/create_pdf": {
+      "post": {
+        "operationId": "tools_create_pdf_tools_create_pdf_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolPdfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tools Create Pdf"
+      }
+    },
+    "/tools/create_pptx": {
+      "post": {
+        "operationId": "tools_create_pptx_tools_create_pptx_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolPptxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tools Create Pptx"
+      }
+    },
+    "/tools/create_xlsx": {
+      "post": {
+        "operationId": "tools_create_xlsx_tools_create_xlsx_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolXlsxRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tools Create Xlsx"
       }
     },
     "/tools/deploy_project": {
@@ -3792,9 +4692,9 @@
       }
     }
   },
-  "schema_count": 36,
+  "schema_count": 44,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "MCP, marketplace, plugin SDK, agent registry, multi-agent runtime and the direct tool surface.",
   "target": "lattice-platform / lattice-agent",
   "wp": "R8"

@@ -5,6 +5,7 @@ const baseURL = process.env.LTCAI_VISUAL_BASE_URL || `http://127.0.0.1:${port}`;
 
 module.exports = defineConfig({
   testDir: "tests/visual",
+  workers: 1,
   timeout: 30_000,
   reporter: [["list"], ["html", { outputFolder: "playwright-report/visual", open: "never" }]],
   use: {

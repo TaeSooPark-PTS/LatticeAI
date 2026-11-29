@@ -1,17 +1,21 @@
-import re
-
 import pytest
 from fastapi import HTTPException
 
 import latticeai.tools as tools
-import latticeai.tools.knowledge as knowledge_tools
-from latticeai.core.tool_registry import TOOL_CATALOG_BRIEF, TOOL_GOVERNANCE
+from latticeai.core.tool_registry import TOOL_GOVERNANCE
 from latticeai.services.tool_dispatch import ToolDispatchService
 
 
 def test_execute_tool_uses_registry():
-    assert "read_file" in tools.registered_tools()
-    assert callable(tools.TOOL_HANDLERS["read_file"])
+    assert tools.registered_tools() == {
+        "computer_click",
+        "computer_type",
+        "computer_key",
+        "computer_scroll",
+        "computer_move",
+        "computer_drag",
+    }
+    assert callable(tools.TOOL_HANDLERS["computer_click"])
     assert tools.DEFAULT_TOOL_REGISTRY.registered_tools() == tools.registered_tools()
 
 
@@ -69,44 +73,6 @@ def test_desktop_and_knowledge_tools_require_consent_capability_and_scope():
         assert policy["capability"] in {"workspace:read", "workspace:write"}
 
 
-def test_knowledge_vault_is_partitioned_by_workspace_and_user(tmp_path, monkeypatch):
-    monkeypatch.setattr(knowledge_tools, "BRAIN_DIR", tmp_path)
-
-    own_root = knowledge_tools.knowledge_scope_root(
-        workspace_id="workspace-a",
-        user_email="alice@example.com",
-    )
-    note_dir = own_root / "00_Raw"
-    note_dir.mkdir(parents=True)
-    (note_dir / "secret.md").write_text("workspace-a secret", encoding="utf-8")
-    assert str(tmp_path / ".lattice-scopes") in str(own_root)
-
-    own = knowledge_tools.knowledge_search(
-        "workspace-a secret",
-        workspace_id="workspace-a",
-        user_email="alice@example.com",
-    )
-    other_workspace = knowledge_tools.knowledge_search(
-        "workspace-a secret",
-        workspace_id="workspace-b",
-        user_email="alice@example.com",
-    )
-    other_user = knowledge_tools.knowledge_search(
-        "workspace-a secret",
-        workspace_id="workspace-a",
-        user_email="bob@example.com",
-    )
-
-    assert len(own["results"]) == 1
-    assert other_workspace["results"] == []
-    assert other_user["results"] == []
-
-
-def test_registry_knowledge_execution_fails_closed_without_scope():
-    with pytest.raises(tools.ToolError, match="authenticated workspace"):
-        tools.execute_tool("knowledge_search", {"query": "secret"})
-
-
 def test_desktop_capability_is_admin_only():
     users = {
         "user@example.com": {"role": "user"},
@@ -140,7 +106,7 @@ def test_tool_registry_manifest_reports_contract_diagnostics():
     assert manifest["status"] in {"ok", "degraded"}
     assert diagnostics["registered_tools"] == len(tools.registered_tools())
     read_file = next(item for item in manifest["tools"] if item["name"] == "read_file")
-    assert read_file["registered"] is True
+    assert read_file["registered"] is False
     assert read_file["governed"] is True
     assert read_file["permission"]["risk"] == "low"
 
@@ -164,21 +130,3 @@ def test_tool_dispatch_service_isolates_role_callbacks():
         get_user_role=lambda email, users: users[email]["role"],
     )
     admin_service.check_role("run_command", "admin@example.com")
-
-
-def test_catalog_brief_still_names_the_dispatchable_read_tools():
-    registered = tools.registered_tools()
-    tokens = set(re.findall(r"[a-z_]+", TOOL_CATALOG_BRIEF))
-    expected = {
-        "list_dir",
-        "workspace_tree",
-        "read_file",
-        "grep",
-        "search_files",
-        "knowledge_search",
-        "knowledge_tree",
-        "git_status",
-        "computer_screenshot",
-    }
-    assert expected <= registered
-    assert expected <= tokens

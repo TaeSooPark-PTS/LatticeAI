@@ -5,6 +5,7 @@ use lattice_core::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
+use crate::graph_layout::{CommunityGroup, LayoutCache, LayoutDim};
 use crate::knowledge_graph_api::reads::{filter_scoped, list_documents, scope_sql, stats};
 use crate::knowledge_graph_api::GRAPH_VISIBLE_TYPES;
 use crate::service::Scope;
@@ -15,7 +16,7 @@ pub fn graph_view(
     scope: &Scope,
     now: f64,
 ) -> Result<Value, CoreError> {
-    graph_view_with_layout(conn, limit, scope, now, None)
+    graph_view_with_layout(conn, limit, scope, now, None, LayoutDim::Flat)
 }
 
 pub(super) fn graph_view_with_layout(
@@ -23,7 +24,8 @@ pub(super) fn graph_view_with_layout(
     limit: i64,
     scope: &Scope,
     now: f64,
-    layout: Option<&crate::graph_layout::LayoutCache>,
+    layout: Option<&LayoutCache>,
+    dim: LayoutDim,
 ) -> Result<Value, CoreError> {
     let max_limit = if layout.is_some() {
         crate::graph_layout::MAX_NODES
@@ -132,6 +134,7 @@ pub(super) fn graph_view_with_layout(
     if layout.is_some() {
         edges.truncate(crate::graph_layout::MAX_EDGES);
     }
+    let mut hulls: Option<Value> = None;
     if let Some(layout) = layout {
         let ids = nodes
             .iter()
@@ -142,6 +145,9 @@ pub(super) fn graph_view_with_layout(
             .filter_map(|edge| Some((edge["from"].as_str()?, edge["to"].as_str()?)))
             .collect();
         let positions = layout.positions(scope, limit, ids, endpoints);
+        if dim == LayoutDim::Spatial {
+            hulls = Some(attach_spatial(&mut nodes, &edges, layout, scope, limit));
+        }
         for node in &mut nodes {
             if let Some(position) = node
                 .get("id")
@@ -226,7 +232,84 @@ pub(super) fn graph_view_with_layout(
     let mut payload = OrderedMap::new();
     payload.insert("nodes", Value::Array(out));
     payload.insert("edges", Value::Array(edges));
+    if let Some(hulls) = hulls {
+        payload.insert("community_hulls", hulls);
+    }
     Ok(serde_json::to_value(payload).unwrap_or(Value::Null))
+}
+
+fn attach_spatial(
+    nodes: &mut [OrderedMap],
+    edges: &[Value],
+    layout: &LayoutCache,
+    scope: &Scope,
+    limit: i64,
+) -> Value {
+    let ids: Vec<String> = nodes
+        .iter()
+        .map(|node| {
+            node.get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    let index: std::collections::HashMap<&str, usize> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
+    let pairs: Vec<(usize, usize)> = edges
+        .iter()
+        .filter_map(|edge| {
+            let a = *index.get(edge["from"].as_str()?)?;
+            let b = *index.get(edge["to"].as_str()?)?;
+            (a != b).then_some((a.min(b), a.max(b)))
+        })
+        .collect();
+    let weighted: Vec<(usize, usize, f64)> = pairs.iter().map(|(a, b)| (*a, *b, 1.0)).collect();
+    let graph = crate::communities::WeightedGraph::from_edges(ids.len(), &weighted);
+    let assignment = crate::communities::leiden(&graph, 1.0);
+    let groups_count = assignment.iter().copied().max().map_or(0, |m| m + 1);
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); groups_count];
+    for (node, group) in assignment.iter().enumerate() {
+        members[*group].push(node);
+    }
+    let groups: Vec<CommunityGroup> = members
+        .into_iter()
+        .map(|members| {
+            let anchor = members
+                .iter()
+                .copied()
+                .max_by(|a, b| {
+                    let degree =
+                        |n: usize| pairs.iter().filter(|(x, y)| *x == n || *y == n).count();
+                    degree(*a).cmp(&degree(*b)).then_with(|| b.cmp(a))
+                })
+                .unwrap_or(0);
+            let label = nodes
+                .get(anchor)
+                .and_then(|node| node.get("title"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            CommunityGroup {
+                id: format!("community:{}", ids.get(anchor).cloned().unwrap_or_default()),
+                label,
+                members,
+            }
+        })
+        .collect();
+    let spatial = layout
+        .spatial()
+        .layout(scope, limit, ids.len(), &pairs, &groups);
+    for (position, node) in nodes.iter_mut().enumerate() {
+        node.insert("position3d", json!(spatial.positions[position]));
+        if let Some(group) = spatial.community_of[position] {
+            node.insert("community_id", json!(groups[group].id));
+        }
+    }
+    json!(spatial.hulls)
 }
 
 pub fn get_node(conn: &Connection, node_id: &str, scope: &Scope) -> Result<Value, CoreError> {

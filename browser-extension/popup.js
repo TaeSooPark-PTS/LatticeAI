@@ -1,376 +1,198 @@
+async function initializePopup() {
+  const byId = (id) => document.getElementById(id);
+  const port = byId("port");
+  const token = byId("token");
+  const send = byId("send");
+  const save = byId("save");
+  const status = byId("status");
+  const question = byId("question");
+  const ask = byId("ask");
+  const answer = byId("answer");
+  const grounding = byId("grounding");
+  const sources = byId("sources");
+  const approvals = byId("approvals");
+  let settings = { port: DEFAULT_PORT, token: "", language: resolveLanguage(null, chrome.i18n.getUILanguage()) };
+  let permissionPort;
+  let refreshVersion = 0;
 
-const DEFAULT_PORT = 4825;
-const REQUEST_TIMEOUT_MS = 30_000;
-const RECALL_TIMEOUT_MS = 120_000;
-
-
-const COPY = {
-  ko: {
-    "capture.busy": "페이지를 읽는 중…",
-    "capture.sending": "로컬 Lattice AI로 보내는 중…",
-    "capture.duplicate": "이미 기억에 있습니다 ✓",
-    "capture.added": "기억에 추가했습니다 ✓",
-    "capture.rejected": "추가하지 못했습니다: {detail}",
-    "capture.noTab": "열려 있는 탭을 찾지 못했습니다.",
-    "capture.noContent": "이 페이지에서 읽을 수 있는 내용을 찾지 못했습니다.",
-    "capture.failed": "실패: {message} · Lattice AI가 켜져 있고 로그인되어 있는지 확인해 주세요.",
-    "capture.timeout": "로컬 Lattice AI 요청이 30초 안에 끝나지 않았습니다",
-    "recall.busy": "Brain에게 묻는 중…",
-    "recall.empty": "(빈 응답)",
-    "recall.failed": "회상 실패: {message} · Lattice AI가 켜져 있고 로그인되어 있는지 확인해 주세요.",
-    "grounding.supported": "근거 있음",
-    "grounding.supportedWith": "근거 있음 — {sources}",
-    "grounding.none": "근거 없음",
-    "grounding.noneWith": "근거 없음 — {reason}",
-    "grounding.unknown": "근거 확인 불가",
-    "approvals.pending": "⏳ 승인 대기 중인 실행 {count}건 — 웹 앱에서 승인하세요",
-  },
-  en: {
-    "capture.busy": "Reading this page…",
-    "capture.sending": "Sending to local Lattice AI…",
-    "capture.duplicate": "Already in your memory ✓",
-    "capture.added": "Added to your memory ✓",
-    "capture.rejected": "Not added: {detail}",
-    "capture.noTab": "No active tab to capture.",
-    "capture.noContent": "This page returned no readable content.",
-    "capture.failed": "Failed: {message} · Is Lattice AI running locally, and are you signed in?",
-    "capture.timeout": "The local Lattice AI request timed out after 30 seconds",
-    "recall.busy": "Asking your Brain…",
-    "recall.empty": "(empty response)",
-    "recall.failed": "Recall failed: {message} · Is Lattice AI running locally, and are you signed in?",
-    "grounding.supported": "Grounded",
-    "grounding.supportedWith": "Grounded — {sources}",
-    "grounding.none": "Not grounded",
-    "grounding.noneWith": "Not grounded — {reason}",
-    "grounding.unknown": "Grounding unknown",
-    "approvals.pending": "⏳ {count} run(s) waiting for approval — approve them in the web app",
-  },
-};
-
-const DEFAULT_LANGUAGE = "ko";
-
-function normalizeLanguage(value) {
-  const tag = String(value || "").trim().toLowerCase().replace(/_/g, "-");
-  if (!tag) return null;
-  const base = tag.split("-")[0];
-  return Object.prototype.hasOwnProperty.call(COPY, base) ? base : null;
-}
-
-function resolveLanguage(stored, uiLanguage) {
-  return (
-    normalizeLanguage(stored)
-    || normalizeLanguage(uiLanguage)
-    || DEFAULT_LANGUAGE
-  );
-}
-
-function extractServerLanguage(payload) {
-  if (!payload || typeof payload !== "object") return null;
-  if (typeof payload.language === "string") {
-    const direct = normalizeLanguage(payload.language);
-    if (direct) return direct;
+  function setStatus(message, kind = "") {
+    status.textContent = message;
+    status.className = `status ${kind}`;
   }
-  const features = Array.isArray(payload.features) ? payload.features : [];
-  for (const item of features) {
-    if (item && (item.id === "language" || item.id === "ui_language")) {
-      const candidate = normalizeLanguage(item.current || item.default);
-      if (candidate) return candidate;
-    }
+
+  function renderApprovals(payload) {
+    approvals.textContent = approvalsView(payload, settings.language);
+    approvals.hidden = !approvals.textContent;
+    approvals.href = `http://127.0.0.1:${settings.port}/app#/review`;
   }
-  return null;
-}
 
-function t(language, key, params) {
-  const table = COPY[language] || COPY[DEFAULT_LANGUAGE];
-  let text = table[key] || COPY[DEFAULT_LANGUAGE][key] || key;
-  for (const [name, value] of Object.entries(params || {})) {
-    text = text.split("{" + name + "}").join(String(value));
-  }
-  return text;
-}
-
-function normalizePort(value) {
-  const parsed = Number.parseInt(String(value || ""), 10);
-  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535
-    ? parsed
-    : DEFAULT_PORT;
-}
-
-function groundingView(payload, language = DEFAULT_LANGUAGE) {
-  const grounding =
-    payload && typeof payload === "object" && payload.grounding && typeof payload.grounding === "object"
-      ? payload.grounding
-      : null;
-  const status = grounding && typeof grounding.status === "string" ? grounding.status : "";
-  if (status === "supported") {
-    const cited = Array.isArray(grounding.cited)
-      ? grounding.cited
-          .map((entry) => (entry && typeof entry.title === "string" ? entry.title.trim() : ""))
-          .filter(Boolean)
-      : [];
-    return {
-      status,
-      kind: "supported",
-      text: cited.length
-        ? t(language, "grounding.supportedWith", { sources: cited.slice(0, 3).join(", ") })
-        : t(language, "grounding.supported"),
-    };
-  }
-  if (status === "unsupported" || status === "no_context") {
-    const reason = grounding && typeof grounding.reason === "string" ? grounding.reason.trim() : "";
-    return {
-      status,
-      kind: "none",
-      text: reason ? t(language, "grounding.noneWith", { reason }) : t(language, "grounding.none"),
-    };
-  }
-  return { status: status || "unknown", kind: "unknown", text: t(language, "grounding.unknown") };
-}
-
-function approvalsView(payload, language = DEFAULT_LANGUAGE) {
-  const pending =
-    payload && typeof payload === "object" && Array.isArray(payload.pending)
-      ? payload.pending.filter((item) => item && typeof item === "object" && item.run_id)
-      : [];
-  if (!pending.length) return "";
-  return t(language, "approvals.pending", { count: pending.length });
-}
-
-function buildTimeoutSignal(timeoutMs, callerSignal) {
-  const controller = new AbortController();
-  const onCallerAbort = () => controller.abort(callerSignal?.reason);
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      controller.abort(callerSignal.reason);
-    } else {
-      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
-    }
-  }
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const cleanup = () => {
-    clearTimeout(timer);
-    if (callerSignal) {
-      callerSignal.removeEventListener("abort", onCallerAbort);
-    }
-  };
-  return { signal: controller.signal, cleanup };
-}
-
-async function fetchWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = fetch) {
-  const { signal, cleanup } = buildTimeoutSignal(timeoutMs, options?.signal);
-  try {
-    return await fetchImpl(url, { ...(options || {}), signal });
-  } finally {
-    cleanup();
-  }
-}
-
-async function fetchJsonWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = fetch) {
-  const { signal, cleanup } = buildTimeoutSignal(timeoutMs, options?.signal);
-  try {
-    const resp = await fetchImpl(url, { ...(options || {}), signal });
-    if (!resp.ok) {
-      let detail = "";
-      try {
-        detail = typeof resp.text === "function" ? await resp.text() : "";
-      } catch (readErr) {
-        console.warn("Lattice AI extension: failed to read error body", readErr);
+  function renderSources(payload) {
+    sources.replaceChildren(...citedSources(payload).map((source) => {
+      const item = document.createElement("details");
+      const chip = document.createElement("summary");
+      chip.textContent = source.title;
+      item.appendChild(chip);
+      if (source.excerpt) {
+        const excerpt = document.createElement("p");
+        excerpt.textContent = source.excerpt;
+        item.appendChild(excerpt);
       }
-      const err = new Error(detail ? `HTTP ${resp.status}: ${detail.slice(0, 200)}` : `HTTP ${resp.status}`);
-      err.status = resp.status;
-      throw err;
-    }
-    return await resp.json();
-  } finally {
-    cleanup();
-  }
-}
-
-async function saveStorage(values) {
-  const storageSet = chrome.storage?.local?.set;
-  if (typeof storageSet !== "function") return;
-  try {
-    await new Promise((resolve) => {
-      const maybePromise = storageSet.call(chrome.storage.local, values, () => resolve());
-      if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(resolve, resolve);
+      if (source.url) {
+        const link = document.createElement("a");
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = t(settings.language, "ui.sourceLink");
+        item.appendChild(link);
       }
-    });
-  } catch (err) {
-    console.warn("Lattice AI extension: failed to persist storage", err);
-  }
-}
-
-function initializePopup() {
-  const portInput = document.getElementById("port");
-  const sendBtn = document.getElementById("send");
-  const statusEl = document.getElementById("status");
-  if (!portInput || !sendBtn || !statusEl) return;
-
-  function setStatus(message, kind) {
-    statusEl.textContent = message;
-    statusEl.className = "status" + (kind ? " " + kind : "");
+      return item;
+    }));
   }
 
-  const browserUiLang = chrome.i18n?.getUILanguage?.() || navigator.language;
-  let language = resolveLanguage(null, browserUiLang);
-  document.documentElement.lang = language;
-
-  function applyLanguage(next) {
-    const resolved = resolveLanguage(next, browserUiLang);
-    language = resolved;
-    document.documentElement.lang = resolved;
+  async function refreshStatus() {
+    const version = ++refreshVersion;
+    const connection = settings;
+    if (!await hasPortPermission(connection.port)) {
+      if (version === refreshVersion) {
+        renderApprovals(null);
+        setStatus(t(connection.language, "connection.permission"), "err");
+      }
+      return;
+    }
+    if (version === refreshVersion) permissionPort = connection.port;
+    const features = await localRequest(connection, "/api/features").catch(() => null);
+    if (version !== refreshVersion) return;
+    const language = extractServerLanguage(features);
+    if (language && language !== connection.language) {
+      connection.language = language;
+      hydrateLanguage(document, language);
+      await chrome.storage.local.set({ latticeLanguage: language }).catch(() => {});
+    }
+    if (version !== refreshVersion) return;
+    const data = await localRequest(connection, "/agent/approvals").catch(() => null);
+    if (version === refreshVersion) renderApprovals(data);
   }
 
-  chrome.storage?.local.get(["latticePort", "latticeLanguage"], (result) => {
-    portInput.value = String(normalizePort(result?.latticePort));
-    if (result?.latticeLanguage) applyLanguage(result.latticeLanguage);
+  async function saveConnection() {
+    const chosen = normalizePort(port.value);
+    const next = { port: chosen, token: token.value.trim(), language: settings.language };
+    const hadPermission = chosen === DEFAULT_PORT || chosen === permissionPort;
+    const granted = await requestPortPermission(chosen, hadPermission);
+    if (!granted) throw new Error(t(settings.language, "connection.permission"));
+    permissionPort = chosen;
+    port.value = String(chosen);
+    const changed = chosen !== settings.port || next.token !== settings.token;
+    if (changed) {
+      await chrome.storage.local.set({ latticePort: chosen, latticeToken: next.token });
+      next.language = settings.language;
+      settings = next;
+    }
+    if (changed || !hadPermission) {
+      renderApprovals(null);
+      void refreshStatus();
+    }
+    return settings;
+  }
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try {
+      await saveConnection();
+      setStatus(t(settings.language, "ui.saved"), "ok");
+    } catch (error) {
+      setStatus(t(settings.language, "connection.failure", { message: error.message }), "err");
+    } finally {
+      save.disabled = false;
+    }
   });
 
-  function localHeaders(extra) {
-    return { "X-Lattice-Language": language, ...(extra || {}) };
-  }
-
-  sendBtn.addEventListener("click", async () => {
-    sendBtn.disabled = true;
-    setStatus(t(language, "capture.busy"));
-    const port = normalizePort(portInput?.value);
-    if (portInput) portInput.value = String(port);
-    await saveStorage({ latticePort: port });
-
+  send.addEventListener("click", async () => {
+    send.disabled = true;
+    const selectionOnly = byId("mode").value === "selection";
+    const tags = byId("tags").value;
+    setStatus(t(settings.language, "capture.busy"));
     try {
+      const connection = await saveConnection();
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab || !tab.id) throw new Error(t(language, "capture.noTab"));
-      const [{ result: payload } = {}] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ["capture-page.js"],
-      });
-      if (!payload || typeof payload !== "object") {
-        throw new Error(t(language, "capture.noContent"));
-      }
-
-      setStatus(t(language, "capture.sending"));
-      const data = await fetchJsonWithTimeout(
-        `http://127.0.0.1:${port}/api/browser/ingest-current-tab`,
-        {
-          method: "POST",
-          headers: localHeaders({ "Content-Type": "application/json" }),
-          credentials: "include",
-          body: JSON.stringify(payload),
-        },
-      );
-      if (data.status === "ok") {
-        setStatus(t(language, data.duplicate ? "capture.duplicate" : "capture.added"), "ok");
-      } else {
-        setStatus(t(language, "capture.rejected", { detail: `${data.status} ${data.detail || ""}`.trim() }), "err");
-      }
-    } catch (err) {
-      const timedOut = err && err.name === "AbortError";
-      const message = timedOut
-        ? t(language, "capture.timeout")
-        : err instanceof Error
-          ? err.message
-          : String(err);
-      setStatus(t(language, "capture.failed", { message }), "err");
+      if (!tab) throw new Error(t(settings.language, "capture.noTab"));
+      const payload = capturePayload(await readTab(tab), selectionOnly, tags);
+      if (!payload) throw new Error(t(settings.language, selectionOnly ? "capture.noSelection" : "capture.noContent"));
+      setStatus(t(settings.language, "capture.sending"));
+      const data = await localRequest(connection, "/api/browser/ingest-current-tab", payload);
+      setStatus(captureMessage(settings.language, data), data.status === "ok" ? "ok" : "err");
+    } catch (error) {
+      const message = error.name === "AbortError" ? t(settings.language, "capture.timeout") : error.message;
+      setStatus(t(settings.language, "capture.failed", { message }), "err");
     } finally {
-      sendBtn.disabled = false;
+      send.disabled = false;
     }
   });
 
-  const questionEl = document.getElementById("question");
-  const askBtn = document.getElementById("ask");
-  const answerEl = document.getElementById("answer");
-  const groundingEl = document.getElementById("grounding");
+  ask.addEventListener("click", async () => {
+    const message = question.value.trim();
+    if (!message || ask.disabled) return;
+    ask.disabled = true;
+    setStatus("");
+    answer.textContent = t(settings.language, "recall.busy");
+    grounding.textContent = "";
+    sources.replaceChildren();
+    try {
+      const connection = await saveConnection();
+      const data = await localRequest(connection, "/chat", { message, source: "browser-extension", stream: false }, RECALL_TIMEOUT_MS);
+      answer.textContent = String(data.response || "").trim() || t(settings.language, "recall.empty");
+      const view = groundingView(data, settings.language);
+      grounding.textContent = view.text;
+      grounding.className = `badge is-${view.kind}`;
+      renderSources(data);
+    } catch (error) {
+      answer.textContent = "";
+      setStatus(t(settings.language, "recall.failed", { message: error.message }), "err");
+    } finally {
+      ask.disabled = false;
+    }
+  });
 
-  function setGrounding(view) {
-    if (!groundingEl) return;
-    groundingEl.textContent = view ? view.text : "";
-    groundingEl.className = view ? `badge is-${view.kind}` : "badge";
+  question.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      ask.click();
+    }
+  });
+  port.addEventListener("input", () => {
+    const chosen = normalizePort(port.value);
+    void hasPortPermission(chosen).then((granted) => {
+      if (normalizePort(port.value) === chosen) permissionPort = granted ? chosen : undefined;
+    }).catch(() => {});
+  });
+  chrome.permissions.onRemoved?.addListener(() => {
+    permissionPort = undefined;
+    void refreshStatus().catch(() => {});
+  });
+
+  hydrateLanguage(document, settings.language);
+  let loaded = false;
+  try {
+    settings = await loadSettings();
+    loaded = true;
+    port.value = String(settings.port);
+    token.value = settings.token;
+    hydrateLanguage(document, settings.language);
+    permissionPort = await hasPortPermission(settings.port) ? settings.port : undefined;
+  } catch (error) {
+    setStatus(t(settings.language, "connection.failure", { message: error.message }), "err");
   }
-
-  askBtn?.addEventListener("click", async () => {
-    const question = String(questionEl?.value || "").trim();
-    if (!question) return;
-    askBtn.disabled = true;
-    if (answerEl) answerEl.textContent = t(language, "recall.busy");
-    setGrounding(null);
-    const port = normalizePort(portInput?.value);
-    try {
-      const data = await fetchJsonWithTimeout(
-        `http://127.0.0.1:${port}/chat`,
-        {
-          method: "POST",
-          headers: localHeaders({ "Content-Type": "application/json" }),
-          credentials: "include",
-          body: JSON.stringify({
-            message: question,
-            source: "browser-extension",
-            stream: false,
-          }),
-        },
-        RECALL_TIMEOUT_MS,
-      );
-      if (answerEl) answerEl.textContent = String(data.response || "").trim() || t(language, "recall.empty");
-      setGrounding(groundingView(data, language));
-    } catch (err) {
-      if (answerEl) answerEl.textContent = "";
-      setStatus(
-        t(language, "recall.failed", {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        "err",
-      );
-    } finally {
-      askBtn.disabled = false;
-    }
-  });
-
-  const approvalsEl = document.getElementById("approvals");
-  (async () => {
-    const port = normalizePort(portInput?.value);
-    try {
-      const featData = await fetchJsonWithTimeout(
-        `http://127.0.0.1:${port}/api/features`,
-        { credentials: "include", headers: localHeaders() },
-      );
-      const synced = extractServerLanguage(featData);
-      if (synced && synced !== language) {
-        applyLanguage(synced);
-        await saveStorage({ latticeLanguage: synced });
-      }
-    } catch (err) {
-      console.warn("Lattice AI extension: optional language sync skipped", err);
-    }
-    if (!approvalsEl) return;
-    try {
-      const approvalsData = await fetchJsonWithTimeout(
-        `http://127.0.0.1:${port}/agent/approvals`,
-        { credentials: "include", headers: localHeaders() },
-      );
-      approvalsEl.textContent = approvalsView(approvalsData, language);
-    } catch (err) {
-      console.warn("Lattice AI extension: approval count check failed", err);
-    }
-  })();
+  save.disabled = send.disabled = ask.disabled = false;
+  if (location.search === "?ask=1") {
+    byId("capture").hidden = true;
+    question.focus();
+  }
+  if (loaded) await refreshStatus();
 }
 
-if (typeof document !== "undefined") initializePopup();
+if (typeof document !== "undefined") {
+  void initializePopup().catch(() => {});
+}
 
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = {
-    COPY,
-    DEFAULT_LANGUAGE,
-    DEFAULT_PORT,
-    extractServerLanguage,
-    normalizeLanguage,
-    resolveLanguage,
-    t,
-    REQUEST_TIMEOUT_MS,
-    RECALL_TIMEOUT_MS,
-    approvalsView,
-    fetchJsonWithTimeout,
-    fetchWithTimeout,
-    groundingView,
-    normalizePort,
-  };
+if (typeof module !== "undefined") {
+  module.exports = { initializePopup };
 }

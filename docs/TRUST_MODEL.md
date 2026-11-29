@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **14.9.0 — Native Paths, Inspectable Runs**.
+Current release: **15.0.0 — Native Runtime, Living Studio**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.

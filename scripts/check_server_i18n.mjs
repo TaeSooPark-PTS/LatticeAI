@@ -14,7 +14,6 @@ const LOCALIZED = [
 ];
 
 const NON_ROUTER_HELPERS = [
-  "worker_compute_render",
   "worker_resilience",
 ];
 

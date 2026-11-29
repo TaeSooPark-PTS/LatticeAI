@@ -3,14 +3,12 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
-from pathlib import Path
 
 import pytest
 
 from lattice_brain import embeddings
 from lattice_brain.graph import runtime as graph_runtime
 from latticeai.core import security
-from latticeai.tools import filesystem
 
 
 def test_configure_trusted_proxies_warns_on_invalid_entries(
@@ -68,14 +66,3 @@ def test_graph_runtime_scoped_di_and_require_guard() -> None:
         assert graph_runtime.get_llm_router() is None
     finally:
         graph_runtime.set_llm_router(prev)
-
-
-def test_todo_read_accepts_injectable_root_without_creating_dirs(
-    tmp_path: Path,
-) -> None:
-    isolated_root = tmp_path / "nonexistent_workspace"
-    result = filesystem.todo_read(root=isolated_root)
-    assert result == {"todos": [], "path": filesystem._TODO_REL_PATH}
-    assert not isolated_root.exists(), (
-        "todo_read must not create directories as a side effect"
-    )

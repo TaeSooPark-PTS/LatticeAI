@@ -141,8 +141,8 @@ fn voice_router_claims_the_whole_surviving_family() {
         VOICE_KEEP.is_empty(),
         "nothing in this family is answered by the worker any more"
     );
-    let worker = openapi_fragment("worker_keep.json");
-    let ops: Vec<&str> = worker["operation_order"]
+    let native = openapi_fragment("portability_network.json");
+    let ops: Vec<&str> = native["operation_order"]
         .as_array()
         .unwrap()
         .iter()
@@ -156,13 +156,13 @@ fn voice_router_claims_the_whole_surviving_family() {
 }
 
 #[test]
-fn voice_keep_routes_are_not_in_the_r9_fragment() {
-    let spec = openapi_fragment("portability_network.json");
+fn native_voice_capture_is_absent_from_the_worker_fragment() {
+    let spec = openapi_fragment("worker_keep.json");
     for op in spec["operation_order"].as_array().unwrap() {
         let op = op.as_str().unwrap();
         assert!(
             !op.contains("/api/capture/voice"),
-            "KEEP voice route leaked into the R9 fragment: {op}"
+            "Native voice route leaked into the worker fragment: {op}"
         );
     }
 }

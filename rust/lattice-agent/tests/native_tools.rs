@@ -264,10 +264,9 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
     covered.sort_unstable();
     assert_eq!(covered, expected, "every native tool must be swept");
     assert_eq!(expected.len(), 16, "twelve mutating + four render");
-    assert_eq!(
-        server.worker.render_kinds(),
-        vec!["docx", "xlsx", "pptx", "pdf"],
-        "the document creators are the only ones that call the worker at all"
+    assert!(
+        server.worker.render_kinds().is_empty(),
+        "native rendering must not call the worker render route"
     );
 }
 
@@ -341,13 +340,12 @@ async fn the_writes_actually_land_where_python_put_them() {
         .execute(&mut ctx, &request())
         .await
         .expect("execute");
+    let rendered =
+        std::fs::read(workspace.root().join("generated_documents/report.docx")).expect("file");
+    assert!(rendered.starts_with(b"PK\x03\x04"));
     assert_eq!(
         ctx.transcript[0]["result"],
-        json!({"path": "generated_documents/report.docx", "bytes": 8})
-    );
-    assert_eq!(
-        std::fs::read(workspace.root().join("generated_documents/report.docx")).expect("file"),
-        b"RENDERED"
+        json!({"path": "generated_documents/report.docx", "bytes": rendered.len()})
     );
 }
 

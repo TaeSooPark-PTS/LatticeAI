@@ -19,12 +19,18 @@ use crate::toolsurface::mcp::{
 };
 
 mod eval;
+mod multi_agent;
 mod run_handlers;
 use run_handlers::{
     agent_approvals, agent_http, agent_resume, agent_run, agent_run_preview, resolve_skills_dir,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/agents/api/multi-agent/run"),
+    ("GET", "/agents/api/multi-agent/runs"),
+    ("GET", "/agents/api/multi-agent/runs/:run_id"),
+    ("GET", "/agents/api/multi-agent/runs/:run_id/events"),
+    ("POST", "/agents/api/multi-agent/runs/:run_id/stop"),
     ("GET", "/agents/api/runtime/status"),
     ("GET", "/agents/api/runtime/health"),
     ("GET", "/agents/api/runtime/config"),
@@ -83,6 +89,7 @@ pub struct AgentsState {
     pub loop_config: Option<LoopConfig>,
     pub skills_root: PathBuf,
     pub worker: Option<WorkerSeamClient>,
+    pub multi_agent: Arc<multi_agent::MultiAgentRegistry>,
     data_dir: PathBuf,
 }
 
@@ -97,6 +104,7 @@ impl AgentsState {
             loop_config: None,
             skills_root: resolve_skills_dir(data_dir),
             worker: None,
+            multi_agent: Arc::new(multi_agent::MultiAgentRegistry::default()),
             data_dir: data_dir.to_path_buf(),
         }
     }
@@ -144,6 +152,26 @@ pub fn router(state: AgentsState) -> Router {
         .route("/agent/resume", post(agent_resume))
         .route("/agent/approvals", get(agent_approvals))
         .route("/agent/eval", post(eval::agent_eval))
+        .route(
+            "/agents/api/multi-agent/run",
+            post(multi_agent::multi_agent_run),
+        )
+        .route(
+            "/agents/api/multi-agent/runs",
+            get(multi_agent::multi_agent_list),
+        )
+        .route(
+            "/agents/api/multi-agent/runs/{run_id}",
+            get(multi_agent::multi_agent_detail),
+        )
+        .route(
+            "/agents/api/multi-agent/runs/{run_id}/events",
+            get(multi_agent::multi_agent_events),
+        )
+        .route(
+            "/agents/api/multi-agent/runs/{run_id}/stop",
+            post(multi_agent::multi_agent_stop),
+        )
         .with_state(state);
     if let Some(loop_r) = loop_part {
         app = app.merge(loop_r);

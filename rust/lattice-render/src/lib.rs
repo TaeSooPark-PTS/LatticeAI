@@ -127,45 +127,17 @@ pub struct Slide {
     pub bullets: Vec<String>,
 }
 
-pub fn render_docx(_title: &str, _body: &str, _sections: &[DocSection]) -> Result<Vec<u8>> {
-    Err(RenderError::NotImplemented(RenderFormat::Docx))
-}
+mod office;
+mod pdf;
+mod presentation;
 
-pub fn render_xlsx(_sheet_name: &str, _rows: &[Vec<Cell>]) -> Result<Vec<u8>> {
-    Err(RenderError::NotImplemented(RenderFormat::Xlsx))
-}
-
-pub fn render_pptx(_title: &str, _slides: &[Slide]) -> Result<Vec<u8>> {
-    Err(RenderError::NotImplemented(RenderFormat::Pptx))
-}
-
-pub fn render_pdf(_title: &str, _body: &str) -> Result<Vec<u8>> {
-    Err(RenderError::NotImplemented(RenderFormat::Pdf))
-}
+pub use office::{render_docx, render_xlsx};
+pub use pdf::render_pdf;
+pub use presentation::render_pptx;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_stub_reports_its_own_format_as_not_implemented() {
-        assert_eq!(
-            render_docx("t", "b", &[DocSection::default()]),
-            Err(RenderError::NotImplemented(RenderFormat::Docx))
-        );
-        assert_eq!(
-            render_xlsx("Sheet1", &[vec![Cell::Number(1.0)]]),
-            Err(RenderError::NotImplemented(RenderFormat::Xlsx))
-        );
-        assert_eq!(
-            render_pptx("t", &[Slide::default()]),
-            Err(RenderError::NotImplemented(RenderFormat::Pptx))
-        );
-        assert_eq!(
-            render_pdf("t", "b"),
-            Err(RenderError::NotImplemented(RenderFormat::Pdf))
-        );
-    }
 
     #[test]
     fn formats_round_trip_through_their_extension() {

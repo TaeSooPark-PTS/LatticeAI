@@ -97,11 +97,9 @@ def test_foundation_web_worker_and_typed_chunks(monkeypatch, tmp_path: Path):
 
 
 def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
-    from datetime import datetime
 
     from fastapi import HTTPException
 
-    from lattice_brain.graph import _kg_fsutil as fs
     from lattice_brain.runtime.hooks import dispatch_tool
     from latticeai.core.embedding_providers.base import EmbeddingProvider, _RemoteConfig
     from latticeai.core.embedding_providers.profiles import resolve_embedding_profile
@@ -122,15 +120,7 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
         require_command_confirmation,
     )
     from latticeai.services.tool_dispatch import ToolDispatchService
-    from latticeai.tools.commands import git_diff
-    from latticeai.tools.documents import _body_to_str, read_document
-
-    iso = datetime.now().isoformat()
-    assert fs._recency_score(iso) >= 0
-    assert fs._drive_id_for_path(tmp_path)
-    assert fs._excluded_directory_reason(tmp_path / "node_modules") == "excluded_folder"
-    linux = Path("/var/lib")
-    fs._excluded_directory_reason(linux, os_type="linux")
+    from latticeai.tools.documents import read_document
 
     class BadDict(dict):
         def keys(self):
@@ -249,21 +239,6 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
     )
     assert dispatch._governed_path_exists("write_file", "rel.txt") in {True, False}
 
-    from latticeai.tools import commands as command_tools
-
-    class Done:
-        returncode = 0
-        stdout = ""
-        stderr = ""
-
-    monkeypatch.setattr(command_tools.subprocess, "run", lambda *a, **k: Done())
-    import latticeai.tools as tools
-
-    monkeypatch.setattr(tools, "AGENT_ROOT", tmp_path)
-    tmp_path.mkdir(exist_ok=True)
-    assert git_diff()["returncode"] == 0
-
-    assert _body_to_str(["a", "b"]) == "a\n\nb"
     note = tmp_path / "n.csv"
     note.write_text("a,b\n", encoding="utf-8")
     assert read_document(str(note))["ext"] == ".csv"

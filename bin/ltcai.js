@@ -4,7 +4,6 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { runSearch } = require("./search.js");
 
 const root = path.resolve(__dirname, "..");
 const managedVenv = process.env.LTCAI_NPM_VENV || path.join(os.homedir(), ".ltcai", "npm-python");
@@ -13,33 +12,6 @@ const managedPython = process.platform === "win32"
   : path.join(managedVenv, "bin", "python");
 const hostName = process.platform === "win32" ? "lattice-host.exe" : "lattice-host";
 const WORKER_MODULE = "latticeai.worker_app";
-const WORKER_FACTORY = `-m uvicorn ${WORKER_MODULE}:create_worker_app --factory`;
-
-const USAGE = `\
-ltcai — Lattice AI front door (lattice-host)
-
-USAGE:
-    ltcai [OPTIONS]
-    ltcai doctor
-    ltcai search <query> [--sort relevance|newest] [--limit <n>]
-
-OPTIONS:
-    --bind <ADDR>          Bind IP address (default: 127.0.0.1; 0.0.0.0 requires LATTICEAI_REQUIRE_AUTH=true)
-    --host <HOST>          Bind hint (sets LATTICEAI_HOST). lattice-host listens on 127.0.0.1 by default
-    --port <PORT>          Gateway port (default: LATTICEAI_PORT, then 4825)
-    --worker-port <PORT>   Pin the worker port instead of scanning
-    --worker-cmd <CMD>     Explicit worker launch command override
-    --no-spawn             Do not start a worker; front an existing one
-    --no-jobs              Mount /host/jobs but never run the timer
-    -h, --help             Print this help
-    -V, --version          Print the version
-
-lattice-host is the only front door. It supervises the Python AI worker
-(\`python ${WORKER_FACTORY}\`, with the port it chose).
-LATTICEAI_* environment variables are passed through. Pin the host binary with
-LATTICEAI_HOST_BIN or LTCAI_HOST, and the worker interpreter with LTCAI_PYTHON.
-`;
-
 function loadDotEnv(file) {
   if (!fs.existsSync(file)) return;
   for (const rawLine of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
@@ -63,9 +35,6 @@ function applyExtraPath() {
   }
   process.env.PATH = current.join(sep);
 }
-
-loadDotEnv(path.join(root, ".env"));
-applyExtraPath();
 
 function runSync(cmd, args, options = {}) {
   const result = spawnSync(cmd, args, { stdio: "inherit", ...options });
@@ -100,24 +69,17 @@ function ensureManagedPython() {
   return managedPython;
 }
 
-function pythonCandidates(includeManaged) {
-  return [
-    process.env.LTCAI_PYTHON,
-    includeManaged ? ensureManagedPython() : managedPython,
-    path.join(root, ".venv", "bin", "python"),
-    path.join(root, "venv", "bin", "python"),
-    process.platform === "win32" ? path.join(root, ".venv", "Scripts", "python.exe") : null,
-    process.env.PYTHON,
-    "python3",
-    "python",
+function resolveWorkerPython() {
+  const localPython = process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"];
+  const candidates = [
+    process.env.LATTICEAI_WORKER_PYTHON, process.env.LTCAI_PYTHON, managedPython,
+    path.join(root, ".venv", ...localPython), path.join(root, "venv", ...localPython),
+    process.env.PYTHON, "python3", "python",
   ].filter(Boolean);
-}
-
-function resolveWorkerPython(bootstrap) {
-  for (const python of pythonCandidates(bootstrap)) {
+  for (const python of candidates) {
     if (canImport(python, WORKER_MODULE)) return python;
   }
-  return pythonCandidates(bootstrap)[0] || "python3";
+  return ensureManagedPython() || candidates[0];
 }
 
 function whichHost() {
@@ -130,7 +92,7 @@ function whichHost() {
 
 function existingHostBinary() {
   const pinned = process.env.LATTICEAI_HOST_BIN || process.env.LTCAI_HOST;
-  if (pinned && fs.existsSync(pinned)) return pinned;
+  if (pinned && fs.existsSync(pinned)) return path.resolve(pinned);
   const home = os.homedir();
   const platformKey = `${process.platform}-${process.arch}`;
   const candidates = [
@@ -167,8 +129,8 @@ function ensureHostBinary() {
     );
     process.exit(1);
   }
-  console.log("[LTCAI] Building lattice-host (cargo build -p lattice-host)...");
-  if (!runSync("cargo", ["build", "-p", "lattice-host"], { cwd: path.join(root, "rust") })) {
+  console.error("[LTCAI] Building lattice-host (cargo build -p lattice-host)...");
+  if (!runSync("cargo", ["build", "--locked", "-p", "lattice-host", "--features", "reqwest/json"], { cwd: path.join(root, "rust") })) {
     console.error("[LTCAI] cargo build -p lattice-host failed.");
     process.exit(1);
   }
@@ -180,55 +142,36 @@ function ensureHostBinary() {
   return built;
 }
 
-function parseArgs(argv) {
-  const parsed = {
-    help: false,
-    version: false,
-    doctor: false,
-    host: null,
-    port: null,
-    hostArgs: [],
-  };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "doctor") {
-      parsed.doctor = true;
-      continue;
-    }
-    if (arg === "-h" || arg === "--help") {
-      parsed.help = true;
-      continue;
-    }
-    if (arg === "-V" || arg === "--version") {
-      parsed.version = true;
-      continue;
-    }
-    if (arg === "--bind" || arg.startsWith("--bind=")) {
-      const bindAddr = arg === "--bind" ? argv[++i] : arg.slice("--bind=".length);
-      if (bindAddr) parsed.hostArgs.push("--bind", bindAddr);
-      continue;
-    }
-    if (arg === "--worker-cmd" || arg.startsWith("--worker-cmd=")) {
-      const workerCmd = arg === "--worker-cmd" ? argv[++i] : arg.slice("--worker-cmd=".length);
-      if (workerCmd) parsed.hostArgs.push("--worker-cmd", workerCmd);
-      continue;
-    }
-    if (arg === "--host" || arg.startsWith("--host=")) {
-      parsed.host = arg === "--host" ? argv[++i] : arg.slice("--host=".length);
-      continue;
-    }
-    if (arg === "--port" || arg.startsWith("--port=")) {
-      parsed.port = arg === "--port" ? argv[++i] : arg.slice("--port=".length);
-      if (parsed.port) parsed.hostArgs.push("--port", parsed.port);
-      continue;
-    }
-    if (arg === "--reload" || arg === "--tunnel") {
-      console.error(`[LTCAI] ${arg} is not supported on the lattice-host front door.`);
-      continue;
-    }
-    parsed.hostArgs.push(arg);
+function needsWorker(args, env) {
+  if (args[0] && args[0] !== "serve" && !args[0].startsWith("-")) return false;
+  if (args.some((arg) => ["--no-spawn", "-h", "--help", "-V", "--version"].includes(arg))) return false;
+  const modes = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--worker-mode") modes.push(args[index + 1]);
+    if (args[index].startsWith("--worker-mode=")) modes.push(args[index].slice("--worker-mode=".length));
+    if (args[index] === "--worker-cmd" || args[index].startsWith("--worker-cmd=")) return false;
   }
-  return parsed;
+  return (modes.at(-1) ?? env.LATTICEAI_WORKER_MODE?.trim().toLowerCase()) !== "disabled"
+    && !env.LATTICEAI_DESKTOP_BACKEND_CMD;
+}
+
+function launchHost(args) {
+  const bin = ensureHostBinary();
+  if (needsWorker(args, process.env)) {
+    process.env.PYTHONPATH = [root, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+    process.env.LATTICEAI_WORKER_PYTHON ||= absoluteInterpreter(resolveWorkerPython());
+  }
+  const child = spawn(bin, args, { stdio: "inherit" });
+  const signals = ["SIGINT", "SIGTERM"];
+  const handlers = signals.map((signal) => () => child.kill(signal));
+  signals.forEach((signal, i) => process.on(signal, handlers[i]));
+  return new Promise((resolve) => {
+    child.once("error", (err) => {
+      console.error(`[LTCAI] failed to launch lattice-host (${bin}): ${err.message}`);
+      resolve(1);
+    });
+    child.once("exit", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : 143)));
+  }).finally(() => signals.forEach((signal, i) => process.off(signal, handlers[i])));
 }
 
 function absoluteInterpreter(python) {
@@ -237,80 +180,14 @@ function absoluteInterpreter(python) {
   return resolved && fs.existsSync(resolved) ? resolved : python;
 }
 
-function pinWorkerInterpreter() {
-  if (process.env.LATTICEAI_DESKTOP_BACKEND_CMD) return;
-  process.env.LTCAI_PYTHON = absoluteInterpreter(resolveWorkerPython(true));
+function run(args) {
+  loadDotEnv(path.join(process.cwd(), ".env"));
+  applyExtraPath();
+  return launchHost(args);
 }
 
-function doctor() {
-  let ok = true;
-  const host = existingHostBinary();
-  if (host) {
-    console.log(`[OK] lattice-host: ${host}`);
-  } else {
-    console.log("[MISS] lattice-host: not built (run without doctor to cargo-build it)");
-    ok = false;
-  }
-  const python = absoluteInterpreter(resolveWorkerPython(false));
-  if (canImport(python, WORKER_MODULE)) {
-    console.log(`[OK] worker: ${python} ${WORKER_FACTORY}`);
-  } else {
-    console.log(`[MISS] worker: cannot import ${WORKER_MODULE} (${python})`);
-    ok = false;
-  }
-  process.exit(ok ? 0 : 1);
+if (require.main === module) {
+  run(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }
 
-function launchHost(bin, args) {
-  const child = spawn(bin, args, { cwd: root, stdio: "inherit" });
-  child.on("error", (err) => {
-    console.error(`[LTCAI] failed to launch lattice-host (${bin}): ${err.message}`);
-    process.exit(1);
-  });
-  child.on("exit", (code, signal) => {
-    if (signal) process.kill(process.pid, signal);
-    process.exit(code ?? 0);
-  });
-}
-
-function runFrontDoor() {
-  const parsed = parseArgs(process.argv.slice(2));
-
-  if (parsed.help) {
-    process.stdout.write(USAGE);
-    const host = existingHostBinary();
-    if (host) {
-      process.stdout.write("\n");
-      spawnSync(host, ["--help"], { stdio: "inherit" });
-    }
-    process.exit(0);
-  }
-
-  if (parsed.version) {
-    const host = existingHostBinary();
-    if (host) {
-      spawnSync(host, ["--version"], { stdio: "inherit" });
-    } else {
-      console.log("ltcai (lattice-host front door)");
-    }
-    process.exit(0);
-  }
-
-  if (parsed.doctor) {
-    doctor();
-  }
-
-  if (parsed.host) process.env.LATTICEAI_HOST = parsed.host;
-  if (parsed.port) process.env.LATTICEAI_PORT = parsed.port;
-
-  pinWorkerInterpreter();
-  launchHost(ensureHostBinary(), parsed.hostArgs);
-}
-
-if (process.argv[2] === "search") {
-  runSearch(process.argv.slice(3)).then((code) => {
-    process.exitCode = code;
-  });
-} else {
-  runFrontDoor();
-}
+module.exports = { run };

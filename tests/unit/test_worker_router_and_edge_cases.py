@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import sys
-import types
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +11,6 @@ from latticeai.services.model_runtime.state import ModelRuntimeState
 
 def test_fourth_wave_last_gaps(tmp_path: Path, monkeypatch):
 
-    from lattice_brain.graph import _kg_fsutil as fs
     from latticeai.api.models import create_models_router
     from latticeai.core.model_resolution import ModelResolution
     from latticeai.runtime.build_phases.foundation import phase_brain
@@ -22,10 +19,6 @@ def test_fourth_wave_last_gaps(tmp_path: Path, monkeypatch):
     from latticeai.services.model_catalog import ENGINE_MODEL_CATALOG
     from latticeai.services.model_runtime.status import engine_status
     from latticeai.tools.documents import read_document
-
-    assert fs._recency_score(None) == 0.0
-    assert fs._recency_score("not-a-date") == 0.0
-    fs._excluded_directory_reason(Path("/home/someone"), os_type="linux")
 
     res = ModelResolution.from_request("x")
     res.update_after_load(actual_current="plain::user@x.com")
@@ -126,22 +119,6 @@ def test_fourth_wave_last_gaps(tmp_path: Path, monkeypatch):
     app2.include_router(router)
     client = TestClient(app2, raise_server_exceptions=False)
     client.get("/models")
-
-    class Shape:
-        has_text_frame = False
-
-    class Slide:
-        shapes = [Shape()]
-
-    class Prs:
-        slides = [Slide()]
-
-    pptx_mod = types.ModuleType("pptx")
-    pptx_mod.Presentation = lambda *_a, **_k: Prs()
-    monkeypatch.setitem(sys.modules, "pptx", pptx_mod)
-    ppt = tmp_path / "a.pptx"
-    ppt.write_bytes(b"px")
-    read_document(str(ppt))
 
     import latticeai.tools.documents as docs
 

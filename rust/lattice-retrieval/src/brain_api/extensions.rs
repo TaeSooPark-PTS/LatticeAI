@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use axum::extract::{Path, Request, State};
 use axum::response::Response;
@@ -24,6 +24,7 @@ use lattice_core::temporal::query_temporal_timeline;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 
+use super::{auth_scope, map_domain_err, parse_json_body};
 use crate::memory_api::shared::{detail_response, ok_json, BrainState, Query};
 
 pub fn router(state: BrainState) -> Router {
@@ -44,7 +45,14 @@ pub fn router(state: BrainState) -> Router {
             "/api/brain/relationships/evolution",
             get(brain_relationship_evolution),
         )
-        .route("/api/brain/clusters", get(brain_topic_clusters))
+        .route(
+            "/api/brain/clusters",
+            get(super::communities::brain_topic_clusters),
+        )
+        .route(
+            "/api/brain/communities",
+            get(super::communities::brain_communities),
+        )
         .route("/api/brain/gaps", get(brain_knowledge_gaps))
         .route(
             "/api/brain/corrections",
@@ -71,42 +79,6 @@ pub fn router(state: BrainState) -> Router {
             post(brain_embedding_rollback),
         )
         .with_state(state)
-}
-
-fn auth_scope(
-    state: &BrainState,
-    req: &Request,
-    write: bool,
-) -> Result<(String, String), Response> {
-    let identity = state.require_user(req.headers())?;
-    let ws = if write {
-        state.gate_write(req.headers(), req.uri().query(), &identity.email)?
-    } else {
-        state.gate_read(req.headers(), req.uri().query(), &identity.email)?
-    };
-    Ok((identity.email, ws.unwrap_or_else(|| "personal".to_string())))
-}
-
-fn map_domain_err(err: CoreError) -> Response {
-    let msg = err.to_string();
-    let lower = msg.to_ascii_lowercase();
-    if lower.contains("cross-workspace") || lower.contains("forbidden") {
-        detail_response(403, &msg)
-    } else if lower.contains("not found") || lower.contains("unknown ") {
-        detail_response(404, &msg)
-    } else {
-        detail_response(400, &msg)
-    }
-}
-
-async fn parse_json_body(req: Request) -> Result<Value, Response> {
-    let bytes = axum::body::to_bytes(req.into_body(), 1024 * 1024)
-        .await
-        .map_err(|e| detail_response(400, &e.to_string()))?;
-    if bytes.is_empty() {
-        return Ok(json!({}));
-    }
-    serde_json::from_slice(&bytes).map_err(|e| detail_response(400, &format!("invalid JSON: {e}")))
 }
 
 async fn brain_integrity_check(State(state): State<BrainState>, req: Request) -> Response {
@@ -448,97 +420,6 @@ async fn brain_relationship_evolution(State(state): State<BrainState>, req: Requ
         .await;
     match res {
         Ok(edges) => ok_json(&json!({"workspace_id": ws, "relationships": edges})),
-        Err(err) => detail_response(500, &err.to_string()),
-    }
-}
-
-async fn brain_topic_clusters(State(state): State<BrainState>, req: Request) -> Response {
-    let (email, ws) = match auth_scope(&state, &req, false) {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
-    let viewer = state.graph_viewer(&email);
-    let ws_c = ws.clone();
-    let res = state
-        .store()
-        .read(move |conn| {
-            let mut stmt = conn.prepare(
-                "SELECT n.id, COALESCE(n.title, n.id), n.type
-                 FROM nodes n LEFT JOIN nodes_v2 v ON v.id = n.id
-                 WHERE COALESCE(NULLIF(TRIM(v.workspace_id), ''), 'personal') = ?1
-                   AND COALESCE(v.superseded_by, '') = ''
-                 ORDER BY n.id ASC LIMIT 500",
-            )?;
-            let nodes: Vec<(String, String, String)> = stmt
-                .query_map(rusqlite::params![ws_c], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?
-                .filter_map(Result::ok)
-                .collect();
-            let scope = lattice_core::workspace_scope(Some(&ws_c), viewer.as_deref());
-            let nodes = lattice_core::viewer_scope::retain_visible_to_viewer(
-                conn,
-                nodes,
-                scope.as_ref(),
-                |(id, _, _)| id.clone(),
-            )?;
-            let mut label: HashMap<String, String> = nodes
-                .iter()
-                .map(|(id, _, _)| (id.clone(), id.clone()))
-                .collect();
-            let mut adj: HashMap<String, Vec<String>> = HashMap::new();
-            let mut estmt = conn.prepare("SELECT from_node, to_node FROM edges")?;
-            for (u, v) in estmt
-                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-                .filter_map(Result::ok)
-            {
-                if label.contains_key(&u) && label.contains_key(&v) {
-                    adj.entry(u.clone()).or_default().push(v.clone());
-                    adj.entry(v).or_default().push(u);
-                }
-            }
-            for _ in 0..4 {
-                for (id, _, _) in &nodes {
-                    if let Some(nbrs) = adj.get(id) {
-                        let mut freq: BTreeMap<String, usize> = BTreeMap::new();
-                        for n in nbrs {
-                            if let Some(l) = label.get(n) {
-                                *freq.entry(l.clone()).or_insert(0) += 1;
-                            }
-                        }
-                        if let Some((best, _)) = freq
-                            .into_iter()
-                            .max_by_key(|(k, c)| (*c, std::cmp::Reverse(k.clone())))
-                        {
-                            label.insert(id.clone(), best);
-                        }
-                    }
-                }
-            }
-            let mut grouped: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-            for (id, title, ntype) in nodes {
-                let cid = label.get(&id).cloned().unwrap_or_else(|| id.clone());
-                grouped
-                    .entry(cid)
-                    .or_default()
-                    .push(json!({"id": id, "title": title, "type": ntype}));
-            }
-            let clusters: Vec<Value> = grouped
-                .into_iter()
-                .filter(|(_, members)| members.len() >= 2)
-                .map(|(cid, members)| {
-                    json!({
-                        "cluster_id": cid,
-                        "size": members.len(),
-                        "members": members,
-                    })
-                })
-                .collect();
-            Ok(clusters)
-        })
-        .await;
-    match res {
-        Ok(clusters) => ok_json(&json!({"workspace_id": ws, "clusters": clusters})),
         Err(err) => detail_response(500, &err.to_string()),
     }
 }

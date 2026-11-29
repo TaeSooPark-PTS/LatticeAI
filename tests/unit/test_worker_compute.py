@@ -1,14 +1,11 @@
 from __future__ import annotations
 
 import base64
-import io
 import os
-import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 import pytest
-import reportlab
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
@@ -19,10 +16,6 @@ from latticeai.api.worker_compute import (
     EMBED_MAX_BATCH,
     PASSAGE_MAX_CHARS,
     WORKER_COMPUTE_MESSAGES,
-    build_docx_bytes,
-    build_pdf_bytes,
-    build_pptx_bytes,
-    build_xlsx_bytes,
     create_worker_compute_router,
 )
 from latticeai.core.embedding_providers import resolve_embedder
@@ -30,15 +23,10 @@ from latticeai.core.messages import LANGUAGE_HEADER, MESSAGES
 from latticeai.services.voice_capture import MAX_AUDIO_BYTES
 
 USER = "worker@local"
-VERA_TTF = str(Path(reportlab.__file__).parent / "fonts" / "Vera.ttf")
 
 COMPUTE_PATHS = [
     ("/worker/embed", {"texts": ["x"]}),
     ("/worker/parse", {"filename": "a.txt", "content_b64": ""}),
-    ("/worker/render/docx", {}),
-    ("/worker/render/xlsx", {}),
-    ("/worker/render/pptx", {}),
-    ("/worker/render/pdf", {}),
     ("/worker/asr", {"audio_b64": ""}),
     ("/worker/extract", {"text": "x"}),
     ("/worker/rerank", {"query": "q", "documents": ["d"]}),
@@ -285,58 +273,6 @@ def test_a_text_document_comes_back_as_the_parser_matrix_reports_it():
     assert "path" not in body
 
 
-def test_a_rendered_docx_parses_back_through_the_same_worker():
-    client = _client()
-    rendered = client.post(
-        "/worker/render/docx",
-        json={"title": "보고서", "body": "한 문단.\n\n두 문단.", "filename": "r.docx"},
-    ).json()
-
-    assert "filename" not in rendered
-
-    body = client.post(
-        "/worker/parse",
-        json={"filename": "r.docx", "content_b64": rendered["content_b64"]},
-    ).json()
-
-    assert body["ext"] == ".docx"
-    assert body["paragraphs"] == 3
-    assert "한 문단." in body["content"]
-
-
-def test_a_rendered_xlsx_and_pptx_report_their_sheet_and_slide_counts():
-    client = _client()
-    xlsx = client.post("/worker/render/xlsx", json={"rows": [["a", 1]]}).json()
-    pptx = client.post(
-        "/worker/render/pptx", json={"title": "T", "slides": [{"title": "S"}]}
-    ).json()
-
-    sheet = client.post(
-        "/worker/parse", json={"filename": "s.xlsx", "content_b64": xlsx["content_b64"]}
-    ).json()
-    deck = client.post(
-        "/worker/parse", json={"filename": "d.pptx", "content_b64": pptx["content_b64"]}
-    ).json()
-
-    assert sheet["sheets"] == 1
-    assert "a" in sheet["content"]
-    assert deck["slides"] == 2
-
-
-def test_a_rendered_pdf_parses_back_with_its_page_count():
-    client = _client()
-    pdf = client.post(
-        "/worker/render/pdf", json={"title": "T", "body": "hello pdf"}
-    ).json()
-
-    body = client.post(
-        "/worker/parse", json={"filename": "d.pdf", "content_b64": pdf["content_b64"]}
-    ).json()
-
-    assert body["pages"] == 1
-    assert "hello pdf" in body["content"]
-
-
 def test_an_unparseable_document_is_a_400_carrying_the_parser_s_reason():
     client = _client()
 
@@ -359,192 +295,6 @@ def test_a_body_that_is_not_base64_is_a_422_not_a_500():
 
     assert response.status_code == 422
     assert "not valid base64" in response.json()["detail"]
-
-
-def test_the_docx_bytes_open_as_a_document_with_the_blocks_that_were_sent():
-    from docx import Document
-
-    client = _client()
-
-    body = client.post(
-        "/worker/render/docx",
-        json={
-            "title": "Title",
-            "body": "one\n\n \n\ntwo",
-            "filename": "my report.docx",
-        },
-    ).json()
-
-    document = Document(io.BytesIO(base64.b64decode(body["content_b64"])))
-    texts = [p.text for p in document.paragraphs]
-    assert texts == ["Title", "one", "two"]
-    assert body["bytes"] == len(base64.b64decode(body["content_b64"]))
-    assert "filename" not in body
-
-
-def test_a_docx_without_a_title_has_no_heading():
-    from docx import Document
-
-    document = Document(io.BytesIO(build_docx_bytes("", "body")))
-
-    assert [p.text for p in document.paragraphs] == ["body"]
-
-
-def test_the_xlsx_bytes_open_as_a_workbook_with_the_named_sheet():
-    from openpyxl import load_workbook
-
-    client = _client()
-
-    body = client.post(
-        "/worker/render/xlsx",
-        json={"rows": [["a", 1], ["b", 2]], "sheet_name": "결과", "filename": "s"},
-    ).json()
-
-    workbook = load_workbook(io.BytesIO(base64.b64decode(body["content_b64"])))
-    sheet = workbook.active
-    assert sheet.title == "결과"
-    assert [[c.value for c in row] for row in sheet.iter_rows()] == [["a", 1], ["b", 2]]
-    assert body["rows"] == 2
-    assert "filename" not in body
-
-
-def test_the_pptx_bytes_open_as_a_deck_whose_first_slide_is_the_title():
-    from pptx import Presentation
-
-    client = _client()
-
-    body = client.post(
-        "/worker/render/pptx",
-        json={
-            "title": "Deck",
-            "slides": [
-                {"title": "One", "bullets": ["a", "b"]},
-                {"bullets": "single"},
-            ],
-            "filename": "deck",
-        },
-    ).json()
-
-    deck = Presentation(io.BytesIO(base64.b64decode(body["content_b64"])))
-    assert len(deck.slides) == 3
-    assert deck.slides[0].shapes.title.text == "Deck"
-    assert deck.slides[1].shapes.title.text == "One"
-    assert deck.slides[2].shapes.title.text == "Slide"
-    assert body["slides"] == 3
-    assert "filename" not in body
-
-
-def test_a_deck_with_no_title_still_gets_the_default_one():
-    from pptx import Presentation
-
-    deck = Presentation(io.BytesIO(build_pptx_bytes("", [])))
-
-    assert deck.slides[0].shapes.title.text == "Presentation"
-
-
-def test_the_pdf_bytes_open_as_a_pdf_with_the_escaped_text():
-    import pdfplumber
-
-    client = _client()
-
-    body = client.post(
-        "/worker/render/pdf",
-        json={"title": "Report", "body": "a & b <c>\n\n \n\nsecond", "filename": "r"},
-    ).json()
-
-    with pdfplumber.open(io.BytesIO(base64.b64decode(body["content_b64"]))) as pdf:
-        text = "\n".join((page.extract_text() or "") for page in pdf.pages)
-    assert "Report" in text
-    assert "a & b <c>" in text
-    assert "second" in text
-    assert "filename" not in body
-
-
-def test_a_pdf_without_a_title_is_still_a_pdf():
-    assert build_pdf_bytes("", "body").startswith(b"%PDF")
-
-
-def test_the_cjk_font_is_registered_when_one_of_the_candidates_exists(monkeypatch):
-    monkeypatch.setattr(
-        worker_compute, "CJK_FONT_CANDIDATES", ["/nope/missing.ttf", VERA_TTF]
-    )
-
-    assert build_pdf_bytes("제목", "본문").startswith(b"%PDF")
-
-
-def test_a_candidate_that_is_not_a_font_falls_back_instead_of_failing(
-    tmp_path, monkeypatch
-):
-    impostor = tmp_path / "not-a-font.ttf"
-    impostor.write_bytes(b"this is not a font")
-    monkeypatch.setattr(worker_compute, "CJK_FONT_CANDIDATES", [str(impostor)])
-
-    assert build_pdf_bytes("제목", "본문").startswith(b"%PDF")
-
-
-def test_no_cjk_font_anywhere_still_renders(monkeypatch):
-    monkeypatch.setattr(
-        worker_compute, "CJK_FONT_CANDIDATES", ["/definitely/not/here.ttf"]
-    )
-
-    assert build_pdf_bytes("title", "body").startswith(b"%PDF")
-
-
-def test_rows_that_are_not_a_list_of_lists_are_refused_by_the_builder():
-    with pytest.raises(worker_compute.ToolError, match="list of lists"):
-        build_xlsx_bytes("not rows")
-    with pytest.raises(worker_compute.ToolError, match="list of lists"):
-        build_xlsx_bytes([{"a": 1}])
-
-
-@pytest.mark.parametrize(
-    "kind,module,payload",
-    [
-        ("docx", "docx", {}),
-        ("xlsx", "openpyxl", {"rows": []}),
-        ("pptx", "pptx", {}),
-        ("pdf", "reportlab.lib.pagesizes", {}),
-    ],
-)
-def test_a_missing_document_library_is_a_503_naming_the_kind(
-    monkeypatch, kind, module, payload
-):
-    monkeypatch.setitem(sys.modules, module, None)
-    client = _client()
-
-    response = client.post(
-        f"/worker/render/{kind}", json=payload, headers={LANGUAGE_HEADER: "en"}
-    )
-
-    assert response.status_code == 503
-    assert kind in response.json()["detail"]
-    assert "not installed" in response.json()["detail"]
-
-
-def test_a_builder_that_breaks_is_a_500_naming_the_kind_and_the_reason(monkeypatch):
-    def _boom(*args, **kwargs):
-        raise RuntimeError("the renderer exploded")
-
-    monkeypatch.setattr(worker_compute, "build_pdf_bytes", _boom)
-    client = _client()
-
-    response = client.post(
-        "/worker/render/pdf", json={}, headers={LANGUAGE_HEADER: "en"}
-    )
-
-    assert response.status_code == 500
-    assert "the renderer exploded" in response.json()["detail"]
-    assert "pdf" in response.json()["detail"]
-
-
-def test_the_render_reply_carries_no_target_of_its_own():
-    client = _client()
-
-    body = client.post(
-        "/worker/render/docx", json={"filename": "../../etc/passwd"}
-    ).json()
-
-    assert set(body) == {"content_b64", "bytes"}
 
 
 def test_a_transcriber_that_hears_words_returns_them_with_its_identity():
@@ -731,48 +481,28 @@ def test_nothing_in_this_module_reaches_a_store_or_the_filesystem_it_keeps():
         assert forbidden not in source, f"{forbidden} has no business in a compute seam"
 
 
-def test_the_request_bodies_are_the_ones_the_create_handlers_accepted():
-    expected = {
-        worker_compute.RenderDocxRequest: {
-            "title": "",
-            "body": "",
-            "filename": "document.docx",
-        },
-        worker_compute.RenderXlsxRequest: {
-            "rows": [],
-            "filename": "spreadsheet.xlsx",
-            "sheet_name": "Sheet1",
-        },
-        worker_compute.RenderPptxRequest: {
-            "title": "",
-            "slides": [],
-            "filename": "presentation.pptx",
-        },
-        worker_compute.RenderPdfRequest: {
-            "title": "",
-            "body": "",
-            "filename": "document.pdf",
-        },
-    }
-    for model, defaults in expected.items():
-        assert set(model.model_fields) == set(defaults), model.__name__
-        assert _defaults(model) == defaults, model.__name__
+def test_pdf_worker_fallback_preserves_the_page_count_for_an_empty_page():
+    pdf = Path(__file__).resolve().parents[2] / "rust/fixtures/ingest/tiny.pdf"
+    reply = _client().post(
+        "/worker/parse",
+        json={"filename": "tiny.pdf", "content_b64": _b64(pdf.read_bytes())},
+    )
+
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["pages"] == 1
+    assert reply.json()["content"] == ""
+    assert "path" not in reply.json()
 
 
-def _defaults(model) -> Dict[str, Any]:
-    values: Dict[str, Any] = {}
-    for name, field in model.model_fields.items():
-        factory = field.default_factory
-        values[name] = factory() if factory is not None else field.default
-    return values
+def test_pdf_fallback_explains_the_optional_dependency(monkeypatch):
+    import sys
 
+    monkeypatch.setitem(sys.modules, "pdfplumber", None)
+    reply = _client().post(
+        "/worker/parse",
+        json={"filename": "legacy.pdf", "content_b64": _b64(b"%PDF")},
+        headers={LANGUAGE_HEADER: "en"},
+    )
 
-def test_the_seams_answer_json_and_never_a_file_path():
-    client = _client()
-    docx = client.post("/worker/render/docx", json={"title": "t"}).json()
-    xlsx = client.post("/worker/render/xlsx", json={"rows": []}).json()
-
-    for body in (docx, xlsx):
-        assert set(body) >= {"content_b64", "bytes"}
-        assert "path" not in body
-        assert "filename" not in body
+    assert reply.status_code == 400
+    assert "ltcai[pdf]" in reply.json()["detail"]

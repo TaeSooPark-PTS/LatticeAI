@@ -183,6 +183,7 @@ async fn main() {
             brain_dir: args.brain_dir.clone(),
             role: "owner".to_string(),
             blocked_write_prefixes: policies.blocked_write_prefixes.clone(),
+            ..ToolConfig::from_env()
         },
         worker.clone(),
     ));

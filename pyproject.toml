@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ltcai"
-version = "14.9.0"
+version = "15.0.0"
 description = "Lattice AI — local-first Digital Brain that keeps your knowledge durable across any AI model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -55,7 +55,7 @@ classifiers = [
 #   pypdfium2        — the page rasteriser behind `GET /tools/pdf_pages`, and
 #                      its only importer. The route had no caller anywhere in
 #                      the tree, so it went and the library went with it. PDF
-#                      *text* extraction is pdfplumber and is untouched.
+#                      *text* extraction uses the optional pdf extra.
 dependencies = [
   "fastapi>=0.110,<1",
   "uvicorn>=0.29,<1",
@@ -63,18 +63,7 @@ dependencies = [
   "httpx>=0.27,<1",
   "pillow>=13,<14",
   "openai>=1.30,<4",
-  "python-docx>=1.1,<2",
-  "openpyxl>=3.1,<4",
-  "python-pptx>=0.6.23,<2",
   "keyring>=24,<26",
-  "pdfplumber>=0.11,<0.12",
-  # `POST /worker/render/pdf` lazy-imports reportlab. v11.6.0 first declared it
-  # as a `pdf` extra; that was wrong twice over — the render seam is one of the
-  # eight compute paths this worker exists to serve, so an install without it is
-  # a worker that 500s on a route its own allowlist promises, and
-  # `tests/unit/test_worker_compute.py` imports reportlab at module scope to
-  # locate `Vera.ttf`, so a CI leg without the extra died at collection.
-  "reportlab>=4,<6",
   # `latticeai/services/model_runtime/download.py` — `HfApi`, `model_info`,
   # `list_repo_files`, `hf_hub_download` — reached from `POST /models/load` and
   # `POST /engines/prepare-model` through `services/model_loading.py`. Those are
@@ -90,6 +79,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+pdf = ["pdfplumber>=0.11,<0.12"]
 local = [
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
@@ -111,6 +101,7 @@ rag = [
 # the tools stay "unavailable". `pip install "ltcai[pointer]"` opts in.
 pointer = ["pyautogui>=0.9.54"]
 all = [
+  "pdfplumber>=0.11,<0.12",
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "openai-whisper",
@@ -119,7 +110,7 @@ all = [
   "pyautogui>=0.9.54",
 ]
 # Development-only checkers.
-dev = ["pytest-cov>=7,<8", "mypy>=1.14,<3"]
+dev = ["pdfplumber>=0.11,<0.12", "pytest-cov>=7,<8", "mypy>=1.14,<3"]
 
 [project.scripts]
 LTCAI = "latticeai.cli.entrypoint:main"
@@ -236,8 +227,6 @@ ignore = [
 max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
-# Deliberate re-export hub: the tool registry's public surface.
-"latticeai/tools/__init__.py" = ["F401", "F403", "F405"]
 
 # Tests: `assert` is the point, fixtures hold fake credentials and temp paths,
 # and lambdas stand in for tiny fakes. None of these are findings here.
@@ -262,10 +251,8 @@ max-complexity = 20
 # Process launchers. Every command is a fixed program plus validated arguments,
 # recorded through latticeai/services/process_audit.py.
 "latticeai/cli/*.py" = ["E402", "SIM"]
+"latticeai/cli/entrypoint.py" = ["S606"]
 "latticeai/tools/*.py" = ["SIM", "B007"]
-"latticeai/tools/commands.py" = ["S603", "S607"]
-"latticeai/tools/computer.py" = ["S603", "S607"]
-"latticeai/tools/network.py" = ["S603"]
 "latticeai/core/tool_registry.py" = ["S604", "SIM", "B007"]
 "latticeai/services/engine_adapters.py" = ["S607", "SIM"]
 "latticeai/services/model_engines.py" = ["S603", "SIM"]
@@ -313,7 +300,6 @@ files = [
   "lattice_brain/graph/_kg_common/relations.py",
   "lattice_brain/graph/_kg_common/text.py",
   "lattice_brain/graph/_kg_constants.py",
-  "lattice_brain/graph/_kg_fsutil.py",
   "lattice_brain/graph/json_utils.py",
   "lattice_brain/graph/runtime.py",
   "lattice_brain/ingestion/__init__.py",
@@ -421,13 +407,8 @@ files = [
   "latticeai/services/tool_dispatch.py",
   "latticeai/services/voice_capture.py",
   "latticeai/tools/__init__.py",
-  "latticeai/tools/commands.py",
   "latticeai/tools/computer.py",
   "latticeai/tools/documents.py",
-  "latticeai/tools/filesystem.py",
-  "latticeai/tools/knowledge.py",
-  "latticeai/tools/local_files.py",
-  "latticeai/tools/network.py",
   "latticeai/worker_app.py"
 ]
 

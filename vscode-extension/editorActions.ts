@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import * as vscode from "vscode";
+import { escapeHtml, nonce } from "./webviewSecurity";
 import { client } from "./extensionState";
 
 const _diffDocs = new Map<string, string>();
@@ -89,22 +91,41 @@ export async function diffEditSelection(
   }
 }
 
-export function renderGardenHTML(tree: any): string {
-  const rows = Object.entries(tree.structure)
-    .map(([folder, info]: [string, any]) => `
-      <tr>
-        <td><b>${folder}</b></td>
-        <td>${info.description}</td>
-        <td>${info.count} files</td>
-        <td>${info.recent.slice(0, 3).join("<br>")}</td>
-      </tr>`)
-    .join("");
+export async function showTextDiff(uri: vscode.Uri, before: string, after: string, name: string): Promise<void> {
+  const id = randomUUID();
+  const original = uri.with({ scheme: "ltcai-diff", path: uri.path + ".before", query: id });
+  const proposed = uri.with({ scheme: "ltcai-diff", path: uri.path + ".proposed", query: id });
+  _diffDocs.set(original.toString(), before);
+  _diffDocs.set(proposed.toString(), after);
+  try {
+    await Promise.all([vscode.workspace.openTextDocument(original), vscode.workspace.openTextDocument(proposed)]);
+    await vscode.commands.executeCommand("vscode.diff", original, proposed, `Lattice AI Proposal — ${name}`);
+  } finally {
+    _diffDocs.delete(original.toString());
+    _diffDocs.delete(proposed.toString());
+  }
+}
 
-  return `<!DOCTYPE html><html><body style="font-family:monospace;padding:16px">
-    <h2>🧠 Knowledge Garden</h2>
-    <p><code>${tree.brain_dir}</code></p>
-    <table border="1" cellpadding="6" style="border-collapse:collapse;width:100%">
-      <thead><tr><th>Folder</th><th>Purpose</th><th>Files</th><th>Recent</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table></body></html>`;
+export function renderGardenHTML(tree: any): string {
+  const styleNonce = nonce();
+  const folders: any[] = Array.isArray(tree?.folders) ? tree.folders : Object.entries(tree?.structure ?? {})
+    .map(([name, info]) => ({ name, ...(info as Record<string, unknown>) }));
+  const rows = folders.filter(Boolean).map((folder) => {
+    const recent = Array.isArray(folder.files)
+      ? folder.files.slice(-3).map((file: any) => file?.name)
+      : Array.isArray(folder.recent) ? folder.recent.slice(0, 3) : [];
+    return `<tr><td><b>${escapeHtml(folder.name)}</b></td><td>${escapeHtml(folder.description)}</td>
+      <td>${escapeHtml(folder.count)} files</td><td>${recent.map(escapeHtml).join("<br>")}</td></tr>`;
+  }).join("");
+
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${styleNonce}'; base-uri 'none'; form-action 'none'">
+    <style nonce="${styleNonce}">
+      body { font-family: var(--vscode-font-family); padding: 16px; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid var(--vscode-panel-border); padding: 6px; text-align: left; }
+    </style><title>Knowledge Garden</title></head><body>
+    <h2>Knowledge Garden</h2><p><code>${escapeHtml(tree?.root ?? tree?.brain_dir)}</code></p>
+    <table><thead><tr><th>Folder</th><th>Purpose</th><th>Files</th><th>Recent</th></tr></thead>
+    <tbody>${rows}</tbody></table></body></html>`;
 }

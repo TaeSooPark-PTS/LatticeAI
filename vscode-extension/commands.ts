@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 import { ChatPanel } from "./ChatPanel";
+import { createOrStageFile, readExistingFile, type FileProposals } from "./fileProposals";
+import { terminalPlatform } from "./terminalPlatform";
 import { ModelPicker } from "./modelPicker";
 import {
   captureFolder,
@@ -7,7 +9,6 @@ import {
   runAgentWithSummary,
   showArtifactCards,
   showEvidenceActions,
-  showRecallGrounding,
   showReviewCenter,
 } from "./agentSurface";
 import { rejectPendingApproval, showPendingApprovals } from "./approvals";
@@ -21,7 +22,7 @@ import {
   updateSyncStatus,
 } from "./syncStatus";
 
-export function registerCommands(context: vscode.ExtensionContext): void {
+export function registerCommands(context: vscode.ExtensionContext, drafts: FileProposals): void {
   context.subscriptions.push(
     vscode.commands.registerCommand("ltcai.chat", () => {
       ChatPanel.createOrShow(context.extensionUri, client);
@@ -65,13 +66,12 @@ export function registerCommands(context: vscode.ExtensionContext): void {
       const lang = editor.document.languageId;
       const fileName = editor.document.fileName.split("/").pop() ?? "file";
       ChatPanel.createOrShow(context.extensionUri, client);
-      ChatPanel.sendMessage(`\`\`\`${lang}\n// ${fileName}\n${content}\n\`\`\``);
+      ChatPanel.sendMessage(`File: ${fileName}\n\n\`\`\`${lang}\n${content}\n\`\`\``);
     }),
 
-    vscode.commands.registerCommand("ltcai.explainSelection", async () => {
+    vscode.commands.registerCommand("ltcai.explainSelection", async (selection?: string) => {
       const editor = vscode.window.activeTextEditor;
-      if (!editor) return;
-      const selectedText = editor.document.getText(editor.selection);
+      const selectedText = typeof selection === "string" ? selection : editor?.document.getText(editor.selection);
       if (!selectedText) return;
 
       ChatPanel.createOrShow(context.extensionUri, client);
@@ -162,29 +162,17 @@ export function registerCommands(context: vscode.ExtensionContext): void {
         placeHolder: "What should I understand or change here?",
       });
       if (!question) return;
-      const fileName = editor.document.fileName.split("/").pop() ?? "file";
       const message = [
         question,
         "",
         `Current file: ${editor.document.fileName}`,
         `Language: ${editor.document.languageId}`,
         "```",
-        `// ${fileName}`,
         editor.document.getText().slice(0, 12000),
         "```",
       ].join("\n");
       ChatPanel.createOrShow(context.extensionUri, client);
-      ChatPanel.sendMessage(message);
-      await client.sendToWorkspace({
-        action: "ask_current_file",
-        file_path: editor.document.fileName,
-        language: editor.document.languageId,
-        prompt: question,
-        extension_version: extensionVersion,
-        workspace_folder: currentWorkspaceFolder(),
-      });
-      await reportSyncStatus("synced", "synced", editor.document.fileName);
-      await showRecallGrounding(question, message);
+      ChatPanel.sendMessage(message, question);
     }),
 
     vscode.commands.registerCommand("ltcai.askBrain", async () => {
@@ -194,8 +182,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
       });
       if (!question) return;
       ChatPanel.createOrShow(context.extensionUri, client);
-      ChatPanel.sendMessage(question);
-      await showRecallGrounding(question, question);
+      ChatPanel.sendMessage(question, question);
     }),
 
     vscode.commands.registerCommand("ltcai.createFile", async () => {
@@ -208,11 +195,14 @@ export function registerCommands(context: vscode.ExtensionContext): void {
       const filename = await vscode.window.showInputBox({
         prompt: "Filename (with extension)",
         placeHolder: "e.g. server.py",
+        validateInput: (name) => !name.trim() || name === "." || name === ".." || /[<>:"/\\|?*\u0000-\u001f]|[. ]$/.test(name)
+          ? "Enter a filename in the workspace root."
+          : undefined,
       });
       if (!filename) return;
 
       const workspaceFolders = vscode.workspace.workspaceFolders;
-      if (!workspaceFolders) {
+      if (!workspaceFolders?.length) {
         vscode.window.showErrorMessage("No workspace folder open.");
         return;
       }
@@ -223,10 +213,13 @@ export function registerCommands(context: vscode.ExtensionContext): void {
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: `Lattice AI: Creating ${filename}...` },
         async () => {
-          const result = await client.generate(message);
-          await vscode.workspace.fs.writeFile(filePath, Buffer.from(result, "utf-8"));
-          const doc = await vscode.workspace.openTextDocument(filePath);
-          await vscode.window.showTextDocument(doc);
+          try {
+            const before = await readExistingFile(filePath);
+            const result = stripCodeFences(await client.generate(message));
+            await createOrStageFile(drafts, filePath, filename, before, result);
+          } catch (error) {
+            vscode.window.showErrorMessage(`Lattice AI: ${String(error)}`);
+          }
         }
       );
     }),
@@ -239,7 +232,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
       if (!description) return;
 
       const result = await client.generate(
-        `Generate a single terminal command (bash/zsh) for macOS to: ${description}.\nReturn ONLY the command, nothing else.`
+        `Generate a single terminal command for ${terminalPlatform()} to: ${description}.\nReturn ONLY the command, nothing else.`
       );
       const command = result.trim().replace(/^```[a-z]*\n?/, "").replace(/\n?```$/, "");
 
@@ -268,6 +261,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
         return;
       }
       const result = await client.garden(rawData);
+      void vscode.commands.executeCommand("ltcai.refreshReview");
       vscode.window.showInformationMessage(
         `📚 Saved to ${result.folder}/${result.filename}`
       );

@@ -189,14 +189,6 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "문서를 읽지 못했습니다: {reason}",
         "en": "The document could not be parsed: {reason}",
     },
-    "worker_compute.render_failed": {
-        "ko": "'{kind}' 문서 생성이 실패했습니다: {reason}",
-        "en": "Rendering the '{kind}' document failed: {reason}",
-    },
-    "worker_compute.render_unavailable": {
-        "ko": "이 워커는 '{kind}' 문서를 만들 수 없습니다: {reason}",
-        "en": "This worker cannot render '{kind}' documents: {reason}",
-    },
 }
 
 

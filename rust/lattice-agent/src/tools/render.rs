@@ -1,6 +1,5 @@
 use serde_json::{json, Map, Value};
 
-use crate::seam::worker::WorkerClient;
 use crate::tools::args;
 use crate::tools::sandbox::{ToolError, Workspace};
 
@@ -10,6 +9,102 @@ const CREATORS: [(&str, &str, &str); 4] = [
     ("create_pptx", "pptx", "presentation.pptx"),
     ("create_xlsx", "xlsx", "spreadsheet.xlsx"),
 ];
+
+fn text_of(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => crate::parse::pystr::py_str(other),
+    }
+}
+
+fn cell_of(value: &Value) -> lattice_render::Cell {
+    match value {
+        Value::Number(number) => number
+            .as_f64()
+            .map_or(lattice_render::Cell::Empty, lattice_render::Cell::Number),
+        Value::Null => lattice_render::Cell::Empty,
+        other => lattice_render::Cell::Text(text_of(Some(other))),
+    }
+}
+
+fn slide_of(value: &Value) -> lattice_render::Slide {
+    let Value::Object(map) = value else {
+        return lattice_render::Slide {
+            title: text_of(Some(value)),
+            bullets: Vec::new(),
+        };
+    };
+    let bullets = ["bullets", "points", "body", "content"]
+        .iter()
+        .find_map(|key| map.get(*key))
+        .map(|raw| match raw {
+            Value::Array(items) => items.iter().map(|item| text_of(Some(item))).collect(),
+            other => text_of(Some(other))
+                .lines()
+                .map(str::to_string)
+                .filter(|line| !line.trim().is_empty())
+                .collect(),
+        })
+        .unwrap_or_default();
+    lattice_render::Slide {
+        title: text_of(map.get("title")),
+        bullets,
+    }
+}
+
+fn sections_of(arguments: &Map<String, Value>) -> Vec<lattice_render::DocSection> {
+    listed(arguments, "sections")
+        .unwrap_or_default()
+        .iter()
+        .map(|section| lattice_render::DocSection {
+            heading: text_of(section.get("heading").or_else(|| section.get("title"))),
+            body: text_of(section.get("body").or_else(|| section.get("content"))),
+        })
+        .collect()
+}
+
+fn render_native(
+    kind: &str,
+    request: &Map<String, Value>,
+    arguments: &Map<String, Value>,
+) -> Result<Vec<u8>, ToolError> {
+    let title = text_of(request.get("title"));
+    let outcome = match kind {
+        "docx" => lattice_render::render_docx(
+            &title,
+            &text_of(request.get("body")),
+            &sections_of(arguments),
+        ),
+        "pdf" => lattice_render::render_pdf(&title, &text_of(request.get("body"))),
+        "xlsx" => {
+            let rows: Vec<Vec<lattice_render::Cell>> = request
+                .get("rows")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .map(|row| {
+                            row.as_array()
+                                .map(|cells| cells.iter().map(cell_of).collect())
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            lattice_render::render_xlsx(&text_of(request.get("sheet_name")), &rows)
+        }
+        "pptx" => {
+            let slides: Vec<lattice_render::Slide> = request
+                .get("slides")
+                .and_then(Value::as_array)
+                .map(|slides| slides.iter().map(slide_of).collect())
+                .unwrap_or_default();
+            lattice_render::render_pptx(&title, &slides)
+        }
+        other => return Err(ToolError::tool(format!("unknown document kind '{other}'"))),
+    };
+    outcome.map_err(|error| ToolError::tool(error.to_string()))
+}
 
 pub fn is_creator(tool: &str) -> bool {
     CREATORS.iter().any(|(name, _, _)| *name == tool)
@@ -41,8 +136,7 @@ fn body_to_str(body: Option<&Value>) -> String {
     }
 }
 
-pub async fn create_document(
-    worker: &WorkerClient,
+pub fn create_document(
     workspace: &Workspace,
     tool: &str,
     arguments: &Map<String, Value>,
@@ -55,7 +149,6 @@ pub async fn create_document(
     let filename = args::defaulted_str(arguments, "filename", default_name);
 
     let mut request = Map::new();
-    request.insert("filename".into(), json!(filename));
     let mut extra: Option<(&str, usize)> = None;
     match *kind {
         "xlsx" => {
@@ -92,24 +185,15 @@ pub async fn create_document(
         .ok_or_else(|| ToolError::tool(format!("'{tool}' has no document output target.")))?;
     let _precheck = workspace.resolve(&relative)?;
 
-    let rendered = worker
-        .render(kind, Value::Object(request))
-        .await
-        .map_err(ToolError::tool)?;
+    let content = render_native(kind, &request, arguments)?;
 
     let target = workspace.resolve(&relative)?;
-    let written = crate::tools::safe_io::safe_write_bytes(workspace, &target, &rendered.content)?;
+    let written = crate::tools::safe_io::safe_write_bytes(workspace, &target, &content)?;
 
     let mut result = Map::new();
     result.insert("path".into(), json!(workspace.relative(&target)));
-    if let Some((key, derived)) = extra {
-        let reported = rendered
-            .report
-            .get(key)
-            .or_else(|| rendered.report.get("meta").and_then(|meta| meta.get(key)))
-            .and_then(Value::as_u64)
-            .unwrap_or(derived as u64);
-        result.insert(key.into(), json!(reported));
+    if let Some((key, count)) = extra {
+        result.insert(key.into(), json!(count));
     }
     result.insert("bytes".into(), json!(written));
     Ok(Value::Object(result))
@@ -156,152 +240,14 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_render_writes_the_bytes_into_the_creators_own_directory() {
+    #[test]
+    fn non_list_rows_fail_before_writing() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({
-            "content_b64": "SGVsbG8=", "meta": {}
-        }))
-        .await;
-        let worker = WorkerClient::new(&server.origin);
-        let result = create_document(
-            &worker,
-            &workspace,
-            "create_docx",
-            &args(json!({"title": "보고서", "body": "본문", "filename": "../report"})),
-        )
-        .await
-        .expect("render");
-        assert_eq!(result["path"], "generated_documents/report.docx");
-        assert_eq!(result["bytes"], 5);
-        assert_eq!(
-            std::fs::read(workspace.root().join("generated_documents/report.docx")).expect("file"),
-            b"Hello"
-        );
-        let sent = server.last_request();
-        assert_eq!(sent["path"], "/worker/render/docx");
-        assert_eq!(sent["body"]["title"], "보고서");
-        assert_eq!(sent["body"]["filename"], "../report");
-    }
-
-    #[tokio::test]
-    async fn the_counts_come_from_the_arguments_and_the_builder_can_override_them() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({"content_b64": "AAAA"})).await;
-        let worker = WorkerClient::new(&server.origin);
-
-        let sheet = create_document(
-            &worker,
-            &workspace,
-            "create_xlsx",
-            &args(json!({"rows": [[1, 2], [3, 4], [5, 6]]})),
-        )
-        .await
-        .expect("xlsx");
-        assert_eq!(sheet["rows"], 3);
-        assert_eq!(sheet["path"], "generated_spreadsheets/spreadsheet.xlsx");
-        assert_eq!(server.last_request()["body"]["sheet_name"], "Sheet1");
-
-        let deck = create_document(
-            &worker,
-            &workspace,
-            "create_pptx",
-            &args(json!({"slides": [{"title": "one"}, {"title": "two"}]})),
-        )
-        .await
-        .expect("pptx");
-        assert_eq!(deck["slides"], 3, "the builder's title slide counts");
-
-        let told = super::tests_support::render_server(json!({
-            "content_b64": "AAAA", "meta": {"slides": 9}
-        }))
-        .await;
-        let deck = create_document(
-            &WorkerClient::new(&told.origin),
-            &workspace,
-            "create_pptx",
-            &args(json!({"slides": []})),
-        )
-        .await
-        .expect("pptx");
-        assert_eq!(deck["slides"], 9, "a builder that counts wins");
-    }
-
-    #[tokio::test]
-    async fn a_builder_refusal_reaches_the_transcript_verbatim() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({
-            "error": "openpyxl is not installed. Run `pip install -r requirements.txt`."
-        }))
-        .await;
-        let error = create_document(
-            &WorkerClient::new(&server.origin),
-            &workspace,
-            "create_xlsx",
-            &args(json!({"rows": []})),
-        )
-        .await
-        .expect_err("refused");
-        assert_eq!(
-            error.message,
-            "openpyxl is not installed. Run `pip install -r requirements.txt`."
-        );
-        assert!(
-            !workspace.root().join("generated_spreadsheets").exists(),
-            "a refused render leaves no directory behind"
-        );
-    }
-
-    #[tokio::test]
-    async fn rows_that_are_not_lists_are_refused_before_the_worker_is_called() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({"content_b64": "AAAA"})).await;
-        let error = create_document(
-            &WorkerClient::new(&server.origin),
-            &workspace,
-            "create_xlsx",
-            &args(json!({"rows": [1, 2]})),
-        )
-        .await
-        .expect_err("not lists");
+        let workspace = Workspace::new(dir.path()).expect("workspace");
+        let error = create_document(&workspace, "create_xlsx", &args(json!({"rows": [1, 2]})))
+            .expect_err("not lists");
         assert_eq!(error.message, "Rows must be a list of lists.");
-        assert_eq!(server.requests(), 0, "nothing was rendered");
-    }
-
-    #[tokio::test]
-    async fn the_request_is_coerced_into_w2s_string_typed_schema() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({"content_b64": "AAAA"})).await;
-        create_document(
-            &WorkerClient::new(&server.origin),
-            &workspace,
-            "create_docx",
-            &args(json!({"title": 7, "body": ["one", "two"]})),
-        )
-        .await
-        .expect("docx");
-        let sent = server.last_request();
-        assert_eq!(sent["body"]["body"], "one\n\ntwo");
-        assert_eq!(sent["body"]["title"], "7");
-
-        create_document(
-            &WorkerClient::new(&server.origin),
-            &workspace,
-            "create_xlsx",
-            &args(json!({"rows": [], "sheet_name": null})),
-        )
-        .await
-        .expect("xlsx");
-        assert_eq!(
-            server.last_request()["body"]["sheet_name"],
-            "",
-            "a falsy sheet name reaches the builder's own `or \"Sheet1\"`"
-        );
+        assert!(!workspace.root().join("generated_spreadsheets").exists());
     }
 
     #[test]
@@ -314,90 +260,77 @@ mod tests {
         assert_eq!(body_to_str(Some(&json!([1, true]))), "1\n\nTrue");
     }
 
-    #[tokio::test]
-    async fn a_falsy_filename_becomes_the_creators_artifact_fallback() {
+    #[test]
+    fn a_falsy_filename_becomes_the_creators_artifact_fallback() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let server = super::tests_support::render_server(json!({"content_b64": "AAAA"})).await;
+        let workspace = Workspace::new(dir.path()).expect("workspace");
         let result = create_document(
-            &WorkerClient::new(&server.origin),
             &workspace,
             "create_pdf",
             &args(json!({"title": "t", "filename": null})),
         )
-        .await
         .expect("pdf");
         assert_eq!(result["path"], "generated_pdfs/artifact.pdf");
     }
 
-    #[tokio::test]
-    async fn an_unreachable_worker_is_a_step_error_not_a_panic() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let workspace = Workspace::new(dir.path().join("agent_workspace")).expect("workspace");
-        let error = create_document(
-            &WorkerClient::new("http://127.0.0.1:1"),
-            &workspace,
-            "create_pdf",
-            &args(json!({"title": "t"})),
-        )
-        .await
-        .expect_err("unreachable");
-        assert!(error.message.contains("unreachable"), "{}", error.message);
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod tests_support {
-    use std::sync::{Arc, Mutex};
-
-    use serde_json::{json, Value};
-
-    pub(crate) struct RenderServer {
-        pub origin: String,
-        seen: Arc<Mutex<Vec<Value>>>,
-    }
-
-    impl RenderServer {
-        pub fn last_request(&self) -> Value {
-            self.seen
-                .lock()
-                .expect("lock")
-                .last()
-                .cloned()
-                .expect("a request was made")
-        }
-
-        pub fn requests(&self) -> usize {
-            self.seen.lock().expect("lock").len()
-        }
-    }
-
-    pub(crate) async fn render_server(body: Value) -> RenderServer {
-        let seen: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&seen);
-        let app = axum::Router::new().route(
-            "/worker/render/{kind}",
-            axum::routing::post(
-                move |axum::extract::Path(kind): axum::extract::Path<String>,
-                      axum::Json(request): axum::Json<Value>| {
-                    let sink = Arc::clone(&sink);
-                    let body = body.clone();
-                    async move {
-                        sink.lock().expect("lock").push(json!({
-                            "path": format!("/worker/render/{kind}"), "body": request,
-                        }));
-                        axum::Json(body)
-                    }
-                },
-            ),
+    #[test]
+    fn arguments_map_onto_the_lattice_render_contract() {
+        assert_eq!(cell_of(&json!(2.5)), lattice_render::Cell::Number(2.5));
+        assert_eq!(cell_of(&json!(null)), lattice_render::Cell::Empty);
+        assert_eq!(
+            cell_of(&json!(true)),
+            lattice_render::Cell::Text("True".into())
         );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind");
-        let origin = format!("http://{}", listener.local_addr().expect("addr"));
-        tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        });
-        RenderServer { origin, seen }
+        let slide = slide_of(&json!({"title": "Plan", "body": "one\n\ntwo"}));
+        assert_eq!(slide.title, "Plan");
+        assert_eq!(slide.bullets, vec!["one".to_string(), "two".to_string()]);
+        assert_eq!(slide_of(&json!("Intro")).title, "Intro");
+        let sections = sections_of(&args(json!({"sections": [{"heading": "H", "body": "B"}]})));
+        assert_eq!(sections[0].heading, "H");
+        assert!(render_native("odt", &Map::new(), &Map::new()).is_err());
+    }
+
+    #[test]
+    fn all_four_creators_write_native_documents_and_report_counts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = Workspace::new(dir.path()).expect("workspace");
+        let arguments = args(json!({
+            "title": "보고서", "body": ["one", "two"], "rows": [[1], [2]], "slides": ["Intro"],
+            "filename": "../report",
+        }));
+        for (tool, path, magic) in [
+            (
+                "create_docx",
+                "generated_documents/report.docx",
+                b"PK".as_slice(),
+            ),
+            (
+                "create_xlsx",
+                "generated_spreadsheets/report.xlsx",
+                b"PK".as_slice(),
+            ),
+            (
+                "create_pptx",
+                "generated_presentations/report.pptx",
+                b"PK".as_slice(),
+            ),
+            (
+                "create_pdf",
+                "generated_pdfs/report.pdf",
+                b"%PDF".as_slice(),
+            ),
+        ] {
+            let result = create_document(&workspace, tool, &arguments).expect(tool);
+            assert_eq!(result["path"], path);
+            let written = std::fs::read(workspace.root().join(path)).expect("document bytes");
+            assert!(written.starts_with(magic), "{tool}");
+            assert_eq!(result["bytes"], written.len());
+            if tool == "create_xlsx" {
+                assert_eq!(result["rows"], 2);
+            }
+            if tool == "create_pptx" {
+                assert_eq!(result["slides"], 2);
+            }
+        }
     }
 }

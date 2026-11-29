@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use super::native_readonly::{self, ReadContext, ReadOutcome};
 use super::{authorize, desktop, files, local, render, scaffold, shell, vault, web};
 use crate::kernel::policy::ToolPolicy;
 use crate::seam::worker::{ToolOutcome, WorkerClient};
@@ -37,7 +38,10 @@ pub const WEB_AND_INSPECT_TOOLS: [&str; 3] = ["computer_ui_inspect", "web_fetch"
 
 pub fn is_native(tool: &str) -> bool {
     if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, tool) {
-        return false;
+        return native_readonly::bridge_configured();
+    }
+    if native_readonly::is_readonly(tool) {
+        return native_readonly::runs_natively(tool);
     }
     crate::kernel::policy::in_set(&MUTATING_TOOLS, tool)
         || crate::kernel::policy::in_set(&RENDER_TOOLS, tool)
@@ -75,7 +79,10 @@ pub struct ToolConfig {
     pub brain_dir: PathBuf,
     pub role: String,
     pub blocked_write_prefixes: Vec<String>,
+    pub native_readonly: bool,
 }
+
+pub const NATIVE_READONLY_ENV: &str = "LATTICEAI_NATIVE_READONLY";
 
 impl Default for ToolConfig {
     fn default() -> Self {
@@ -83,13 +90,28 @@ impl Default for ToolConfig {
             brain_dir: vault::default_brain_dir(),
             role: "user".into(),
             blocked_write_prefixes: crate::kernel::policy::default_blocked_write_prefixes(),
+            native_readonly: false,
         }
     }
 }
 
 impl ToolConfig {
     pub fn from_env() -> Self {
-        Self::default()
+        let disabled = std::env::var(NATIVE_READONLY_ENV).is_ok_and(|raw| {
+            matches!(
+                raw.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "off"
+            )
+        });
+        Self {
+            native_readonly: !disabled,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_native_readonly(mut self, enabled: bool) -> Self {
+        self.native_readonly = enabled;
+        self
     }
 
     pub fn with_role(mut self, role: Option<String>) -> Self {
@@ -196,12 +218,45 @@ impl NativeTools {
             "web_fetch" => web::web_fetch(call.args).await,
             "web_search" => web::web_search(call.args).await,
             pointer if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, pointer) => {
-                desktop::pointer_tool(pointer, call.args)
+                if native_readonly::bridge_configured() {
+                    match pointer {
+                        "computer_type" => super::args::required(call.args, "text").map(|_| ())?,
+                        "computer_key" => super::args::required(call.args, "key").map(|_| ())?,
+                        _ => (),
+                    }
+                    native_readonly::bridge_act(native_readonly::pointer_payload(
+                        pointer, call.args,
+                    ))
+                    .await
+                } else {
+                    desktop::pointer_tool(pointer, call.args)
+                }
             }
+            reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
             creator if render::is_creator(creator) => {
-                render::create_document(&self.worker, &self.workspace, creator, call.args).await
+                render::create_document(&self.workspace, creator, call.args)
             }
             other => Err(ToolError::tool(format!("Unknown tool: {other}"))),
+        }
+    }
+
+    async fn read_only(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
+        let ctx = ReadContext {
+            workspace: self.workspace.clone(),
+            brain_dir: self.config.brain_dir.clone(),
+            user_email: call.scope.user_email.clone(),
+            workspace_id: call.scope.workspace_id.clone(),
+        };
+        match native_readonly::dispatch(&ctx, call.tool, call.args).await? {
+            ReadOutcome::Done(value) => Ok(value),
+            ReadOutcome::NeedsWorker(_) => match self
+                .worker
+                .tool(call.tool, call.args, call.scope.workspace_id.as_deref())
+                .await
+            {
+                ToolOutcome::Result(value) => Ok(value),
+                ToolOutcome::Error(message) => Err(ToolError::tool(message)),
+            },
         }
     }
 
@@ -285,6 +340,9 @@ where
 
 impl ToolHost for NativeTools {
     fn handles(&self, tool: &str) -> bool {
+        if native_readonly::is_readonly(tool) {
+            return self.config.native_readonly && native_readonly::runs_natively(tool);
+        }
         is_native(tool)
     }
 
@@ -343,24 +401,20 @@ mod tests {
             sorted.sort_unstable();
             assert_eq!(table, sorted, "the tables are binary-searched");
         }
-        for compute in [
-            "read_file",
-            "list_dir",
-            "grep",
-            "todo_read",
-            "local_read",
-            "read_document",
-            "knowledge_search",
-            "obsidian_tree",
-            "git_status",
-            "computer_screenshot",
-            "computer_status",
-            "vision_analyze",
-            "network_status",
-            "clear_history",
-        ] {
+        for compute in ["vision_analyze", "clear_history", "knowledge_graph_search"] {
             assert!(!is_native(compute), "{compute} stays a worker call");
         }
+        for reader in native_readonly::READONLY_TOOLS {
+            if matches!(reader, "computer_status" | "computer_screenshot") {
+                continue;
+            }
+            assert!(is_native(reader), "{reader} runs natively");
+        }
+        assert_eq!(
+            is_native("computer_status"),
+            native_readonly::bridge_configured(),
+            "pointer status is only native over the loopback bridge"
+        );
         for mutating in MUTATING_TOOLS.iter().chain(RENDER_TOOLS.iter()) {
             if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, mutating) {
                 continue;
@@ -523,18 +577,33 @@ mod tests {
         let (_dir, host) = host();
         let policy = ToolPolicy::default();
         let scope = CallScope::default();
-        assert!(!host.handles("read_file"));
+        assert!(!host.handles("vision_analyze"));
         assert_eq!(
-            host.execute(call("read_file", &Map::new(), &policy, &scope))
+            host.execute(call("vision_analyze", &Map::new(), &policy, &scope))
                 .await,
-            ToolOutcome::Error("Unknown tool: read_file".into())
+            ToolOutcome::Error("Unknown tool: vision_analyze".into())
         );
+        assert!(
+            !host.handles("read_file"),
+            "the default config keeps legacy routing"
+        );
+        let enabled = NativeTools::new(
+            host.workspace().clone(),
+            host.config().clone().with_native_readonly(true),
+            WorkerClient::new("http://127.0.0.1:1"),
+        );
+        assert!(enabled.handles("read_file"));
     }
 
     #[test]
     fn the_config_defaults_are_pythons_defaults() {
         let config = ToolConfig::from_env();
         assert_eq!(config.role, "user");
+        assert_eq!(
+            config.native_readonly,
+            std::env::var(NATIVE_READONLY_ENV).is_err()
+        );
+        assert!(!ToolConfig::default().native_readonly);
         assert_eq!(config.blocked_write_prefixes.len(), 8);
         assert!(config.brain_dir.ends_with(".ltcai-brain") || config.brain_dir.is_absolute());
         let configured = ToolConfig::default()

@@ -573,13 +573,42 @@
     },
     "/admin/enterprise/siem-export": {
       "get": {
-        "description": "Preview the SIEM export envelope. In Community this is a stub\n(``streamed=false``) \u2014 no events are pushed to an external SIEM.",
+        "description": "Export stored audit events for the authorized scope as JSON or NDJSON.",
         "operationId": "admin_enterprise_siem_export_admin_enterprise_siem_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ndjson"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -1673,7 +1702,7 @@
   },
   "schema_count": 9,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "Admin console, security dashboard, feature toggles, funnel metrics and the setup wizard.",
   "target": "lattice-platform (admin)",
   "wp": "R2"

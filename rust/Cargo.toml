@@ -9,7 +9,7 @@ members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest"
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "14.9.0"
+version = "15.0.0"
 edition = "2021"
 license = "MIT"
 
@@ -37,7 +37,7 @@ rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 # Host / gateway.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "signal", "io-util", "sync"] }
 axum = "0.8"
-reqwest = { version = "0.13", default-features = false, features = ["stream", "query"] }
+reqwest = { version = "0.13", default-features = false, features = ["stream", "query", "json", "rustls"] }
 libc = "0.2"
 # Phase 2-4 additions: file watching for lattice-ingest.
 notify = "8"

@@ -12,6 +12,7 @@ use crate::memory_api::shared::{
 use super::{consistency, digest, health, proposals};
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("GET", "/api/brain/communities"),
     ("GET", "/api/brain/clusters"),
     ("POST", "/api/brain/consolidate"),
     ("GET", "/api/brain/contradictions"),

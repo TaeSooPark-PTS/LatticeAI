@@ -2,9 +2,9 @@
 
 # Lattice AI 개발 가이드
 
-> **상태: 정본 (14.9.0)** — 현재 릴리스와 동기화되는 기여자 안내 문서입니다.
+> **상태: 정본 (15.0.0)** — 현재 릴리스와 동기화되는 기여자 안내 문서입니다.
 
-현재 릴리스: **14.9.0 — Native Paths, Inspectable Runs**.
+현재 릴리스: **15.0.0 — Native Runtime, Living Studio**.
 
 이 문서는 기여자 온보딩 경로를 정리합니다: 저장소를 어떻게 실행하는지, 변경 사항이 어디에 들어가야 하는지, 어떤 게이트가 실패하는지, 그리고 제품의 정직성을 지키는 내부 규칙을 다룹니다. 제품 포지셔닝과 5분 첫 실행 흐름은 [README.md](../../README.md)와 [ONBOARDING.md](./ONBOARDING.md)에 있습니다. 지원되는 릴리스 이력(13.0.0 이상)은 [CHANGELOG.md](./CHANGELOG.md)와 [RELEASE.md](./RELEASE.md)에 있으며(`13.x–14.x`는 현대적인 Rust 호스트 + 도메인 그룹 아키텍처 세대이므로 [SECURITY.md](./SECURITY.md)도 `13.x` 및 `14.x`를 지원합니다), 아직 열린 과제는 [ROADMAP.md](./ROADMAP.md)(참고 문서, 정본 아님)에 정리되어 있습니다.
 
@@ -174,7 +174,7 @@ Python(`[tool.coverage.report] fail_under = 90`, `pyproject.toml`)은 **라인 �
 
 ## 내부 원칙
 
-- **정직성**: 스텁은 스텁으로 표시합니다. 완료할 수 없는 기능은 가짜 성공이나 점수 대신 `unavailable` / `skipped` / `simulation` / `awaiting_approval`과 사유를 반환합니다. [FEATURE_STATUS.md](../../FEATURE_STATUS.md)와 [SURFACE_PARITY.md](./SURFACE_PARITY.md)의 `—`는 설계 경계와 이유를 명시합니다. [PROJECT_PRINCIPLES.md](../../PROJECT_PRINCIPLES.md) 참고.
+- **정직성**: 스텁은 스텁으로 표시합니다. 완료할 수 없는 기능은 가짜 성공이나 점수 대신 `unavailable` / `skipped` / `simulation` / `awaiting_approval`과 사유를 반환합니다. [FEATURE_STATUS.md](../../FEATURE_STATUS.md)와 [SURFACE_PARITY.md](./SURFACE_PARITY.md)의 `—`는 설계 경계와 이유를 명시합니다. [PROJECT_PRINCIPLES.md](../PROJECT_PRINCIPLES.md) 참고.
 - **fail-closed 검증**: 검증 불가능한 에이전트 결과는 `NEEDS_REVIEW`, 알 수 없는 권한 사례는 거부, 기준 SHA가 달라진 변경 제안 승인은 병합이나 덮어쓰기 없이 **409**입니다.
 - **한국어 UX 우선**: 제품 문구는 한국어로 먼저 작성하고 같은 `registerCopy` 테이블에 영어를 함께 넣습니다(`t()`는 `COPY.ko` 폴백).
 - **토큰 전용 CSS**: 색상은 `frontend/src/styles/tokens.css`의 `hsl(var(--token))`만 사용합니다.

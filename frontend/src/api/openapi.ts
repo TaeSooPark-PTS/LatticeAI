@@ -559,22 +559,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agent/change-proposal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["agent_change_proposal_agent_change_proposal_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/agent/eval": {
         parameters: {
             query?: never;
@@ -681,6 +665,86 @@ export interface paths {
         get: operations["agent_memory_snapshots_agents_api_memory_snapshots_get"];
         put?: never;
         post: operations["agent_memory_snapshot_agents_api_memory_snapshots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/api/multi-agent/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["multi_agent_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/api/multi-agent/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["multi_agent_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/api/multi-agent/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["multi_agent_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/api/multi-agent/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["multi_agent_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/api/multi-agent/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["multi_agent_stop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1047,6 +1111,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["brain_topic_clusters_api_brain_clusters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/brain/communities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["brain_communities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3007,6 +3087,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/realtime/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["api_realtime_websocket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/global": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["search_global"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search/graph": {
         parameters: {
             query?: never;
@@ -3735,6 +3847,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["search_history_history_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/host/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["host_metrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4559,6 +4687,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/servers/{mcp_id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mcp_server_call"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp/servers/{mcp_id}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mcp_server_discover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/tools": {
         parameters: {
             query?: never;
@@ -5111,6 +5271,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["realtime_stream_realtime_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/realtime/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["realtime_websocket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6207,6 +6383,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/api/runs/{run_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workflow_run_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/api/runs/{run_id}/trace": {
         parameters: {
             query?: never;
@@ -7031,13 +7223,6 @@ export interface components {
             disabled?: boolean | null;
             role?: string | null;
         };
-        AgentChangeProposalRequest: {
-            args?: Record<string, unknown>;
-            conversation_id?: string | null;
-            policy?: Record<string, unknown> | null;
-            tool: string;
-            workspace_id?: string | null;
-        };
         AgentConfigRequest: {
             config?: Record<string, unknown>;
             enabled?: boolean | null;
@@ -7260,6 +7445,31 @@ export interface components {
             pinned?: boolean;
             query?: string;
         };
+        CommunityHull3D: {
+            center: components["schemas"]["GraphPosition3D"];
+            color_index: number;
+            community_id: string;
+            hemisphere: string;
+            label: string;
+            member_count: number;
+            radius: number;
+        };
+        CommunitySummary: {
+            bridge_ids: string[];
+            centroid: components["schemas"]["GraphPosition3D"];
+            community_id: string;
+            level: number;
+            member_count: number;
+            member_ids: string[];
+            modularity_gain: number;
+            node_types: {
+                [key: string]: number;
+            };
+            parent_id: string | null;
+            summary: string;
+            title: string;
+            top_terms: string[];
+        };
         ConsolidateRequest: {
             apply?: boolean;
             dry_run?: boolean | null;
@@ -7396,6 +7606,30 @@ export interface components {
             category?: string | null;
             raw_data: string;
         };
+        GlobalSearchCitation: {
+            community_id: string;
+            node_id: string;
+            snippet: string;
+            title: string;
+        };
+        GlobalSearchCommunityPartial: {
+            centroid_similarity: number;
+            citations: string[];
+            community_id: string;
+            level: number;
+            lexical_score: number;
+            partial_answer: string;
+            score: number;
+            title: string;
+        };
+        GlobalSearchGrounding: {
+            abstention_reason: string | null;
+            citation_precision: number;
+            citation_recall: number;
+            claim_support_ratio: number;
+            query_alignment_score: number;
+            should_abstain: boolean;
+        };
         GraphNodeRequest: {
             depth?: number;
             include_neighbors?: boolean;
@@ -7405,6 +7639,11 @@ export interface components {
         GraphPosition: {
             x: number;
             y: number;
+        };
+        GraphPosition3D: {
+            x: number;
+            y: number;
+            z: number;
         };
         GraphSearchRequest: {
             expand_depth?: number;
@@ -7610,6 +7849,45 @@ export interface components {
             label?: string;
             memory_ids?: string[];
             reason?: string;
+        };
+        MultiAgentBlackboardArtifact: {
+            artifact_id: string;
+            author_role: string;
+            content: unknown;
+            kind: string;
+            provenance_sources: string[];
+            version: number;
+        };
+        MultiAgentConflict: {
+            claim_a: string;
+            claim_b: string;
+            conflict_id: string;
+            rationale: string | null;
+            resolution: string;
+            role_a: string;
+            role_b: string;
+            severity: string;
+            sources: string[];
+        };
+        MultiAgentRoleView: {
+            error: string | null;
+            role: string;
+            status: string;
+            summary: string | null;
+            tool_calls: number;
+        };
+        MultiAgentRunView: {
+            blackboard: components["schemas"]["MultiAgentBlackboardArtifact"][];
+            conflicts: components["schemas"]["MultiAgentConflict"][];
+            final_answer: string | null;
+            goal: string;
+            loop_traces: Record<string, unknown>;
+            metrics: Record<string, unknown>;
+            review_reason: string | null;
+            roles: components["schemas"]["MultiAgentRoleView"][];
+            run_id: string;
+            status: string;
+            workspace_id: string;
         };
         ObsidianSyncRequest: {
             approval_token?: string | null;
@@ -8402,7 +8680,10 @@ export interface operations {
     };
     admin_enterprise_siem_export_admin_enterprise_siem_export_get: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "ndjson";
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8415,6 +8696,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                    "application/x-ndjson": string;
                 };
             };
         };
@@ -9098,37 +9380,6 @@ export interface operations {
             };
         };
     };
-    agent_change_proposal_agent_change_proposal_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentChangeProposalRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     agent_eval_agent_eval_post: {
         parameters: {
             query?: never;
@@ -9358,6 +9609,194 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    multi_agent_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    goal: string;
+                    max_budget_steps?: number;
+                    role_outputs?: Record<string, unknown>;
+                    roles?: string[];
+                    run_id?: string;
+                    wait?: boolean;
+                    workspace_id?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["MultiAgentRunView"];
+                    };
+                };
+            };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["MultiAgentRunView"];
+                        run_id: string;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    multi_agent_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["MultiAgentRunView"][];
+                    };
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    multi_agent_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["MultiAgentRunView"];
+                    };
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    multi_agent_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    multi_agent_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run: components["schemas"]["MultiAgentRunView"];
+                        run_id: string;
+                        stopped: boolean;
+                    };
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10016,6 +10455,55 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    brain_communities: {
+        parameters: {
+            query?: {
+                level?: number;
+                recompute?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        algorithm: string;
+                        communities: components["schemas"]["CommunitySummary"][];
+                        computed_at: string;
+                        edge_count: number;
+                        level: number;
+                        level_counts: {
+                            [key: string]: number;
+                        };
+                        modularity: number;
+                        node_count: number;
+                        persisted: Record<string, unknown> | null;
+                        shared_scope: boolean;
+                        workspace_id: string;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -13771,6 +14259,94 @@ export interface operations {
             };
         };
     };
+    api_realtime_websocket: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+                last_event_id?: string;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_global: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    level?: number;
+                    max_communities?: number;
+                    query: string;
+                    workspace_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        abstained: boolean;
+                        answer: string;
+                        answer_ko?: string;
+                        citations: components["schemas"]["GlobalSearchCitation"][];
+                        communities_considered: number;
+                        community_partials: components["schemas"]["GlobalSearchCommunityPartial"][];
+                        fallbacks: string[];
+                        grounding: components["schemas"]["GlobalSearchGrounding"];
+                        level: number;
+                        query: string;
+                        synthesis: string;
+                    };
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     graph_search_api_search_graph_post: {
         parameters: {
             query?: never;
@@ -15290,6 +15866,37 @@ export interface operations {
             };
         };
     };
+    host_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_invitations_invitations_get: {
         parameters: {
             query?: never;
@@ -15502,6 +16109,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 layout?: "precomputed";
+                dim?: "2d" | "3d";
             };
             header?: never;
             path?: never;
@@ -15515,10 +16123,13 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        community_hulls?: components["schemas"]["CommunityHull3D"][];
                         edges: Record<string, unknown>[];
                         nodes: {
+                            community_id?: string;
                             id: string;
                             position?: components["schemas"]["GraphPosition"];
+                            position3d?: components["schemas"]["GraphPosition3D"];
                             [key: string]: unknown;
                         }[];
                         [key: string]: unknown;
@@ -16706,6 +17317,130 @@ export interface operations {
             };
         };
     };
+    mcp_server_call: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mcp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown | unknown;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        result: unknown;
+                        server_id: string;
+                        status: string;
+                        tool: string;
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mcp_server_discover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mcp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, unknown>;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        server_id: string;
+                        status: string;
+                        tools: {
+                            description: string;
+                            input_schema: unknown;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mcp_tools_mcp_tools_get: {
         parameters: {
             query?: never;
@@ -17623,6 +18358,34 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    realtime_websocket: {
+        parameters: {
+            query?: {
+                workspace_id?: string;
+                last_event_id?: string;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -19700,6 +20463,39 @@ export interface operations {
                         detail: string;
                     };
                 };
+            };
+        };
+    };
+    workflow_run_stream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

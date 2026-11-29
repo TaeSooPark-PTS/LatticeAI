@@ -1,4 +1,4 @@
-[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../AI_PHILOSOPHY.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./AI_PHILOSOPHY.md)
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../AI_PHILOSOPHY.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./AI_PHILOSOPHY.md)
 
 # AI 철학 (AI Philosophy)
 

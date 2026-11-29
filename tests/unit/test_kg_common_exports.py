@@ -33,7 +33,7 @@ def test_all_is_a_literal_sorted_list_without_duplicates() -> None:
 
 
 def test_underscore_helpers_are_exported_on_purpose() -> None:
-    for name in ("_slug", "_sha256_text", "_json", "_chunks", "_now"):
+    for name in ("_json", "_chunks", "_semantic_items", "_classify_node_type"):
         assert name in kg_common.__all__
         assert hasattr(kg_common, name)
 
@@ -41,5 +41,5 @@ def test_underscore_helpers_are_exported_on_purpose() -> None:
 def test_star_import_reaches_the_graph_package() -> None:
     import lattice_brain.graph._kg_common as common
 
-    assert common._slug is kg_common._slug
-    assert common._sha256_text is kg_common._sha256_text
+    assert common._json is kg_common._json
+    assert common._semantic_items is kg_common._semantic_items

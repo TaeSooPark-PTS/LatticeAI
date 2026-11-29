@@ -1,0 +1,199 @@
+use super::*;
+use lattice_core::db::Store;
+use lattice_core::embeddings::LocalEmbeddingModel;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+#[test]
+fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_paragraphs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Arc::new(Store::open(&dir.path().join("knowledge_graph.sqlite")).expect("db"));
+    let writer = GraphWriter::open(store, dir.path().join("blobs")).expect("open graph writer");
+    let embedder = LocalEmbeddingModel::new(384);
+    let contract = embedder.contract();
+
+    let embedded_items = AtomicUsize::new(0);
+    let mut counting_embed = |texts: &[String]| -> Result<Vec<Vec<f64>>, String> {
+        embedded_items.fetch_add(texts.len(), Ordering::SeqCst);
+        Ok(texts.iter().map(|t| embedder.embed(t)).collect())
+    };
+
+    let p1 = format!("# Sec 1\n{}", "Alpha architecture paragraph. ".repeat(25));
+    let p2 = format!("# Sec 2\n{}", "Beta storage engine details. ".repeat(25));
+    let p3 = format!(
+        "# Sec 3\n{}",
+        "Gamma secret obsolete legacy note. ".repeat(25)
+    );
+    let doc_v1 = format!("{p1}\n\n{p2}\n\n{p3}");
+
+    let r1 = sync_document_incremental(
+        &writer,
+        &IncrementalSyncRequest {
+            title: "handbook.md".into(),
+            text: doc_v1.clone(),
+            source_uri: "/vault/handbook.md".into(),
+            moved_from_uri: None,
+            workspace_id: Some("personal".into()),
+            owner: Some("owner@local".into()),
+            modified_at: Some("2026-11-19T01:00:00Z".into()),
+            metadata: Map::new(),
+        },
+        &contract,
+        &mut counting_embed,
+    )
+    .expect("v1 sync");
+    assert!(r1.total_chunks >= 3);
+    assert_eq!(r1.reused_chunks, 0);
+    assert_eq!(r1.reembedded_chunks, r1.total_chunks);
+    let initial_embeds = embedded_items.load(Ordering::SeqCst);
+    assert_eq!(initial_embeds, 1 + r1.total_chunks);
+
+    let r_dup = sync_document_incremental(
+        &writer,
+        &IncrementalSyncRequest {
+            title: "handbook.md".into(),
+            text: doc_v1,
+            source_uri: "/vault/handbook.md".into(),
+            moved_from_uri: None,
+            workspace_id: Some("personal".into()),
+            owner: Some("owner@local".into()),
+            modified_at: Some("2026-11-19T01:05:00Z".into()),
+            metadata: Map::new(),
+        },
+        &contract,
+        &mut counting_embed,
+    )
+    .expect("dup sync");
+    assert!(r_dup.duplicate);
+    assert_eq!(r_dup.embedder_calls, 0);
+    assert_eq!(embedded_items.load(Ordering::SeqCst), initial_embeds);
+
+    let p3_new = format!(
+        "# Sec 3\n{}",
+        "Delta modern incremental watcher. ".repeat(25)
+    );
+    let doc_v2 = format!("{p1}\n\n{p2}\n\n{p3_new}");
+    let r2 = sync_document_incremental(
+        &writer,
+        &IncrementalSyncRequest {
+            title: "handbook.md".into(),
+            text: doc_v2.clone(),
+            source_uri: "/vault/handbook.md".into(),
+            moved_from_uri: None,
+            workspace_id: Some("personal".into()),
+            owner: Some("owner@local".into()),
+            modified_at: Some("2026-11-19T02:00:00Z".into()),
+            metadata: Map::new(),
+        },
+        &contract,
+        &mut counting_embed,
+    )
+    .expect("v2 sync");
+    assert!(
+        r2.reused_chunks >= 2,
+        "unchanged chunks must reuse cached vectors: {r2:?}"
+    );
+    assert_eq!(r2.reembedded_chunks, 1);
+    assert_eq!(r2.removed_chunks, 1);
+    assert_eq!(r2.previous_node_id.as_deref(), Some(r1.node_id.as_str()));
+
+    let leaked_obsolete: i64 = writer
+        .store()
+        .with_read_conn(|conn| {
+            Ok(conn.query_row(
+                "SELECT COUNT(*) FROM chunks WHERE text LIKE '%obsolete legacy note%'",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .expect("query obsolete");
+    assert_eq!(leaked_obsolete, 0);
+
+    let r_move = sync_document_incremental(
+        &writer,
+        &IncrementalSyncRequest {
+            title: "handbook.md".into(),
+            text: doc_v2,
+            source_uri: "/vault/archive/handbook.md".into(),
+            moved_from_uri: Some("/vault/handbook.md".into()),
+            workspace_id: Some("personal".into()),
+            owner: Some("owner@local".into()),
+            modified_at: Some("2026-11-19T03:00:00Z".into()),
+            metadata: Map::new(),
+        },
+        &contract,
+        &mut counting_embed,
+    )
+    .expect("move sync");
+    assert_eq!(r_move.reused_chunks, r_move.total_chunks);
+    assert_eq!(r_move.reembedded_chunks, 0);
+    assert_eq!(r_move.moved_from_uri.as_deref(), Some("/vault/handbook.md"));
+
+    let deleted = reconcile_deleted_uris(
+        &writer,
+        &["/vault/archive/handbook.md".to_string()],
+        Some("owner@local"),
+        Some("personal"),
+    )
+    .expect("reconcile delete");
+    assert_eq!(deleted, 1);
+}
+
+#[cfg(test)]
+mod ownership_tests {
+    use std::sync::Arc;
+
+    use lattice_core::db::Store;
+
+    use super::*;
+
+    #[test]
+    fn another_owners_sync_or_delete_of_the_same_path_leaves_the_document_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Arc::new(Store::open(&dir.path().join("knowledge_graph.sqlite")).expect("db"));
+        let writer = GraphWriter::open(store, dir.path().join("blobs")).expect("writer");
+        let contract = LocalEmbeddingModel::new(384).contract();
+        let sync = |owner: &str, text: &str| {
+            sync_document_incremental(
+                &writer,
+                &IncrementalSyncRequest {
+                    title: "plan.md".into(),
+                    text: text.into(),
+                    source_uri: "/vault/plan.md".into(),
+                    moved_from_uri: None,
+                    workspace_id: None,
+                    owner: Some(owner.into()),
+                    modified_at: None,
+                    metadata: Map::new(),
+                },
+                &contract,
+                |texts| Ok(texts.iter().map(|_| vec![0.5; 384]).collect()),
+            )
+            .expect("sync")
+        };
+        let chunks = |id: &str| -> i64 {
+            writer
+                .store()
+                .with_read_conn(|conn| {
+                    Ok(conn.query_row(
+                        "SELECT COUNT(*) FROM chunks WHERE source_node = ?1",
+                        [id],
+                        |row| row.get(0),
+                    )?)
+                })
+                .expect("count")
+        };
+        let first = sync("a@x", "port is one");
+        let second = sync("b@x", "port is two");
+        assert_eq!(second.previous_node_id, None);
+        assert_eq!(second.purged_chunks, 0);
+        assert_eq!(chunks(&first.node_id), 1);
+
+        let removed =
+            reconcile_deleted_uris(&writer, &["/vault/plan.md".to_string()], Some("b@x"), None)
+                .expect("delete");
+        assert_eq!(removed, 1);
+        assert_eq!(chunks(&first.node_id), 1);
+        assert_eq!(chunks(&second.node_id), 0);
+    }
+}

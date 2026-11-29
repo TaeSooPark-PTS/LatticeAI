@@ -17,11 +17,15 @@ pub(crate) async fn parse_document(
     filename: &str,
     bytes: &[u8],
 ) -> Result<Option<Map<String, Value>>, crate::parse::ParseError> {
-    if let Some(parsed) = crate::parse::native_parse(filename, bytes).await? {
-        return Ok(Some(parsed));
+    let native = crate::parse::native_parse(filename, bytes).await?;
+    if native.as_ref().is_some_and(|parsed| {
+        parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
+    }) {
+        return Ok(native);
     }
+    let native = native.filter(|parsed| !parsed_text(parsed).trim().is_empty());
     let Some(seam) = seam else {
-        return Ok(None);
+        return Ok(native);
     };
     let payload = seam
         .post_idempotent_compute(
@@ -33,10 +37,18 @@ pub(crate) async fn parse_document(
         )
         .await
         .ok();
-    Ok(payload.and_then(|value| match value {
-        Value::Object(object) => Some(object),
-        _ => None,
-    }))
+    Ok(payload
+        .and_then(|value| match value {
+            Value::Object(object)
+                if native.as_ref().is_none_or(|parsed| {
+                    parsed_text(parsed).trim().is_empty() || !parsed_text(&object).trim().is_empty()
+                }) =>
+            {
+                Some(object)
+            }
+            _ => None,
+        })
+        .or(native))
 }
 
 pub(crate) async fn file_text(
@@ -52,6 +64,9 @@ pub(crate) async fn file_text(
         .map_err(|error| error.to_string())?
         .unwrap_or_default();
     let text = parsed_text(&parsed);
+    if let Some(pages) = parsed.get("pages").and_then(Value::as_array) {
+        parsed.insert("pages".into(), json!(pages.len()));
+    }
     parsed.retain(|key, value| {
         matches!(
             key.as_str(),
@@ -309,14 +324,32 @@ pub(crate) async fn embed_texts_with_contract(
     if texts.is_empty() {
         return SeamEmbedOutcome::Unavailable;
     }
-    let Some(seam) = seam else {
-        return SeamEmbedOutcome::Unavailable;
-    };
-    let Ok(payload) = seam
-        .post_idempotent_compute(EMBED_PATH, &json!({"texts": texts, "kind": "passage"}))
-        .await
-    else {
-        return SeamEmbedOutcome::Unavailable;
+    let payload = if let Some(native) = lattice_core::embed_http::Embedder::from_env() {
+        let batch = match native {
+            Ok(native) => native.embed(texts).await,
+            Err(error) => Err(error),
+        };
+        return match batch {
+            Ok(batch) => SeamEmbedOutcome::Ready(SeamEmbedBatch {
+                contract: batch.contract,
+                rows: batch.vectors,
+            }),
+            Err(error) => SeamEmbedOutcome::Rejected {
+                reason: error.to_string(),
+                contract: None,
+            },
+        };
+    } else {
+        let Some(seam) = seam else {
+            return SeamEmbedOutcome::Unavailable;
+        };
+        let Ok(payload) = seam
+            .post_idempotent_compute(EMBED_PATH, &json!({"texts": texts, "kind": "passage"}))
+            .await
+        else {
+            return SeamEmbedOutcome::Unavailable;
+        };
+        payload
     };
     let Some(rows) = payload.get("vectors").and_then(Value::as_array) else {
         return SeamEmbedOutcome::Unavailable;

@@ -59,25 +59,27 @@
   "family": "static_ui",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 9,
+  "operation_count": 10,
   "operation_order": [
     "GET /",
     "GET /account",
     "GET /admin",
     "GET /app",
     "GET /chat",
+    "GET /host/metrics",
     "GET /local/sysinfo",
     "GET /manifest.json",
     "GET /status",
     "GET /sw.js"
   ],
-  "path_count": 9,
+  "path_count": 10,
   "path_order": [
     "/",
     "/account",
     "/admin",
     "/app",
     "/chat",
+    "/host/metrics",
     "/local/sysinfo",
     "/manifest.json",
     "/status",
@@ -267,6 +269,38 @@
         "summary": "Chat Page"
       }
     },
+    "/host/metrics": {
+      "get": {
+        "operationId": "host_metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Prometheus metrics for loopback or authenticated administrators",
+            "headers": {
+              "x-request-id": {
+                "description": "Request correlation ID",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Metrics access forbidden"
+          }
+        },
+        "summary": "Scrape gateway metrics"
+      }
+    },
     "/local/sysinfo": {
       "get": {
         "description": "CPU / RAM / GPU(MLX) usage plus a plain-language readiness bucket.\n\n``readiness`` is ``roomy`` | ``tight`` | ``low`` so basic System copy\ndoes not re-interpret raw percents on the client.\n\nThe probe itself is three subprocesses \u2014 ``top -l 1`` alone samples for\nabout a second \u2014 so it runs on a worker thread. Run inline it held the\nevent loop for the whole sample, and this route is hit on the System\nscreen *and* during first-run analysis, i.e. exactly while an answer is\nstreaming: one status poll used to stall every open stream.",
@@ -336,7 +370,7 @@
   },
   "schema_count": 2,
   "source": "frontend/openapi.json",
-  "spec_version": "14.9.0",
+  "spec_version": "15.0.0",
   "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
   "target": "lattice-host (ServeDir + SPA shells)",
   "wp": "I4"
