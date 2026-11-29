@@ -316,6 +316,7 @@ jobs:
   publish:
     name: Publish npm · PyPI · Marketplace · Open VSX
     needs: [prepare, attach-release-assets]
+    if: always() && needs.prepare.result == 'success' && needs.attach-release-assets.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
