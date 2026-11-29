@@ -8,6 +8,14 @@ Add meeting notes, PDFs, or a project folder to build a searchable library. Latt
 
 [Try the app](#try-the-app) · [Developer Quick Start](#developer-quick-start)
 
+[![PyPI Version](https://img.shields.io/pypi/v/ltcai?label=PyPI)](https://pypi.org/project/ltcai/)
+[![npm Version](https://img.shields.io/npm/v/ltcai?label=npm)](https://www.npmjs.com/package/ltcai)
+[![VS Code Marketplace Version](https://vsmarketplacebadges.dev/version-short/parktaesoo.ltcai.svg)](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai)
+[![Open VSX Version](https://img.shields.io/open-vsx/v/parktaesoo/ltcai?label=Open%20VSX)](https://open-vsx.org/extension/parktaesoo/ltcai)
+[![CI Status](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/ci.yml)
+[![CD Status](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/publish.yml/badge.svg)](https://github.com/TaeSooPark-PTS/LatticeAI/actions/workflows/publish.yml)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 ## Try the app
 
 [**Download for Mac (Apple Silicon)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest#assets) · [Web Studio and setup help](docs/ONBOARDING.md)
