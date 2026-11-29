@@ -6,6 +6,12 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.0.2] - 2026-11-30 — Native Runtime, Living Studio
+
+- Updated the Tauri desktop dependency `serde_with` from `3.17.0` to `3.25.0` in `src-tauri`. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))
+
+[Release notes](releases/RELEASE_NOTES_v15.0.2.md).
+
 ## [15.0.1] - 2026-11-30 — Native Runtime, Living Studio
 
 - Hugging Face downloads require commit pins by default, verify SHA-256 digests where available, and retain offline loading of cached models.

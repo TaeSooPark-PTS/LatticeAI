@@ -5,11 +5,11 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.0.1 — Native Runtime, Living Studio**.
+Current release: **15.0.2 — Native Runtime, Living Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.0.1** (the
+The public Git tree keeps release history from **13.0.0 through 15.0.2** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 

@@ -13,7 +13,7 @@ from .multimodal import (
     transcribe_audio,
 )
 
-__version__ = "15.0.1"
+__version__ = "15.0.2"
 
 __all__ = [
     "AudioFacts",
