@@ -2,6 +2,8 @@
 
 # Contributing to Lattice AI
 
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md)
+
 Start with the [Developer Quick Start](README.md#developer-quick-start), then use the [development guide](docs/DEVELOPMENT.md) to run Web Studio and choose the checks for your change.
 
 ## Pull Request Guidelines

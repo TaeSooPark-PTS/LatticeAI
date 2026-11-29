@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 from latticeai.core.quiet import quiet
 from latticeai.services.engine_adapters import (
@@ -117,6 +118,15 @@ def omlx_executable() -> Optional[str]:
     return None
 
 
+class _HttpOnlyHandler(urllib.request.BaseHandler):
+    def default_open(self, request: urllib.request.Request) -> None:
+        if request.type not in {"http", "https"}:
+            raise urllib.error.URLError(f"Unsupported URL scheme: {request.type}")
+
+
+_HTTP_OPENER = urllib.request.build_opener(_HttpOnlyHandler())
+
+
 def _json_request(
     url: str,
     *,
@@ -125,15 +135,16 @@ def _json_request(
     payload: Optional[Dict[str, Any]] = None,
     timeout: float = 10.0,
 ) -> Dict[str, Any]:
-    if not str(url).startswith(("http://", "https://")):
-        raise ValueError(f"Unsupported URL scheme in {url!r}")
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Inference endpoint must be an HTTP or HTTPS URL")
     data = None
     req_headers = dict(headers or {})
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         req_headers.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as res:
+    with _HTTP_OPENER.open(req, timeout=timeout) as res:
         raw = res.read().decode("utf-8", errors="replace")
     if not raw.strip():
         return {}
@@ -296,7 +307,7 @@ def get_openai_compatible_server_models(provider: str) -> List[str]:
         else None
     )
     base_url = (base_url or config.get("base_url") or "").rstrip("/")
-    if not base_url or not base_url.startswith(("http://", "https://")):
+    if not base_url:
         return []
 
     api_key = (
@@ -304,15 +315,13 @@ def get_openai_compatible_server_models(provider: str) -> List[str]:
         or config.get("api_key_fallback")
         or provider
     )
-    req = urllib.request.Request(
-        f"{base_url}/models",
-        headers={"Authorization": f"Bearer {api_key}"},
-        method="GET",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=2.5) as res:
-            payload = json.loads(res.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        payload = _json_request(
+            f"{base_url}/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=2.5,
+        )
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return []
 
     models = []

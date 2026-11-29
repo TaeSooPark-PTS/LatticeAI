@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2434,7 +2434,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ai-desktop"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "lattice-host",
  "lattice-jobs",
@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-auth"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2472,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-chat"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "bytes",
@@ -2495,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "blake2",
  "bytes",
@@ -2513,7 +2513,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-host"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "lattice-agent",
@@ -2535,7 +2535,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "flate2",
@@ -2566,7 +2566,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-jobs"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -2581,7 +2581,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2608,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-render"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "flate2",
  "pdf-writer",
@@ -2620,7 +2620,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval"
-version = "15.0.0"
+version = "15.0.1"
 dependencies = [
  "axum",
  "fancy-regex",

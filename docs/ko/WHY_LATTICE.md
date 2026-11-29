@@ -2,7 +2,7 @@
 
 # 왜 Lattice AI인가
 
-현재 릴리스: **15.0.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.0.1 — Native Runtime, Living Studio**.
 
 **모델은 바꿔도, 내 지식은 남는 로컬 AI 브레인.**
 

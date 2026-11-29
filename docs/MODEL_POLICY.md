@@ -77,3 +77,18 @@ architecture with a loader in mlx-lm / mlx-vlm + community downloads. That means
 "nothing published about this repo rules out a load", not "this loaded". The
 loader plus the on-device smoke test remain the only authority on whether a
 model really runs.
+
+## Hugging Face revisions and checksums
+
+Catalog repositories use built-in commit pins. For other remote downloads, set
+`LATTICEAI_HF_REVISIONS` to a comma-separated list of `org/repo=<40-character-commit-SHA>`
+entries. Existing local paths and cached snapshots can be loaded offline.
+A configured revision selects the matching snapshot.
+
+`LATTICEAI_HF_ALLOW_UNPINNED=1` allows downloads from moving refs. It is off
+by default. `LATTICEAI_HF_REQUIRE_PINNED=1` overrides that opt-in.
+
+Managed downloads verify published Hub LFS SHA-256 digests when available.
+Use `LATTICEAI_HF_SHA256` to configure additional expected digests as
+`org/repo/file=<64-character-SHA-256>`. Use `LATTICEAI_HF_REQUIRE_SHA256=1`
+to require available digests for managed downloads and cached weight checks.

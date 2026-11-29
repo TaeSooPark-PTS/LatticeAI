@@ -5,6 +5,14 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.0.1] - 2026-11-30 — Native Runtime, Living Studio
+
+- Hugging Face 다운로드는 기본적으로 커밋을 고정하고, 확인 가능한 SHA-256 다이제스트를 검증합니다. 캐시된 모델은 오프라인에서 계속 로드할 수 있습니다.
+- 로컬 추론 요청은 리디렉션을 포함해 HTTP와 HTTPS URL만 허용합니다. Python 워커의 Bandit 검사에서 B615와 B310이 해소되었습니다.
+- 영어와 한국어로 한 페이지 개발자 안내서를 추가하고 두 README를 간결하게 정리했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.0.1.md).
+
 ## [15.0.0] - 2026-11-29 — Native Runtime, Living Studio
 
 - `lattice-render` 크레이트(네이티브 `.docx`/`.xlsx`/`.pptx`/PDF 생성), 네이티브 PDF 추출(`360.68x` 가속) + 4개 Tree-sitter AST, 직접 `llm_http`/`embed_http` 전송, SQLite `cloud_budget_ledger`, Zero-Worker Supervisor 모드를 추가했습니다.

@@ -6,6 +6,14 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.0.1] - 2026-11-30 — Native Runtime, Living Studio
+
+- Hugging Face downloads require commit pins by default, verify SHA-256 digests where available, and retain offline loading of cached models.
+- Local inference requests accept HTTP and HTTPS URLs only, including redirects. Bandit no longer reports B615 or B310 in the Python worker.
+- Added a one-page developer guide in English and Korean and simplified both READMEs.
+
+[Release notes](releases/RELEASE_NOTES_v15.0.1.md).
+
 ## [15.0.0] - 2026-11-29 — Native Runtime, Living Studio
 
 - Added `lattice-render` crate (native `.docx`/`.xlsx`/`.pptx`/PDF output), native PDF extraction (`360.68x` speedup) + 4 Tree-sitter ASTs, direct `llm_http`/`embed_http` transport, SQLite `cloud_budget_ledger`, and Zero-Worker Supervisor mode.

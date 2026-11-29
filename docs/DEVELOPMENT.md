@@ -2,6 +2,8 @@
 
 # Develop Lattice AI
 
+[First 30 minutes for developers](MINIMAL_MENTAL_MODEL.md)
+
 Start with the [Developer Quick Start](../README.md#developer-quick-start) to verify file import and search. If you already have the app running, use the [architecture map](../ARCHITECTURE.md#where-to-change-code) to find the code for the feature you want to change.
 
 ## Run Web Studio from source

@@ -337,12 +337,13 @@ def test_high_leftover_engine_download_loading_lifespan(monkeypatch, tmp_path: P
     cached = download_mod.download_hf_model("org/m")
     assert cached["cached"] is True
 
+    monkeypatch.setenv("LATTICEAI_HF_REVISIONS", "org/m=" + "a" * 40)
     monkeypatch.setattr(download_mod.importlib.util, "find_spec", lambda _n: object())
     monkeypatch.setattr(download_mod, "hf_model_ready", lambda *_a, **_k: False)
     monkeypatch.setattr(
         download_mod,
         "hf_repo_files_with_sizes",
-        lambda _r: [{"name": "a.bin", "size": 0}],
+        lambda _r, **_kw: [{"name": "a.bin", "size": 0}],
     )
 
     class FakeTqdm:

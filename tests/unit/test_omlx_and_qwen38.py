@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import types
 from pathlib import Path
 
@@ -240,12 +241,15 @@ def test_cross_platform_one_way_model_routing_and_xet_download(
     assert captured["token"] == "tok-123"
 
     monkeypatch.delenv("HF_XET_HIGH_PERFORMANCE", raising=False)
+    hub = types.ModuleType("huggingface_hub")
+    hub.hf_hub_download = lambda **kw: str(tmp_path / kw["filename"])
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     _call_hf_hub_download(
-        lambda **kw: str(tmp_path / kw["filename"]),
         repo_id="r",
         filename="f",
         local_dir=str(tmp_path),
         tqdm_class=None,
+        revision="a" * 40,
     )
     import os
 

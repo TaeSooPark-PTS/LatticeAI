@@ -155,7 +155,8 @@ def test_fetch_pinned_snapshot_passes_revision(monkeypatch, tmp_path: Path) -> N
     )
     _fake_hub(monkeypatch, str(tmp_path / "local"), seen)
     dev = hr.fetch_pinned_snapshot(
-        hr.RevisionRequest("org/m", "dev", hr.REVISION_OVERRIDE)
+        hr.RevisionRequest("org/m", "dev", hr.REVISION_OVERRIDE),
+        env={hr.HF_ALLOW_UNPINNED_ENV: "1"},
     )
     assert (dev.revision, dev.source) == ("dev", hr.REVISION_OVERRIDE)
 
@@ -174,6 +175,24 @@ def test_revision_report_states_source(tmp_path: Path) -> None:
         "revision": PINNED_SHA,
         "revision_source": hr.REVISION_PINNED,
     }
+
+
+def test_downloaded_snapshot_checks_the_hub_lfs_digest(monkeypatch, tmp_path: Path):
+    snapshot = _snapshot(tmp_path, PINNED_REPO, PINNED_SHA)
+    weights = snapshot / "model.safetensors"
+    blobs = snapshot.parent.parent / "blobs"
+    blobs.mkdir()
+    blob = weights.rename(blobs / hr.compute_file_sha256(weights))
+    try:
+        weights.symlink_to(blob)
+    except OSError:
+        pytest.skip("symlink creation unavailable")
+    _fake_hub(monkeypatch, str(snapshot), [])
+    request = hr.resolve_revision(PINNED_REPO, env={})
+    assert hr.fetch_pinned_snapshot(request, env={}).path == snapshot
+    blob.write_bytes(b"corrupted weights")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        hr.fetch_pinned_snapshot(request, env={})
 
 
 def test_detect_candidates_carry_revision_source(tmp_path: Path) -> None:
@@ -195,7 +214,12 @@ def test_pinned_model_target(monkeypatch, tmp_path: Path) -> None:
     local.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     assert ad.pinned_model_target("org/x", env) == "org/x"
-    assert ad.pinned_model_target("org/unpinned", env) == "org/unpinned"
+    with pytest.raises(ValueError, match="Unpinned Hugging Face repo"):
+        ad.pinned_model_target("org/unpinned", env)
+    assert (
+        ad.pinned_model_target("org/unpinned", {**env, hr.HF_ALLOW_UNPINNED_ENV: "1"})
+        == "org/unpinned"
+    )
     seen: list = []
     _fake_hub(monkeypatch, str(tmp_path / "fetched" / PINNED_SHA), seen)
     assert ad.pinned_model_target(PINNED_REPO, env) == str(
@@ -215,6 +239,9 @@ def test_router_resolves_pinned_llm_revision(monkeypatch, tmp_path: Path) -> Non
     _fake_hub(monkeypatch, str(tmp_path / "fetched" / sha), seen)
     assert lm._resolve_local_hf_model(repo) == str(tmp_path / "fetched" / sha)
     assert seen == [{"repo_id": repo, "revision": sha}]
+    with pytest.raises(ValueError, match="Unpinned Hugging Face repo"):
+        lm._resolve_local_hf_model("org/unpinned")
+    monkeypatch.setenv(hr.HF_ALLOW_UNPINNED_ENV, "1")
     assert lm._resolve_local_hf_model("org/unpinned") == "org/unpinned"
     assert lm.hf_cache_model_dir(repo) is None
 
@@ -223,8 +250,10 @@ def test_download_passes_revision_endpoint_and_token(monkeypatch) -> None:
     monkeypatch.setenv("HF_ENDPOINT", "https://mirror.example/")
     monkeypatch.setenv("HF_TOKEN", "tok")
     calls: list = []
+    hub = types.ModuleType("huggingface_hub")
+    hub.hf_hub_download = lambda **kw: calls.append(kw) or "p"
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
     download_mod._call_hf_hub_download(
-        lambda **kw: calls.append(kw) or "p",
         repo_id=PINNED_REPO,
         filename="f",
         local_dir="d",
@@ -238,13 +267,14 @@ def test_download_passes_revision_endpoint_and_token(monkeypatch) -> None:
     def strict(*, repo_id, filename, local_dir, tqdm_class):
         return "never"
 
+    hub.hf_hub_download = strict
     with pytest.raises(TypeError):
         download_mod._call_hf_hub_download(
-            strict,
             repo_id=PINNED_REPO,
             filename="f",
             local_dir="d",
             tqdm_class=None,
+            revision=PINNED_SHA,
         )
 
 
@@ -303,7 +333,11 @@ def test_hf_mlx_embedding_loads_pinned_snapshot(monkeypatch, tmp_path: Path) -> 
     seen: list = []
     _fake_hub(monkeypatch, str(tmp_path / "dev"), seen)
     override = HuggingFaceEmbeddingProvider(
-        _RemoteConfig(model=repo, dim=4, extra={"env": env, "revision": "dev"})
+        _RemoteConfig(
+            model=repo,
+            dim=4,
+            extra={"env": {**env, hr.HF_ALLOW_UNPINNED_ENV: "1"}, "revision": "dev"},
+        )
     )
     override._open_encoder()
     assert seen == [{"repo_id": repo, "revision": "dev"}]
@@ -314,7 +348,8 @@ def test_require_pinned_revision_policy_and_sha256_integrity(
     monkeypatch, tmp_path: Path
 ) -> None:
     unpinned = hr.resolve_revision("custom/unpinned", env={})
-    assert hr.require_pinned_revision(unpinned, env={}) == unpinned
+    with pytest.raises(ValueError, match="Unpinned Hugging Face repo"):
+        hr.require_pinned_revision(unpinned, env={})
 
     with pytest.raises(ValueError, match="Unpinned Hugging Face repo"):
         hr.require_pinned_revision(unpinned, env={hr.HF_ALLOW_UNPINNED_ENV: "0"})

@@ -20,6 +20,10 @@
     "whole-image delta: naming where the change is makes the claim more",
     "specific, not less."
   ],
+  "15.0.1": {
+    "_why": ["This patch updates model download security, inference URL handling, and documentation."],
+    "claims": []
+  },
   "15.0.0": {
     "_why": [
       "Native Runtime, Living Studio (15.0.0) adds pure-Rust lattice-render, native PDF/AST ingest, direct HTTP LLM/embed transport, SIMD HNSW + Leiden Global GraphRAG, 3D Brain Explorer layout & Communities panel, durable multi-agent workflows + ReactFlow DAG Studio, outbound MCP client, Realtime WS/SSE streams, SQLite SIEM audit, 16-route worker slimdown, native ltcai CLI, Tauri 2.11 enhancements, and updated VS Code/Browser extensions without redesigning idle page shells."

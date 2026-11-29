@@ -306,17 +306,13 @@ class HuggingFaceEmbeddingProvider(_NetworkEmbeddingProvider):
                 if importlib.util.find_spec("torch") is None:
                     raise ImportError("torch is required for local transformers")
 
-                target = str(snapshot) if snapshot is not None else self._model_name
-                pinned = {"revision": revision} if snapshot is None else {}
-                tokenizer = AutoTokenizer.from_pretrained(
-                    target, local_files_only=True, **pinned
-                )
-                model = AutoModel.from_pretrained(
-                    target, local_files_only=True, **pinned
-                )
-            else:
-                tokenizer = AutoTokenizer.from_pretrained(self._model_name)
-                model = AutoModel.from_pretrained(self._model_name)
+            target = str(snapshot) if snapshot is not None else self._model_name
+            tokenizer = AutoTokenizer.from_pretrained(
+                target, revision=revision, local_files_only=True
+            )
+            model = AutoModel.from_pretrained(
+                target, revision=revision, local_files_only=True
+            )
             self._encoder = ("transformers", model, tokenizer)
             return self._encoder
         except ImportError:
