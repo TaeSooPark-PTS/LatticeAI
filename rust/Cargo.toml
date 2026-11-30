@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render"]
+members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -28,6 +28,8 @@ lattice-auth = { path = "lattice-auth" }
 lattice-platform = { path = "lattice-platform" }
 lattice-chat = { path = "lattice-chat" }
 lattice-render = { path = "lattice-render" }
+lattice-harness-api = { path = "lattice-harness-api" }
+lattice-harness = { path = "lattice-harness" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-core

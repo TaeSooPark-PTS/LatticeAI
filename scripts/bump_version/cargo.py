@@ -10,6 +10,8 @@ RUST_CRATES: Tuple[str, ...] = (
     "lattice-auth",
     "lattice-chat",
     "lattice-core",
+    "lattice-harness",
+    "lattice-harness-api",
     "lattice-host",
     "lattice-ingest",
     "lattice-jobs",
