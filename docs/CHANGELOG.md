@@ -6,6 +6,14 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.2.1] - 2026-12-01 — Native Runtime, Living Studio
+
+- Added automated Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installer builds (`windows-installer` job on `windows-latest` with `src-tauri/tauri.windows.conf.json`) to `.github/workflows/release.yml` alongside the macOS DMG, VSIX, PyPI wheel/sdist, and npm tarball.
+- Extended `scripts/stage_release_assets.py` and `scripts/validate_release_artifacts.py` to stage, generate `.sha256` sidecars, and verify Windows NSIS and MSI installers in `SHA256SUMS-15.2.1.txt` before GitHub Release publication and `publish.yml` dispatch.
+- Regenerated `output/release/v15.2.1` release evidence and synchronized all package/Cargo/OpenAPI manifests and English/Korean documentation to `15.2.1`.
+
+[Release notes](releases/RELEASE_NOTES_v15.2.1.md).
+
 ## [15.2.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - Added native ONNX image captioning (`lattice-rag` `caption.rs`) and text-to-image diffusion generation (`diffusion.rs`, `generate.rs`), curated SHA-256 model catalog (`catalog.rs`), and resilient media lifecycle/memory management (`resilient.rs`). `lattice-host` mounts `GET /harness/images/caption/status`, `POST /harness/images/caption`, `GET /harness/images/generate/status`, `POST /harness/images/generate`, `GET /harness/modalities`, and `GET /harness/models/recommended` with policy, kill-switch, and output verification gates.

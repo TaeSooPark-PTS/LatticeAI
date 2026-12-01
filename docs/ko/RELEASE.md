@@ -19,6 +19,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.2.1 — Native Runtime, Living Studio (2026-12-01)
+
+- `.github/workflows/release.yml`에 `windows-installer` 작업(`windows-latest`, `src-tauri/tauri.windows.conf.json`)을 추가해 macOS Apple Silicon DMG, VS Code 확장(`.vsix`), PyPI 휠/sdist, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자를 자동 빌드·첨부합니다.
+- `scripts/stage_release_assets.py`와 `scripts/validate_release_artifacts.py`를 확장해 GitHub 릴리스 게시 및 `publish.yml` CD 체인 실행 전 Windows NSIS·MSI 설치 관리자의 `.sha256` 사이드카와 `SHA256SUMS-15.2.1.txt` 무결성을 검증합니다.
+- `output/release/v15.2.1` 릴리스 증빙을 재생성하고 49개 버전 매니페스트, OpenAPI 산출물, 영문·국문 문서를 `15.2.1`로 동기화했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.1.md).
+
+빌드 산출물 — `dist/ltcai-15.2.1-py3-none-any.whl`, `dist/ltcai-15.2.1.tar.gz`, `ltcai-15.2.1.tgz`, `dist/ltcai-15.2.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.2.1_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.2.1_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.2.1_x64_en-US.msi`.
+
 ## v15.2.0 — Native Runtime, Living Studio (2026-12-01)
 
 - `lattice-rag`와 `lattice-host`에 네이티브 ONNX 이미지 캡셔닝(`POST /harness/images/caption`)과 텍스트-이미지 디퓨전 생성(`POST /harness/images/generate`), SHA-256 추천 모델 카탈로그(`GET /harness/models/recommended`), 모달리티 상태(`GET /harness/modalities`)를 추가했습니다. 모든 경로는 정책·긴급 정지·출력 검증을 거치며 텍스트 검색 독립성을 유지합니다.

@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.2.1 - Native Runtime, Living Studio] (2026-12-01)
+
+- macOS Apple Silicon DMG, VS Code 확장(`.vsix`), PyPI, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자 자동 빌드(`.github/workflows/release.yml`의 `windows-installer` 작업, `src-tauri/tauri.windows.conf.json`)를 추가했습니다.
+- `scripts/stage_release_assets.py`와 `scripts/validate_release_artifacts.py`에서 두 Windows 설치 관리자 형식의 `.sha256` 사이드카와 `SHA256SUMS-15.2.1.txt` 무결성 검증을 지원합니다.
+- `output/release/v15.2.1` 릴리스 증빙을 재생성하고 매니페스트 및 영문·국문 문서를 `15.2.1`로 동기화했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.1.md).
+
 # [v15.2.0 - Native Runtime, Living Studio] (2026-12-01)
 
 - SHA-256 검증 모델 카탈로그, 모달리티 상태, 정책·긴급 정지·출력 검증 게이트를 갖춘 네이티브 ONNX 이미지 캡셔닝(`POST /harness/images/caption`)과 텍스트-이미지 생성(`POST /harness/images/generate`)을 추가했으며 텍스트 검색 독립성을 유지합니다.
@@ -217,10 +225,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.2.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.2.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.2.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.1.md)
 - [v15.2.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.0.md)
 - [v15.1.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.1.0.md)
 - [v15.0.2 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.2.md)

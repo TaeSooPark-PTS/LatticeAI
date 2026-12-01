@@ -5,6 +5,14 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.2.1] - 2026-12-01 — Native Runtime, Living Studio
+
+- `.github/workflows/release.yml`에 `windows-installer` 작업(`windows-latest`, `src-tauri/tauri.windows.conf.json`)을 추가해 macOS DMG, VSIX, PyPI 휠/sdist, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자를 자동 빌드·첨부합니다.
+- `scripts/stage_release_assets.py`와 `scripts/validate_release_artifacts.py`를 확장해 GitHub 릴리스 게시 및 `publish.yml` 실행 전 Windows NSIS·MSI 설치 관리자의 `.sha256` 사이드카 생성과 `SHA256SUMS-15.2.1.txt` 무결성 검증을 수행합니다.
+- `output/release/v15.2.1` 릴리스 증빙을 재생성하고 모든 패키지·Cargo·OpenAPI 매니페스트 및 영문·국문 문서를 `15.2.1`로 동기화했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.1.md).
+
 ## [15.2.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - `lattice-rag`에 네이티브 ONNX 이미지 캡셔닝(`caption.rs`), 텍스트-이미지 디퓨전 생성(`diffusion.rs`, `generate.rs`), SHA-256 추천 모델 카탈로그(`catalog.rs`), 복원력 있는 미디어 수명주기·메모리 관리(`resilient.rs`)를 추가했습니다. `lattice-host`는 정책·긴급 정지·출력 검증 게이트와 함께 `GET /harness/images/caption/status`, `POST /harness/images/caption`, `GET /harness/images/generate/status`, `POST /harness/images/generate`, `GET /harness/modalities`, `GET /harness/models/recommended`를 제공합니다.

@@ -1,6 +1,6 @@
-# v15.0.2 Release Evidence
+# v15.2.1 Release Evidence
 
-Captured from the built React/Vite app served by the release visual API on 2026-11-29T15:45:42.224Z.
+Captured from the built React/Vite app served by the release visual API on 2026-12-01T13:23:04.545Z.
 
 ## Build Binding
 
@@ -10,9 +10,9 @@ Evidence is only trustworthy while this fingerprint matches
 A later `build:assets` or mock-server edit without recapture invalidates the
 screenshots even when their mtimes look fresh.
 
-- asset-manifest.sha256: `06359229d00c9ca892e24d4836491017ce904d88502afc0a5872c0060b180f51`
-- asset-manifest.mtime: `2026-11-29T15:43:44.299Z`
-- asset-manifest.bytes: 6299
+- asset-manifest.sha256: `f1fc30af34e6873cc8d24a0039f3ffe349e2e0e4abcf06e75dfd8aac271099fc`
+- asset-manifest.mtime: `2026-12-01T13:18:56.116Z`
+- asset-manifest.bytes: 5691
 - mock-server.sha256: `fa23065ad123c24547fc51ec0329a2adb320e983d1808868f995221a90bd3fa8`
 - mock-server.mtime: `2026-11-29T12:07:09.365Z`
 - mock-server.bytes: 108153
@@ -38,5 +38,5 @@ screenshots even when their mtimes look fresh.
 
 ## Motion Evidence
 
-- [v15.0.2-living-brain-walkthrough.webm](videos/v15.0.2-living-brain-walkthrough.webm)
-- [v15.0.2-living-brain-walkthrough.gif](gifs/v15.0.2-living-brain-walkthrough.gif)
+- [v15.2.1-living-brain-walkthrough.webm](videos/v15.2.1-living-brain-walkthrough.webm)
+- [v15.2.1-living-brain-walkthrough.gif](gifs/v15.2.1-living-brain-walkthrough.gif)
