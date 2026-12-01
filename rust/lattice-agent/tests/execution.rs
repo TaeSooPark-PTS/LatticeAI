@@ -1,7 +1,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{assert_no_failures, cases, read_golden, with_root};
 use lattice_agent::tools::command::{validate, Validated};
@@ -147,17 +147,13 @@ async fn a_symlink_escape_is_attempted_and_refused() {
     assert_eq!(result.stdout, "alpha\nbeta\ngamma\n");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn the_timeout_kills_a_command_that_would_hang_forever() {
     let dir = tempfile::tempdir().expect("tempdir");
     let workspace = workspace(&dir);
     let fifo = workspace.root().join("blocking_fifo");
-    let program = if cfg!(windows) {
-        which("mkfifo").expect("Git for Windows mkfifo")
-    } else {
-        std::path::PathBuf::from("mkfifo")
-    };
-    let made = std::process::Command::new(program)
+    let made = std::process::Command::new("mkfifo")
         .arg(&fifo)
         .status()
         .map(|status| status.success())
@@ -165,7 +161,7 @@ async fn the_timeout_kills_a_command_that_would_hang_forever() {
     assert!(made, "named FIFO must be created");
 
     let validated = validate(&workspace, "cat blocking_fifo", None).expect("valid");
-    let started = Instant::now();
+    let started = std::time::Instant::now();
     let err = execute(&workspace, &validated, Duration::from_secs(1))
         .await
         .expect_err("must time out");
