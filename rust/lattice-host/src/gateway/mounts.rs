@@ -51,13 +51,15 @@ pub fn scheduler(worker_origin: &str, client: reqwest::Client) -> Arc<Scheduler>
     ))
 }
 
-pub fn scheduler_with_graph(
+pub fn scheduler_for_product(
     worker_origin: &str,
     client: reqwest::Client,
-    graph: lattice_core::graph_write::GraphWriter,
+    product: &super::onedoor::OneDoorState,
 ) -> Arc<Scheduler> {
     Arc::new(
-        Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client).with_graph(graph),
+        Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
+            .with_graph(product.graph.clone())
+            .with_text_models(product.text_models.clone()),
     )
 }
 
@@ -73,6 +75,7 @@ pub fn agent_loop_config(
         proposals: None,
         hooks: None,
         external: None,
+        pointer: None,
     }
     .with_proposals(proposals)
 }

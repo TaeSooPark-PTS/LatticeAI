@@ -7,9 +7,9 @@ use lattice_harness_api::eval::{TrajectoryEvent, TrajectoryRecord, TrajectorySin
 use lattice_harness_api::ids::{HandleId, MemoryId, ModelId, RunId, ToolCallId};
 use lattice_harness_api::memory::{Episode, MemoryQuery, MemoryRecord, MemoryStore};
 use lattice_harness_api::model::{
-    BackendHealth, BackendKind, ChatMessage, GenerationRequest, GenerationResponse,
-    ModelBackend, ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier, PrewarmReport,
-    PromptCaching, RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage, ToolCall,
+    BackendHealth, BackendKind, ChatMessage, GenerationRequest, GenerationResponse, ModelBackend,
+    ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier, PrewarmReport, PromptCaching,
+    RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage, ToolCall,
 };
 use lattice_harness_api::retrieval::{RetrievalQuery, RetrievalResult, RetrievedChunk, Retriever};
 use lattice_harness_api::security::{
@@ -18,7 +18,7 @@ use lattice_harness_api::security::{
 };
 use lattice_harness_api::tool::{
     OutputHandle, OutputSpool, ResourceClaim, SideEffect, Tool, ToolDescriptor, ToolInvocation,
-    ToolMatch, ToolOutput, ToolRegistry, VerificationReport, VerificationRequest, Verdict,
+    ToolMatch, ToolOutput, ToolRegistry, Verdict, VerificationReport, VerificationRequest,
     Verifier,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
@@ -286,7 +286,10 @@ impl Tool for FnTool {
         }
     }
 
-    fn invoke<'a>(&'a self, invocation: ToolInvocation) -> BoxFuture<'a, HarnessResult<ToolOutput>> {
+    fn invoke<'a>(
+        &'a self,
+        invocation: ToolInvocation,
+    ) -> BoxFuture<'a, HarnessResult<ToolOutput>> {
         Box::pin(async move {
             let content = (self.handler)(&invocation)?;
             Ok(ToolOutput::text(invocation.call_id.clone(), content))

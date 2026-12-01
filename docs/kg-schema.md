@@ -292,18 +292,22 @@ switching and record `PRAGMA user_version=4` and
 
 ## Embeddings
 
-- Dimension: set by the active embedder (768 for EmbeddingGemma 2, 384 for the
-  hash fallback); `LATTICEAI_VECTOR_DIM` overrides it
+- Dimension: set by the active embedder (the installed ONNX text model's
+  dimension, 384 for the hash fallback); `LATTICEAI_VECTOR_DIM` overrides it
 - Storage: SQLite `BLOB` column packed via `struct.pack('<{n}f', …)`
 - Search: defaults to native HNSW with exact cosine rescoring
   (`hnsw+rescore`). Workspace and lifecycle filters constrain the rescoring
   queries. Search falls back to the exact scan when there are too few eligible
   candidates or the index is unavailable. Legacy `*.hnsw` files remain on disk.
-- Embedder: since v12.0.0, **auto-detected** — adopts a downloaded real
-  embedding model when present, or runs the hash/subword fallback explicitly
-  labelled `grade='fallback'`. Fallback vectors are never presented as semantic
-  vectors. Vector identity is filtered by `(model, dim)` so different embedding
-  spaces are never silently mixed.
+- Embedder: runs natively in `lattice-host` through ONNX Runtime once a text
+  model is installed with `POST /harness/models/setup` (stored under
+  `<data dir>/models`, never downloaded at query time). Index ids are
+  `onnx:<name>:<dim>`. An explicit `LATTICEAI_EMBEDDING_PROVIDER=hash|ollama|openai`
+  still applies; hash vectors are labelled `grade='fallback'` and are never
+  presented as semantic vectors. With no model installed, search is
+  BM25/keyword only and reports `unavailable`. Vector identity is filtered by
+  `(model, dim)`; vectors from another model are reported stale
+  (`needs_reindex`) and never silently mixed.
 - Keyword search: since v4, an FTS5 trigram index (`node_fts`) replaces `LIKE`
   scans while preserving Korean substring recall. On SQLite builds without
   FTS5/trigram, the `LIKE` path continues to work and is reported honestly via

@@ -13,6 +13,18 @@ from latticeai.core.messages import http_error, resolve_language
 from latticeai.models.router.errors import MODEL_RUNTIME_BOUNDARY_ERRORS
 from latticeai.services.model_errors import ModelRuntimeError
 
+EMBEDDING_RECOMMENDATION: Dict[str, Any] = {
+    "id": "google/embeddinggemma-2",
+    "hf_repo_id": "google/embeddinggemma-2",
+    "name": "Google EmbeddingGemma 2",
+    "category": "embedding",
+    "task": "embedding",
+    "role": "embedding",
+    "dimensions": 768,
+    "runtime": "onnx",
+    "install_route": "/harness/models/setup",
+}
+
 
 def _vision_capability(current_model_id: Optional[str], engines: Any) -> Dict[str, Any]:
     from latticeai.core.model_compat import get_model_profile
@@ -448,13 +460,9 @@ def _register_model_routes(router: APIRouter, deps: _ModelsRouterDeps) -> None:
             current_id=deps.model_router.current_model_id,
         )
         try:
-            from latticeai.services.model_catalog import (
-                get_verified_models,
-                recommend_embedding_for_hardware,
-            )
+            from latticeai.services.model_catalog import get_verified_models
 
             verified = get_verified_models()
-            embedding_rec = recommend_embedding_for_hardware()
         except (
             ImportError,
             RuntimeError,
@@ -465,15 +473,6 @@ def _register_model_routes(router: APIRouter, deps: _ModelsRouterDeps) -> None:
             AttributeError,
         ):
             verified = []
-            embedding_rec = {
-                "id": "google/embeddinggemma-2",
-                "hf_repo_id": "google/embeddinggemma-2",
-                "name": "Google EmbeddingGemma 2",
-                "category": "embedding",
-                "task": "embedding",
-                "role": "embedding",
-                "dimensions": 768,
-            }
         try:
             from latticeai.services.model_runtime.download import (
                 get_download_progress_snapshot,
@@ -491,8 +490,8 @@ def _register_model_routes(router: APIRouter, deps: _ModelsRouterDeps) -> None:
             download_progress = {}
         return {
             "recommended": recommended,
-            "embedding_model": embedding_rec.get("id") or "google/embeddinggemma-2",
-            "embedding_recommendation": embedding_rec,
+            "embedding_model": EMBEDDING_RECOMMENDATION["id"],
+            "embedding_recommendation": dict(EMBEDDING_RECOMMENDATION),
             "download_progress": download_progress,
             "cloud": deps.model_router.detected_cloud_models(),
             "engines": engines,

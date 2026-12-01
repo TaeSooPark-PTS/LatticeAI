@@ -80,23 +80,6 @@ async fn spawn_worker(script: Script) -> String {
             }),
         )
         .route(
-            "/worker/embed",
-            post(|Json(body): Json<Value>| async move {
-                let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                let vectors: Vec<Vec<f64>> = body["texts"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|text| model.embed(text.as_str().unwrap_or("")))
-                    .collect();
-                axum::Json(json!({
-                    "vectors": vectors, "dim": model.dim(),
-                    "provider": "hash", "model_id": model.model_id(),
-                }))
-            }),
-        )
-        .route(
             "/worker/extract",
             post(|Json(_body): Json<Value>| async move {
                 axum::Json(json!({"concepts": [], "triples": [], "semantic": []}))
@@ -257,6 +240,7 @@ impl Install {
             },
         )
         .with_worker(ChatWorker::new(&worker_origin).expect("worker"))
+        .with_text_models(lattice_core::text_models::TextModels::none())
         .with_graph(graph)
         .with_workspace(Arc::new(Personal));
         let app = router(state);

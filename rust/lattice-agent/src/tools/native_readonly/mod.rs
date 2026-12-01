@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::tools::sandbox::{ToolError, Workspace};
 
 pub use bridge::{bridge_act, bridge_configured, pointer_payload};
+pub use screenshot::computer_screenshot;
 
 pub const READONLY_TOOLS: [&str; 25] = [
     "chrome_status",
@@ -65,7 +66,7 @@ pub struct ReadContext {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ReadOutcome {
     Done(Value),
-    NeedsWorker(String),
+    Unsupported(String),
 }
 
 pub(crate) fn int_arg(args: &Map<String, Value>, key: &str, default: i64) -> i64 {
@@ -137,8 +138,8 @@ pub async fn dispatch(
             return blocking(move || document_read::read_document(&workspace, &owned))
                 .await
                 .map(|value| match value {
-                    Value::Null => ReadOutcome::NeedsWorker(
-                        "read_document needs the document worker for this format".into(),
+                    Value::Null => ReadOutcome::Unsupported(
+                        "read_document cannot read this format natively".into(),
                     ),
                     other => ReadOutcome::Done(other),
                 });

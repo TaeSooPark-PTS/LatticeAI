@@ -299,7 +299,9 @@ pub fn parse_json_turn(text: &str) -> HarnessResult<ParsedTurn> {
         .unwrap_or("")
         .trim();
     if answer.is_empty() {
-        return Err(model_output("the reply has neither calls nor a final answer"));
+        return Err(model_output(
+            "the reply has neither calls nor a final answer",
+        ));
     }
     Ok(ParsedTurn {
         action: ModelAction::Final(answer.to_string()),
@@ -491,7 +493,12 @@ mod tests {
     fn preparation_sets_only_what_the_mode_needs() {
         let mut profile = mock_profile("m", ModelTier::Slm);
         let base = GenerationRequest::new(ModelId::new("m"), Vec::new());
-        let native = prepare(ToolCallingMode::NativeTools, &profile, base.clone(), &tools());
+        let native = prepare(
+            ToolCallingMode::NativeTools,
+            &profile,
+            base.clone(),
+            &tools(),
+        );
         assert_eq!(native.tools[0].name, "read_file");
         assert_eq!(native.constraint, Constraint::None);
         profile.grammars = vec![GrammarKind::Gbnf];
@@ -526,8 +533,9 @@ mod tests {
             }
             other => panic!("unexpected action {other:?}"),
         }
-        let alias = parse_json_turn("{\"tool\": \"read_file\", \"args\": \"{\\\"path\\\": \\\"b\\\"}\"}")
-            .expect("alias");
+        let alias =
+            parse_json_turn("{\"tool\": \"read_file\", \"args\": \"{\\\"path\\\": \\\"b\\\"}\"}")
+                .expect("alias");
         assert_eq!(alias.repairs, vec!["alias_shape"]);
         let done = parse_json_turn("{\"thoughts\": \"\", \"calls\": [], \"final\": \"42\"}")
             .expect("final");
@@ -537,8 +545,10 @@ mod tests {
 
     #[test]
     fn react_turns_parse_actions_and_finals() {
-        let turn = parse_react("Thought: need the file\nAction: read_file\nAction Input: {\"path\": \"a\"}")
-            .expect("action");
+        let turn = parse_react(
+            "Thought: need the file\nAction: read_file\nAction Input: {\"path\": \"a\"}",
+        )
+        .expect("action");
         assert_eq!(turn.thoughts, "Thought: need the file");
         match turn.action {
             ModelAction::ToolCalls(calls) => assert_eq!(calls[0].arguments, json!({"path": "a"})),

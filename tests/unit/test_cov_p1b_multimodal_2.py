@@ -93,18 +93,6 @@ def _install_router(monkeypatch, router, *, loop_running: bool) -> None:
     monkeypatch.setattr(asyncio, "get_event_loop", lambda: _FakeLoop(loop_running))
 
 
-def test_runtime_package_lazy_exports():
-    import lattice_brain.runtime as runtime_pkg
-
-    assert runtime_pkg.HookContext is not None
-    assert runtime_pkg.HookResult is not None
-    assert callable(runtime_pkg.dispatch_tool)
-    with pytest.raises(AttributeError):
-        _ = runtime_pkg.not_a_runtime_export
-    with pytest.raises(AttributeError):
-        runtime_pkg.__getattr__("still_missing")
-
-
 def test_quiet_without_active_exception_and_disabled_logger(monkeypatch):
     quiet()
     quiet("no-exc")

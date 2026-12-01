@@ -16,7 +16,10 @@ use super::agent_catalog::{self, PlatformCatalog};
 use lattice_platform::governance::review_queue::GovernanceState;
 use lattice_platform::workspaceos::workspace::{WorkspaceDeps, WorkspaceService, WorkspaceState};
 
+use super::harness::retrieval_models::{self, RetrievalModels};
+use super::pointer::NativePointer;
 use super::GatewayError;
+use lattice_core::text_models::TextModels;
 
 pub const BLOB_DIR: &str = lattice_core::db::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
 
@@ -40,7 +43,10 @@ pub struct OneDoorState {
     pub workflow_designer: WorkflowDesignerState,
     pub hooks: HooksStore,
     pub loop_config: LoopConfig,
+    pub pointer: Arc<NativePointer>,
     pub local_approvals: Arc<lattice_ingest::local_files_api::LocalApprovals>,
+    pub retrieval_models: Arc<RetrievalModels>,
+    pub text_models: TextModels,
 }
 
 impl OneDoorState {
@@ -157,6 +163,16 @@ impl OneDoorState {
         let loop_config = loop_config.with_catalog(Arc::new(PlatformCatalog::new(
             agent_catalog::skills_dir_for(Arc::clone(&auth), &data_dir),
         )));
+        let pointer = Arc::new(NativePointer::new(&data_dir, agent_root));
+        let loop_config = loop_config.with_pointer(pointer.clone());
+        let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
+        let text_models = retrieval_models::text_models(&retrieval_models);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let preload = Arc::clone(&retrieval_models);
+            handle.spawn(async move {
+                preload.current().await;
+            });
+        }
 
         Ok(Self {
             static_dir: resolve_static_root(config.static_dir()),
@@ -176,7 +192,10 @@ impl OneDoorState {
             workflow_designer,
             hooks,
             loop_config,
+            pointer,
             local_approvals: lattice_ingest::local_files_api::LocalApprovals::new(),
+            retrieval_models,
+            text_models,
         })
     }
 

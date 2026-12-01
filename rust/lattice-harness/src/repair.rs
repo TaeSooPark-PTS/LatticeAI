@@ -241,8 +241,8 @@ mod tests {
 
     #[test]
     fn a_truncated_object_is_closed() {
-        let repaired = extract_json_object("{\"thoughts\": \"go\", \"final\": \"half an ans")
-            .expect("object");
+        let repaired =
+            extract_json_object("{\"thoughts\": \"go\", \"final\": \"half an ans").expect("object");
         assert_eq!(repaired.value["final"], json!("half an ans"));
         assert!(repaired.repairs.contains(&"bracket_close".to_string()));
     }

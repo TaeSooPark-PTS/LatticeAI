@@ -165,7 +165,10 @@ impl Tool for DelegateTool {
         ResourceClaim::default()
     }
 
-    fn invoke<'a>(&'a self, invocation: ToolInvocation) -> BoxFuture<'a, HarnessResult<ToolOutput>> {
+    fn invoke<'a>(
+        &'a self,
+        invocation: ToolInvocation,
+    ) -> BoxFuture<'a, HarnessResult<ToolOutput>> {
         Box::pin(async move {
             let objective = invocation
                 .arguments

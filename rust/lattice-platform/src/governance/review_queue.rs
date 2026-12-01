@@ -22,8 +22,8 @@ use handlers::{
 
 pub(crate) use http::{
     gate_read, gate_write, http_detail, into_value, json_ok, json_status, language, map_str,
-    map_worker_error, now_iso, parse_object, parse_object_optional, require_admin, require_field,
-    require_user, sha256_text, string_field, string_field_or,
+    now_iso, parse_object, parse_object_optional, require_admin, require_field, require_user,
+    sha256_text, string_field, string_field_or,
 };
 pub(crate) use store::{
     create_review_item, list_review_items, load_review_item, review_item_raw_view,

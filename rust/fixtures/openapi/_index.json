@@ -32,10 +32,10 @@
     {
       "family": "knowledge_search",
       "file": "knowledge_search.json",
-      "operations": 66,
-      "paths": 55,
+      "operations": 67,
+      "paths": 56,
       "schemas": 38,
-      "sha256": "5bdb11afa791ad94715308b8baaa8d14c1289249f6faba83fbe0355fcfd00a6d"
+      "sha256": "3df72004b63945c3bf338212503712b5cd42262f6e434df13c7a3bf45932685e"
     },
     {
       "family": "mcp_market",
@@ -80,10 +80,10 @@
     {
       "family": "static_ui",
       "file": "static_ui.json",
-      "operations": 10,
-      "paths": 10,
-      "schemas": 2,
-      "sha256": "4f7b952116c508e007b9dfba7549937f23913f0fd9be1d92c79c7c95ebbc8c23"
+      "operations": 16,
+      "paths": 16,
+      "schemas": 14,
+      "sha256": "4589740fb3070a9a17ee99b0cefd34646902c06b2a9287be52a4c820fdc1f9ac"
     },
     {
       "family": "ui_redirects",
@@ -96,10 +96,10 @@
     {
       "family": "worker_keep",
       "file": "worker_keep.json",
-      "operations": 9,
-      "paths": 9,
-      "schemas": 6,
-      "sha256": "2f8da7a2acb6b7746fe01fee2218a1faa564d2e621120ca0c86748ffd366d52e"
+      "operations": 7,
+      "paths": 7,
+      "schemas": 5,
+      "sha256": "ed5c3d40aff065f2ccf813c7507e4ddbd3e491009c5aa75523fc1fa0e7980a2b"
     },
     {
       "family": "workspace",
@@ -129,8 +129,8 @@
   "spec_version": "15.0.2",
   "totals": {
     "families": 13,
-    "operations": 496,
-    "paths": 451,
-    "schemas": 208
+    "operations": 501,
+    "paths": 456,
+    "schemas": 219
   }
 }

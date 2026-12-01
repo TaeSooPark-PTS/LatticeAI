@@ -110,7 +110,8 @@ pub fn host_allowed(policy: &NetworkPolicy, host: &str) -> bool {
 pub fn default_manifests(config: &PolicyConfig) -> BTreeMap<ProcessRole, PrivilegeManifest> {
     let caps = |values: &[Capability]| values.iter().copied().collect::<BTreeSet<Capability>>();
     let roles = |values: &[ProcessRole]| values.iter().copied().collect::<BTreeSet<ProcessRole>>();
-    let tcc = |values: &[TccPermission]| values.iter().copied().collect::<BTreeSet<TccPermission>>();
+    let tcc =
+        |values: &[TccPermission]| values.iter().copied().collect::<BTreeSet<TccPermission>>();
     let data = config.data_dir.clone();
     let mut readable = config.workspace_roots.clone();
     readable.push(data.clone());
@@ -339,7 +340,8 @@ impl DefaultPolicyEngine {
         if self.credential_path(&normalized) {
             return deny("credential_path", format!("{normalized} holds credentials"));
         }
-        if !manifest.allows(Capability::WorkspaceRead) && !manifest.allows(Capability::KnowledgeRead)
+        if !manifest.allows(Capability::WorkspaceRead)
+            && !manifest.allows(Capability::KnowledgeRead)
         {
             return deny("capability", "actor may not read files");
         }
@@ -350,11 +352,19 @@ impl DefaultPolicyEngine {
         {
             PolicyDecision::Allow
         } else {
-            deny("outside_roots", format!("{normalized} is outside the readable roots"))
+            deny(
+                "outside_roots",
+                format!("{normalized} is outside the readable roots"),
+            )
         }
     }
 
-    fn file_write(&self, manifest: &PrivilegeManifest, path: &str, creates: bool) -> PolicyDecision {
+    fn file_write(
+        &self,
+        manifest: &PrivilegeManifest,
+        path: &str,
+        creates: bool,
+    ) -> PolicyDecision {
         let normalized = self.normalized(path);
         if self.credential_path(&normalized) {
             return deny("credential_path", format!("{normalized} holds credentials"));
@@ -370,7 +380,10 @@ impl DefaultPolicyEngine {
             .iter()
             .any(|root| is_within(&normalized, root))
         {
-            return deny("outside_roots", format!("{normalized} is outside the writable roots"));
+            return deny(
+                "outside_roots",
+                format!("{normalized} is outside the writable roots"),
+            );
         }
         if creates {
             PolicyDecision::Allow
@@ -387,7 +400,10 @@ impl DefaultPolicyEngine {
         network: bool,
     ) -> PolicyDecision {
         if request.actor != ProcessRole::CodeSandboxWorker {
-            return deny("exec_outside_sandbox", "only the sandbox worker may execute programs");
+            return deny(
+                "exec_outside_sandbox",
+                "only the sandbox worker may execute programs",
+            );
         }
         if !manifest.allows(Capability::CodeExecute) {
             return deny("capability", "actor may not execute programs");
@@ -396,7 +412,10 @@ impl DefaultPolicyEngine {
             return deny("program_path", "program path is empty or traverses upward");
         }
         if network && manifest.network == NetworkPolicy::DenyAll {
-            return deny("sandbox_network", "network access is denied inside the sandbox");
+            return deny(
+                "sandbox_network",
+                "network access is denied inside the sandbox",
+            );
         }
         match request.autonomy {
             AutonomyMode::Strict => approve("exec_strict", format!("execute {program}")),
@@ -415,10 +434,16 @@ impl DefaultPolicyEngine {
             return deny("capability", "actor may not inject input");
         }
         if sensitive_target {
-            return deny("sensitive_surface", "the focused element is a credential surface");
+            return deny(
+                "sensitive_surface",
+                "the focused element is a credential surface",
+            );
         }
         if self.sensitive_app(app_bundle_id) {
-            return deny("sensitive_app", format!("{app_bundle_id} is a credential application"));
+            return deny(
+                "sensitive_app",
+                format!("{app_bundle_id} is a credential application"),
+            );
         }
         match request.autonomy {
             AutonomyMode::Strict => approve("input_strict", "input injection needs approval"),
@@ -450,7 +475,10 @@ impl PolicyEngine for DefaultPolicyEngine {
                 if !manifest.allows(Capability::UiInspect) {
                     deny("capability", "actor may not inspect the UI")
                 } else if self.sensitive_app(app_bundle_id) {
-                    deny("sensitive_app", format!("{app_bundle_id} is a credential application"))
+                    deny(
+                        "sensitive_app",
+                        format!("{app_bundle_id} is a credential application"),
+                    )
                 } else {
                     PolicyDecision::Allow
                 }
@@ -462,9 +490,15 @@ impl PolicyEngine for DefaultPolicyEngine {
                 if !manifest.allows(Capability::ScreenCapture) {
                     deny("capability", "actor may not capture the screen")
                 } else if self.sensitive_app(app_bundle_id) {
-                    deny("sensitive_app", format!("{app_bundle_id} is a credential application"))
+                    deny(
+                        "sensitive_app",
+                        format!("{app_bundle_id} is a credential application"),
+                    )
                 } else if *full_screen {
-                    approve("full_screen_capture", "whole-display capture needs approval")
+                    approve(
+                        "full_screen_capture",
+                        "whole-display capture needs approval",
+                    )
                 } else {
                     PolicyDecision::Allow
                 }
@@ -489,7 +523,10 @@ impl PolicyEngine for DefaultPolicyEngine {
                 if !*cloud {
                     PolicyDecision::Allow
                 } else if !self.config.cloud_allowed {
-                    deny("cloud_disabled", "cloud models are disabled by the local-only policy")
+                    deny(
+                        "cloud_disabled",
+                        "cloud models are disabled by the local-only policy",
+                    )
                 } else if *contains_sensitive {
                     approve("sensitive_egress", "the prompt carries sensitive content")
                 } else {
@@ -502,7 +539,11 @@ impl PolicyEngine for DefaultPolicyEngine {
                 } else {
                     deny(
                         "ipc_route",
-                        format!("{} may not call {method} on {}", request.actor.slug(), target.slug()),
+                        format!(
+                            "{} may not call {method} on {}",
+                            request.actor.slug(),
+                            target.slug()
+                        ),
                     )
                 }
             }
@@ -533,7 +574,11 @@ mod tests {
 
     #[test]
     fn destructive_is_denied_and_mutation_is_reviewed_in_every_mode() {
-        for autonomy in [AutonomyMode::Strict, AutonomyMode::Trusted, AutonomyMode::Bypass] {
+        for autonomy in [
+            AutonomyMode::Strict,
+            AutonomyMode::Trusted,
+            AutonomyMode::Bypass,
+        ] {
             let destructive = ask(
                 ProcessRole::Orchestrator,
                 autonomy,
@@ -563,7 +608,12 @@ mod tests {
             network: false,
         };
         assert_eq!(
-            ask(ProcessRole::Orchestrator, AutonomyMode::Bypass, kind.clone()).label(),
+            ask(
+                ProcessRole::Orchestrator,
+                AutonomyMode::Bypass,
+                kind.clone()
+            )
+            .label(),
             "deny"
         );
         assert!(ask(ProcessRole::CodeSandboxWorker, AutonomyMode::Trusted, kind).is_allowed());
@@ -573,7 +623,12 @@ mod tests {
             network: true,
         };
         assert_eq!(
-            ask(ProcessRole::CodeSandboxWorker, AutonomyMode::Bypass, networked).label(),
+            ask(
+                ProcessRole::CodeSandboxWorker,
+                AutonomyMode::Bypass,
+                networked
+            )
+            .label(),
             "deny"
         );
     }
@@ -589,7 +644,11 @@ mod tests {
             ask(ProcessRole::ComputerUseAgent, AutonomyMode::Bypass, typing).label(),
             "deny"
         );
-        for path in ["~/.ssh/id_ed25519", "/Users/me/.ltcai/users.json", "/Users/me/work/.env"] {
+        for path in [
+            "~/.ssh/id_ed25519",
+            "/Users/me/.ltcai/users.json",
+            "/Users/me/work/.env",
+        ] {
             let read = ActionKind::FileRead { path: path.into() };
             assert_eq!(
                 ask(ProcessRole::Orchestrator, AutonomyMode::Bypass, read).label(),
@@ -621,9 +680,18 @@ mod tests {
         };
         assert!(call(ProcessRole::Ui, ProcessRole::Orchestrator));
         assert!(!call(ProcessRole::Ui, ProcessRole::ComputerUseAgent));
-        assert!(call(ProcessRole::Orchestrator, ProcessRole::ComputerUseAgent));
-        assert!(!call(ProcessRole::ComputerUseAgent, ProcessRole::Orchestrator));
-        assert!(!call(ProcessRole::CodeSandboxWorker, ProcessRole::ModelBackend));
+        assert!(call(
+            ProcessRole::Orchestrator,
+            ProcessRole::ComputerUseAgent
+        ));
+        assert!(!call(
+            ProcessRole::ComputerUseAgent,
+            ProcessRole::Orchestrator
+        ));
+        assert!(!call(
+            ProcessRole::CodeSandboxWorker,
+            ProcessRole::ModelBackend
+        ));
     }
 
     #[test]

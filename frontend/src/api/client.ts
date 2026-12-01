@@ -1,6 +1,7 @@
 import type { components, operations } from "./openapi";
 import { chronicleApi } from "./chronicle";
 import { importsApi } from "./imports";
+import { harnessApi } from "./harness";
 import {
   type ApiResult,
   del,
@@ -317,6 +318,7 @@ export type EvidenceActionsPayload = {
 export const latticeApi = {
   ...chronicleApi,
   ...importsApi,
+  ...harnessApi,
   raw: get,
   selectFolder,
   desktopBackendStatus: async (): Promise<ApiResult<Record<string, unknown>>> => {

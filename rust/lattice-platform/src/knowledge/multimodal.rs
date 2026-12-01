@@ -75,12 +75,12 @@ pub fn default_provider_contracts() -> [ProviderContract; 4] {
             default_embedding_dim: None,
         },
         ProviderContract {
-            provider_id: "worker.clip.image_retrieval",
+            provider_id: "unavailable.image_retrieval",
             modality: Modality::ImageRetrieval,
-            worker_endpoint: "/worker/embed",
+            worker_endpoint: "",
             allowed_mime_types: &["image/png", "image/jpeg", "image/webp"],
             max_payload_bytes: MAX_IMAGE_RETRIEVAL_BYTES,
-            requires_local_worker: true,
+            requires_local_worker: false,
             default_embedding_dim: Some(512),
         },
         ProviderContract {
@@ -212,6 +212,16 @@ pub fn validate_multimodal_contract(
         }
     }
 
+    if contract.worker_endpoint.is_empty() {
+        return reject(
+            "modality_unavailable",
+            format!(
+                "No provider serves multimodal '{}' in this build: shared-space image embeddings need a vision embedding model, and none is installed.",
+                req.modality.as_str()
+            ),
+        );
+    }
+
     let org_policy = load_org_governance_policy(data_dir, &workspace);
     if !org_policy.permits_modality(req.modality.as_str()) {
         return reject(
@@ -328,13 +338,13 @@ mod tests {
         let cloud_blocked = validate_multimodal_contract(
             data,
             &MultimodalContractRequest {
-                modality: Modality::ImageRetrieval,
+                modality: Modality::Vision,
                 mime_type: "image/png".into(),
                 payload_bytes: 2048,
                 user_email: Some("owner@example.com".into()),
                 workspace_id: Some("acme".into()),
                 cloud_fallback: true,
-                expected_embedding_dim: Some(512),
+                expected_embedding_dim: None,
             },
             false,
             true,
@@ -370,7 +380,7 @@ mod tests {
             Some("owner@example.com"),
             Some("acme"),
         );
-        let plan = validate_multimodal_contract(
+        let unavailable = validate_multimodal_contract(
             data,
             &MultimodalContractRequest {
                 modality: Modality::ImageRetrieval,
@@ -384,9 +394,24 @@ mod tests {
             true,
             true,
         )
+        .expect_err("no image embedding provider ships");
+        assert_eq!(unavailable.code, "modality_unavailable");
+        let plan = validate_multimodal_contract(
+            data,
+            &MultimodalContractRequest {
+                modality: Modality::Vision,
+                mime_type: "image/png".into(),
+                payload_bytes: 4096,
+                user_email: Some("owner@example.com".into()),
+                workspace_id: Some("acme".into()),
+                cloud_fallback: false,
+                expected_embedding_dim: None,
+            },
+            true,
+            true,
+        )
         .expect("allowed after opt-in");
-        assert_eq!(plan.worker_endpoint, "/worker/embed");
-        assert_eq!(plan.embedding_dim, Some(512));
+        assert_eq!(plan.worker_endpoint, "/worker/parse");
 
         let mut policy = OrganizationGovernancePolicy::default_for("acme");
         policy.allowed_modalities = vec!["speech".into()];

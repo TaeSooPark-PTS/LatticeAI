@@ -210,6 +210,9 @@ mod tests {
         let refused = slots.acquire(request("b", 8_000)).await;
         assert!(matches!(refused, Err(HarnessError::BudgetExceeded { .. })));
         let oversized = slots.acquire(request("c", 13_000)).await;
-        assert!(matches!(oversized, Err(HarnessError::BudgetExceeded { .. })));
+        assert!(matches!(
+            oversized,
+            Err(HarnessError::BudgetExceeded { .. })
+        ));
     }
 }

@@ -296,18 +296,6 @@ class BenchLoopbackServer:
                         self._send_json(500, {"detail": str(exc)})
                     return
 
-                if self.path == "/agent/tool":
-                    tool = str(data.get("tool", ""))
-                    args = data.get("args") or {}
-                    res, err = execute_fixture_tool(
-                        tool, args, server_ref.workspace, server_ref.cu_events
-                    )
-                    if err is not None:
-                        self._send_json(200, {"error": err})
-                    else:
-                        self._send_json(200, {"result": res})
-                    return
-
                 self._send_json(404, {"error": f"Unknown POST {self.path}"})
 
         class ReuseThreadingTCPServer(socketserver.ThreadingTCPServer):

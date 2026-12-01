@@ -485,7 +485,7 @@ describe("BrainGovernanceHub & 5 dedicated Brain UI panels", () => {
             {
               model_id: "BAAI/bge-m3",
               version: "1.0.0",
-              provider: "sentence_transformers",
+              provider: "onnx",
               dimensions: 1024,
               normalization: "l2",
               distance_metric: "cosine",

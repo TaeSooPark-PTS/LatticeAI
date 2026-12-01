@@ -133,8 +133,10 @@ pub struct CaptureResult {
 }
 
 pub trait ScreenCapturer: Send + Sync {
-    fn capture<'a>(&'a self, request: CaptureRequest)
-        -> BoxFuture<'a, HarnessResult<CaptureResult>>;
+    fn capture<'a>(
+        &'a self,
+        request: CaptureRequest,
+    ) -> BoxFuture<'a, HarnessResult<CaptureResult>>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

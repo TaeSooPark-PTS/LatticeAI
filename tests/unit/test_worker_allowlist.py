@@ -44,7 +44,7 @@ def test_the_generator_is_deterministic():
     first = build()
     second = build()
     assert first == second
-    assert first["count"] == len(first["routes"]) == 16
+    assert first["count"] == len(first["routes"]) == 12
     assert all(not row["path"].startswith("/worker/render/") for row in first["routes"])
 
 
@@ -83,5 +83,8 @@ def test_nothing_native_is_on_the_allowlist(committed):
         "/tools/create_pptx",
         "/tools/create_pdf",
         "/worker/graph/mutate",
+        "/worker/embed",
+        "/worker/rerank",
+        "/api/embeddings/status",
     ):
         assert gone not in paths, f"{gone} is native; the gateway must not proxy it"

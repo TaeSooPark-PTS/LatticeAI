@@ -6,8 +6,6 @@ import pytest
 from fastapi import HTTPException
 
 from latticeai.runtime.access_runtime import build_access_runtime
-from latticeai.services.tool_dispatch import ToolDispatchService
-from latticeai.tools import DEFAULT_TOOL_REGISTRY
 
 
 class RequestStub:
@@ -180,23 +178,6 @@ def test_loopback_no_auth_identity_is_authorized_as_trusted_local_owner():
     assert runtime["require_user"](request) == ""
     assert runtime["get_user_role"]("", {}) == "owner"
     assert runtime["require_admin"](request) == ("", {})
-
-    service = ToolDispatchService(registry=DEFAULT_TOOL_REGISTRY)
-    service.configure(
-        load_users=lambda: {},
-        get_user_role=runtime["get_user_role"],
-    )
-    for tool_name in (
-        "computer_status",
-        "computer_screenshot",
-        "network_status",
-        "knowledge_search",
-    ):
-        policy = service.policy_for(
-            tool_name,
-            {"query": "local"} if tool_name == "knowledge_search" else {},
-        )
-        assert policy["destructive"] is False
 
 
 def test_loopback_no_auth_preserves_a_valid_optional_session_identity():

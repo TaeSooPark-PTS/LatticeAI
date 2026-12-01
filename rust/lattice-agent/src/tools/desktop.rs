@@ -10,17 +10,6 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub const NO_POINTER_CONTROL: &str = "pyautogui를 사용할 수 없습니다.";
-
-pub const POINTER_TOOLS: [&str; 6] = [
-    "computer_click",
-    "computer_drag",
-    "computer_key",
-    "computer_move",
-    "computer_scroll",
-    "computer_type",
-];
-
 pub fn bridge_url() -> Result<Option<String>, ToolError> {
     let raw = match std::env::var("LATTICEAI_COMPUTER_BRIDGE_URL") {
         Ok(val) => val,
@@ -366,57 +355,12 @@ pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolE
     }))
 }
 
-pub fn pointer_tool(tool: &str, args: &Map<String, Value>) -> Result<Value, ToolError> {
-    match tool {
-        "computer_type" => args::required(args, "text").map(|_| ())?,
-        "computer_key" => args::required(args, "key").map(|_| ())?,
-        _ => (),
-    }
-    Err(ToolError::tool(NO_POINTER_CONTROL))
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn args(value: Value) -> Map<String, Value> {
         value.as_object().expect("object").clone()
-    }
-
-    #[test]
-    fn every_pointer_tool_reports_the_python_unavailability() {
-        for tool in POINTER_TOOLS {
-            let filled = args(json!({"text": "hi", "key": "return", "x": 1, "y": 2}));
-            assert_eq!(
-                pointer_tool(tool, &filled)
-                    .expect_err("unavailable")
-                    .message,
-                NO_POINTER_CONTROL,
-                "{tool}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_two_typed_pointer_tools_read_their_argument_first() {
-        assert_eq!(
-            pointer_tool("computer_type", &Map::new())
-                .expect_err("missing")
-                .message,
-            "'text'"
-        );
-        assert_eq!(
-            pointer_tool("computer_key", &Map::new())
-                .expect_err("missing")
-                .message,
-            "'key'"
-        );
-        assert_eq!(
-            pointer_tool("computer_click", &Map::new())
-                .expect_err("unavailable")
-                .message,
-            NO_POINTER_CONTROL
-        );
     }
 
     #[tokio::test]
@@ -507,7 +451,7 @@ mod tests {
         );
     }
 
-    static BRIDGE_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    pub(crate) static BRIDGE_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     struct BridgeEnvGuard(Option<String>);
 

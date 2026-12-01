@@ -12,6 +12,7 @@ mod adapter;
 mod budget;
 mod context;
 mod expansion;
+pub mod keyref;
 mod provider;
 
 pub use adapter::{cloud_egress_event, CloudTurnResult, EgressAudit, OpenAiCompatibleAdapter};

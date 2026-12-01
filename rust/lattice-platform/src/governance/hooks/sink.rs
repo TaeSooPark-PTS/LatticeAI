@@ -139,6 +139,49 @@ impl HookSink for NativeHookSink {
     }
 }
 
+pub(crate) fn run_manual(
+    hooks: &HooksStore,
+    hook: &Value,
+    req: &serde_json::Map<String, Value>,
+) -> Value {
+    let kind = hook.get("kind").and_then(Value::as_str).unwrap_or("");
+    let hook_id = hook.get("id").and_then(Value::as_str).unwrap_or("");
+    let event = req
+        .get("event")
+        .and_then(Value::as_str)
+        .filter(|event| !event.is_empty())
+        .unwrap_or(kind);
+    let context = json!({
+        "kind": kind,
+        "event": event,
+        "payload": req.get("payload").cloned().unwrap_or_else(|| json!({})),
+        "metadata": {},
+        "blocked": false,
+        "block_reason": "",
+        "notes": [],
+    });
+    let started = Instant::now();
+    let outcome = run_one(hook, kind, hook_id, &context.to_string(), COMMAND_TIMEOUT);
+    let duration_ms = started.elapsed().as_millis().min(i64::MAX as u128) as i64;
+    let entry = json!({
+        "hook_id": hook_id,
+        "name": hook.get("name").cloned().unwrap_or_else(|| json!(hook_id)),
+        "kind": kind,
+        "status": outcome.status,
+        "detail": outcome.detail,
+        "output": outcome.output,
+        "duration_ms": duration_ms,
+        "blocked": outcome.blocked,
+        "source": hook.get("source").cloned().unwrap_or_else(|| json!("user")),
+        "binding": hook.get("binding").cloned().unwrap_or_else(|| json!("advisory")),
+        "started_at": now_iso(),
+        "target_event": event,
+        "target_kind": kind,
+    });
+    hooks.record_run(entry.clone());
+    entry
+}
+
 struct Outcome {
     status: &'static str,
     detail: String,

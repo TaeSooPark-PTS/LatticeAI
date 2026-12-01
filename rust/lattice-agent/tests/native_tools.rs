@@ -18,15 +18,10 @@ use serde_json::{json, Value};
 #[derive(Debug, Default)]
 struct CountingWorker {
     completions: Mutex<VecDeque<String>>,
-    tool_calls: Mutex<Vec<Value>>,
     render_calls: Mutex<Vec<Value>>,
 }
 
 impl CountingWorker {
-    fn tool_call_count(&self) -> usize {
-        self.tool_calls.lock().expect("lock").len()
-    }
-
     fn render_kinds(&self) -> Vec<String> {
         self.render_calls
             .lock()
@@ -59,19 +54,6 @@ async fn start_worker() -> Server {
                             .pop_front()
                             .unwrap_or_default();
                         axum::Json(json!({"text": text}))
-                    }
-                }
-            }),
-        )
-        .route(
-            "/agent/tool",
-            axum::routing::post({
-                let state = Arc::clone(&worker);
-                move |axum::Json(body): axum::Json<Value>| {
-                    let state = Arc::clone(&state);
-                    async move {
-                        state.tool_calls.lock().expect("lock").push(body);
-                        axum::Json(json!({"result": {"ok": true}}))
                     }
                 }
             }),
@@ -210,6 +192,12 @@ fn cases(dir: &std::path::Path) -> Vec<(&'static str, Value)> {
         ("create_xlsx", json!({"rows": [[1, 2]]})),
         ("create_pptx", json!({"title": "t", "slides": []})),
         ("create_pdf", json!({"title": "t", "body": "b"})),
+        ("computer_click", json!({"x": 10, "y": 20})),
+        ("computer_type", json!({"text": "hi"})),
+        ("computer_key", json!({"key": "return"})),
+        ("computer_scroll", json!({"x": 1, "y": 2})),
+        ("computer_move", json!({"x": 1, "y": 2})),
+        ("computer_drag", json!({"x1": 1, "y1": 2, "x2": 3, "y2": 4})),
     ]
 }
 
@@ -236,11 +224,6 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
         runtime.execute(&mut ctx, &req).await.expect("execute");
 
         assert_eq!(
-            server.worker.tool_call_count(),
-            0,
-            "{tool} reached POST /agent/tool"
-        );
-        assert_eq!(
             dispatched.lock().expect("lock").clone(),
             vec![tool.to_string()],
             "{tool} was not dispatched natively exactly once"
@@ -263,7 +246,7 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
     expected.sort_unstable();
     covered.sort_unstable();
     assert_eq!(covered, expected, "every native tool must be swept");
-    assert_eq!(expected.len(), 16, "twelve mutating + four render");
+    assert_eq!(expected.len(), 22, "eighteen mutating + four render");
     assert!(
         server.worker.render_kinds().is_empty(),
         "native rendering must not call the worker render route"
@@ -271,37 +254,27 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
 }
 
 #[tokio::test]
-async fn every_pointer_tool_still_goes_to_the_worker() {
+async fn a_pointer_tool_without_an_actuator_refuses_natively() {
     let server = start_worker().await;
-    for (tool, args) in [
-        ("computer_click", json!({"x": 10, "y": 20})),
-        ("computer_type", json!({"text": "hi"})),
-        ("computer_key", json!({"key": "return"})),
-        ("computer_scroll", json!({"x": 1, "y": 2})),
-        ("computer_move", json!({"x": 1, "y": 2})),
-        ("computer_drag", json!({"x1": 1, "y1": 2, "x2": 3, "y2": 4})),
-    ] {
-        let before = server.worker.tool_call_count();
-        let (dir, workspace) = scratch(tool);
-        let (deps, dispatched) = deps(&server, &dir, &workspace, "owner");
-        let mut runtime = Runtime::new(deps);
-        *server.worker.completions.lock().expect("lock") = script(tool, &args).into();
-        let mut ctx = AgentRunContext::new();
-        ctx.state = AgentState::Executing;
-        let req = request();
-        runtime.execute(&mut ctx, &req).await.expect("execute");
-
-        assert_eq!(
-            server.worker.tool_call_count(),
-            before + 1,
-            "{tool} must reach POST /agent/tool — pyautogui lives there"
-        );
-        assert!(
-            dispatched.lock().expect("lock").is_empty(),
-            "{tool} must not be dispatched natively"
-        );
-        assert_eq!(ctx.transcript[0]["action"], tool);
-    }
+    let (dir, workspace) = scratch("pointer_refusal");
+    let (deps, dispatched) = deps(&server, &dir, &workspace, "owner");
+    let mut runtime = Runtime::new(deps);
+    *server.worker.completions.lock().expect("lock") =
+        script("computer_click", &json!({"x": 10, "y": 20})).into();
+    let mut ctx = AgentRunContext::new();
+    ctx.state = AgentState::Executing;
+    runtime
+        .execute(&mut ctx, &request())
+        .await
+        .expect("execute");
+    assert_eq!(
+        dispatched.lock().expect("lock").clone(),
+        vec!["computer_click".to_string()]
+    );
+    assert_eq!(
+        ctx.transcript[0]["error"],
+        lattice_agent::tools::pointer::NO_POINTER_CONTROL
+    );
 }
 
 #[tokio::test]
@@ -368,7 +341,6 @@ async fn the_default_role_refuses_the_admin_only_tools_without_calling_anyone() 
         ctx.transcript[0]["error"],
         "'run_command' 툴은 관리자 전용입니다."
     );
-    assert_eq!(server.worker.tool_call_count(), 0);
     assert_eq!(
         dispatched.lock().expect("lock").len(),
         1,
@@ -437,11 +409,10 @@ async fn a_blocked_gate_never_reaches_the_native_tools() {
         dispatched.lock().expect("lock").is_empty(),
         "the tool set was never asked"
     );
-    assert_eq!(server.worker.tool_call_count(), 0);
 }
 
 #[tokio::test]
-async fn a_compute_tool_still_goes_to_the_worker() {
+async fn a_tool_no_host_handles_is_refused_without_a_worker_call() {
     let server = start_worker().await;
     let (dir, workspace) = scratch("compute");
     let (deps, dispatched) = deps(&server, &dir, &workspace, "owner");
@@ -455,10 +426,6 @@ async fn a_compute_tool_still_goes_to_the_worker() {
         .await
         .expect("execute");
 
-    assert_eq!(server.worker.tool_call_count(), 1);
-    assert_eq!(
-        server.worker.tool_calls.lock().expect("lock")[0]["tool"],
-        "read_file"
-    );
+    assert_eq!(ctx.transcript[0]["error"], "Unknown tool: read_file");
     assert!(dispatched.lock().expect("lock").is_empty());
 }

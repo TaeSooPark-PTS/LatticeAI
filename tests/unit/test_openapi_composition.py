@@ -62,8 +62,8 @@ def test_every_committed_operation_has_exactly_one_family(spec, mapping):
         f"unmapped={sorted(set(keys) - set(mapping['operations']))[:10]} "
         f"orphans={sorted(set(mapping['operations']) - set(keys))[:10]}"
     )
-    assert len(keys) == mapping["source"]["operations"] == 496
-    assert len(spec["paths"]) == mapping["source"]["paths"] == 451
+    assert len(keys) == mapping["source"]["operations"] == 501
+    assert len(spec["paths"]) == mapping["source"]["paths"] == 456
 
 
 def test_family_names_are_the_plan_work_packages(mapping):
@@ -125,7 +125,7 @@ def test_the_worker_surface_is_the_keep_worker_set(mapping):
         for method, path in worker_route_keys()
         if path not in composer.INTERNAL_WORKER_PATHS
     }
-    assert len(public_worker) == 9
+    assert len(public_worker) == 7
     assert worker == public_worker
 
 
@@ -152,7 +152,7 @@ def test_committed_fragments_compose_into_the_committed_spec():
 def test_compose_cli_is_green_and_reports_what_it_proved(capsys):
     assert composer.main([]) == 0
     out = capsys.readouterr().out
-    assert "451 paths / 496 operations" in out
+    assert "456 paths / 501 operations" in out
     assert "byte-identical" in out
 
 
@@ -173,7 +173,7 @@ def test_generation_is_deterministic(spec, mapping, rendered, tmp_path):
 
 def test_generator_cli_writes_the_committed_tree(tmp_path, capsys):
     assert generator.main(["--out", str(tmp_path)]) == 0
-    assert "451 paths / 496 operations" in capsys.readouterr().out
+    assert "456 paths / 501 operations" in capsys.readouterr().out
     for path in generator.FRAGMENT_DIR.glob("*.json"):
         assert (tmp_path / path.name).read_text(encoding="utf-8") == path.read_text(
             encoding="utf-8"
@@ -239,9 +239,9 @@ def test_index_totals_and_hashes_describe_the_files_on_disk():
     assert index["serialization"] == generator.SERIALIZATION
     assert index["totals"] == {
         "families": 13,
-        "operations": 496,
-        "paths": 451,
-        "schemas": 208,
+        "operations": 501,
+        "paths": 456,
+        "schemas": 219,
     }
     for entry in index["fragments"]:
         text = (generator.FRAGMENT_DIR / entry["file"]).read_text(encoding="utf-8")
@@ -404,11 +404,9 @@ def test_internal_worker_seams_are_exempt_from_the_subset_check(tmp_path, capsys
     assert composer.INTERNAL_WORKER_PATHS == {
         "/worker/sysinfo",
         "/worker/llm/stream",
-        "/worker/embed",
         "/worker/parse",
         "/worker/asr",
         "/worker/extract",
-        "/worker/rerank",
     }
 
 

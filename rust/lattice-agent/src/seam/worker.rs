@@ -1,4 +1,4 @@
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 pub const SEAM_ENV: &str = "LATTICEAI_AGENT_TOOL_SEAM";
 
@@ -292,32 +292,6 @@ impl WorkerClient {
             )),
         }
     }
-
-    pub async fn tool(
-        &self,
-        tool: &str,
-        args: &Map<String, Value>,
-        workspace_id: Option<&str>,
-    ) -> ToolOutcome {
-        let mut body = json!({"tool": tool, "args": Value::Object(args.clone())});
-        if let Some(workspace_id) = workspace_id {
-            body["workspace_id"] = json!(workspace_id);
-        }
-        match self.post("/agent/tool", body).await {
-            Err(transport) => ToolOutcome::Error(transport),
-            Ok((200, value)) => match (value.get("result"), value.get("error")) {
-                (Some(result), _) => ToolOutcome::Result(result.clone()),
-                (None, Some(error)) => ToolOutcome::Error(crate::parse::pystr::py_str(error)),
-                _ => ToolOutcome::Error(format!(
-                    "worker seam /agent/tool returned neither result nor error for '{tool}'"
-                )),
-            },
-            Ok((status, value)) => ToolOutcome::Error(format!(
-                "worker seam /agent/tool answered {status} for '{tool}': {}",
-                detail_of(&value)
-            )),
-        }
-    }
 }
 
 fn detail_of(value: &Value) -> String {
@@ -346,11 +320,6 @@ mod tests {
     #[tokio::test]
     async fn an_unreachable_worker_is_an_outcome_not_a_panic() {
         let client = WorkerClient::new("http://127.0.0.1:1");
-        let outcome = client.tool("write_file", &Map::new(), None).await;
-        match outcome {
-            ToolOutcome::Error(message) => assert!(message.contains("unreachable"), "{message}"),
-            other => panic!("expected an error outcome, got {other:?}"),
-        }
         assert!(client
             .llm(Completion {
                 model_id: None,

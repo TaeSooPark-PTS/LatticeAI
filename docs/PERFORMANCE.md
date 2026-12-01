@@ -74,11 +74,13 @@ Implemented in `rust/lattice-retrieval/src/bm25/graph_rag.rs`:
   exact cosine similarity inside the requested workspace and lifecycle scope.
   Narrow scopes can fall back to a bounded exact scan. Set
   `LATTICEAI_NATIVE_HNSW=0` or `LATTICEAI_VECTOR_INDEX=brute` to select exact search.
-- **Contract-guarded retrieval**: `EmbeddingIndexContract` (shared field-for-field
-  between `lattice-core::embeddings` and `latticeai.core.embedding_providers`)
-  enforces matching `provider`, `model_id`, `dimension`, `normalization`,
+- **Contract-guarded retrieval**: `EmbeddingIndexContract`
+  (`lattice-core::embeddings`; text embedding runs natively through ONNX Runtime
+  with index ids `onnx:<name>:<dim>`) enforces matching `provider`, `model_id`, `dimension`, `normalization`,
   `passage_mode`, `query_mode`, and `index_version`, reporting
   `IngestStatus::ReindexRequired` instead of mixing incompatible vector spaces.
+  Vectors from another model are reported stale (`needs_reindex`). With no text
+  model installed, search runs BM25/keyword only and reports `unavailable`.
 
 ### Active Performance & Contract Verification
 

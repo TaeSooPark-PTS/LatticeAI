@@ -153,7 +153,8 @@ pub struct ResourceClaim {
 pub trait Tool: Send + Sync {
     fn descriptor(&self) -> ToolDescriptor;
     fn claims(&self, arguments: &Value) -> ResourceClaim;
-    fn invoke<'a>(&'a self, invocation: ToolInvocation) -> BoxFuture<'a, HarnessResult<ToolOutput>>;
+    fn invoke<'a>(&'a self, invocation: ToolInvocation)
+        -> BoxFuture<'a, HarnessResult<ToolOutput>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

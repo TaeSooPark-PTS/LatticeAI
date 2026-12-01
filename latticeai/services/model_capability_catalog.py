@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import List
 
-from .embedding_recommendation import build_embedding_capabilities
 from .model_capability_types import (
     LEGACY,
     HardwareProfile,
@@ -473,9 +472,6 @@ _REGISTRY: List[ModelCapability] = [
         display_priority=60,
     ),
 ]
-_REGISTRY.extend(
-    build_embedding_capabilities(ModelCapability, HardwareProfile, VerificationStatus)
-)
 
 
 _LEGACY_REGISTRY: List[ModelCapability] = [

@@ -7,7 +7,22 @@ use std::time::Duration;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_core::db::RuntimeConfig;
+use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_core::worker::WorkerSeamClient;
+
+fn hash_models() -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let embedder = FnEmbedder::new(
+        "hash",
+        model.model_id().to_string(),
+        model.dim(),
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            let model = model.clone();
+            Box::pin(async move { Ok(texts.iter().map(|text| model.embed(text)).collect()) })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
 use lattice_ingest::browser_api::{self, BrowserState};
 use serde_json::Value;
 
@@ -56,7 +71,9 @@ async fn boot(data: &Path) -> (String, String) {
         Some(worker.as_str()),
         Some(data),
     );
-    let state = BrowserState::new(auth, runtime).with_seam(seam);
+    let state = BrowserState::new(auth, runtime)
+        .with_seam(seam)
+        .with_text_models(hash_models());
     let app = browser_api::router(Arc::new(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
@@ -99,25 +116,6 @@ async fn spawn_fake_worker() -> String {
                     "concepts": [],
                     "triples": [],
                     "semantic": []
-                }))
-            }),
-        )
-        .route(
-            "/worker/embed",
-            post(|Json(body): Json<Value>| async move {
-                let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                let vectors: Vec<Vec<f64>> = body["texts"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|text| model.embed(text.as_str().unwrap_or("")))
-                    .collect();
-                axum::Json(serde_json::json!({
-                    "vectors": vectors,
-                    "dim": model.dim(),
-                    "model_id": model.model_id(),
-                    "kind": body["kind"].as_str().unwrap_or("passage"),
                 }))
             }),
         );

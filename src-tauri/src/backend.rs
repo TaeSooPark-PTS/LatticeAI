@@ -343,6 +343,11 @@ impl DesktopBackend {
             }
         };
 
+        if let Some(Err(err)) = lattice_host::supervisor::roles::bootstrap_socket_dir_from_env() {
+            eprintln!(
+                "lattice-ai-desktop: the harness socket directory could not be prepared: {err}"
+            );
+        }
         let mut state = match GatewayState::with_client(
             Arc::new(self.supervisor.clone()),
             self.supervisor.client(),
@@ -391,10 +396,10 @@ impl DesktopBackend {
     fn attach_product_scheduler(&self, mut state: GatewayState) -> GatewayState {
         if self.plan.topology == Topology::Gateway {
             if let Some(product) = state.product() {
-                let scheduler = mounts::scheduler_with_graph(
+                let scheduler = mounts::scheduler_for_product(
                     &self.plan.worker_origin,
                     self.supervisor.client(),
-                    product.graph.clone(),
+                    product,
                 );
                 state = state.with_jobs(Arc::clone(&scheduler));
                 *self.jobs.lock().unwrap_or_else(|e| e.into_inner()) = Some(scheduler);

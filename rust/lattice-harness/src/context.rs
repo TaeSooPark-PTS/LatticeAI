@@ -288,7 +288,12 @@ impl PromptBuilder {
         out
     }
 
-    fn select(&self, mut items: Vec<Measured>, allotted: u32, dropped: &mut Vec<String>) -> Selection {
+    fn select(
+        &self,
+        mut items: Vec<Measured>,
+        allotted: u32,
+        dropped: &mut Vec<String>,
+    ) -> Selection {
         items.sort_by(selection_order);
         let mut selection = Selection {
             kept: Vec::new(),
@@ -352,17 +357,9 @@ impl PromptBuilder {
             .collect();
         let mut demand: BTreeMap<ContextCategory, u32> = by_category
             .iter()
-            .map(|(category, items)| {
-                (
-                    *category,
-                    items.iter().map(|item| item.tokens).sum::<u32>(),
-                )
-            })
+            .map(|(category, items)| (*category, items.iter().map(|item| item.tokens).sum::<u32>()))
             .collect();
-        demand.insert(
-            ContextCategory::History,
-            history_tokens.iter().sum::<u32>(),
-        );
+        demand.insert(ContextCategory::History, history_tokens.iter().sum::<u32>());
         let allotted = self.allocate(available, &demand)?;
 
         let mut usage: Vec<CategoryUsage> = Vec::new();
@@ -389,9 +386,12 @@ impl PromptBuilder {
         for category in STABLE_ORDER {
             for item in selected.remove(&category).unwrap_or_default() {
                 match item.segment.stability {
-                    Stability::Static => {
-                        push_section(&mut static_text, &mut static_last, category, &item.segment.text)
-                    }
+                    Stability::Static => push_section(
+                        &mut static_text,
+                        &mut static_last,
+                        category,
+                        &item.segment.text,
+                    ),
                     Stability::SessionStable => push_section(
                         &mut session_text,
                         &mut session_last,
@@ -454,10 +454,7 @@ impl PromptBuilder {
         let dropped_history_messages = keep.iter().filter(|kept| !**kept).count();
         usage.push(CategoryUsage {
             category: ContextCategory::History,
-            demanded: demand
-                .get(&ContextCategory::History)
-                .copied()
-                .unwrap_or(0),
+            demanded: demand.get(&ContextCategory::History).copied().unwrap_or(0),
             allotted: history_allot,
             used: history_used,
             dropped_segments: dropped_history_messages as u32,
@@ -495,7 +492,12 @@ impl PromptBuilder {
                 items.sort_by_key(|item| item.index);
             }
             for item in &items {
-                push_section(&mut context_text, &mut context_last, category, &item.segment.text);
+                push_section(
+                    &mut context_text,
+                    &mut context_last,
+                    category,
+                    &item.segment.text,
+                );
             }
         }
         let mut user_items = selected
@@ -626,9 +628,9 @@ mod tests {
         assert_eq!(one.stable_prefix_messages, 2);
         assert_eq!(one.prefix_hash, two.prefix_hash);
         assert_eq!(one.messages[..2], two.messages[..2]);
-        assert!(one.messages[1]
-            .joined_text()
-            .starts_with("## Known facts\nThe user prefers short answers.\nThe project uses Rust."));
+        assert!(one.messages[1].joined_text().starts_with(
+            "## Known facts\nThe user prefers short answers.\nThe project uses Rust."
+        ));
         assert!(one.messages[2].joined_text().ends_with("First question"));
         assert!(one.messages[0].cache_breakpoint && one.messages[1].cache_breakpoint);
     }
@@ -658,7 +660,10 @@ mod tests {
         let filler = "word ".repeat(400);
         let mut history = vec![ChatMessage::text(Role::User, "the original task")];
         for step in 0..12 {
-            history.push(ChatMessage::text(Role::Assistant, format!("step {step} {filler}")));
+            history.push(ChatMessage::text(
+                Role::Assistant,
+                format!("step {step} {filler}"),
+            ));
             history.push(ChatMessage::tool_result(
                 ToolCallId::new(format!("c{step}")),
                 format!("result {step} {filler}"),

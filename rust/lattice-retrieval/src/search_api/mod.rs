@@ -6,11 +6,13 @@ use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use lattice_core::worker::WorkerSeamClient;
 
 use crate::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("GET", "/api/embeddings/status"),
     ("POST", "/api/search/global"),
     ("GET", "/api/graph"),
     ("GET", "/api/graph/node"),
@@ -47,6 +49,7 @@ pub struct RetrievalApiState {
     config: RuntimeConfig,
     graph: Option<GraphWriter>,
     seam: Option<WorkerSeamClient>,
+    text_models: TextModels,
     scopes: Option<Arc<dyn AllowedScopes>>,
     pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
     pub(crate) graph_layout: Arc<crate::graph_layout::LayoutCache>,
@@ -71,6 +74,7 @@ impl RetrievalApiState {
             config,
             graph: None,
             seam: None,
+            text_models: TextModels::none(),
             scopes: None,
             graph_layout: Arc::default(),
             collection_runs: Arc::default(),
@@ -93,6 +97,15 @@ impl RetrievalApiState {
 
     pub fn seam(&self) -> Option<&WorkerSeamClient> {
         self.seam.as_ref()
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
+        self
+    }
+
+    pub fn text_models(&self) -> &TextModels {
+        &self.text_models
     }
 
     pub fn with_scopes(mut self, scopes: Arc<dyn AllowedScopes>) -> Self {
@@ -150,6 +163,7 @@ impl RetrievalApiState {
     }
 }
 
+pub mod embeddings_status;
 pub(crate) mod global;
 pub(crate) mod graph;
 pub(crate) mod hybrid;
@@ -178,6 +192,10 @@ use lattice_core::CoreError;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
+        .route(
+            "/api/embeddings/status",
+            get(embeddings_status::embeddings_status),
+        )
         .route("/api/search/hybrid", get(hybrid_get).post(hybrid_post))
         .route("/api/search/keyword", get(keyword_get).post(keyword_post))
         .route("/api/search/vector", get(vector_get).post(vector_post))
@@ -228,7 +246,7 @@ mod tests {
         let before = seen.len();
         seen.dedup();
         assert_eq!(before, seen.len(), "a (method, path) is mounted twice");
-        assert_eq!(MOUNTED.len(), 14);
+        assert_eq!(MOUNTED.len(), 15);
     }
 
     #[test]

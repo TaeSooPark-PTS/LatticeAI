@@ -1,0 +1,22 @@
+pub mod channels;
+pub mod chunk;
+pub mod code_graph;
+pub mod code_lang;
+pub mod embed;
+pub mod hybrid;
+pub mod onnx;
+pub mod repo_map;
+pub mod rerank;
+pub mod rrf;
+pub mod store;
+pub mod text_models;
+
+pub use code_graph::TreeSitterCodeGraph;
+pub use embed::{HashEmbedder, HttpEmbedding, IndexedEmbedder};
+pub use hybrid::{HybridConfig, HybridRetriever};
+pub use lattice_harness_api::API_VERSION;
+pub use onnx::{OrtEmbedder, OrtReranker, ProviderPreference};
+pub use rerank::ModelsReranker;
+pub use rrf::{fuse, ChannelRanking, FusedHit};
+pub use store::GraphSource;
+pub use text_models::{IndexedTextEmbedder, NativeTextReranker};

@@ -122,6 +122,32 @@ async fn closing_the_stream_cancels_a_planning_wait() {
     server.abort();
 }
 
+#[derive(Debug)]
+struct HeldPointer {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+    mutations: Arc<AtomicU64>,
+}
+
+impl crate::tools::pointer::PointerActuator for HeldPointer {
+    fn status(&self) -> Value {
+        json!({"available": true})
+    }
+
+    fn actuate<'a>(
+        &'a self,
+        _intent: &'a str,
+        _event: lattice_harness_api::computer::InputEvent,
+    ) -> crate::tools::pointer::PointerFuture<'a> {
+        Box::pin(async move {
+            self.entered.notify_one();
+            self.release.notified().await;
+            self.mutations.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+    }
+}
+
 #[tokio::test]
 async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() {
     let dir = tempfile::tempdir().unwrap();
@@ -130,51 +156,36 @@ async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() 
     let release = Arc::new(tokio::sync::Notify::new());
     let completions = Arc::new(AtomicU64::new(0));
     let mutations = Arc::new(AtomicU64::new(0));
-    let app = Router::new()
-        .route(
-            "/agent/llm",
-            post({
+    let app = Router::new().route(
+        "/agent/llm",
+        post({
+            let completions = completions.clone();
+            move || {
                 let completions = completions.clone();
-                move || {
-                    let completions = completions.clone();
-                    async move {
-                        let action = match completions.fetch_add(1, Ordering::Relaxed) {
-                            0 => json!({"action": "plan", "goal": "record item",
-                        "steps": []}),
-                            _ => json!({"action": "clear_history", "args": {"keep_last": 20}}),
-                        };
-                        Json(json!({"text": action.to_string()}))
-                    }
+                async move {
+                    let action = match completions.fetch_add(1, Ordering::Relaxed) {
+                        0 => json!({"action": "plan", "goal": "move the pointer",
+                    "steps": []}),
+                        _ => json!({"action": "computer_move", "args": {"x": 20, "y": 30}}),
+                    };
+                    Json(json!({"text": action.to_string()}))
                 }
-            }),
-        )
-        .route(
-            "/agent/tool",
-            post({
-                let entered = entered.clone();
-                let release = release.clone();
-                let mutations = mutations.clone();
-                move || {
-                    let entered = entered.clone();
-                    let release = release.clone();
-                    let mutations = mutations.clone();
-                    async move {
-                        entered.notify_one();
-                        release.notified().await;
-                        mutations.fetch_add(1, Ordering::Relaxed);
-                        Json(json!({"result": {"saved": true}}))
-                    }
-                }
-            }),
-        );
+            }
+        }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let config = LoopConfig::new(format!("http://{}", listener.local_addr().unwrap()));
+    let config = LoopConfig::new(format!("http://{}", listener.local_addr().unwrap()))
+        .with_pointer(Arc::new(HeldPointer {
+            entered: entered.clone(),
+            release: release.clone(),
+            mutations: mutations.clone(),
+        }));
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let state = Arc::new(LoopState::new(workspace, config));
     let body: RunBody = serde_json::from_value(json!({
-        "message": "record item", "stream": true, "permission_mode": "trusted",
-        "policies": {"tools": {"clear_history": {"risk": "write", "sandbox": "workspace"}}},
-        "tool_names": ["clear_history"]
+        "message": "move the pointer", "stream": true, "permission_mode": "bypass",
+        "policies": {"tools": {"computer_move": {"risk": "write", "sandbox": "workspace"}}},
+        "tool_names": ["computer_move"]
     }))
     .unwrap();
     let (sender, receiver) = mpsc::channel(16);

@@ -15,6 +15,8 @@ lattice-core = { workspace = true }
 lattice-auth = { path = "../lattice-auth" }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
+lattice-ipc = { workspace = true }
+lattice-harness-api = { workspace = true }
 lattice-retrieval = { path = "../lattice-retrieval" }
 tower-http = { version = "0.6", features = ["fs"] }
 # WP-I4 (static/UI): the invite gate's cookie is an HMAC-SHA256 over an expiry

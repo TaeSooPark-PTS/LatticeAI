@@ -80,6 +80,13 @@ impl Embedder {
         Some(HttpEmbedder::new(protocol, &endpoint, model, key, dimension, timeout).map(Self::Http))
     }
 
+    pub fn contract(&self) -> EmbeddingIndexContract {
+        match self {
+            Self::Http(http) => http.contract(http.dimension.unwrap_or(0)),
+            Self::Hash(hash) => hash.contract(),
+        }
+    }
+
     pub async fn embed(&self, texts: &[String]) -> Result<Embeddings, TransportError> {
         match self {
             Self::Http(http) => http.embed(texts).await,

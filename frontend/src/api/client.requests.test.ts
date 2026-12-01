@@ -427,6 +427,8 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "brainProposeContradictions", invoke: () => api.brainProposeContradictions(), method: "POST", path: "/api/brain/contradictions/propose", body: {} },
   { name: "brainResolveContradiction", invoke: () => api.brainResolveContradiction("rev-2", "replace"), method: "POST", path: "/api/brain/contradictions/resolve", body: { item_id: "rev-2", resolution: "replace" } },
   { name: "indexDrain", invoke: () => api.indexDrain(), method: "POST", path: "/api/index/drain", body: { limit: 50 } },
+  { name: "harnessStatus", invoke: () => api.harnessStatus(), method: "GET", path: "/harness/status" },
+  { name: "harnessKill", invoke: () => api.harnessKill(true, "stop"), method: "POST", path: "/harness/kill", body: { engage: true, reason: "stop" } },
 ];
 
 const SPECIAL_CASES = new Set([
@@ -445,6 +447,7 @@ const SPECIAL_CASES = new Set([
   "exportBrainVault",
   "uploadDocument",
   "resolveApprovedLocalServeUrl",
+  "harnessRun",
 ]);
 
 describe("every endpoint wrapper", () => {

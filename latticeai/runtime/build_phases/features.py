@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any, Dict
-
 from latticeai.runtime.runtime_context import RuntimeContext
 
 
@@ -11,7 +9,6 @@ def phase_features(ctx: RuntimeContext) -> None:
     from latticeai.api.agent_worker_seam import create_agent_worker_seam_router
     from latticeai.api.health import create_health_router
     from latticeai.api.models import create_models_router
-    from latticeai.api.search import create_search_router
     from latticeai.core.model_compat import list_cached_profiles
     from latticeai.runtime.access_runtime import is_externally_reachable
     from latticeai.runtime.platform_services_runtime import build_model_service
@@ -21,9 +18,6 @@ def phase_features(ctx: RuntimeContext) -> None:
         filter_lower_family_versions,
         sse_event,
     )
-    from latticeai.services.search_service import SearchService
-    from latticeai.services.tool_dispatch import DEFAULT_TOOL_DISPATCH_SERVICE
-    from latticeai.tools import execute_tool
 
     app = ctx.app
     service = ctx.model_runtime_service
@@ -65,33 +59,9 @@ def phase_features(ctx: RuntimeContext) -> None:
         )
     )
 
-    def _embedding_info() -> Dict[str, Any]:
-        from latticeai.core.embedding_providers import (
-            PROVIDER_TYPES,
-            embedding_provider_profiles,
-        )
-
-        info = ctx.EMBEDDER.as_dict()
-        info["available_providers"] = list(PROVIDER_TYPES)
-        info["profile"] = ctx.CONFIG.embedding_profile or ""
-        info["profiles"] = embedding_provider_profiles()
-        return info
-
-    ctx.set(_embedding_info=_embedding_info)
-    app.include_router(
-        create_search_router(
-            service=SearchService(embedder=ctx.EMBEDDER),
-            require_user=ctx.require_user,
-            embedding_info=_embedding_info,
-        )
-    )
-
     app.include_router(
         create_agent_worker_seam_router(
             model_router=ctx.model_router,
-            dispatch_service=DEFAULT_TOOL_DISPATCH_SERVICE,
-            execute_tool=execute_tool,
-            hooks=None,
             require_user=ctx.require_user,
             enforce_rate_limit=ctx.enforce_rate_limit,
         )

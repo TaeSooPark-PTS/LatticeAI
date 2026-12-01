@@ -100,7 +100,7 @@ pub fn builtin_embedding_registry() -> Vec<EmbeddingModelSpec> {
         EmbeddingModelSpec {
             model_id: "BAAI/bge-m3".to_string(),
             version: "1.0.0".to_string(),
-            provider: "sentence_transformers".to_string(),
+            provider: "onnx".to_string(),
             dimensions: 1024,
             normalization: "l2".to_string(),
             distance_metric: "cosine".to_string(),
@@ -116,7 +116,7 @@ pub fn builtin_embedding_registry() -> Vec<EmbeddingModelSpec> {
         EmbeddingModelSpec {
             model_id: "intfloat/multilingual-e5-small".to_string(),
             version: "1.0.0".to_string(),
-            provider: "sentence_transformers".to_string(),
+            provider: "onnx".to_string(),
             dimensions: 384,
             normalization: "l2".to_string(),
             distance_metric: "cosine".to_string(),
@@ -729,7 +729,7 @@ mod tests {
         let new_spec = EmbeddingModelSpec {
             model_id: "new-semantic-v2".to_string(),
             version: "2.0.0".to_string(),
-            provider: "sentence_transformers".to_string(),
+            provider: "onnx".to_string(),
             dimensions: 4,
             normalization: "l2".to_string(),
             distance_metric: "cosine".to_string(),

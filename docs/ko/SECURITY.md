@@ -50,7 +50,7 @@
 
 Lattice AI는 로컬 우선(local-first) Digital Brain입니다. 사용자 지식, 대화 컨텍스트, 지식 그래프 데이터, 아카이브를 기본값으로 로컬에 보관하며 모든 외부 통신 경로는 명시적 옵트인을 통해서만 활성화됩니다.
 
-Rust 제품 서버(`lattice-host`)가 **422개 네이티브 오퍼레이션(41개 라우트 패밀리)** 전반의 모든 신뢰 경계를 소유하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **21개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
+Rust 제품 서버(`lattice-host`)가 **422개 네이티브 오퍼레이션(41개 라우트 패밀리)** 전반의 모든 신뢰 경계를 소유하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **12개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
@@ -146,4 +146,4 @@ Lattice AI를 `localhost` 외부에 노출할 경우:
 - 로컬 파일 보안은 사용자의 OS 계정, 디스크 암호화, 백업 정책에 의존합니다.
 - 클라우드 모델 프롬프트는 사용자가 명시적으로 활성화한 뒤 해당 공급자의 정책을 따릅니다.
 - 신뢰된 로컬 관리자는 Lattice AI 외부에서 로컬 파일과 프로세스 메모리를 검사할 수 있습니다.
-- Hugging Face 모델 다운로드: `scripts/verify_hf_model_registry.py`는 가중치 다운로드 없이 Hub 메타데이터를 정적 검증하고 `EmbeddingIndexContract`는 `model_revision`을 기록하지만, `latticeai/services/model_runtime/download.py`와 `latticeai/core/embedding_providers/text.py`에는 아직 모든 다운로드 경로에 불변 기본 커밋 `revision=` 고정이 적용되지 않았습니다([`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md)에 Bandit `B615`로 추적 중).
+- Hugging Face 모델 다운로드: `scripts/verify_hf_model_registry.py`는 가중치 다운로드 없이 Hub 메타데이터를 정적 검증하고 `EmbeddingIndexContract`는 `model_revision`을 기록합니다. torch/transformers 기반 임베딩 로더(`latticeai/core/embedding_providers/`)는 삭제되었으므로 고정되지 않은 `from_pretrained()` 경로는 더 이상 존재하지 않습니다. 텍스트 임베딩과 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행되며, 모델은 `POST /harness/models/setup`으로 `<data dir>/models`에 한 번 설치되고 질의 시점에는 아무것도 다운로드하지 않습니다([`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md)의 Bandit `B615` 참고).

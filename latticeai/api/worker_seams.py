@@ -88,7 +88,6 @@ def create_worker_seams_router(
     require_user: Callable[[Request], Any],
     enforce_rate_limit: Callable[[str, str], None],
     model_router: Any = None,
-    embedder: Any = None,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -106,15 +105,8 @@ def create_worker_seams_router(
         _require_seam(request)
         _admit(request)
         payload = await asyncio.to_thread(probe_gpu_memory)
-        from latticeai.core.embedding_providers.fallback import HashEmbeddingProvider
-
         capabilities = payload.setdefault("capabilities", {})
         capabilities["llm_extraction_ready"] = llm_extraction_ready(model_router)
-        provider = getattr(embedder, "provider", None)
-        if type(provider) is HashEmbeddingProvider:
-            capabilities["hash_embedding_contract"] = (
-                provider.index_contract().as_dict()
-            )
         return payload
 
     @router.post("/worker/llm/stream")

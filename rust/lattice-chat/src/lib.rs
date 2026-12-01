@@ -24,6 +24,6 @@ pub use contracts::ChatRequest;
 pub use routes::{router, MOUNTED};
 pub use state::{AuditSink, ChatConfig, ChatState};
 pub use turn::{write_chat_turn, RecordedTurn};
-pub use worker::{ChatWorker, EmbedReply, ModelSnapshot};
+pub use worker::{ChatWorker, ModelSnapshot};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

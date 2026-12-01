@@ -11,7 +11,7 @@ use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::types::RebuildRequest;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::messages::{self, LANGUAGE_HEADER};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::TextModels;
 use lattice_core::CoreError;
 use serde_json::{json, Value};
 
@@ -24,7 +24,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
 
 pub const MIN_DRAIN_LIMIT: i64 = 1;
 pub const MAX_DRAIN_LIMIT: i64 = 100;
-pub const WORKER_EMBED_ENV: &str = "LATTICEAI_JOBS_WORKER_EMBED";
+pub const MODEL_EMBED_ENV: &str = "LATTICEAI_JOBS_WORKER_EMBED";
 
 pub const VECTOR_INDEX_ENV: &str = "LATTICEAI_VECTOR_INDEX";
 pub const DEFAULT_VECTOR_INDEX: &str = "hnsw";
@@ -42,8 +42,8 @@ pub struct IndexApiState {
     config: RuntimeConfig,
     gate_read: Option<Gate>,
     graph: Option<GraphWriter>,
-    seam: Option<WorkerSeamClient>,
-    worker_embed: bool,
+    text_models: TextModels,
+    model_embed: bool,
 }
 
 impl std::fmt::Debug for IndexApiState {
@@ -64,8 +64,8 @@ impl IndexApiState {
             config,
             gate_read: None,
             graph: None,
-            seam: None,
-            worker_embed: false,
+            text_models: TextModels::none(),
+            model_embed: false,
         }
     }
 
@@ -74,13 +74,13 @@ impl IndexApiState {
         self
     }
 
-    pub fn with_seam(mut self, seam: WorkerSeamClient) -> Self {
-        self.seam = Some(seam);
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
         self
     }
 
-    pub fn with_worker_embed(mut self, on: bool) -> Self {
-        self.worker_embed = on;
+    pub fn with_model_embed(mut self, on: bool) -> Self {
+        self.model_embed = on;
         self
     }
 
@@ -212,8 +212,8 @@ async fn drain(
         return detail(503, "the knowledge-graph write engine is not configured");
     };
     let db = state.db_path();
-    let seam = worker_embed_seam(&state);
-    let outcome = match engine::drain_once(graph, db, limit as usize, seam).await {
+    let models = model_embed_models(&state);
+    let outcome = match engine::drain_once(graph, db, limit as usize, models).await {
         Ok(outcome) => outcome,
         Err(error) => return detail(500, &error),
     };
@@ -232,12 +232,12 @@ async fn drain(
     ok(&serde_json::to_value(payload).unwrap_or(Value::Null))
 }
 
-pub(crate) fn should_use_worker_embed(configured: bool, db_path: &std::path::Path) -> bool {
-    let env_val = std::env::var(WORKER_EMBED_ENV).ok();
-    should_use_worker_embed_with_env(configured, env_val.as_deref(), db_path)
+pub(crate) fn should_use_model_embed(configured: bool, db_path: &std::path::Path) -> bool {
+    let env_val = std::env::var(MODEL_EMBED_ENV).ok();
+    should_use_model_embed_with_env(configured, env_val.as_deref(), db_path)
 }
 
-fn should_use_worker_embed_with_env(
+fn should_use_model_embed_with_env(
     configured: bool,
     env_override: Option<&str>,
     db_path: &std::path::Path,
@@ -276,11 +276,11 @@ fn should_use_worker_embed_with_env(
     false
 }
 
-fn worker_embed_seam(state: &IndexApiState) -> Option<WorkerSeamClient> {
-    if should_use_worker_embed(state.worker_embed, &state.config.graph_db_path()) {
-        state.seam.clone()
+fn model_embed_models(state: &IndexApiState) -> TextModels {
+    if should_use_model_embed(state.model_embed, &state.config.graph_db_path()) {
+        state.text_models.clone()
     } else {
-        None
+        TextModels::none()
     }
 }
 
@@ -587,10 +587,10 @@ mod tests {
     }
 
     #[test]
-    fn semantic_contract_auto_enables_worker_embed_unless_explicitly_disabled() {
+    fn semantic_contract_auto_enables_model_embed_unless_explicitly_disabled() {
         let (dir, conn) = store();
         let db = dir.path().join("knowledge_graph.sqlite");
-        assert!(!should_use_worker_embed_with_env(false, None, &db));
+        assert!(!should_use_model_embed_with_env(false, None, &db));
 
         let semantic = lattice_core::embedding_contract::EmbeddingIndexContract::from_semantic(
             "huggingface",
@@ -602,7 +602,7 @@ mod tests {
             [serde_json::to_string(&semantic).unwrap()],
         )
         .unwrap();
-        assert!(should_use_worker_embed_with_env(false, None, &db));
-        assert!(!should_use_worker_embed_with_env(false, Some("false"), &db));
+        assert!(should_use_model_embed_with_env(false, None, &db));
+        assert!(!should_use_model_embed_with_env(false, Some("false"), &db));
     }
 }

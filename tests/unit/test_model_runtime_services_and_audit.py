@@ -36,7 +36,6 @@ def test_service_state_status_process_audit_dispatch_stages(
         require_command_confirmation,
         verify_command_confirmation,
     )
-    from latticeai.services.tool_dispatch import ToolDispatchService
 
     assert _missing_current_user(None) is None
     assert _missing_user_api_key("e", "openai") is None
@@ -121,22 +120,6 @@ def test_service_state_status_process_audit_dispatch_stages(
     )
     append_process_audit_event("x", plan={"command_hash": "h"}, status="ok")
 
-    dispatch = ToolDispatchService()
-    assert dispatch.tool_governance
-    assert dispatch.permissions()
-    assert (
-        dispatch._governed_path_exists("write_file", str(tmp_path / "nope.txt"))
-        is False
-    )
-
-    def boom_exists(*_a, **_k):
-        raise OSError("bad")
-
-    monkeypatch.setattr(
-        "latticeai.services.tool_dispatch.document_output_target", boom_exists
-    )
-    assert dispatch._governed_path_exists("write_file", "x") is False
-
     @dataclass
     class Stage(RuntimeStage):
         foo: int = 1
@@ -154,8 +137,6 @@ def test_service_state_status_process_audit_dispatch_stages(
 def test_resolution_compat_governor_registry_local_models_origin(
     tmp_path: Path, monkeypatch
 ):
-    from latticeai.core.embedding_providers.base import EmbeddingProvider
-    from latticeai.core.embedding_providers.profiles import resolve_embedding_profile
     from latticeai.core.http_origin import effective_origin
     from latticeai.core.model_compat import _local_model_type, fast_postprocess
     from latticeai.core.model_resolution import (
@@ -164,9 +145,7 @@ def test_resolution_compat_governor_registry_local_models_origin(
         transition_log,
     )
     from latticeai.core.security import configure_trusted_proxies, enforce_rate_limit
-    from latticeai.core.tool_governor import classify_tool_call
     from latticeai.models.router.local_models import _resolve_local_hf_model
-    from latticeai.tools import DEFAULT_TOOL_REGISTRY
 
     res = ModelResolution.from_request(
         "custom:thing",
@@ -201,10 +180,6 @@ def test_resolution_compat_governor_registry_local_models_origin(
     except (OSError, ValueError, TypeError, RuntimeError):
         pass
 
-    classify_tool_call("mystery", {}, policy={"risk": "write"})
-    classify_tool_call("mystery", {}, policy={"risk": "other"})
-    assert DEFAULT_TOOL_REGISTRY.permissions()
-
     model_dir = tmp_path / "hf"
     model_dir.mkdir()
     (model_dir / "config.json").write_text("{}", encoding="utf-8")
@@ -217,20 +192,6 @@ def test_resolution_compat_governor_registry_local_models_origin(
 
     origin = effective_origin(host="front:9", forwarded_proto="ftp", peer="127.0.0.1")
     assert origin and origin.startswith("http")
-
-    with pytest.raises(ValueError):
-        resolve_embedding_profile("nope")
-    assert resolve_embedding_profile("") == {}
-
-    class P(EmbeddingProvider):
-        dim = 2
-
-        def embed(self, texts):
-            return [[0.0, 0.0] for _ in texts]
-
-    p = P()
-    packed = p.encode([1.0, 2.0])
-    assert p.decode(packed, dim=99)
 
     from fastapi import HTTPException
 
@@ -250,7 +211,6 @@ def test_kg_hooks_access_readiness_and_profiles(tmp_path: Path, monkeypatch):
         _infer_edge,
     )
     from lattice_brain.graph._kg_common.text import _chunks
-    from lattice_brain.runtime.hooks import dispatch_tool
     from latticeai.runtime.access_runtime import build_access_runtime
     from latticeai.services.product_readiness import (
         _evidence_resolves,
@@ -261,22 +221,6 @@ def test_kg_hooks_access_readiness_and_profiles(tmp_path: Path, monkeypatch):
     assert _classify_node_type("helper", "def helper():\n    return 1") == "Code"
 
     assert _chunks("abc", size=10, overlap=0)
-
-    class BoomArgs:
-        def keys(self):
-            raise RuntimeError("no keys")
-
-    class Hooks:
-        def fire_hook(self, *a, **k):
-            return {}
-
-    with pytest.raises(RuntimeError):
-        dispatch_tool(
-            Hooks(),
-            "t",
-            BoomArgs(),
-            lambda: (_ for _ in ()).throw(RuntimeError("tool fail")),
-        )
 
     users = {
         "a@b.c": {"id": "user:abc", "email": "a@b.c"},

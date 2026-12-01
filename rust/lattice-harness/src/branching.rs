@@ -90,7 +90,9 @@ pub async fn best_of_n(
     }
     let Some((_, winner_index, outcome)) = best else {
         brancher.discard(branches).await?;
-        return Err(HarnessError::internal("no candidate branch produced an outcome"));
+        return Err(HarnessError::internal(
+            "no candidate branch produced an outcome",
+        ));
     };
     let adopted = outcome.status == RunStatus::Succeeded;
     let mut winner: Option<BranchHandle> = None;

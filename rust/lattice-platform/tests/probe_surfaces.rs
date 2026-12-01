@@ -28,7 +28,24 @@ async fn serve(app: Router) -> (String, tokio::task::JoinHandle<()>) {
     (format!("http://{addr}"), handle)
 }
 
-async fn fake_worker(pointer_tools: bool) -> (WorkerSeamClient, tokio::task::JoinHandle<()>) {
+#[derive(Debug)]
+struct GrantedPointer;
+
+impl lattice_agent::tools::pointer::PointerActuator for GrantedPointer {
+    fn status(&self) -> Value {
+        json!({"available": true, "mode": "native"})
+    }
+
+    fn actuate<'a>(
+        &'a self,
+        _intent: &'a str,
+        _event: lattice_harness_api::computer::InputEvent,
+    ) -> lattice_agent::tools::pointer::PointerFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+async fn fake_worker() -> (WorkerSeamClient, tokio::task::JoinHandle<()>) {
     let app = Router::new()
         .route(
             "/models",
@@ -58,7 +75,6 @@ async fn fake_worker(pointer_tools: bool) -> (WorkerSeamClient, tokio::task::Joi
                     "gpu_mem_pct": 6.0,
                     "total_bytes": 16u64 * 1024 * 1024 * 1024,
                     "detail": null,
-                    "capabilities": {"pointer_tools": pointer_tools},
                     "python_version": "3.12.0"
                 }))
             }),
@@ -73,7 +89,7 @@ async fn fake_worker(pointer_tools: bool) -> (WorkerSeamClient, tokio::task::Joi
 #[tokio::test(flavor = "multi_thread")]
 async fn onboarding_model_recommendations_fill_from_the_probe() {
     let install = support::Install::start();
-    let (worker, handle) = fake_worker(false).await;
+    let (worker, handle) = fake_worker().await;
     let state = WorkspaceState::new(install.auth.clone(), install.data_dir()).with_worker(worker);
     let (origin, app) = serve(workspace::router(state)).await;
     let answer = support::issue(
@@ -112,7 +128,7 @@ async fn onboarding_model_recommendations_fill_from_the_probe() {
 #[tokio::test(flavor = "multi_thread")]
 async fn recommendations_fill_from_the_worker_catalog() {
     let install = support::Install::start();
-    let (worker, handle) = fake_worker(false).await;
+    let (worker, handle) = fake_worker().await;
     let state =
         ModelsCatalogState::new(install.auth.clone(), install.data_dir()).with_worker(worker);
     let (origin, app) = serve(models_catalog::router(state)).await;
@@ -327,12 +343,11 @@ async fn setup_install_non_allowlisted_id_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn computer_use_reads_pointer_capability() {
+async fn computer_use_reads_the_native_pointer_status() {
     let install = support::Install::start();
-    let (worker, handle) = fake_worker(true).await;
     let state = ComputerUseState::new(
         Arc::clone(&install.auth),
-        Some(worker),
+        Some(Arc::new(GrantedPointer)),
         install.data_dir().to_path_buf(),
     );
     let (origin, app) = serve(computer_use::router(state)).await;
@@ -348,7 +363,24 @@ async fn computer_use_reads_pointer_capability() {
     .await;
     let body: Value = serde_json::from_str(&answer.body).unwrap();
     assert_eq!(body["available"], true);
-    handle.abort();
+    assert_eq!(body["mode"], "native");
+    let moved = support::issue(
+        &origin,
+        "POST",
+        "/cu/move",
+        &json!({}),
+        &json!({
+            "cookie": "session:owner",
+            "origin": "http://127.0.0.1:4825",
+            "content-type": "application/json"
+        }),
+        &json!({"x": 12, "y": 34}),
+        &install,
+    )
+    .await;
+    assert_eq!(moved.status, 200, "{}", moved.body);
+    let moved: Value = serde_json::from_str(&moved.body).unwrap();
+    assert_eq!(moved["result"], json!({"action": "move", "x": 12, "y": 34}));
     app.abort();
 }
 
@@ -405,7 +437,7 @@ async fn agent_eval_runs_static_cases_and_404s_unknown_skills() {
 #[tokio::test(flavor = "multi_thread")]
 async fn agent_health_is_ready_when_a_model_is_loaded() {
     let install = support::Install::start();
-    let (worker, handle) = fake_worker(false).await;
+    let (worker, handle) = fake_worker().await;
     let mut state =
         AgentsState::new(Arc::clone(&install.auth), install.data_dir()).with_worker(worker);
     state.model_loaded = true;

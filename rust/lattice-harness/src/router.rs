@@ -39,11 +39,9 @@ pub fn target_tier(config: &RouterConfig, difficulty: f32, prior_failures: u32) 
     } else {
         2
     };
-    let bump = if config.escalate_after_failures == 0 {
-        0
-    } else {
-        prior_failures / config.escalate_after_failures
-    };
+    let bump = prior_failures
+        .checked_div(config.escalate_after_failures)
+        .unwrap_or(0);
     match (base + bump).min(2) {
         0 => ModelTier::Slm,
         1 => ModelTier::Mid,
@@ -239,18 +237,34 @@ mod tests {
         frontier.context_window = 200_000;
         frontier.cost_per_mtok_in = 3.0;
         CascadeRouter::new(RouterConfig::default())
-            .with_backend(Arc::new(ScriptedBackend::new(mock_profile("slm", ModelTier::Slm))))
-            .with_backend(Arc::new(ScriptedBackend::new(mock_profile("mid", ModelTier::Mid))))
+            .with_backend(Arc::new(ScriptedBackend::new(mock_profile(
+                "slm",
+                ModelTier::Slm,
+            ))))
+            .with_backend(Arc::new(ScriptedBackend::new(mock_profile(
+                "mid",
+                ModelTier::Mid,
+            ))))
             .with_backend(Arc::new(ScriptedBackend::new(frontier)))
     }
 
     #[test]
     fn difficulty_picks_the_tier() {
         let router = router();
-        assert_eq!(router.route(&request(0.1)).expect("slm").model.as_str(), "slm");
-        assert_eq!(router.route(&request(0.5)).expect("mid").model.as_str(), "mid");
         assert_eq!(
-            router.route(&request(0.9)).expect("frontier").model.as_str(),
+            router.route(&request(0.1)).expect("slm").model.as_str(),
+            "slm"
+        );
+        assert_eq!(
+            router.route(&request(0.5)).expect("mid").model.as_str(),
+            "mid"
+        );
+        assert_eq!(
+            router
+                .route(&request(0.9))
+                .expect("frontier")
+                .model
+                .as_str(),
             "frontier"
         );
     }
@@ -273,7 +287,10 @@ mod tests {
         let router = router();
         let mut sensitive = request(0.95);
         sensitive.sensitive = true;
-        assert_eq!(router.route(&sensitive).expect("local").model.as_str(), "mid");
+        assert_eq!(
+            router.route(&sensitive).expect("local").model.as_str(),
+            "mid"
+        );
         sensitive.excluded = vec![ModelId::new("mid"), ModelId::new("slm")];
         assert!(router.route(&sensitive).is_err());
     }

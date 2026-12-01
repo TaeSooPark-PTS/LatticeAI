@@ -8,9 +8,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from latticeai.core.tool_registry import TOOL_GOVERNANCE
-
 REPO = Path(__file__).resolve().parents[2]
+TOOL_POLICIES = json.loads(
+    (REPO / "rust" / "fixtures" / "agent_loop" / "golden" / "policies.json").read_text(
+        encoding="utf-8"
+    )
+)["tools"]
 SKILLS_DIR = REPO / "skills"
 NEW_SKILLS = ("meeting_notes", "weekly_review")
 
@@ -44,7 +47,7 @@ def test_new_skill_is_discoverable_with_a_description(name):
 @pytest.mark.parametrize("name", NEW_SKILLS)
 def test_new_skill_action_names_a_registered_tool(name):
     schema = json.loads((SKILLS_DIR / name / "schema.json").read_text(encoding="utf-8"))
-    assert schema["action"] in TOOL_GOVERNANCE, (
+    assert schema["action"] in TOOL_POLICIES, (
         f"{name} declares action {schema['action']!r}, which is not a registered tool — "
         "its evals would fail at run time"
     )

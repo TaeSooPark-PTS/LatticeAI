@@ -78,7 +78,12 @@ impl OutputCompactor {
         self
     }
 
-    pub async fn compact(&self, run_id: &RunId, mut output: ToolOutput, max_tokens: u32) -> ToolOutput {
+    pub async fn compact(
+        &self,
+        run_id: &RunId,
+        mut output: ToolOutput,
+        max_tokens: u32,
+    ) -> ToolOutput {
         if max_tokens == 0 || self.counter.count(&output.content) <= max_tokens {
             return output;
         }
@@ -118,7 +123,9 @@ mod tests {
     async fn short_output_is_untouched() {
         let compactor = OutputCompactor::new(Arc::new(HeuristicTokenCounter), None);
         let output = ToolOutput::text(ToolCallId::new("c1"), "small");
-        let compacted = compactor.compact(&RunId::new("r"), output.clone(), 50).await;
+        let compacted = compactor
+            .compact(&RunId::new("r"), output.clone(), 50)
+            .await;
         assert_eq!(compacted, output);
     }
 

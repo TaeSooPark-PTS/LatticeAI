@@ -23,27 +23,9 @@ def test_fourth_wave_last_gaps(tmp_path: Path, monkeypatch):
     res = ModelResolution.from_request("x")
     res.update_after_load(actual_current="plain::user@x.com")
 
-    class FakeEmbed:
-        fell_back = True
-        requested = "mlx"
-        detail = "down"
-
-    monkeypatch.setattr(
-        "latticeai.core.embedding_providers.resolve_embedder",
-        lambda *a, **k: FakeEmbed(),
-    )
     ctx = RuntimeContext()
     ctx.enter("brain")
-    ctx.CONFIG = SimpleNamespace(
-        embedding_profile="nope",
-        embedding_provider="mlx",
-        embedding_model="",
-        embedding_dim=0,
-        embedding_base_url="",
-        embedding_api_key="",
-        embedding_timeout=1,
-        embedding_custom_target="",
-    )
+    ctx.CONFIG = SimpleNamespace()
     phase_brain(ctx)
 
     class Inner:

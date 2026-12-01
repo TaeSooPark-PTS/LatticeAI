@@ -27,6 +27,7 @@ pub fn product(directory: &Path, emails: &[&str]) -> (OneDoorState, Vec<String>)
             proposals: None,
             hooks: None,
             external: None,
+            pointer: None,
         },
         AuthConfig {
             require_auth: true,

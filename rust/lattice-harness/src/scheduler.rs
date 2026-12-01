@@ -131,7 +131,11 @@ pub fn validate_dag(dag: &ToolDag) -> HarnessResult<()> {
     } else {
         Err(invalid_dag(format!(
             "cycle among nodes {}",
-            remaining.keys().cloned().collect::<Vec<String>>().join(", ")
+            remaining
+                .keys()
+                .cloned()
+                .collect::<Vec<String>>()
+                .join(", ")
         )))
     }
 }
@@ -220,7 +224,12 @@ fn stopped(invocation: ToolInvocation, status: ToolStatus, error: HarnessError) 
     }
 }
 
-async fn authorize(deps: &SchedulerDeps, run_id: &RunId, invocation: &ToolInvocation, descriptor: &ToolDescriptor) -> Gate {
+async fn authorize(
+    deps: &SchedulerDeps,
+    run_id: &RunId,
+    invocation: &ToolInvocation,
+    descriptor: &ToolDescriptor,
+) -> Gate {
     let request = ActionRequest {
         actor: deps.actor,
         run_id: Some(run_id.clone()),
@@ -447,11 +456,12 @@ impl DagScheduler {
         let mut done: BTreeMap<NodeId, NodeReport> = BTreeMap::new();
         let mut wave: u32 = 0;
         while !pending.is_empty() {
-            let (ready, waiting): (Vec<DagNode>, Vec<DagNode>) = pending.into_iter().partition(|node| {
-                node.depends_on
-                    .iter()
-                    .all(|dependency| done.contains_key(dependency))
-            });
+            let (ready, waiting): (Vec<DagNode>, Vec<DagNode>) =
+                pending.into_iter().partition(|node| {
+                    node.depends_on
+                        .iter()
+                        .all(|dependency| done.contains_key(dependency))
+                });
             if ready.is_empty() {
                 return Err(invalid_dag("no runnable node remains"));
             }
@@ -473,8 +483,13 @@ impl DagScheduler {
                         format!("skipped because dependency {blocker} did not succeed"),
                         false,
                     );
-                    let report =
-                        self.early_report(run_id, &node, &workspace_root, ToolStatus::Skipped, error);
+                    let report = self.early_report(
+                        run_id,
+                        &node,
+                        &workspace_root,
+                        ToolStatus::Skipped,
+                        error,
+                    );
                     done.insert(
                         node.id.clone(),
                         NodeReport {
@@ -517,7 +532,9 @@ impl DagScheduler {
                 let claim = tool.claims(&arguments);
                 let conflict = exclusive_seen
                     || (!descriptor.parallel_safe && !scanned.is_empty())
-                    || scanned.iter().any(|earlier| claims_conflict(earlier, &claim));
+                    || scanned
+                        .iter()
+                        .any(|earlier| claims_conflict(earlier, &claim));
                 scanned.push(claim);
                 if !descriptor.parallel_safe {
                     exclusive_seen = true;
@@ -546,7 +563,8 @@ impl DagScheduler {
                     let _permit = permits.acquire_owned().await;
                     let node_id = prepared.node.id.clone();
                     let report =
-                        run_node(deps, config, run_id, workspace_root, prepared, cancel, wave).await;
+                        run_node(deps, config, run_id, workspace_root, prepared, cancel, wave)
+                            .await;
                     (node_id, report)
                 });
             }
@@ -600,7 +618,10 @@ mod tests {
             tool: tool.to_string(),
             arguments,
             bindings: BTreeMap::new(),
-            depends_on: depends_on.iter().map(|dependency| NodeId::new(*dependency)).collect(),
+            depends_on: depends_on
+                .iter()
+                .map(|dependency| NodeId::new(*dependency))
+                .collect(),
             optional: false,
         }
     }
@@ -644,7 +665,10 @@ mod tests {
             ],
             workspace_root: None,
         };
-        assert!(matches!(validate_dag(&cyclic), Err(HarnessError::InvalidDag { .. })));
+        assert!(matches!(
+            validate_dag(&cyclic),
+            Err(HarnessError::InvalidDag { .. })
+        ));
         let dangling = ToolDag {
             nodes: vec![node("a", "t", Value::Null, &["zzz"])],
             workspace_root: None,
@@ -676,14 +700,16 @@ mod tests {
         let registry = StaticRegistry::default()
             .with(
                 mock_tool("read", RiskLevel::ReadOnly, move |invocation| {
-                    crate::runtime::lock(&read_log).push(format!("read {}", invocation.arguments["path"]));
+                    crate::runtime::lock(&read_log)
+                        .push(format!("read {}", invocation.arguments["path"]));
                     Ok("contents".to_string())
                 })
                 .with_claims(|arguments| path_claim(arguments, false)),
             )
             .with(
                 mock_tool("write", RiskLevel::Additive, move |invocation| {
-                    crate::runtime::lock(&write_log).push(format!("write {}", invocation.arguments["tag"]));
+                    crate::runtime::lock(&write_log)
+                        .push(format!("write {}", invocation.arguments["tag"]));
                     Ok("written".to_string())
                 })
                 .with_claims(|arguments| path_claim(arguments, true)),
@@ -714,9 +740,14 @@ mod tests {
     #[tokio::test]
     async fn bindings_flow_forward_and_failures_skip_dependants() {
         let registry = StaticRegistry::default()
-            .with(mock_tool("produce", RiskLevel::ReadOnly, |_| Ok("payload".to_string())))
+            .with(mock_tool("produce", RiskLevel::ReadOnly, |_| {
+                Ok("payload".to_string())
+            }))
             .with(mock_tool("echo", RiskLevel::ReadOnly, |invocation| {
-                Ok(format!("got {}", invocation.arguments["text"].as_str().unwrap_or("?")))
+                Ok(format!(
+                    "got {}",
+                    invocation.arguments["text"].as_str().unwrap_or("?")
+                ))
             }))
             .with(mock_tool("boom", RiskLevel::ReadOnly, |_| {
                 Err(HarnessError::tool("boom", "exploded", false))
@@ -743,7 +774,8 @@ mod tests {
             .execute(&RunId::new("run"), dag, &CancelToken::new())
             .await
             .expect("report");
-        let statuses: Vec<ToolStatus> = report.nodes.iter().map(|node| node.report.status).collect();
+        let statuses: Vec<ToolStatus> =
+            report.nodes.iter().map(|node| node.report.status).collect();
         assert_eq!(
             statuses,
             vec![
@@ -762,8 +794,12 @@ mod tests {
     #[tokio::test]
     async fn policy_denials_and_missing_approvals_stop_the_call() {
         let registry = StaticRegistry::default()
-            .with(mock_tool("delete_file", RiskLevel::Destructive, |_| Ok("gone".to_string())))
-            .with(mock_tool("edit_file", RiskLevel::Mutation, |_| Ok("edited".to_string())));
+            .with(mock_tool("delete_file", RiskLevel::Destructive, |_| {
+                Ok("gone".to_string())
+            }))
+            .with(mock_tool("edit_file", RiskLevel::Mutation, |_| {
+                Ok("edited".to_string())
+            }));
         let policy = Arc::new(DefaultPolicyEngine::new(PolicyConfig::single_user_macos(
             "/Users/me",
             "/Users/me/.ltcai",

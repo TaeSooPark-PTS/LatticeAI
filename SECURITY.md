@@ -55,7 +55,7 @@ path requires explicit opt-in.
 
 The Rust product server (`lattice-host`) owns all trust boundaries across **422
 native operations (41 route families)** and supervises the loopback-only Python
-AI compute worker (`latticeai.worker_app`), which is restricted to **21**
+AI compute worker (`latticeai.worker_app`), which is restricted to **12**
 allow-listed compute routes (`rust/fixtures/worker_allowlist.json`, pinned from
 both Python and Rust; all non-native unallowlisted paths answer `404`). Security
 responsibilities map to explicit domain addresses:
@@ -242,7 +242,10 @@ If exposing Lattice AI beyond localhost:
   Lattice AI.
 - Hugging Face model downloads: `scripts/verify_hf_model_registry.py` statically
   verifies Hub metadata without fetching weights and `EmbeddingIndexContract`
-  records `model_revision`, while `latticeai/services/model_runtime/download.py`
-  and `latticeai/core/embedding_providers/text.py` do not yet enforce immutable
-  default commit `revision=` pinning across all download paths (tracked as
-  Bandit `B615` in [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md)).
+  records `model_revision`. The torch/transformers embedding loader
+  (`latticeai/core/embedding_providers/`) has been removed, so its unpinned
+  `from_pretrained()` path no longer exists. Text embedding and reranking run
+  natively in `lattice-host` through ONNX Runtime with models installed once via
+  `POST /harness/models/setup` into `<data dir>/models`; nothing is downloaded at
+  query time. See Bandit `B615` in
+  [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md).

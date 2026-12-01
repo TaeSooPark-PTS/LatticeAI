@@ -85,7 +85,7 @@ pub const TABLES: &[TableOwnership] = &[
         table: "vector_embeddings",
         owner: Owner::RustPlatform,
         written_by: "lattice_brain/graph/store.py",
-        note: "the vector VALUES are still worker compute (POST /worker/embed); the ROW is written by GraphWriter",
+        note: "the vector VALUES come from the native ONNX embedder (lattice_core::text_models); the ROW is written by GraphWriter",
     },
     TableOwnership {
         file: GRAPH_DB,

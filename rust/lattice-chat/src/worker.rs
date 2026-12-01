@@ -1,20 +1,11 @@
 use std::time::Duration;
 
-use lattice_core::embed_http::Embedder;
 use lattice_core::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
 use lattice_core::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use serde_json::{json, Value};
 
 pub const LLM_STREAM_PATH: &str = "/worker/llm/stream";
-pub const EMBED_PATH: &str = "/worker/embed";
 pub const MODELS_PATH: &str = "/models";
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct EmbedReply {
-    pub vectors: Vec<Vec<f64>>,
-    pub dim: usize,
-    pub model_id: String,
-}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelSnapshot {
@@ -169,55 +160,6 @@ impl ChatWorker {
                 })
                 .unwrap_or_default(),
             current: text(payload.get("current")),
-        })
-    }
-
-    pub async fn embed(&self, texts: &[String], kind: &str) -> Result<EmbedReply, WorkerSeamError> {
-        if let Some(native) = Embedder::from_env() {
-            let batch = native
-                .map_err(native_error)?
-                .embed(texts)
-                .await
-                .map_err(native_error)?;
-            return Ok(EmbedReply {
-                vectors: batch.vectors,
-                dim: batch.contract.dimension,
-                model_id: batch.contract.model_id,
-            });
-        }
-        let body = json!({"texts": texts, "kind": kind});
-        let payload = self
-            .client
-            .post_idempotent_compute(EMBED_PATH, &body)
-            .await?;
-        Ok(EmbedReply {
-            vectors: payload
-                .get("vectors")
-                .and_then(Value::as_array)
-                .map(|rows| {
-                    rows.iter()
-                        .map(|row| {
-                            row.as_array()
-                                .map(|values| {
-                                    values
-                                        .iter()
-                                        .filter_map(Value::as_f64)
-                                        .collect::<Vec<f64>>()
-                                })
-                                .unwrap_or_default()
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            dim: payload
-                .get("dim")
-                .and_then(Value::as_u64)
-                .unwrap_or_default() as usize,
-            model_id: payload
-                .get("model_id")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
         })
     }
 
@@ -407,25 +349,6 @@ impl FrameReader {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_embed_reply_survives_a_worker_that_answers_thinly() {
-        let reply = EmbedReply {
-            vectors: vec![vec![0.5, -0.5]],
-            dim: 2,
-            model_id: "lattice-local-hash-v1:2".into(),
-        };
-        assert_eq!(reply.vectors[0][1], -0.5);
-        assert!(format!("{reply:?}").contains("model_id"));
-        assert_ne!(
-            reply,
-            EmbedReply {
-                vectors: Vec::new(),
-                dim: 0,
-                model_id: String::new(),
-            }
-        );
-    }
 
     #[test]
     fn a_model_snapshot_answers_membership() {

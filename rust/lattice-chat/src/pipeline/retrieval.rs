@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 use crate::boundary::strip_cloud_prefix;
 use crate::pyvalue::field;
 use crate::state::ChatState;
-use crate::worker::ChatWorker;
 
 pub(crate) const CHAT_KNOWLEDGE_LIMIT: i64 = 5;
 const HISTORY_MESSAGES: usize = 6;
@@ -99,7 +98,7 @@ pub(crate) async fn retrieve(
         .map(|plan| plan.search_query().to_string())
         .unwrap_or_else(|| request.query.clone());
     lattice_retrieval::rerank::rerank_report(
-        state.worker.as_ref().map(ChatWorker::client),
+        &state.text_models,
         &rerank_query,
         &mut payload,
         &lattice_retrieval::rerank::RerankConfig::from_env(),

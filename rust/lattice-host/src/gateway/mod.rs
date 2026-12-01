@@ -1,12 +1,14 @@
 pub mod agent_bind;
 pub mod agent_catalog;
 pub mod allowlist;
+pub mod harness;
 pub mod identity;
 pub mod isolation;
 pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
 pub mod params;
+pub mod pointer;
 pub mod posture;
 pub mod product;
 pub mod proxy;
@@ -67,6 +69,8 @@ pub struct GatewayState {
     observed_posture: Mutex<Option<(Instant, Posture)>>,
     product: Option<Arc<onedoor::OneDoorState>>,
     allowlist: Option<Arc<allowlist::Allowlist>>,
+    harness_enabled: bool,
+    harness: Option<Arc<harness::HarnessRuntime>>,
 }
 
 impl GatewayState {
@@ -96,7 +100,32 @@ impl GatewayState {
             observed_posture: Mutex::new(None),
             product: None,
             allowlist: None,
+            harness_enabled: harness::flag_from_env(),
+            harness: None,
         })
+    }
+
+    pub fn with_harness(mut self, runtime: Option<Arc<harness::HarnessRuntime>>) -> Self {
+        self.harness_enabled = runtime.is_some();
+        self.harness = runtime;
+        self
+    }
+
+    pub fn harness(&self) -> Option<&Arc<harness::HarnessRuntime>> {
+        self.harness.as_ref()
+    }
+
+    fn attach_harness(&mut self) {
+        if !self.harness_enabled || self.harness.is_some() {
+            return;
+        }
+        if let Some(product) = &self.product {
+            self.harness = Some(Arc::new(harness::HarnessRuntime::from_product(
+                product,
+                &self.worker_origin(),
+                self.client.clone(),
+            )));
+        }
     }
 
     pub fn with_allowlist(mut self, allowlist: Arc<allowlist::Allowlist>) -> Self {
@@ -119,11 +148,13 @@ impl GatewayState {
             self.agent_loop_config(),
         )?;
         self.product = Some(Arc::new(product));
+        self.attach_harness();
         Ok(self)
     }
 
     pub fn with_product(mut self, product: Arc<onedoor::OneDoorState>) -> Self {
         self.product = Some(product);
+        self.attach_harness();
         self
     }
 
@@ -370,8 +401,11 @@ pub fn build_router(state: Arc<GatewayState>) -> Router {
     if let Some(product) = state.product() {
         let bind = agent_bind::AgentBindState::from_product(product);
         let iso = isolation::IsolationState::new(Arc::clone(product));
+        app = app.merge(product::product_router(product));
+        if let Some(runtime) = state.harness() {
+            app = app.merge(harness::router(Arc::clone(runtime)));
+        }
         app = app
-            .merge(product::product_router(product))
             .layer(axum::middleware::from_fn_with_state(
                 iso,
                 isolation::enforce_agent_isolation,
@@ -442,13 +476,23 @@ async fn serve_gateway_inner<F>(
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    axum::serve(
+    let roles = state.harness().cloned();
+    if let Some(runtime) = &roles {
+        for failure in runtime.start_roles().await {
+            eprintln!("lattice-host: harness role server did not start: {failure}");
+        }
+    }
+    let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
     )
     .with_graceful_shutdown(shutdown)
     .await
-    .map_err(|err| GatewayError::Serve(err.to_string()))
+    .map_err(|err| GatewayError::Serve(err.to_string()));
+    if let Some(runtime) = roles {
+        runtime.stop_roles().await;
+    }
+    served
 }
 
 #[cfg(test)]

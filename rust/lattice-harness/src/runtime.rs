@@ -149,7 +149,10 @@ mod tests {
         let left = json!({"b": 1, "a": {"y": [1, 2], "x": null}});
         let right = json!({"a": {"x": null, "y": [1, 2]}, "b": 1});
         assert_eq!(canonical_json(&left), canonical_json(&right));
-        assert_eq!(canonical_json(&left), "{\"a\":{\"x\":null,\"y\":[1,2]},\"b\":1}");
+        assert_eq!(
+            canonical_json(&left),
+            "{\"a\":{\"x\":null,\"y\":[1,2]},\"b\":1}"
+        );
     }
 
     #[test]

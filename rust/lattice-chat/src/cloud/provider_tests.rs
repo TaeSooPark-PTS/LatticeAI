@@ -40,6 +40,32 @@ fn file_api_key_wins_over_env_and_cli() {
 }
 
 #[test]
+fn a_migrated_key_ref_that_cannot_be_read_falls_back_to_the_env_key() {
+    let dir = tempfile::tempdir().unwrap();
+    write_json(
+        dir.path(),
+        CLOUD_PROVIDER_FILE,
+        json!({
+            "mode": "api_key",
+            "provider": "openai_compatible",
+            "model": "file-model",
+            "base_url": "http://127.0.0.1:9/v1",
+            "api_key_ref": {"service": "ai.lattice.ltcai.test", "account": "absent-account-for-tests"},
+        }),
+    );
+    let without_env = CloudProvider::resolve_with(dir.path(), &empty_input()).unwrap();
+    assert!(!without_env.configured());
+    let input = ResolveInput {
+        api_key: Some("from-env".into()),
+        path_dirs: vec![PathBuf::from("/no/such")],
+        ..ResolveInput::default()
+    };
+    let provider = CloudProvider::resolve_with(dir.path(), &input).unwrap();
+    assert_eq!(provider.model(), "file-model");
+    assert!(provider.configured());
+}
+
+#[test]
 fn env_key_wins_over_cli_when_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let input = ResolveInput {

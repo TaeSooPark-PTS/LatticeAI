@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use super::native_readonly::{self, ReadContext, ReadOutcome};
+use super::pointer::{self, PointerActuator};
 use super::{authorize, desktop, files, local, render, scaffold, shell, vault, web};
 use crate::kernel::policy::ToolPolicy;
 use crate::seam::worker::{ToolOutcome, WorkerClient};
@@ -37,9 +38,6 @@ pub const RENDER_TOOLS: [&str; 4] = ["create_docx", "create_pdf", "create_pptx",
 pub const WEB_AND_INSPECT_TOOLS: [&str; 3] = ["computer_ui_inspect", "web_fetch", "web_search"];
 
 pub fn is_native(tool: &str) -> bool {
-    if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, tool) {
-        return native_readonly::bridge_configured();
-    }
     if native_readonly::is_readonly(tool) {
         return native_readonly::runs_natively(tool);
     }
@@ -133,6 +131,7 @@ pub struct NativeTools {
     config: ToolConfig,
     worker: WorkerClient,
     hooks: Option<Arc<dyn HookSink>>,
+    pointer: Option<Arc<dyn PointerActuator>>,
 }
 
 impl NativeTools {
@@ -142,7 +141,17 @@ impl NativeTools {
             config,
             worker,
             hooks: None,
+            pointer: None,
         }
+    }
+
+    pub fn with_pointer(mut self, pointer: Arc<dyn PointerActuator>) -> Self {
+        self.pointer = Some(pointer);
+        self
+    }
+
+    pub fn worker(&self) -> &WorkerClient {
+        &self.worker
     }
 
     pub fn with_hooks(mut self, hooks: Arc<dyn HookSink>) -> Self {
@@ -217,7 +226,10 @@ impl NativeTools {
             "computer_ui_inspect" => desktop::computer_ui_inspect(call.args).await,
             "web_fetch" => web::web_fetch(call.args).await,
             "web_search" => web::web_search(call.args).await,
-            pointer if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, pointer) => {
+            "computer_status" if self.pointer_status_is_native() => {
+                Ok(pointer::pointer_status(self.pointer.as_ref()))
+            }
+            pointer if crate::kernel::policy::in_set(&pointer::POINTER_TOOLS, pointer) => {
                 if native_readonly::bridge_configured() {
                     match pointer {
                         "computer_type" => super::args::required(call.args, "text").map(|_| ())?,
@@ -229,7 +241,7 @@ impl NativeTools {
                     ))
                     .await
                 } else {
-                    desktop::pointer_tool(pointer, call.args)
+                    pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args).await
                 }
             }
             reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
@@ -249,15 +261,12 @@ impl NativeTools {
         };
         match native_readonly::dispatch(&ctx, call.tool, call.args).await? {
             ReadOutcome::Done(value) => Ok(value),
-            ReadOutcome::NeedsWorker(_) => match self
-                .worker
-                .tool(call.tool, call.args, call.scope.workspace_id.as_deref())
-                .await
-            {
-                ToolOutcome::Result(value) => Ok(value),
-                ToolOutcome::Error(message) => Err(ToolError::tool(message)),
-            },
+            ReadOutcome::Unsupported(message) => Err(ToolError::tool(message)),
         }
+    }
+
+    fn pointer_status_is_native(&self) -> bool {
+        self.pointer.is_some() && !native_readonly::bridge_configured()
     }
 
     async fn blocking<F>(&self, args: &Map<String, Value>, tool: F) -> Result<Value, ToolError>
@@ -340,6 +349,9 @@ where
 
 impl ToolHost for NativeTools {
     fn handles(&self, tool: &str) -> bool {
+        if tool == "computer_status" && self.pointer_status_is_native() {
+            return true;
+        }
         if native_readonly::is_readonly(tool) {
             return self.config.native_readonly && native_readonly::runs_natively(tool);
         }
@@ -416,34 +428,73 @@ mod tests {
             "pointer status is only native over the loopback bridge"
         );
         for mutating in MUTATING_TOOLS.iter().chain(RENDER_TOOLS.iter()) {
-            if crate::kernel::policy::in_set(&desktop::POINTER_TOOLS, mutating) {
-                continue;
-            }
             assert!(is_native(mutating), "{mutating}");
         }
     }
 
     #[test]
-    fn the_six_pointer_tools_go_to_the_worker() {
-        assert_eq!(desktop::POINTER_TOOLS.len(), 6);
-        for pointer in desktop::POINTER_TOOLS {
+    fn the_six_pointer_tools_run_natively() {
+        assert_eq!(pointer::POINTER_TOOLS.len(), 6);
+        for tool in pointer::POINTER_TOOLS {
             assert!(
-                crate::kernel::policy::in_set(&MUTATING_TOOLS, pointer),
-                "{pointer} is still a mutating handler in Python"
+                crate::kernel::policy::in_set(&MUTATING_TOOLS, tool),
+                "{tool}"
             );
-            assert!(
-                !is_native(pointer),
-                "{pointer} actuates through pyautogui; a native refusal would \
-                 only take the capability away from an install that has it"
-            );
+            assert!(is_native(tool), "{tool} actuates through the native driver");
         }
-        assert!(is_native("computer_open_app"));
-        assert!(is_native("computer_open_url"));
         assert_eq!(
             MUTATING_TOOLS.iter().filter(|tool| is_native(tool)).count(),
-            12,
-            "twelve of the eighteen mutating handlers run here"
+            18,
+            "every mutating handler runs here"
         );
+    }
+
+    #[derive(Debug)]
+    struct Granted;
+
+    impl PointerActuator for Granted {
+        fn status(&self) -> Value {
+            json!({"available": true, "mode": "native"})
+        }
+
+        fn actuate<'a>(
+            &'a self,
+            _intent: &'a str,
+            _event: lattice_harness_api::computer::InputEvent,
+        ) -> pointer::PointerFuture<'a> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wired_actuator_clicks_and_answers_computer_status() {
+        let _bridge = crate::tools::desktop::tests::BRIDGE_ENV_LOCK.lock().await;
+        let (_dir, host) = host();
+        let policy = ToolPolicy::default();
+        let scope = CallScope::default();
+        let click = args(json!({"x": 4, "y": 6}));
+        assert_eq!(
+            host.execute(call("computer_click", &click, &policy, &scope))
+                .await,
+            ToolOutcome::Error(pointer::NO_POINTER_CONTROL.into())
+        );
+        let wired = host.clone().with_pointer(Arc::new(Granted));
+        assert_eq!(
+            wired
+                .execute(call("computer_click", &click, &policy, &scope))
+                .await,
+            ToolOutcome::Result(
+                json!({"action": "click", "x": 4, "y": 6, "button": "left", "double": false})
+            )
+        );
+        assert!(wired.handles("computer_status"));
+        assert_eq!(
+            wired
+                .execute(call("computer_status", &Map::new(), &policy, &scope))
+                .await,
+            ToolOutcome::Result(json!({"available": true, "mode": "native"}))
+        );
+        assert!(wired.worker().origin().starts_with("http://"));
     }
 
     #[tokio::test]

@@ -42,7 +42,6 @@ def test_json_utils_and_hashing_and_time(tmp_path: Path):
 
 
 def test_hooks_and_process_audit(tmp_path, monkeypatch):
-    from lattice_brain.runtime.hooks import HookContext, HookResult, dispatch_tool
     from latticeai.services.process_audit import (
         CommandConfirmationError,
         append_process_audit_event,
@@ -52,13 +51,6 @@ def test_hooks_and_process_audit(tmp_path, monkeypatch):
         require_command_confirmation,
         verify_command_confirmation,
     )
-
-    ctx = HookContext("pre_tool", payload={"a": 1}, user_email="u", workspace_id="w")
-    ctx.set("a", 2).note("n").block("no")
-    assert ctx.as_dict()["blocked"] is True
-    result = HookResult(hook_id="h", name="n", kind="pre_tool")
-    assert result.as_dict()["hook_id"] == "h"
-    assert dispatch_tool(None, "read_file", {}, lambda: {"ok": True}) == {"ok": True}
 
     redacted = redact_command(
         ["tool", "--api-key", "secret", "TOKEN=abcdef", "x" * 40 + "secret"]

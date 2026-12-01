@@ -5,6 +5,7 @@ use lattice_core::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use lattice_core::worker::WorkerSeamClient;
 use lattice_core::IngestStatus;
 use serde_json::{json, Map, Value};
@@ -157,11 +158,25 @@ fn shares_source_between_items(metadata: &Map<String, Value>) -> bool {
 pub struct NoteIngestor {
     graph: GraphWriter,
     seam: Option<WorkerSeamClient>,
+    text_models: TextModels,
 }
 
 impl NoteIngestor {
     pub fn new(graph: GraphWriter) -> Self {
-        Self { graph, seam: None }
+        Self {
+            graph,
+            seam: None,
+            text_models: TextModels::none(),
+        }
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
+        self
+    }
+
+    pub fn text_models(&self) -> &TextModels {
+        &self.text_models
     }
 
     pub fn with_seam(mut self, seam: WorkerSeamClient) -> Self {
@@ -184,22 +199,7 @@ impl NoteIngestor {
     }
 
     async fn embed(&self, texts: &[String]) -> SeamEmbedOutcome {
-        if let Some(worker) = self.seam.as_ref() {
-            let model = self.graph.embedder();
-            if worker.capabilities().await.hash_embedding_contract.as_ref()
-                == Some(&model.contract())
-            {
-                let rows = texts
-                    .iter()
-                    .map(|text| model.embed(&lattice_core::pytext::truncate_chars(text, 50_000)))
-                    .collect();
-                return SeamEmbedOutcome::Ready(SeamEmbedBatch {
-                    contract: model.contract(),
-                    rows,
-                });
-            }
-        }
-        enrich::embed_texts_with_contract(self.seam.as_ref(), texts).await
+        enrich::embed_texts_with_contract(&self.text_models, texts).await
     }
 
     pub async fn ingest_note(

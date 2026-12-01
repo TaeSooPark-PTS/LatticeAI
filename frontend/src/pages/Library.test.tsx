@@ -150,6 +150,7 @@ describe("library copy helpers", () => {
       expect(embeddingStateLabel(state, "ko")).toBe(t("ko", "library.embedding.state.fallback"));
     }
     expect(embeddingStateLabel(undefined, "ko")).toBe(t("ko", "library.embedding.state.unknown"));
+    expect(embeddingStateLabel("unavailable", "en")).toBe(t("en", "library.embedding.state.unavailable"));
   });
 
   it("names the machine the way its owner would, not the way uname does", () => {

@@ -95,7 +95,10 @@ async fn a_tool_call_then_a_final_answer_succeeds_with_a_stable_prefix() {
     assert_eq!(requests[0].tools.len(), 2);
 
     let events = trajectory.events();
-    assert!(matches!(events.first(), Some(TrajectoryEvent::RunStarted { .. })));
+    assert!(matches!(
+        events.first(),
+        Some(TrajectoryEvent::RunStarted { .. })
+    ));
     assert!(matches!(
         events.last(),
         Some(TrajectoryEvent::RunFinished {
@@ -119,7 +122,10 @@ async fn identical_tool_failures_escalate_to_the_next_model() {
     let weak = Arc::new(ScriptedBackend::new(mock_profile("weak", ModelTier::Slm)));
     weak.push_tool_calls(vec![("flaky", json!({"n": 1}))])
         .push_tool_calls(vec![("flaky", json!({"n": 1}))]);
-    let strong = Arc::new(ScriptedBackend::new(mock_profile("strong", ModelTier::Frontier)));
+    let strong = Arc::new(ScriptedBackend::new(mock_profile(
+        "strong",
+        ModelTier::Frontier,
+    )));
     strong.push_text("Recovered without the flaky tool.");
     let mut config = config();
     config.breaker = BreakerConfig {
@@ -176,7 +182,9 @@ async fn an_unreachable_verifier_resolves_to_needs_review() {
 #[tokio::test]
 async fn a_failed_verification_is_retried_and_then_passes() {
     let backend = Arc::new(ScriptedBackend::new(mock_profile("local", ModelTier::Slm)));
-    backend.push_text("First attempt.").push_text("Second attempt.");
+    backend
+        .push_text("First attempt.")
+        .push_text("Second attempt.");
     let mut deps = deps(vec![backend.clone()]);
     deps.verifier = Some(Arc::new(FixedVerifier::new(vec![
         Ok(Verdict::Fail),
@@ -204,7 +212,10 @@ async fn a_failed_verification_is_retried_and_then_passes() {
 async fn an_exhausted_step_budget_and_a_cancelled_run_never_report_success() {
     let backend = Arc::new(ScriptedBackend::new(mock_profile("local", ModelTier::Slm)));
     for index in 0..3 {
-        backend.push_tool_calls(vec![("read_file", json!({"path": format!("f{index}.txt")}))]);
+        backend.push_tool_calls(vec![(
+            "read_file",
+            json!({"path": format!("f{index}.txt")}),
+        )]);
     }
     let mut limited = config();
     limited.max_steps = 3;
@@ -216,13 +227,19 @@ async fn an_exhausted_step_budget_and_a_cancelled_run_never_report_success() {
         .await
         .expect("outcome");
     assert_eq!(outcome.status, RunStatus::NeedsReview);
-    assert_eq!(outcome.stop_reason.as_deref(), Some("step budget exhausted"));
+    assert_eq!(
+        outcome.stop_reason.as_deref(),
+        Some("step budget exhausted")
+    );
 
     let idle = Arc::new(ScriptedBackend::new(mock_profile("local", ModelTier::Slm)));
     let cancel = CancelToken::new();
     cancel.cancel();
     let outcome = Orchestrator::new(deps(vec![idle.clone()]), config())
-        .run(TaskRequest::new(RunId::new("run-6"), "Never starts"), cancel)
+        .run(
+            TaskRequest::new(RunId::new("run-6"), "Never starts"),
+            cancel,
+        )
         .await
         .expect("outcome");
     assert_eq!(outcome.status, RunStatus::Cancelled);

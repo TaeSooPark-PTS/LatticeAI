@@ -412,19 +412,27 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
 }
 
 #[tokio::test]
-async fn malformed_worker_json_keeps_the_local_ingest_path_available() {
+async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
     let dir = tempfile::tempdir().unwrap();
-    let worker = axum::Router::new().route(
-        "/worker/embed",
-        axum::routing::post(|| async { "worker is restarting" }),
+    let broken = lattice_core::text_models::FnEmbedder::new(
+        "onnx",
+        "onnx:broken:4",
+        4,
+        std::sync::Arc::new(|_texts, _purpose| {
+            Box::pin(async {
+                Err(lattice_core::text_models::TextModelError::failed(
+                    "session is restarting",
+                    true,
+                ))
+            })
+        }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let seam = WorkerSeamClient::new(format!("http://{}", listener.local_addr().unwrap())).unwrap();
-    let server = tokio::spawn(async move { axum::serve(listener, worker).await.unwrap() });
-    let ingest = NoteIngestor::new(writer(dir.path())).with_seam(seam);
+    let models =
+        lattice_core::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
+            .with_configured_embedding(false);
+    let ingest = NoteIngestor::new(writer(dir.path())).with_text_models(models);
     let note = NoteSubmission::from_watched_file(dir.path(), "note.md", "The text survives.", None);
     let result = ingest.ingest_note(&note, None, None).await.unwrap();
     assert!(result.indexed);
     assert!(result.node_id.starts_with("webdoc:"));
-    server.abort();
 }

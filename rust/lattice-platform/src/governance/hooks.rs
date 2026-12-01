@@ -318,7 +318,6 @@ async fn dispatch_one(
     hook: &Value,
     req: &serde_json::Map<String, Value>,
 ) -> Result<Response, Response> {
-    let hook_id = hook.get("id").and_then(Value::as_str).unwrap_or("");
     let command = hook
         .get("command")
         .and_then(Value::as_str)
@@ -329,24 +328,19 @@ async fn dispatch_one(
         let result = state.hooks.record_advisory(hook, req);
         return Ok(json_status_value(result));
     }
-    if let Some(worker) = state.gov.worker.clone() {
-        let payload = json!({
-            "tool": "run_hook",
-            "args": {
-                "hook_id": hook_id,
-                "command": command,
-                "event": req.get("event"),
-                "payload": req.get("payload").cloned().unwrap_or_else(|| json!({})),
-            }
-        });
-        match worker.post_json("/agent/tool", &payload).await {
-            Ok(value) => return Ok(json_status_value(value)),
-            Err(error) => {
-                return Err(review_queue::map_worker_error(error));
-            }
-        }
+    Ok(json_status_value(run_command_hook(state, hook, req).await))
+}
+
+async fn run_command_hook(
+    state: &HooksState,
+    hook: &Value,
+    req: &serde_json::Map<String, Value>,
+) -> Value {
+    let (hooks, hook, req) = (state.hooks.clone(), hook.clone(), req.clone());
+    match tokio::task::spawn_blocking(move || sink::run_manual(&hooks, &hook, &req)).await {
+        Ok(entry) => entry,
+        Err(join) => json!({"status": "error", "detail": format!("hook task failed: {join}")}),
     }
-    Ok(json_status_value(state.hooks.record_advisory(hook, req)))
 }
 
 async fn dispatch_kind(
@@ -373,23 +367,7 @@ async fn dispatch_kind(
             results.push(state.hooks.record_advisory(&hook, req));
             continue;
         }
-        if let Some(worker) = state.gov.worker.clone() {
-            let payload = json!({
-                "tool": "run_hook",
-                "args": {
-                    "hook_id": hook.get("id"),
-                    "command": command,
-                    "event": req.get("event"),
-                    "payload": req.get("payload").cloned().unwrap_or_else(|| json!({})),
-                }
-            });
-            match worker.post_json("/agent/tool", &payload).await {
-                Ok(value) => results.push(value),
-                Err(error) => return Err(review_queue::map_worker_error(error)),
-            }
-        } else {
-            results.push(state.hooks.record_advisory(&hook, req));
-        }
+        results.push(run_command_hook(state, &hook, req).await);
     }
     let mut body = OrderedMap::new();
     body.insert("kind", json!(kind));

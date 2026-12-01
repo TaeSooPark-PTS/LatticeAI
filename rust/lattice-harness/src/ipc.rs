@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_harness_api::security::{
-    ActionKind, ActionRequest, AutonomyMode, IpcEnvelope, IpcPeer, PeerAuthenticator,
-    PolicyEngine, ProcessRole,
+    ActionKind, ActionRequest, AutonomyMode, IpcEnvelope, IpcPeer, PeerAuthenticator, PolicyEngine,
+    ProcessRole,
 };
 use lattice_harness_api::{HarnessError, HarnessResult, API_VERSION};
 use serde::de::DeserializeOwned;
@@ -157,13 +157,22 @@ impl IpcGuard {
             )));
         }
         if peer.uid != self.own_uid {
-            return Err(HarnessError::denied("ipc", "peer runs under a different user"));
+            return Err(HarnessError::denied(
+                "ipc",
+                "peer runs under a different user",
+            ));
         }
         if envelope.sender != peer.role {
-            return Err(HarnessError::denied("ipc", "sender does not match the authenticated role"));
+            return Err(HarnessError::denied(
+                "ipc",
+                "sender does not match the authenticated role",
+            ));
         }
         if envelope.target != self.own_role {
-            return Err(HarnessError::denied("ipc", "envelope is addressed to another role"));
+            return Err(HarnessError::denied(
+                "ipc",
+                "envelope is addressed to another role",
+            ));
         }
         if !self.routes.permits(&envelope.method, peer.role) {
             return Err(HarnessError::denied(
@@ -182,7 +191,10 @@ impl IpcGuard {
             context: serde_json::Value::Null,
         };
         if !self.policy.evaluate(&request).is_allowed() {
-            return Err(HarnessError::denied("ipc", "the call matrix forbids this route"));
+            return Err(HarnessError::denied(
+                "ipc",
+                "the call matrix forbids this route",
+            ));
         }
         if envelope.deadline_ms != 0 && envelope.deadline_ms < now_ms {
             return Err(HarnessError::Timeout {
@@ -193,7 +205,10 @@ impl IpcGuard {
         let mut sequences = lock(&self.sequences);
         if let Some(last) = sequences.get(&peer.pid) {
             if envelope.sequence <= *last {
-                return Err(HarnessError::denied("ipc", "sequence replayed or out of order"));
+                return Err(HarnessError::denied(
+                    "ipc",
+                    "sequence replayed or out of order",
+                ));
             }
         }
         sequences.insert(peer.pid, envelope.sequence);
@@ -230,7 +245,10 @@ impl UidPeerAuthenticator {
 impl PeerAuthenticator for UidPeerAuthenticator {
     fn authenticate(&self, pid: u32, uid: u32, claimed: ProcessRole) -> HarnessResult<IpcPeer> {
         if uid != self.own_uid {
-            return Err(HarnessError::denied("ipc", "peer runs under a different user"));
+            return Err(HarnessError::denied(
+                "ipc",
+                "peer runs under a different user",
+            ));
         }
         match lock(&self.registered).get(&pid) {
             Some(role) if *role == claimed => Ok(IpcPeer {
@@ -238,8 +256,14 @@ impl PeerAuthenticator for UidPeerAuthenticator {
                 uid,
                 role: claimed,
             }),
-            Some(_) => Err(HarnessError::denied("ipc", "peer claims a role it was not started as")),
-            None => Err(HarnessError::denied("ipc", "peer process is not supervised")),
+            Some(_) => Err(HarnessError::denied(
+                "ipc",
+                "peer claims a role it was not started as",
+            )),
+            None => Err(HarnessError::denied(
+                "ipc",
+                "peer process is not supervised",
+            )),
         }
     }
 }
@@ -298,28 +322,48 @@ mod tests {
             uid: 501,
             role: ProcessRole::Ui,
         };
-        assert!(guard.admit(&peer, &envelope(1, ProcessRole::Ui, "run.start"), 0).is_ok());
-        assert!(guard.admit(&peer, &envelope(1, ProcessRole::Ui, "run.start"), 0).is_err());
-        assert!(guard.admit(&peer, &envelope(2, ProcessRole::Ui, "secrets.get"), 0).is_err());
         assert!(guard
-            .admit(&peer, &envelope(3, ProcessRole::ModelBackend, "run.start"), 0)
+            .admit(&peer, &envelope(1, ProcessRole::Ui, "run.start"), 0)
+            .is_ok());
+        assert!(guard
+            .admit(&peer, &envelope(1, ProcessRole::Ui, "run.start"), 0)
+            .is_err());
+        assert!(guard
+            .admit(&peer, &envelope(2, ProcessRole::Ui, "secrets.get"), 0)
+            .is_err());
+        assert!(guard
+            .admit(
+                &peer,
+                &envelope(3, ProcessRole::ModelBackend, "run.start"),
+                0
+            )
             .is_err());
         let stranger = IpcPeer {
             pid: 43,
             uid: 502,
             role: ProcessRole::Ui,
         };
-        assert!(guard.admit(&stranger, &envelope(1, ProcessRole::Ui, "run.start"), 0).is_err());
+        assert!(guard
+            .admit(&stranger, &envelope(1, ProcessRole::Ui, "run.start"), 0)
+            .is_err());
     }
 
     #[test]
     fn only_supervised_pids_authenticate() {
         let auth = UidPeerAuthenticator::new(501);
         auth.register(7, ProcessRole::ComputerUseAgent);
-        assert!(auth.authenticate(7, 501, ProcessRole::ComputerUseAgent).is_ok());
-        assert!(auth.authenticate(7, 501, ProcessRole::Orchestrator).is_err());
-        assert!(auth.authenticate(8, 501, ProcessRole::ComputerUseAgent).is_err());
-        assert!(auth.authenticate(7, 0, ProcessRole::ComputerUseAgent).is_err());
+        assert!(auth
+            .authenticate(7, 501, ProcessRole::ComputerUseAgent)
+            .is_ok());
+        assert!(auth
+            .authenticate(7, 501, ProcessRole::Orchestrator)
+            .is_err());
+        assert!(auth
+            .authenticate(8, 501, ProcessRole::ComputerUseAgent)
+            .is_err());
+        assert!(auth
+            .authenticate(7, 0, ProcessRole::ComputerUseAgent)
+            .is_err());
     }
 
     #[tokio::test]

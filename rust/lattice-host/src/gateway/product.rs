@@ -202,6 +202,7 @@ fn local_files_state(
         )
         .with_graph(state.graph.clone())
         .with_seam(state.seam.clone())
+        .with_text_models(state.text_models.clone())
         .with_permissions(Arc::clone(&state.local_approvals))
         .with_workspaces(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>),
     )
@@ -329,7 +330,7 @@ fn platform_router_with_files(
         }))
         .merge(computer_use::router(computer_use::ComputerUseState::new(
             auth(),
-            Some(state.seam.clone()),
+            Some(state.pointer.clone()),
             state.agent_root.clone(),
         )))
         .merge(models_catalog::router(
@@ -365,6 +366,7 @@ fn knowledge_router_with_files(
         Arc::clone(&state.store),
     )
     .with_seam(state.seam.clone())
+    .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_brain_dir(state.brain_dir.clone());
 
@@ -376,13 +378,14 @@ fn knowledge_router_with_files(
         )
         .with_graph(state.graph.clone())
         .with_seam(state.seam.clone())
+        .with_text_models(state.text_models.clone())
         .with_scopes(Arc::new(WorkspaceScopes::new(Arc::clone(&state.resolver)))),
     );
 
     let index = Arc::new(
         lattice_jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
-            .with_seam(state.seam.clone()),
+            .with_text_models(state.text_models.clone()),
     );
 
     let review = Arc::new(super::sinks::PlatformReview::new(Arc::new(
@@ -398,6 +401,7 @@ fn knowledge_router_with_files(
         state.client.clone(),
         state.seam.origin(),
     ))
+    .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)
     .with_review(review)
@@ -421,7 +425,8 @@ fn knowledge_router_with_files(
         .merge(lattice_ingest::local_files_api::router(local_files))
         .merge(lattice_ingest::browser_api::router(Arc::new(
             lattice_ingest::browser_api::BrowserState::new(auth(), state.config.clone())
-                .with_seam(state.seam.clone()),
+                .with_seam(state.seam.clone())
+                .with_text_models(state.text_models.clone()),
         )))
         .merge(lattice_jobs::index_api::router(index))
         .merge(lattice_chat::router(chat))

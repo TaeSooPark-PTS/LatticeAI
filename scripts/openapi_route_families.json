@@ -19,7 +19,7 @@
       "wp": "R4"
     },
     "knowledge_search": {
-      "operations": 66,
+      "operations": 67,
       "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",
       "target": "lattice-ingest / lattice-retrieval",
       "wp": "R6"
@@ -55,7 +55,7 @@
       "wp": "R7"
     },
     "static_ui": {
-      "operations": 10,
+      "operations": 16,
       "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
       "target": "lattice-host (ServeDir + SPA shells)",
       "wp": "I4"
@@ -67,7 +67,7 @@
       "wp": "I4"
     },
     "worker_keep": {
-      "operations": 9,
+      "operations": 7,
       "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
       "target": "Python AI worker (proxy allowlist)",
       "wp": "—"
@@ -95,6 +95,7 @@
     "PATCH /agents/api/registry/{agent_id}": "agent_id"
   },
   "module_family": {
+    "lattice_host.gateway.harness": "static_ui",
     "lattice_host.gateway.metrics": "static_ui",
     "lattice_ingest.local_files_api": "knowledge_search",
     "lattice_platform.governance.workflow_designer.stream": "models_misc",
@@ -545,7 +546,7 @@
       "module": "latticeai.api.command_center"
     },
     "GET /api/embeddings/status": {
-      "family": "worker_keep",
+      "family": "knowledge_search",
       "module": "latticeai.api.search"
     },
     "GET /api/features": {
@@ -775,6 +776,10 @@
     "GET /graph": {
       "family": "ui_redirects",
       "module": "latticeai.api.knowledge_graph"
+    },
+    "GET /harness/status": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
     },
     "GET /health": {
       "family": "worker_keep",
@@ -1276,10 +1281,6 @@
       "family": "chat",
       "module": "latticeai.api.chat_agent_http"
     },
-    "POST /agent/tool": {
-      "family": "worker_keep",
-      "module": "latticeai.api.agent_worker_seam"
-    },
     "POST /agents/api/memory/snapshots": {
       "family": "mcp_market",
       "module": "latticeai.api.agents"
@@ -1703,6 +1704,26 @@
     "POST /garden": {
       "family": "memory_brain",
       "module": "latticeai.api.garden"
+    },
+    "POST /harness/kill": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/models/setup": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/run": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/secrets/migrate": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/secrets/restore": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
     },
     "POST /invitations": {
       "family": "workspace",
@@ -2166,10 +2187,6 @@
       "family": "ui_redirects",
       "reason": "scout_routes.md classifies this route STATIC: an SPA page shell the gateway answers (WP-I4)."
     },
-    "GET /api/embeddings/status": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
     "GET /graph": {
       "family": "ui_redirects",
       "reason": "scout_routes.md classifies this route STATIC: an SPA page shell the gateway answers (WP-I4)."
@@ -2202,10 +2219,6 @@
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
     },
-    "POST /agent/tool": {
-      "family": "worker_keep",
-      "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
-    },
     "POST /engines/prepare-model": {
       "family": "worker_keep",
       "reason": "scout_routes.md classifies this route KEEP_WORKER (AI-worker box)."
@@ -2222,8 +2235,8 @@
   "source": {
     "classification": "scout_routes.md (v11.6.0 route inventory) + docs/v11.6.0_ONE_DOOR_PLAN.md",
     "module_attribution": "FastAPI route.endpoint.__module__ of the app built by scripts/export_openapi.py",
-    "operations": 496,
-    "paths": 451,
+    "operations": 501,
+    "paths": 456,
     "spec": "frontend/openapi.json",
     "spec_version": "11.8.0"
   }

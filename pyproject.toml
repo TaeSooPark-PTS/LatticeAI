@@ -85,21 +85,6 @@ local = [
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 voice = ["openai-whisper", "SpeechRecognition", "pydub"]
-# Neural retrieval on the worker: google/embeddinggemma-2 (768d, Apache-2.0)
-# needs sentence-transformers>=6.1, transformers>=5.18 and torchvision (its
-# processor imports it even for text-only use); the cross-encoder
-# reranker (BAAI/bge-reranker-v2-m3) loads through the same runtime. Weights
-# are never fetched at query time; absent runtime or weights degrade to the
-# 384d lattice-local-hash embedding and the RRF order.
-rag = [
-  "sentence-transformers>=6.1.0",
-  "transformers>=5.18.0",
-  "torchvision>=0.20",
-]
-# Pointer actuation (the six pyautogui tools on the worker). Not a core
-# dependency: a stock install answers capabilities.pointer_tools=false and
-# the tools stay "unavailable". `pip install "ltcai[pointer]"` opts in.
-pointer = ["pyautogui>=0.9.54"]
 all = [
   "pdfplumber>=0.11,<0.12",
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
@@ -107,7 +92,6 @@ all = [
   "openai-whisper",
   "SpeechRecognition",
   "pydub",
-  "pyautogui>=0.9.54",
 ]
 # Development-only checkers.
 dev = ["pdfplumber>=0.11,<0.12", "pytest-cov>=7,<8", "mypy>=1.14,<3"]
@@ -126,7 +110,7 @@ Changelog = "https://github.com/TaeSooPark-PTS/LatticeAI/blob/main/CHANGELOG.md"
 # ``server.py`` (the ``server:app`` compatibility shim) went with
 # ``latticeai/server_app.py``: the product application it proxied is
 # ``lattice-host`` now, and the worker is an ASGI factory, not a module global.
-packages = ["lattice_brain", "lattice_brain.graph", "lattice_brain.graph._kg_common", "lattice_brain.ingestion", "lattice_brain.multimodal", "lattice_brain.runtime", "latticeai", "latticeai.api", "latticeai.cli", "latticeai.core", "latticeai.core.embedding_providers", "latticeai.models", "latticeai.models.router", "latticeai.runtime", "latticeai.runtime.build_phases", "latticeai.services", "latticeai.services.model_runtime", "latticeai.tools"]
+packages = ["lattice_brain", "lattice_brain.graph", "lattice_brain.graph._kg_common", "lattice_brain.ingestion", "lattice_brain.multimodal", "latticeai", "latticeai.api", "latticeai.cli", "latticeai.core", "latticeai.models", "latticeai.models.router", "latticeai.runtime", "latticeai.runtime.build_phases", "latticeai.services", "latticeai.services.model_runtime", "latticeai.tools"]
 include-package-data = true
 
 [tool.setuptools.package-data]
@@ -253,7 +237,6 @@ max-complexity = 20
 "latticeai/cli/*.py" = ["E402", "SIM"]
 "latticeai/cli/entrypoint.py" = ["S606"]
 "latticeai/tools/*.py" = ["SIM", "B007"]
-"latticeai/core/tool_registry.py" = ["S604", "SIM", "B007"]
 "latticeai/services/engine_adapters.py" = ["S607", "SIM"]
 "latticeai/services/model_engines.py" = ["S603", "SIM"]
 "latticeai/services/model_loading.py" = ["S603", "SIM"]
@@ -270,7 +253,6 @@ max-complexity = 20
 "latticeai/models/*.py" = ["E402", "SIM"]
 "latticeai/runtime/*.py" = ["E402", "SIM"]
 "lattice_brain/*.py" = ["SIM", "B007", "B905"]
-"lattice_brain/runtime/*.py" = ["SIM", "B007"]
 
 [tool.mypy]
 # Every file that ships. 10.2.0 started with 13 hand-picked modules and 10.4.0
@@ -314,15 +296,12 @@ files = [
   "lattice_brain/multimodal/ports.py",
   "lattice_brain/multimodal/video.py",
   "lattice_brain/quiet.py",
-  "lattice_brain/runtime/__init__.py",
-  "lattice_brain/runtime/hooks.py",
   "lattice_brain/utils.py",
   "latticeai/__init__.py",
   "latticeai/api/__init__.py",
   "latticeai/api/agent_worker_seam.py",
   "latticeai/api/health.py",
   "latticeai/api/models.py",
-  "latticeai/api/search.py",
   "latticeai/api/worker_compute.py",
   "latticeai/api/worker_seams.py",
   "latticeai/app_factory.py",
@@ -332,12 +311,6 @@ files = [
   "latticeai/core/__init__.py",
   "latticeai/core/config.py",
   "latticeai/core/csrf.py",
-  "latticeai/core/embedding_providers/__init__.py",
-  "latticeai/core/embedding_providers/base.py",
-  "latticeai/core/embedding_providers/captions.py",
-  "latticeai/core/embedding_providers/profiles.py",
-  "latticeai/core/embedding_providers/text.py",
-  "latticeai/core/embedding_providers/vision.py",
   "latticeai/core/hf_revisions.py",
   "latticeai/core/http_origin.py",
   "latticeai/core/io_utils.py",
@@ -345,16 +318,12 @@ files = [
   "latticeai/core/model_compat.py",
   "latticeai/core/model_resolution.py",
   "latticeai/core/module_probe.py",
-  "latticeai/core/permission_mode.py",
   "latticeai/core/policy.py",
   "latticeai/core/quiet.py",
-  "latticeai/core/rerankers.py",
   "latticeai/core/security.py",
   "latticeai/core/sessions.py",
   "latticeai/core/sse.py",
   "latticeai/core/timeutil.py",
-  "latticeai/core/tool_governor.py",
-  "latticeai/core/tool_registry.py",
   "latticeai/core/users.py",
   "latticeai/models/__init__.py",
   "latticeai/models/model_providers.py",
@@ -371,7 +340,6 @@ files = [
   "latticeai/runtime/__init__.py",
   "latticeai/runtime/access_runtime.py",
   "latticeai/runtime/bootstrap.py",
-  "latticeai/runtime/brain_runtime.py",
   "latticeai/runtime/build_phases/__init__.py",
   "latticeai/runtime/build_phases/features.py",
   "latticeai/runtime/build_phases/foundation.py",
@@ -403,11 +371,8 @@ files = [
   "latticeai/services/p_reinforce.py",
   "latticeai/services/process_audit.py",
   "latticeai/services/product_readiness.py",
-  "latticeai/services/search_service.py",
-  "latticeai/services/tool_dispatch.py",
   "latticeai/services/voice_capture.py",
   "latticeai/tools/__init__.py",
-  "latticeai/tools/computer.py",
   "latticeai/tools/documents.py",
   "latticeai/worker_app.py"
 ]

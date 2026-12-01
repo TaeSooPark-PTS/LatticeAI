@@ -17,6 +17,7 @@ export function embeddingStateLabel(state: unknown, language: Language) {
   if (value === "fallback" || value === "hash" || value === "local") {
     return t(language, "library.embedding.state.fallback");
   }
+  if (value === "unavailable") return t(language, "library.embedding.state.unavailable");
   return t(language, "library.embedding.state.unknown");
 }
 

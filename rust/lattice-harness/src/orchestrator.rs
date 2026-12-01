@@ -16,8 +16,8 @@ use lattice_harness_api::model::{
 use lattice_harness_api::retrieval::{RepoMapRequest, RetrievalQuery};
 use lattice_harness_api::security::{ActionKind, ActionRequest, PolicyDecision};
 use lattice_harness_api::tool::{
-    BreakerAction, DagNode, ToolDag, ToolDescriptor, ToolReport, VerificationReport,
-    VerificationRequest, Verdict,
+    BreakerAction, DagNode, ToolDag, ToolDescriptor, ToolReport, Verdict, VerificationReport,
+    VerificationRequest,
 };
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde_json::Value;
@@ -153,8 +153,13 @@ impl Orchestrator {
                     };
                     let source = format!("memory:{}", record.id);
                     stable.push(
-                        ContextSegment::new(category, Stability::SessionStable, source, record.text)
-                            .with_priority(120),
+                        ContextSegment::new(
+                            category,
+                            Stability::SessionStable,
+                            source,
+                            record.text,
+                        )
+                        .with_priority(120),
                     );
                 }
             }
@@ -239,11 +244,10 @@ impl Orchestrator {
         recorder: &TrajectoryRecorder,
     ) -> HarnessResult<Lane> {
         let decision = self.deps.router.route(routing)?;
-        let backend = self
-            .deps
-            .router
-            .backend(&decision.model)
-            .ok_or_else(|| HarnessError::not_found(format!("backend for {}", decision.model)))?;
+        let backend =
+            self.deps.router.backend(&decision.model).ok_or_else(|| {
+                HarnessError::not_found(format!("backend for {}", decision.model))
+            })?;
         let profile = backend.profile();
         let mode = decision.mode;
         recorder.emit(TrajectoryEvent::Routed { decision });
@@ -300,10 +304,10 @@ impl Orchestrator {
         };
         let mut rebuilt: Vec<ChatMessage> = Vec::new();
         let mut repinned: Vec<usize> = Vec::new();
-        for index in 0..cut {
+        for (index, message) in state.transcript.iter().enumerate().take(cut) {
             if pinned.contains(&index) {
                 repinned.push(rebuilt.len());
-                rebuilt.push(state.transcript[index].clone());
+                rebuilt.push(message.clone());
             }
         }
         repinned.push(rebuilt.len());
@@ -311,11 +315,11 @@ impl Orchestrator {
             Role::User,
             format!("Summary of earlier steps:\n{}", result.summary),
         ));
-        for index in cut..length {
+        for (index, message) in state.transcript.iter().enumerate().take(length).skip(cut) {
             if pinned.contains(&index) {
                 repinned.push(rebuilt.len());
             }
-            rebuilt.push(state.transcript[index].clone());
+            rebuilt.push(message.clone());
         }
         state.transcript = rebuilt;
         state.pinned = repinned;
@@ -447,8 +451,8 @@ impl Orchestrator {
             context: Value::Null,
         };
         let decision = self.deps.policy.evaluate(&egress);
-        if let PolicyDecision::Deny { rule, reason } | PolicyDecision::RequireApproval { rule, reason } =
-            decision
+        if let PolicyDecision::Deny { rule, reason }
+        | PolicyDecision::RequireApproval { rule, reason } = decision
         {
             context.recorder.emit(TrajectoryEvent::PolicyDecision {
                 action: format!("model_egress:{model}"),
@@ -733,7 +737,11 @@ impl Orchestrator {
         }
     }
 
-    pub async fn run(&self, request: TaskRequest, cancel: CancelToken) -> HarnessResult<RunOutcome> {
+    pub async fn run(
+        &self,
+        request: TaskRequest,
+        cancel: CancelToken,
+    ) -> HarnessResult<RunOutcome> {
         let started = Instant::now();
         let recorder = Arc::new(TrajectoryRecorder::new(
             request.run_id.clone(),

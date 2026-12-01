@@ -152,10 +152,11 @@ impl ComputerUseDriver {
                     return false;
                 };
                 match other {
-                    PostCondition::ElementExists { role, label } => snapshot
-                        .elements
-                        .iter()
-                        .any(|element| &element.role == role && element.label.contains(label.as_str())),
+                    PostCondition::ElementExists { role, label } => {
+                        snapshot.elements.iter().any(|element| {
+                            &element.role == role && element.label.contains(label.as_str())
+                        })
+                    }
                     PostCondition::ElementValue { element_id, equals } => {
                         snapshot.elements.iter().any(|element| {
                             &element.id == element_id
@@ -165,7 +166,9 @@ impl ComputerUseDriver {
                     PostCondition::WindowTitleContains { text } => {
                         snapshot.window_title.contains(text.as_str())
                     }
-                    PostCondition::AppFrontmost { bundle_id } => &snapshot.app_bundle_id == bundle_id,
+                    PostCondition::AppFrontmost { bundle_id } => {
+                        &snapshot.app_bundle_id == bundle_id
+                    }
                     PostCondition::Unchecked | PostCondition::ScreenChanged { .. } => false,
                 }
             }
@@ -310,7 +313,10 @@ mod tests {
     }
 
     impl UiInspector for FakeDesktop {
-        fn inspect<'a>(&'a self, _request: InspectRequest) -> BoxFuture<'a, HarnessResult<UiSnapshot>> {
+        fn inspect<'a>(
+            &'a self,
+            _request: InspectRequest,
+        ) -> BoxFuture<'a, HarnessResult<UiSnapshot>> {
             Box::pin(async move {
                 let typed = !lock(&self.injected).is_empty();
                 Ok(UiSnapshot {

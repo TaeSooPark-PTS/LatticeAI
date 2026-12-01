@@ -69,18 +69,6 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "온도는 {min}에서 {max} 사이여야 합니다.",
         "en": "Temperature has to be between {min} and {max}.",
     },
-    "agent_seam.tool_blocked": {
-        "ko": "'{tool}' 도구는 어떤 모드에서도 차단됩니다 ({reason}).",
-        "en": "'{tool}' is blocked in every mode ({reason}).",
-    },
-    "agent_seam.tool_fail_closed": {
-        "ko": "'{tool}' 도구는 기존 내용을 바꾸지만 검토할 수 있는 제안으로 만들 수 없어 차단했습니다 ({reason}).",
-        "en": "'{tool}' would change existing content but cannot be staged as a reviewable proposal, so it is blocked ({reason}).",
-    },
-    "agent_seam.tool_required": {
-        "ko": "실행할 도구 이름이 필요합니다.",
-        "en": "A tool name to run is required.",
-    },
     "auth.user_not_found": {
         "ko": "사용자를 찾을 수 없습니다.",
         "en": "No such user.",
@@ -149,10 +137,6 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ko": "본문을 base64로 읽지 못했습니다: {reason}",
         "en": "The payload is not valid base64: {reason}",
     },
-    "worker_compute.embedder_unavailable": {
-        "ko": "임베딩 공급자가 연결되어 있지 않습니다.",
-        "en": "No embedding provider is connected to this worker.",
-    },
     "worker_compute.extract_llm_unavailable": {
         "ko": "개념 추출에 사용할 모델이 준비되지 않았습니다.",
         "en": "A model is unavailable for concept extraction.",
@@ -160,10 +144,6 @@ MESSAGES: Dict[str, Dict[str, str]] = {
     "worker_compute.extract_kind_invalid": {
         "ko": "'{kind}' 은(는) 추출 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
         "en": "'{kind}' is not an extraction kind. Use one of {allowed}.",
-    },
-    "worker_compute.kind_invalid": {
-        "ko": "'{kind}' 은(는) 임베딩 종류가 아닙니다. {allowed} 중 하나여야 합니다.",
-        "en": "'{kind}' is not an embedding kind. Use one of {allowed}.",
     },
     "workflow.checkpoint_failed": {
         "ko": "워크플로 실행 상태를 저장하지 못했습니다.",

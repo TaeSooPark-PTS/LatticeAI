@@ -51,7 +51,7 @@ flowchart LR
 
 ## Runtime and data boundaries
 
-- **Native runtime.** Markdown ingestion and keyword search can run with the Python worker disabled. Rust also handles PDF text extraction and DOCX, XLSX, PPTX, and PDF generation. The worker covers capabilities such as model loading, embedding or reranking, speech transcription, and selected parsing fallbacks. The [worker allowlist](rust/fixtures/worker_allowlist.json) defines the routes the host can forward.
+- **Native runtime.** Markdown ingestion and keyword search can run with the Python worker disabled. Rust also handles PDF text extraction, DOCX, XLSX, PPTX, and PDF generation, and text embedding and reranking through ONNX Runtime. The worker covers model loading, speech transcription, and selected parsing fallbacks. The [worker allowlist](rust/fixtures/worker_allowlist.json) defines the routes the host can forward.
 - **Approvals.** The host enforces authentication and workspace scope. Changes to existing user files that require approval go through Review Center. Workflow runs persist checkpoints so they can resume after a restart, including steps waiting for approval.
 - **Storage and networking.** SQLite holds the live graph. Local-only is the default network policy. Cloud model use requires opt-in and goes through egress controls. Encrypted `.latticebrain` archives support backup and restore.
 

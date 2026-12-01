@@ -98,7 +98,8 @@ use std::sync::{Arc, Mutex};
 use lattice_agent::kernel::agentloop::{LoopDeps, Prompts, RunRequest, Runtime};
 use lattice_agent::kernel::policy::PolicyTable;
 use lattice_agent::kernel::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
-use lattice_agent::seam::worker::WorkerClient;
+use lattice_agent::seam::worker::{ToolOutcome, WorkerClient};
+use lattice_agent::tools::ToolHost;
 use serde_json::json;
 
 pub fn loop_golden(name: &str) -> Value {
@@ -178,9 +179,9 @@ impl ReplayWorker {
         }
     }
 
-    fn dispatch(&self, body: &Value) -> Value {
-        let tool = body["tool"].as_str().unwrap_or_default().to_string();
-        let args = body["args"].clone();
+    pub fn replay(&self, tool: &str, args: &Value) -> Value {
+        let tool = tool.to_string();
+        let args = args.clone();
         self.observed
             .lock()
             .expect("lock")
@@ -255,30 +256,19 @@ pub async fn start_replay_worker(root: &Path) -> ReplayServer {
         root: Mutex::new(root.to_path_buf()),
         ..ReplayWorker::default()
     });
-    let app = axum::Router::new()
-        .route(
-            "/agent/llm",
-            axum::routing::post({
-                let state = Arc::clone(&worker);
-                move |axum::Json(body): axum::Json<Value>| {
-                    let state = Arc::clone(&state);
-                    async move {
-                        state.record_prompt(&body);
-                        axum::Json(json!({"text": state.next_completion()}))
-                    }
+    let app = axum::Router::new().route(
+        "/agent/llm",
+        axum::routing::post({
+            let state = Arc::clone(&worker);
+            move |axum::Json(body): axum::Json<Value>| {
+                let state = Arc::clone(&state);
+                async move {
+                    state.record_prompt(&body);
+                    axum::Json(json!({"text": state.next_completion()}))
                 }
-            }),
-        )
-        .route(
-            "/agent/tool",
-            axum::routing::post({
-                let state = Arc::clone(&worker);
-                move |axum::Json(body): axum::Json<Value>| {
-                    let state = Arc::clone(&state);
-                    async move { axum::Json(state.dispatch(&body)) }
-                }
-            }),
-        );
+            }
+        }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -295,22 +285,41 @@ pub struct RecordingHost {
     worker: Arc<ReplayWorker>,
 }
 
-impl lattice_agent::tools::ToolHost for RecordingHost {
+impl RecordingHost {
+    fn replays(&self, tool: &str) -> bool {
+        let recorded = matches!(tool, "web_fetch" | "web_search" | "computer_ui_inspect")
+            || lattice_agent::tools::pointer::POINTER_TOOLS.contains(&tool)
+            || !self.inner.handles(tool);
+        recorded && self.worker.has_front_tool_call(tool)
+    }
+}
+
+impl ToolHost for RecordingHost {
     fn handles(&self, tool: &str) -> bool {
-        if matches!(tool, "web_fetch" | "web_search" | "computer_ui_inspect")
-            && self.worker.has_front_tool_call(tool)
-        {
-            return false;
-        }
-        self.inner.handles(tool)
+        self.replays(tool) || self.inner.handles(tool)
     }
 
     fn execute<'a>(
         &'a self,
         call: lattice_agent::tools::NativeCall<'a>,
     ) -> lattice_agent::tools::ToolFuture<'a> {
-        self.worker
-            .observe(call.tool, &Value::Object(call.args.clone()));
+        let args = Value::Object(call.args.clone());
+        if self.replays(call.tool) {
+            let answer = self.worker.replay(call.tool, &args);
+            return Box::pin(async move {
+                match answer.get("result") {
+                    Some(result) => ToolOutcome::Result(result.clone()),
+                    None => ToolOutcome::Error(
+                        answer
+                            .get("error")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    ),
+                }
+            });
+        }
+        self.worker.observe(call.tool, &args);
         self.inner.execute(call)
     }
 }

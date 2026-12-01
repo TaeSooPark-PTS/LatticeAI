@@ -1,10 +1,10 @@
 use std::time::{Duration, Instant};
 
 use lattice_core::pytext::{round6, truncate_chars};
-use lattice_core::worker::{WorkerRetryPolicy, WorkerSeamClient};
+use lattice_core::text_models::{TextModelError, TextModels};
 use serde_json::{json, Map, Value};
 
-pub const RERANK_PATH: &str = "/worker/rerank";
+pub const RERANK_UNAVAILABLE: &str = "rerank_unavailable";
 pub const RERANK_ENV: &str = "LATTICEAI_RERANK";
 pub const RERANK_TIMEOUT_ENV: &str = "LATTICEAI_RERANK_TIMEOUT_MS";
 pub const RERANK_CANDIDATES_ENV: &str = "LATTICEAI_RERANK_CANDIDATES";
@@ -187,27 +187,6 @@ pub fn apply_rerank_scores(
     promoted_ids
 }
 
-fn parse_scores(payload: &Value, expected: usize) -> Result<Vec<f64>, String> {
-    let rows = payload
-        .get("scores")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "rerank response missing scores".to_string())?;
-    if rows.len() != expected {
-        return Err(format!(
-            "rerank returned {} scores for {expected} candidates",
-            rows.len()
-        ));
-    }
-    rows.iter()
-        .map(|value| {
-            value
-                .as_f64()
-                .filter(|number| number.is_finite())
-                .ok_or_else(|| "rerank score is not a finite number".to_string())
-        })
-        .collect()
-}
-
 pub fn rerank_candidate_count(
     query: &str,
     matches: &[Value],
@@ -238,7 +217,7 @@ pub fn rerank_candidate_documents(
 }
 
 pub async fn rerank_matches(
-    seam: Option<&WorkerSeamClient>,
+    models: &TextModels,
     query: &str,
     matches: &mut Vec<Value>,
     config: &RerankConfig,
@@ -252,21 +231,12 @@ pub async fn rerank_matches(
         }
     };
     let query = query.trim();
-    let Some(seam) = seam else {
-        return RerankOutcome::fallback("rerank_seam_unavailable", candidates, started);
-    };
     let documents = match rerank_candidate_documents(matches, candidates) {
         Ok(documents) => documents,
         Err(reason) => return RerankOutcome::fallback(reason, candidates, started),
     };
-    let client = seam.clone().with_timeout(config.timeout);
-    let body = json!({"query": query, "documents": documents});
-    let policy = WorkerRetryPolicy {
-        max_retries: 0,
-        ..WorkerRetryPolicy::default()
-    };
-    let call = client.post_idempotent_compute_with_policy(RERANK_PATH, &body, policy);
-    let payload = match tokio::time::timeout(config.timeout, call).await {
+    let call = models.rerank(query, &documents);
+    let scored = match tokio::time::timeout(config.timeout, call).await {
         Err(_) => {
             return RerankOutcome::fallback(
                 format!("rerank_timeout_after_{}ms", config.timeout.as_millis()),
@@ -274,30 +244,34 @@ pub async fn rerank_matches(
                 started,
             )
         }
-        Ok(Err(error)) => {
-            return RerankOutcome::fallback(format!("rerank_failed: {error}"), candidates, started)
+        Ok(Err(TextModelError::Unavailable(_))) => {
+            return RerankOutcome::fallback(RERANK_UNAVAILABLE, candidates, started)
         }
-        Ok(Ok(payload)) => payload,
-    };
-    let scores = match parse_scores(&payload, candidates) {
-        Ok(scores) => scores,
-        Err(reason) => {
+        Ok(Err(TextModelError::Failed {
+            message,
+            transient: true,
+        })) => {
             return RerankOutcome::fallback(
-                format!("rerank_invalid: {reason}"),
+                format!("rerank_failed: {message}"),
                 candidates,
                 started,
             )
         }
+        Ok(Err(TextModelError::Failed { message, .. })) => {
+            return RerankOutcome::fallback(
+                format!("rerank_invalid: {message}"),
+                candidates,
+                started,
+            )
+        }
+        Ok(Ok(scored)) => scored,
     };
-    let promoted = apply_rerank_scores(matches, &scores, config.promote);
+    let promoted = apply_rerank_scores(matches, &scored.scores, config.promote);
     RerankOutcome {
         applied: true,
         strategy: STRATEGY_CROSS_ENCODER,
         reason: None,
-        model_id: payload
-            .get("model_id")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        model_id: Some(scored.model_id),
         candidates,
         promoted,
         elapsed_ms: started.elapsed().as_millis() as u64,
@@ -305,7 +279,7 @@ pub async fn rerank_matches(
 }
 
 pub async fn rerank_report(
-    seam: Option<&WorkerSeamClient>,
+    models: &TextModels,
     query: &str,
     report: &mut Value,
     config: &RerankConfig,
@@ -316,7 +290,7 @@ pub async fn rerank_report(
         .map(std::mem::take);
     let had_matches = taken.is_some();
     let mut matches = taken.unwrap_or_default();
-    let outcome = rerank_matches(seam, query, &mut matches, config).await;
+    let outcome = rerank_matches(models, query, &mut matches, config).await;
     if let Some(object) = report.as_object_mut() {
         if had_matches {
             object.insert("matches".into(), Value::Array(matches));

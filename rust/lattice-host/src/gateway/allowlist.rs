@@ -157,7 +157,7 @@ mod tests {
     fn the_compiled_fixture_parses_and_is_not_empty() {
         let allowlist = Allowlist::shared();
         assert!(!allowlist.is_empty());
-        assert_eq!(allowlist.len(), 16);
+        assert_eq!(allowlist.len(), 12);
         assert_eq!(allowlist.len(), allowlist.routes().len());
         for group in ["product", "state_seam", "compute_seam"] {
             assert!(
@@ -173,9 +173,7 @@ mod tests {
         for (method, path) in [
             (Method::GET, "/health"),
             (Method::POST, "/agent/llm"),
-            (Method::POST, "/agent/tool"),
-            (Method::POST, "/worker/embed"),
-            (Method::POST, "/worker/rerank"),
+            (Method::POST, "/worker/extract"),
             (Method::POST, "/worker/llm/stream"),
             (Method::GET, "/models"),
             (Method::POST, "/models/load"),
@@ -221,6 +219,9 @@ mod tests {
             (Method::DELETE, "/models/unload-all"),
             (Method::POST, "/engines/pull-model"),
             (Method::POST, "/worker/multimodal/describe"),
+            (Method::POST, concat!("/worker", "/embed")),
+            (Method::POST, concat!("/worker", "/rerank")),
+            (Method::GET, "/api/embeddings/status"),
         ] {
             assert!(!allowlist.allows(&method, path), "{method} {path}");
         }

@@ -48,6 +48,12 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
          unregenerated fixture would keep proxying it, and the browser would \
          then get the *worker's* 404 instead of the front door's",
     ),
+    (
+        "/usr/bin/sandbox-exec",
+        "lattice-sandbox/src/config.rs",
+        "the macOS Seatbelt launcher binary the sandbox executor spawns; a \
+         filesystem path, never an HTTP request to the worker",
+    ),
 ];
 
 const KNOWN_STRANDED_SEAM_PATHS: &[(&str, usize, &str)] = &[];

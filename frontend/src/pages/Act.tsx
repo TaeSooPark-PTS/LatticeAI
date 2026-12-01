@@ -1,5 +1,6 @@
 import * as React from "react";
 import "@/i18n/workspace";
+import "@/i18n/harness";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, PauseCircle, Play, ShieldCheck, Workflow } from "lucide-react";
 import { latticeApi } from "@/api/client";
@@ -14,8 +15,10 @@ import { ReviewInbox } from "@/features/review/ReviewInbox";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n";
 import { navigateHash } from "@/features/brain/navigation";
+import { harnessEnabled } from "@/features/harness/harnessHelpers";
+import { useHarnessStatus } from "@/features/harness/useHarnessStatus";
 
-type ActTab = "runs" | "agents" | "workflows" | "hooks" | "tools";
+type ActTab = "runs" | "agents" | "workflows" | "hooks" | "tools" | "harness";
 type RunsSubTab = "review" | "runs";
 
 const runsSubTabs: Array<{ id: RunsSubTab; labelKey: string }> = [
@@ -29,7 +32,10 @@ const heroCopy: Record<ActTab, { titleKey: string; copyKey: string }> = {
   workflows: { titleKey: "act.title.workflows", copyKey: "act.copy.workflows" },
   hooks: { titleKey: "act.title.safeguards", copyKey: "act.copy.safeguards" },
   tools: { titleKey: "act.title.permissions", copyKey: "act.copy.permissions" },
+  harness: { titleKey: "harness.title", copyKey: "harness.description" },
 };
+
+const harnessTab = { id: "harness" as ActTab, labelKey: "harness.tab" };
 
 const tabs: Array<{ id: ActTab; labelKey: string; advancedLabelKey?: string }> = [
   { id: "runs", labelKey: "act.tab.runs" },
@@ -45,6 +51,9 @@ const RunsListPanel = React.lazy(() =>
 const WorkflowsPanel = React.lazy(() =>
   import("@/features/act/WorkflowsPanel").then((module) => ({ default: module.WorkflowsPanel })),
 );
+const HarnessPanel = React.lazy(() =>
+  import("@/features/harness/HarnessPanel").then((module) => ({ default: module.HarnessPanel })),
+);
 const MultiAgentPanel = React.lazy(() =>
   import("@/features/act/MultiAgentPanel").then((module) => ({ default: module.MultiAgentPanel })),
 );
@@ -53,7 +62,7 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
   const [tab, setTab] = React.useState<ActTab>(() => {
-    if (initialTab === "agents" || initialTab === "workflows" || initialTab === "hooks" || initialTab === "tools") return initialTab;
+    if (initialTab === "agents" || initialTab === "workflows" || initialTab === "hooks" || initialTab === "tools" || initialTab === "harness") return initialTab;
     return "runs";
   });
   const [runsSubTab, setRunsSubTab] = React.useState<RunsSubTab>(initialTab === "runs" ? "runs" : "review");
@@ -68,7 +77,7 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
       setRunsSubTab("runs");
       return;
     }
-    if (tabs.some((item) => item.id === initialTab)) setTab(initialTab as ActTab);
+    if (tabs.some((item) => item.id === initialTab) || initialTab === harnessTab.id) setTab(initialTab as ActTab);
   }, [initialTab]);
   const selectTab = (next: ActTab) => {
     setTab(next);
@@ -78,7 +87,11 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
     setRunsSubTab(next);
     navigateHash(next === "review" ? "/review" : "/runs");
   };
-  const { titleKey, copyKey } = heroCopy[tab];
+  const harnessOn = harnessEnabled(useHarnessStatus().data);
+  const activeTab: ActTab = tab === "harness" && !harnessOn ? "runs" : tab;
+  const baseTabs = mode === "basic" ? tabs.filter((item) => item.id === "runs" || item.id === "agents" || item.id === "workflows") : tabs;
+  const visibleTabs = harnessOn ? [...baseTabs, harnessTab] : baseTabs;
+  const { titleKey, copyKey } = heroCopy[activeTab];
   return (
     <div className="product-page act-page space-y-5">
       <header className="page-hero">
@@ -87,14 +100,14 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
         <p className="page-copy">{t(language, copyKey)}</p>
       </header>
       <Tabs
-        tabs={(mode === "basic" ? tabs.filter((item) => item.id === "runs" || item.id === "agents" || item.id === "workflows") : tabs).map((item) => ({
+        tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({
           id: item.id,
           label: t(language, mode === "basic" || !item.advancedLabelKey ? item.labelKey : item.advancedLabelKey),
         }))}
-        value={tab}
+        value={activeTab}
         onChange={(id) => selectTab(id as ActTab)}
       />
-      {tab === "runs" ? <RunsPanel subTab={runsSubTab} onSubTabChange={selectRunsSubTab} /> : null}
+      {activeTab === "runs" ? <RunsPanel subTab={runsSubTab} onSubTabChange={selectRunsSubTab} /> : null}
       {tab === "agents" ? <AgentsPanel /> : null}
       {tab === "workflows" ? (
         <LazyPanel language={language} resetKey="act-workflows">
@@ -103,6 +116,11 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
       ) : null}
       {tab === "hooks" ? <HooksPanel /> : null}
       {tab === "tools" ? <ToolsPanel /> : null}
+      {activeTab === "harness" ? (
+        <LazyPanel language={language} resetKey="act-harness">
+          <HarnessPanel />
+        </LazyPanel>
+      ) : null}
     </div>
   );
 }

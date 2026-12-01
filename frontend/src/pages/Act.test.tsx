@@ -623,3 +623,32 @@ describe("ActPage workflow export", () => {
     await waitFor(() => expect(names).toEqual(["주간 점검.json", "wf-2.json"]));
   });
 });
+
+describe("ActPage harness tab", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("stays hidden unless the host reports the harness flag on", async () => {
+    render({ harnessStatus: fail("Not Found", null, 404) }, {}, { initialTab: "harness" });
+    await waitFor(() => expect(screen.getAllByRole("tablist").length).toBe(2));
+    const [top] = screen.getAllByRole("tablist");
+    expect(within(top!).queryByRole("tab", { name: "하네스" })).toBeNull();
+    expect(within(top!).getByRole("tab", { name: "실행" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("adds the harness tab and panel when the flag is on", async () => {
+    const status = {
+      enabled: true,
+      kill_switch: { engaged: false, reason: null, engagements: 0 },
+      tcc: { accessibility: "unsupported", screen_recording: "unsupported" },
+      roles: [],
+      model_lanes: [],
+      keychain_available: false,
+      workspace_root: "/w",
+    };
+    render({ harnessStatus: ok(status) }, { language: "en" });
+    const tab = await screen.findByRole("tab", { name: "Harness" });
+    await userEvent.click(tab);
+    expect(await screen.findByTestId("harness-panel")).toBeTruthy();
+    expect(screen.getByText("Kill switch off")).toBeTruthy();
+  });
+});

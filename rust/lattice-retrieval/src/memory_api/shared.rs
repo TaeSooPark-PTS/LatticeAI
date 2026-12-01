@@ -8,6 +8,7 @@ use axum::response::Response;
 use lattice_auth::{AuthState, Identity, OrderedMap, ScopeMode};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use lattice_core::worker::WorkerSeamClient;
 use lattice_core::CoreError;
 
@@ -44,6 +45,7 @@ pub struct BrainState {
     store: Arc<Store>,
     graph: Option<GraphWriter>,
     seam: Option<WorkerSeamClient>,
+    text_models: TextModels,
     enable_graph: bool,
     now: NowFn,
     now_utc: UtcNowFn,
@@ -70,6 +72,7 @@ impl BrainState {
             store,
             graph: None,
             seam: None,
+            text_models: TextModels::none(),
             enable_graph: true,
             now: Arc::new(now_iso),
             now_utc: Arc::new(crate::brain_api::sampling::now_utc_secs),
@@ -166,6 +169,15 @@ impl BrainState {
 
     pub fn seam(&self) -> Option<&WorkerSeamClient> {
         self.seam.as_ref()
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
+        self
+    }
+
+    pub fn text_models(&self) -> &TextModels {
+        &self.text_models
     }
 
     pub fn require_user(&self, headers: &HeaderMap) -> Result<Identity, Response> {

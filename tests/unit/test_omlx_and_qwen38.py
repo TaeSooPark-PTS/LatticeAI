@@ -9,7 +9,6 @@ import pytest
 from latticeai.core.hf_revisions import PINNED_HF_REVISIONS
 from latticeai.core.model_resolution import ModelResolution
 from latticeai.models.model_providers import OPENAI_COMPATIBLE_PROVIDERS
-from latticeai.services.embedding_recommendation import get_public_mirror_repos
 from latticeai.services.engine_adapters import (
     ENGINE_ADAPTERS,
     default_local_engine_for_host,
@@ -32,6 +31,7 @@ from latticeai.services.model_runtime import loading as loading_mod
 from latticeai.services.model_runtime import status as status_mod
 from latticeai.services.model_runtime.download import (
     _call_hf_hub_download,
+    get_public_mirror_repos,
     hf_model_ready,
 )
 

@@ -165,6 +165,9 @@ pub async fn gateway_fallback(state: State<Arc<GatewayState>>, request: Request)
     if in_namespace(&path, "/rust") {
         return unknown_native(uri).await;
     }
+    if in_namespace(&path, "/harness") {
+        return not_found();
+    }
     if !state.allowlist().allows(request.method(), &path) {
         return not_found();
     }

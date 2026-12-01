@@ -35,7 +35,6 @@ PRODUCT_GATES: List[ProductGate] = [
         id="answer-proof",
         title="Answers carry memory proof and citations",
         evidence=[
-            "latticeai/api/search.py::embeddings_status",
             "rust/fixtures/golden/manifest.json",
         ],
     ),
@@ -46,10 +45,10 @@ PRODUCT_GATES: List[ProductGate] = [
             "latticeai/api/worker_compute.py::create_worker_compute_router",
             "latticeai/tools/documents.py::read_document",
             "rust/lattice-agent/src/tools/native_readonly/mod.rs",
-            "latticeai/core/tool_governor.py::classify_tool_call",
+            "rust/lattice-agent/src/kernel/governor.rs::pub fn classify_tool_call",
             "rust/lattice-agent/src/kernel/permission.rs::pub fn block_reason_for_tool",
             "tests/unit/test_worker_compute.py::test_a_text_document_comes_back_as_the_parser_matrix_reports_it",
-            "tests/unit/test_tool_registry.py::test_execute_tool_uses_registry",
+            "rust/lattice-agent/tests/native_tools.rs::a_tool_no_host_handles_is_refused_without_a_worker_call",
         ],
     ),
     ProductGate(
@@ -101,7 +100,7 @@ PRODUCT_GATES: List[ProductGate] = [
             "latticeai/worker_app.py::create_worker_app",
             "latticeai/worker_app.py::def create_worker_app",
             "latticeai/services/architecture_readiness.py::lattice-architecture-contract/v1",
-            "latticeai/core/tool_governor.py::MUTATING_TOOL_INVENTORY",
+            "rust/lattice-agent/src/kernel/governor.rs::MUTATING_TOOL_INVENTORY",
         ],
     ),
     ProductGate(
@@ -120,7 +119,6 @@ PRODUCT_GATES: List[ProductGate] = [
         evidence=[
             "tests/unit/test_worker_compute_extract.py::test_extract_returns_the_structures_ingestion_consumes",
             "tests/unit/test_cov_p1b_multimodal.py::test_extract_image_facts_unreadable_skipped_and_full_ports",
-            "tests/unit/test_t3_vision_embedding.py",
             "tests/unit/test_lattice_brain_isolation.py",
             "rust/lattice-ingest/tests/chunking_parity.rs",
         ],

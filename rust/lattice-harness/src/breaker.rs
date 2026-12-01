@@ -86,16 +86,16 @@ impl CircuitBreaker {
         let entry = self.counts.entry(signature.digest.clone()).or_insert(0);
         *entry += 1;
         let count = *entry;
-        let action = if count >= self.config.abort_after || self.total >= self.config.total_failure_cap
-        {
-            BreakerAction::Abort
-        } else if count >= self.config.escalate_after {
-            BreakerAction::Escalate
-        } else if count >= self.config.switch_after {
-            BreakerAction::SwitchStrategy
-        } else {
-            BreakerAction::Continue
-        };
+        let action =
+            if count >= self.config.abort_after || self.total >= self.config.total_failure_cap {
+                BreakerAction::Abort
+            } else if count >= self.config.escalate_after {
+                BreakerAction::Escalate
+            } else if count >= self.config.switch_after {
+                BreakerAction::SwitchStrategy
+            } else {
+                BreakerAction::Continue
+            };
         (count, action)
     }
 
@@ -122,9 +122,8 @@ mod tests {
     fn identical_failures_walk_the_ladder() {
         let mut breaker = CircuitBreaker::new(BreakerConfig::default());
         let failure = signature("tool", "read_file", &json!({"path": "a"}), "No such file");
-        let actions: Vec<BreakerAction> = (0..5)
-            .map(|_| breaker.record_failure(&failure).1)
-            .collect();
+        let actions: Vec<BreakerAction> =
+            (0..5).map(|_| breaker.record_failure(&failure).1).collect();
         assert_eq!(
             actions,
             vec![
@@ -140,10 +139,25 @@ mod tests {
 
     #[test]
     fn signatures_ignore_key_order_numbers_and_case() {
-        let left = signature("tool", "run", &json!({"a": 1, "b": 2}), "Timeout after 30 seconds");
-        let right = signature("tool", "run", &json!({"b": 2, "a": 1}), "timeout after 45  seconds");
+        let left = signature(
+            "tool",
+            "run",
+            &json!({"a": 1, "b": 2}),
+            "Timeout after 30 seconds",
+        );
+        let right = signature(
+            "tool",
+            "run",
+            &json!({"b": 2, "a": 1}),
+            "timeout after 45  seconds",
+        );
         assert_eq!(left, right);
-        let other = signature("tool", "run", &json!({"a": 2, "b": 2}), "Timeout after 30 seconds");
+        let other = signature(
+            "tool",
+            "run",
+            &json!({"a": 2, "b": 2}),
+            "Timeout after 30 seconds",
+        );
         assert_ne!(left, other);
     }
 

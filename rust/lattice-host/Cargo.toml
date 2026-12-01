@@ -34,8 +34,16 @@ lattice-auth = { workspace = true }
 lattice-platform = { workspace = true }
 lattice-chat = { workspace = true }
 lattice-harness = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-backends = { workspace = true }
+lattice-rag = { workspace = true }
+lattice-memory = { workspace = true }
+lattice-sandbox = { workspace = true }
+lattice-computer = { workspace = true }
+lattice-ipc = { workspace = true }
 rusqlite = { workspace = true }
 tower = { version = "0.5", default-features = false }
+futures-core = { workspace = true }
 # Only for kill(2)/SIGTERM on unix; every other platform falls back to the
 # std `Child::kill` path.
 libc = { workspace = true }

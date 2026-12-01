@@ -12,24 +12,18 @@ from fastapi.testclient import TestClient
 from latticeai.api import worker_compute
 from latticeai.api.agent_worker_seam import SEAM_ENV_VAR, SEAM_RATE_BUCKET
 from latticeai.api.worker_compute import (
-    EMBED_KINDS,
-    EMBED_MAX_BATCH,
-    PASSAGE_MAX_CHARS,
     WORKER_COMPUTE_MESSAGES,
     create_worker_compute_router,
 )
-from latticeai.core.embedding_providers import resolve_embedder
 from latticeai.core.messages import LANGUAGE_HEADER, MESSAGES
 from latticeai.services.voice_capture import MAX_AUDIO_BYTES
 
 USER = "worker@local"
 
 COMPUTE_PATHS = [
-    ("/worker/embed", {"texts": ["x"]}),
     ("/worker/parse", {"filename": "a.txt", "content_b64": ""}),
     ("/worker/asr", {"audio_b64": ""}),
     ("/worker/extract", {"text": "x"}),
-    ("/worker/rerank", {"query": "q", "documents": ["d"]}),
 ]
 
 
@@ -47,18 +41,14 @@ def _b64(data: bytes) -> str:
 
 def _client(
     *,
-    embedder: Any = "default",
     transcriber: Any = None,
     require_user: Any = None,
     recorder: Optional[Recorder] = None,
 ) -> TestClient:
-    if embedder == "default":
-        embedder = resolve_embedder("")
     recorder = recorder or Recorder()
     app = FastAPI()
     app.include_router(
         create_worker_compute_router(
-            embedder=embedder,
             transcriber=transcriber,
             require_user=require_user or (lambda request: USER),
             enforce_rate_limit=recorder.enforce,
@@ -99,7 +89,9 @@ def test_every_seam_authenticates_before_it_computes(path, body):
 def test_the_admitted_call_is_charged_to_the_per_step_seam_bucket():
     client = _client()
 
-    client.post("/worker/embed", json={"texts": ["hello"]})
+    client.post(
+        "/worker/parse", json={"filename": "a.txt", "content_b64": _b64(b"hello")}
+    )
 
     assert client.recorder.rate == [(USER, SEAM_RATE_BUCKET)]
 
@@ -110,150 +102,6 @@ def test_the_messages_are_bilingual_and_land_in_the_one_catalog():
         assert entry["ko"] and entry["en"] and entry["ko"] != entry["en"]
         assert any("가" <= ch <= "힣" for ch in entry["ko"])
         assert not any("가" <= ch <= "힣" for ch in entry["en"])
-
-
-def test_the_vectors_are_the_ones_the_write_path_would_have_stored():
-    from lattice_brain.embeddings import LocalEmbeddingModel
-
-    embedder = resolve_embedder("")
-    client = _client(embedder=embedder)
-    text = "Lattice AI 로컬 브레인 vector parity check"
-
-    body = client.post(
-        "/worker/embed", json={"texts": [text], "kind": "passage"}
-    ).json()
-
-    inline = embedder.provider.embed(text[:PASSAGE_MAX_CHARS])
-    assert body["vectors"] == [inline]
-    assert body["vectors"][0] == LocalEmbeddingModel().embed(text)
-    assert body["dim"] == embedder.provider.dim == len(inline)
-    assert body["provider"] == "hash"
-    assert body["model_id"] == embedder.provider.model_id
-    assert body["kind"] == "passage"
-
-
-def test_a_passage_is_clamped_where_the_write_path_clamps_it():
-    embedder = resolve_embedder("")
-    client = _client(embedder=embedder)
-    long_text = ("lattice " * 9_000) + "zetatoken"
-    assert len(long_text) > PASSAGE_MAX_CHARS
-
-    passage = client.post(
-        "/worker/embed", json={"texts": [long_text], "kind": "passage"}
-    ).json()
-    query = client.post(
-        "/worker/embed", json={"texts": [long_text], "kind": "query"}
-    ).json()
-
-    assert passage["vectors"] == [
-        embedder.provider.embed(long_text[:PASSAGE_MAX_CHARS])
-    ]
-    assert query["vectors"] == [embedder.provider.embed(long_text)]
-    assert passage["vectors"] != query["vectors"]
-
-
-def test_many_texts_come_back_in_the_order_they_were_sent():
-    client = _client()
-
-    body = client.post(
-        "/worker/embed", json={"texts": ["alpha", "beta", "gamma"]}
-    ).json()
-
-    provider = resolve_embedder("").provider
-    assert body["vectors"] == [provider.embed(t) for t in ("alpha", "beta", "gamma")]
-
-
-def test_an_embed_batch_over_the_cap_is_refused_without_calling_the_provider():
-    class CountingProvider:
-        dim = 384
-        model_id = "hash"
-        calls = 0
-
-        def embed_batch(self, texts):
-            self.calls += 1
-            return [[0.0] * 384 for _ in texts]
-
-    provider = CountingProvider()
-    resolved = type("Resolved", (), {"provider": provider, "active": "hash"})()
-    client = _client(embedder=resolved)
-
-    response = client.post(
-        "/worker/embed",
-        json={"texts": ["x"] * (EMBED_MAX_BATCH + 1)},
-        headers={LANGUAGE_HEADER: "en"},
-    )
-
-    assert response.status_code == 422
-    assert str(EMBED_MAX_BATCH) in response.json()["detail"]
-    assert str(EMBED_MAX_BATCH + 1) in response.json()["detail"]
-    assert provider.calls == 0
-
-
-def test_an_embed_batch_at_the_cap_still_embeds():
-    client = _client()
-
-    body = client.post(
-        "/worker/embed",
-        json={"texts": ["ok"] * EMBED_MAX_BATCH},
-    ).json()
-
-    assert len(body["vectors"]) == EMBED_MAX_BATCH
-
-
-def test_an_unknown_embedding_kind_is_refused_with_the_two_that_exist():
-    client = _client()
-
-    response = client.post(
-        "/worker/embed",
-        json={"texts": ["x"], "kind": "Document"},
-        headers={LANGUAGE_HEADER: "en"},
-    )
-
-    assert response.status_code == 422
-    assert "Document" in response.json()["detail"]
-    for kind in EMBED_KINDS:
-        assert kind in response.json()["detail"]
-
-
-def test_a_worker_without_an_embedder_says_so_instead_of_crashing():
-    client = _client(embedder=None)
-
-    response = client.post("/worker/embed", json={"texts": ["x"]})
-
-    assert response.status_code == 503
-    assert (
-        response.json()["detail"]
-        == MESSAGES["worker_compute.embedder_unavailable"]["ko"]
-    )
-
-
-def test_the_reported_identity_is_read_after_the_call_not_before():
-
-    class WidensOnFirstCall:
-        provider = "ollama"
-        dim = 384
-        model_id = "ollama:bge-m3:384"
-
-        def embed_batch(self, texts):
-            self.dim = 1024
-            self.model_id = "ollama:bge-m3:1024"
-            return [[0.5] * 1024 for _ in texts]
-
-    resolved = type(
-        "Resolved", (), {"provider": WidensOnFirstCall(), "active": "ollama"}
-    )()
-    client = _client(embedder=resolved)
-
-    body = client.post("/worker/embed", json={"texts": ["x"]}).json()
-
-    assert body["dim"] == 1024
-    assert body["model_id"] == "ollama:bge-m3:1024"
-    assert body["provider"] == "ollama"
-    assert body["semantic"] is True
-    assert body["grade"] == "production"
-    assert body["contract"]["dimension"] == 1024
-    assert body["contract"]["model_id"] == "ollama:bge-m3:1024"
-    assert body["contract"]["normalization"] == "l2"
 
 
 def test_a_text_document_comes_back_as_the_parser_matrix_reports_it():
@@ -461,7 +309,6 @@ def test_the_router_mounts_exactly_the_compute_paths():
     from latticeai.runtime.build_phases.worker_profile import WORKER_COMPUTE_ROUTES
 
     router = create_worker_compute_router(
-        embedder=None,
         require_user=lambda request: USER,
         enforce_rate_limit=lambda user, bucket: None,
     )
