@@ -308,6 +308,9 @@ pub fn values_match(expected: &Value, actual: &Value) -> bool {
             true
         }
         Value::String(token) if token.starts_with('$') => actual.is_string() || actual.is_number(),
+        Value::String(path) if cfg!(windows) && Path::new(path).is_absolute() => actual
+            .as_str()
+            .is_some_and(|got| Path::new(path) == Path::new(got)),
         Value::Object(exp) => {
             let Some(act) = actual.as_object() else {
                 return false;
