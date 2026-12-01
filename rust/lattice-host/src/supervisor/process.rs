@@ -114,6 +114,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    #[cfg(unix)]
     fn sh_command(script: &str) -> WorkerCommand {
         WorkerCommand {
             program: "/bin/sh".into(),
@@ -124,54 +125,110 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn spawned_worker_sees_the_pinned_environment() {
+    fn worker_fixture_command() -> WorkerCommand {
+        WorkerCommand {
+            program: std::env::current_exe()
+                .expect("test executable")
+                .to_string_lossy()
+                .into_owned(),
+            args: [
+                "--exact",
+                "supervisor::process::tests::worker_fixture",
+                "--nocapture",
+            ]
+            .map(str::to_string)
+            .into(),
+            cwd: None,
+            python_root: None,
+            origin: CommandOrigin::EnvOverride,
+        }
+    }
+
+    fn fixture_env(operation: &str, output: Option<&Path>) -> Vec<(String, String)> {
+        let mut env = vec![("LATTICEAI_TEST_WORKER_FIXTURE".into(), operation.into())];
+        if let Some(output) = output {
+            env.push((
+                "LATTICEAI_TEST_WORKER_OUTPUT".into(),
+                output.to_string_lossy().into_owned(),
+            ));
+        }
+        env
+    }
+
+    #[test]
+    fn worker_fixture() {
+        let Ok(operation) = std::env::var("LATTICEAI_TEST_WORKER_FIXTURE") else {
+            return;
+        };
+        let variable = |key: &str| std::env::var(key).expect("fixture env");
+        let keys: &[&str] = match operation.as_str() {
+            "pinned" => &[
+                "LATTICEAI_HOST",
+                "LATTICEAI_PORT",
+                "LATTICEAI_ENABLE_TELEGRAM",
+            ],
+            "gateway" => &["LATTICEAI_PORT", "LATTICEAI_CSRF_TRUSTED_ORIGINS"],
+            "extra" => &["LATTICEAI_PORT", "LATTICEAI_EXTRA"],
+            "logs" => {
+                println!("\nout");
+                eprintln!("err");
+                return;
+            }
+            "block" => {
+                std::fs::write(variable("LATTICEAI_TEST_WORKER_OUTPUT"), b"ready").expect("ready");
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+            _ => panic!("unknown worker fixture operation: {operation}"),
+        };
+        let value = keys
+            .iter()
+            .map(|key| variable(key))
+            .collect::<Vec<_>>()
+            .join("|");
+        std::fs::write(variable("LATTICEAI_TEST_WORKER_OUTPUT"), value).expect("output");
+    }
+
+    async fn worker_env_out(
+        operation: &str,
+        gateway: Option<u16>,
+        extra: &[(&str, &str)],
+    ) -> String {
         let dir = tempfile::tempdir().expect("tempdir");
-        let out = dir.path().join("env.txt");
-        let script = format!(
-            "printf '%s|%s|%s\\n' \"$LATTICEAI_HOST\" \"$LATTICEAI_PORT\" \
-             \"$LATTICEAI_ENABLE_TELEGRAM\" > {}",
-            out.display()
+        let path = dir.path().join("env.txt");
+        let mut env = fixture_env(operation, Some(&path));
+        env.extend(
+            extra
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.to_string())),
         );
         let mut child = spawn_worker(
-            &sh_command(&script),
+            &worker_fixture_command(),
             4899,
-            None,
+            gateway,
             None,
             None,
             &StaticProbe::new(),
-            &[],
+            &env,
         )
         .expect("spawn");
-        let status = child.wait().await.expect("wait");
-        assert!(status.success());
+        assert!(child.wait().await.expect("wait").success());
+        std::fs::read_to_string(path).expect("read")
+    }
+
+    #[tokio::test]
+    async fn spawned_worker_sees_the_pinned_environment() {
         assert_eq!(
-            std::fs::read_to_string(&out).expect("read"),
-            "127.0.0.1|4899|false\n"
+            worker_env_out("pinned", None, &[]).await,
+            "127.0.0.1|4899|false"
         );
     }
 
     #[tokio::test]
     async fn a_fronted_worker_process_receives_the_gateway_trusted_origins() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let out = dir.path().join("env.txt");
-        let script = format!(
-            "printf '%s|%s' \"$LATTICEAI_PORT\" \"$LATTICEAI_CSRF_TRUSTED_ORIGINS\" > {}",
-            out.display()
-        );
-        let mut child = spawn_worker(
-            &sh_command(&script),
-            4899,
-            Some(4825),
-            None,
-            None,
-            &StaticProbe::new(),
-            &[],
-        )
-        .expect("spawn");
-        child.wait().await.expect("wait");
         assert_eq!(
-            std::fs::read_to_string(&out).expect("read"),
+            worker_env_out("gateway", Some(4825), &[]).await,
             "4899|http://127.0.0.1:4825,http://localhost:4825"
         );
     }
@@ -180,40 +237,41 @@ mod tests {
     async fn stdout_and_stderr_land_in_the_sidecar_logs() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut child = spawn_worker(
-            &sh_command("echo out; echo err 1>&2"),
+            &worker_fixture_command(),
             4899,
             None,
             None,
             Some(dir.path()),
             &StaticProbe::new(),
-            &[],
+            &fixture_env("logs", None),
         )
         .expect("spawn");
-        child.wait().await.expect("wait");
+        assert!(child.wait().await.expect("wait").success());
         let (out_path, err_path) = log_paths(dir.path());
-        assert_eq!(std::fs::read_to_string(out_path).expect("out"), "out\n");
-        assert_eq!(std::fs::read_to_string(err_path).expect("err"), "err\n");
+        assert!(std::fs::read_to_string(out_path)
+            .expect("out")
+            .lines()
+            .any(|line| line == "out"));
+        assert_eq!(
+            std::fs::read_to_string(err_path).expect("err").trim(),
+            "err"
+        );
     }
 
     #[tokio::test]
     async fn extra_env_overrides_the_pinned_values() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let out = dir.path().join("env.txt");
-        let script = format!("printf '%s' \"$LATTICEAI_EXTRA\" > {}", out.display());
-        let mut child = spawn_worker(
-            &sh_command(&script),
-            4899,
-            None,
-            None,
-            None,
-            &StaticProbe::new(),
-            &[("LATTICEAI_EXTRA".to_string(), "yes".to_string())],
-        )
-        .expect("spawn");
-        child.wait().await.expect("wait");
-        assert_eq!(std::fs::read_to_string(&out).expect("read"), "yes");
+        assert_eq!(
+            worker_env_out(
+                "extra",
+                None,
+                &[("LATTICEAI_PORT", "4900"), ("LATTICEAI_EXTRA", "yes")]
+            )
+            .await,
+            "4900|yes"
+        );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn terminate_stops_a_normal_child_and_is_alive_flips() {
         let mut child = spawn_worker(
@@ -246,6 +304,7 @@ mod tests {
         panic!("child never signalled readiness at {}", marker.display());
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn force_kill_stops_a_child_that_ignores_sigterm() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -276,10 +335,45 @@ mod tests {
             .expect("wait");
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn child_handle_stops_a_worker_when_posix_signals_are_unavailable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let marker = dir.path().join("ready");
+        let mut child = spawn_worker(
+            &worker_fixture_command(),
+            4899,
+            None,
+            None,
+            None,
+            &StaticProbe::new(),
+            &fixture_env("block", Some(&marker)),
+        )
+        .expect("spawn");
+        wait_for_marker(&marker).await;
+        let pid = child.id().expect("child ID");
+        assert_eq!(terminate(pid), SignalOutcome::Unsupported);
+        assert!(child.try_wait().expect("running state").is_none());
+        assert_eq!(force_kill(pid), SignalOutcome::Unsupported);
+        tokio::time::timeout(Duration::from_secs(5), child.kill())
+            .await
+            .expect("child kill completes")
+            .expect("kill");
+        assert!(!child.wait().await.expect("exit status").success());
+    }
+
     #[test]
     fn signalling_a_dead_pid_reports_gone() {
-        assert_eq!(terminate(u32::MAX / 2), SignalOutcome::Gone);
-        assert!(!is_alive(u32::MAX / 2));
+        #[cfg(unix)]
+        {
+            assert_eq!(terminate(u32::MAX / 2), SignalOutcome::Gone);
+            assert!(!is_alive(u32::MAX / 2));
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(terminate(u32::MAX / 2), SignalOutcome::Unsupported);
+            assert_eq!(force_kill(u32::MAX / 2), SignalOutcome::Unsupported);
+        }
     }
 
     #[tokio::test]
