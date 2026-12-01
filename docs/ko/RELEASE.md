@@ -17,6 +17,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.1.0 — Native Runtime, Living Studio (2026-12-01)
+
+- 모델 백엔드, 검색, 메모리, 제한된 실행, macOS 조작, IPC, 평가를 통합하는 모델 독립형 Rust 하네스를 선택 기능으로 제공합니다.
+- Python torch 검색 스택과 Python 포인터 조작 및 중복 도구 거버넌스를 제거했습니다. Rust 호스트가 ONNX Runtime으로 텍스트·이미지 임베딩과 텍스트 재랭킹을 수행합니다. 검증된 모델 파일을 명시적으로 설치한 뒤 새 모델에 맞춰 인덱스를 다시 만들어야 합니다. 이미지 검색은 지원하며 이미지 캡션은 지원하지 않습니다.
+- 데스크톱을 Tauri 2.13과 대화상자 플러그인 2.9.0으로 올렸습니다. Linux GTK 의존성이 GHSA-wrw7-89jp-8q8g의 영향 버전 대신 glib 0.22.11을 선택하며, macOS와 Windows는 각 플랫폼의 네이티브 데스크톱 스택을 사용합니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.1.0.md).
+
+빌드 산출물 — `dist/ltcai-15.1.0-py3-none-any.whl`, `dist/ltcai-15.1.0.tar.gz`, `ltcai-15.1.0.tgz`, `dist/ltcai-15.1.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.1.0_aarch64.dmg`.
+
 ## v15.0.2 — Native Runtime, Living Studio (2026-11-30)
 
 - `src-tauri`의 Tauri 데스크톱 의존성 `serde_with`를 `3.17.0`에서 `3.25.0`으로 업데이트했습니다. ([PR #87](https://github.com/TaeSooPark-PTS/LatticeAI/pull/87))

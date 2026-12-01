@@ -33,7 +33,7 @@ pub(super) fn think_open() -> &'static Regex {
 
 pub(super) fn fence() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    compiled(&RE, "(?s)```([\\w.+-]*)[ \\t]*\\n(.*?)```")
+    compiled(&RE, "(?s)```([\\w.+-]*)[ \\t]*\\r?\\n(.*?)```")
 }
 
 pub(super) fn chat_line() -> &'static Regex {

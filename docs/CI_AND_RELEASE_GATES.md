@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-11-29. Current release: **15.0.2 — Native Runtime, Living Studio**.
+> **Status: canonical** — updated 2026-11-29. Current release: **15.1.0 — Native Runtime, Living Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -82,7 +82,7 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 | `actions/download-artifact` | `v7.0.0` | `37930b1c2abaa49bbe596cd826c3c89aef350131` |
 | `Swatinem/rust-cache` | `v2.9.3` | `d1527c8f67ef9af357290475d4af4b0fab8f12e0` |
 | `dtolnay/rust-toolchain` | `stable` | `b725eda525362e7cf34af9a7243cac1e3f01a7ec` |
-| `taiki-e/install-action` | `v2.90.8` | `fe3acb53a98b62c772db35de75ce0e4595e7ca8c` |
+| `taiki-e/install-action` | `v2.90.11` | `073e1fd0bc889c9aee68dbaaa927cde1b5653a83` |
 
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
@@ -137,3 +137,5 @@ Advisory / scheduled checks:
   tests and `twine check` on reused and rebuilt artifacts. Reruns backfill
   missing GitHub Release assets and reject digest conflicts.
 - Dependency audits rely on upstream advisory databases (OSV, npm registry); zero findings means no known advisories rather than formal proof of absence.
+
+The 15.1.0 validation toolchain is Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.

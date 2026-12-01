@@ -4,15 +4,15 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.0.2 — Native Runtime, Living Studio**.
+현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.0.2까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.1.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.0.x (최신) | 지원 |
+| 15.1.x (최신) | 지원 |
 | 14.9.x | 지원 |
 | 14.8.x | 지원 |
 | 14.6.x | 지원 |
@@ -146,4 +146,5 @@ Lattice AI를 `localhost` 외부에 노출할 경우:
 - 로컬 파일 보안은 사용자의 OS 계정, 디스크 암호화, 백업 정책에 의존합니다.
 - 클라우드 모델 프롬프트는 사용자가 명시적으로 활성화한 뒤 해당 공급자의 정책을 따릅니다.
 - 신뢰된 로컬 관리자는 Lattice AI 외부에서 로컬 파일과 프로세스 메모리를 검사할 수 있습니다.
-- Hugging Face 모델 다운로드: `scripts/verify_hf_model_registry.py`는 가중치 다운로드 없이 Hub 메타데이터를 정적 검증하고 `EmbeddingIndexContract`는 `model_revision`을 기록합니다. torch/transformers 기반 임베딩 로더(`latticeai/core/embedding_providers/`)는 삭제되었으므로 고정되지 않은 `from_pretrained()` 경로는 더 이상 존재하지 않습니다. 텍스트 임베딩과 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행되며, 모델은 `POST /harness/models/setup`으로 `<data dir>/models`에 한 번 설치되고 질의 시점에는 아무것도 다운로드하지 않습니다([`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md)의 Bandit `B615` 참고).
+- 네이티브 ONNX 모델 파일은 설치·로드 시 SHA-256으로 검증합니다. 질의 중에는 모델을 내려받지 않으며, 이미지 인덱스는 소유자 범위로 분리합니다.
+- Linux 데스크톱의 Tauri 2.13과 대화상자 플러그인 2.9.0은 GTK 0.19 및 glib 0.22.11을 사용해 GHSA-wrw7-89jp-8q8g의 영향 범위를 벗어납니다.

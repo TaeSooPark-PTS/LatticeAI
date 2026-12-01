@@ -129,7 +129,12 @@ impl Workspace {
             return ".".into();
         }
         path.strip_prefix(&self.root)
-            .map(|rest| rest.to_string_lossy().into_owned())
+            .map(|rest| {
+                rest.components()
+                    .map(|part| part.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            })
             .unwrap_or_else(|_| path.to_string_lossy().into_owned())
     }
 }

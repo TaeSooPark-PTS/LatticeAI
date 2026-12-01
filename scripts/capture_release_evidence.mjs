@@ -311,7 +311,7 @@ async function main() {
   }
   await brain3d.evaluate((host) => host.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(1800);
-  await shot(page, "05-memory-graph.png");
+  await shot(page, "05-memory-graph.png", { timeout: 90000 });
 
   await page.goto(`${baseURL}/app#/capture`, { waitUntil: "networkidle" });
   await page.locator("h1.page-title", { hasText: "어떤 자료를 기억할까요?" }).waitFor();

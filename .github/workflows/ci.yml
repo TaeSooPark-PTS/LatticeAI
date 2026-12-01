@@ -218,6 +218,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
+          toolchain: 1.100.0
           components: rustfmt, clippy
 
       - name: Cache cargo registry and build output
@@ -227,7 +228,7 @@ jobs:
           key: rust-core
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
 
@@ -255,6 +256,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
 
       - name: Cache cargo registry and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -263,7 +266,7 @@ jobs:
           key: rust-runtime
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
 
@@ -283,6 +286,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
 
       - name: Cache cargo registry and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -291,15 +296,17 @@ jobs:
           key: rust-windows
 
       - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest
 
-      - name: Test Rust workspace on Windows (nextest + doctests)
+      - name: Test Rust workspace on Windows
         working-directory: rust
-        run: |
-          cargo nextest run --workspace --no-fail-fast
-          cargo test --doc --workspace
+        run: cargo nextest run --workspace --no-fail-fast
+
+      - name: Test Rust doctests on Windows
+        working-directory: rust
+        run: cargo test --doc --workspace
 
   tauri-check:
     name: Desktop shell (Tauri check & tests)
@@ -311,6 +318,8 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
 
       - name: Cache cargo registry and Tauri build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -322,6 +331,39 @@ jobs:
 
       - name: Check & test src-tauri
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  tauri-linux-gtk:
+    name: Desktop shell (Linux GTK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.0
+
+      - name: Install GTK and WebKitGTK development packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri
+          key: tauri-linux-gtk
+
+      - name: Check desktop and GTK dialog linkage
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Verify the resolved GLib dependency
+        run: |
+          cargo tree --locked --manifest-path src-tauri/Cargo.toml --target x86_64-unknown-linux-gnu -i glib@0.22.11
+          cargo tree --locked --manifest-path src-tauri/Cargo.toml --target all --prefix none > /tmp/lattice-tauri-tree
+          test "$(awk '$1 == "glib" {print $2}' /tmp/lattice-tauri-tree | sort -u)" = "v0.22.11"
 
   docker-smoke:
     name: Docker image build smoke

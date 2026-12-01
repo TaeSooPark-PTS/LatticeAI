@@ -5,7 +5,7 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
-## [Unreleased]
+## [15.1.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - torch, torchvision, sentence-transformers, transformers를 제품에서 제거하고 `rag` pip extra를 없앴습니다. 텍스트 임베딩과 cross-encoder 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행됩니다(`lattice-rag` `OrtEmbedder` / `OrtReranker`, `lattice-core` `text_models::TextModels`로 주입).
 - 모델은 `POST /harness/models/setup`으로 `<data dir>/models`에 한 번 설치되며 질의 시점에는 다운로드하지 않습니다. 네이티브 벡터 인덱스 ID는 `onnx:<name>:<dim>`이고, 다른 모델의 벡터는 오래된 것(`needs_reindex`)으로 보고되며 섞이지 않습니다.
@@ -14,6 +14,11 @@
 - Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`(이제 `lattice-retrieval`이 네이티브 제공)를 제공하지 않으며, 워커 허용 목록은 12개 라우트입니다.
 - 새 설정 `LATTICEAI_HARNESS_EMBEDDING=native|http|off`, `LATTICEAI_ONNX_PROVIDER=auto|cpu`. `LATTICEAI_RERANKER`, `LATTICEAI_RERANKER_MODEL`, `LATTICEAI_EMBEDDING_CUSTOM_TARGET`, 임베딩 제공자 값 `auto|huggingface|mlx|custom`을 제거했습니다. `hash|ollama|openai`는 계속 동작합니다.
 - `latticeai/core/embedding_providers/`, `latticeai/core/rerankers.py`, `latticeai/services/embedding_recommendation.py`, `latticeai/runtime/brain_runtime.py`, `latticeai/api/search.py`, `latticeai/services/search_service.py`, `scripts/run_neural_retrieval_eval.py`를 삭제했습니다.
+
+- 모델 백엔드, 검색, 메모리, 제한된 실행, macOS 조작, IPC, 평가를 통합하는 모델 독립형 Rust 하네스를 선택 기능으로 제공합니다.
+- 데스크톱을 Tauri 2.13과 대화상자 플러그인 2.9.0으로 올렸습니다. Linux GTK 의존성이 GHSA-wrw7-89jp-8q8g의 영향 버전 대신 glib 0.22.11을 선택하며, macOS와 Windows는 각 플랫폼의 네이티브 데스크톱 스택을 사용합니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.1.0.md).
 
 ## [15.0.2] - 2026-11-30 — Native Runtime, Living Studio
 

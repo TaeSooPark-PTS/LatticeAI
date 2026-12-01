@@ -6,7 +6,7 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
-## [Unreleased]
+## [15.1.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - Removed torch, torchvision, sentence-transformers, and transformers from the product and dropped the `rag` pip extra. Text embedding and cross-encoder reranking run natively in `lattice-host` through ONNX Runtime (`lattice-rag` `OrtEmbedder` / `OrtReranker`, injected via `lattice-core` `text_models::TextModels`).
 - Models are installed once with `POST /harness/models/setup` into `<data dir>/models` and are never downloaded at query time. Native vector index ids are `onnx:<name>:<dim>`; vectors from another model are reported stale (`needs_reindex`) and never mixed.
@@ -15,6 +15,11 @@ existed at that release.
 - The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`, or `GET /api/embeddings/status` (now native in `lattice-retrieval`); the worker allowlist has 12 routes.
 - New settings `LATTICEAI_HARNESS_EMBEDDING=native|http|off` and `LATTICEAI_ONNX_PROVIDER=auto|cpu`. Removed `LATTICEAI_RERANKER`, `LATTICEAI_RERANKER_MODEL`, `LATTICEAI_EMBEDDING_CUSTOM_TARGET`, and the `auto|huggingface|mlx|custom` embedding provider values; `hash|ollama|openai` still work.
 - Deleted `latticeai/core/embedding_providers/`, `latticeai/core/rerankers.py`, `latticeai/services/embedding_recommendation.py`, `latticeai/runtime/brain_runtime.py`, `latticeai/api/search.py`, `latticeai/services/search_service.py`, and `scripts/run_neural_retrieval_eval.py`.
+
+- Introduces an opt-in, model-agnostic Rust harness for model backends, retrieval, memory, constrained execution, macOS interaction, IPC, and evaluation.
+- Updates the desktop to Tauri 2.13 and the dialog plugin to 2.9.0. Linux GTK dependencies now select glib 0.22.11 instead of the version affected by GHSA-wrw7-89jp-8q8g. macOS and Windows use their native desktop stacks.
+
+[Release notes](releases/RELEASE_NOTES_v15.1.0.md).
 
 ## [15.0.2] - 2026-11-30 — Native Runtime, Living Studio
 

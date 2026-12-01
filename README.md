@@ -14,16 +14,22 @@
 
 ## Try the app
 
-[**Download Lattice AI_15.0.2_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.0.2/Lattice.AI_15.0.2_aarch64.dmg) (Apple Silicon) · [Setup guide](docs/ONBOARDING.md)
+[**Download Lattice AI_15.1.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.1.0/Lattice.AI_15.1.0_aarch64.dmg) (Apple Silicon) · [Setup guide](docs/ONBOARDING.md)
 
-[Browse screenshots](output/release/v15.0.2/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.1.0/SCREENSHOT_INDEX.md)
+
+## What runs locally
+
+The Rust host handles indexing, text and image embeddings, and reranking with ONNX Runtime. Install the matching model assets explicitly and rebuild old indexes before using the native vector paths. Without a text model, keyword search remains available; image search reports when its model is unavailable.
+
+The optional Rust harness coordinates model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation. The Python worker still covers selected model and compute tasks, but the product no longer depends on the Python torch stack for search.
 
 ## Developer Quick Start
 
 On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
 
 ```bash
-git clone --branch v15.0.2 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.1.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -41,10 +47,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.0.2.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.1.0.md) · [Contributing](CONTRIBUTING.md)
 
 The default [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) is deterministic and does not call a model.
 
 ## Current Release
 
-Current release: **15.0.2 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.0.2.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.1.0 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.1.0.md) · [Changelog](docs/CHANGELOG.md)

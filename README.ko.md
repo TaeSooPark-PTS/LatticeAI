@@ -14,16 +14,22 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.0.2_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.0.2/Lattice.AI_15.0.2_aarch64.dmg) (Apple Silicon) · [설치 안내](docs/ko/ONBOARDING.md)
+[**Lattice AI_15.1.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.1.0/Lattice.AI_15.1.0_aarch64.dmg) (Apple Silicon) · [설치 안내](docs/ko/ONBOARDING.md)
 
-[화면 둘러보기](output/release/v15.0.2/SCREENSHOT_INDEX.md)
+[화면 둘러보기](output/release/v15.1.0/SCREENSHOT_INDEX.md)
+
+## 로컬에서 실행하는 기능
+
+Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 재랭킹을 처리합니다. 전용 모델을 명시적으로 설치하고 기존 인덱스를 다시 만들어야 네이티브 벡터 검색을 쓸 수 있습니다. 텍스트 모델이 없어도 키워드 검색은 가능하고, 이미지 모델이 없으면 이미지 검색을 사용할 수 없다고 표시합니다.
+
+선택 기능인 Rust 하네스가 모델 백엔드, 검색·메모리, 샌드박스 실행, macOS 조작, IPC·승인과 평가를 조율합니다. Python 워커에는 일부 모델·연산 작업이 남지만, 제품 검색은 Python torch 계열에 의존하지 않습니다.
 
 ## Developer Quick Start
 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.0.2 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.1.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -41,10 +47,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.0.2.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.1.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
 기본 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 정해진 규칙으로 동작하며 모델을 호출하지 않습니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.0.2 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.0.2.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.1.0 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.1.0.md) · [변경 이력](docs/ko/CHANGELOG.md)

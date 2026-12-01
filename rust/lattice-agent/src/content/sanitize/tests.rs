@@ -71,9 +71,12 @@ fn the_python_golden_pairs_sanitize_to_the_same_bytes() {
 
 #[test]
 fn a_fenced_stylesheet_is_never_written_verbatim() {
-    let (clean, meta) = sanitize_write_content("styles.css", GOLDEN[2].2, "");
-    assert!(!clean.contains("```"));
-    assert!(meta.sanitized);
+    let crlf = normalize(GOLDEN[2].2).replace("\n", "\r\n");
+    for input in [GOLDEN[2].2, &crlf] {
+        let (clean, meta) = sanitize_write_content("styles.css", input, "");
+        assert_eq!(normalize(&clean), normalize(EXPECTED[2]));
+        assert!(meta.sanitized);
+    }
 }
 
 #[test]

@@ -26,12 +26,12 @@ reqwest = { workspace = true }
 # reqwest already links.
 bytes = "1"
 futures-core = { workspace = true }
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "=0.3.34", default-features = false }
 # Wave 2.5 (`graph_write`): the ids the Brain's write path derives are sha256
 # over Python-shaped JSON; timestamps use pure-Rust UTC arithmetic with zero libc unsafe.
 sha2 = { workspace = true }
 fancy-regex = { workspace = true }
-icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

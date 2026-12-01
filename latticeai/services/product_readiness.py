@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from latticeai.services.architecture_readiness import architecture_readiness
 
-PRODUCT_VERSION_TARGET = "15.0.2"
+PRODUCT_VERSION_TARGET = "15.1.0"
 
 
 @dataclass(frozen=True)

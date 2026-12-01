@@ -225,8 +225,10 @@ fn no_source_file_names_a_stranded_worker_path() {
         let shown = file
             .strip_prefix(&root)
             .unwrap_or(&file)
-            .display()
-            .to_string();
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
         for (line, literal) in path_literals(&text) {
             if allowed.iter().any(|route| path_matches(&literal, route)) {
                 continue;
