@@ -13,6 +13,7 @@ pub const MAX_SPEECH_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_IMAGE_RETRIEVAL_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_VIDEO_BYTES: usize = 250 * 1024 * 1024;
 pub const MAX_MULTIMODAL_EMBED_DIM: usize = 4096;
+pub const IMAGE_SEARCH_ENDPOINT: &str = "/harness/images/search";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -75,12 +76,12 @@ pub fn default_provider_contracts() -> [ProviderContract; 4] {
             default_embedding_dim: None,
         },
         ProviderContract {
-            provider_id: "worker.clip.image_retrieval",
+            provider_id: "native.onnx.image_retrieval",
             modality: Modality::ImageRetrieval,
-            worker_endpoint: "/worker/embed",
+            worker_endpoint: IMAGE_SEARCH_ENDPOINT,
             allowed_mime_types: &["image/png", "image/jpeg", "image/webp"],
             max_payload_bytes: MAX_IMAGE_RETRIEVAL_BYTES,
-            requires_local_worker: true,
+            requires_local_worker: false,
             default_embedding_dim: Some(512),
         },
         ProviderContract {
@@ -101,10 +102,28 @@ pub fn default_provider_contracts() -> [ProviderContract; 4] {
 }
 
 pub fn contract_for(modality: Modality) -> ProviderContract {
-    default_provider_contracts()
-        .into_iter()
-        .find(|c| c.modality == modality)
-        .expect("all Modality variants have a contract")
+    let [vision, speech, image_retrieval, video] = default_provider_contracts();
+    match modality {
+        Modality::Vision => vision,
+        Modality::Speech => speech,
+        Modality::ImageRetrieval => image_retrieval,
+        Modality::Video => video,
+    }
+}
+
+pub fn vision_model_installed(data_dir: &Path) -> bool {
+    let root = data_dir.join("models").join("onnx");
+    let Ok(text) = std::fs::read_to_string(root.join("active.json")) else {
+        return false;
+    };
+    let Ok(active) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    active
+        .get("vision")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.'))
+        .is_some_and(|name| root.join(name).join("manifest.json").is_file())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -210,6 +229,16 @@ pub fn validate_multimodal_contract(
                 );
             }
         }
+    }
+
+    if req.modality == Modality::ImageRetrieval && !vision_model_installed(data_dir) {
+        return reject(
+            "modality_unavailable",
+            format!(
+                "Multimodal '{}' needs a native vision model and none is installed; install one with POST /harness/models/setup.",
+                req.modality.as_str()
+            ),
+        );
     }
 
     let org_policy = load_org_governance_policy(data_dir, &workspace);
@@ -328,13 +357,13 @@ mod tests {
         let cloud_blocked = validate_multimodal_contract(
             data,
             &MultimodalContractRequest {
-                modality: Modality::ImageRetrieval,
+                modality: Modality::Vision,
                 mime_type: "image/png".into(),
                 payload_bytes: 2048,
                 user_email: Some("owner@example.com".into()),
                 workspace_id: Some("acme".into()),
                 cloud_fallback: true,
-                expected_embedding_dim: Some(512),
+                expected_embedding_dim: None,
             },
             false,
             true,
@@ -370,7 +399,7 @@ mod tests {
             Some("owner@example.com"),
             Some("acme"),
         );
-        let plan = validate_multimodal_contract(
+        let unavailable = validate_multimodal_contract(
             data,
             &MultimodalContractRequest {
                 modality: Modality::ImageRetrieval,
@@ -384,9 +413,57 @@ mod tests {
             true,
             true,
         )
+        .expect_err("no vision model installed");
+        assert_eq!(unavailable.code, "modality_unavailable");
+        let model_root = data.join("models").join("onnx");
+        std::fs::create_dir_all(model_root.join("tiny-vision")).unwrap();
+        std::fs::write(model_root.join("tiny-vision").join("manifest.json"), "{}").unwrap();
+        std::fs::write(
+            model_root.join("active.json"),
+            r#"{"vision":"tiny-vision"}"#,
+        )
+        .unwrap();
+        assert!(vision_model_installed(data));
+        let image_plan = validate_multimodal_contract(
+            data,
+            &MultimodalContractRequest {
+                modality: Modality::ImageRetrieval,
+                mime_type: "image/png".into(),
+                payload_bytes: 4096,
+                user_email: Some("owner@example.com".into()),
+                workspace_id: Some("acme".into()),
+                cloud_fallback: false,
+                expected_embedding_dim: Some(512),
+            },
+            true,
+            true,
+        )
+        .expect("served natively once installed");
+        assert_eq!(image_plan.worker_endpoint, IMAGE_SEARCH_ENDPOINT);
+        assert_eq!(image_plan.provider_id, "native.onnx.image_retrieval");
+        std::fs::write(model_root.join("active.json"), r#"{"vision":"../escape"}"#).unwrap();
+        assert!(!vision_model_installed(data));
+        std::fs::write(
+            model_root.join("active.json"),
+            r#"{"vision":"tiny-vision"}"#,
+        )
+        .unwrap();
+        let plan = validate_multimodal_contract(
+            data,
+            &MultimodalContractRequest {
+                modality: Modality::Vision,
+                mime_type: "image/png".into(),
+                payload_bytes: 4096,
+                user_email: Some("owner@example.com".into()),
+                workspace_id: Some("acme".into()),
+                cloud_fallback: false,
+                expected_embedding_dim: None,
+            },
+            true,
+            true,
+        )
         .expect("allowed after opt-in");
-        assert_eq!(plan.worker_endpoint, "/worker/embed");
-        assert_eq!(plan.embedding_dim, Some(512));
+        assert_eq!(plan.worker_endpoint, "/worker/parse");
 
         let mut policy = OrganizationGovernancePolicy::default_for("acme");
         policy.allowed_modalities = vec!["speech".into()];

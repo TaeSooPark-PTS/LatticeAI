@@ -42,7 +42,7 @@
 ### 4. 벡터 검색 및 `EmbeddingIndexContract` (`vector.rs` & `embeddings.rs`)
 
 - **네이티브 HNSW**는 SQLite 벡터를 사용하고 데이터베이스, 임베딩 모델, 차원별로 그래프를 캐싱합니다. SQLite 변경 감지로 쓰기 후 그래프를 갱신합니다. 최대 256개 후보를 조회하고 워크스페이스와 수명 주기 범위 안에서 정확한 코사인 유사도로 재채점합니다. 범위가 좁으면 제한된 정밀 스캔으로 전환합니다. `LATTICEAI_NATIVE_HNSW=0` 또는 `LATTICEAI_VECTOR_INDEX=brute`로 정밀 검색을 선택할 수 있습니다.
-- **계약으로 보호되는 검색**: `EmbeddingIndexContract`(`lattice-core::embeddings`와 `latticeai.core.embedding_providers` 간에 필드가 일대일로 공유됨)가 `provider`, `model_id`, `dimension`, `normalization`, `passage_mode`, `query_mode`, `index_version`의 일치 여부를 강제하여, 호환되지 않는 벡터 공간을 섞는 대신 `IngestStatus::ReindexRequired`를 보고합니다.
+- **계약으로 보호되는 검색**: `EmbeddingIndexContract`(`lattice-core::embeddings`; 텍스트 임베딩은 ONNX Runtime으로 네이티브 실행되며 인덱스 ID는 `onnx:<name>:<dim>`)가 `provider`, `model_id`, `dimension`, `normalization`, `passage_mode`, `query_mode`, `index_version`의 일치 여부를 강제하여, 호환되지 않는 벡터 공간을 섞는 대신 `IngestStatus::ReindexRequired`를 보고합니다. 다른 모델의 벡터는 오래된 것(`needs_reindex`)으로 보고됩니다. 텍스트 모델이 설치되지 않았으면 BM25/키워드 검색만 실행하고 `unavailable`을 보고합니다.
 
 ### 활성 성능 및 계약 검증
 

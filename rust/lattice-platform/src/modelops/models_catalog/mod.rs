@@ -266,6 +266,19 @@ async fn set_api_key(
     Ok(ok(&body))
 }
 
+fn store_migrated_key(data_dir: &Path, reference: &Value, key: &str) -> bool {
+    let Some(secret) = lattice_ipc::secret_ref_from_json(reference) else {
+        return false;
+    };
+    lattice_ipc::KeychainSecretStore::for_data_dir(data_dir)
+        .put_blocking(
+            lattice_harness_api::security::ProcessRole::ModelBackend,
+            &secret,
+            &lattice_harness_api::security::SecretValue::new(key),
+        )
+        .is_ok()
+}
+
 fn persist_user_api_key(data_dir: &Path, email: &str, provider: &str, key: &str) {
     let path = data_dir.join("users.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -287,6 +300,15 @@ fn persist_user_api_key(data_dir: &Path, email: &str, provider: &str, key: &str)
         }
         _ => return,
     };
+    if let Some(reference) = record
+        .get("api_key_refs")
+        .and_then(|refs| refs.get(provider))
+        .cloned()
+    {
+        if store_migrated_key(data_dir, &reference, key) {
+            return;
+        }
+    }
     let mut keys = record
         .get("api_keys")
         .and_then(Value::as_object)
@@ -448,6 +470,34 @@ mod tests {
                 "{gone} no longer exists on the worker either"
             );
         }
+    }
+
+    #[test]
+    fn a_plaintext_key_is_written_when_no_usable_ref_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("users.json"),
+            json!({
+                "a@x": {"name": "a"},
+                "b@x": {"name": "b", "api_key_refs": {"openai": {"service": "s"}}},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        persist_user_api_key(dir.path(), "a@x", "openai", "k1");
+        persist_user_api_key(dir.path(), "b@x", "openai", "k2");
+        persist_user_api_key(dir.path(), "missing@x", "openai", "k3");
+        let users: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join("users.json")).unwrap())
+                .unwrap();
+        assert_eq!(users["a@x"]["api_keys"]["openai"], "k1");
+        assert_eq!(users["b@x"]["api_keys"]["openai"], "k2");
+        assert!(users.get("missing@x").is_none());
+        assert!(!store_migrated_key(
+            dir.path(),
+            &json!({"account": "a"}),
+            "k"
+        ));
     }
 
     #[test]

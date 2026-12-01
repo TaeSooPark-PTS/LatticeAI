@@ -5,7 +5,6 @@ use axum::response::Response;
 use lattice_auth::response::json_response;
 use lattice_auth::{Identity, OrderedMap};
 use lattice_core::messages::{self, LANGUAGE_HEADER};
-use lattice_core::worker::WorkerSeamError;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -305,17 +304,6 @@ pub(crate) fn map_str<'a>(map: &'a OrderedMap, key: &str) -> &'a str {
 pub(crate) fn sha256_text(content: &str) -> String {
     let digest = Sha256::digest(content.as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-pub(crate) fn map_worker_error(error: WorkerSeamError) -> Response {
-    if let Some(status) = error.status() {
-        http_detail(
-            StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
-            &error.to_string(),
-        )
-    } else {
-        http_detail(StatusCode::BAD_GATEWAY, &error.to_string())
-    }
 }
 
 #[cfg(test)]

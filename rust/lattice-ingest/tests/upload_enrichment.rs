@@ -10,6 +10,7 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::{FnEmbedder, TextModelError, TextModels};
 use lattice_core::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use serde_json::{json, Value};
@@ -82,13 +83,32 @@ impl Default for WorkerSpec {
     }
 }
 
-async fn spawn_worker(spec: WorkerSpec, log: SeamLog) -> String {
+fn embed_models(embed_ok: bool, log: SeamLog) -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let embedder = FnEmbedder::new(
+        "hash",
+        model.model_id().to_string(),
+        model.dim(),
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            log.push("native:embed", json!({"texts": texts}));
+            let model = model.clone();
+            Box::pin(async move {
+                if !embed_ok {
+                    return Err(TextModelError::failed("embedder down", true));
+                }
+                Ok(texts.iter().map(|text| model.embed(text)).collect())
+            })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
+
+async fn spawn_worker(spec: WorkerSpec, log: SeamLog) -> (String, TextModels) {
+    let models = embed_models(spec.embed_ok, log.clone());
     let parse_ok = spec.parse_ok;
     let parsed_text = spec.parsed_text;
-    let embed_ok = spec.embed_ok;
     let parse_log = log.clone();
     let extract_log = log.clone();
-    let embed_log = log;
     let app = Router::new()
         .route(
             "/worker/parse",
@@ -136,38 +156,6 @@ async fn spawn_worker(spec: WorkerSpec, log: SeamLog) -> String {
                     }))
                 }
             }),
-        )
-        .route(
-            "/worker/embed",
-            post(move |Json(body): Json<Value>| {
-                let embed_log = embed_log.clone();
-                async move {
-                    embed_log.push("/worker/embed", body.clone());
-                    if embed_ok {
-                        let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                        let vectors: Vec<Vec<f64>> = body["texts"]
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|text| model.embed(text.as_str().unwrap_or("")))
-                            .collect();
-                        axum::Json(json!({
-                            "vectors": vectors,
-                            "dim": model.dim(),
-                            "model_id": model.model_id(),
-                            "kind": "passage",
-                        }))
-                        .into_response()
-                    } else {
-                        (
-                            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                            axum::Json(json!({"detail": "embedder down"})),
-                        )
-                            .into_response()
-                    }
-                }
-            }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -176,10 +164,14 @@ async fn spawn_worker(spec: WorkerSpec, log: SeamLog) -> String {
     tokio::spawn(async move {
         let _ = axum::serve(listener, app.into_make_service()).await;
     });
-    format!("http://{addr}")
+    (format!("http://{addr}"), models)
 }
 
-async fn boot(data: &Path, worker: &str) -> (String, String, std::path::PathBuf) {
+async fn boot(
+    data: &Path,
+    worker: &str,
+    models: TextModels,
+) -> (String, String, std::path::PathBuf) {
     seed_users(data);
     let mut env = HashMap::new();
     env.insert("LATTICEAI_REQUIRE_AUTH".into(), "1".into());
@@ -205,7 +197,8 @@ async fn boot(data: &Path, worker: &str) -> (String, String, std::path::PathBuf)
     let seam = WorkerSeamClient::new(worker).expect("seam");
     let state = LocalFilesState::new(auth, Some(store), runtime)
         .with_graph(graph)
-        .with_seam(seam);
+        .with_seam(seam)
+        .with_text_models(models);
     let app = local_files_api::router(Arc::new(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -251,8 +244,8 @@ async fn post_bytes(
 async fn a_utf8_markdown_upload_skips_the_parse_seam() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(WorkerSpec::default(), log.clone()).await;
-    let (origin, token, db) = boot(data.path(), &worker).await;
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
     let body = b"# Lattice handbook\n\nFixture upload.\n".to_vec();
     let (status, payload) = post_bytes(&origin, &token, body, "handbook.md", "text/markdown").await;
     assert_eq!(status, 200, "{payload}");
@@ -260,7 +253,7 @@ async fn a_utf8_markdown_upload_skips_the_parse_seam() {
     assert!(payload["chunk_count"].as_u64().unwrap_or(0) >= 1);
     assert!(!log.paths().iter().any(|path| path == "/worker/parse"));
     assert!(log.paths().iter().any(|path| path == "/worker/extract"));
-    assert!(log.paths().iter().any(|path| path == "/worker/embed"));
+    assert!(log.paths().iter().any(|path| path == "native:embed"));
     let conn = rusqlite::Connection::open(&db).expect("db");
     let chunks: i64 = conn
         .query_row("SELECT COUNT(*) FROM chunks", [], |row| row.get(0))
@@ -280,8 +273,8 @@ async fn a_utf8_markdown_upload_skips_the_parse_seam() {
 async fn a_binary_pdf_goes_through_worker_parse_then_the_enrichment_chain() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(WorkerSpec::default(), log.clone()).await;
-    let (origin, token, db) = boot(data.path(), &worker).await;
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
     let pdf = std::fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
@@ -334,7 +327,7 @@ async fn a_binary_pdf_goes_through_worker_parse_then_the_enrichment_chain() {
 async fn parse_seam_failure_still_records_the_document() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(
+    let (worker, models) = spawn_worker(
         WorkerSpec {
             parse_ok: false,
             ..WorkerSpec::default()
@@ -342,7 +335,7 @@ async fn parse_seam_failure_still_records_the_document() {
         log.clone(),
     )
     .await;
-    let (origin, token, db) = boot(data.path(), &worker).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
     let pdf = b"%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n%%EOF\n";
     let (status, payload) = post_bytes(
         &origin,
@@ -370,7 +363,7 @@ async fn parse_seam_failure_still_records_the_document() {
 async fn embed_seam_failure_still_records_the_document() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(
+    let (worker, models) = spawn_worker(
         WorkerSpec {
             embed_ok: false,
             ..WorkerSpec::default()
@@ -378,7 +371,7 @@ async fn embed_seam_failure_still_records_the_document() {
         log,
     )
     .await;
-    let (origin, token, db) = boot(data.path(), &worker).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
     let (status, payload) = post_bytes(
         &origin,
         &token,
@@ -404,8 +397,8 @@ async fn embed_seam_failure_still_records_the_document() {
 async fn multipart_unwraps_the_spa_file_field() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(WorkerSpec::default(), log.clone()).await;
-    let (origin, token, _) = boot(data.path(), &worker).await;
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, _) = boot(data.path(), &worker, models).await;
     let body = b"--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.1\nfixture\n%%EOF\r\n--xyz--\r\n";
     let client = reqwest::Client::builder()
         .no_proxy()
@@ -429,8 +422,8 @@ async fn multipart_unwraps_the_spa_file_field() {
 async fn re_uploading_a_file_supersedes_the_older_version_and_records_its_scope() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();
-    let worker = spawn_worker(WorkerSpec::default(), log.clone()).await;
-    let (origin, token, db) = boot(data.path(), &worker).await;
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
     let mut ids = Vec::new();
     for body in [
         "# Handbook\n\nThe gateway listens on port one.\n",

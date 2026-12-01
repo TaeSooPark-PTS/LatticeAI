@@ -22,18 +22,41 @@ from latticeai.core.hf_revisions import (
 from latticeai.core.quiet import quiet
 from latticeai.models.router import hf_cache_model_dir, hf_model_dir
 from latticeai.models.router.errors import MODEL_RUNTIME_BOUNDARY_ERRORS
-from latticeai.services.embedding_recommendation import (
-    get_public_mirror_repos,
-    has_hf_auth_token,
-    resolve_hf_endpoint,
-)
 from latticeai.services.model_errors import ModelRuntimeError
 
 _AUXILIARY_GGUF_PREFIXES = ("mmproj-", "mtp-", "dflash-", "eagle3-")
 GGUF_QUANT_PREFERENCE = ("q4_k_m", "q4_0", "mxfp4", "q4_k_s", "q3_k_m", "q2_k", "q8_0")
+DEFAULT_HF_ENDPOINT = "https://huggingface.co"
+PUBLIC_GGUF_MIRRORS: Dict[str, List[str]] = {
+    "ggml-org/qwen3.8-27b-gguf": [
+        "unsloth/Qwen3.8-27B-GGUF",
+    ],
+}
 _LATEST_DOWNLOAD_PROGRESS: Dict[str, Dict[str, Any]] = {}
 _CANCEL_LOCK = threading.Lock()
 _CANCELLED_DOWNLOADS: Set[str] = set()
+
+
+def has_hf_auth_token(env: Optional[Mapping[str, str]] = None) -> bool:
+    source = env if env is not None else os.environ
+    return any(
+        str(source.get(key) or "").strip()
+        for key in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACE_TOKEN")
+    )
+
+
+def resolve_hf_endpoint(env: Optional[Mapping[str, str]] = None) -> str:
+    source = env if env is not None else os.environ
+    for key in ("HF_ENDPOINT", "HUGGINGFACE_HUB_ENDPOINT", "LATTICEAI_HF_MIRROR"):
+        raw = str(source.get(key) or "").strip().rstrip("/")
+        if raw:
+            return raw
+    return DEFAULT_HF_ENDPOINT
+
+
+def get_public_mirror_repos(repo_id: str, provider: str = "local_mlx") -> List[str]:
+    norm_repo = str(repo_id or "").strip().lower()
+    return list(PUBLIC_GGUF_MIRRORS.get(norm_repo, []))
 
 
 def _normalize_cancel_key(model_id: Optional[str]) -> str:

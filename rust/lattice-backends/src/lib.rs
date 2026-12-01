@@ -1,0 +1,20 @@
+pub mod anthropic;
+pub mod catalog;
+pub mod download;
+pub mod http;
+pub mod llamacpp;
+pub mod mlx_bridge;
+pub mod ollama;
+pub mod openai_compat;
+pub mod openai_wire;
+pub mod profile_probe;
+pub mod render;
+
+pub use anthropic::AnthropicBackend;
+pub use http::{ApiKey, HttpBackendConfig};
+pub use lattice_harness_api::API_VERSION;
+pub use llamacpp::LlamaCppBackend;
+pub use mlx_bridge::MlxBridgeBackend;
+pub use ollama::OllamaBackend;
+pub use openai_compat::OpenAiCompatBackend;
+pub use profile_probe::ProfileProber;

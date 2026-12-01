@@ -71,7 +71,7 @@ pub(crate) async fn run_model_turn(
         lattice_retrieval::query_embed::effective_hybrid_query(&search_text, false);
     let query_embed = lattice_retrieval::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
-        state.worker.as_ref().map(ChatWorker::client),
+        &state.text_models,
         &effective_query,
     )
     .await;

@@ -4,9 +4,7 @@ from typing import Any, List, Set, Tuple
 
 WORKER_ROUTES: Tuple[Tuple[str, str], ...] = (
     ("POST", "/agent/llm"),
-    ("POST", "/agent/tool"),
     ("GET", "/health"),
-    ("GET", "/api/embeddings/status"),
     ("GET", "/models"),
     ("POST", "/models/load"),
     ("DELETE", "/models/unload/{model_id:path}"),
@@ -22,11 +20,9 @@ WORKER_SEAM_ROUTES: Tuple[Tuple[str, str], ...] = (
 )
 
 WORKER_COMPUTE_ROUTES: Tuple[Tuple[str, str], ...] = (
-    ("POST", "/worker/embed"),
     ("POST", "/worker/parse"),
     ("POST", "/worker/asr"),
     ("POST", "/worker/extract"),
-    ("POST", "/worker/rerank"),
 )
 
 
@@ -47,7 +43,6 @@ def phase_worker_routes(ctx: Any) -> None:
     from latticeai.api.worker_compute import create_worker_compute_router
     from latticeai.api.worker_resilience import install_worker_compute_resilience
     from latticeai.api.worker_seams import create_worker_seams_router
-    from latticeai.core.rerankers import resolve_reranker, warm_reranker
 
     app = ctx.app
     install_worker_compute_resilience(app)
@@ -56,22 +51,17 @@ def phase_worker_routes(ctx: Any) -> None:
             require_user=ctx.require_user,
             enforce_rate_limit=ctx.enforce_rate_limit,
             model_router=getattr(ctx, "model_router", None),
-            embedder=getattr(ctx, "EMBEDDER", None),
         )
     )
     ports = getattr(ctx, "MULTIMODAL_PORTS", None)
-    reranker = resolve_reranker()
     app.include_router(
         create_worker_compute_router(
-            embedder=getattr(ctx, "EMBEDDER", None),
             transcriber=getattr(ports, "transcriber", None),
             require_user=ctx.require_user,
             enforce_rate_limit=ctx.enforce_rate_limit,
-            reranker=reranker,
         )
     )
     apply_worker_route_filter(app)
-    warm_reranker(reranker)
 
 
 def _included_router(route: Any) -> Any:

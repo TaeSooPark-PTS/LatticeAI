@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from latticeai.core import hf_revisions as hr
-from latticeai.core.embedding_providers import autodetect as ad
 from latticeai.models.router import local_models as lm
 from latticeai.services.model_runtime import download as download_mod
 
@@ -161,22 +160,6 @@ def test_fetch_pinned_snapshot_passes_revision(monkeypatch, tmp_path: Path) -> N
     assert (dev.revision, dev.source) == ("dev", hr.REVISION_OVERRIDE)
 
 
-def test_revision_report_states_source(tmp_path: Path) -> None:
-    env = {"HF_HUB_CACHE": str(tmp_path)}
-    missing = ad.revision_report(PINNED_REPO, [tmp_path], env)
-    assert missing == {
-        "snapshot": None,
-        "revision": PINNED_SHA,
-        "revision_source": hr.REVISION_PINNED,
-    }
-    snap = _snapshot(tmp_path, PINNED_REPO, PINNED_SHA)
-    assert ad.revision_report(PINNED_REPO, [tmp_path], env) == {
-        "snapshot": snap,
-        "revision": PINNED_SHA,
-        "revision_source": hr.REVISION_PINNED,
-    }
-
-
 def test_downloaded_snapshot_checks_the_hub_lfs_digest(monkeypatch, tmp_path: Path):
     snapshot = _snapshot(tmp_path, PINNED_REPO, PINNED_SHA)
     weights = snapshot / "model.safetensors"
@@ -193,41 +176,6 @@ def test_downloaded_snapshot_checks_the_hub_lfs_digest(monkeypatch, tmp_path: Pa
     blob.write_bytes(b"corrupted weights")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         hr.fetch_pinned_snapshot(request, env={})
-
-
-def test_detect_candidates_carry_revision_source(tmp_path: Path) -> None:
-    env = {"HF_HUB_CACHE": str(tmp_path)}
-    detection = ad.detect_local_hf(env)
-    sources = {item["revision_source"] for item in detection.candidates}
-    assert sources <= {hr.REVISION_PINNED, hr.REVISION_UNPINNED}
-    mlx = ad.detect_local_mlx(env)
-    assert all("revision" in item for item in mlx.candidates)
-
-
-def test_pinned_model_target(monkeypatch, tmp_path: Path) -> None:
-    env = {"HF_HUB_CACHE": str(tmp_path)}
-    assert ad.pinned_model_target("", env) == ""
-    assert ad.pinned_model_target("single", env) == "single"
-    assert ad.pinned_model_target("./org/m", env) == "./org/m"
-    assert ad.pinned_model_target("org/", env) == "org/"
-    local = tmp_path / "org" / "x"
-    local.mkdir(parents=True)
-    monkeypatch.chdir(tmp_path)
-    assert ad.pinned_model_target("org/x", env) == "org/x"
-    with pytest.raises(ValueError, match="Unpinned Hugging Face repo"):
-        ad.pinned_model_target("org/unpinned", env)
-    assert (
-        ad.pinned_model_target("org/unpinned", {**env, hr.HF_ALLOW_UNPINNED_ENV: "1"})
-        == "org/unpinned"
-    )
-    seen: list = []
-    _fake_hub(monkeypatch, str(tmp_path / "fetched" / PINNED_SHA), seen)
-    assert ad.pinned_model_target(PINNED_REPO, env) == str(
-        tmp_path / "fetched" / PINNED_SHA
-    )
-    assert seen == [{"repo_id": PINNED_REPO, "revision": PINNED_SHA}]
-    snap = _snapshot(tmp_path, PINNED_REPO, PINNED_SHA)
-    assert ad.pinned_model_target(PINNED_REPO, env) == str(snap)
 
 
 def test_router_resolves_pinned_llm_revision(monkeypatch, tmp_path: Path) -> None:
@@ -310,38 +258,6 @@ def test_repo_listing_is_pinned(monkeypatch) -> None:
         {"name": "a.bin", "size": 3}
     ]
     assert seen == [("info", PINNED_SHA)]
-
-
-def test_hf_mlx_embedding_loads_pinned_snapshot(monkeypatch, tmp_path: Path) -> None:
-    from latticeai.core.embedding_providers.base import _RemoteConfig
-    from latticeai.core.embedding_providers.text import HuggingFaceEmbeddingProvider
-
-    repo = "mlx-community/multilingual-e5-small-mlx"
-    snap = _snapshot(tmp_path, repo, hr.PINNED_HF_REVISIONS[repo])
-    loaded: list = []
-    utils = types.ModuleType("mlx_embeddings.utils")
-    utils.load = lambda target: loaded.append(target) or ("model", "tok")
-    monkeypatch.setitem(sys.modules, "mlx_embeddings", types.ModuleType("x"))
-    monkeypatch.setitem(sys.modules, "mlx_embeddings.utils", utils)
-    env = {"HF_HUB_CACHE": str(tmp_path)}
-    provider = HuggingFaceEmbeddingProvider(
-        _RemoteConfig(model=repo, dim=4, extra={"env": env})
-    )
-    assert provider._open_encoder() == ("mlx_embeddings", "model", "tok")
-    assert loaded == [str(snap)]
-
-    seen: list = []
-    _fake_hub(monkeypatch, str(tmp_path / "dev"), seen)
-    override = HuggingFaceEmbeddingProvider(
-        _RemoteConfig(
-            model=repo,
-            dim=4,
-            extra={"env": {**env, hr.HF_ALLOW_UNPINNED_ENV: "1"}, "revision": "dev"},
-        )
-    )
-    override._open_encoder()
-    assert seen == [{"repo_id": repo, "revision": "dev"}]
-    assert loaded[-1] == str(tmp_path / "dev")
 
 
 def test_require_pinned_revision_policy_and_sha256_integrity(

@@ -167,7 +167,7 @@ impl RunBody {
         workspace: Workspace,
         hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
     ) -> LoopDeps {
-        self.to_deps_with_ports(worker, workspace, hooks, None)
+        self.to_deps_with_ports(worker, workspace, hooks, None, None)
     }
 
     pub fn to_deps_with_ports(
@@ -176,6 +176,7 @@ impl RunBody {
         workspace: Workspace,
         hooks: Option<std::sync::Arc<dyn crate::tools::HookSink>>,
         external: Option<std::sync::Arc<dyn crate::tools::ToolCatalog>>,
+        pointer: Option<std::sync::Arc<dyn crate::tools::pointer::PointerActuator>>,
     ) -> LoopDeps {
         let policies = self.policies.clone().unwrap_or_default();
         let tool_names = self
@@ -191,6 +192,9 @@ impl RunBody {
         );
         if let Some(hooks) = hooks {
             tools = tools.with_hooks(hooks);
+        }
+        if let Some(pointer) = pointer {
+            tools = tools.with_pointer(pointer);
         }
         let native = std::sync::Arc::new(tools);
         LoopDeps {

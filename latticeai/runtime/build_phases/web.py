@@ -11,11 +11,9 @@ def phase_domain(ctx: RuntimeContext) -> None:
 
     from lattice_brain.graph.runtime import set_llm_router
     from latticeai.models.router import LLMRouter
-    from latticeai.services.tool_dispatch import configure_tool_dispatch
 
     model_router = LLMRouter()
     set_llm_router(model_router)
-    configure_tool_dispatch(load_users=ctx.load_users, get_user_role=ctx.get_user_role)
     ctx.set(model_router=model_router)
 
 

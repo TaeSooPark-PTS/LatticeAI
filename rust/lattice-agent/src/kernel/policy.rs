@@ -83,7 +83,7 @@ pub struct PolicyTable {
 }
 
 pub fn default_blocked_write_prefixes() -> Vec<String> {
-    [
+    let base = [
         "/etc/",
         "/usr/",
         "/bin/",
@@ -94,8 +94,25 @@ pub fn default_blocked_write_prefixes() -> Vec<String> {
         "/Library/LaunchAgents/",
     ]
     .into_iter()
-    .map(String::from)
-    .collect()
+    .map(String::from);
+    #[cfg(windows)]
+    let base = base.chain(
+        [
+            ("SystemRoot", r"C:\Windows"),
+            ("ProgramFiles", r"C:\Program Files"),
+            ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+            ("ProgramData", r"C:\ProgramData"),
+        ]
+        .into_iter()
+        .map(|(variable, fallback)| {
+            let path = std::env::var(variable)
+                .ok()
+                .filter(|value| std::path::Path::new(value).is_absolute())
+                .unwrap_or_else(|| fallback.to_owned());
+            format!("{}/", path.trim_end_matches(['\\', '/']))
+        }),
+    );
+    base.collect()
 }
 
 impl Default for PolicyTable {
@@ -135,21 +152,26 @@ impl PolicyTable {
                 None => String::new(),
             }
             .replace('\\', "/");
-            for prefix in &self.blocked_write_prefixes {
-                let normalized = prefix.trim_end_matches('/');
-                if path == normalized || path.starts_with(&format!("{normalized}/")) {
-                    return ToolPolicy {
-                        risk: "destructive".into(),
-                        destructive: true,
-                        shell: false,
-                        network: false,
-                        auto_approve: false,
-                        sandbox: "system".into(),
-                        rollback: "none".into(),
-                        capability: None,
-                        scope: None,
-                    };
-                }
+            let blocked = if cfg!(windows) {
+                crate::tools::local::is_blocked(&path, &self.blocked_write_prefixes)
+            } else {
+                self.blocked_write_prefixes.iter().any(|prefix| {
+                    let normalized = prefix.trim_end_matches('/');
+                    path == normalized || path.starts_with(&format!("{normalized}/"))
+                })
+            };
+            if blocked {
+                return ToolPolicy {
+                    risk: "destructive".into(),
+                    destructive: true,
+                    shell: false,
+                    network: false,
+                    auto_approve: false,
+                    sandbox: "system".into(),
+                    rollback: "none".into(),
+                    capability: None,
+                    scope: None,
+                };
             }
         }
         self.get(name).clone()
@@ -256,7 +278,10 @@ mod tests {
             .expect("object")
             .clone();
         assert!(!table.policy_for("write_file", &etc).is_destructive());
-        assert_eq!(default_blocked_write_prefixes().len(), 8);
+        assert_eq!(
+            default_blocked_write_prefixes().len(),
+            if cfg!(windows) { 12 } else { 8 }
+        );
     }
 
     #[test]

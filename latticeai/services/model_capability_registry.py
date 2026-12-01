@@ -2,9 +2,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from .embedding_recommendation import (
-    recommend_embedding_for_hardware as _rec_embedding_for_hardware,
-)
 from .model_capability_catalog import _LEGACY_REGISTRY, _REGISTRY
 from .model_capability_types import (
     LEGACY,
@@ -84,20 +81,6 @@ def get_embedding_capabilities() -> List[ModelCapability]:
     return [c for c in _REGISTRY if c.category == "embedding"]
 
 
-def recommend_embedding_for_hardware(
-    *,
-    ram_gb: Optional[float] = None,
-    apple_silicon: bool = False,
-    cuda: bool = False,
-) -> Dict[str, Any]:
-    return _rec_embedding_for_hardware(
-        ram_gb=ram_gb,
-        apple_silicon=apple_silicon,
-        cuda=cuda,
-        get_capability_fn=get_capability,
-    )
-
-
 __all__ = [
     "HardwareProfile",
     "LEGACY",
@@ -113,5 +96,4 @@ __all__ = [
     "get_legacy_capabilities",
     "get_verified_models",
     "is_recognized_model",
-    "recommend_embedding_for_hardware",
 ]

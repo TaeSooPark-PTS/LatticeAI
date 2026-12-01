@@ -410,7 +410,7 @@ impl IsolationState {
         let _ = std::fs::create_dir_all(&scope.agent_root);
         let router = computer_use::router(computer_use::ComputerUseState::new(
             Arc::clone(&self.product.auth),
-            Some(self.product.seam.clone()),
+            Some(self.product.pointer.clone()),
             scope.agent_root.clone(),
         ));
         guard.insert(scope.agent_root.clone(), router.clone());

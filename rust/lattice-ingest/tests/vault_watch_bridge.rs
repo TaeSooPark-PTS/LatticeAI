@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_core::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
 use serde_json::{json, Value};
@@ -35,6 +36,40 @@ impl SeamLog {
     }
 }
 
+fn hash_models(seams: SeamLog) -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let embedder = FnEmbedder::new(
+        "hash",
+        model.model_id().to_string(),
+        model.dim(),
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            seams.hit("native:embed");
+            let model = model.clone();
+            Box::pin(async move { Ok(texts.iter().map(|text| model.embed(text)).collect()) })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
+
+fn semantic_models(model_id: String, batch_sizes: Arc<Mutex<Vec<usize>>>) -> TextModels {
+    let embedder = FnEmbedder::new(
+        "huggingface",
+        model_id,
+        4,
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            batch_sizes.lock().expect("lock").push(texts.len());
+            Box::pin(async move {
+                Ok(texts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| vec![1.0, (i as f64) * 0.1, 0.2, 0.3])
+                    .collect())
+            })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
+
 async fn stand_in_worker(seams: SeamLog) -> String {
     let app = Router::new()
         .route(
@@ -46,31 +81,6 @@ async fn stand_in_worker(seams: SeamLog) -> String {
                     async move {
                         seams.hit("/worker/extract");
                         Json(json!({"concepts": [], "triples": [], "semantic": []}))
-                    }
-                }
-            }),
-        )
-        .route(
-            "/worker/embed",
-            post({
-                let seams = seams.clone();
-                move |Json(body): Json<Value>| {
-                    let seams = seams.clone();
-                    async move {
-                        seams.hit("/worker/embed");
-                        let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                        let vectors: Vec<Vec<f64>> = body["texts"]
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|text| model.embed(text.as_str().unwrap_or("")))
-                            .collect();
-                        Json(json!({
-                            "vectors": vectors,
-                            "dim": model.dim(),
-                            "model_id": model.model_id(),
-                        }))
                     }
                 }
             }),
@@ -172,6 +182,7 @@ async fn boot(data: &Path) -> Install {
         LocalFilesState::new(auth, Some(store), runtime)
             .with_graph(graph.clone())
             .with_seam(WorkerSeamClient::new(&worker_origin).expect("seam"))
+            .with_text_models(hash_models(seams.clone()))
             .with_permissions(Arc::clone(&permissions)),
     );
     let app = local_files_api::router(Arc::clone(&state));
@@ -358,7 +369,7 @@ async fn a_watched_vault_delivers_notes_into_the_brain_and_never_asks_the_worker
         "the PDF was parsed"
     );
     assert_eq!(install.seams.count("/worker/extract"), 0);
-    assert!(install.seams.count("/worker/embed") >= 3);
+    assert!(install.seams.count("native:embed") >= 3);
 
     let documents = install.documents();
     let titles: Vec<&str> = documents.iter().map(|(title, _)| title.as_str()).collect();
@@ -530,37 +541,10 @@ async fn semantic_watched_edit_reembeds_only_changed_chunks_via_two_phase_sync()
 
     let embed_batch_sizes: Arc<Mutex<Vec<usize>>> = Arc::new(Mutex::new(Vec::new()));
     let model_id = "huggingface:google/embeddinggemma-2:4".to_string();
-    let app = Router::new()
-        .route(
-            "/worker/extract",
-            post(|| async { Json(json!({"concepts": [], "triples": [], "semantic": []})) }),
-        )
-        .route(
-            "/worker/embed",
-            post({
-                let embed_batch_sizes = Arc::clone(&embed_batch_sizes);
-                let model_id = model_id.clone();
-                move |Json(body): Json<Value>| {
-                    let embed_batch_sizes = Arc::clone(&embed_batch_sizes);
-                    let model_id = model_id.clone();
-                    async move {
-                        let texts = body["texts"].as_array().cloned().unwrap_or_default();
-                        embed_batch_sizes.lock().expect("lock").push(texts.len());
-                        let vectors: Vec<Vec<f64>> = texts
-                            .iter()
-                            .enumerate()
-                            .map(|(i, _)| vec![1.0, (i as f64) * 0.1, 0.2, 0.3])
-                            .collect();
-                        Json(json!({
-                            "provider": "huggingface",
-                            "model_id": model_id,
-                            "dim": 4,
-                            "vectors": vectors,
-                        }))
-                    }
-                }
-            }),
-        );
+    let app = Router::new().route(
+        "/worker/extract",
+        post(|| async { Json(json!({"concepts": [], "triples": [], "semantic": []})) }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind worker");
@@ -610,6 +594,10 @@ async fn semantic_watched_edit_reembeds_only_changed_chunks_via_two_phase_sync()
         LocalFilesState::new(auth, Some(store), runtime)
             .with_graph(graph.clone())
             .with_seam(WorkerSeamClient::new(&worker_origin).expect("seam"))
+            .with_text_models(semantic_models(
+                model_id.clone(),
+                Arc::clone(&embed_batch_sizes),
+            ))
             .with_permissions(Arc::clone(&permissions)),
     );
     let router = local_files_api::router(Arc::clone(&state));

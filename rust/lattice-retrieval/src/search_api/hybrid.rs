@@ -169,7 +169,7 @@ pub(super) async fn finish_ranked(
 ) -> Result<Value, Response> {
     let (mut report, mut plan) = outcome?;
     crate::rerank::rerank_report(
-        state.seam(),
+        state.text_models(),
         plan.search_query(),
         &mut report,
         &crate::rerank::RerankConfig::from_env(),
@@ -210,7 +210,7 @@ pub(super) async fn hybrid_graphrag(
     let search_text = search_text_for(&request.query, now, &request.ranking);
     let effective = crate::query_embed::effective_graphrag_query(&search_text);
     let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.seam(), &effective).await;
+        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &effective).await;
     let graph_config = crate::bm25::GraphRagConfig {
         max_hops: request.expand_depth.clamp(1, 2) as usize,
         ..Default::default()
@@ -289,7 +289,7 @@ pub(super) async fn hybrid(
     let effective =
         crate::query_embed::effective_hybrid_query(&search_text, request.weights.is_some());
     let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.seam(), &effective).await;
+        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &effective).await;
     let HybridRequest {
         query,
         limit,
@@ -476,7 +476,8 @@ pub(super) async fn vector(
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&query, now, &ranking);
     let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.seam(), &search_text).await;
+        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &search_text)
+            .await;
     match run(state, move |conn| {
         if let Some(reason) = resolution.degraded_reason.as_ref() {
             return Ok(json!({

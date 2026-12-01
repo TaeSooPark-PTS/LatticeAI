@@ -1551,7 +1551,7 @@
   "greedy_path_params": {
     "GET /knowledge-graph/neighbors/{node_id}": "node_id"
   },
-  "operation_count": 66,
+  "operation_count": 67,
   "operation_order": [
     "POST /api/browser/ingest-current-tab",
     "POST /api/browser/read-url",
@@ -1561,6 +1561,7 @@
     "PATCH /api/collections/{id}",
     "POST /api/collections/{id}/run",
     "POST /api/collections/{id}/seen",
+    "GET /api/embeddings/status",
     "GET /api/graph",
     "GET /api/graph/node",
     "POST /api/graph/node",
@@ -1620,7 +1621,7 @@
     "POST /local/write",
     "POST /upload/document"
   ],
-  "path_count": 55,
+  "path_count": 56,
   "path_order": [
     "/api/browser/ingest-current-tab",
     "/api/browser/read-url",
@@ -1628,6 +1629,7 @@
     "/api/collections/{id}",
     "/api/collections/{id}/run",
     "/api/collections/{id}/seen",
+    "/api/embeddings/status",
     "/api/graph",
     "/api/graph/node",
     "/api/graph/relationship",
@@ -2132,6 +2134,48 @@
           }
         },
         "summary": "Acknowledge saved collection run"
+      }
+    },
+    "/api/embeddings/status": {
+      "get": {
+        "operationId": "embeddings_status_api_embeddings_status_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Embeddings Status Api Embeddings Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Embeddings Status"
       }
     },
     "/api/graph": {
@@ -4543,7 +4587,7 @@
   },
   "schema_count": 38,
   "source": "frontend/openapi.json",
-  "spec_version": "15.0.2",
+  "spec_version": "15.1.0",
   "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",
   "target": "lattice-ingest / lattice-retrieval",
   "wp": "R6"

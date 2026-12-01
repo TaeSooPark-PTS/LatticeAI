@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.0.2)
+# Lattice AI — Operations Guide (v15.1.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -152,14 +152,46 @@ pip install --upgrade ltcai
   tests.
 
 ### 6.4 Upgrading to 14.2.0
-- `LATTICEAI_EMBEDDING_PROVIDER` now defaults to `auto`. Set it to `hash` to keep
-  the previous behaviour; a changed embedder reports `reindex_required`.
-- Optional models: `pip install "ltcai[rag]"` and pre-cache
-  `google/embeddinggemma-2` and `BAAI/bge-reranker-v2-m3`.
+- A changed embedder reports `reindex_required`.
+- The `auto` embedding provider and the `ltcai[rag]` extra introduced in 14.2.0
+  have since been removed; see 6.5 for the current model setup.
 - Existing documents are re-embedded once on their next sync. No destructive
   migration runs.
 - All new retrieval settings are listed in the
   [14.2.0 release notes](releases/RELEASE_NOTES_v14.2.0.md#environment-variables).
+
+### 6.5 Native Text Models (Unreleased)
+- torch, torchvision, sentence-transformers, and transformers are no longer
+  installed or used, and the `rag` pip extra is gone. Text embedding and
+  cross-encoder reranking run natively in `lattice-host` through ONNX Runtime.
+- Install the models once with `POST /harness/models/setup`. They are stored
+  under `<data dir>/models` and are never downloaded at query time.
+- `LATTICEAI_HARNESS_EMBEDDING=native|http|off` selects the embedding path and
+  `LATTICEAI_ONNX_PROVIDER=auto|cpu` the ONNX execution provider. An explicit
+  `LATTICEAI_EMBEDDING_PROVIDER=hash|ollama|openai` still works natively.
+- Removed settings: `LATTICEAI_RERANKER`, `LATTICEAI_RERANKER_MODEL`,
+  `LATTICEAI_EMBEDDING_CUSTOM_TARGET`, and the `auto`, `huggingface`, `mlx`, and
+  `custom` values of `LATTICEAI_EMBEDDING_PROVIDER`.
+- Native vector index ids are `onnx:<name>:<dim>`. Vectors written by another
+  model are reported stale (`needs_reindex`) and are never mixed; re-index after
+  switching models.
+- With no model installed, search uses BM25/keyword only and reports
+  `unavailable` (rerank reason `rerank_unavailable`, query embedding
+  `query_embed_unavailable`).
+- Image search runs natively. Install a `vision` model (image encoder
+  `model.onnx`, text encoder `text_model.onnx`, `tokenizer.json`, plus an
+  `image` block with `size`, `resize` = `shortest_edge_crop` (CLIP) or `squash`
+  (SigLIP), `mean`, `std`) with `POST /harness/models/setup`; every file is
+  SHA-256 verified on setup and on load. Then use `POST /harness/images/index`
+  (base64 images, at most 16 per request, 20 MiB each),
+  `POST /harness/images/search` (`query` text or `image`), and
+  `POST /harness/images/remove`; `GET /harness/images/status` reports the model
+  and index size. Without a vision model these routes answer
+  `503 vision_model_unavailable` and nothing is downloaded.
+- Image captioning is removed.
+- The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`,
+  or `GET /api/embeddings/status`; the latter is served natively by
+  `lattice-retrieval`. The worker allowlist has 12 routes.
 
 ## 7. Public Server Checklist
 
@@ -198,9 +230,8 @@ Verify every item before exposing an instance to the public internet:
   `KnowledgeLifecycleState` (`active`, `superseded`, `deprecated`, `disputed`,
   `pending_verification`), and default search excludes `superseded` and
   `deprecated` nodes.
-- **Embedding contract & ingest status**: Python
-  (`latticeai.core.embedding_providers`) and Rust (`lattice_core::embeddings`)
-  share the exact same `EmbeddingIndexContract` (`provider`, `model_id`,
+- **Embedding contract & ingest status**: Rust (`lattice_core::embeddings`)
+  owns the `EmbeddingIndexContract` (`provider`, `model_id`,
   `model_revision`, `dimension`, `normalization`, `passage_mode`, `query_mode`,
   `index_version`, `grade`, `semantic`). When contracts diverge or an index
   rebuild is needed, status is reported as `IngestStatus::ReindexRequired`
@@ -208,10 +239,10 @@ Verify every item before exposing an instance to the public internet:
 - **Hugging Face model catalog & cache verification**:
   - `.venv/bin/python scripts/verify_hf_model_registry.py` statically verifies
     Hub metadata and file sizes without downloading weights.
-  - In production or offline environments, verify your pre-downloaded local
-    cache and recorded `EmbeddingIndexContract.model_revision` until commit
-    `revision` pinning and hash verification are enforced across all
-    `hf_hub_download` / `from_pretrained` paths.
+  - Text embedding and reranking models are installed once with
+    `POST /harness/models/setup` into `<data dir>/models` and loaded natively
+    through ONNX Runtime; no `from_pretrained` path remains. Managed chat model
+    downloads keep commit pinning and SHA-256 verification.
   - The PostgreSQL / pgvector migration path is `Planned`
     (pre-check / dry-run); SQLite remains the official live store.
 

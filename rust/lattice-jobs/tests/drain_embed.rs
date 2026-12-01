@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{client, json, FakeWorker};
+use common::{client, json};
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::{FnEmbedder, TextModelError, TextModels, TextPurpose};
 use lattice_jobs::index_api::{self, IndexApiState};
 use serde_json::json;
+use std::sync::Mutex;
 
 struct DrainHost {
     origin: String,
@@ -60,8 +61,32 @@ fn trusted_auth(data: &std::path::Path) -> Arc<AuthState> {
     AuthState::with_clock(config, Clock::frozen(1_786_000_000.0))
 }
 
+type Recorded = Arc<Mutex<Vec<(Vec<String>, TextPurpose)>>>;
+
+fn recording_models(fail: Option<TextModelError>) -> (TextModels, Recorded) {
+    let calls: Recorded = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&calls);
+    let embedder = FnEmbedder::new(
+        "onnx",
+        "onnx:recording:4",
+        4,
+        Arc::new(move |texts: Vec<String>, purpose| {
+            log.lock().expect("calls").push((texts.clone(), purpose));
+            let fail = fail.clone();
+            Box::pin(async move {
+                match fail {
+                    Some(error) => Err(error),
+                    None => Ok(texts.iter().map(|_| vec![0.5, 0.5, 0.5, 0.5]).collect()),
+                }
+            })
+        }),
+    );
+    let models = TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false);
+    (models, calls)
+}
+
 #[tokio::test]
-async fn drain_batches_texts_to_the_worker_embed_seam() {
+async fn drain_batches_texts_to_the_native_embedder() {
     let data = tempfile::tempdir().expect("tempdir");
     let data_dir = data.path().to_string_lossy().into_owned();
     let runtime = RuntimeConfig::resolve(Some(&data_dir), None, None, Some(data.path()));
@@ -94,12 +119,11 @@ async fn drain_batches_texts_to_the_worker_embed_seam() {
         .expect("job");
     }
 
-    let worker = FakeWorker::start().await;
-    let seam = WorkerSeamClient::new(worker.origin()).expect("seam");
+    let (models, calls) = recording_models(None);
     let state = IndexApiState::new(trusted_auth(data.path()), Some(store), runtime)
         .with_graph(graph)
-        .with_seam(seam)
-        .with_worker_embed(true);
+        .with_text_models(models)
+        .with_model_embed(true);
     let host = DrainHost::start(Arc::new(state)).await;
 
     let (status, body) = host.drain(25).await;
@@ -110,20 +134,17 @@ async fn drain_batches_texts_to_the_worker_embed_seam() {
         "{body}"
     );
 
-    let embeds = worker.requests_to("/worker/embed");
+    let embeds = calls.lock().expect("calls").clone();
     assert_eq!(embeds.len(), 1, "one batched embed, not one per item");
-    let posted: serde_json::Value = serde_json::from_str(&embeds[0].body_text()).expect("json");
-    assert_eq!(posted["kind"], json!("passage"));
-    let texts = posted["texts"].as_array().expect("texts");
+    assert_eq!(embeds[0].1, TextPurpose::Passage);
     assert!(
-        !texts.is_empty(),
-        "the drain must send the node text to the seam"
+        !embeds[0].0.is_empty(),
+        "the drain must send the node text to the embedder"
     );
-    worker.shutdown();
 }
 
 #[tokio::test]
-async fn a_busy_embed_seam_releases_the_claim() {
+async fn a_busy_embedder_releases_the_claim() {
     let data = tempfile::tempdir().expect("tempdir");
     let data_dir = data.path().to_string_lossy().into_owned();
     let runtime = RuntimeConfig::resolve(Some(&data_dir), None, None, Some(data.path()));
@@ -156,24 +177,18 @@ async fn a_busy_embed_seam_releases_the_claim() {
         .expect("job");
     }
 
-    let worker = FakeWorker::start_with(common::Behaviour {
-        embed_status: 429,
-        embed_body: r#"{"detail":"rate limited"}"#.into(),
-        ..common::Behaviour::default()
-    })
-    .await;
-    let seam = WorkerSeamClient::new(worker.origin()).expect("seam");
+    let (models, _calls) =
+        recording_models(Some(TextModelError::failed("embedding session busy", true)));
     let state = IndexApiState::new(trusted_auth(data.path()), Some(store), runtime)
         .with_graph(graph)
-        .with_seam(seam)
-        .with_worker_embed(true);
+        .with_text_models(models)
+        .with_model_embed(true);
     let host = DrainHost::start(Arc::new(state)).await;
 
     let (status, body) = host.drain(25).await;
     assert_eq!(status, 500, "{body}");
     assert!(
-        body["detail"].as_str().unwrap_or("").contains("429")
-            || body["detail"].as_str().unwrap_or("").contains("busy"),
+        body["detail"].as_str().unwrap_or("").contains("busy"),
         "{body}"
     );
 
@@ -187,7 +202,6 @@ async fn a_busy_embed_seam_releases_the_claim() {
         .expect("status");
     assert_eq!(
         job_status, "pending",
-        "a busy worker must not eat the claim"
+        "a busy embedder must not eat the claim"
     );
-    worker.shutdown();
 }

@@ -44,11 +44,9 @@ INTERNAL_WORKER_PATHS = frozenset(
     {
         "/worker/sysinfo",
         "/worker/llm/stream",
-        "/worker/embed",
         "/worker/parse",
         "/worker/asr",
         "/worker/extract",
-        "/worker/rerank",
     }
 )
 

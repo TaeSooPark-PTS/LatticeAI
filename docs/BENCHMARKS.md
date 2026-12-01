@@ -135,10 +135,10 @@ Measured on `datasets/rag_eval_v1.json` (`rag-eval-v1.0.0`, 40 documents, 320 qu
 
 Latency on the same machine: query embedding p95 20 ms (312 ms in an earlier run), reranking 19 candidates p50 313 ms and p95 349 ms, first rerank call 1.6–1.9 s.
 
-Reproduce (needs `pip install "ltcai[rag]"` and cached weights):
-
-```bash
-HF_HUB_OFFLINE=1 python scripts/run_neural_retrieval_eval.py --out report.json
-```
+These numbers are historical. They were produced by the torch-based Python
+stack, which has since been removed along with `scripts/run_neural_retrieval_eval.py`
+and the `rag` extra. Text embedding and reranking now run natively in
+`lattice-host` through ONNX Runtime, and this table has not been re-measured on
+that path.
 
 The dataset is small and synthetic: the numbers compare retriever configurations and do not predict quality on a personal brain. This evaluation runs manually on cached weights; the CI gates remain deterministic and hash-based.

@@ -6,6 +6,7 @@ use lattice_core::graph_write::types::{
     ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextPurpose;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -376,39 +377,34 @@ async fn vector_identity(
     let Some(graph) = state.graph.as_ref() else {
         return (VectorIdentity::NotAsked, None);
     };
-    let Some(worker) = state.worker.as_ref() else {
-        return (
-            VectorIdentity::Diverges("no worker to confirm the embedder".into()),
-            None,
-        );
-    };
     let embedder = graph.embedder().clone();
-    let reply = match worker.embed(&[text.to_string()], "passage").await {
+    let reply = match state
+        .text_models
+        .embed(&[text.to_string()], TextPurpose::Passage)
+        .await
+    {
         Ok(reply) => reply,
-        Err(error) => {
-            return (
-                VectorIdentity::Diverges(format!("embed seam unavailable: {error}")),
-                None,
-            )
-        }
+        Err(error) => return (VectorIdentity::Diverges(error.to_string()), None),
     };
+    let model_id = reply.model_id().to_string();
+    let dim = reply.dimension();
     let Some(values) = reply.vectors.first().cloned() else {
         return (
-            VectorIdentity::Diverges("the embed seam returned no vector".into()),
+            VectorIdentity::Diverges("the embedding model returned no vector".into()),
             None,
         );
     };
     let supplied = SuppliedVector {
         values: values.clone(),
-        model_id: reply.model_id.clone(),
-        dim: reply.dim,
+        model_id: model_id.clone(),
+        dim,
     };
-    if reply.model_id != embedder.model_id() || reply.dim != embedder.dim() {
+    if model_id != embedder.model_id() || dim != embedder.dim() {
         return (
             VectorIdentity::Diverges(format!(
-                "embedder mismatch: worker {} ({}) vs native {} ({})",
-                reply.model_id,
-                reply.dim,
+                "embedder mismatch: model {} ({}) vs graph {} ({})",
+                model_id,
+                dim,
                 embedder.model_id(),
                 embedder.dim()
             )),
@@ -450,22 +446,21 @@ fn plain_chunk_pieces(text: &str) -> Vec<ChunkPiece> {
 }
 
 async fn supply_chunk_vectors(state: &ChatState, mut chunks: Vec<ChunkPiece>) -> Vec<ChunkPiece> {
-    let (Some(worker), Some(_graph)) = (state.worker.as_ref(), state.graph.as_ref()) else {
-        return chunks;
-    };
-    let texts: Vec<String> = chunks.iter().map(|piece| piece.text.clone()).collect();
-    let Ok(reply) = worker.embed(&texts, "passage").await else {
-        return chunks;
-    };
-    if reply.model_id.trim().is_empty() || reply.dim == 0 {
+    if state.graph.is_none() {
         return chunks;
     }
+    let texts: Vec<String> = chunks.iter().map(|piece| piece.text.clone()).collect();
+    let Ok(reply) = state.text_models.embed(&texts, TextPurpose::Passage).await else {
+        return chunks;
+    };
+    let model_id = reply.model_id().to_string();
+    let dim = reply.dimension();
     for (piece, values) in chunks.iter_mut().zip(reply.vectors) {
-        if values.len() == reply.dim {
+        if values.len() == dim {
             piece.embedding = Some(SuppliedVector {
                 values,
-                model_id: reply.model_id.clone(),
-                dim: reply.dim,
+                model_id: model_id.clone(),
+                dim,
             });
         }
     }

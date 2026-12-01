@@ -645,7 +645,6 @@ async def prepare_and_load_model_stream(
 
     prepared_model_id = str(work_result.get("model_id") or model_id)
     prepared_provider = str(work_result.get("parsed_provider") or parsed_provider)
-    prepared_model_name = str(work_result.get("parsed_model") or parsed_model)
     install_result = work_result.get("install_result") or {}
     download_result = work_result.get("download_result")
 
@@ -655,7 +654,6 @@ async def prepare_and_load_model_stream(
         user_email=user_email,
         prepared_model_id=prepared_model_id,
         prepared_provider=prepared_provider,
-        prepared_model_name=prepared_model_name,
         install_result=install_result,
         download_result=download_result,
     ):
@@ -669,23 +667,9 @@ async def _finalize_loaded_stream_events(
     user_email: Optional[str],
     prepared_model_id: str,
     prepared_provider: str,
-    prepared_model_name: str,
     install_result: Any,
     download_result: Any,
 ) -> AsyncIterator[str]:
-    embed_done = _maybe_build_embedding_done_payload(
-        deps,
-        prepared_model_id=prepared_model_id,
-        prepared_provider=prepared_provider,
-        prepared_model_name=prepared_model_name,
-        install_result=install_result,
-        download_result=download_result,
-    )
-    if embed_done is not None:
-        for ev in embed_done:
-            yield ev
-        return
-
     yield sse_event(
         "progress",
         deps["model_download_progress_payload"](
@@ -809,55 +793,3 @@ async def _iter_prepare_queue_events(
             )
         elif kind == "done":
             return
-
-
-def _maybe_build_embedding_done_payload(
-    deps: Dict[str, Any],
-    *,
-    prepared_model_id: str,
-    prepared_provider: str,
-    prepared_model_name: str,
-    install_result: Any,
-    download_result: Any,
-) -> Optional[list[str]]:
-    from latticeai.services.embedding_recommendation import (
-        activate_downloaded_embedding_model,
-        is_embedding_model_id,
-    )
-
-    if not is_embedding_model_id(prepared_model_name):
-        return None
-    transition = activate_downloaded_embedding_model(
-        prepared_model_name, provider=prepared_provider
-    )
-    is_cached = isinstance(download_result, dict) and bool(
-        download_result.get("cached")
-    )
-    result = {
-        "status": "ok",
-        "message": f"임베딩 모델 준비 및 시맨틱 전환 완료: {prepared_model_name}",
-        "model": prepared_model_id,
-        "current": deps["router"].current_model_id,
-        "engine": prepared_provider,
-        "installed_now": bool(
-            isinstance(install_result, dict) and install_result.get("installed_now")
-        ),
-        "download": download_result,
-        "downloaded": bool(download_result and not is_cached),
-        "loaded": True,
-        "ready_to_chat": False,
-        "compatibility_status": "ok",
-        "embedding_transition": transition,
-    }
-    return [
-        sse_event(
-            "progress",
-            deps["model_download_progress_payload"](
-                "done",
-                "시맨틱 임베딩 전환이 준비되었습니다.",
-                percent=100,
-                eta_seconds=0,
-            ),
-        ),
-        sse_event("done", result),
-    ]

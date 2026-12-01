@@ -3,15 +3,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::State;
-use axum::http::StatusCode;
-use axum::routing::post;
-use axum::{Json, Router};
+use axum::Router;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::embedding_contract::EmbeddingIndexContract;
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::{
+    FnEmbedder, FnReranker, TextEmbedder, TextModelError, TextModels, TextPurpose, TextReranker,
+};
 use lattice_retrieval::search_api::{self, RetrievalApiState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -25,30 +24,32 @@ struct MockWorker {
     vector: Vec<f64>,
 }
 
-async fn embed_handler(
-    State(mock): State<MockWorker>,
-    Json(body): Json<Value>,
-) -> (StatusCode, Json<Value>) {
-    mock.calls.fetch_add(1, Ordering::SeqCst);
-    assert_eq!(body.get("kind").and_then(Value::as_str), Some("query"));
-    if !mock.delay.is_zero() {
-        tokio::time::sleep(mock.delay).await;
-    }
-    if mock.fail {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"detail": "embed provider down"})),
-        );
-    }
-    (
-        StatusCode::OK,
-        Json(json!({
-            "provider": "huggingface",
-            "model_id": mock.model_id,
-            "dim": mock.vector.len(),
-            "vectors": [mock.vector],
-        })),
-    )
+fn mock_embedder(mock: MockWorker) -> Arc<dyn TextEmbedder> {
+    let dim = mock.vector.len();
+    let model_id = mock.model_id.clone();
+    Arc::new(FnEmbedder::new(
+        "huggingface",
+        model_id,
+        dim,
+        Arc::new(move |texts: Vec<String>, purpose| {
+            let mock = mock.clone();
+            Box::pin(async move {
+                mock.calls.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(purpose, TextPurpose::Query);
+                if !mock.delay.is_zero() {
+                    tokio::time::sleep(mock.delay).await;
+                }
+                if mock.fail {
+                    return Err(TextModelError::failed("embed provider down", true));
+                }
+                Ok(texts.iter().map(|_| mock.vector.clone()).collect())
+            })
+        }),
+    ))
+}
+
+fn mock_models(mock: MockWorker) -> TextModels {
+    TextModels::fixed(Some(mock_embedder(mock)), None).with_configured_embedding(false)
 }
 
 async fn spawn_router(app: Router) -> String {
@@ -58,15 +59,6 @@ async fn spawn_router(app: Router) -> String {
         let _ = axum::serve(listener, app).await;
     });
     format!("http://{addr}")
-}
-
-async fn spawn_mock_worker(mock: MockWorker) -> String {
-    spawn_router(
-        Router::new()
-            .route("/worker/embed", post(embed_handler))
-            .with_state(mock),
-    )
-    .await
 }
 
 fn build_semantic_fixture(
@@ -150,27 +142,24 @@ async fn post_json(
 }
 
 #[tokio::test]
-async fn semantic_store_embeds_queries_via_worker_seam_for_vector_and_hybrid() {
+async fn semantic_store_embeds_queries_natively_for_vector_and_hybrid() {
     let dir = tempfile::tempdir().unwrap();
     let model_id = "huggingface:google/embeddinggemma-2:4";
     let vec_bytes = encode_f32_le(&[1.0, 0.0, 0.0, 0.0]);
     let (auth, store, config, writer) = build_semantic_fixture(dir.path(), model_id, &vec_bytes, 4);
 
     let calls = Arc::new(AtomicUsize::new(0));
-    let worker_origin = spawn_mock_worker(MockWorker {
+    let models = mock_models(MockWorker {
         calls: Arc::clone(&calls),
         delay: Duration::ZERO,
         fail: false,
         model_id: model_id.to_string(),
         vector: vec![1.0, 0.0, 0.0, 0.0],
-    })
-    .await;
-
-    let seam = WorkerSeamClient::new(&worker_origin).unwrap();
+    });
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(seam),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -207,27 +196,24 @@ async fn semantic_store_embeds_queries_via_worker_seam_for_vector_and_hybrid() {
 }
 
 #[tokio::test]
-async fn semantic_store_degrades_gracefully_to_lexical_when_worker_embed_fails() {
+async fn semantic_store_degrades_gracefully_to_lexical_when_native_embed_fails() {
     let dir = tempfile::tempdir().unwrap();
     let model_id = "huggingface:google/embeddinggemma-2:4";
     let vec_bytes = encode_f32_le(&[1.0, 0.0, 0.0, 0.0]);
     let (auth, store, config, writer) = build_semantic_fixture(dir.path(), model_id, &vec_bytes, 4);
 
     let calls = Arc::new(AtomicUsize::new(0));
-    let worker_origin = spawn_mock_worker(MockWorker {
+    let models = mock_models(MockWorker {
         calls: Arc::clone(&calls),
         delay: Duration::ZERO,
         fail: true,
         model_id: model_id.to_string(),
         vector: vec![1.0, 0.0, 0.0, 0.0],
-    })
-    .await;
-
-    let seam = WorkerSeamClient::new(&worker_origin).unwrap();
+    });
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(seam),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -253,7 +239,7 @@ async fn semantic_store_degrades_gracefully_to_lexical_when_worker_embed_fails()
 }
 
 #[tokio::test]
-async fn hash_store_never_calls_worker_embed_seam() {
+async fn hash_store_never_calls_the_native_embedder() {
     let dir = tempfile::tempdir().unwrap();
     let data_str = dir.path().to_string_lossy().into_owned();
     let mut env = HashMap::new();
@@ -264,20 +250,17 @@ async fn hash_store_never_calls_worker_embed_seam() {
     let writer = GraphWriter::open(Arc::clone(&store), dir.path().join("blobs")).unwrap();
 
     let calls = Arc::new(AtomicUsize::new(0));
-    let worker_origin = spawn_mock_worker(MockWorker {
+    let models = mock_models(MockWorker {
         calls: Arc::clone(&calls),
         delay: Duration::ZERO,
         fail: false,
         model_id: "lattice-local-hash-v1".to_string(),
         vector: vec![0.0; 384],
-    })
-    .await;
-
-    let seam = WorkerSeamClient::new(&worker_origin).unwrap();
+    });
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(seam),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -293,27 +276,24 @@ async fn hash_store_never_calls_worker_embed_seam() {
 }
 
 #[tokio::test]
-async fn a_worker_serving_another_model_degrades_instead_of_scoring_across_spaces() {
+async fn an_embedder_serving_another_model_degrades_instead_of_scoring_across_spaces() {
     let dir = tempfile::tempdir().unwrap();
     let model_id = "huggingface:google/embeddinggemma-2:4";
     let vec_bytes = encode_f32_le(&[1.0, 0.0, 0.0, 0.0]);
     let (auth, store, config, writer) = build_semantic_fixture(dir.path(), model_id, &vec_bytes, 4);
 
     let calls = Arc::new(AtomicUsize::new(0));
-    let worker_origin = spawn_mock_worker(MockWorker {
+    let models = mock_models(MockWorker {
         calls: Arc::clone(&calls),
         delay: Duration::ZERO,
         fail: false,
         model_id: "lattice-local-hash-v1:4".to_string(),
         vector: vec![1.0, 0.0, 0.0, 0.0],
-    })
-    .await;
-
-    let seam = WorkerSeamClient::new(&worker_origin).unwrap();
+    });
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(seam),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -334,33 +314,22 @@ async fn a_worker_serving_another_model_degrades_instead_of_scoring_across_space
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
-#[derive(Clone)]
-struct RerankWorker {
+fn favourite_reranker(
     rerank_calls: Arc<AtomicUsize>,
     favourite: &'static str,
-}
-
-async fn rerank_handler(
-    State(worker): State<RerankWorker>,
-    Json(body): Json<Value>,
-) -> (StatusCode, Json<Value>) {
-    worker.rerank_calls.fetch_add(1, Ordering::SeqCst);
-    let scores: Vec<f64> = body["documents"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|doc| {
-            if doc.as_str().unwrap_or("").contains(worker.favourite) {
-                0.99
-            } else {
-                0.01
-            }
-        })
-        .collect();
-    (
-        StatusCode::OK,
-        Json(json!({"scores": scores, "model_id": "cross-encoder:BAAI/bge-reranker-v2-m3"})),
-    )
+) -> Arc<dyn TextReranker> {
+    Arc::new(FnReranker::new(
+        "cross-encoder:BAAI/bge-reranker-v2-m3",
+        Arc::new(move |_query, documents: Vec<String>| {
+            rerank_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(documents
+                    .iter()
+                    .map(|doc| if doc.contains(favourite) { 0.99 } else { 0.01 })
+                    .collect())
+            })
+        }),
+    ))
 }
 
 #[tokio::test]
@@ -372,28 +341,25 @@ async fn hybrid_search_promotes_the_cross_encoder_favourite_and_reports_it() {
 
     let embed_calls = Arc::new(AtomicUsize::new(0));
     let rerank_calls = Arc::new(AtomicUsize::new(0));
-    let embed = Router::new()
-        .route("/worker/embed", post(embed_handler))
-        .with_state(MockWorker {
+    let models = TextModels::fixed(
+        Some(mock_embedder(MockWorker {
             calls: Arc::clone(&embed_calls),
             delay: Duration::ZERO,
             fail: false,
             model_id: model_id.to_string(),
             vector: vec![1.0, 0.0, 0.0, 0.0],
-        });
-    let rerank = Router::new()
-        .route("/worker/rerank", post(rerank_handler))
-        .with_state(RerankWorker {
-            rerank_calls: Arc::clone(&rerank_calls),
-            favourite: "Orbital Telemetry",
-        });
-    let worker_origin = spawn_router(embed.merge(rerank)).await;
+        })),
+        Some(favourite_reranker(
+            Arc::clone(&rerank_calls),
+            "Orbital Telemetry",
+        )),
+    )
+    .with_configured_embedding(false);
 
-    let seam = WorkerSeamClient::new(&worker_origin).unwrap();
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(seam),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -425,26 +391,24 @@ async fn sort_by_newest_reorders_after_the_cross_encoder_and_refuses_unknown_mod
     let model_id = "huggingface:google/embeddinggemma-2:4";
     let vec_bytes = encode_f32_le(&[1.0, 0.0, 0.0, 0.0]);
     let (auth, store, config, writer) = build_semantic_fixture(dir.path(), model_id, &vec_bytes, 4);
-    let embed = Router::new()
-        .route("/worker/embed", post(embed_handler))
-        .with_state(MockWorker {
+    let models = TextModels::fixed(
+        Some(mock_embedder(MockWorker {
             calls: Arc::new(AtomicUsize::new(0)),
             delay: Duration::ZERO,
             fail: false,
             model_id: model_id.to_string(),
             vector: vec![1.0, 0.0, 0.0, 0.0],
-        });
-    let rerank = Router::new()
-        .route("/worker/rerank", post(rerank_handler))
-        .with_state(RerankWorker {
-            rerank_calls: Arc::new(AtomicUsize::new(0)),
-            favourite: "Orbital Telemetry",
-        });
-    let worker_origin = spawn_router(embed.merge(rerank)).await;
+        })),
+        Some(favourite_reranker(
+            Arc::new(AtomicUsize::new(0)),
+            "Orbital Telemetry",
+        )),
+    )
+    .with_configured_embedding(false);
     let state = Arc::new(
         RetrievalApiState::new(auth, Some(store), config)
             .with_graph(writer)
-            .with_seam(WorkerSeamClient::new(&worker_origin).unwrap()),
+            .with_text_models(models),
     );
     let api_origin = spawn_router(search_api::router(state)).await;
     let client = reqwest::Client::builder().no_proxy().build().unwrap();

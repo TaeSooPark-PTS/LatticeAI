@@ -291,7 +291,7 @@ export function ModelsPanel() {
           {(data) => (
             <div className="space-y-3">
               <ValuePreview value={embeddingStateLabel((data as Record<string, unknown>).state ?? (data as Record<string, unknown>).grade, language)} />
-              {["fallback", "hash"].includes(String((data as Record<string, unknown>).state || (data as Record<string, unknown>).grade || "").toLowerCase()) ? (
+              {["fallback", "hash", "unavailable"].includes(String((data as Record<string, unknown>).state || (data as Record<string, unknown>).grade || "").toLowerCase()) ? (
                 <p className="text-sm text-muted-foreground">{t(language, "library.embedding.fallbackHint")}</p>
               ) : null}
               <div

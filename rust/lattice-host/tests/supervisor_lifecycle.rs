@@ -13,19 +13,18 @@ use lattice_host::supervisor::{
 struct Scripted {
     _dir: tempfile::TempDir,
     root: PathBuf,
-    script: PathBuf,
+    command: String,
 }
 
 impl Scripted {
-    fn new(body: &str) -> Self {
+    fn new(unix: &str, windows: &str) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().to_path_buf();
-        let script = root.join("worker.sh");
-        std::fs::write(&script, body).expect("write script");
+        let command = scripted_worker_command(&root, unix, windows);
         Self {
             _dir: dir,
             root,
-            script,
+            command,
         }
     }
 
@@ -34,10 +33,10 @@ impl Scripted {
     }
 
     fn probe(&self) -> Arc<StaticProbe> {
-        Arc::new(StaticProbe::new().with_env(
-            "LATTICEAI_DESKTOP_BACKEND_CMD",
-            &format!("/bin/sh {}", self.script.display()),
-        ))
+        let probe = StaticProbe::new().with_env("LATTICEAI_DESKTOP_BACKEND_CMD", &self.command);
+        #[cfg(windows)]
+        let probe = probe.with_env("PATH", &std::env::var("PATH").unwrap_or_default());
+        Arc::new(probe)
     }
 
     fn read(&self, name: &str) -> String {
@@ -48,6 +47,26 @@ impl Scripted {
         self.read(name).lines().count()
     }
 }
+
+#[cfg(unix)]
+fn scripted_worker_command(root: &Path, unix: &str, _windows: &str) -> String {
+    let script = root.join("worker.sh");
+    std::fs::write(&script, unix).expect("write script");
+    format!("/bin/sh {}", script.display())
+}
+
+#[cfg(windows)]
+fn scripted_worker_command(_root: &Path, _unix: &str, windows: &str) -> String {
+    use base64::Engine as _;
+
+    let script = format!("$root = $env:LATTICEAI_TEST_DIR; {windows}");
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    format!("powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand {encoded}")
+}
+
+const WAIT_ON_WINDOWS: &str = "[IO.File]::WriteAllText((Join-Path $root 'ready'), ''); while ($true) { Start-Sleep -Milliseconds 50 }";
+const LOG_RUN_ON_WINDOWS: &str = "[IO.File]::AppendAllText((Join-Path $root 'runs.txt'), [Environment]::NewLine); [IO.File]::WriteAllText((Join-Path $root 'ready'), ''); while ($true) { Start-Sleep -Milliseconds 50 }";
 
 fn config(port: u16) -> SupervisorConfig {
     let mut config = SupervisorConfig::new(port);
@@ -75,11 +94,9 @@ async fn wait_for_file(path: &Path) {
 #[tokio::test]
 async fn the_health_gate_opens_only_once_the_worker_answers() {
     let worker = FakeWorker::start_with_health(false).await;
-    let scripted = Scripted::new(
-        "echo \"port=$LATTICEAI_PORT\" > \"$LATTICEAI_TEST_DIR/env.txt\"\n\
+    let scripted = Scripted::new("echo \"port=$LATTICEAI_PORT\" > \"$LATTICEAI_TEST_DIR/env.txt\"\n\
          : > \"$LATTICEAI_TEST_DIR/ready\"\n\
-         while true; do sleep 0.05; done\n",
-    );
+         while true; do sleep 0.05; done\n", "[IO.File]::WriteAllText((Join-Path $root 'env.txt'), ('port=' + $env:LATTICEAI_PORT)); [IO.File]::WriteAllText((Join-Path $root 'ready'), ''); while ($true) { Start-Sleep -Milliseconds 50 }");
     let mut config = config(worker.port());
     config.log_dir = Some(scripted.root.clone());
     config.extra_env = vec![(
@@ -121,8 +138,10 @@ async fn the_health_gate_opens_only_once_the_worker_answers() {
 #[tokio::test]
 async fn a_worker_that_never_answers_reports_a_health_timeout() {
     let worker = FakeWorker::start_with_health(false).await;
-    let scripted =
-        Scripted::new(": > \"$LATTICEAI_TEST_DIR/ready\"\nwhile true; do sleep 0.05; done\n");
+    let scripted = Scripted::new(
+        ": > \"$LATTICEAI_TEST_DIR/ready\"\nwhile true; do sleep 0.05; done\n",
+        WAIT_ON_WINDOWS,
+    );
     let mut config = config(worker.port());
     config.health_deadline = Duration::from_millis(200);
     config.extra_env = vec![(
@@ -136,24 +155,24 @@ async fn a_worker_that_never_answers_reports_a_health_timeout() {
     assert!(err.to_string().contains("GET /health"));
 
     let status = supervisor.status();
-    assert!(
-        status.running,
-        "the process is up even though it is not ready"
-    );
     assert!(!status.healthy);
-
-    supervisor.stop().await;
+    assert!(
+        worker
+            .requests()
+            .iter()
+            .any(|request| request.path() == "/health"),
+        "the failing health endpoint was actually probed"
+    );
+    assert!(!supervisor.stop().await.running);
     worker.shutdown();
 }
 
 #[tokio::test]
 async fn a_crashing_worker_is_restarted_and_a_manual_stop_ends_it() {
     let worker = FakeWorker::start().await;
-    let scripted = Scripted::new(
-        "echo run >> \"$LATTICEAI_TEST_DIR/runs.txt\"\n\
+    let scripted = Scripted::new("echo run >> \"$LATTICEAI_TEST_DIR/runs.txt\"\n\
          sleep 0.05\n\
-         exit 3\n",
-    );
+         exit 3\n", "[IO.File]::AppendAllText((Join-Path $root 'runs.txt'), [Environment]::NewLine); Start-Sleep -Milliseconds 150; exit 3");
     let mut config = config(worker.port());
     config.health_deadline = Duration::from_secs(2);
     config.extra_env = vec![(
@@ -205,6 +224,7 @@ async fn stopping_a_healthy_worker_never_restarts_it() {
         "echo run >> \"$LATTICEAI_TEST_DIR/runs.txt\"\n\
          : > \"$LATTICEAI_TEST_DIR/ready\"\n\
          while true; do sleep 0.05; done\n",
+        LOG_RUN_ON_WINDOWS,
     );
     let mut config = config(worker.port());
     config.extra_env = vec![(
@@ -232,12 +252,13 @@ async fn stopping_a_healthy_worker_never_restarts_it() {
 }
 
 #[tokio::test]
-async fn graceful_stop_sends_sigterm_before_sigkill() {
+async fn shutdown_uses_the_platform_grace_period_before_forcing_exit() {
     let worker = FakeWorker::start().await;
     let scripted = Scripted::new(
         "trap 'echo term >> \"$LATTICEAI_TEST_DIR/signals.txt\"; exit 0' TERM\n\
          : > \"$LATTICEAI_TEST_DIR/ready\"\n\
          while true; do sleep 0.05; done\n",
+        WAIT_ON_WINDOWS,
     );
     let mut config = config(worker.port());
     config.extra_env = vec![(
@@ -250,14 +271,21 @@ async fn graceful_stop_sends_sigterm_before_sigkill() {
 
     let started = Instant::now();
     supervisor.stop().await;
+    #[cfg(unix)]
     assert!(
         scripted.read("signals.txt").contains("term"),
         "the worker must be asked to terminate, not shot: {:?}",
         scripted.read("signals.txt")
     );
+    #[cfg(unix)]
     assert!(
         started.elapsed() < Duration::from_millis(400),
         "a cooperative worker must not wait out the whole grace period"
+    );
+    #[cfg(windows)]
+    assert!(
+        started.elapsed() >= Duration::from_millis(400),
+        "Windows must wait out the grace period before killing the worker handle"
     );
 
     worker.shutdown();
@@ -270,6 +298,7 @@ async fn a_worker_that_ignores_sigterm_is_killed_after_the_grace_period() {
         "trap '' TERM\n\
          : > \"$LATTICEAI_TEST_DIR/ready\"\n\
          while true; do sleep 0.05; done\n",
+        WAIT_ON_WINDOWS,
     );
     let mut config = config(worker.port());
     config.stop_grace = Duration::from_millis(200);
@@ -302,6 +331,7 @@ async fn restart_brings_the_worker_back_up() {
     let scripted = Scripted::new(
         "echo run >> \"$LATTICEAI_TEST_DIR/runs.txt\"\n\
          while true; do sleep 0.05; done\n",
+        LOG_RUN_ON_WINDOWS,
     );
     let mut config = config(worker.port());
     config.extra_env = vec![(

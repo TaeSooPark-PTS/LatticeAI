@@ -1,7 +1,7 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
@@ -140,6 +140,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         )),
         hooks: None,
         external: None,
+        pointer: None,
     };
     let product = OneDoorState::open_with_config(
         config,
@@ -387,7 +388,11 @@ fn the_fixture_reader_finds_a_family_in_every_committed_file() {
         let probes = probes_from(file);
         assert!(!probes.is_empty(), "{file} produced no probe at all");
         for probe in &probes {
-            assert!(Path::new(&probe.path).is_absolute(), "{:?}", probe.path);
+            assert!(
+                probe.path.starts_with('/') && !probe.path.starts_with("//"),
+                "{:?}",
+                probe.path
+            );
         }
     }
 }

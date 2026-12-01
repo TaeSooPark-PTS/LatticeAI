@@ -47,36 +47,6 @@
         "title": "AgentLLMRequest",
         "type": "object"
       },
-      "AgentToolRequest": {
-        "description": "One governed tool call on behalf of the authenticated user.",
-        "properties": {
-          "args": {
-            "additionalProperties": true,
-            "title": "Args",
-            "type": "object"
-          },
-          "tool": {
-            "title": "Tool",
-            "type": "string"
-          },
-          "workspace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace Id"
-          }
-        },
-        "required": [
-          "tool"
-        ],
-        "title": "AgentToolRequest",
-        "type": "object"
-      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -239,11 +209,9 @@
   "greedy_path_params": {
     "DELETE /models/unload/{model_id}": "model_id"
   },
-  "operation_count": 9,
+  "operation_count": 7,
   "operation_order": [
     "POST /agent/llm",
-    "POST /agent/tool",
-    "GET /api/embeddings/status",
     "POST /engines/prepare-model",
     "POST /engines/prepare-model/stream",
     "GET /health",
@@ -251,11 +219,9 @@
     "POST /models/load",
     "DELETE /models/unload/{model_id}"
   ],
-  "path_count": 9,
+  "path_count": 7,
   "path_order": [
     "/agent/llm",
-    "/agent/tool",
-    "/api/embeddings/status",
     "/engines/prepare-model",
     "/engines/prepare-model/stream",
     "/health",
@@ -299,85 +265,6 @@
           }
         },
         "summary": "Agent Llm"
-      }
-    },
-    "/agent/tool": {
-      "post": {
-        "description": "Run one tool through the same lifecycle the Python loop uses.\n\nThe answer shape mirrors the loop's own catch (``execution.py``): a\n``ToolError``/``KeyError``/``TypeError``/``PermissionError`` is the\n*step's* outcome, not the request's, so it comes back 200 with\n``{\"error\": ...}`` for the transcript. A denial \u2014 role, circuit\nbreaker, fail-closed governance \u2014 is the request's outcome and comes\nback 4xx, because retrying it would be pointless.",
-        "operationId": "agent_tool_agent_tool_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentToolRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Agent Tool"
-      }
-    },
-    "/api/embeddings/status": {
-      "get": {
-        "operationId": "embeddings_status_api_embeddings_status_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "refresh",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Refresh",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Embeddings Status Api Embeddings Status Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Embeddings Status"
       }
     },
     "/engines/prepare-model": {
@@ -558,9 +445,9 @@
       }
     }
   },
-  "schema_count": 6,
+  "schema_count": 5,
   "source": "frontend/openapi.json",
-  "spec_version": "15.0.2",
+  "spec_version": "15.1.0",
   "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
   "target": "Python AI worker (proxy allowlist)",
   "wp": "\u2014"

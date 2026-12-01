@@ -114,7 +114,8 @@ fn validate_command_paths(
                 "Absolute paths in command arguments are not allowed: {value}"
             )));
         };
-        if expanded.is_absolute() {
+        if expanded.has_root() || matches!(expanded.components().next(), Some(Component::Prefix(_)))
+        {
             return Err(ToolError::tool(format!(
                 "Absolute paths in command arguments are not allowed: {value}"
             )));

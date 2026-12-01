@@ -143,3 +143,75 @@ async fn a_hook_fired_by_a_native_tool_shows_up_on_the_runs_route() {
 
     server.abort();
 }
+
+#[tokio::test]
+async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let data_dir = tmp.path().join("data");
+    let agent_root = tmp.path().join("agent");
+    std::fs::create_dir_all(&data_dir).expect("data");
+    std::fs::create_dir_all(&agent_root).expect("agent");
+    write_users(&data_dir);
+    let mut env = HashMap::new();
+    env.insert(
+        "LATTICEAI_DATA_DIR".to_string(),
+        data_dir.to_string_lossy().into_owned(),
+    );
+    env.insert("LATTICEAI_REQUIRE_AUTH".to_string(), "1".to_string());
+    env.insert("LATTICEAI_RATE_LIMIT".to_string(), "0".to_string());
+    let mut config = AuthConfig::from_map(&env, None);
+    config.data_dir = data_dir.clone();
+    let auth = AuthState::with_clock(config, Clock::frozen(1_700_000_000.0));
+    let token = auth.sessions().create(OWNER, Some(OWNER));
+    let store = HooksStore::open(&data_dir);
+    let governance = GovernanceState::open(Arc::clone(&auth), &data_dir, &agent_root, None);
+    let app = hooks::router(HooksState::with_store(governance, store));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = format!("http://{}", listener.local_addr().expect("addr"));
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .expect("client");
+    let post = |path: &'static str, body: Value| {
+        let (client, token, origin) = (client.clone(), token.clone(), origin.clone());
+        async move {
+            let response = client
+                .post(format!("{origin}{path}"))
+                .header("cookie", format!("session_token={token}"))
+                .header("content-type", "application/json")
+                .json(&body)
+                .send()
+                .await
+                .expect("request");
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            (status, body)
+        }
+    };
+    let (status, body) = post(
+        "/api/hooks/register",
+        json!({"name": "Manual Check", "kind": "post_run", "command": "true"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (status, ran) = post("/api/hooks/run", json!({"hook_id": "user:manual-check"})).await;
+    assert_eq!(status, 200, "{ran}");
+    assert_eq!(ran["status"], json!("ok"), "{ran}");
+    assert_eq!(ran["hook_id"], json!("user:manual-check"));
+    assert_eq!(ran["target_kind"], json!("post_run"));
+    let (status, fired) = post("/api/hooks/fire", json!({"kind": "post_run"})).await;
+    assert_eq!(status, 200, "{fired}");
+    let results = fired["results"].as_array().cloned().unwrap_or_default();
+    let manual = results
+        .iter()
+        .find(|run| run["hook_id"] == json!("user:manual-check"))
+        .expect("the command hook ran");
+    assert_eq!(manual["status"], json!("ok"), "{fired}");
+    server.abort();
+}

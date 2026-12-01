@@ -5,17 +5,17 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.0.2 — Native Runtime, Living Studio**.
+Current release: **15.1.0 — Native Runtime, Living Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.0.2** (the
+The public Git tree keeps release history from **13.0.0 through 15.1.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.0.x (latest) | Supported |
+| 15.1.x (latest) | Supported |
 | 14.9.x | Supported |
 | 14.8.x | Supported |
 | 14.6.x | Supported |
@@ -55,7 +55,7 @@ path requires explicit opt-in.
 
 The Rust product server (`lattice-host`) owns all trust boundaries across **422
 native operations (41 route families)** and supervises the loopback-only Python
-AI compute worker (`latticeai.worker_app`), which is restricted to **21**
+AI compute worker (`latticeai.worker_app`), which is restricted to **12**
 allow-listed compute routes (`rust/fixtures/worker_allowlist.json`, pinned from
 both Python and Rust; all non-native unallowlisted paths answer `404`). Security
 responsibilities map to explicit domain addresses:
@@ -240,9 +240,5 @@ If exposing Lattice AI beyond localhost:
   enabled by the user.
 - A trusted local admin can inspect local files and process memory outside
   Lattice AI.
-- Hugging Face model downloads: `scripts/verify_hf_model_registry.py` statically
-  verifies Hub metadata without fetching weights and `EmbeddingIndexContract`
-  records `model_revision`, while `latticeai/services/model_runtime/download.py`
-  and `latticeai/core/embedding_providers/text.py` do not yet enforce immutable
-  default commit `revision=` pinning across all download paths (tracked as
-  Bandit `B615` in [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md)).
+- The host verifies SHA-256 digests when installing and loading native ONNX assets. Queries never download weights, and image vectors are scoped to their owner.
+- The Linux desktop's Tauri 2.13 and dialog plugin 2.9.0 select GTK 0.19 and glib 0.22.11, outside the affected range of GHSA-wrw7-89jp-8q8g.

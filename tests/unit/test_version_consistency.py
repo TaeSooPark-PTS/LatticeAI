@@ -53,14 +53,22 @@ def test_tauri_cargo_version_agrees():
 RUST_CRATES = (
     "lattice-agent",
     "lattice-auth",
+    "lattice-backends",
     "lattice-chat",
+    "lattice-computer",
     "lattice-core",
+    "lattice-harness",
+    "lattice-harness-api",
     "lattice-host",
     "lattice-ingest",
+    "lattice-ipc",
     "lattice-jobs",
+    "lattice-memory",
     "lattice-platform",
+    "lattice-rag",
     "lattice-render",
     "lattice-retrieval",
+    "lattice-sandbox",
 )
 
 

@@ -1,0 +1,187 @@
+use std::path::{Path, PathBuf};
+
+use lattice_harness_api::code::SandboxProfile;
+use lattice_harness_api::security::NetworkPolicy;
+use lattice_harness_api::{HarnessError, HarnessResult};
+
+const SYSTEM_READ_ROOTS: &[&str] = &[
+    "/usr/lib",
+    "/usr/libexec",
+    "/usr/share",
+    "/usr/bin",
+    "/bin",
+    "/System",
+    "/Library/Apple",
+    "/private/var/db/dyld",
+    "/private/var/db/timezone",
+    "/private/etc",
+];
+
+const SYSTEM_EXEC_ROOTS: &[&str] = &["/usr/bin", "/bin", "/usr/libexec", "/System"];
+
+const DEVICE_READ: &[&str] = &[
+    "/dev/null",
+    "/dev/zero",
+    "/dev/random",
+    "/dev/urandom",
+    "/dev/tty",
+];
+
+const DEVICE_WRITE: &[&str] = &["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"];
+
+const LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "::1"];
+
+pub fn quote(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+pub fn canonical_roots(roots: &[String], kind: &str) -> HarnessResult<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for root in roots {
+        if !Path::new(root).is_absolute() {
+            return Err(HarnessError::invalid(format!(
+                "{kind} root {root:?} must be absolute"
+            )));
+        }
+        let canonical = Path::new(root)
+            .canonicalize()
+            .map_err(|e| HarnessError::not_found(format!("{kind} root {root}: {e}")))?;
+        if canonical == Path::new("/") {
+            return Err(HarnessError::denied(
+                format!("{kind} root /"),
+                "the filesystem root cannot be a sandbox root",
+            ));
+        }
+        if !out.contains(&canonical) {
+            out.push(canonical);
+        }
+    }
+    Ok(out)
+}
+
+fn subpaths(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|p| format!(" (subpath {})", quote(&p.to_string_lossy())))
+        .collect()
+}
+
+fn literals(paths: &[&str]) -> String {
+    paths
+        .iter()
+        .map(|p| format!(" (literal {})", quote(p)))
+        .collect()
+}
+
+pub fn network_rules(policy: &NetworkPolicy) -> HarnessResult<String> {
+    let loopback = concat!(
+        "(allow network-outbound (remote ip \"localhost:*\"))\n",
+        "(allow network-inbound (local ip \"localhost:*\"))\n",
+        "(allow network-bind (local ip \"localhost:*\"))\n"
+    );
+    match policy {
+        NetworkPolicy::DenyAll => Ok(String::new()),
+        NetworkPolicy::LoopbackOnly => Ok(loopback.to_string()),
+        NetworkPolicy::Allowlist { hosts } => {
+            if hosts.iter().all(|h| {
+                let host = h.rsplit_once(':').map_or(h.as_str(), |(host, _)| host);
+                LOOPBACK_HOSTS.contains(&host.trim_matches(['[', ']']))
+            }) {
+                Ok(loopback.to_string())
+            } else {
+                Err(HarnessError::unsupported(
+                    "seatbelt cannot enforce a host allowlist beyond loopback",
+                ))
+            }
+        }
+    }
+}
+
+pub fn render(profile: &SandboxProfile, program: &Path) -> HarnessResult<String> {
+    let read_roots = canonical_roots(&profile.read_roots, "read")?;
+    let write_roots = canonical_roots(&profile.write_roots, "write")?;
+    let program = program.to_string_lossy().into_owned();
+    let mut text = String::from("(version 1)\n(deny default)\n");
+    text.push_str("(allow file-read-metadata)\n");
+    text.push_str("(allow file-read-data (literal \"/\"))\n");
+    text.push_str("(allow sysctl-read)\n");
+    text.push_str("(allow signal (target same-sandbox))\n");
+    text.push_str("(allow process-info* (target same-sandbox))\n");
+    text.push_str("(allow ipc-posix-shm-read-data)\n");
+    text.push_str(&format!(
+        "(allow process-exec (literal {}))\n",
+        quote(&program)
+    ));
+    if profile.allow_subprocess {
+        text.push_str("(allow process-fork)\n");
+        let mut exec_roots: Vec<PathBuf> = SYSTEM_EXEC_ROOTS.iter().map(PathBuf::from).collect();
+        exec_roots.extend(read_roots.iter().cloned());
+        text.push_str(&format!("(allow process-exec{})\n", subpaths(&exec_roots)));
+    }
+    let mut readable: Vec<PathBuf> = SYSTEM_READ_ROOTS.iter().map(PathBuf::from).collect();
+    readable.extend(read_roots.iter().cloned());
+    readable.extend(write_roots.iter().cloned());
+    text.push_str(&format!(
+        "(allow file-read*{} (literal {}){})\n",
+        subpaths(&readable),
+        quote(&program),
+        literals(DEVICE_READ)
+    ));
+    if !write_roots.is_empty() {
+        text.push_str(&format!("(allow file-write*{})\n", subpaths(&write_roots)));
+    }
+    text.push_str(&format!(
+        "(allow file-write-data{})\n",
+        literals(DEVICE_WRITE)
+    ));
+    text.push_str(&format!(
+        "(allow file-ioctl{})\n",
+        literals(&["/dev/tty", "/dev/dtracehelper"])
+    ));
+    text.push_str(&network_rules(&profile.network)?);
+    Ok(text)
+}
+
+pub fn stderr_violations(stderr: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in stderr.lines() {
+        let trimmed = line.trim();
+        let hit = trimmed.contains("Operation not permitted")
+            || trimmed.starts_with("sandbox-exec:")
+            || trimmed.contains("PermissionError: [Errno 1]")
+            || trimmed.contains("EPERM");
+        if hit && !out.iter().any(|seen| seen == trimmed) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+pub fn kernel_violations(log: &str, pid: u32) -> Vec<String> {
+    let marker = format!("({pid}) deny");
+    let mut out: Vec<String> = Vec::new();
+    for line in log.lines() {
+        let Some(index) = line.find(&marker) else {
+            continue;
+        };
+        let start = line[..index].rfind(' ').map_or(0, |i| i + 1);
+        let entry = line[start..].trim().to_string();
+        if entry.contains("/dev/dtracehelper") || entry.contains("file-ioctl") {
+            continue;
+        }
+        if !out.contains(&entry) {
+            out.push(entry);
+        }
+    }
+    out
+}

@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use lattice_core::db::Store;
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_ingest::api::{router, IngestApiConfig, CHUNK_PATH, PLAN_PATH};
 use lattice_ingest::worker::{NoteIngestError, NoteIngestor, NoteSubmission};
 use serde_json::{json, Value};
@@ -287,7 +288,35 @@ impl SeamLog {
     }
 }
 
-fn fake_worker(seams: SeamLog, embedder: Option<(String, usize)>) -> Router {
+fn models_for(seams: SeamLog, embedder: Option<(String, usize)>) -> TextModels {
+    let native = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let (provider, model_id, dim) = match embedder {
+        Some((model_id, dim)) => ("onnx", model_id, dim),
+        None => ("hash", native.model_id().to_string(), native.dim()),
+    };
+    let embedder = FnEmbedder::new(
+        provider,
+        model_id,
+        dim,
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            seams.hit("native:embed");
+            let native = native.clone();
+            Box::pin(async move {
+                Ok(texts
+                    .iter()
+                    .map(|text| {
+                        let mut values = native.embed(text);
+                        values.resize(dim, 0.0);
+                        values
+                    })
+                    .collect())
+            })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
+
+fn fake_worker(seams: SeamLog) -> Router {
     Router::new()
         .route(
             "/worker/sysinfo",
@@ -307,39 +336,6 @@ fn fake_worker(seams: SeamLog, embedder: Option<(String, usize)>) -> Router {
                             "concepts": [{"text": "회의록", "node_type": "Concept"}],
                             "triples": [],
                             "semantic": [],
-                        }))
-                    }
-                }
-            }),
-        )
-        .route(
-            "/worker/embed",
-            post({
-                let seams = seams.clone();
-                move |Json(body): Json<Value>| {
-                    let seams = seams.clone();
-                    let embedder = embedder.clone();
-                    async move {
-                        seams.hit("/worker/embed");
-                        let native = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                        let (model_id, dim) = embedder
-                            .unwrap_or_else(|| (native.model_id().to_string(), native.dim()));
-                        let vectors: Vec<Vec<f64>> = body["texts"]
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|text| {
-                                let mut values = native.embed(text.as_str().unwrap_or(""));
-                                values.resize(dim, 0.0);
-                                values
-                            })
-                            .collect();
-                        Json(json!({
-                            "vectors": vectors,
-                            "dim": dim,
-                            "model_id": model_id,
-                            "kind": body["kind"].as_str().unwrap_or("passage"),
                         }))
                     }
                 }
@@ -369,12 +365,13 @@ fn writer(dir: &Path) -> GraphWriter {
 #[tokio::test]
 async fn a_watched_note_is_written_here_and_never_posted_to_the_worker() {
     let seams = SeamLog::default();
-    let (origin, handle) = serve(fake_worker(seams.clone(), None)).await;
+    let (origin, handle) = serve(fake_worker(seams.clone())).await;
     let dir = tempfile::tempdir().expect("tempdir");
     let graph = writer(dir.path());
     let ingestor = NoteIngestor::new(graph.clone())
         .with_worker_origin(&origin)
-        .expect("seam");
+        .expect("seam")
+        .with_text_models(models_for(seams.clone(), None));
 
     let note = NoteSubmission::from_watched_file(
         Path::new("/brain/notes"),
@@ -388,14 +385,14 @@ async fn a_watched_note_is_written_here_and_never_posted_to_the_worker() {
         .expect("the note lands");
     assert!(receipt.node_id.starts_with("webdoc:"), "{receipt:?}");
     assert!(receipt.provenance_id.is_some());
-    assert!(receipt.indexed, "the seam's embedder is the native one");
+    assert!(receipt.indexed, "the installed embedder indexes the note");
 
     assert_eq!(seams.count("/worker/extract"), 1);
     assert_eq!(
-        seams.count("/worker/embed"),
+        seams.count("native:embed"),
         1,
-        "one body: the document vector followed by every chunk — not a second \
-         HTTP round-trip against the same worker"
+        "one batch: the document vector followed by every chunk — not a second \
+         call into the same embedder"
     );
     assert_eq!(
         seams.count("/knowledge-graph/ingest"),
@@ -441,16 +438,13 @@ async fn a_watched_note_is_written_here_and_never_posted_to_the_worker() {
 #[tokio::test]
 async fn a_divergent_embedder_supplies_its_vector_but_licenses_no_native_sync() {
     let seams = SeamLog::default();
-    let (origin, handle) = serve(fake_worker(
-        seams.clone(),
-        Some(("other-model:8".into(), 8)),
-    ))
-    .await;
+    let (origin, handle) = serve(fake_worker(seams.clone())).await;
     let dir = tempfile::tempdir().expect("tempdir");
     let graph = writer(dir.path());
     let ingestor = NoteIngestor::new(graph.clone())
         .with_worker_origin(&origin)
-        .expect("seam");
+        .expect("seam")
+        .with_text_models(models_for(seams.clone(), Some(("other-model:8".into(), 8))));
     let note = NoteSubmission::from_watched_file(Path::new("/root"), "a.md", "본문", None);
     let receipt = ingestor
         .ingest_note(&note, None, None)

@@ -8,14 +8,22 @@ from typing import List, Optional, Tuple
 RUST_CRATES: Tuple[str, ...] = (
     "lattice-agent",
     "lattice-auth",
+    "lattice-backends",
     "lattice-chat",
+    "lattice-computer",
     "lattice-core",
+    "lattice-harness",
+    "lattice-harness-api",
     "lattice-host",
     "lattice-ingest",
+    "lattice-ipc",
     "lattice-jobs",
+    "lattice-memory",
     "lattice-platform",
+    "lattice-rag",
     "lattice-render",
     "lattice-retrieval",
+    "lattice-sandbox",
 )
 
 RUST_LOCKFILES: Tuple[str, ...] = ("rust/Cargo.lock", "src-tauri/Cargo.lock")

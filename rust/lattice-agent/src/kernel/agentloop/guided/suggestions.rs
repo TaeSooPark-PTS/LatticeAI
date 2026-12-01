@@ -153,13 +153,13 @@ impl Runtime {
     }
 
     pub(in crate::kernel::agentloop::guided) fn workspace_relative(&self, path: &str) -> String {
-        let root = self.deps.workspace.root();
-        std::path::Path::new(path)
-            .strip_prefix(root)
-            .ok()
-            .map(|relative| relative.to_string_lossy().into_owned())
-            .filter(|relative| !relative.is_empty())
-            .unwrap_or_else(|| path.to_string())
+        let workspace = &self.deps.workspace;
+        let absolute = std::path::Path::new(path);
+        if absolute == workspace.root() {
+            path.to_string()
+        } else {
+            workspace.relative(absolute)
+        }
     }
 
     pub(in crate::kernel::agentloop::guided) fn argument_brief(

@@ -8,8 +8,15 @@ use tokio::process::Command;
 use crate::tools::command::Validated;
 use crate::tools::sandbox::{ToolError, Workspace, MAX_COMMAND_OUTPUT, MAX_COMMAND_SECONDS};
 
+#[cfg(not(windows))]
 pub const SAFE_EXECUTABLE_PATH: &str =
     "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin";
+
+#[cfg(windows)]
+pub const SAFE_EXECUTABLE_PATH: &str =
+    r"C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;C:\Program Files\ripgrep";
+
+const PATH_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
 pub const NATIVE_EXECUTABLES: [&str; 8] = ["cat", "find", "head", "ls", "pwd", "rg", "tail", "wc"];
 
@@ -45,8 +52,20 @@ pub fn sandbox_env(
 }
 
 pub fn which(executable: &str) -> Option<PathBuf> {
-    for directory in SAFE_EXECUTABLE_PATH.split(':') {
-        let candidate = Path::new(directory).join(executable);
+    if executable.is_empty()
+        || !executable
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return None;
+    }
+    let file = if cfg!(windows) {
+        format!("{executable}.exe")
+    } else {
+        executable.to_owned()
+    };
+    for directory in SAFE_EXECUTABLE_PATH.split(PATH_SEPARATOR) {
+        let candidate = Path::new(directory).join(&file);
         let Ok(metadata) = std::fs::metadata(&candidate) else {
             continue;
         };
@@ -108,25 +127,8 @@ pub async fn execute(
     validated: &Validated,
     timeout: Duration,
 ) -> Result<Execution, ToolError> {
-    let mut command = child_command(workspace, validated)?;
-    let limit = timeout.min(Duration::from_secs(MAX_COMMAND_SECONDS));
-
-    let output = match tokio::time::timeout(limit, command.output()).await {
-        Ok(Ok(output)) => output,
-        Ok(Err(err)) => {
-            return Err(ToolError::tool(format!(
-                "Command could not start: {} ({err})",
-                validated.executable
-            )))
-        }
-        Err(_) => {
-            return Err(ToolError::tool(format!(
-                "Command timed out after {} seconds.",
-                limit.as_secs()
-            )))
-        }
-    };
-
+    let command = child_command(workspace, validated)?;
+    let output = command_output(command, &validated.executable, timeout).await?;
     let (stdout, stdout_truncated) = truncate_tail(&String::from_utf8_lossy(&output.stdout));
     let (stderr, stderr_truncated) = truncate_tail(&String::from_utf8_lossy(&output.stderr));
     Ok(Execution {
@@ -138,6 +140,25 @@ pub async fn execute(
         stdout_truncated,
         stderr_truncated,
     })
+}
+
+async fn command_output(
+    mut command: Command,
+    executable: &str,
+    timeout: Duration,
+) -> Result<std::process::Output, ToolError> {
+    let limit = timeout.min(Duration::from_secs(MAX_COMMAND_SECONDS));
+    command.kill_on_drop(true);
+    match tokio::time::timeout(limit, command.output()).await {
+        Ok(Ok(output)) => Ok(output),
+        Ok(Err(err)) => Err(ToolError::tool(format!(
+            "Command could not start: {executable} ({err})"
+        ))),
+        Err(_) => Err(ToolError::tool(format!(
+            "Command timed out after {} seconds.",
+            limit.as_secs()
+        ))),
+    }
 }
 
 #[cfg(test)]
@@ -171,7 +192,9 @@ mod tests {
         assert_eq!(env["PATH"], SAFE_EXECUTABLE_PATH);
         assert!(
             !SAFE_EXECUTABLE_PATH.contains('.')
-                || !SAFE_EXECUTABLE_PATH.split(':').any(|p| p.is_empty()),
+                || !SAFE_EXECUTABLE_PATH
+                    .split(PATH_SEPARATOR)
+                    .any(|p| p.is_empty()),
             "an empty PATH entry means the current directory"
         );
     }
@@ -180,13 +203,50 @@ mod tests {
     fn resolution_happens_on_the_fixed_path_only() {
         assert!(which("ls").is_some(), "ls must exist on the safe PATH");
         assert!(which("definitely-not-a-real-binary").is_none());
+        assert!(which("../ls").is_none());
+        assert!(which("/usr/bin/ls").is_none());
         let resolved = which("ls").expect("ls");
         assert!(
             SAFE_EXECUTABLE_PATH
-                .split(':')
+                .split(PATH_SEPARATOR)
                 .any(|dir| resolved.starts_with(dir)),
             "{resolved:?} came from outside the safe PATH"
         );
+    }
+
+    const TIMEOUT_PROBE_ARG: &str = "tools::exec::tests::timeout_probe_waits_for_parent";
+    const TIMEOUT_PROBE_ENV: &str = "LATTICE_TEST_EXEC_TIMEOUT_PROBE";
+
+    #[test]
+    fn timeout_probe_waits_for_parent() {
+        if std::env::var(TIMEOUT_PROBE_ENV).as_deref() == Ok("1") {
+            std::fs::write("ready", "ready").expect("mark child as started");
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_blocked_child_process_hits_the_command_deadline() {
+        let probe = std::env::current_exe().expect("test executable");
+        let directory = tempfile::tempdir().expect("probe directory");
+        let marker = directory.path().join("ready");
+        let mut command = Command::new(probe);
+        command
+            .args(["--exact", TIMEOUT_PROBE_ARG, "--nocapture"])
+            .env_clear()
+            .env(TIMEOUT_PROBE_ENV, "1")
+            .current_dir(directory.path());
+        let start = std::time::Instant::now();
+        let err = command_output(command, "timeout probe", Duration::from_secs(2))
+            .await
+            .expect_err("blocked child must time out");
+        assert_eq!(err.message, "Command timed out after 2 seconds.");
+        assert_eq!(
+            std::fs::read_to_string(marker).expect("started child"),
+            "ready"
+        );
+        assert!(start.elapsed() >= Duration::from_secs(2));
+        assert!(start.elapsed() < Duration::from_secs(15));
     }
 
     #[test]

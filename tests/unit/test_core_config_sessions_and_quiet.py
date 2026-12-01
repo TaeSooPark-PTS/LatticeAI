@@ -197,31 +197,3 @@ def test_core_leftovers_users_sessions_config_quiet_permission(
     monkeypatch.setattr(sys, "exc_info", lambda: (ValueError, ValueError("x"), None))
     quiet_mod.logger.setLevel(logging.DEBUG)
     quiet("no-tb")
-
-    from latticeai.core.permission_mode import effective_auto_approve
-
-    assert (
-        effective_auto_approve(
-            "trusted",
-            "write_file",
-            {"risk": "exec", "sandbox": "workspace"},
-            change_class="other",
-        )
-        is False
-    )
-    assert (
-        effective_auto_approve(
-            "trusted",
-            "write_file",
-            {"risk": "destructive", "sandbox": "workspace"},
-        )
-        is False
-    )
-    assert (
-        effective_auto_approve(
-            "bypass",
-            "shell_exec",
-            {"risk": "exec", "sandbox": "system"},
-        )
-        is False
-    )

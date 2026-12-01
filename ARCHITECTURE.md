@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.0.2 — Native Runtime, Living Studio**.
+Current release: **15.1.0 — Native Runtime, Living Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 
@@ -51,8 +51,14 @@ flowchart LR
 
 ## Runtime and data boundaries
 
-- **Native runtime.** Markdown ingestion and keyword search can run with the Python worker disabled. Rust also handles PDF text extraction and DOCX, XLSX, PPTX, and PDF generation. The worker covers capabilities such as model loading, embedding or reranking, speech transcription, and selected parsing fallbacks. The [worker allowlist](rust/fixtures/worker_allowlist.json) defines the routes the host can forward.
+- **Native runtime.** Markdown ingestion and keyword search can run with the Python worker disabled. Rust also handles PDF text extraction, DOCX, XLSX, PPTX, and PDF generation, and text/image embedding and reranking through ONNX Runtime. The worker covers model loading, speech transcription, and selected parsing fallbacks. The [worker allowlist](rust/fixtures/worker_allowlist.json) defines the routes the host can forward.
 - **Approvals.** The host enforces authentication and workspace scope. Changes to existing user files that require approval go through Review Center. Workflow runs persist checkpoints so they can resume after a restart, including steps waiting for approval.
 - **Storage and networking.** SQLite holds the live graph. Local-only is the default network policy. Cloud model use requires opt-in and goes through egress controls. Encrypted `.latticebrain` archives support backup and restore.
 
 [Graph schema](docs/kg-schema.md) · [Trust model](docs/TRUST_MODEL.md) · [Model setup](docs/MODEL_POLICY.md) · [Workflow Studio](docs/WORKFLOW_DESIGNER.md)
+
+## Native harness and model boundaries
+
+`lattice-harness-api` supplies shared contracts and `lattice-harness` owns orchestration. The `lattice-backends`, `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, and `lattice-ipc` crates implement model access, retrieval, memory/evaluation, constrained execution, desktop interaction, and role transport. On Unix, private role sockets verify OS peer credentials. Windows roles use framed channels within the host process and do not expose socket files or a TCP port. Neither transport implies separate OS role processes. Seatbelt code execution remains macOS-only and fails closed on other operating systems; patch, review, and retrieval are separate capabilities. The host gates the optional harness with explicit configuration.
+
+Text embedding and reranking and the separate shared-space image/text encoders run on ONNX Runtime. The host only loads verified model assets. Indexes identify their model and dimension; rebuild incompatible indexes instead of mixing vector spaces. Keyword retrieval remains available without the text model; the image lane reports degradation when unavailable. Python retains selected model management and compute, not the torch retrieval stack.

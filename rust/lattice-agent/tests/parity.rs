@@ -25,6 +25,16 @@ use serde_json::{json, Map, Value};
 
 const GOLDEN_MODES: &[&str] = &["strict"];
 
+fn expected_safe_path() -> &'static str {
+    if cfg!(windows) {
+        r"C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;C:\Program Files\ripgrep"
+    } else {
+        manifest()["constants"]["safe_executable_path"]
+            .as_str()
+            .expect("frozen Unix PATH")
+    }
+}
+
 fn args_of(variant: &str) -> Map<String, Value> {
     manifest()["arg_variants"][variant]
         .as_object()
@@ -76,10 +86,7 @@ fn the_constants_match_the_python_tables() {
     assert_eq!(constants["max_file_bytes"], json!(MAX_FILE_BYTES));
     assert_eq!(constants["max_command_seconds"], json!(MAX_COMMAND_SECONDS));
     assert_eq!(constants["max_command_output"], json!(MAX_COMMAND_OUTPUT));
-    assert_eq!(
-        constants["safe_executable_path"],
-        json!(SAFE_EXECUTABLE_PATH)
-    );
+    assert_eq!(SAFE_EXECUTABLE_PATH, expected_safe_path());
     for (key, ours) in [
         ("allowed_commands", ALLOWED_COMMANDS.to_vec()),
         ("blocked_commands", BLOCKED_COMMANDS.to_vec()),
@@ -110,9 +117,21 @@ fn the_constants_match_the_python_tables() {
     );
     assert_eq!(
         manifest()["which_paths"],
-        json!([SAFE_EXECUTABLE_PATH]),
-        "the validator searched some other PATH"
+        json!([&constants["safe_executable_path"]]),
+        "the frozen Python resolver searched a different PATH than its safe PATH"
     );
+    if cfg!(windows) {
+        let resolver_path = std::env::split_paths(SAFE_EXECUTABLE_PATH).collect::<Vec<_>>();
+        assert_eq!(
+            resolver_path,
+            [
+                std::path::PathBuf::from(r"C:\Program Files\Git\usr\bin"),
+                std::path::PathBuf::from(r"C:\Program Files\Git\bin"),
+                std::path::PathBuf::from(r"C:\Program Files\ripgrep"),
+            ],
+            "the Windows resolver must only search the approved machine-wide directories"
+        );
+    }
 }
 
 #[test]
@@ -421,11 +440,11 @@ fn every_command_matches_its_validation_golden() {
         )
     })
     .collect();
-    assert_eq!(
-        json!(env),
-        golden["spawn_env"],
-        "the child environment drifted"
-    );
+    let mut expected_env = golden["spawn_env"].clone();
+    if cfg!(windows) {
+        expected_env["PATH"] = json!(expected_safe_path());
+    }
+    assert_eq!(json!(env), expected_env, "the child environment drifted");
 
     let rows = cases(&golden, "cases");
     let mut failures = Vec::new();

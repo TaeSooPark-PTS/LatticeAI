@@ -10,6 +10,10 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::{
+    FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
+    TextReranker,
+};
 use lattice_core::worker::WorkerSeamClient;
 use lattice_core::IngestStatus;
 use lattice_ingest::browser_api::{self, BrowserState};
@@ -42,10 +46,56 @@ impl Default for MockWorkerConfig {
     }
 }
 
+struct ScriptedModels {
+    cfg: Arc<Mutex<MockWorkerConfig>>,
+}
+
+impl TextModelSource for ScriptedModels {
+    fn embedder(&self) -> ModelFuture<'_, Option<Arc<dyn TextEmbedder>>> {
+        let snapshot = self.cfg.lock().unwrap().clone();
+        Box::pin(async move {
+            let vec_len = snapshot.wrong_vector_len.unwrap_or(snapshot.dim);
+            let embed_ok = snapshot.embed_ok;
+            let embedder = FnEmbedder::new(
+                snapshot.provider,
+                snapshot.model_id,
+                snapshot.dim,
+                Arc::new(move |texts: Vec<String>, _purpose| {
+                    Box::pin(async move {
+                        if !embed_ok {
+                            return Err(TextModelError::failed("embedder unavailable", true));
+                        }
+                        Ok(texts
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, _)| {
+                                (0..vec_len)
+                                    .map(|j| ((idx + 1) as f64 * 0.1) + (j as f64 * 0.05))
+                                    .collect()
+                            })
+                            .collect())
+                    })
+                }),
+            );
+            Some(Arc::new(embedder) as Arc<dyn TextEmbedder>)
+        })
+    }
+
+    fn reranker(&self) -> ModelFuture<'_, Option<Arc<dyn TextReranker>>> {
+        Box::pin(async { None })
+    }
+}
+
+fn scripted_models(cfg: &Arc<Mutex<MockWorkerConfig>>) -> TextModels {
+    TextModels::from_source(Arc::new(ScriptedModels {
+        cfg: Arc::clone(cfg),
+    }))
+    .with_configured_embedding(false)
+}
+
 async fn spawn_worker(cfg: Arc<Mutex<MockWorkerConfig>>) -> String {
     let parse_cfg = Arc::clone(&cfg);
     let extract_cfg = Arc::clone(&cfg);
-    let embed_cfg = Arc::clone(&cfg);
 
     let app = Router::new()
         .route(
@@ -94,52 +144,6 @@ async fn spawn_worker(cfg: Arc<Mutex<MockWorkerConfig>>) -> String {
                     }
                 }
             }),
-        )
-        .route(
-            "/worker/embed",
-            post(move |Json(body): Json<Value>| {
-                let cfg = Arc::clone(&embed_cfg);
-                async move {
-                    let snapshot = cfg.lock().unwrap().clone();
-                    if !snapshot.embed_ok {
-                        return (
-                            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                            axum::Json(json!({"detail": "embedder unavailable"})),
-                        )
-                            .into_response();
-                    }
-                    let texts = body["texts"].as_array().cloned().unwrap_or_default();
-                    let vec_len = snapshot.wrong_vector_len.unwrap_or(snapshot.dim);
-                    let vectors: Vec<Vec<f64>> = texts
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, _)| {
-                            (0..vec_len)
-                                .map(|j| ((idx + 1) as f64 * 0.1) + (j as f64 * 0.05))
-                                .collect()
-                        })
-                        .collect();
-                    axum::Json(json!({
-                        "vectors": vectors,
-                        "dim": snapshot.dim,
-                        "provider": snapshot.provider,
-                        "model_id": snapshot.model_id,
-                        "contract": {
-                            "provider": snapshot.provider,
-                            "model_id": snapshot.model_id,
-                            "model_revision": "rev-1",
-                            "dimension": snapshot.dim,
-                            "normalization": "l2",
-                            "passage_mode": "embeddinggemma_passage",
-                            "query_mode": "embeddinggemma_query",
-                            "index_version": 1,
-                            "grade": "semantic",
-                            "semantic": true
-                        }
-                    }))
-                    .into_response()
-                }
-            }),
         );
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -186,7 +190,11 @@ fn seed_auth(data: &Path) -> (Arc<AuthState>, String) {
     (auth, token)
 }
 
-async fn boot_upload(data: &Path, worker: &str) -> (String, String, Arc<Store>, GraphWriter) {
+async fn boot_upload(
+    data: &Path,
+    worker: &str,
+    models: TextModels,
+) -> (String, String, Arc<Store>, GraphWriter) {
     let (auth, token) = seed_auth(data);
     let db = data.join("knowledge_graph.sqlite");
     let store = Arc::new(Store::open(&db).expect("store"));
@@ -197,7 +205,8 @@ async fn boot_upload(data: &Path, worker: &str) -> (String, String, Arc<Store>, 
     let seam = WorkerSeamClient::new(worker).expect("seam");
     let state = LocalFilesState::new(auth, Some(Arc::clone(&store)), runtime)
         .with_graph(graph.clone())
-        .with_seam(seam);
+        .with_seam(seam)
+        .with_text_models(models);
     let app = local_files_api::router(Arc::new(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -241,7 +250,8 @@ async fn upload_preserves_semantic_provider_contract_and_reports_degraded_and_re
     let data = tempfile::tempdir().expect("data");
     let cfg = Arc::new(Mutex::new(MockWorkerConfig::default()));
     let worker = spawn_worker(Arc::clone(&cfg)).await;
-    let (origin, token, store, graph) = boot_upload(data.path(), &worker).await;
+    let (origin, token, store, graph) =
+        boot_upload(data.path(), &worker, scripted_models(&cfg)).await;
 
     let (status, payload) = post_upload(
         &origin,
@@ -400,7 +410,8 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
 
     let bstate = BrowserState::new(auth, runtime)
         .with_graph(graph.clone())
-        .with_seam(seam.clone());
+        .with_seam(seam.clone())
+        .with_text_models(scripted_models(&cfg));
     let bapp = browser_api::router(Arc::new(bstate));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -436,7 +447,9 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
     assert_eq!(body["embedding_mode"], "semantic");
     assert_eq!(body["semantic"], true);
 
-    let ingestor = NoteIngestor::new(graph.clone()).with_seam(seam);
+    let ingestor = NoteIngestor::new(graph.clone())
+        .with_seam(seam)
+        .with_text_models(scripted_models(&cfg));
     let note = NoteSubmission {
         title: "Watched Note.md".into(),
         content: "# Title\n\nBody paragraph for watched note ingestion.".into(),

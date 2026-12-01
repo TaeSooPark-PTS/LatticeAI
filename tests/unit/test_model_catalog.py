@@ -79,30 +79,7 @@ def test_catalog_omits_superseded_generation_models():
     )
     for fragment in blocked_fragments:
         assert not any(fragment in model_id for model_id in chat_ids), fragment
-    assert "google/embeddinggemma-2" in all_ids
-
-
-def test_embeddinggemma_2_pc_tailored_recommendations():
-    emb_16 = model_catalog.recommend_embedding_for_hardware(
-        ram_gb=16.0, apple_silicon=True
-    )
-    assert emb_16["id"] == "google/embeddinggemma-2"
-    assert emb_16["hf_repo_id"] == "google/embeddinggemma-2"
-    assert emb_16["mlx_repo_id"] == "mlx-community/embeddinggemma-2-4bit"
-    assert emb_16["category"] == "embedding"
-    assert emb_16["task"] == "embedding"
-    assert emb_16["role"] == "embedding"
-    assert emb_16["dimensions"] == 768
-    assert emb_16["memory_footprint_gb"] == 0.5
-
-    emb_4 = model_catalog.recommend_embedding_for_hardware(
-        ram_gb=6.0, apple_silicon=True
-    )
-    assert emb_4["id"] == "google/embeddinggemma-300m"
-    assert emb_4["hf_repo_id"] == "google/embeddinggemma-300m"
-    assert emb_4["mlx_repo_id"] == "mlx-community/embeddinggemma-300m-4bit"
-    assert emb_4["dimensions"] == 768
-    assert emb_4["memory_footprint_gb"] == 0.3
+    assert "google/embeddinggemma-2" not in all_ids
 
 
 def test_every_recommended_model_has_all_five_engine_routes_and_exact_gguf_tags():

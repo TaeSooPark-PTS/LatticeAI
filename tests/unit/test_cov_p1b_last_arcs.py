@@ -30,29 +30,20 @@ def test_worker_profile_prunes_empty_included_router(tmp_path: Path, monkeypatch
     apply_worker_route_filter(app)
 
 
-def test_embedder_fallback_warning(monkeypatch, tmp_path: Path):
+def test_phase_brain_reports_vision_as_unavailable(monkeypatch, tmp_path: Path):
     from latticeai.core.config import Config
     from latticeai.runtime.build_phases.foundation import phase_brain
     from latticeai.runtime.runtime_context import RuntimeContext
 
-    class Fallen:
-        fell_back = True
-        requested = "cloud"
-        detail = "down"
-
-    monkeypatch.setattr(
-        "latticeai.runtime.brain_runtime.build_embedder_runtime",
-        lambda **k: Fallen(),
-    )
-    monkeypatch.setattr(
-        "latticeai.core.embedding_providers.resolve_embedding_profile",
-        lambda *_a, **_k: (_ for _ in ()).throw(ValueError("unknown profile")),
-    )
     monkeypatch.setenv("LATTICEAI_DATA_DIR", str(tmp_path))
     ctx = RuntimeContext()
     ctx.CONFIG = Config.from_env()
     phase_brain(ctx)
-    assert ctx.EMBEDDER.fell_back is True
+    described = ctx.MULTIMODAL_PORTS.describe()
+    assert described["vision_embedding"] is False
+    assert described["caption"] is False
+    assert described["text_to_image_query"] is False
+    assert not hasattr(ctx, "EMBEDDER")
 
 
 def test_read_document_txt_error(tmp_path: Path, monkeypatch):

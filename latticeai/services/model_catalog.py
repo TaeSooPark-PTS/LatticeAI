@@ -19,9 +19,6 @@ from latticeai.services.model_capability_registry import (
 from latticeai.services.model_capability_registry import (
     get_verified_models as _get_verified_models,
 )
-from latticeai.services.model_capability_registry import (
-    recommend_embedding_for_hardware as _recommend_embedding_for_hardware,
-)
 
 ENGINE_INSTALLERS: Dict[str, Dict[str, Any]] = {
     "local_mlx": {
@@ -239,7 +236,6 @@ get_all_capabilities = _get_all_capabilities
 get_capability = _get_capability
 get_embedding_capabilities = _get_embedding_capabilities
 get_verified_models = _get_verified_models
-recommend_embedding_for_hardware = _recommend_embedding_for_hardware
 
 _VERSIONED_MODEL_PATTERNS = (
     ("gemma", re.compile(r"\bgemma[-\s]?(\d+(?:\.\d+)?)", re.IGNORECASE)),

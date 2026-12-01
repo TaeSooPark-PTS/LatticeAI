@@ -210,6 +210,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         proposals: None,
         hooks: None,
         external: None,
+        pointer: None,
     };
     let product = OneDoorState::open_with_auth(
         config,

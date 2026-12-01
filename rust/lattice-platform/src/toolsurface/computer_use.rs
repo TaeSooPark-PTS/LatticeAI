@@ -7,8 +7,9 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_agent::tools::pointer::{self, PointerActuator};
+use lattice_agent::tools::{desktop, native_readonly};
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
 use crate::http_reply::{detail, json_ok, missing_fields, parse_json_object};
@@ -32,16 +33,20 @@ pub const MOUNTED: &[(&str, &str)] = &[
 #[derive(Clone)]
 pub struct ComputerUseState {
     pub auth: Arc<AuthState>,
-    pub seam: Option<WorkerSeamClient>,
+    pub pointer: Option<Arc<dyn PointerActuator>>,
     pub agent_root: PathBuf,
     pub model_loaded: bool,
 }
 
 impl ComputerUseState {
-    pub fn new(auth: Arc<AuthState>, seam: Option<WorkerSeamClient>, agent_root: PathBuf) -> Self {
+    pub fn new(
+        auth: Arc<AuthState>,
+        pointer: Option<Arc<dyn PointerActuator>>,
+        agent_root: PathBuf,
+    ) -> Self {
         Self {
             auth,
-            seam,
+            pointer,
             agent_root,
             model_loaded: false,
         }
@@ -85,38 +90,12 @@ fn chrome_result() -> Value {
     })
 }
 
-fn cu_unavailable() -> Value {
-    json!({
-        "available": false,
-        "reason": "pyautogui not installed",
-    })
-}
-
-async fn pointer_status(state: &ComputerUseState) -> Value {
-    let Some(seam) = &state.seam else {
-        return json!({
+fn pointer_status(state: &ComputerUseState) -> Value {
+    match &state.pointer {
+        Some(actuator) => actuator.status(),
+        None => json!({
             "available": false,
             "reason": "worker is not configured",
-        });
-    };
-    match seam.get_json("/worker/sysinfo").await {
-        Ok(payload) => match payload
-            .pointer("/capabilities/pointer_tools")
-            .and_then(Value::as_bool)
-        {
-            Some(true) => json!({"available": true}),
-            Some(false) => json!({
-                "available": false,
-                "reason": "pyautogui not installed",
-            }),
-            None => json!({
-                "available": false,
-                "reason": "worker did not report pointer-tool capability",
-            }),
-        },
-        Err(err) => json!({
-            "available": false,
-            "reason": format!("worker sysinfo unreachable: {err}"),
         }),
     }
 }
@@ -135,14 +114,14 @@ async fn computer_use_status(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    json_ok(wrapped(&state, pointer_status(&state).await))
+    json_ok(wrapped(&state, pointer_status(&state)))
 }
 
 async fn cu_status(State(state): State<ComputerUseState>, headers: HeaderMap) -> Response {
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    json_ok(pointer_status(&state).await)
+    json_ok(pointer_status(&state))
 }
 
 async fn cu_screenshot(State(state): State<ComputerUseState>, headers: HeaderMap) -> Response {
@@ -172,7 +151,7 @@ async fn cu_open_app(
         .get("app")
         .and_then(Value::as_str)
         .unwrap_or("Google Chrome");
-    if state.seam.is_none() {
+    if state.pointer.is_none() {
         return json_ok(wrapped(&state, json!({"action": "open_app", "app": app})));
     }
     dispatch(&state, "computer_open_app", json!({"app": app})).await
@@ -339,7 +318,6 @@ async fn cu_agent(
             "action",
             &json!({"step": 1, "action": "computer_open_app", "args": {"app": "Google Chrome"}}),
         );
-        let _ = &state.seam;
         let result = json!({"action": "open_app", "app": "Google Chrome"});
         let result_frame = sse_named(
             "result",
@@ -378,35 +356,39 @@ fn require_after_validation(
     state.auth.require_user(headers).map(|_| ())
 }
 
-async fn dispatch(state: &ComputerUseState, tool: &str, args: Value) -> Response {
-    if let Some(seam) = &state.seam {
-        match seam
-            .post_json("/agent/tool", &json!({"tool": tool, "args": args}))
-            .await
-        {
-            Ok(value) => {
-                if let Some(error) = value.get("error").and_then(Value::as_str) {
-                    return detail(StatusCode::BAD_REQUEST, error);
-                }
-                let result = value.get("result").cloned().unwrap_or(value);
-                if tool == "computer_status" || tool == "computer_screenshot" {
-                    return json_ok(result);
-                }
-                json_ok(wrapped(state, result))
-            }
-            Err(err) => detail(
-                StatusCode::from_u16(err.status().unwrap_or(502))
-                    .unwrap_or(StatusCode::BAD_GATEWAY),
-                &err.to_string(),
-            ),
+async fn native(
+    state: &ComputerUseState,
+    tool: &str,
+    args: &serde_json::Map<String, Value>,
+) -> Result<Value, String> {
+    let outcome = match tool {
+        "computer_screenshot" => native_readonly::computer_screenshot().await,
+        "computer_open_app" => desktop::computer_open_app(args).await,
+        "computer_open_url" => desktop::computer_open_url(args).await,
+        _ if native_readonly::bridge_configured() => {
+            native_readonly::bridge_act(native_readonly::pointer_payload(tool, args)).await
         }
-    } else if tool == "computer_screenshot" {
-        detail(StatusCode::BAD_REQUEST, "pyautogui를 사용할 수 없습니다.")
-    } else if tool == "computer_status" {
-        json_ok(cu_unavailable())
-    } else {
-        json_ok(wrapped(state, json!({"action": tool, "args": args})))
+        _ => pointer::pointer_tool(state.pointer.as_ref(), tool, args).await,
+    };
+    outcome.map_err(|error| error.message)
+}
+
+async fn dispatch(state: &ComputerUseState, tool: &str, args: Value) -> Response {
+    let args = args.as_object().cloned().unwrap_or_default();
+    if state.pointer.is_some() {
+        return match native(state, tool, &args).await {
+            Ok(result) if tool == "computer_screenshot" => json_ok(result),
+            Ok(result) => json_ok(wrapped(state, result)),
+            Err(error) => detail(StatusCode::BAD_REQUEST, &error),
+        };
     }
+    if tool == "computer_screenshot" {
+        return detail(StatusCode::BAD_REQUEST, pointer::NO_POINTER_CONTROL);
+    }
+    json_ok(wrapped(
+        state,
+        json!({"action": tool, "args": Value::Object(args)}),
+    ))
 }
 
 fn sse_named(event: &str, data: &Value) -> String {

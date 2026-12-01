@@ -1,0 +1,25 @@
+[package]
+name = "lattice-computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-harness-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+sha2 = { workspace = true }
+flate2 = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { workspace = true }
+core-foundation = "=0.10.1"
+core-foundation-sys = "=0.8.7"
+objc2 = "=0.6.4"
+block2 = "=0.6.2"
+
+[dev-dependencies]
+lattice-harness = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tempfile = { workspace = true }

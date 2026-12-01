@@ -16,12 +16,9 @@ def test_v14_router_and_service_modules_import_independently():
         "latticeai.api.agent_worker_seam",
         "latticeai.api.models",
         "latticeai.api.health",
-        "latticeai.api.search",
         "latticeai.api.worker_compute",
         "latticeai.api.worker_seams",
         "latticeai.services.model_runtime",
-        "latticeai.services.tool_dispatch",
-        "latticeai.services.search_service",
         "latticeai.worker_app",
     ):
         assert importlib.import_module(module_name) is not None
@@ -63,3 +60,14 @@ def test_review_queue_is_no_longer_a_python_store():
 
     assert importlib.util.find_spec("latticeai.core.workspace_os") is None
     assert importlib.util.find_spec("latticeai.core.workspace_review_items") is None
+
+
+def test_the_worker_no_longer_ships_embedding_or_reranking():
+    import importlib.util
+
+    for module_name in (
+        "latticeai.api.search",
+        "latticeai.runtime.brain_runtime",
+        "latticeai.services.search_service",
+    ):
+        assert importlib.util.find_spec(module_name) is None, module_name

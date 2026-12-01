@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List
 
-ARCHITECTURE_VERSION_TARGET = "15.0.2"
+ARCHITECTURE_VERSION_TARGET = "15.1.0"
 
 PREFERRED_REFACTORING_ORDER = [
     "agent-runtime",
@@ -64,6 +64,10 @@ def _forbidden_patterns(
     except OSError:
         return [f"missing:{relative_path}"]
     return [pattern for pattern in patterns if pattern in source]
+
+
+def _declares(root: Path, relative_path: str, needle: str) -> bool:
+    return _forbidden_patterns(root, relative_path, [needle]) == [needle]
 
 
 def legacy_shim_report(root: Path | None = None) -> Dict[str, Any]:
@@ -162,18 +166,19 @@ def architecture_readiness(root: Path | None = None) -> Dict[str, Any]:
             id="tool-registry",
             title="ToolRegistry separation",
             status="complete"
-            if all(
-                _symbol_exists(s)
-                for s in [
-                    "latticeai.core.tool_registry.ToolRegistry",
-                    "latticeai.services.tool_dispatch.ToolDispatchService",
-                ]
+            if _declares(
+                root, "rust/lattice-agent/src/tools/host.rs", "pub trait ToolHost"
+            )
+            and _declares(
+                root,
+                "rust/lattice-agent/src/kernel/policy.rs",
+                "pub struct PolicyTable",
             )
             else "incomplete",
             evidence=[
-                "latticeai.core.tool_registry.ToolRegistry",
-                "latticeai.services.tool_dispatch.ToolDispatchService",
-                "tests/unit/test_tool_registry.py",
+                "rust/lattice-agent/src/tools/host.rs ToolHost (native owner)",
+                "rust/lattice-agent/src/kernel/policy.rs PolicyTable",
+                "rust/lattice-agent/tests/native_tools.rs",
             ],
         ),
         ArchitectureGate(
@@ -251,20 +256,19 @@ def architecture_readiness(root: Path | None = None) -> Dict[str, Any]:
             id="orchestration-maturity",
             title="AgentRuntime and workflow orchestration maturity",
             status="complete"
-            if all(
-                _symbol_exists(s)
-                for s in [
-                    "latticeai.services.tool_dispatch.ToolDispatchService",
-                    "latticeai.tools.execute_tool",
-                    "latticeai.api.worker_compute.create_worker_compute_router",
-                ]
+            if _symbol_exists(
+                "latticeai.api.worker_compute.create_worker_compute_router"
+            )
+            and _declares(
+                root,
+                "rust/lattice-agent/src/tools/pointer.rs",
+                "pub trait PointerActuator",
             )
             else "incomplete",
             evidence=[
-                "latticeai.services.tool_dispatch.ToolDispatchService",
-                "latticeai.tools.execute_tool",
+                "rust/lattice-agent/src/tools/pointer.rs PointerActuator",
                 "latticeai.api.worker_compute.create_worker_compute_router",
-                "tests/unit/test_tool_registry.py",
+                "rust/lattice-agent/tests/native_tools.rs",
                 "tests/unit/test_worker_compute.py",
             ],
         ),
@@ -280,13 +284,13 @@ def architecture_readiness(root: Path | None = None) -> Dict[str, Any]:
         "boundaries": {
             "agent-runtime": {
                 "owner": "lattice-agent::permission::block_reason_for_tool",
-                "surface": "/agent/llm + /agent/tool",
+                "surface": "/agent/llm",
                 "status": "worker-seam",
             },
             "tool-registry": {
-                "owner": "latticeai.core.tool_registry.ToolRegistry",
-                "surface": "/agent/tool",
-                "status": "registry",
+                "owner": "lattice-agent::tools::host::NativeTools",
+                "surface": "native ToolHost",
+                "status": "native",
             },
             "config-centralization": {
                 "owner": "latticeai.core.config.Config",

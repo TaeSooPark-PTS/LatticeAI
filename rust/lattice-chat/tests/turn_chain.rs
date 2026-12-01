@@ -10,6 +10,33 @@ use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_chat::intents::HistoryMeta;
 use lattice_chat::turn::write_chat_turn;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
+use lattice_core::text_models::{FnEmbedder, TextModels};
+
+fn models_answering(provider: &'static str, model_id: String, dim: usize) -> TextModels {
+    let embedder = FnEmbedder::new(
+        provider,
+        model_id,
+        dim,
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            Box::pin(async move { Ok(texts.iter().map(|_| vec![0.5; dim]).collect()) })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
+
+fn hash_models() -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let embedder = FnEmbedder::new(
+        "hash",
+        model.model_id().to_string(),
+        model.dim(),
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            let model = model.clone();
+            Box::pin(async move { Ok(texts.iter().map(|text| model.embed(text)).collect()) })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
+}
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -52,19 +79,8 @@ fn meta<'a>(conversation: &'a str) -> HistoryMeta<'a> {
     }
 }
 
-async fn spawn_embed_worker(model_id: &'static str, dim: usize) -> String {
+async fn spawn_embed_worker() -> String {
     let app = Router::new()
-        .route(
-            "/worker/embed",
-            post(move |Json(body): Json<Value>| async move {
-                let texts = body["texts"].as_array().cloned().unwrap_or_default();
-                let vectors: Vec<Vec<f64>> = texts.iter().map(|_| vec![0.0; dim]).collect();
-                axum::Json(json!({
-                    "vectors": vectors, "dim": dim, "provider": "network",
-                    "model_id": model_id, "kind": "passage",
-                }))
-            }),
-        )
         .route(
             "/worker/sysinfo",
             axum::routing::get(|| async {
@@ -261,7 +277,7 @@ async fn an_embedder_this_process_cannot_reproduce_leaves_the_vector_as_backlog(
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("graph");
-    let origin = spawn_embed_worker("openai:text-embedding-3-small", 1536).await;
+    let origin = spawn_embed_worker().await;
     let state = ChatState::new(
         auth,
         ChatConfig {
@@ -272,6 +288,11 @@ async fn an_embedder_this_process_cannot_reproduce_leaves_the_vector_as_backlog(
         },
     )
     .with_worker(ChatWorker::new(&origin).expect("worker"))
+    .with_text_models(models_answering(
+        "network",
+        "openai:text-embedding-3-small".into(),
+        1536,
+    ))
     .with_graph(graph);
 
     let turn = write_chat_turn(&state, "user", "임베딩 확인", &meta("conv-embed")).await;
@@ -430,26 +451,6 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
         .route(
             "/worker/extract",
             post(|| async { axum::http::StatusCode::INTERNAL_SERVER_ERROR }),
-        )
-        .route(
-            "/worker/embed",
-            post(|Json(body): Json<Value>| async move {
-                let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                let vectors: Vec<Vec<f64>> = body["texts"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|text| model.embed(text.as_str().unwrap_or("")))
-                    .collect();
-                axum::Json(json!({
-                    "vectors": vectors,
-                    "dim": model.dim(),
-                    "provider": "hash",
-                    "model_id": model.model_id(),
-                    "kind": "passage",
-                }))
-            }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -469,6 +470,7 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
         },
     )
     .with_worker(ChatWorker::new(&origin).expect("worker"))
+    .with_text_models(hash_models())
     .with_graph(graph);
 
     let turn = write_chat_turn(
@@ -508,37 +510,16 @@ async fn agreeing_embedder_supplies_chunk_vectors() {
     )
     .expect("graph");
     let origin = {
-        let app = Router::new()
-            .route(
-                "/worker/extract",
-                post(|Json(_body): Json<Value>| async move {
-                    axum::Json(json!({
-                        "concepts": [],
-                        "triples": [],
-                        "semantic": [],
-                    }))
-                }),
-            )
-            .route(
-                "/worker/embed",
-                post(|Json(body): Json<Value>| async move {
-                    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                    let vectors: Vec<Vec<f64>> = body["texts"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_default()
-                        .iter()
-                        .map(|text| model.embed(text.as_str().unwrap_or("")))
-                        .collect();
-                    axum::Json(json!({
-                        "vectors": vectors,
-                        "dim": model.dim(),
-                        "provider": "hash",
-                        "model_id": model.model_id(),
-                        "kind": "passage",
-                    }))
-                }),
-            );
+        let app = Router::new().route(
+            "/worker/extract",
+            post(|Json(_body): Json<Value>| async move {
+                axum::Json(json!({
+                    "concepts": [],
+                    "triples": [],
+                    "semantic": [],
+                }))
+            }),
+        );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");
@@ -558,6 +539,7 @@ async fn agreeing_embedder_supplies_chunk_vectors() {
         },
     )
     .with_worker(ChatWorker::new(&origin).expect("worker"))
+    .with_text_models(hash_models())
     .with_graph(graph);
 
     let turn = write_chat_turn(

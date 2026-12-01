@@ -48,8 +48,6 @@ class RuntimeContext:
     require_admin: Any
     enforce_rate_limit: Any
 
-    EMBEDDING_PROFILE: Any
-    EMBEDDER: Any
     MULTIMODAL_PORTS: Any
 
     model_router: Any
@@ -62,7 +60,6 @@ class RuntimeContext:
     model_runtime_service: Any
 
     model_service: Any
-    _embedding_info: Any
 
     def __init__(self, config: Any = None) -> None:
         self.config_arg = config

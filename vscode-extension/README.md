@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.0.2 — Native Runtime, Living Studio** keeps the extension in step with a Lattice AI host (`451` paths / `496` operations) featuring `lattice-render`, native PDF/AST ingest, SIMD HNSW + Global GraphRAG + 3D layout, durable multi-agent workflows, outbound MCP client, Realtime WS/SSE streams, slimmed 16-route Python worker, and Tauri 2.11 desktop integration. See the [v15.0.2 release notes](../docs/releases/RELEASE_NOTES_v15.0.2.md).
+**15.1.0 — Native Runtime, Living Studio** follows the Rust host with native ONNX text and image retrieval, the optional harness, and Tauri 2.13. The extension minimum remains VS Code 1.105 and search models are installed on the host, not inside the extension. See the [v15.1.0 release notes](../docs/releases/RELEASE_NOTES_v15.1.0.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

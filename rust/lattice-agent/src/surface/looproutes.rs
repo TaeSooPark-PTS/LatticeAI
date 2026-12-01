@@ -34,6 +34,7 @@ pub struct LoopConfig {
     pub proposals: Option<Arc<dyn crate::kernel::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
+    pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
 }
 
 impl LoopConfig {
@@ -45,7 +46,16 @@ impl LoopConfig {
             proposals: None,
             hooks: None,
             external: None,
+            pointer: None,
         }
+    }
+
+    pub fn with_pointer(
+        mut self,
+        pointer: Arc<dyn crate::tools::pointer::PointerActuator>,
+    ) -> Self {
+        self.pointer = Some(pointer);
+        self
     }
 
     pub fn with_proposals(
@@ -185,6 +195,7 @@ impl LoopState {
             workspace,
             self.config.hooks.clone(),
             self.config.external.clone(),
+            self.config.pointer.clone(),
         );
         if let Some(store) = &self.config.proposals {
             deps.proposals = Arc::clone(store);

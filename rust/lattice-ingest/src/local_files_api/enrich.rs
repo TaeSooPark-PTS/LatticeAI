@@ -1,5 +1,6 @@
 use lattice_core::embeddings::EmbeddingIndexContract;
 use lattice_core::graph_write::types::{ChunkPiece, SuppliedVector};
+use lattice_core::text_models::{TextModels, TextPurpose};
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
@@ -9,7 +10,6 @@ pub(crate) use super::upload_parse::{
     encode_base64, mime_hint, needs_parse, unwrap_upload_with_visibility,
 };
 
-pub(crate) const EMBED_PATH: &str = "/worker/embed";
 pub(crate) const PARSE_PATH: &str = "/worker/parse";
 
 pub(crate) async fn parse_document(
@@ -244,167 +244,29 @@ pub(crate) fn build_enrichment_telemetry(
     }
 }
 
-fn parse_seam_contract(payload: &Value, values: &[Vec<f64>]) -> EmbeddingIndexContract {
-    let top_dim = payload
-        .get("dim")
-        .and_then(Value::as_u64)
-        .map(|d| d as usize)
-        .filter(|&d| d > 0)
-        .unwrap_or_else(|| {
-            values
-                .iter()
-                .find(|row| !row.is_empty())
-                .map(|row| row.len())
-                .unwrap_or(0)
-        });
-    let top_model_id = payload
-        .get("model_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let top_provider = payload.get("provider").and_then(Value::as_str);
-
-    if let Some(contract_val) = payload.get("contract") {
-        if let Ok(mut contract) =
-            serde_json::from_value::<EmbeddingIndexContract>(contract_val.clone())
-        {
-            if contract.model_id.trim().is_empty() && !top_model_id.is_empty() {
-                contract.model_id = top_model_id.to_string();
-            }
-            if contract.dimension == 0 {
-                contract.dimension = top_dim;
-            }
-            if contract.provider.trim().is_empty() {
-                contract.provider = top_provider
-                    .map(str::to_string)
-                    .unwrap_or_else(|| EmbeddingIndexContract::infer_provider(&contract.model_id));
-            }
-            return contract;
-        }
-    }
-
-    let mut contract = EmbeddingIndexContract::from_parts(top_provider, top_model_id, top_dim);
-    if let Some(rev) = payload
-        .get("model_revision")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    {
-        contract.model_revision = Some(rev.to_string());
-    }
-    if let Some(norm) = payload
-        .get("normalization")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    {
-        contract.normalization = norm.to_string();
-    }
-    if let Some(pm) = payload
-        .get("passage_mode")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    {
-        contract.passage_mode = pm.to_string();
-    }
-    if let Some(qm) = payload
-        .get("query_mode")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    {
-        contract.query_mode = qm.to_string();
-    }
-    if let Some(iv) = payload.get("index_version").and_then(Value::as_u64) {
-        contract.index_version = iv as u32;
-    }
-    contract
-}
-
 pub(crate) async fn embed_texts_with_contract(
-    seam: Option<&WorkerSeamClient>,
+    models: &TextModels,
     texts: &[String],
 ) -> SeamEmbedOutcome {
     if texts.is_empty() {
         return SeamEmbedOutcome::Unavailable;
     }
-    let payload = if let Some(native) = lattice_core::embed_http::Embedder::from_env() {
-        let batch = match native {
-            Ok(native) => native.embed(texts).await,
-            Err(error) => Err(error),
-        };
-        return match batch {
-            Ok(batch) => SeamEmbedOutcome::Ready(SeamEmbedBatch {
-                contract: batch.contract,
-                rows: batch.vectors,
-            }),
-            Err(error) => SeamEmbedOutcome::Rejected {
-                reason: error.to_string(),
-                contract: None,
-            },
-        };
-    } else {
-        let Some(seam) = seam else {
-            return SeamEmbedOutcome::Unavailable;
-        };
-        let Ok(payload) = seam
-            .post_idempotent_compute(EMBED_PATH, &json!({"texts": texts, "kind": "passage"}))
-            .await
-        else {
-            return SeamEmbedOutcome::Unavailable;
-        };
-        payload
-    };
-    let Some(rows) = payload.get("vectors").and_then(Value::as_array) else {
-        return SeamEmbedOutcome::Unavailable;
-    };
-    let mut values = Vec::with_capacity(rows.len());
-    for row in rows {
-        let Some(cells) = row.as_array() else {
-            return SeamEmbedOutcome::Rejected {
-                reason: "embedding row is not an array".into(),
-                contract: None,
-            };
-        };
-        let mut floats = Vec::with_capacity(cells.len());
-        for cell in cells {
-            let Some(value) = cell.as_f64() else {
-                return SeamEmbedOutcome::Rejected {
-                    reason: "embedding contains non-numeric value".into(),
-                    contract: None,
-                };
-            };
-            floats.push(value);
+    match models.embed(texts, TextPurpose::Passage).await {
+        Ok(batch) if batch.vectors.iter().all(|row| row.is_empty()) => {
+            SeamEmbedOutcome::Unavailable
         }
-        values.push(floats);
-    }
-    if values.iter().all(|row| row.is_empty()) {
-        return SeamEmbedOutcome::Unavailable;
-    }
-    let contract = parse_seam_contract(&payload, &values);
-    if contract.model_id.trim().is_empty() {
-        return SeamEmbedOutcome::Rejected {
-            reason: "embedding response missing model_id".into(),
-            contract: Some(contract),
-        };
-    }
-    if contract.dimension == 0 {
-        return SeamEmbedOutcome::Rejected {
-            reason: "embedding response missing dimension".into(),
-            contract: Some(contract),
-        };
-    }
-    for row in &values {
-        if row.is_empty() {
-            continue;
+        Ok(batch) => SeamEmbedOutcome::Ready(SeamEmbedBatch {
+            contract: batch.contract,
+            rows: batch.vectors,
+        }),
+        Err(error) if error.is_unavailable() || error.is_transient() => {
+            SeamEmbedOutcome::Unavailable
         }
-        if let Err(err) = contract.validate_vector(row) {
-            return SeamEmbedOutcome::Rejected {
-                reason: err.to_string(),
-                contract: Some(contract),
-            };
-        }
+        Err(error) => SeamEmbedOutcome::Rejected {
+            reason: error.to_string(),
+            contract: None,
+        },
     }
-    SeamEmbedOutcome::Ready(SeamEmbedBatch {
-        contract,
-        rows: values,
-    })
 }
 
 pub(crate) fn attach_chunk_embeddings_from_batch(

@@ -2,7 +2,7 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **15.0.2 — Native Runtime, Living Studio**.
+현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
 구현: `lattice_brain/graph/schema.py`
@@ -274,17 +274,20 @@ v2 로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는�
 
 ## 임베딩
 
-- 차원: 활성 임베더가 결정(EmbeddingGemma 2는 768, 해시 대체는 384). `LATTICEAI_VECTOR_DIM`으로 재지정
+- 차원: 활성 임베더가 결정(설치된 ONNX 텍스트 모델의 차원, 해시 대체는 384). `LATTICEAI_VECTOR_DIM`으로 재지정
 - 저장: SQLite `BLOB` 컬럼, `struct.pack('<{n}f', …)` 직렬화
 - 검색: 기본은 정확한 코사인 재채점을 수행하는 네이티브 HNSW(`hnsw+rescore`)입니다.
   워크스페이스와 수명 주기 필터는 재채점 질의에도 적용됩니다.
   후보가 부족하거나 인덱스를 사용할 수 없으면 정밀 스캔을 사용합니다.
   기존 `*.hnsw` 파일은 디스크에 보존됩니다.
-- 임베더: v12.0.0부터 **자동 감지**한다 — 다운로드된 실제 임베딩 모델이
-  있으면 채택하고, 없으면 해시 기반 폴백(`grade='fallback'`)을 **폴백이라고
-  표기한 채** 쓴다. 해시를 의미 벡터로 부르지 않는다. 벡터 정체성은
-  `(model, dim)`으로 필터되므로 서로 다른 임베딩 공간이 조용히 섞이지
-  않는다.
+- 임베더: `POST /harness/models/setup`으로 텍스트 모델을 설치하면
+  (`<data dir>/models`에 저장, 질의 시점에는 다운로드하지 않음) `lattice-host`가
+  ONNX Runtime으로 네이티브 실행한다. 인덱스 ID는 `onnx:<name>:<dim>`이다.
+  명시적인 `LATTICEAI_EMBEDDING_PROVIDER=hash|ollama|openai`는 계속 적용되며,
+  해시 벡터는 `grade='fallback'`로 표기되고 의미 벡터로 부르지 않는다. 모델이
+  없으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고한다. 벡터 정체성은
+  `(model, dim)`으로 필터되며, 다른 모델의 벡터는 오래된 것(`needs_reindex`)으로
+  보고되고 조용히 섞이지 않는다.
 - 키워드 검색: v4 부터 FTS5 trigram 인덱스(`node_fts`) 가 LIKE 스캔을
   대체한다 (한국어 부분 문자열 리콜 유지). FTS5/trigram 이 없는 SQLite
   빌드에서는 LIKE 경로가 그대로 동작하며 `index_status().storage.fts_enabled`

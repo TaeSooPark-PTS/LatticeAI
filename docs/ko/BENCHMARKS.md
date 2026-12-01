@@ -92,10 +92,6 @@
 
 같은 기기에서의 지연 시간: 질의 임베딩 p95 20 ms (이전 실행에서는 312 ms), 19개 후보 재랭크 p50 313 ms 및 p95 349 ms, 첫 재랭크 호출 1.6–1.9 s.
 
-재현 방법 (`pip install "ltcai[rag]"` 및 캐시된 가중치 필요):
-
-```bash
-HF_HUB_OFFLINE=1 python scripts/run_neural_retrieval_eval.py --out report.json
-```
+이 수치는 과거 기록입니다. torch 기반 Python 스택으로 측정했으며, 그 스택은 `scripts/run_neural_retrieval_eval.py` 및 `rag` extra와 함께 제거되었습니다. 현재 텍스트 임베딩과 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행되며, 이 표는 그 경로에서 다시 측정하지 않았습니다.
 
 데이터셋은 작고 합성 데이터이므로, 이 수치는 검색기 구성끼리의 비교이며 개인 브레인에서의 품질을 예측하지 않습니다. 이 평가는 캐시된 가중치로 수동 실행되며, CI 게이트는 여전히 결정론적 해시 기반입니다.

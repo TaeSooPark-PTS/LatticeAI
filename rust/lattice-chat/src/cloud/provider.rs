@@ -327,6 +327,7 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
+                .or_else(|| super::keyref::stored_cloud_key(data_dir, object))
                 .or_else(|| input.api_key.clone())
                 .unwrap_or_default();
             let base_url = object

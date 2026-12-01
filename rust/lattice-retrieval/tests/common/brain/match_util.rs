@@ -71,6 +71,17 @@ fn string_matches_tokens(expected: &str, got: &str) -> bool {
     if !tokens.iter().any(|token| expected.contains(token)) {
         return expected == got;
     }
+    let windows_path;
+    let got = if cfg!(windows)
+        && ["@datadir/", "@home/", "@corpus/", "@sandbox/", "@repo/"]
+            .iter()
+            .any(|root| expected.contains(root))
+    {
+        windows_path = got.replace('\\', "/");
+        windows_path.as_str()
+    } else {
+        got
+    };
     let mut rest = got;
     let mut remain = expected;
     for token in tokens {

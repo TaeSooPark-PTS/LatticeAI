@@ -56,7 +56,6 @@ import latticeai.worker_app  # noqa: F401 — the import IS the test
 import latticeai.app_factory  # noqa: F401
 import latticeai.runtime.config_runtime  # noqa: F401
 import latticeai.runtime.security_runtime  # noqa: F401
-import latticeai.runtime.brain_runtime  # noqa: F401
 
 home = os.environ["HOME"]
 created = []
@@ -138,7 +137,7 @@ ctx = build_context()
 print(json.dumps({
     "has_app": hasattr(ctx, "app"),
     "has_config": hasattr(ctx, "CONFIG"),
-    "has_embedder": hasattr(ctx, "EMBEDDER"),
+    "has_multimodal_ports": hasattr(ctx, "MULTIMODAL_PORTS"),
     "app_type": type(ctx.app).__name__,
     "name_count": len(ctx.names()),
 }))
@@ -147,7 +146,7 @@ print(json.dumps({
 
     assert result["has_app"] is True
     assert result["has_config"] is True
-    assert result["has_embedder"] is True
+    assert result["has_multimodal_ports"] is True
     assert result["app_type"] == "FastAPI"
     assert result["name_count"] > 20
 

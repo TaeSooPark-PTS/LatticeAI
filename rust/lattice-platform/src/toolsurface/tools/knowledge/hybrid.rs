@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use super::super::ToolsState;
 use super::ranking::{apply_ranking, search_text, CANDIDATE_CAP};
-use super::{knowledge_root, walkdir_md};
+use super::{knowledge_root, note_relative_path, walkdir_md};
 
 fn is_hangul_ch(c: char) -> bool {
     ('\u{AC00}'..='\u{D7A3}').contains(&c)
@@ -229,7 +229,7 @@ pub(super) fn search_notes_with_options(
                 {
                     out.push(json!({
                         "path": path.to_string_lossy(),
-                        "relative_path": path.strip_prefix(root).unwrap_or(&path).to_string_lossy(),
+                        "relative_path": note_relative_path(&path, root),
                         "preview": content.chars().take(500).collect::<String>(),
                     }));
                 }
@@ -263,11 +263,7 @@ pub(super) fn search_notes_with_options(
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let relative_path = path
-            .strip_prefix(&root)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .into_owned();
+        let relative_path = note_relative_path(&path, &root);
         let stem_lower = path
             .file_stem()
             .unwrap_or_default()

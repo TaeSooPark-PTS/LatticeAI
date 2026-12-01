@@ -197,13 +197,26 @@ fn pooled_handles_keep_pre_restore_bytes_until_the_generation_bumps() {
 
     let snapshot = dir.path().join("snapshot.sqlite");
     write_snapshot(&snapshot, "after");
-    replace_live(&path, &snapshot);
-
-    assert_eq!(
-        cell(&store),
-        "before",
-        "cached handles must still see the pre-restore inode until the epoch advances"
-    );
+    #[cfg(windows)]
+    {
+        let locked = std::fs::rename(&path, path.with_extension("held"))
+            .expect_err("SQLite handles must keep the live database locked");
+        assert_eq!(locked.raw_os_error(), Some(32), "{locked}");
+        assert_eq!(cell(&store), "before");
+        store.discard_idle_handles();
+        replace_live(&path, &snapshot);
+        assert_eq!(store.bump_generation(), 1);
+        assert_eq!(cell(&store), "after");
+    }
+    #[cfg(not(windows))]
+    {
+        replace_live(&path, &snapshot);
+        assert_eq!(
+            cell(&store),
+            "before",
+            "cached handles must still see the pre-restore inode until the epoch advances"
+        );
+    }
 }
 
 #[test]

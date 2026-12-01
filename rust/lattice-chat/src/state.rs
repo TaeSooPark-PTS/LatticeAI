@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use lattice_auth::{AuthState, WorkspaceResolver};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use serde_json::Value;
 
 use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
@@ -98,6 +99,7 @@ pub struct ChatState {
     pub auth: Arc<AuthState>,
     pub config: ChatConfig,
     pub worker: Option<ChatWorker>,
+    pub text_models: TextModels,
     pub graph: Option<GraphWriter>,
     pub workspace: Option<Arc<dyn WorkspaceResolver>>,
     pub review: Option<Arc<dyn ReviewSink>>,
@@ -116,6 +118,7 @@ impl std::fmt::Debug for ChatState {
             .debug_struct("ChatState")
             .field("config", &self.config)
             .field("worker", &self.worker.as_ref().map(ChatWorker::origin))
+            .field("text_models", &self.text_models)
             .field("graph", &self.graph.is_some())
             .field("workspace", &self.workspace.is_some())
             .field("review", &self.review.is_some())
@@ -137,6 +140,7 @@ impl ChatState {
             auth,
             config,
             worker: None,
+            text_models: TextModels::none(),
             graph: None,
             workspace: None,
             review: None,
@@ -152,6 +156,11 @@ impl ChatState {
 
     pub fn with_worker(mut self, worker: ChatWorker) -> Self {
         self.worker = Some(worker);
+        self
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
         self
     }
 

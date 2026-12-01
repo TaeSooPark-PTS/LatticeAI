@@ -13,6 +13,7 @@ use base64::Engine;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap, WorkspaceResolver};
 use lattice_chat::intents::scoped_file_id;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
+use lattice_core::text_models::{FnEmbedder, FnReranker, TextModels};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -151,6 +152,35 @@ fn rendered_document(request: &Value) -> String {
     )
 }
 
+fn fixture_models(seams: SeamLog) -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let embed_log = seams.clone();
+    let embedder = FnEmbedder::new(
+        "hash",
+        model.model_id().to_string(),
+        model.dim(),
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            embed_log.hit("native:embed");
+            let model = model.clone();
+            Box::pin(async move { Ok(texts.iter().map(|text| model.embed(text)).collect()) })
+        }),
+    );
+    let reranker = FnReranker::new(
+        "cross-encoder:fixture",
+        Arc::new(move |_query, documents: Vec<String>| {
+            seams.hit("native:rerank");
+            Box::pin(async move {
+                Ok(documents
+                    .iter()
+                    .map(|doc| if doc.contains("Rollback") { 0.9 } else { 0.1 })
+                    .collect())
+            })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), Some(Arc::new(reranker)))
+        .with_configured_embedding(false)
+}
+
 async fn spawn_fake_worker(
     loaded: Vec<String>,
     current: Option<String>,
@@ -175,59 +205,6 @@ async fn spawn_fake_worker(
                     async move {
                         seams.hit("/worker/chat/record-turn");
                         axum::Json(json!({"stored": true, "item": null, "ingested": null}))
-                    }
-                }
-            }),
-        )
-        .route(
-            "/worker/embed",
-            post({
-                let seams = seams.clone();
-                move |Json(body): Json<Value>| {
-                    let seams = seams.clone();
-                    async move {
-                        seams.hit("/worker/embed");
-                        let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                        let vectors: Vec<Vec<f64>> = body["texts"]
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|text| model.embed(text.as_str().unwrap_or("")))
-                            .collect();
-                        axum::Json(json!({
-                            "vectors": vectors,
-                            "dim": model.dim(),
-                            "provider": "hash",
-                            "model_id": model.model_id(),
-                            "kind": body["kind"].as_str().unwrap_or("passage"),
-                        }))
-                    }
-                }
-            }),
-        )
-        .route(
-            "/worker/rerank",
-            post({
-                let seams = seams.clone();
-                move |Json(body): Json<Value>| {
-                    let seams = seams.clone();
-                    async move {
-                        seams.hit("/worker/rerank");
-                        let scores: Vec<f64> = body["documents"]
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|doc| {
-                                if doc.as_str().unwrap_or("").contains("Rollback") {
-                                    0.9
-                                } else {
-                                    0.1
-                                }
-                            })
-                            .collect();
-                        axum::Json(json!({"scores": scores, "model_id": "cross-encoder:fixture"}))
                     }
                 }
             }),
@@ -389,6 +366,7 @@ impl Install {
         .expect("graph writer");
         let state = ChatState::new(Arc::clone(&auth), chat_config)
             .with_worker(worker)
+            .with_text_models(fixture_models(seams.clone()))
             .with_graph(graph)
             .with_workspace(Arc::new(Personal));
         let app = router(state);
@@ -657,6 +635,7 @@ async fn with_model_stream_passthrough_records_then_dones() {
     .expect("graph writer");
     let state = ChatState::new(auth, chat_config)
         .with_worker(worker)
+        .with_text_models(fixture_models(seams.clone()))
         .with_graph(graph)
         .with_workspace(Arc::new(Personal));
     let app = router(state);
@@ -709,8 +688,8 @@ async fn with_model_stream_passthrough_records_then_dones() {
         "tokens still come from the worker"
     );
     assert!(
-        seams.count("/worker/embed") >= 1,
-        "the embedding provider is still the worker's (W2 §1)"
+        seams.count("native:embed") >= 1,
+        "the turn embeds through the native embedding model"
     );
     assert_eq!(
         seams.count("/worker/extract"),
@@ -818,7 +797,7 @@ async fn with_model_stream_passthrough_records_then_dones() {
 }
 
 #[tokio::test]
-async fn a_model_turn_reranks_its_knowledge_through_the_worker_seam() {
+async fn a_model_turn_reranks_its_knowledge_through_the_native_reranker() {
     let install = Install::start(
         vec!["demo".into()],
         Some("demo".into()),
@@ -868,9 +847,9 @@ async fn a_model_turn_reranks_its_knowledge_through_the_worker_seam() {
     assert_eq!(response.status(), StatusCode::OK);
     let _ = response.text().await.expect("body");
     assert_eq!(
-        install.seams.count("/worker/rerank"),
+        install.seams.count("native:rerank"),
         1,
-        "the knowledge candidates are rescored once by the cross-encoder seam"
+        "the knowledge candidates are rescored once by the native cross-encoder"
     );
 }
 

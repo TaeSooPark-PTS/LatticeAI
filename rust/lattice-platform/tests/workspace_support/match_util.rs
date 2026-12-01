@@ -123,12 +123,37 @@ pub(crate) fn values_match(expected: &Value, actual: &Value) -> bool {
                 if k.starts_with('$') {
                     act.values().any(|av| values_match(ev, av))
                 } else {
-                    act.get(k).is_some_and(|av| values_match(ev, av))
+                    act.get(k).is_some_and(|av| {
+                        values_match(ev, av)
+                            || (cfg!(windows)
+                                && (k == "path" || k.ends_with("_path") || k.ends_with("_dir"))
+                                && ev.as_str().zip(av.as_str()).is_some_and(
+                                    |(expected, actual)| {
+                                        Path::new(expected).is_absolute()
+                                            && Path::new(actual).is_absolute()
+                                            && same_windows_path(expected, actual)
+                                    },
+                                ))
+                    })
                 }
             })
         }
         other => other == actual,
     }
+}
+
+fn same_windows_path(expected: &str, actual: &str) -> bool {
+    let normalized = |value: &str| value.replace('/', "\\");
+    let expected = normalized(expected);
+    let actual = normalized(actual);
+    if expected.contains("@id") || expected.contains("@any") || expected.contains("@ts") {
+        return wildcard_match(&expected, &actual);
+    }
+    Path::new(&expected) == Path::new(&actual)
+        || std::fs::canonicalize(&expected)
+            .ok()
+            .zip(std::fs::canonicalize(&actual).ok())
+            .is_some_and(|(expected, actual)| expected == actual)
 }
 
 pub(crate) fn wildcard_match(pattern: &str, actual: &str) -> bool {

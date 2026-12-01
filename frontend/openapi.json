@@ -429,36 +429,6 @@
         "title": "AgentRunRequest",
         "type": "object"
       },
-      "AgentToolRequest": {
-        "description": "One governed tool call on behalf of the authenticated user.",
-        "properties": {
-          "args": {
-            "additionalProperties": true,
-            "title": "Args",
-            "type": "object"
-          },
-          "tool": {
-            "title": "Tool",
-            "type": "string"
-          },
-          "workspace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace Id"
-          }
-        },
-        "required": [
-          "tool"
-        ],
-        "title": "AgentToolRequest",
-        "type": "object"
-      },
       "ArchiveMergeReport": {
         "properties": {
           "additions": {
@@ -2332,6 +2302,776 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HarnessImageHit": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "indexed_at": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "number"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sha256",
+          "width",
+          "height",
+          "score",
+          "indexed_at"
+        ],
+        "title": "HarnessImageHit",
+        "type": "object"
+      },
+      "HarnessImageIndexRequest": {
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessImageUpload"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "HarnessImageIndexRequest",
+        "type": "object"
+      },
+      "HarnessImageIndexResult": {
+        "properties": {
+          "indexed": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessIndexedImage"
+            },
+            "type": "array"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "model_id",
+          "indexed",
+          "total"
+        ],
+        "title": "HarnessImageIndexResult",
+        "type": "object"
+      },
+      "HarnessImagePreprocess": {
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "resize": {
+            "enum": [
+              "shortest_edge_crop",
+              "squash"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "std": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "size",
+          "mean",
+          "std"
+        ],
+        "title": "HarnessImagePreprocess",
+        "type": "object"
+      },
+      "HarnessImageRemoveRequest": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HarnessImageRemoveRequest",
+        "type": "object"
+      },
+      "HarnessImageRemoveResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "removed"
+        ],
+        "title": "HarnessImageRemoveResult",
+        "type": "object"
+      },
+      "HarnessImageSearchRequest": {
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "description": "Base64 image bytes or a data: URL",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "HarnessImageSearchRequest",
+        "type": "object"
+      },
+      "HarnessImageSearchResult": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessImageHit"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "text",
+              "image"
+            ],
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "model_id",
+          "hits",
+          "stale"
+        ],
+        "title": "HarnessImageSearchResult",
+        "type": "object"
+      },
+      "HarnessImageStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indexed": {
+            "type": "integer"
+          },
+          "max_image_bytes": {
+            "type": "integer"
+          },
+          "max_images_per_request": {
+            "type": "integer"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "integer"
+          },
+          "vision": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          }
+        },
+        "required": [
+          "available",
+          "vision",
+          "indexed",
+          "stale"
+        ],
+        "title": "HarnessImageStatus",
+        "type": "object"
+      },
+      "HarnessImageUpload": {
+        "properties": {
+          "data": {
+            "description": "Base64 image bytes or a data: URL",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "HarnessImageUpload",
+        "type": "object"
+      },
+      "HarnessIndexedImage": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sha256",
+          "width",
+          "height"
+        ],
+        "title": "HarnessIndexedImage",
+        "type": "object"
+      },
+      "HarnessKillRequest": {
+        "properties": {
+          "engage": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "engage"
+        ],
+        "title": "HarnessKillRequest",
+        "type": "object"
+      },
+      "HarnessKillSwitch": {
+        "properties": {
+          "engaged": {
+            "type": "boolean"
+          },
+          "engagements": {
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "engaged",
+          "reason",
+          "engagements"
+        ],
+        "title": "HarnessKillSwitch",
+        "type": "object"
+      },
+      "HarnessModelLane": {
+        "properties": {
+          "keyed": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "locality": {
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "model",
+          "locality",
+          "keyed"
+        ],
+        "title": "HarnessModelLane",
+        "type": "object"
+      },
+      "HarnessModelSetupFile": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "url",
+          "sha256"
+        ],
+        "title": "HarnessModelSetupFile",
+        "type": "object"
+      },
+      "HarnessModelSetupRequest": {
+        "properties": {
+          "activate": {
+            "type": "boolean"
+          },
+          "dimensions": {
+            "type": "integer"
+          },
+          "document_prefix": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessModelSetupFile"
+            },
+            "type": "array"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HarnessImagePreprocess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "embedding",
+              "reranker",
+              "vision"
+            ],
+            "type": "string"
+          },
+          "max_length": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pooling": {
+            "enum": [
+              "mean",
+              "cls",
+              "pooled"
+            ],
+            "type": "string"
+          },
+          "query_prefix": {
+            "type": "string"
+          },
+          "text_output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "max_length",
+          "files"
+        ],
+        "title": "HarnessModelSetupRequest",
+        "type": "object"
+      },
+      "HarnessModelSetupResult": {
+        "properties": {
+          "activated": {
+            "type": "boolean"
+          },
+          "model": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "retrieval_models": {
+            "$ref": "#/components/schemas/HarnessRetrievalModels"
+          }
+        },
+        "required": [
+          "ok",
+          "activated",
+          "model",
+          "retrieval_models"
+        ],
+        "title": "HarnessModelSetupResult",
+        "type": "object"
+      },
+      "HarnessRetrievalBackend": {
+        "properties": {
+          "backend": {
+            "enum": [
+              "onnx",
+              "http",
+              "none"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "not_installed",
+              "refused",
+              "misconfigured",
+              "disabled",
+              "unloaded"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "state",
+          "model",
+          "provider",
+          "detail"
+        ],
+        "title": "HarnessRetrievalBackend",
+        "type": "object"
+      },
+      "HarnessRetrievalModels": {
+        "properties": {
+          "embedding": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          },
+          "rerank": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          },
+          "vision": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          }
+        },
+        "required": [
+          "embedding",
+          "rerank"
+        ],
+        "title": "HarnessRetrievalModels",
+        "type": "object"
+      },
+      "HarnessRoleState": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "socket": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "socket",
+          "running",
+          "error"
+        ],
+        "title": "HarnessRoleState",
+        "type": "object"
+      },
+      "HarnessRunRequest": {
+        "properties": {
+          "allow_cloud": {
+            "type": "boolean"
+          },
+          "autonomy": {
+            "enum": [
+              "strict",
+              "trusted",
+              "bypass"
+            ],
+            "type": "string"
+          },
+          "focus_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_steps": {
+            "type": "integer"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "session": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "task_kind": {
+            "enum": [
+              "chat",
+              "plan",
+              "execute",
+              "verify",
+              "summarize",
+              "extract",
+              "vision",
+              "code"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "title": "HarnessRunRequest",
+        "type": "object"
+      },
+      "HarnessSecretReport": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "report": {
+            "additionalProperties": true,
+            "properties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "ok",
+          "report"
+        ],
+        "title": "HarnessSecretReport",
+        "type": "object"
+      },
+      "HarnessStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "keychain_available": {
+            "type": "boolean"
+          },
+          "kill_switch": {
+            "$ref": "#/components/schemas/HarnessKillSwitch"
+          },
+          "model_lanes": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessModelLane"
+            },
+            "type": "array"
+          },
+          "retrieval_models": {
+            "$ref": "#/components/schemas/HarnessRetrievalModels"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessRoleState"
+            },
+            "type": "array"
+          },
+          "tcc": {
+            "properties": {
+              "accessibility": {
+                "enum": [
+                  "granted",
+                  "not_granted",
+                  "unsupported"
+                ],
+                "type": "string"
+              },
+              "screen_recording": {
+                "enum": [
+                  "granted",
+                  "not_granted",
+                  "unsupported"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "accessibility",
+              "screen_recording"
+            ],
+            "type": "object"
+          },
+          "workspace_root": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "kill_switch",
+          "tcc",
+          "roles",
+          "model_lanes",
+          "keychain_available",
+          "workspace_root"
+        ],
+        "title": "HarnessStatus",
         "type": "object"
       },
       "HookRegisterRequest": {
@@ -6805,7 +7545,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.0.2"
+    "version": "15.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8115,43 +8855,6 @@
           }
         },
         "summary": "Agent Resume"
-      }
-    },
-    "/agent/tool": {
-      "post": {
-        "description": "Run one tool through the same lifecycle the Python loop uses.\n\nThe answer shape mirrors the loop's own catch (``execution.py``): a\n``ToolError``/``KeyError``/``TypeError``/``PermissionError`` is the\n*step's* outcome, not the request's, so it comes back 200 with\n``{\"error\": ...}`` for the transcript. A denial \u2014 role, circuit\nbreaker, fail-closed governance \u2014 is the request's outcome and comes\nback 4xx, because retrying it would be pointless.",
-        "operationId": "agent_tool_agent_tool_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentToolRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Agent Tool"
       }
     },
     "/agents": {
@@ -16239,6 +16942,368 @@
           }
         },
         "summary": "Knowledge Graph Page"
+      }
+    },
+    "/harness/images/index": {
+      "post": {
+        "operationId": "harness_images_index",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageIndexRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageIndexResult"
+                }
+              }
+            },
+            "description": "Images embedded and indexed"
+          },
+          "400": {
+            "description": "Invalid or undecodable image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "503": {
+            "description": "No native vision model is installed (vision_model_unavailable); nothing is downloaded"
+          }
+        },
+        "summary": "Embed and index images with the native vision model"
+      }
+    },
+    "/harness/images/remove": {
+      "post": {
+        "operationId": "harness_images_remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageRemoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageRemoveResult"
+                }
+              }
+            },
+            "description": "Image removed"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Remove an image from the index"
+      }
+    },
+    "/harness/images/search": {
+      "post": {
+        "operationId": "harness_images_search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageSearchResult"
+                }
+              }
+            },
+            "description": "Ranked image hits"
+          },
+          "400": {
+            "description": "Send exactly one of query or image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "503": {
+            "description": "No native vision model is installed (vision_model_unavailable); nothing is downloaded"
+          }
+        },
+        "summary": "Search indexed images by text or by example image"
+      }
+    },
+    "/harness/images/status": {
+      "get": {
+        "operationId": "harness_images_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageStatus"
+                }
+              }
+            },
+            "description": "Vision model state and index size"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Native image search status"
+      }
+    },
+    "/harness/kill": {
+      "post": {
+        "operationId": "harness_kill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessKillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "kill_switch": {
+                      "$ref": "#/components/schemas/HarnessKillSwitch"
+                    }
+                  },
+                  "required": [
+                    "kill_switch"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Kill switch state after the change"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Engage or reset the harness kill switch"
+      }
+    },
+    "/harness/models/setup": {
+      "post": {
+        "operationId": "harness_models_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessModelSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessModelSetupResult"
+                }
+              }
+            },
+            "description": "Model verified, installed and loaded"
+          },
+          "400": {
+            "description": "Invalid model specification"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator required, or the download URL is not allowed"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "409": {
+            "description": "A file failed SHA-256 verification; the model is refused"
+          },
+          "413": {
+            "description": "A model file exceeds the download limit"
+          },
+          "502": {
+            "description": "The download failed"
+          }
+        },
+        "summary": "Install a native ONNX embedding or reranker model (explicit, admin only)"
+      }
+    },
+    "/harness/run": {
+      "post": {
+        "operationId": "harness_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-sent trajectory records, then an outcome frame with the run outcome and its loop summary"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Bypass autonomy needs an administrator"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "409": {
+            "description": "The kill switch is engaged"
+          },
+          "503": {
+            "description": "No model lane is configured"
+          }
+        },
+        "summary": "Run the harness orchestrator"
+      }
+    },
+    "/harness/secrets/migrate": {
+      "post": {
+        "operationId": "harness_secrets_migrate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessSecretReport"
+                }
+              }
+            },
+            "description": "Migration report"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "409": {
+            "description": "The secret store refused the change"
+          }
+        },
+        "summary": "Move plaintext provider keys into the Keychain"
+      }
+    },
+    "/harness/secrets/restore": {
+      "post": {
+        "operationId": "harness_secrets_restore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessSecretReport"
+                }
+              }
+            },
+            "description": "Migration report"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Administrator required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "409": {
+            "description": "The secret store refused the change"
+          }
+        },
+        "summary": "Restore migrated provider keys to plaintext"
+      }
+    },
+    "/harness/status": {
+      "get": {
+        "operationId": "harness_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessStatus"
+                }
+              }
+            },
+            "description": "Harness flag, kill switch, TCC and role servers"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Harness status"
       }
     },
     "/health": {

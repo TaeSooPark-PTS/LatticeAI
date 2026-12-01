@@ -16,6 +16,7 @@ use crate::tick::{self, pick_resumable, DrainOutcome, ResumeOutcome, TickReport}
 
 const MAX_DRAIN_WAVES: u32 = 32;
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobsError(String);
@@ -54,6 +55,7 @@ pub struct Scheduler {
     inner: Mutex<Inner>,
     running: AtomicBool,
     graph: Option<GraphWriter>,
+    text_models: TextModels,
 }
 
 impl Scheduler {
@@ -79,11 +81,17 @@ impl Scheduler {
             }),
             running: AtomicBool::new(false),
             graph: None,
+            text_models: TextModels::none(),
         }
     }
 
     pub fn with_graph(mut self, graph: GraphWriter) -> Self {
         self.graph = Some(graph);
+        self
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
         self
     }
 
@@ -153,20 +161,17 @@ impl Scheduler {
         let started = Instant::now();
         let budget = self.config.request_timeout;
         let limit = plan.limit.max(1) as usize;
-        let use_worker = index_api::should_use_worker_embed(false, &db);
-        let seam = use_worker.then(|| {
-            lattice_core::worker::WorkerSeamClient::with_client(
-                self.client.clone(),
-                &self.config.worker_origin,
-            )
-            .with_timeout(self.config.request_timeout)
-        });
+        let models = if index_api::should_use_model_embed(false, &db) {
+            self.text_models.clone()
+        } else {
+            TextModels::none()
+        };
         let mut total = DrainOutcome::default();
         for _ in 0..MAX_DRAIN_WAVES {
             let graph = graph.clone();
             let db = db.clone();
-            let seam = seam.clone();
-            let outcome = match index_api::engine::drain_once(graph, db, limit, seam).await {
+            let models = models.clone();
+            let outcome = match index_api::engine::drain_once(graph, db, limit, models).await {
                 Ok(outcome) => outcome,
                 Err(error) => {
                     if total.did_work() {

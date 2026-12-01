@@ -43,6 +43,17 @@ pub(super) fn knowledge_root(
         .join(scope_digest("user", &user)))
 }
 
+fn note_relative_path(path: &Path, root: &Path) -> String {
+    match path.strip_prefix(root) {
+        Ok(relative) => relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+        Err(_) => path.to_string_lossy().into_owned(),
+    }
+}
+
 fn scope_digest(kind: &str, value: &str) -> String {
     let hex = sha256_hex(format!("{kind}\0{value}").as_bytes());
     format!("{kind}-{}", &hex[..24])
@@ -259,7 +270,7 @@ fn tree_notes(state: &ToolsState, workspace_id: &str, email: &str) -> Result<Val
         for file in files {
             entries.push(json!({
                 "folder": folder,
-                "relative_path": file.strip_prefix(&root).unwrap_or(&file).to_string_lossy(),
+                "relative_path": note_relative_path(&file, &root),
                 "size": file.metadata().map(|m| m.len()).unwrap_or(0),
             }));
         }

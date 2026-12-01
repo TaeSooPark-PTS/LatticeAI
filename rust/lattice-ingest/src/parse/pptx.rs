@@ -12,9 +12,9 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
         .ok_or(ParseError::Xml)?;
     let xml = package.part(&presentation.path)?;
     let mut ids = Vec::new();
-    visit(&xml, b"presentation", |event, depth| {
+    visit(&xml, "presentation", |event, depth| {
         if let Xml::Start(tag) = event {
-            if depth == 3 && tag.local_name().as_ref() == b"sldId" {
+            if depth == 3 && tag.local_name().as_ref() == "sldId" {
                 ids.push(relationship_id(tag)?);
             }
         }
@@ -45,33 +45,33 @@ fn read_slide(xml: &[u8], output: &mut TextOutput) -> Result<(), ParseError> {
     let mut shapes = 0;
     let mut paragraphs = 0;
     let mut text_depth = None;
-    visit(xml, b"sld", |event, depth| {
+    visit(xml, "sld", |event, depth| {
         match event {
             Xml::Start(tag) => match tag.local_name().as_ref() {
-                b"sp" if depth == 4 => {
+                "sp" if depth == 4 => {
                     shape = true;
                     paragraphs = 0;
                 }
-                b"txBody" if shape && depth == 5 => {
+                "txBody" if shape && depth == 5 => {
                     body = true;
                     if shapes != 0 {
                         output.push("\n");
                     }
                     shapes += 1;
                 }
-                b"p" if body && depth == 6 => {
+                "p" if body && depth == 6 => {
                     if paragraphs != 0 {
                         output.push("\n");
                     }
                     paragraphs += 1;
                 }
-                b"br" if body && depth == 7 => output.push("\u{b}"),
-                b"t" if body && depth == 8 => text_depth = Some(depth),
+                "br" if body && depth == 7 => output.push("\u{b}"),
+                "t" if body && depth == 8 => text_depth = Some(depth),
                 _ => {}
             },
             Xml::Text(text) if text_depth == Some(depth) => output.push(text),
-            Xml::End(b"sp") if depth == 4 => shape = false,
-            Xml::End(b"txBody") if depth == 5 => body = false,
+            Xml::End("sp") if depth == 4 => shape = false,
+            Xml::End("txBody") if depth == 5 => body = false,
             Xml::End(_) if text_depth == Some(depth) => text_depth = None,
             _ => {}
         }

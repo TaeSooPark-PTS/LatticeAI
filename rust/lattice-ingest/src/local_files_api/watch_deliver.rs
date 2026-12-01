@@ -55,7 +55,7 @@ pub(super) async fn deliver(
     note.metadata.extend(parsed);
     crate::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
     if stored.is_some()
-        && try_incremental_sync_async(ingestor, seam, &note, &uri, None, owner, workspace_id).await
+        && try_incremental_sync_async(ingestor, &note, &uri, None, owner, workspace_id).await
     {
         return Ok(Delivered::Ingested);
     }
@@ -100,16 +100,7 @@ pub(super) async fn deliver_moved_file(
         .unwrap_or(0.0);
     let sha = crate::fingerprint::hash_bytes(&bytes);
     crate::fingerprint::attach(&mut note.metadata, meta.len(), mtime, &sha);
-    if try_incremental_sync_async(
-        ingestor,
-        seam,
-        &note,
-        &uri,
-        Some(&from_uri),
-        owner,
-        workspace_id,
-    )
-    .await
+    if try_incremental_sync_async(ingestor, &note, &uri, Some(&from_uri), owner, workspace_id).await
     {
         return Ok(Delivered::Ingested);
     }
@@ -122,7 +113,6 @@ pub(super) async fn deliver_moved_file(
 
 async fn try_incremental_sync_async(
     ingestor: &NoteIngestor,
-    seam: Option<&WorkerSeamClient>,
     note: &NoteSubmission,
     uri: &str,
     moved_from_uri: Option<&str>,
@@ -156,10 +146,7 @@ async fn try_incremental_sync_async(
     let computed = if texts.is_empty() {
         None
     } else if contract.is_semantic() {
-        let Some(client) = seam else {
-            return false;
-        };
-        let outcome = enrich::embed_texts_with_contract(Some(client), &texts).await;
+        let outcome = enrich::embed_texts_with_contract(ingestor.text_models(), &texts).await;
         let Some(batch) = outcome.batch() else {
             return false;
         };

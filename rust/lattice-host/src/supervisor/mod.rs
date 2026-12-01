@@ -5,6 +5,8 @@ mod lazy;
 mod monitor;
 pub mod port;
 pub mod process;
+pub mod role_handlers;
+pub mod roles;
 pub mod status;
 pub mod worker_env;
 
