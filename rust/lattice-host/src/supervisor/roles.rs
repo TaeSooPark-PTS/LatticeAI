@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -39,8 +38,8 @@ pub fn prepare_socket_dir(data_dir: &Path) -> std::io::Result<PathBuf> {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| data_dir.join("ipc"));
-    std::fs::create_dir_all(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(SOCKET_DIR_MODE))?;
+    lattice_ipc::fsutil::ensure_private_dir(&dir, SOCKET_DIR_MODE, current_uid())
+        .map_err(std::io::Error::other)?;
     Ok(dir)
 }
 
@@ -200,14 +199,18 @@ impl RoleServers {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn the_socket_directory_is_private_and_every_role_has_routes() {
         let dir = tempfile::tempdir().expect("tempdir");
         let ipc = prepare_socket_dir(dir.path()).expect("prepare");
-        let mode = std::fs::metadata(&ipc).expect("meta").permissions().mode() & 0o777;
-        assert_eq!(mode, SOCKET_DIR_MODE);
+        assert!(ipc.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&ipc).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, SOCKET_DIR_MODE);
+        }
         for role in HARNESS_ROLES {
             for method in methods_for(role) {
                 assert!(routes_for(role).permits(method, ProcessRole::Orchestrator));

@@ -140,4 +140,4 @@ Advisory / scheduled checks:
 
 The 15.1.0 validation toolchain is Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.
 
-The Docker builder installs the C++ development library for native ONNX Runtime linking. Smoke verifies shared-library resolution and the host version command in the final image.
+The Docker builder and runtime use digest-pinned Debian 13 (Trixie) images to match the glibc and libstdc++ ABI used by the native Linux ONNX Runtime build. The builder installs GCC 14 C++ development libraries. Smoke verifies shared-library resolution and the host version command in the final image.

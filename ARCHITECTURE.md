@@ -59,6 +59,6 @@ flowchart LR
 
 ## Native harness and model boundaries
 
-`lattice-harness-api` supplies shared contracts and `lattice-harness` owns orchestration. The `lattice-backends`, `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, and `lattice-ipc` crates implement model access, retrieval, memory/evaluation, constrained execution, desktop interaction, and role transport. Role sockets do not by themselves imply separate OS processes. The host gates the optional harness with explicit configuration.
+`lattice-harness-api` supplies shared contracts and `lattice-harness` owns orchestration. The `lattice-backends`, `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, and `lattice-ipc` crates implement model access, retrieval, memory/evaluation, constrained execution, desktop interaction, and role transport. On Unix, private role sockets verify OS peer credentials. Windows roles use framed channels within the host process and do not expose socket files or a TCP port. Neither transport implies separate OS role processes. The host gates the optional harness with explicit configuration.
 
 Text embedding and reranking and the separate shared-space image/text encoders run on ONNX Runtime. The host only loads verified model assets. Indexes identify their model and dimension; rebuild incompatible indexes instead of mixing vector spaces. Keyword retrieval remains available without the text model; the image lane reports degradation when unavailable. Python retains selected model management and compute, not the torch retrieval stack.

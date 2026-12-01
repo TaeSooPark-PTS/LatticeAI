@@ -128,4 +128,4 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 15.1.0 검증은 로컬 및 CI Rust 1.100.0과 Docker Rust 1.100 베이스에 맞춥니다. Tauri는 최소 1.92, 대화상자 플러그인 2.9.0은 최소 1.94가 필요합니다. CI의 Linux 데스크톱 검사는 GTK/WebKitGTK 빌드와 glib 해석 결과를 확인합니다. Windows nextest와 doctest는 별도 단계로 처리하며 nextest 실패를 숨기지 않습니다.
 
-Docker builder는 네이티브 ONNX Runtime 링크에 C++ 개발 라이브러리를 사용합니다. Smoke 검사는 최종 이미지에서 호스트의 공유 라이브러리가 모두 해석되고 버전 명령이 실행되는지 확인합니다.
+ONNX Runtime의 Linux 배포 바이너리와 호환되도록 Docker 빌더와 런타임 모두 Debian 13(Trixie) 이미지를 다이제스트로 고정합니다. 빌더에는 GCC 14 C++ 개발 라이브러리가 포함됩니다. Smoke 검사는 최종 이미지에서 호스트의 공유 라이브러리가 모두 해석되고 버전 명령이 실행되는지 확인합니다.

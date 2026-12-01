@@ -2,7 +2,6 @@ use lattice_harness_api::security::{AuditEvent, AuditSink, ProcessRole};
 use lattice_ipc::audit::AUDIT_FILE;
 use lattice_ipc::JsonlAuditSink;
 use serde_json::{json, Value};
-use std::os::unix::fs::PermissionsExt;
 
 fn event(index: u64) -> AuditEvent {
     AuditEvent {
@@ -35,8 +34,12 @@ fn events_are_appended_as_jsonl_across_reopens() {
     drop(reopened);
 
     let path = audit_dir.join(AUDIT_FILE);
-    let mode = std::fs::metadata(&path).expect("file").permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).expect("file").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
     let lines: Vec<Value> = std::fs::read_to_string(&path)
         .expect("read")
         .lines()

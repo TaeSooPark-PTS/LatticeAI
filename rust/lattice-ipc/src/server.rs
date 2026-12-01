@@ -1,24 +1,19 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lattice_harness::ipc::{
-    read_frame, socket_path, write_frame, IpcGuard, SOCKET_DIR_MODE, SOCKET_MODE,
-};
+use lattice_harness::ipc::{read_frame, socket_path, write_frame, IpcGuard};
 use lattice_harness::runtime::{lock, now_ms};
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcReply, PeerAuthenticator, ProcessRole,
 };
 use lattice_harness_api::{ErrorClass, HarnessError, HarnessResult};
 use serde_json::{json, Value};
-use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::fsutil::{ensure_private_dir, storage};
+use crate::transport::{credentials, Listener, Stream};
 
 #[derive(Debug, Clone)]
 pub struct IpcServerConfig {
@@ -97,19 +92,7 @@ impl IpcServer {
 
     pub async fn start(self) -> HarnessResult<IpcServerHandle> {
         let path = self.config.socket_path.clone();
-        let own_uid = crate::current_uid();
-        let parent = path
-            .parent()
-            .ok_or_else(|| HarnessError::invalid("socket path has no parent directory"))?;
-        ensure_private_dir(parent, SOCKET_DIR_MODE, own_uid)?;
-        clear_stale_socket(&path, own_uid)?;
-        let listener = UnixListener::bind(&path)
-            .map_err(|error| storage(&format!("bind {}", path.display()), error))?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(SOCKET_MODE))
-            .map_err(|error| storage(&format!("chmod {}", path.display()), error))?;
-        let inode = fs::symlink_metadata(&path)
-            .map(|metadata| (metadata.dev(), metadata.ino()))
-            .map_err(|error| storage(&format!("inspect {}", path.display()), error))?;
+        let listener = Listener::bind(&path, crate::current_uid())?;
         let shared = Arc::new(Shared {
             role: self.config.role,
             expected_uid: self.config.expected_uid,
@@ -120,7 +103,7 @@ impl IpcServer {
             live: Mutex::new(BTreeMap::new()),
         });
         let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(accept_loop(listener, shared, stopped, path.clone(), inode));
+        let task = tokio::spawn(accept_loop(listener, shared, stopped));
         Ok(IpcServerHandle {
             path,
             stop,
@@ -154,39 +137,10 @@ impl Drop for IpcServerHandle {
     }
 }
 
-fn clear_stale_socket(path: &Path, own_uid: u32) -> HarnessResult<()> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(storage(&format!("inspect {}", path.display()), error)),
-    };
-    if !metadata.file_type().is_socket() {
-        return Err(HarnessError::invalid(format!(
-            "{} exists and is not a socket",
-            path.display()
-        )));
-    }
-    if metadata.uid() != own_uid {
-        return Err(HarnessError::denied(
-            "ipc",
-            format!("{} is owned by another user", path.display()),
-        ));
-    }
-    if std::os::unix::net::UnixStream::connect(path).is_ok() {
-        return Err(HarnessError::invalid(format!(
-            "{} is already served by a live process",
-            path.display()
-        )));
-    }
-    fs::remove_file(path).map_err(|error| storage(&format!("unlink {}", path.display()), error))
-}
-
 async fn accept_loop(
-    listener: UnixListener,
+    mut listener: Listener,
     shared: Arc<Shared>,
     mut stopped: watch::Receiver<bool>,
-    path: PathBuf,
-    inode: (u64, u64),
 ) {
     let mut connections = JoinSet::new();
     loop {
@@ -198,7 +152,7 @@ async fn accept_loop(
             }
             accepted = listener.accept() => {
                 match accepted {
-                    Ok((stream, _)) => {
+                    Ok(stream) => {
                         connections.spawn(serve_connection(shared.clone(), stream));
                     }
                     Err(error) => {
@@ -212,18 +166,11 @@ async fn accept_loop(
     }
     connections.abort_all();
     while connections.join_next().await.is_some() {}
-    drop(listener);
-    let still_ours = fs::symlink_metadata(&path)
-        .map(|metadata| (metadata.dev(), metadata.ino()) == inode)
-        .unwrap_or(false);
-    if still_ours {
-        let _ = fs::remove_file(&path);
-    }
 }
 
-async fn serve_connection(shared: Arc<Shared>, mut stream: UnixStream) {
-    let credentials = match stream.peer_cred() {
-        Ok(credentials) => credentials,
+async fn serve_connection(shared: Arc<Shared>, stream: Stream) {
+    let (pid, uid) = match credentials(&stream) {
+        Ok(identity) => identity,
         Err(error) => {
             shared.audit_event(
                 None,
@@ -234,7 +181,6 @@ async fn serve_connection(shared: Arc<Shared>, mut stream: UnixStream) {
             return;
         }
     };
-    let uid = credentials.uid();
     if uid != shared.expected_uid {
         shared.audit_event(
             None,
@@ -244,21 +190,8 @@ async fn serve_connection(shared: Arc<Shared>, mut stream: UnixStream) {
         );
         return;
     }
-    let Some(pid) = credentials
-        .pid()
-        .and_then(|pid| u32::try_from(pid).ok())
-        .filter(|pid| *pid > 0)
-    else {
-        shared.audit_event(
-            None,
-            "ipc_connect",
-            "deny",
-            json!({"reason": "peer pid unavailable"}),
-        );
-        return;
-    };
     shared.enter(pid);
-    let (mut reader, mut writer) = stream.split();
+    let (mut reader, mut writer) = tokio::io::split(stream);
     loop {
         let envelope: IpcEnvelope = match read_frame(&mut reader).await {
             Ok(Some(envelope)) => envelope,

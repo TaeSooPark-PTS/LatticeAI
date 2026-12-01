@@ -37,10 +37,13 @@ struct Harness {
 }
 
 fn short_dir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("lh")
-        .tempdir_in("/tmp")
-        .expect("tempdir")
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("lh");
+    #[cfg(unix)]
+    let fixture = builder.tempdir_in("/tmp");
+    #[cfg(windows)]
+    let fixture = builder.tempdir();
+    fixture.expect("tempdir")
 }
 
 fn scripted(lines: &[Value]) -> Arc<dyn ModelRouter> {

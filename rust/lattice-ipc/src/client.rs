@@ -2,13 +2,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::transport::{connect, Stream};
 use lattice_harness::ipc::{read_frame, socket_path, write_frame};
 use lattice_harness::runtime::now_ms;
 use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{IpcEnvelope, IpcReply, IpcTransport, ProcessRole};
 use lattice_harness_api::{BoxFuture, ErrorClass, HarnessError, HarnessResult, API_VERSION};
 use serde_json::Value;
-use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
 pub const DEFAULT_CALL_TIMEOUT_MS: u64 = 30_000;
@@ -20,7 +20,7 @@ pub struct IpcClient {
     sender: ProcessRole,
     target: ProcessRole,
     default_timeout_ms: u64,
-    connection: Mutex<Option<UnixStream>>,
+    connection: Mutex<Option<Stream>>,
     last_sequence: AtomicU64,
 }
 
@@ -98,7 +98,7 @@ impl IpcClient {
         let mut slot = self.connection.lock().await;
         let mut stream = match slot.take() {
             Some(stream) => stream,
-            None => UnixStream::connect(&self.path).await.map_err(|error| {
+            None => connect(&self.path).await.map_err(|error| {
                 HarnessError::ipc(format!("connect {}: {error}", self.path.display()))
             })?,
         };

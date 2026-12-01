@@ -1,6 +1,5 @@
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
@@ -11,7 +10,7 @@ use lattice_harness::runtime::lock;
 use lattice_harness_api::security::{AuditEvent, AuditSink};
 use lattice_harness_api::{HarnessError, HarnessResult};
 
-use crate::fsutil::{ensure_private_dir, storage, PRIVATE_DIR_MODE, PRIVATE_FILE_MODE};
+use crate::fsutil::{ensure_private_dir, open_private_append, storage, PRIVATE_DIR_MODE};
 
 pub const AUDIT_FILE: &str = "audit.jsonl";
 pub const DEFAULT_AUDIT_CAPACITY: usize = 4096;
@@ -37,11 +36,7 @@ impl JsonlAuditSink {
     pub fn with_capacity(dir: &Path, capacity: usize) -> HarnessResult<Self> {
         ensure_private_dir(dir, PRIVATE_DIR_MODE, crate::current_uid())?;
         let path = dir.join(AUDIT_FILE);
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(PRIVATE_FILE_MODE)
-            .open(&path)
+        let file = open_private_append(&path)
             .map_err(|error| storage(&format!("open {}", path.display()), error))?;
         let (sender, receiver) = sync_channel(capacity.max(1));
         let failed = Arc::new(AtomicU64::new(0));
