@@ -50,7 +50,11 @@ pub fn build_tree(dir: &Path) -> Workspace {
         match kind {
             "outside" => std::fs::write(dir.join(relative), content(node)).expect("outside file"),
             "dir" => std::fs::create_dir_all(&target).expect("dir"),
-            "file" => std::fs::write(&target, content(node)).expect("file"),
+            "file" => {
+                let parent = target.parent().expect("file parent");
+                std::fs::create_dir_all(parent).expect("file parent");
+                std::fs::write(&target, content(node)).expect("file");
+            }
             "lines" => {
                 let count = node["count"].as_u64().expect("count");
                 let body: String = (0..count).map(|index| format!("{index:07}\n")).collect();
@@ -60,8 +64,8 @@ pub fn build_tree(dir: &Path) -> Workspace {
                 let link_target = node["target"].as_str().expect("target");
                 #[cfg(unix)]
                 std::os::unix::fs::symlink(link_target, &target).expect("symlink");
-                #[cfg(not(unix))]
-                panic!("the fixture tree needs symlinks: {link_target}");
+                #[cfg(windows)]
+                std::os::windows::fs::symlink_file(link_target, &target).expect("symlink");
             }
             other => panic!("unknown tree node kind {other}"),
         }
