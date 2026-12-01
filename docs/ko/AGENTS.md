@@ -295,6 +295,8 @@ Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이�
 - `dist/ltcai-X.Y.Z.vsix`
 - `ltcai-X.Y.Z.tgz`
 - `src-tauri/target/release/bundle/dmg/Lattice AI_X.Y.Z_aarch64.dmg`
+- `src-tauri/target/release/bundle/nsis/Lattice AI_X.Y.Z_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/Lattice AI_X.Y.Z_x64_en-US.msi`
 
 수동 패키지 배포 명령어는 대상 버전의 정확한 파일명을 사용해야 합니다.
 

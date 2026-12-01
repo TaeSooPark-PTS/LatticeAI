@@ -354,9 +354,108 @@ jobs:
           path: release-macos-assets/
           retention-days: 7
 
+  windows-installer:
+    name: Build Windows NSIS & MSI installers
+    needs: verify-ci
+    if: needs.verify-ci.outputs.should_release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify-ci.outputs.sha }}
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache Cargo registry and Tauri build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            rust
+            src-tauri
+          key: release-windows-installer
+
+      - name: Install Python package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install "."
+
+      - name: Install Node dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+
+      - name: Build frontend assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run build:assets
+
+      - name: Build Tauri Windows NSIS & MSI installers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm run desktop:tauri:build -- --bundles nsis,msi
+
+      - name: Smoke-verify static assets
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -c "import os, scripts.release_smoke as rs; rs.smoke_static_assets(os.environ['VERSION'])"
+
+      - name: Stage Windows installers and checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
+          TAG: ${{ needs.verify-ci.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/stage_release_assets.py stage-windows "$env:VERSION" "$env:TAG" release-windows-assets
+
+      - name: Validate Windows installer artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/validate_release_artifacts.py "$env:VERSION" --assets-dir release-windows-assets --windows-only
+
+      - name: Upload Windows installer artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-assets
+          path: release-windows-assets/
+          retention-days: 7
+
   github-release:
     name: Publish GitHub Release assets
-    needs: [verify-ci, build, macos-dmg]
+    needs: [verify-ci, build, macos-dmg, windows-installer]
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -379,14 +478,20 @@ jobs:
           name: release-macos-assets
           path: release-assets
 
+      - name: Download Windows installer assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-assets
+          path: release-assets
+
       - name: Verify exact assets and assemble SHA256SUMS
         env:
           VERSION: ${{ needs.verify-ci.outputs.version }}
         run: |
           python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
-            --require-vsix --require-tgz --require-dmg --assemble-sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
+            --require-vsix --require-tgz --require-dmg --require-windows --assemble-sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
           python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
-            --require-vsix --require-tgz --require-dmg --sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
+            --require-vsix --require-tgz --require-dmg --require-windows --sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
 
       - name: Upload assets to GitHub Release
         env:
@@ -410,7 +515,7 @@ jobs:
           if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
             SIGNING_ARGS+=(--ad-hoc)
           fi
-          python3 scripts/stage_release_assets.py upload "${V}" "${TARGET_TAG}" release-assets "${SIGNING_ARGS[@]}"
+          python3 scripts/stage_release_assets.py upload "${V}" "${TARGET_TAG}" release-assets --require-windows "${SIGNING_ARGS[@]}"
 
   cd:
     name: Chain CD package publication
