@@ -6,7 +6,7 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use lattice_harness_api::HarnessResult;
-use windows_sys::Win32::Foundation::{LocalFree, HLOCAL, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{LocalFree, HLOCAL};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
     SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
@@ -18,9 +18,8 @@ use windows_sys::Win32::Security::{
     TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    ReOpenFile, FILE_APPEND_DATA, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, READ_CONTROL, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
+    FILE_APPEND_DATA, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, READ_CONTROL, SYNCHRONIZE, WRITE_DAC,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -83,7 +82,10 @@ impl UserSid {
         unsafe { (*self.information.0.as_ptr().cast::<TOKEN_USER>()).User.Sid }
     }
 
-    fn matches_administrators_default(&self, owner: PSID) -> io::Result<bool> {
+    fn is_authorized_owner(&self, owner: PSID) -> io::Result<bool> {
+        if !owner.is_null() && unsafe { EqualSid(owner, self.raw()) } != 0 {
+            return Ok(true);
+        }
         if owner.is_null() || unsafe { IsWellKnownSid(owner, WinBuiltinAdministratorsSid) } == 0 {
             return Ok(false);
         }
@@ -137,27 +139,12 @@ fn restrict(file: &File, directory: bool) -> io::Result<()> {
     if result != 0 {
         return Err(io::Error::from_raw_os_error(result as i32));
     }
-    let changed_owner = if !owner.is_null() && unsafe { EqualSid(owner, sid.raw()) } != 0 {
-        None
-    } else if sid.matches_administrators_default(owner)? {
-        let reopened = unsafe {
-            ReOpenFile(
-                handle,
-                WRITE_DAC | WRITE_OWNER,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-            )
-        };
-        if reopened == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-        Some(unsafe { OwnedHandle::from_raw_handle(reopened) })
-    } else {
+    if !sid.is_authorized_owner(owner)? {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "object is owned by another user",
         ));
-    };
+    }
     let inherits = if directory { "OICI" } else { "" };
     let descriptor: Vec<u16> = format!(
         "D:P(A;{inherits};FA;;;{})(A;{inherits};FA;;;SY)",
@@ -192,23 +179,22 @@ fn restrict(file: &File, directory: bool) -> io::Result<()> {
             "private DACL missing",
         ));
     }
-    let (handle, owner_info, new_owner) = match &changed_owner {
-        Some(file) => (file.as_raw_handle(), OWNER_SECURITY_INFORMATION, sid.raw()),
-        None => (handle, 0, null_mut()),
-    };
     let result = unsafe {
         SetSecurityInfo(
             handle,
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | owner_info,
-            new_owner,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            null_mut(),
             null_mut(),
             dacl,
             null(),
         )
     };
     if result != 0 {
-        return Err(io::Error::from_raw_os_error(result as i32));
+        return Err(io::Error::other(format!(
+            "set protected DACL: {}",
+            io::Error::from_raw_os_error(result as i32)
+        )));
     }
     Ok(())
 }
@@ -270,10 +256,13 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> HarnessResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows_sys::Win32::Security::{GetSecurityDescriptorControl, SE_DACL_PROTECTED};
+    use windows_sys::Win32::Security::{
+        GetAce, GetSecurityDescriptorControl, WinLocalSystemSid, ACCESS_ALLOWED_ACE, ACE_HEADER,
+        SE_DACL_PROTECTED,
+    };
 
     #[test]
-    fn private_storage_is_owned_by_the_user_and_does_not_inherit_permissions() {
+    fn private_storage_has_a_trusted_owner_and_a_protected_dacl() {
         let root = tempfile::tempdir().expect("tempdir");
         let dir = root.path().join("private");
         ensure_private_dir(&dir, super::super::PRIVATE_DIR_MODE, crate::current_uid())
@@ -301,7 +290,7 @@ mod tests {
                 0
             );
             let user = UserSid::current().expect("current user");
-            assert!(!owner.is_null() && unsafe { EqualSid(owner, user.raw()) } != 0);
+            assert!(user.is_authorized_owner(owner).expect("trusted owner"));
             assert!(!acl.is_null());
             let mut control = 0;
             let mut revision = 0;
@@ -310,6 +299,20 @@ mod tests {
                 0
             );
             assert_ne!(control & SE_DACL_PROTECTED, 0);
+            assert_eq!(unsafe { (*acl).AceCount }, 2);
+            let mut has_user = false;
+            let mut has_system = false;
+            for index in 0..2 {
+                let mut ace = null_mut();
+                assert_ne!(unsafe { GetAce(acl, index, &mut ace) }, 0);
+                assert!(!ace.is_null());
+                assert_eq!(unsafe { (*ace.cast::<ACE_HEADER>()).AceType }, 0);
+                let allowed = ace.cast::<ACCESS_ALLOWED_ACE>();
+                let sid = unsafe { std::ptr::addr_of_mut!((*allowed).SidStart).cast() };
+                has_user |= unsafe { EqualSid(sid, user.raw()) } != 0;
+                has_system |= unsafe { IsWellKnownSid(sid, WinLocalSystemSid) } != 0;
+            }
+            assert!(has_user && has_system);
         }
     }
 }
