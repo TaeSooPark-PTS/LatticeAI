@@ -302,11 +302,19 @@ jobs:
 
       - name: Test Rust workspace on Windows
         working-directory: rust
-        run: cargo nextest run --workspace --no-fail-fast
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo nextest run --workspace --no-fail-fast
 
       - name: Test Rust doctests on Windows
         working-directory: rust
-        run: cargo test --doc --workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --doc --workspace
 
   tauri-check:
     name: Desktop shell (Tauri check & tests)
