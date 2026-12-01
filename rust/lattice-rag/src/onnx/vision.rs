@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use lattice_harness_api::retrieval::EmbedKind;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
@@ -8,7 +8,11 @@ use tokenizers::{EncodeInput, Tokenizer};
 
 use super::embedder::{normalize, pool};
 use super::image::preprocess;
-use super::manifest::{load_verified, onnx_error, ImagePreprocess, ModelKind, ModelManifest};
+use super::manifest::{
+    load_verified, onnx_error, ImagePreprocess, ModelKind, ModelManifest, MODEL_FILE,
+    TEXT_MODEL_FILE,
+};
+use super::resilient::{GraphSource, OnnxSession};
 use super::session::{
     encode, open_graph, pick_output, prepare_tokenizer, run, run_pixels, OutputTensor,
     ProviderPreference, SessionReport,
@@ -39,15 +43,14 @@ pub trait VisionEncoder: Send + Sync {
 }
 
 struct VisionInner {
-    image_session: Mutex<Session>,
-    text_session: Mutex<Session>,
+    image_session: OnnxSession,
+    text_session: OnnxSession,
     tokenizer: Tokenizer,
     manifest: ModelManifest,
     preprocess: ImagePreprocess,
     image_input: String,
     image_output: String,
     text_output: String,
-    report: SessionReport,
 }
 
 #[derive(Clone)]
@@ -61,7 +64,7 @@ impl std::fmt::Debug for OrtVisionEncoder {
             .debug_struct("OrtVisionEncoder")
             .field("name", &self.inner.manifest.name)
             .field("dimensions", &self.inner.manifest.dimensions)
-            .field("provider", &self.inner.report.provider)
+            .field("provider", &self.inner.image_session.report().provider)
             .finish()
     }
 }
@@ -105,7 +108,7 @@ impl OrtVisionEncoder {
             })?;
         let tokenizer = prepare_tokenizer(&verified.tokenizer, verified.manifest.max_length)?;
         let (image_session, report) = open_graph(&verified.graph(), preference)?;
-        let (text_session, _) = open_graph(&verified.text_graph(), preference)?;
+        let (text_session, text_report) = open_graph(&verified.text_graph(), preference)?;
         let image_input = pick_input(&image_session, preprocess.input.as_deref())?;
         let image_output = pick_output(
             &image_session,
@@ -117,17 +120,26 @@ impl OrtVisionEncoder {
             verified.manifest.text_output.as_deref(),
             &TEXT_OUTPUTS,
         )?;
+        let image_session = OnnxSession::new(
+            image_session,
+            report,
+            GraphSource::of(&verified, MODEL_FILE),
+        );
+        let text_session = OnnxSession::new(
+            text_session,
+            text_report,
+            GraphSource::of(&verified, TEXT_MODEL_FILE),
+        );
         Ok(Self {
             inner: Arc::new(VisionInner {
-                image_session: Mutex::new(image_session),
-                text_session: Mutex::new(text_session),
+                image_session,
+                text_session,
                 tokenizer,
                 manifest: verified.manifest,
                 preprocess,
                 image_input,
                 image_output,
                 text_output,
-                report,
             }),
         })
     }
@@ -136,8 +148,17 @@ impl OrtVisionEncoder {
         &self.inner.manifest
     }
 
-    pub fn report(&self) -> &SessionReport {
-        &self.inner.report
+    pub fn report(&self) -> SessionReport {
+        let image = self.inner.image_session.report();
+        let text = self.inner.text_session.report();
+        SessionReport {
+            provider: if image.provider == text.provider {
+                image.provider
+            } else {
+                format!("{}+{}", image.provider, text.provider)
+            },
+            fallback: image.fallback.or(text.fallback),
+        }
     }
 
     pub fn embed_images_blocking(&self, images: &[Vec<u8>]) -> HarnessResult<Vec<Vec<f32>>> {

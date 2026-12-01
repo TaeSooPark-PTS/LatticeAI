@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
 use lattice_harness::orchestrator::{
@@ -21,13 +21,14 @@ use lattice_harness_api::ids::{RunId, SessionId};
 use lattice_harness_api::model::{ModelRouter, TaskKind};
 use lattice_harness_api::retrieval::CodeGraph;
 use lattice_harness_api::security::{ApprovalBroker, AutonomyMode, PolicyEngine};
-use lattice_harness_api::HarnessResult;
+use lattice_harness_api::{ActionCode, ActionableError, HarnessResult};
 use lattice_ipc::ProposalApprovalBroker;
 use lattice_sandbox::{FileSpool, SandboxConfig};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use super::actionable::respond_as;
 use super::models::cloud_hosts;
 use super::registry::{HarnessRegistry, RegistryContext};
 use super::summary::{loop_summary, outcome_json};
@@ -57,11 +58,8 @@ pub struct RunBody {
 }
 
 pub fn refuse(status: StatusCode, error: &str, detail: impl Into<String>) -> Response {
-    (
-        status,
-        Json(json!({"error": error, "detail": detail.into()})),
-    )
-        .into_response()
+    let actionable = ActionableError::new(ActionCode::from_legacy(error)).with_detail(detail);
+    respond_as(status, error, actionable)
 }
 
 pub fn parse_autonomy(raw: Option<&str>) -> Option<AutonomyMode> {

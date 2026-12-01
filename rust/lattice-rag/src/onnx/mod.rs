@@ -1,8 +1,15 @@
+pub mod caption;
+pub mod catalog;
+pub mod diffusion;
 pub mod embedder;
 pub mod fixture;
+pub mod fixture_media;
+pub mod generate;
 pub mod image;
 pub mod manifest;
+pub mod media_config;
 pub mod reranker;
+pub mod resilient;
 pub mod session;
 pub mod setup;
 pub mod vision;
@@ -12,15 +19,23 @@ use std::path::{Path, PathBuf};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 
+pub use caption::{caption_model_id, OrtCaptioner};
 pub use embedder::OrtEmbedder;
+pub use generate::{image_gen_model_id, OrtImageGenerator};
 pub use image::{preprocess, PixelBatch, MAX_IMAGE_BYTES};
 pub use manifest::{
     load_verified, read_manifest, sha256_hex, ImagePreprocess, ManifestFile, ModelKind,
-    ModelManifest, Pooling, ResizeMode, MANIFEST_FILE, MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE,
+    ModelManifest, Pooling, ResizeMode, DECODER_FILE, MANIFEST_FILE, MODEL_FILE, TEXT_ENCODER_FILE,
+    TEXT_MODEL_FILE, TOKENIZER_FILE, UNET_FILE, VAE_DECODER_FILE,
 };
+pub use media_config::{CaptionConfig, GenerationConfig};
 pub use reranker::OrtReranker;
 pub use session::{ProviderPreference, SessionReport};
-pub use setup::{setup_model, ModelFetcher, ModelSpec, SetupFile, SetupReport};
+pub use setup::{
+    cancelled_error, preflight_disk, setup_model, setup_model_observed, validate_spec,
+    ModelFetcher, ModelSpec, NoopObserver, SetupFile, SetupObserver, SetupPhase, SetupReport,
+    PART_SUFFIX,
+};
 pub use vision::{OrtVisionEncoder, VisionEncoder};
 
 use manifest::{storage_error, valid_name};
@@ -48,6 +63,10 @@ pub struct ActiveModels {
     pub reranker: Option<String>,
     #[serde(default)]
     pub vision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_gen: Option<String>,
 }
 
 impl ActiveModels {
@@ -56,6 +75,8 @@ impl ActiveModels {
             ModelKind::Embedding => self.embedding.as_deref(),
             ModelKind::Reranker => self.reranker.as_deref(),
             ModelKind::Vision => self.vision.as_deref(),
+            ModelKind::Caption => self.caption.as_deref(),
+            ModelKind::ImageGen => self.image_gen.as_deref(),
         }
     }
 
@@ -64,6 +85,8 @@ impl ActiveModels {
             ModelKind::Embedding => &mut self.embedding,
             ModelKind::Reranker => &mut self.reranker,
             ModelKind::Vision => &mut self.vision,
+            ModelKind::Caption => &mut self.caption,
+            ModelKind::ImageGen => &mut self.image_gen,
         };
         *slot = Some(name.to_string());
     }

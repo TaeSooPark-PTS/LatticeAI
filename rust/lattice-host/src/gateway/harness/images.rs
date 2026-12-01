@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use lattice_harness_api::HarnessError;
+use lattice_harness_api::{ActionCode, ActionableError, HarnessError};
 use lattice_rag::image_index::{ImageEntry, ImageIndex, MAX_TOP_K};
 use lattice_rag::onnx::image::dimensions;
 use lattice_rag::onnx::{sha256_hex, MAX_IMAGE_BYTES};
@@ -14,6 +14,7 @@ use lattice_rag::VisionEncoder;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use super::actionable::{body, respond_as, with_recommendations};
 use super::retrieval_models::LoadedModels;
 use super::run::refuse;
 use super::HarnessRuntime;
@@ -53,29 +54,49 @@ pub struct RemoveBody {
 }
 
 fn harness_error(error: &HarnessError) -> Response {
-    let (status, code) = match error {
-        HarnessError::InvalidInput { .. } => (StatusCode::BAD_REQUEST, "invalid_request"),
-        HarnessError::Unsupported { .. } => {
-            (StatusCode::SERVICE_UNAVAILABLE, "vision_model_unavailable")
-        }
-        HarnessError::Storage { .. } => (StatusCode::INTERNAL_SERVER_ERROR, "image_index_failed"),
-        _ => (StatusCode::BAD_GATEWAY, "vision_inference_failed"),
+    let (status, code, action) = match error {
+        HarnessError::InvalidInput { .. } => (
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            ActionCode::InvalidRequest,
+        ),
+        HarnessError::Unsupported { .. } => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "vision_model_unavailable",
+            ActionCode::VisionModelUnavailable,
+        ),
+        HarnessError::Storage { .. } => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "image_index_failed",
+            ActionCode::StorageFailed,
+        ),
+        _ => (
+            StatusCode::BAD_GATEWAY,
+            "vision_inference_failed",
+            ActionCode::InferenceFailed,
+        ),
     };
-    refuse(status, code, error.to_string())
+    respond_as(
+        status,
+        code,
+        ActionableError::new(action).with_detail(error.to_string()),
+    )
 }
 
 fn unavailable(loaded: &LoadedModels) -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({
-            "error": "vision_model_unavailable",
-            "detail": loaded.vision.detail.clone().unwrap_or_else(|| {
-                "no native vision model is installed; install one with POST /harness/models/setup".into()
+    let error = with_recommendations(
+        ActionableError::new(ActionCode::VisionModelUnavailable).with_detail(
+            loaded.vision.detail.clone().unwrap_or_else(|| {
+                "no native vision model is installed; install one with POST /harness/models/setup"
+                    .into()
             }),
-            "vision": loaded.vision,
-        })),
-    )
-        .into_response()
+        ),
+    );
+    let mut body = body(&error.code.slug(), &error);
+    if let Some(map) = body.as_object_mut() {
+        map.insert("vision".into(), json!(loaded.vision));
+    }
+    (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response()
 }
 
 fn index_or_refuse(runtime: &HarnessRuntime) -> Result<Arc<ImageIndex>, Box<Response>> {

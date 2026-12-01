@@ -200,6 +200,10 @@ pub enum ActionKind {
         target: ProcessRole,
         method: String,
     },
+    LocalInference {
+        model: String,
+        modality: crate::modality::Modality,
+    },
 }
 
 impl ActionKind {
@@ -216,6 +220,7 @@ impl ActionKind {
             ActionKind::SecretAccess { .. } => "secret_access",
             ActionKind::ModelEgress { .. } => "model_egress",
             ActionKind::IpcCall { .. } => "ipc_call",
+            ActionKind::LocalInference { .. } => "local_inference",
         }
     }
 }

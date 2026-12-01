@@ -17,6 +17,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.2.0 — Native Runtime, Living Studio (2026-12-01)
+
+- `lattice-rag`와 `lattice-host`에 네이티브 ONNX 이미지 캡셔닝(`POST /harness/images/caption`)과 텍스트-이미지 디퓨전 생성(`POST /harness/images/generate`), SHA-256 추천 모델 카탈로그(`GET /harness/models/recommended`), 모달리티 상태(`GET /harness/modalities`)를 추가했습니다. 모든 경로는 정책·긴급 정지·출력 검증을 거치며 텍스트 검색 독립성을 유지합니다.
+- 구조화 `ActionableError` 계약(`lattice-harness-api` `actionable.rs`)과 백그라운드 모델 설치 작업 추적(`POST /harness/models/setup`, `GET /harness/models/setup/progress`, `POST /harness/models/setup/cancel`)을 도입하고, 원시 HTTP 503/500이나 스택 트레이스를 노출하지 않는 통합 한/영 `ActionableErrorDialog`(`UnavailableModelDialog` 래핑)에서 원클릭 다운로드·SHA-256 검증·취소·자동 재시도·비모델 오류 복구를 제공합니다.
+- 미사용 레거시 `latticeai/services/p_reinforce.py`를 제거하고 `frontend/openapi.json` 및 `frontend/src/api/openapi.ts`를 재생성했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.0.md).
+
+빌드 산출물 — `dist/ltcai-15.2.0-py3-none-any.whl`, `dist/ltcai-15.2.0.tar.gz`, `ltcai-15.2.0.tgz`, `dist/ltcai-15.2.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.2.0_aarch64.dmg`.
+
 ## v15.1.0 — Native Runtime, Living Studio (2026-12-01)
 
 - 모델 백엔드, 검색, 메모리, 제한된 실행, macOS 조작, IPC, 평가를 통합하는 모델 독립형 Rust 하네스를 선택 기능으로 제공합니다.

@@ -433,6 +433,15 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "indexImages", invoke: () => api.indexImages([{ source: "a.png", data: "AAAA" }]), method: "POST", path: "/harness/images/index", body: { images: [{ source: "a.png", data: "AAAA" }] } },
   { name: "searchImages", invoke: () => api.searchImages({ query: "red", top_k: 3 }), method: "POST", path: "/harness/images/search", body: { query: "red", top_k: 3 } },
   { name: "removeImage", invoke: () => api.removeImage("abc"), method: "POST", path: "/harness/images/remove", body: { id: "abc" } },
+  { name: "captionStatus", invoke: () => api.captionStatus(), method: "GET", path: "/harness/images/caption/status" },
+  { name: "captionImage", invoke: () => api.captionImage({ image: "AAAA" }), method: "POST", path: "/harness/images/caption", body: { image: "AAAA" } },
+  { name: "generateStatus", invoke: () => api.generateStatus(), method: "GET", path: "/harness/images/generate/status" },
+  { name: "generateImage", invoke: () => api.generateImage({ prompt: "sunset" }), method: "POST", path: "/harness/images/generate", body: { prompt: "sunset" } },
+  { name: "modalities", invoke: () => api.modalities(), method: "GET", path: "/harness/modalities" },
+  { name: "recommendedModels", invoke: () => api.recommendedModels("caption"), method: "GET", path: "/harness/models/recommended", query: { kind: "caption" } },
+  { name: "setupModel", invoke: () => api.setupModel({ recommended: "vit-gpt2-image-captioning-q8", background: true }), method: "POST", path: "/harness/models/setup", body: { recommended: "vit-gpt2-image-captioning-q8", background: true } },
+  { name: "setupProgress", invoke: () => api.setupProgress("vit-gpt2-image-captioning-q8"), method: "GET", path: "/harness/models/setup/progress", query: { name: "vit-gpt2-image-captioning-q8" } },
+  { name: "cancelModelSetup", invoke: () => api.cancelModelSetup("vit-gpt2-image-captioning-q8"), method: "POST", path: "/harness/models/setup/cancel", body: { name: "vit-gpt2-image-captioning-q8" } },
 ];
 
 const SPECIAL_CASES = new Set([

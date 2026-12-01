@@ -5,6 +5,15 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.2.0] - 2026-12-01 — Native Runtime, Living Studio
+
+- `lattice-rag`에 네이티브 ONNX 이미지 캡셔닝(`caption.rs`), 텍스트-이미지 디퓨전 생성(`diffusion.rs`, `generate.rs`), SHA-256 추천 모델 카탈로그(`catalog.rs`), 복원력 있는 미디어 수명주기·메모리 관리(`resilient.rs`)를 추가했습니다. `lattice-host`는 정책·긴급 정지·출력 검증 게이트와 함께 `GET /harness/images/caption/status`, `POST /harness/images/caption`, `GET /harness/images/generate/status`, `POST /harness/images/generate`, `GET /harness/modalities`, `GET /harness/models/recommended`를 제공합니다.
+- `lattice-harness-api`에 24개 `ActionCode`와 16개 `RemediationAction`을 정의하는 `ActionableError` 계약(`actionable.rs`)과 백그라운드 설치 작업 라우트(`POST /harness/models/setup`, `GET /harness/models/setup/progress`, `POST /harness/models/setup/cancel`)를 추가했습니다.
+- 원시 HTTP 503/500이나 스택 트레이스를 노출하지 않는 통합 한/영 `ActionableErrorDialog`(`UnavailableModelDialog` 래핑, `ActionableErrorHost` 마운트)를 추가해 추천 모델 선택, 실시간 다운로드 진행률·취소, SHA-256 검증, 설치 완료 후 자동 재시도, 비모델 오류 원클릭 복구를 제공합니다.
+- 미사용 레거시 `latticeai/services/p_reinforce.py` 모듈을 삭제하고 OpenAPI 스키마(`frontend/openapi.json`, `frontend/src/api/openapi.ts`)를 재생성했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.0.md).
+
 ## [15.1.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - torch, torchvision, sentence-transformers, transformers를 제품에서 제거하고 `rag` pip extra를 없앴습니다. 텍스트 임베딩과 cross-encoder 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행됩니다(`lattice-rag` `OrtEmbedder` / `OrtReranker`, `lattice-core` `text_models::TextModels`로 주입).

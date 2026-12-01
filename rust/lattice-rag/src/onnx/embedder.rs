@@ -1,12 +1,12 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use lattice_harness_api::retrieval::{EmbedKind, Embedder};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use ort::session::Session;
 use tokenizers::{EncodeInput, Tokenizer};
 
-use super::manifest::{load_verified, onnx_error, ModelKind, ModelManifest, Pooling};
+use super::manifest::{load_verified, onnx_error, ModelKind, ModelManifest, Pooling, MODEL_FILE};
+use super::resilient::{GraphSource, OnnxSession};
 use super::session::{
     encode, open_session, pick_output, prepare_tokenizer, run, Encoded, OutputTensor,
     ProviderPreference, SessionReport,
@@ -22,10 +22,9 @@ pub const EMBED_OUTPUTS: [&str; 4] = [
 ];
 
 struct EmbedInner {
-    session: Mutex<Session>,
+    session: OnnxSession,
     tokenizer: Tokenizer,
     manifest: ModelManifest,
-    report: SessionReport,
     output: String,
 }
 
@@ -40,7 +39,7 @@ impl std::fmt::Debug for OrtEmbedder {
             .debug_struct("OrtEmbedder")
             .field("name", &self.inner.manifest.name)
             .field("dimensions", &self.inner.manifest.dimensions)
-            .field("provider", &self.inner.report.provider)
+            .field("provider", &self.inner.session.report().provider)
             .finish()
     }
 }
@@ -55,12 +54,12 @@ impl OrtEmbedder {
             verified.manifest.output.as_deref(),
             &EMBED_OUTPUTS,
         )?;
+        let session = OnnxSession::new(session, report, GraphSource::of(&verified, MODEL_FILE));
         Ok(Self {
             inner: Arc::new(EmbedInner {
-                session: Mutex::new(session),
+                session,
                 tokenizer,
                 manifest: verified.manifest,
-                report,
                 output,
             }),
         })
@@ -70,8 +69,8 @@ impl OrtEmbedder {
         &self.inner.manifest
     }
 
-    pub fn report(&self) -> &SessionReport {
-        &self.inner.report
+    pub fn report(&self) -> SessionReport {
+        self.inner.session.report()
     }
 
     pub fn embed_blocking(

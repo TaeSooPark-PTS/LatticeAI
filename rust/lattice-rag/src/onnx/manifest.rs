@@ -7,10 +7,16 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::media_config::{CaptionConfig, GenerationConfig};
+
 pub const MANIFEST_FILE: &str = "manifest.json";
 pub const MODEL_FILE: &str = "model.onnx";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
 pub const TEXT_MODEL_FILE: &str = "text_model.onnx";
+pub const DECODER_FILE: &str = "decoder_model.onnx";
+pub const TEXT_ENCODER_FILE: &str = "text_encoder.onnx";
+pub const UNET_FILE: &str = "unet.onnx";
+pub const VAE_DECODER_FILE: &str = "vae_decoder.onnx";
 pub const MAX_NAME_LEN: usize = 96;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -19,15 +25,39 @@ pub enum ModelKind {
     Embedding,
     Reranker,
     Vision,
+    Caption,
+    ImageGen,
 }
 
 impl ModelKind {
+    pub const ALL: [ModelKind; 5] = [
+        Self::Embedding,
+        Self::Reranker,
+        Self::Vision,
+        Self::Caption,
+        Self::ImageGen,
+    ];
+
     pub fn slug(self) -> &'static str {
         match self {
             Self::Embedding => "embedding",
             Self::Reranker => "reranker",
             Self::Vision => "vision",
+            Self::Caption => "caption",
+            Self::ImageGen => "image_gen",
         }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.slug() == raw.trim())
+    }
+
+    pub fn streams_from_disk(self) -> bool {
+        matches!(self, Self::Caption | Self::ImageGen)
+    }
+
+    pub fn needs_image(self) -> bool {
+        matches!(self, Self::Vision | Self::Caption)
     }
 }
 
@@ -65,6 +95,10 @@ pub struct ModelManifest {
     pub text_output: Option<String>,
     #[serde(default)]
     pub image: Option<ImagePreprocess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<CaptionConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<GenerationConfig>,
     pub files: Vec<ManifestFile>,
 }
 
@@ -108,18 +142,47 @@ impl ModelManifest {
                 self.kind.slug()
             )));
         }
-        match (&self.image, self.kind) {
-            (Some(image), ModelKind::Vision) => image.validate()?,
-            (None, ModelKind::Vision) => {
-                return Err(HarnessError::invalid(
-                    "vision models must declare image preprocessing",
-                ))
+        match (&self.image, self.kind.needs_image()) {
+            (Some(image), true) => image.validate()?,
+            (None, true) => {
+                return Err(HarnessError::invalid(format!(
+                    "{} models must declare image preprocessing",
+                    self.kind.slug()
+                )))
             }
-            (Some(_), _) => {
+            (Some(_), false) => {
                 return Err(HarnessError::invalid(format!(
                     "{} models take no image preprocessing",
                     self.kind.slug()
                 )))
+            }
+            (None, false) => {}
+        }
+        match (&self.caption, self.kind) {
+            (Some(caption), ModelKind::Caption) => caption.validate(self.max_length)?,
+            (None, ModelKind::Caption) => {
+                return Err(HarnessError::invalid(
+                    "caption models must declare decoder_start_token_id and eos_token_id",
+                ))
+            }
+            (Some(_), _) => {
+                return Err(HarnessError::invalid(
+                    "only caption models take a caption block",
+                ))
+            }
+            (None, _) => {}
+        }
+        match (&self.generation, self.kind) {
+            (Some(generation), ModelKind::ImageGen) => generation.validate()?,
+            (None, ModelKind::ImageGen) => {
+                return Err(HarnessError::invalid(
+                    "image generation models must declare a generation block",
+                ))
+            }
+            (Some(_), _) => {
+                return Err(HarnessError::invalid(
+                    "only image generation models take a generation block",
+                ))
             }
             (None, _) => {}
         }
@@ -157,8 +220,23 @@ impl ModelManifest {
     pub fn required_files(&self) -> &'static [&'static str] {
         match self.kind {
             ModelKind::Vision => &[MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE],
+            ModelKind::Caption => &[MODEL_FILE, DECODER_FILE, TOKENIZER_FILE],
+            ModelKind::ImageGen => &[
+                TEXT_ENCODER_FILE,
+                UNET_FILE,
+                VAE_DECODER_FILE,
+                TOKENIZER_FILE,
+            ],
             _ => &[MODEL_FILE, TOKENIZER_FILE],
         }
+    }
+
+    pub fn total_bytes(&self, dir: &Path) -> u64 {
+        self.files
+            .iter()
+            .filter_map(|file| std::fs::metadata(dir.join(&file.path)).ok())
+            .map(|metadata| metadata.len())
+            .sum()
     }
 
     pub fn digest_of(&self, path: &str) -> Option<&str> {
@@ -276,6 +354,16 @@ pub struct Graph<'a> {
     pub external: bool,
 }
 
+impl Graph<'static> {
+    pub fn file(path: PathBuf) -> Self {
+        Self {
+            bytes: &[],
+            path,
+            external: true,
+        }
+    }
+}
+
 fn read_verified(dir: &Path, file: &ManifestFile) -> HarnessResult<Vec<u8>> {
     let path = dir.join(&file.path);
     let bytes = std::fs::read(&path).map_err(|error| {
@@ -305,7 +393,12 @@ pub fn load_verified(dir: &Path, kind: ModelKind) -> HarnessResult<VerifiedModel
     let mut text_model = Vec::new();
     let mut tokenizer = Vec::new();
     for file in &manifest.files {
-        if file.path == MODEL_FILE {
+        if manifest.kind.streams_from_disk() && file.path != TOKENIZER_FILE {
+            let (found, _) = sha256_file(&dir.join(&file.path))?;
+            if found != file.sha256 {
+                return Err(mismatch(&file.path, &file.sha256, &found));
+            }
+        } else if file.path == MODEL_FILE {
             model = read_verified(dir, file)?;
         } else if file.path == TEXT_MODEL_FILE && manifest.kind == ModelKind::Vision {
             text_model = read_verified(dir, file)?;

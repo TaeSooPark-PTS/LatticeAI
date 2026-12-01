@@ -1,5 +1,10 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./openapi";
+import {
+  extractActionableError,
+  localizeActionableBody,
+  type ActionableError,
+} from "./actionable";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 
@@ -9,6 +14,7 @@ export type ApiResult<T = unknown> = {
   data: T;
   source: "live" | "unavailable";
   error?: string;
+  actionable?: ActionableError;
 };
 
 type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
@@ -148,6 +154,8 @@ function requestFailedMessage(status: number) {
 
 export function friendlyError(error: unknown, fallback: string) {
   if (!error) return fallback;
+  const actionable = extractActionableError(error);
+  if (actionable) return localizeActionableBody(actionable, uiLanguage());
   const record =
     typeof error === "object" && error !== null
       ? error as Record<string, unknown>
@@ -223,12 +231,16 @@ async function apiJson<T>(
     if (response.ok && data !== undefined) {
       return { ok: true, status: response.status, data: data as T, source: "live" };
     }
+    const actionable = extractActionableError(error);
     return {
       ok: false,
       status: response.status,
       data: emptyFor(opts.shape),
       source: "unavailable",
-      error: friendlyError(error, requestFailedMessage(response.status)),
+      error: actionable
+        ? localizeActionableBody(actionable, uiLanguage())
+        : friendlyError(error, requestFailedMessage(response.status)),
+      ...(actionable ? { actionable } : {}),
     };
   } catch (err) {
     return {
@@ -259,12 +271,16 @@ export async function openApiJson<T>(
     if (response.ok && data !== undefined) {
       return { ok: true, status: response.status, data, source: "live" };
     }
+    const actionable = extractActionableError(error);
     return {
       ok: false,
       status: response.status,
       data: emptyFor(shape),
       source: "unavailable",
-      error: friendlyError(error, requestFailedMessage(response.status)),
+      error: actionable
+        ? localizeActionableBody(actionable, uiLanguage())
+        : friendlyError(error, requestFailedMessage(response.status)),
+      ...(actionable ? { actionable } : {}),
     };
   } catch (err) {
     return {

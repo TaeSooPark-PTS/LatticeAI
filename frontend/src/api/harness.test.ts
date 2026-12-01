@@ -82,4 +82,54 @@ describe("harnessApi", () => {
       { query: "red" },
     ]);
   });
+
+  it("calls caption, image generation, modalities, and model setup endpoints with actionable errors", async () => {
+    const actionableBody = {
+      code: "caption_model_unavailable",
+      action: "install_caption_model",
+      message: "An image-to-text model is needed.",
+      remediation_steps: ["Choose a recommended model."],
+      recommended_models: [
+        { id: "vit-gpt2-image-captioning-q8", name: "ViT-GPT2", size_hint: "~240 MB", kind: "caption" },
+      ],
+      retryable: true,
+      action_target: "/harness/models/setup",
+    };
+    const replies = [
+      jsonResponse({ available: false, modality: "image_caption", state: "not_installed", recommended_models: [] }),
+      jsonResponse(actionableBody, 503),
+      jsonResponse({ available: false, modality: "image_generation", state: "not_installed", recommended_models: [] }),
+      jsonResponse({ image: "data:image/png;base64,AA==", model_id: "sd-turbo", provider: "onnx", seed: 1, steps: 2, width: 256, height: 256, latency_ms: 10, verdict: "pass" }),
+      jsonResponse({ modalities: [], search_independent: true }),
+      jsonResponse({ models: [] }),
+      jsonResponse({ attached: false, job: { name: "vit-gpt2-image-captioning-q8", kind: "caption", phase: "queued", bytes_done: 0, bytes_total: 10, percent: 0, started_ms: 1, finished: false, cancel_requested: false } }, 202),
+      jsonResponse({ job: { name: "vit-gpt2-image-captioning-q8", kind: "caption", phase: "done", bytes_done: 10, bytes_total: 10, percent: 100, started_ms: 1, finished: true, cancel_requested: false } }),
+      jsonResponse({ cancelled: true, job: null }),
+    ];
+    const calls = recordFetch(() => replies.shift()!);
+
+    expect((await harnessApi.captionStatus()).ok).toBe(true);
+    const failedCaption = await harnessApi.captionImage({ image: "AAAA" });
+    expect(failedCaption.ok).toBe(false);
+    expect(failedCaption.actionable?.code).toBe("caption_model_unavailable");
+    expect((await harnessApi.generateStatus()).ok).toBe(true);
+    expect((await harnessApi.generateImage({ prompt: "red sunset" })).ok).toBe(true);
+    expect((await harnessApi.modalities()).ok).toBe(true);
+    expect((await harnessApi.recommendedModels("caption")).ok).toBe(true);
+    expect((await harnessApi.setupModel({ recommended: "vit-gpt2-image-captioning-q8", background: true })).ok).toBe(true);
+    expect((await harnessApi.setupProgress("vit-gpt2-image-captioning-q8")).ok).toBe(true);
+    expect((await harnessApi.cancelModelSetup("vit-gpt2-image-captioning-q8")).ok).toBe(true);
+
+    expect(calls.map((call) => call.url.pathname)).toEqual([
+      "/harness/images/caption/status",
+      "/harness/images/caption",
+      "/harness/images/generate/status",
+      "/harness/images/generate",
+      "/harness/modalities",
+      "/harness/models/recommended",
+      "/harness/models/setup",
+      "/harness/models/setup/progress",
+      "/harness/models/setup/cancel",
+    ]);
+  });
 });

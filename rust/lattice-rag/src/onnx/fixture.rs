@@ -7,8 +7,8 @@ use super::manifest::{
     MANIFEST_FILE, MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE,
 };
 
-const FLOAT: u64 = 1;
-const INT64: u64 = 7;
+pub(crate) const FLOAT: u64 = 1;
+pub(crate) const INT64: u64 = 7;
 const ATTRIBUTE_INT: u64 = 2;
 const ATTRIBUTE_INTS: u64 = 7;
 const OPSET: u64 = 13;
@@ -47,7 +47,7 @@ fn message(build: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     buffer
 }
 
-fn tensor(name: &str, dims: &[u64], data_type: u64, raw: &[u8]) -> Vec<u8> {
+pub(crate) fn tensor(name: &str, dims: &[u64], data_type: u64, raw: &[u8]) -> Vec<u8> {
     message(|buffer| {
         for dim in dims {
             int_field(buffer, 1, *dim);
@@ -58,26 +58,26 @@ fn tensor(name: &str, dims: &[u64], data_type: u64, raw: &[u8]) -> Vec<u8> {
     })
 }
 
-fn floats(values: &[f32]) -> Vec<u8> {
+pub(crate) fn floats(values: &[f32]) -> Vec<u8> {
     values
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect()
 }
 
-fn int64s(values: &[i64]) -> Vec<u8> {
+pub(crate) fn int64s(values: &[i64]) -> Vec<u8> {
     values
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect()
 }
 
-enum Dim {
+pub(crate) enum Dim {
     Param(&'static str),
     Value(u64),
 }
 
-fn value_info(name: &str, elem_type: u64, dims: &[Dim]) -> Vec<u8> {
+pub(crate) fn value_info(name: &str, elem_type: u64, dims: &[Dim]) -> Vec<u8> {
     let shape = message(|buffer| {
         for dim in dims {
             let encoded = message(|inner| match dim {
@@ -98,7 +98,7 @@ fn value_info(name: &str, elem_type: u64, dims: &[Dim]) -> Vec<u8> {
     })
 }
 
-fn int_attribute(name: &str, value: u64) -> Vec<u8> {
+pub(crate) fn int_attribute(name: &str, value: u64) -> Vec<u8> {
     message(|buffer| {
         bytes_field(buffer, 1, name.as_bytes());
         int_field(buffer, 3, value);
@@ -106,7 +106,7 @@ fn int_attribute(name: &str, value: u64) -> Vec<u8> {
     })
 }
 
-fn ints_attribute(name: &str, values: &[u64]) -> Vec<u8> {
+pub(crate) fn ints_attribute(name: &str, values: &[u64]) -> Vec<u8> {
     message(|buffer| {
         bytes_field(buffer, 1, name.as_bytes());
         for value in values {
@@ -116,7 +116,12 @@ fn ints_attribute(name: &str, values: &[u64]) -> Vec<u8> {
     })
 }
 
-fn node(op_type: &str, inputs: &[&str], outputs: &[&str], attributes: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn node(
+    op_type: &str,
+    inputs: &[&str],
+    outputs: &[&str],
+    attributes: &[Vec<u8>],
+) -> Vec<u8> {
     message(|buffer| {
         for input in inputs {
             bytes_field(buffer, 1, input.as_bytes());
@@ -145,7 +150,7 @@ fn model(nodes: &[Vec<u8>], initializers: &[Vec<u8>], output: Vec<u8>) -> Vec<u8
     graph_model(nodes, initializers, &inputs, output)
 }
 
-fn graph_model(
+pub(crate) fn graph_model(
     nodes: &[Vec<u8>],
     initializers: &[Vec<u8>],
     inputs: &[Vec<u8>],
@@ -330,6 +335,8 @@ impl FixtureModel<'_> {
             output: None,
             text_output: None,
             image: None,
+            caption: None,
+            generation: None,
             files: vec![
                 ManifestFile {
                     path: MODEL_FILE.into(),
@@ -380,6 +387,8 @@ impl VisionFixture<'_> {
             output: None,
             text_output: None,
             image: Some(self.preprocess.clone()),
+            caption: None,
+            generation: None,
             files: vec![
                 ManifestFile {
                     path: MODEL_FILE.into(),

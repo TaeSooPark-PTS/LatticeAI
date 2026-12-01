@@ -1,15 +1,16 @@
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use lattice_harness_api::{HarnessError, HarnessResult};
 use ort::environment::Environment;
 use ort::ep::ExecutionProviderDispatch;
-use ort::session::builder::SessionBuilder;
+use ort::session::builder::{AutoDevicePolicy, SessionBuilder};
 use ort::session::{Session, SessionInputValue};
-use ort::value::Tensor;
+use ort::value::{Tensor, TensorElementType};
 use serde::{Deserialize, Serialize};
 use tokenizers::{EncodeInput, PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
 use super::manifest::{onnx_error, Graph, VerifiedModel};
+use super::resilient::{Inputs, OnnxSession};
 
 pub const CPU_PROVIDER: &str = "cpu";
 
@@ -113,7 +114,9 @@ pub fn open_graph(
         }
     }
     let builder = Session::builder(&environment)
-        .map_err(|error| onnx_error(format!("onnx session builder: {error}"), false))?;
+        .map_err(|error| onnx_error(format!("onnx session builder: {error}"), false))?
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(|error| onnx_error(format!("onnx cpu device policy: {error}"), false))?;
     let session = commit(builder, graph)
         .map_err(|detail| onnx_error(format!("onnx session: {detail}"), false))?;
     Ok((
@@ -224,7 +227,7 @@ fn tensor(encoded: &Encoded, values: &[i64]) -> HarnessResult<SessionInputValue<
     Ok(SessionInputValue::from(tensor))
 }
 
-fn extract(
+pub fn extract(
     outputs: &ort::session::SessionOutputs<'_>,
     output: &str,
 ) -> HarnessResult<OutputTensor> {
@@ -241,40 +244,30 @@ fn extract(
 }
 
 pub fn run_pixels(
-    session: &Mutex<Session>,
+    session: &OnnxSession,
     input: &str,
     shape: [usize; 4],
     pixels: Vec<f32>,
     output: &str,
 ) -> HarnessResult<OutputTensor> {
-    let mut session = session
-        .lock()
-        .map_err(|_| HarnessError::internal("onnx session lock poisoned"))?;
-    let tensor = Tensor::from_array((shape, pixels))
-        .map_err(|error| onnx_error(format!("pixel tensor: {error}"), false))?;
-    let inputs: Vec<(String, SessionInputValue<'static>)> =
-        vec![(input.to_string(), SessionInputValue::from(tensor))];
-    let outputs = session
-        .run(inputs)
-        .map_err(|error| onnx_error(format!("onnx vision inference: {error}"), false))?;
-    extract(&outputs, output)
+    session.run(
+        |_| {
+            let tensor = Tensor::from_array((shape, pixels.clone()))
+                .map_err(|error| onnx_error(format!("pixel tensor: {error}"), false))?;
+            Ok(vec![(input.to_string(), SessionInputValue::from(tensor))])
+        },
+        output,
+    )
 }
 
-pub fn run(
-    session: &Mutex<Session>,
-    encoded: &Encoded,
-    output: &str,
-) -> HarnessResult<OutputTensor> {
-    let mut session = session
-        .lock()
-        .map_err(|_| HarnessError::internal("onnx session lock poisoned"))?;
-    let mut inputs: Vec<(String, SessionInputValue<'static>)> = Vec::new();
-    let names: Vec<String> = session
-        .inputs()
-        .iter()
-        .map(|outlet| outlet.name().to_string())
-        .collect();
-    for name in names {
+pub fn run(session: &OnnxSession, encoded: &Encoded, output: &str) -> HarnessResult<OutputTensor> {
+    session.run(|raw| token_inputs(raw, encoded), output)
+}
+
+fn token_inputs(session: &Session, encoded: &Encoded) -> HarnessResult<Inputs> {
+    let mut inputs: Inputs = Vec::new();
+    for outlet in session.inputs() {
+        let name = outlet.name().to_string();
         let values = match name.as_str() {
             "input_ids" => &encoded.ids,
             "attention_mask" => &encoded.mask,
@@ -285,11 +278,93 @@ pub fn run(
             )))
             }
         };
-        let value = tensor(encoded, values)?;
-        inputs.push((name, value));
+        inputs.push((name, tensor(encoded, values)?));
     }
-    let outputs = session
-        .run(inputs)
-        .map_err(|error| onnx_error(format!("onnx inference: {error}"), false))?;
-    extract(&outputs, output)
+    Ok(inputs)
+}
+
+pub fn input_names(session: &Session) -> Vec<String> {
+    session
+        .inputs()
+        .iter()
+        .map(|outlet| outlet.name().to_string())
+        .collect()
+}
+
+pub fn input_type(session: &Session, name: &str) -> Option<TensorElementType> {
+    session
+        .inputs()
+        .iter()
+        .find(|outlet| outlet.name() == name)
+        .and_then(|outlet| outlet.dtype().tensor_type())
+}
+
+pub fn input_rank(session: &Session, name: &str) -> Option<usize> {
+    session
+        .inputs()
+        .iter()
+        .find(|outlet| outlet.name() == name)
+        .and_then(|outlet| outlet.dtype().tensor_shape().map(|shape| shape.len()))
+}
+
+pub fn integer_input(
+    shape: Vec<usize>,
+    values: &[i64],
+    ty: Option<TensorElementType>,
+) -> HarnessResult<SessionInputValue<'static>> {
+    match ty {
+        Some(TensorElementType::Int32) => {
+            let narrowed: Vec<i32> = values
+                .iter()
+                .map(|value| i32::try_from(*value).unwrap_or(i32::MAX))
+                .collect();
+            Tensor::from_array((shape, narrowed))
+                .map(SessionInputValue::from)
+                .map_err(|error| onnx_error(format!("int32 tensor: {error}"), false))
+        }
+        Some(TensorElementType::Float32) => {
+            let floats: Vec<f32> = values.iter().map(|value| *value as f32).collect();
+            float_input(shape, floats)
+        }
+        Some(TensorElementType::Int64) | None => Tensor::from_array((shape, values.to_vec()))
+            .map(SessionInputValue::from)
+            .map_err(|error| onnx_error(format!("int64 tensor: {error}"), false)),
+        Some(other) => Err(onnx_error(
+            format!("unsupported integer input type {other:?}; export the model with int64 or int32 inputs"),
+            false,
+        )),
+    }
+}
+
+pub fn float_input(
+    shape: Vec<usize>,
+    values: Vec<f32>,
+) -> HarnessResult<SessionInputValue<'static>> {
+    Tensor::from_array((shape, values))
+        .map(SessionInputValue::from)
+        .map_err(|error| onnx_error(format!("float tensor: {error}"), false))
+}
+
+pub fn require_float(session: &Session, name: &str) -> HarnessResult<()> {
+    match input_type(session, name) {
+        Some(TensorElementType::Float32) | None => Ok(()),
+        Some(other) => Err(onnx_error(
+            format!("input {name} is {other:?}; only float32 graphs are supported"),
+            false,
+        )),
+    }
+}
+
+pub fn run_inputs<B>(session: &OnnxSession, build: B, output: &str) -> HarnessResult<OutputTensor>
+where
+    B: Fn() -> HarnessResult<Inputs>,
+{
+    session.run(|_| build(), output)
+}
+
+pub fn shape_usize(shape: &[i64]) -> Vec<usize> {
+    shape
+        .iter()
+        .map(|value| usize::try_from(*value).unwrap_or(0))
+        .collect()
 }

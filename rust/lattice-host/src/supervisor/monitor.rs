@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -6,6 +7,7 @@ use tokio::sync::{oneshot, watch};
 
 use super::command::{resolve_worker_command, HostProbe, WorkerCommand};
 use super::health::{check_health, wait_for_health};
+use super::port::{find_free_port, is_port_free, DEFAULT_SCAN_ATTEMPTS};
 use super::process::spawn_worker;
 use super::status::{origin_for, WorkerStatus};
 use super::{SupervisorConfig, SupervisorError};
@@ -42,7 +44,7 @@ pub(crate) struct Shared {
     pub config: SupervisorConfig,
     pub probe: Arc<dyn HostProbe>,
     pub client: Client,
-    pub process_port: u16,
+    process_port: AtomicU16,
     pub deferred: bool,
     state: Mutex<State>,
 }
@@ -65,7 +67,7 @@ impl Shared {
             config,
             probe,
             client,
-            process_port,
+            process_port: AtomicU16::new(process_port),
             deferred,
             state: Mutex::new(State::default()),
         }
@@ -75,8 +77,28 @@ impl Shared {
         self.state.lock().unwrap_or_else(|err| err.into_inner())
     }
 
+    pub fn process_port(&self) -> u16 {
+        self.process_port.load(Ordering::SeqCst)
+    }
+
     pub fn origin(&self) -> String {
-        origin_for(self.process_port)
+        origin_for(self.process_port())
+    }
+
+    pub fn claim_process_port(&self) -> u16 {
+        let current = self.process_port();
+        if !self.deferred || is_port_free(current) {
+            return current;
+        }
+        let reserved = [self.config.port, self.config.gateway_port.unwrap_or(0)];
+        let start = current.checked_add(1).unwrap_or(self.config.port);
+        match find_free_port(start, DEFAULT_SCAN_ATTEMPTS, &reserved) {
+            Ok(port) => {
+                self.process_port.store(port, Ordering::SeqCst);
+                port
+            }
+            Err(_) => current,
+        }
     }
 
     pub fn snapshot(&self) -> WorkerStatus {
@@ -128,13 +150,12 @@ pub(crate) async fn sleep_or_stop(stop_rx: &mut watch::Receiver<bool>, delay: Du
 }
 
 pub(crate) async fn run_health_poller(shared: Arc<Shared>, mut stop_rx: watch::Receiver<bool>) {
-    let origin = shared.origin();
     let interval = shared.config.health_poll_interval;
     loop {
         if sleep_or_stop(&mut stop_rx, interval).await {
             return;
         }
-        let healthy = check_health(&shared.client, &origin).await;
+        let healthy = check_health(&shared.client, &shared.origin()).await;
         shared.observe_health(healthy);
     }
 }
@@ -154,13 +175,14 @@ pub(crate) async fn run_monitor(
 ) {
     let mut gate: Gate = Some(gate);
     let mut attempt: u32 = 0;
-    let origin = shared.origin();
 
     loop {
         if *stop_rx.borrow() {
             break;
         }
-        let command = match resolve_worker_command(shared.probe.as_ref(), shared.process_port) {
+        let process_port = shared.claim_process_port();
+        let origin = origin_for(process_port);
+        let command = match resolve_worker_command(shared.probe.as_ref(), process_port) {
             Ok(command) => command,
             Err(err) => {
                 let error = SupervisorError::Resolve(err);
@@ -176,7 +198,7 @@ pub(crate) async fn run_monitor(
 
         let child = spawn_worker(
             &command,
-            shared.process_port,
+            process_port,
             shared.config.gateway_port,
             shared.config.runtime_dir.as_deref(),
             shared.config.log_dir.as_deref(),
@@ -374,6 +396,28 @@ mod tests {
         shared.state().running = true;
         shared.observe_health(true);
         assert!(shared.state().healthy);
+    }
+
+    #[test]
+    fn a_deferred_worker_reclaims_its_port_when_the_reserved_one_was_taken() {
+        let busy = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let taken = busy.local_addr().expect("addr").port();
+        let config = SupervisorConfig::new(taken.saturating_sub(1).max(1));
+        let client = reqwest::Client::new();
+        let deferred = Shared::with_mode(
+            config.clone(),
+            Arc::new(StaticProbe::new()),
+            client.clone(),
+            taken,
+            true,
+        );
+        let claimed = deferred.claim_process_port();
+        assert_ne!(claimed, taken);
+        assert_eq!(deferred.process_port(), claimed);
+        assert_eq!(deferred.origin(), origin_for(claimed));
+        let eager = Shared::with_mode(config, Arc::new(StaticProbe::new()), client, taken, false);
+        assert_eq!(eager.claim_process_port(), taken);
+        drop(busy);
     }
 
     #[test]

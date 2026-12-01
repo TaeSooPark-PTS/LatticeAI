@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.1.0)
+# Lattice AI — 운영 가이드 (v15.2.0)
 
-> **상태: 정본 (15.1.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.2.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -158,7 +158,7 @@ pip install --upgrade ltcai
 - 네이티브 벡터 인덱스 ID는 `onnx:<name>:<dim>`입니다. 다른 모델이 쓴 벡터는 오래된 것(`needs_reindex`)으로 보고되며 섞이지 않습니다. 모델을 바꾼 뒤에는 재인덱싱하세요.
 - 모델이 설치되지 않았으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고합니다(재랭크 사유 `rerank_unavailable`, 질의 임베딩 `query_embed_unavailable`).
 - 이미지 검색은 네이티브로 동작합니다. `vision` 모델(이미지 인코더 `model.onnx`, 텍스트 인코더 `text_model.onnx`, `tokenizer.json`, 그리고 `size`, `resize` = `shortest_edge_crop`(CLIP) 또는 `squash`(SigLIP), `mean`, `std`를 담은 `image` 블록)을 `POST /harness/models/setup`으로 설치합니다. 모든 파일은 설치 시와 로드 시 SHA-256으로 검증됩니다. 이후 `POST /harness/images/index`(base64 이미지, 요청당 최대 16개, 개당 20 MiB), `POST /harness/images/search`(`query` 텍스트 또는 `image`), `POST /harness/images/remove`를 사용하고, `GET /harness/images/status`가 모델과 인덱스 크기를 보고합니다. 비전 모델이 없으면 이 라우트는 `503 vision_model_unavailable`을 반환하며 아무것도 다운로드하지 않습니다.
-- 이미지 캡션은 제거되었습니다.
+- 15.2.0부터 네이티브 ONNX 이미지 캡셔닝과 텍스트-이미지 생성을 지원합니다. `GET /harness/models/recommended`와 `GET /harness/modalities`로 추천 모델과 모달리티 준비 상태를 확인하고, `POST /harness/models/setup`(`GET /harness/models/setup/progress`로 실시간 진행률 조회, `POST /harness/models/setup/cancel`로 취소)으로 SHA-256 검증을 거쳐 `caption` 또는 `image_gen` 모델을 설치하세요. 설치 후 `POST /harness/images/caption`과 `POST /harness/images/generate`(상태는 각 `/status`)를 사용할 수 있습니다. 모델이 없으면 질의 시 다운로드하지 않고 추천 모델 목록을 포함한 구조화 `ActionableError`(`caption_model_unavailable`, `image_gen_model_unavailable`)를 반환합니다.
 - Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
 
 ## 7. 공개 서버 체크리스트

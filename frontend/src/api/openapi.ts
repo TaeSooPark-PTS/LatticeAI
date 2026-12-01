@@ -3759,6 +3759,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/harness/images/caption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["harness_images_caption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/images/caption/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["harness_images_caption_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/images/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["harness_images_generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/images/generate/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["harness_images_generate_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/harness/images/index": {
         parameters: {
             query?: never;
@@ -3839,6 +3903,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/harness/modalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["harness_modalities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/models/recommended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["harness_models_recommended"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/harness/models/setup": {
         parameters: {
             query?: never;
@@ -3849,6 +3945,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["harness_models_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/models/setup/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["harness_models_setup_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/harness/models/setup/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["harness_models_setup_progress"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7796,6 +7924,50 @@ export interface components {
         HTTPValidationError: {
             detail?: components["schemas"]["ValidationError"][];
         };
+        HarnessActionableError: {
+            action: "install_caption_model" | "install_image_gen_model" | "install_vision_model" | "install_embedding_model" | "install_reranker_model" | "open_permission_settings" | "reconnect_backend" | "free_disk_space" | "free_memory" | "review_policy" | "retry" | "retry_later" | "check_network" | "release_kill_switch" | "sign_in_as_admin" | "change_request";
+            action_target?: string | null;
+            code: "caption_model_unavailable" | "image_gen_model_unavailable" | "vision_model_unavailable" | "embedding_model_unavailable" | "reranker_model_unavailable" | "tcc_permission_denied" | "backend_offline" | "insufficient_disk_space" | "insufficient_memory" | "sandbox_denied" | "policy_denied" | "rate_limited" | "network_unavailable" | "kill_switch_engaged" | "admin_required" | "download_failed" | "checksum_mismatch" | "download_cancelled" | "model_too_large" | "invalid_request" | "output_unverified" | "inference_failed" | "storage_failed" | "internal";
+            detail?: string;
+            error?: string;
+            message: string;
+            recommended_models: components["schemas"]["HarnessRecommendedModel"][];
+            remediation_steps: string[];
+            retryable: boolean;
+        };
+        HarnessCaptionRequest: {
+            image?: string | null;
+            max_tokens?: number | null;
+            path?: string | null;
+        };
+        HarnessCaptionResult: {
+            caption: string;
+            latency_ms: number;
+            model_id: string;
+            provider: string;
+            tokens: number;
+            verdict: "pass";
+        };
+        HarnessGenerateRequest: {
+            height?: number | null;
+            negative_prompt?: string | null;
+            prompt: string;
+            seed?: number | null;
+            size?: number | null;
+            steps?: number | null;
+            width?: number | null;
+        };
+        HarnessGenerateResult: {
+            height: number;
+            image: string;
+            latency_ms: number;
+            model_id: string;
+            provider: string;
+            seed: number;
+            steps: number;
+            verdict: "pass";
+            width: number;
+        };
         HarnessImageHit: {
             height: number;
             id: string;
@@ -7871,6 +8043,30 @@ export interface components {
             engagements: number;
             reason: string | null;
         };
+        HarnessMediaStatus: {
+            available: boolean;
+            detail?: string | null;
+            modality: "bm25" | "text_embed" | "image_embed" | "rerank" | "image_caption" | "image_generation";
+            model_id?: string | null;
+            provider?: string | null;
+            recommended_models: components["schemas"]["HarnessRecommendedModel"][];
+            resident?: boolean;
+            search?: boolean;
+            state: "ready" | "installed" | "not_installed" | "disabled" | "refused";
+        };
+        HarnessModalities: {
+            modalities: components["schemas"]["HarnessModalityStatus"][];
+            search_independent: boolean;
+        };
+        HarnessModalityStatus: {
+            detail?: string | null;
+            modality: "bm25" | "text_embed" | "image_embed" | "rerank" | "image_caption" | "image_generation";
+            model_id?: string | null;
+            provider?: string | null;
+            resident: boolean;
+            search: boolean;
+            state: "ready" | "installed" | "not_installed" | "disabled" | "refused";
+        };
         HarnessModelLane: {
             keyed: boolean;
             label: string;
@@ -7880,27 +8076,44 @@ export interface components {
         HarnessModelSetupFile: {
             path: string;
             sha256: string;
+            size?: number | null;
             url: string;
         };
         HarnessModelSetupRequest: {
             activate?: boolean;
+            background?: boolean;
+            caption?: Record<string, unknown> | null;
             dimensions?: number;
             document_prefix?: string;
-            files: components["schemas"]["HarnessModelSetupFile"][];
+            files?: components["schemas"]["HarnessModelSetupFile"][];
+            generation?: Record<string, unknown> | null;
             image?: components["schemas"]["HarnessImagePreprocess"] | null;
-            kind: "embedding" | "reranker" | "vision";
-            max_length: number;
-            name: string;
+            kind?: "embedding" | "reranker" | "vision" | "caption" | "image_gen";
+            max_length?: number;
+            name?: string;
             output?: string | null;
             pooling?: "mean" | "cls" | "pooled";
             query_prefix?: string;
+            recommended?: string;
             text_output?: string | null;
         };
         HarnessModelSetupResult: {
             activated: boolean;
+            modalities?: components["schemas"]["HarnessModalityStatus"][];
             model: Record<string, unknown>;
             ok: boolean;
             retrieval_models: components["schemas"]["HarnessRetrievalModels"];
+        };
+        HarnessRecommendedModel: {
+            id: string;
+            kind: "embedding" | "reranker" | "vision" | "caption" | "image_gen";
+            license?: string;
+            name: string;
+            size_bytes?: number;
+            size_hint: string;
+        };
+        HarnessRecommendedModels: {
+            models: components["schemas"]["HarnessRecommendedModel"][];
         };
         HarnessRetrievalBackend: {
             backend: "onnx" | "http" | "none";
@@ -7933,6 +8146,35 @@ export interface components {
         HarnessSecretReport: {
             ok: boolean;
             report: Record<string, unknown>;
+        };
+        HarnessSetupAccepted: {
+            attached: boolean;
+            job: components["schemas"]["HarnessSetupJob"];
+        };
+        HarnessSetupCancelRequest: {
+            name: string;
+        };
+        HarnessSetupCancelResult: {
+            cancelled: boolean;
+            job?: components["schemas"]["HarnessSetupJob"] | null;
+        };
+        HarnessSetupJob: {
+            bytes_done: number;
+            bytes_total: number;
+            cancel_requested: boolean;
+            error?: components["schemas"]["HarnessActionableError"] | null;
+            file?: string | null;
+            finished: boolean;
+            kind: "embedding" | "reranker" | "vision" | "caption" | "image_gen";
+            name: string;
+            percent: number;
+            phase: "queued" | "preflight" | "downloading" | "verifying" | "installing" | "done" | "failed" | "cancelled";
+            result?: Record<string, unknown> | null;
+            started_ms: number;
+        };
+        HarnessSetupProgress: {
+            job?: components["schemas"]["HarnessSetupJob"] | null;
+            jobs?: components["schemas"]["HarnessSetupJob"][];
         };
         HarnessStatus: {
             enabled: boolean;
@@ -15952,6 +16194,234 @@ export interface operations {
             };
         };
     };
+    harness_images_caption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessCaptionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessCaptionResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+        };
+    };
+    harness_images_caption_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessMediaStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harness_images_generate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessGenerateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessGenerateResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+        };
+    };
+    harness_images_generate_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessMediaStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     harness_images_index: {
         parameters: {
             query?: never;
@@ -16077,7 +16547,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
             };
         };
     };
@@ -16155,6 +16627,78 @@ export interface operations {
             };
         };
     };
+    harness_modalities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessModalities"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harness_models_recommended: {
+        parameters: {
+            query?: {
+                kind?: "embedding" | "reranker" | "vision" | "caption" | "image_gen";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessRecommendedModels"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     harness_models_setup: {
         parameters: {
             query?: never;
@@ -16176,11 +16720,21 @@ export interface operations {
                     "application/json": components["schemas"]["HarnessModelSetupResult"];
                 };
             };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessSetupAccepted"];
+                };
+            };
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
             };
             401: {
                 headers: {
@@ -16192,7 +16746,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
             };
             404: {
                 headers: {
@@ -16204,15 +16760,121 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
             };
             413: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+        };
+    };
+    harness_models_setup_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarnessSetupCancelRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessSetupCancelResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessActionableError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harness_models_setup_progress: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessSetupProgress"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

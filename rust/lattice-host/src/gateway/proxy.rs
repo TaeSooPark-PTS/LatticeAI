@@ -156,11 +156,14 @@ pub fn needs_buffering_hint(headers: &HeaderMap) -> bool {
 }
 
 pub fn worker_unavailable(state: &GatewayState, detail: String) -> Response {
-    let payload = serde_json::json!({
-        "error": "worker_unavailable",
-        "detail": detail,
-        "worker": state.status(),
-    });
+    let mut payload = crate::gateway::harness::actionable::body(
+        "worker_unavailable",
+        &lattice_harness_api::ActionableError::new(lattice_harness_api::ActionCode::BackendOffline)
+            .with_detail(detail),
+    );
+    if let Some(map) = payload.as_object_mut() {
+        map.insert("worker".into(), serde_json::json!(state.status()));
+    }
     (StatusCode::BAD_GATEWAY, axum::Json(payload)).into_response()
 }
 

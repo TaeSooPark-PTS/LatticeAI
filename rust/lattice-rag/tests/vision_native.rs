@@ -209,12 +209,15 @@ fn vision_spec(files: &[(&str, &[u8])], image: Option<ImagePreprocess>) -> Model
         output: None,
         text_output: None,
         image,
+        caption: None,
+        generation: None,
         files: files
             .iter()
             .map(|(path, bytes)| SetupFile {
                 path: (*path).into(),
                 url: format!("mem://{path}"),
                 sha256: sha256_hex(bytes),
+                size: None,
             })
             .collect(),
     }

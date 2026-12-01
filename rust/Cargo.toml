@@ -9,7 +9,7 @@ members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest"
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "15.1.0"
+version = "15.2.0"
 edition = "2021"
 license = "MIT"
 
@@ -74,3 +74,4 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 
 # Test-only conveniences.
 tempfile = "3"
+fs4 = { version = "=1.1.0", default-features = false, features = ["sync"] }
