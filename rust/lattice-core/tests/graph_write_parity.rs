@@ -60,10 +60,7 @@ fn the_rust_write_engine_reproduces_the_python_store_row_for_row() {
     let root = work.path().to_path_buf();
     let uploads = root.join("uploads");
     std::fs::create_dir_all(&uploads).expect("uploads dir");
-    let substitutions = vec![(
-        root.to_string_lossy().to_string(),
-        WORK_PLACEHOLDER.to_string(),
-    )];
+    let substitutions = path_substitutions(&root, &scenario);
 
     let clock = Arc::new(FrozenClock::new(
         manifest["frozen_now"].as_str().expect("frozen_now"),
@@ -261,6 +258,31 @@ fn run_step(writer: &GraphWriter, uploads: &Path, number: u64, op: &str, args: &
         }
         other => panic!("step {number}: unknown op `{other}`"),
     }
+}
+
+fn path_substitutions(root: &Path, scenario: &Value) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    for step in scenario["steps"].as_array().expect("steps") {
+        let Some(path) = step["result"]["metadata"]["blob_path"].as_str() else {
+            continue;
+        };
+        let relative = path.strip_prefix("{{WORK}}/").expect("fixture blob path");
+        let native = relative
+            .split('/')
+            .fold(root.to_path_buf(), |path, component| path.join(component));
+        let native = native.to_string_lossy().into_owned();
+        let quoted = serde_json::to_string(&native).expect("serialize fixture path");
+        let escaped = quoted.trim_matches('"');
+        if escaped != native {
+            pairs.push((escaped.to_owned(), path.to_owned()));
+        }
+        pairs.push((native, path.to_owned()));
+    }
+    pairs.push((
+        root.to_string_lossy().into_owned(),
+        WORK_PLACEHOLDER.to_owned(),
+    ));
+    pairs
 }
 
 fn rewrite_paths(value: &Value, substitutions: &[(String, String)]) -> Value {

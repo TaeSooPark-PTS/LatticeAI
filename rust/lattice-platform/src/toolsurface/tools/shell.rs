@@ -339,7 +339,8 @@ async fn run_npm_script(
         Ok(body) => body,
         Err(message) => return tool_err(&message),
     };
-    let mut command = tokio::process::Command::new("npm");
+    let executable = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    let mut command = tokio::process::Command::new(executable);
     command
         .arg("run")
         .arg(script)
@@ -443,5 +444,10 @@ mod tests {
         let response =
             run_npm_script(&state, ".", "build", &BUILD_SCRIPT_NAMES, MAX_BUILD_SECONDS).await;
         assert_eq!(response.status(), StatusCode::OK, "defined script must run");
+        let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .expect("response body");
+        let body: Value = serde_json::from_slice(&bytes).expect("JSON result");
+        assert_eq!(body["result"]["returncode"], 0, "{body}");
     }
 }
