@@ -123,23 +123,21 @@ pub fn decide(
 
 pub fn missing_under_root(store: &Store, root: &Path, present: &HashSet<String>) -> Vec<String> {
     let root_s = root.display().to_string();
-    let prefix = if root_s.ends_with('/') {
-        root_s.clone()
-    } else {
-        format!("{root_s}/")
-    };
-    let like = format!("{prefix}%");
+    let stem = root_s.trim_end_matches(std::path::is_separator);
+    let prefix = format!("{stem}{}", std::path::MAIN_SEPARATOR);
+    let alt_prefix = cfg!(windows).then(|| format!("{stem}/"));
     let listed = store.with_read_conn(move |conn| {
         let mut statement = match conn.prepare(
             "SELECT DISTINCT source_uri FROM ingestion_provenance \
              WHERE source_type = 'note' \
                AND source_uri IS NOT NULL \
-               AND (source_uri = ?1 OR source_uri LIKE ?2)",
+               AND (source_uri = ?1 OR substr(source_uri, 1, length(?2)) = ?2 \
+                    OR substr(source_uri, 1, length(?3)) = ?3)",
         ) {
             Ok(statement) => statement,
             Err(_) => return Ok(Vec::new()),
         };
-        let rows = statement.query_map(rusqlite::params![root_s, like], |row| {
+        let rows = statement.query_map(rusqlite::params![root_s, prefix, alt_prefix], |row| {
             row.get::<_, Option<String>>(0)
         })?;
         Ok(rows
@@ -148,10 +146,11 @@ pub fn missing_under_root(store: &Store, root: &Path, present: &HashSet<String>)
             .filter(|uri| !uri.is_empty())
             .collect::<Vec<_>>())
     });
+    let paths: HashSet<&Path> = present.iter().map(Path::new).collect();
     match listed {
         Ok(uris) => uris
             .into_iter()
-            .filter(|uri| !present.contains(uri))
+            .filter(|uri| !paths.contains(Path::new(uri)))
             .collect(),
         Err(_) => Vec::new(),
     }
@@ -252,5 +251,35 @@ mod tests {
         assert!(missing_under_root(&store, dir.path(), &present).is_empty());
         let empty = HashSet::new();
         assert_eq!(missing_under_root(&store, dir.path(), &empty).len(), 1);
+    }
+
+    #[test]
+    fn root_prefix_is_literal_and_cannot_match_a_sibling_folder() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let store = Arc::new(Store::open(&dir.path().join("kg.sqlite")).expect("store"));
+        let writer = GraphWriter::open(Arc::clone(&store), dir.path().join("blobs")).expect("w");
+        let root = dir.path().join("notes_%");
+        let inside = root.join("note.md").display().to_string();
+        let outside = dir
+            .path()
+            .join("notes_x")
+            .join("note.md")
+            .display()
+            .to_string();
+        for (index, uri) in [&inside, &outside].into_iter().enumerate() {
+            writer
+                .record_ingestion(&IngestionRecord {
+                    node_id: format!("webdoc:test{index}"),
+                    source_type: "note".into(),
+                    pipeline: "unified-ingestion".into(),
+                    source_uri: Some(uri.clone()),
+                    ..Default::default()
+                })
+                .expect("provenance");
+        }
+        assert_eq!(
+            missing_under_root(&store, &root, &HashSet::new()),
+            vec![inside]
+        );
     }
 }

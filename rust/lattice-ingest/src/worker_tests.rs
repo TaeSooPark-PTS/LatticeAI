@@ -27,17 +27,18 @@ fn a_watched_file_becomes_a_note_with_its_provenance() {
     assert_eq!(request.text, "결정 사항");
     assert_eq!(request.owner.as_deref(), Some("owner@lattice.test"));
     assert_eq!(request.workspace_id.as_deref(), Some("personal"));
+    let expected_path = Path::new("/brain/notes").join("회의/2026-08-11.md");
     assert_eq!(
-        request.source_uri.as_deref(),
-        Some("/brain/notes/회의/2026-08-11.md")
+        request.source_uri.as_deref().map(Path::new),
+        Some(expected_path.as_path())
     );
     assert_eq!(
         request.metadata["relative_path"],
         Value::from("회의/2026-08-11.md")
     );
     assert_eq!(
-        request.metadata["path"],
-        Value::from("/brain/notes/회의/2026-08-11.md")
+        request.metadata["path"].as_str().map(Path::new),
+        Some(expected_path.as_path())
     );
     assert_eq!(request.metadata["folder_watch"], Value::Bool(true));
     assert_eq!(request.metadata["watch_id"], Value::from("watch_abc"));
@@ -52,7 +53,10 @@ fn without_a_watch_id_the_key_is_absent_rather_than_null() {
     let note = NoteSubmission::from_watched_file(Path::new("/root"), "a.txt", "x", None);
     let request = note.content_request(None, None);
     assert!(request.metadata.get("watch_id").is_none());
-    assert_eq!(request.source_uri.as_deref(), Some("/root/a.txt"));
+    assert_eq!(
+        request.source_uri.as_deref().map(Path::new),
+        Some(Path::new("/root").join("a.txt").as_path())
+    );
     let empty = note.content_request(Some(""), Some(""));
     assert_eq!(empty.owner, None);
     assert_eq!(empty.workspace_id, None);
