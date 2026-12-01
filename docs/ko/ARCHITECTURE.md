@@ -2,7 +2,7 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.2.0 — Native Runtime, Living Studio**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
 

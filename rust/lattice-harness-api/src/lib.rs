@@ -1,3 +1,4 @@
+pub mod actionable;
 pub mod code;
 pub mod computer;
 pub mod context;
@@ -5,6 +6,7 @@ pub mod error;
 pub mod eval;
 pub mod ids;
 pub mod memory;
+pub mod modality;
 pub mod model;
 pub mod retrieval;
 pub mod security;
@@ -13,6 +15,7 @@ pub mod tool;
 use std::future::Future;
 use std::pin::Pin;
 
+pub use actionable::{ActionCode, ActionableError, RecommendedModel, RemediationAction};
 pub use error::{ErrorClass, HarnessError, HarnessResult};
 
 pub const API_VERSION: u32 = 1;

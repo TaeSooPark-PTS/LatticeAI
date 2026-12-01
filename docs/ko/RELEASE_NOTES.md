@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.2.0 - Native Runtime, Living Studio] (2026-12-01)
+
+- SHA-256 검증 모델 카탈로그, 모달리티 상태, 정책·긴급 정지·출력 검증 게이트를 갖춘 네이티브 ONNX 이미지 캡셔닝(`POST /harness/images/caption`)과 텍스트-이미지 생성(`POST /harness/images/generate`)을 추가했으며 텍스트 검색 독립성을 유지합니다.
+- 구조화 `ActionableError` 계약과 백그라운드 모델 설치 진행률/취소 엔드포인트를 도입하고, 원시 HTTP 503/500이나 스택 트레이스를 노출하지 않는 통합 한/영 `ActionableErrorDialog`(실시간 진행률·SHA-256 검증·자동 재시도·비모델 원클릭 복구)를 제공합니다.
+- 미사용 레거시 `latticeai/services/p_reinforce.py` 모듈을 제거하고 생성된 OpenAPI 타입을 갱신했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.2.0.md).
+
 # [v15.1.0 - Native Runtime, Living Studio] (2026-12-01)
 
 - 모델 백엔드, 검색, 메모리, 제한된 실행, macOS 조작, IPC, 평가를 통합하는 모델 독립형 Rust 하네스를 선택 기능으로 제공합니다.
@@ -209,10 +217,12 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.1.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.2.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.2.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.0.md)
+- [v15.1.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.1.0.md)
 - [v15.0.2 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.2.md)
 - [v15.0.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.1.md)
 - [v15.0.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.0.0.md)

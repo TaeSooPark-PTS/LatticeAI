@@ -343,6 +343,8 @@ async fn a_dead_worker_yields_502_not_a_hang() {
     assert_eq!(response.status(), 502);
     let body = json(response).await;
     assert_eq!(body["error"], "worker_unavailable");
+    assert_eq!(body["code"], "backend_offline");
+    assert_eq!(body["action"], "reconnect_backend");
     assert!(body["detail"]
         .as_str()
         .unwrap_or_default()

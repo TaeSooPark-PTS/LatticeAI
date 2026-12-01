@@ -1,5 +1,8 @@
+pub mod actionable;
 pub mod control;
 pub mod images;
+pub mod media;
+pub mod media_runtime;
 pub mod model_setup;
 pub mod models;
 pub mod native;
@@ -7,6 +10,7 @@ pub mod registry;
 pub mod retrieval_models;
 pub mod role_tools;
 pub mod run;
+pub mod setup_jobs;
 pub mod summary;
 pub mod verifier;
 
@@ -31,7 +35,10 @@ use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
 
 use super::onedoor::OneDoorState;
 use crate::supervisor::roles::{RoleServerState, RoleServers};
-use retrieval_models::RetrievalModels;
+use lattice_harness_api::modality::{Modality, ModalityState, ModalityStatus};
+use media_runtime::{generation_enabled, MediaLoader, MediaRuntime, OnnxMediaLoader};
+use retrieval_models::{BackendStatus, RetrievalModels};
+use setup_jobs::SetupJobs;
 
 pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
 
@@ -103,6 +110,8 @@ pub struct HarnessRuntime {
     slots: Arc<UnifiedMemorySlots>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
+    media: Arc<MediaRuntime>,
+    setup_jobs: Arc<SetupJobs>,
 }
 
 pub const SYSTEM_RESERVE_MB: u64 = 4_096;
@@ -202,11 +211,22 @@ impl HarnessRuntime {
             ProcessRole::ComputerUseAgent,
         ));
         let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
+        let slots = Arc::new(UnifiedMemorySlots::new(
+            physical_memory_mb(),
+            SYSTEM_RESERVE_MB,
+        ));
+        let env = retrieval.env();
+        let loader: Arc<dyn MediaLoader> =
+            Arc::new(OnnxMediaLoader::new(&settings.data_dir, Arc::clone(&env)));
+        let media = Arc::new(MediaRuntime::new(
+            loader,
+            Arc::clone(&slots),
+            generation_enabled(&env),
+        ));
         Self {
-            slots: Arc::new(UnifiedMemorySlots::new(
-                physical_memory_mb(),
-                SYSTEM_RESERVE_MB,
-            )),
+            slots,
+            media,
+            setup_jobs: Arc::new(SetupJobs::default()),
             code_graph,
             retrieval,
             settings,
@@ -246,6 +266,47 @@ impl HarnessRuntime {
     pub fn with_router(mut self, router: Arc<dyn ModelRouter>) -> Self {
         self.router_override = Some(router);
         self
+    }
+
+    pub fn with_media_runtime(mut self, media: MediaRuntime) -> Self {
+        self.media = Arc::new(media);
+        self
+    }
+
+    pub fn with_setup_jobs(mut self, jobs: SetupJobs) -> Self {
+        self.setup_jobs = Arc::new(jobs);
+        self
+    }
+
+    pub fn media(&self) -> Arc<MediaRuntime> {
+        Arc::clone(&self.media)
+    }
+
+    pub fn setup_jobs(&self) -> Arc<SetupJobs> {
+        Arc::clone(&self.setup_jobs)
+    }
+
+    pub async fn modalities(&self) -> Vec<ModalityStatus> {
+        let loaded = self.retrieval.current().await;
+        let mut bm25 = ModalityStatus::new(Modality::Bm25, ModalityState::Ready);
+        bm25.model_id = Some("bm25".into());
+        let text_model = loaded
+            .embedder
+            .as_ref()
+            .map(|embedder| embedder.index_model_id());
+        let image_model = loaded
+            .vision_encoder
+            .as_ref()
+            .map(|encoder| encoder.model_id());
+        let rerank_model = loaded.rerank.model.clone();
+        vec![
+            bm25,
+            search_status(Modality::TextEmbed, &loaded.embedding, text_model),
+            search_status(Modality::ImageEmbed, &loaded.vision, image_model),
+            search_status(Modality::Rerank, &loaded.rerank, rerank_model),
+            self.media.status(Modality::ImageCaption),
+            self.media.status(Modality::ImageGeneration),
+        ]
     }
 
     pub fn with_secret_store(mut self, secrets: Arc<dyn SecretStore>) -> Self {
@@ -378,6 +439,25 @@ impl HarnessRuntime {
     }
 }
 
+pub fn search_status(
+    modality: Modality,
+    backend: &BackendStatus,
+    model_id: Option<String>,
+) -> ModalityStatus {
+    let state = match backend.state.as_str() {
+        "ready" => ModalityState::Ready,
+        "not_installed" | "unloaded" => ModalityState::NotInstalled,
+        "disabled" => ModalityState::Disabled,
+        _ => ModalityState::Refused,
+    };
+    let mut status = ModalityStatus::new(modality, state);
+    status.model_id = model_id;
+    status.provider = backend.provider.clone();
+    status.resident = state == ModalityState::Ready;
+    status.detail = backend.detail.clone();
+    status
+}
+
 pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
     Router::new()
         .route("/harness/run", post(run::run))
@@ -386,6 +466,23 @@ pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
         .route("/harness/secrets/migrate", post(control::migrate_secrets))
         .route("/harness/secrets/restore", post(control::restore_secrets))
         .route("/harness/models/setup", post(model_setup::setup))
+        .route("/harness/models/setup/progress", get(model_setup::progress))
+        .route("/harness/models/setup/cancel", post(model_setup::cancel))
+        .route(
+            "/harness/models/recommended",
+            get(model_setup::recommended_models),
+        )
+        .route("/harness/modalities", get(media::modalities))
+        .route(
+            "/harness/images/caption",
+            post(media::caption).layer(DefaultBodyLimit::max(images::MAX_REQUEST_BYTES)),
+        )
+        .route("/harness/images/caption/status", get(media::caption_status))
+        .route("/harness/images/generate", post(media::generate))
+        .route(
+            "/harness/images/generate/status",
+            get(media::generate_status),
+        )
         .route("/harness/images/status", get(images::status))
         .route(
             "/harness/images/index",
@@ -406,6 +503,14 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/harness/secrets/migrate"),
     ("POST", "/harness/secrets/restore"),
     ("POST", "/harness/models/setup"),
+    ("GET", "/harness/models/setup/progress"),
+    ("POST", "/harness/models/setup/cancel"),
+    ("GET", "/harness/models/recommended"),
+    ("GET", "/harness/modalities"),
+    ("POST", "/harness/images/caption"),
+    ("GET", "/harness/images/caption/status"),
+    ("POST", "/harness/images/generate"),
+    ("GET", "/harness/images/generate/status"),
     ("GET", "/harness/images/status"),
     ("POST", "/harness/images/index"),
     ("POST", "/harness/images/search"),

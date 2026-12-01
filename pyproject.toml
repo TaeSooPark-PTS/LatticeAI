@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ltcai"
-version = "15.1.0"
+version = "15.2.0"
 description = "Lattice AI — local-first Digital Brain that keeps your knowledge durable across any AI model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -368,7 +368,6 @@ files = [
   "latticeai/services/model_service.py",
   "latticeai/services/multimodal_ports.py",
   "latticeai/services/architecture_readiness.py",
-  "latticeai/services/p_reinforce.py",
   "latticeai/services/process_audit.py",
   "latticeai/services/product_readiness.py",
   "latticeai/services/voice_capture.py",

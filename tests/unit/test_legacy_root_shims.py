@@ -50,7 +50,6 @@ def test_canonical_replacements_still_import():
         "latticeai.worker_app",
         "latticeai.app_factory",
         "latticeai.models.router",
-        "latticeai.services.p_reinforce",
         "latticeai.tools",
         "lattice_brain.embeddings",
         "lattice_brain.ingestion",
@@ -112,6 +111,7 @@ def test_internal_shim_layers_are_gone():
         "lattice_brain.provenance",
         "latticeai.brain",
         "latticeai.services.agent_runtime",
+        "latticeai.services.p_reinforce",
     ]
     for module_name in removed:
         try:

@@ -6,6 +6,15 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.2.0] - 2026-12-01 — Native Runtime, Living Studio
+
+- Added native ONNX image captioning (`lattice-rag` `caption.rs`) and text-to-image diffusion generation (`diffusion.rs`, `generate.rs`), curated SHA-256 model catalog (`catalog.rs`), and resilient media lifecycle/memory management (`resilient.rs`). `lattice-host` mounts `GET /harness/images/caption/status`, `POST /harness/images/caption`, `GET /harness/images/generate/status`, `POST /harness/images/generate`, `GET /harness/modalities`, and `GET /harness/models/recommended` with policy, kill-switch, and output verification gates.
+- Added the `ActionableError` contract (`lattice-harness-api` `actionable.rs`, 24 `ActionCode` variants and 16 `RemediationAction` actions) and background setup job endpoints (`POST /harness/models/setup`, `GET /harness/models/setup/progress`, `POST /harness/models/setup/cancel`).
+- Added the unified bilingual (`ko`/`en`) `ActionableErrorDialog` (wrapping `UnavailableModelDialog`, mounted via `ActionableErrorHost`) for recommended model selection, live download progress, SHA-256 verification, cancellation, automatic retry, and 1-click non-model remediation without showing raw HTTP 503/500 or stack traces.
+- Removed the unreferenced legacy `latticeai/services/p_reinforce.py` module and regenerated OpenAPI schemas (`frontend/openapi.json`, `frontend/src/api/openapi.ts`).
+
+[Release notes](releases/RELEASE_NOTES_v15.2.0.md).
+
 ## [15.1.0] - 2026-12-01 — Native Runtime, Living Studio
 
 - Removed torch, torchvision, sentence-transformers, and transformers from the product and dropped the `rag` pip extra. Text embedding and cross-encoder reranking run natively in `lattice-host` through ONNX Runtime (`lattice-rag` `OrtEmbedder` / `OrtReranker`, injected via `lattice-core` `text_models::TextModels`).

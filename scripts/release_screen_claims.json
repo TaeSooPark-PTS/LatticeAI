@@ -1,4 +1,10 @@
 {
+  "15.2.0": {
+    "_why": [
+      "Adds native ONNX image captioning, text-to-image generation, the structured ActionableError contract, and the unified bilingual ActionableErrorDialog modal (wrapping UnavailableModelDialog) mounted on demand.",
+      "The standard thirteen idle screen captures are evidence for existing UI flows, not claims of idle layout redesign. The pixel tool still measures every capture; Vitest and Visual Smoke independently exercise ActionableErrorDialog and the UI."
+    ]
+  },
   "15.1.0": {
     "_why": [
       "The release adds the opt-in harness to Act and changes the native search runtime.",

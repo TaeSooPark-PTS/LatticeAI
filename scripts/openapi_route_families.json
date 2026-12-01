@@ -55,7 +55,7 @@
       "wp": "R7"
     },
     "static_ui": {
-      "operations": 20,
+      "operations": 28,
       "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
       "target": "lattice-host (ServeDir + SPA shells)",
       "wp": "I4"
@@ -777,7 +777,27 @@
       "family": "ui_redirects",
       "module": "latticeai.api.knowledge_graph"
     },
+    "GET /harness/images/caption/status": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "GET /harness/images/generate/status": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
     "GET /harness/images/status": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "GET /harness/modalities": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "GET /harness/models/recommended": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "GET /harness/models/setup/progress": {
       "family": "static_ui",
       "module": "lattice_host.gateway.harness"
     },
@@ -1709,6 +1729,14 @@
       "family": "memory_brain",
       "module": "latticeai.api.garden"
     },
+    "POST /harness/images/caption": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/images/generate": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
     "POST /harness/images/index": {
       "family": "static_ui",
       "module": "lattice_host.gateway.harness"
@@ -1726,6 +1754,10 @@
       "module": "lattice_host.gateway.harness"
     },
     "POST /harness/models/setup": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/models/setup/cancel": {
       "family": "static_ui",
       "module": "lattice_host.gateway.harness"
     },
@@ -2251,8 +2283,8 @@
   "source": {
     "classification": "scout_routes.md (v11.6.0 route inventory) + docs/v11.6.0_ONE_DOOR_PLAN.md",
     "module_attribution": "FastAPI route.endpoint.__module__ of the app built by scripts/export_openapi.py",
-    "operations": 505,
-    "paths": 460,
+    "operations": 513,
+    "paths": 468,
     "spec": "frontend/openapi.json",
     "spec_version": "11.8.0"
   }

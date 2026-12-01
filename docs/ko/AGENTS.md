@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.2.0 — Native Runtime, Living Studio**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -129,7 +129,7 @@ LatticeAI는 로컬 우선(Local-first) AI 워크스페이스 플랫폼입니다
 
 ### 네이티브 하네스 경계
 
-`lattice-harness-api`는 인터페이스를 정의하고 `lattice-harness`는 실행, 모델 백엔드, 검색, 메모리, 샌드박스, 데스크톱 조작, IPC, 평가를 조율합니다. 백엔드·검색·메모리·샌드박스·컴퓨터·IPC 전용 크레이트가 각 기능을 구현합니다. ONNX Runtime 텍스트·이미지 임베딩 및 재랭킹은 Rust 호스트가 담당하며, Python 워커는 이 기능이나 포인터 조작·도구 거버넌스를 담당하지 않습니다. 승인과 모델 미설치 상태를 명시적으로 처리하고 질의 중 모델 파일을 내려받지 않습니다.
+`lattice-harness-api`는 인터페이스(`ActionableError`와 모달리티 계약 포함)를 정의하고 `lattice-harness`는 실행, 모델 백엔드, 검색, 메모리, 샌드박스, 데스크톱 조작, IPC, 평가를 조율합니다. 백엔드·검색·메모리·샌드박스·컴퓨터·IPC 전용 크레이트가 각 기능을 구현합니다. ONNX Runtime 텍스트·이미지 임베딩, 재랭킹, 이미지 캡셔닝, 텍스트-이미지 생성은 Rust 호스트가 담당하며, Python 워커는 이 기능이나 포인터 조작·도구 거버넌스를 담당하지 않습니다. 승인과 모델 미설치 상태를 명시적으로 처리하고 모델 자산은 사용 전에 SHA-256 검증을 거쳐 설치하며 질의 중 모델 파일을 내려받지 않습니다.
 
 Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgrep의 고정 설치 경로에서만 찾습니다. 작업공간이나 사용자 PATH를 추가하거나 셸로 대체하지 마십시오.
 

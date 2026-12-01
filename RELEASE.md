@@ -17,6 +17,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.2.0 — Native Runtime, Living Studio (2026-12-01)
+
+- Adds native ONNX image captioning (`POST /harness/images/caption`) and text-to-image diffusion generation (`POST /harness/images/generate`) in `lattice-rag` and `lattice-host`, with a curated SHA-256 recommended model catalog (`GET /harness/models/recommended`), modality status (`GET /harness/modalities`), policy/kill-switch gates, and output verification while keeping text search independent.
+- Introduces the structured `ActionableError` contract (`lattice-harness-api` `actionable.rs`) and background model setup job tracking (`POST /harness/models/setup`, `GET /harness/models/setup/progress`, `POST /harness/models/setup/cancel`), paired with the unified bilingual (`ko`/`en`) frontend `ActionableErrorDialog` (wrapping `UnavailableModelDialog`) for 1-click download, SHA-256 verification, cancellation, automatic retry, and non-model remediation without exposing raw HTTP 503/500 statuses or stack traces.
+- Removes the unused legacy `latticeai/services/p_reinforce.py` module and regenerates `frontend/openapi.json` and `frontend/src/api/openapi.ts`.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.2.0.md).
+
+Build artifacts — `dist/ltcai-15.2.0-py3-none-any.whl`, `dist/ltcai-15.2.0.tar.gz`, `ltcai-15.2.0.tgz`, `dist/ltcai-15.2.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.2.0_aarch64.dmg`.
+
 ## v15.1.0 — Native Runtime, Living Studio (2026-12-01)
 
 - Introduces an opt-in, model-agnostic Rust harness for model backends, retrieval, memory, constrained execution, macOS interaction, IPC, and evaluation.

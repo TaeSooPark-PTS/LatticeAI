@@ -181,6 +181,10 @@ impl RetrievalModels {
         &self.data_dir
     }
 
+    pub fn env(&self) -> EnvReader {
+        Arc::clone(&self.env)
+    }
+
     pub fn models_root(&self) -> PathBuf {
         models_root(&self.data_dir)
     }
@@ -260,7 +264,7 @@ impl RetrievalModels {
                 let status = BackendStatus::ready(
                     "onnx",
                     encoder.manifest().name.clone(),
-                    Some(encoder.report()),
+                    Some(&encoder.report()),
                 );
                 (Some(Arc::new(encoder)), status)
             }
@@ -279,7 +283,7 @@ impl RetrievalModels {
                 let status = BackendStatus::ready(
                     "onnx",
                     embedder.manifest().name.clone(),
-                    Some(embedder.report()),
+                    Some(&embedder.report()),
                 );
                 (Some(Arc::new(embedder)), status)
             }
@@ -298,7 +302,7 @@ impl RetrievalModels {
                 let status = BackendStatus::ready(
                     "onnx",
                     reranker.manifest().name.clone(),
-                    Some(reranker.report()),
+                    Some(&reranker.report()),
                 );
                 (Some(reranker), status)
             }

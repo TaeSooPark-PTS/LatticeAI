@@ -533,6 +533,21 @@ impl PolicyEngine for DefaultPolicyEngine {
                     PolicyDecision::Allow
                 }
             }
+            ActionKind::LocalInference { model, modality } => {
+                if !manifest.allows(Capability::ModelInference) {
+                    deny("capability", "actor may not run model inference")
+                } else if !model.starts_with("onnx") {
+                    deny(
+                        "local_inference",
+                        format!(
+                            "{} must run on a verified local ONNX model, not {model}",
+                            modality.slug()
+                        ),
+                    )
+                } else {
+                    PolicyDecision::Allow
+                }
+            }
             ActionKind::IpcCall { target, method } => {
                 if manifest.may_call.contains(target) {
                     PolicyDecision::Allow
@@ -598,6 +613,32 @@ mod tests {
             );
             assert_eq!(mutation.label(), "require_approval");
         }
+    }
+
+    #[test]
+    fn local_inference_needs_the_capability_and_a_local_onnx_model() {
+        let local = ActionKind::LocalInference {
+            model: "onnx-caption:vit".into(),
+            modality: lattice_harness_api::modality::Modality::ImageCaption,
+        };
+        assert!(ask(
+            ProcessRole::Orchestrator,
+            AutonomyMode::Strict,
+            local.clone()
+        )
+        .is_allowed());
+        assert_eq!(
+            ask(ProcessRole::ComputerUseAgent, AutonomyMode::Strict, local).label(),
+            "deny"
+        );
+        let remote = ActionKind::LocalInference {
+            model: "openai:dall-e".into(),
+            modality: lattice_harness_api::modality::Modality::ImageGeneration,
+        };
+        assert_eq!(
+            ask(ProcessRole::Orchestrator, AutonomyMode::Bypass, remote).label(),
+            "deny"
+        );
     }
 
     #[test]
