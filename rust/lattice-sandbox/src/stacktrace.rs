@@ -38,7 +38,7 @@ pub fn in_workspace(file: &str, workspace_root: &str) -> bool {
         .iter()
         .flatten()
         .any(|r| normal.starts_with(r) || normal.canonicalize().is_ok_and(|c| c.starts_with(r)));
-    let text = normal.to_string_lossy();
+    let text = normal.to_string_lossy().replace('\\', "/");
     inside && !VENDORED.iter().any(|v| text.contains(v))
 }
 

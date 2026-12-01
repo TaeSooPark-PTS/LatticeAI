@@ -161,8 +161,8 @@ mod tests {
             Some(format!("{WORKER_PATH_PREFIX}:/custom/bin").as_str())
         );
         assert_eq!(
-            lookup(&env, "LATTICEAI_AGENT_ROOT"),
-            Some("/rt/agent_workspace")
+            lookup(&env, "LATTICEAI_AGENT_ROOT").map(Path::new),
+            Some(Path::new("/rt").join("agent_workspace").as_path())
         );
     }
 
@@ -263,7 +263,10 @@ mod tests {
         cmd.cwd = Some(PathBuf::from("/work"));
         let probe = StaticProbe::new().with_env("PYTHONPATH", "/inherited");
         let value = worker_python_path(&cmd, &probe).expect("python path");
-        assert_eq!(value, "/bundle:/work:/inherited");
+        assert_eq!(
+            std::env::split_paths(&value).collect::<Vec<_>>(),
+            ["/bundle", "/work", "/inherited"].map(PathBuf::from)
+        );
     }
 
     #[test]

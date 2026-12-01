@@ -6,18 +6,21 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use lattice_harness_api::HarnessResult;
-use windows_sys::Win32::Foundation::{LocalFree, HLOCAL};
+use windows_sys::Win32::Foundation::{LocalFree, HLOCAL, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
     SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows_sys::Win32::Security::{
-    EqualSid, GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, DACL_SECURITY_INFORMATION,
-    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER,
+    EqualSid, GetSecurityDescriptorDacl, GetTokenInformation, IsWellKnownSid, TokenOwner,
+    TokenUser, WinBuiltinAdministratorsSid, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_INFORMATION_CLASS, TOKEN_OWNER, TOKEN_QUERY,
+    TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_APPEND_DATA, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, READ_CONTROL, SYNCHRONIZE, WRITE_DAC,
+    ReOpenFile, FILE_APPEND_DATA, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, READ_CONTROL, SYNCHRONIZE, WRITE_DAC, WRITE_OWNER,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -33,25 +36,20 @@ impl Drop for Local {
     }
 }
 
-struct UserSid(Vec<usize>);
+struct TokenInformation(Vec<usize>);
 
-impl UserSid {
-    fn current() -> io::Result<Self> {
-        let mut token = null_mut();
-        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+impl TokenInformation {
+    fn get(token: &OwnedHandle, class: TOKEN_INFORMATION_CLASS, size: usize) -> io::Result<Self> {
         let mut bytes = 0;
-        unsafe { GetTokenInformation(token.as_raw_handle(), TokenUser, null_mut(), 0, &mut bytes) };
-        if (bytes as usize) < std::mem::size_of::<TOKEN_USER>() {
+        unsafe { GetTokenInformation(token.as_raw_handle(), class, null_mut(), 0, &mut bytes) };
+        if (bytes as usize) < size {
             return Err(io::Error::last_os_error());
         }
         let mut buffer = vec![0usize; (bytes as usize).div_ceil(std::mem::size_of::<usize>())];
         if unsafe {
             GetTokenInformation(
                 token.as_raw_handle(),
-                TokenUser,
+                class,
                 buffer.as_mut_ptr().cast(),
                 bytes,
                 &mut bytes,
@@ -62,9 +60,37 @@ impl UserSid {
         }
         Ok(Self(buffer))
     }
+}
+
+struct UserSid {
+    token: OwnedHandle,
+    information: TokenInformation,
+}
+
+impl UserSid {
+    fn current() -> io::Result<Self> {
+        let mut token = null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+        let information =
+            TokenInformation::get(&token, TokenUser, std::mem::size_of::<TOKEN_USER>())?;
+        Ok(Self { token, information })
+    }
 
     fn raw(&self) -> PSID {
-        unsafe { (*self.0.as_ptr().cast::<TOKEN_USER>()).User.Sid }
+        unsafe { (*self.information.0.as_ptr().cast::<TOKEN_USER>()).User.Sid }
+    }
+
+    fn matches_administrators_default(&self, owner: PSID) -> io::Result<bool> {
+        if owner.is_null() || unsafe { IsWellKnownSid(owner, WinBuiltinAdministratorsSid) } == 0 {
+            return Ok(false);
+        }
+        let information =
+            TokenInformation::get(&self.token, TokenOwner, std::mem::size_of::<TOKEN_OWNER>())?;
+        let default = unsafe { (*information.0.as_ptr().cast::<TOKEN_OWNER>()).Owner };
+        Ok(!default.is_null() && unsafe { EqualSid(owner, default) } != 0)
     }
 
     fn text(&self) -> io::Result<String> {
@@ -111,12 +137,27 @@ fn restrict(file: &File, directory: bool) -> io::Result<()> {
     if result != 0 {
         return Err(io::Error::from_raw_os_error(result as i32));
     }
-    if owner.is_null() || unsafe { EqualSid(owner, sid.raw()) } == 0 {
+    let changed_owner = if !owner.is_null() && unsafe { EqualSid(owner, sid.raw()) } != 0 {
+        None
+    } else if sid.matches_administrators_default(owner)? {
+        let reopened = unsafe {
+            ReOpenFile(
+                handle,
+                WRITE_DAC | WRITE_OWNER,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+            )
+        };
+        if reopened == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        Some(unsafe { OwnedHandle::from_raw_handle(reopened) })
+    } else {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "object is owned by another user",
         ));
-    }
+    };
     let inherits = if directory { "OICI" } else { "" };
     let descriptor: Vec<u16> = format!(
         "D:P(A;{inherits};FA;;;{})(A;{inherits};FA;;;SY)",
@@ -151,12 +192,16 @@ fn restrict(file: &File, directory: bool) -> io::Result<()> {
             "private DACL missing",
         ));
     }
+    let (handle, owner_info, new_owner) = match &changed_owner {
+        Some(file) => (file.as_raw_handle(), OWNER_SECURITY_INFORMATION, sid.raw()),
+        None => (handle, 0, null_mut()),
+    };
     let result = unsafe {
         SetSecurityInfo(
             handle,
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-            null_mut(),
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | owner_info,
+            new_owner,
             null_mut(),
             dacl,
             null(),
@@ -220,4 +265,51 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> HarnessResult<()> {
         Ok(())
     })();
     result.map_err(|error| storage(&format!("write {}", path.display()), error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::Security::{GetSecurityDescriptorControl, SE_DACL_PROTECTED};
+
+    #[test]
+    fn private_storage_is_owned_by_the_user_and_does_not_inherit_permissions() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let dir = root.path().join("private");
+        ensure_private_dir(&dir, super::super::PRIVATE_DIR_MODE, crate::current_uid())
+            .expect("private dir");
+        let path = dir.join("state");
+        atomic_write(&path, b"secret").expect("private file");
+        for path in [&dir, &path] {
+            let file = open_for_acl(path).expect("open");
+            let mut owner = null_mut();
+            let mut acl = null_mut();
+            let mut descriptor = Local(null_mut());
+            assert_eq!(
+                unsafe {
+                    GetSecurityInfo(
+                        file.as_raw_handle(),
+                        SE_FILE_OBJECT,
+                        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                        &mut owner,
+                        null_mut(),
+                        &mut acl,
+                        null_mut(),
+                        &mut descriptor.0,
+                    )
+                },
+                0
+            );
+            let user = UserSid::current().expect("current user");
+            assert!(!owner.is_null() && unsafe { EqualSid(owner, user.raw()) } != 0);
+            assert!(!acl.is_null());
+            let mut control = 0;
+            let mut revision = 0;
+            assert_ne!(
+                unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) },
+                0
+            );
+            assert_ne!(control & SE_DACL_PROTECTED, 0);
+        }
+    }
 }
