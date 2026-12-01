@@ -152,10 +152,10 @@ Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgr
 
 ## 에이전트 루프 및 내구성 워크플로 규칙 (9.6.0 / 13.2.0)
 
-단일 에이전트 추론 루프(`latticeai/core/agent/`)와 내구성 DAG 워크플로 엔진(`rust/lattice-agent/src/kernel/workflow.rs`)은 관측 가능하고 평가됩니다. 이를 변경할 때는 다음 불변성을 유지해야 합니다.
+Rust 단일 에이전트 루프(`rust/lattice-agent/src/kernel/agentloop/`)와 내구성 DAG 워크플로 엔진(`rust/lattice-agent/src/kernel/workflow/`)은 관측 가능하고 평가됩니다. 이를 변경할 때는 다음 불변성을 유지해야 합니다.
 
-- 모든 실행은 `LoopTrace`(`latticeai/core/agent_trace.py`)를 포함합니다: LLM 호출, 파싱 오류(복구 여부 포함), 포맷 복구, 교정, 도구 실행 결과, 재시도. API는 각 에이전트 응답에 `loop`(트레이스 요약)를 반환하므로 이를 제거하거나 우회하지 마십시오.
-- 내구성 다단계 워크플로(`rust/lattice-agent/src/kernel/workflow.rs`의 `DurableWorkflowStore`)는 모든 단계 전후에 원자적으로 체크포인트를 기록하고, 재시작 간 SHA-256 `idempotency_ledger` 리플레이를 강제하며, `requires_approval` 단계를 상수 시간 `WaitingApproval` 토큰 뒤에 게이트하고, 최종 실패 시 변이 이전 파일 스냅샷을 복원하며, `USED_BY_AGENT` / `GENERATED_BY` Brain 출처(provenance) 엣지를 방출합니다.
+- 모든 실행은 `LoopTrace`(`rust/lattice-agent/src/kernel/trace.rs`)를 포함합니다: LLM 호출, 파싱 오류(복구 여부 포함), 포맷 복구, 교정, 도구 실행 결과, 재시도. API는 각 에이전트 응답에 `loop`(트레이스 요약)를 반환하므로 이를 제거하거나 우회하지 마십시오.
+- 내구성 다단계 워크플로(`rust/lattice-agent/src/kernel/workflow/`의 `DurableWorkflowStore`)는 모든 단계 전후에 원자적으로 체크포인트를 기록하고, 재시작 간 SHA-256 `idempotency_ledger` 리플레이를 강제하며, `requires_approval` 단계를 상수 시간 `WaitingApproval` 토큰 뒤에 게이트하고, 최종 실패 시 변이 이전 파일 스냅샷을 복원하며, `USED_BY_AGENT` / `GENERATED_BY` Brain 출처(provenance) 엣지를 방출합니다.
 - 무상태 워커 연산 재시도는 `latticeai/api/worker_resilience.py`(`x-lattice-idempotency-key` 병합 및 단항 타임아웃 격리)와 짝을 이루는 `WorkerSeamClient::post_idempotent_json`(`rust/lattice-core/src/worker.rs`)을 사용하며, `rust/lattice-host/tests/roadmap_section16_suite.rs`가 섹션 16.1~16.4 엔드투엔드 RAG, 이중 시간 진화, 클라우드 시크릿 파일 경계, 장애 복구 불변성을 고정합니다.
 - 소형/약한 모델 허용 오차(tolerance)는 `extract_action_details`에 위치합니다: think 블록 제거, 코드 펜스 추출, 객체 슬라이싱, 후행 쉼표 복구, Python 리터럴 복구. 새로운 복구 규칙은 결정론적이어야 하며 `repairs`에 보고되어야 합니다.
 - 루프 검증기(verifier)는 실패 시 안전하게 닫힙니다(fail-closed): 검증할 수 없는 결과는 성공으로 보고되는 대신 `NEEDS_REVIEW`로 귀결되어 검토 대기열(review queue)로 들어갑니다. 이 로직은 `lattice-agent`(`kernel/agentloop/verification.rs`)에 있으며 해당 크레이트의 자체 테스트로 검증됩니다. `scripts/agent_eval.py`는 존재하지 않습니다(스크립트 모델 하니스는 CI 게이트 역할이 종료되어 11.8.0에서 삭제됨).
@@ -230,9 +230,9 @@ grep -R "ltcai-[0-9]\+\.[0-9]\+\.[0-9]\+\.vsix" -n README.md RELEASE.md docs/*.m
 
 ### 문서 업데이트 정책
 
-버전 숫자만 바꾸거나 한 줄 요약만 추가하지 않습니다. 코드 변경과 맞춰 README.md, README.ko.md, AGENTS.md, docs/ko/AGENTS.md, SECURITY.md, 아키텍처 문서의 실제 본문을 동기화합니다. `rg`로 삭제된 모듈과 오래된 현재 버전 참조를 검사하되, 명확히 구분된 역사 기록은 유지합니다.
+릴리스 또는 아키텍처가 바뀌면 같은 변경에서 영향받는 영어·한국어 미러의 실제 본문을 모두 업데이트해야 합니다. 버전 문자열만 바꾸거나 한 줄 요약으로 관련 절의 본문 수정을 대체하는 것은 금지합니다. 코드 차이와 매니페스트를 README, 릴리스 노트, 변경 이력, AGENTS, 보안 정책, 아키텍처 및 크레이트 지도와 대조해 바뀐 책임, 신뢰 경계, 선행 조건과 설정·이전 절차를 해당 본문에 기록합니다.
 
-코드 변경이 문서에 영향을 줄 때는 동일한 커밋에서 문서를 업데이트합니다.
+커밋 전에 영어·한국어 활성 문서 전체를 `rg`로 검사해 삭제된 모듈, 폐기된 런타임 경로, 옛 의존성, 이전 버전을 현재처럼 쓰는 참조를 찾습니다. 활성 문서에 남은 낡은 참조가 0건일 때만 통과입니다. 역사 기록이라고 명확히 표시된 항목은 유지하고 검색어와 유지한 역사 기록을 보고합니다. `npm run docs:check-current`와 `npm run docs:check-languages`도 실행합니다.
 
 명시적인 요청이 없는 한 별도의 문서 정리용 커밋을 따로 만들지 않습니다.
 
@@ -250,6 +250,8 @@ grep -R "ltcai-[0-9]\+\.[0-9]\+\.[0-9]\+\.vsix" -n README.md RELEASE.md docs/*.m
 ---
 
 ## 테스트 요구사항
+
+Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이어 실행하려면 PowerShell 7.4 이상을 사용하고 단계 시작 부분에 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`를 모두 설정합니다. 그렇지 않으면 이름을 붙인 별도 단계로 나눠 뒤 명령의 성공이 앞 명령의 실패를 가리지 않게 합니다.
 
 완료 전 필수 사항:
 

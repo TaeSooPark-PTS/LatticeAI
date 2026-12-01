@@ -19,6 +19,8 @@ existed at that release.
 - Introduces an opt-in, model-agnostic Rust harness for model backends, retrieval, memory, constrained execution, macOS interaction, IPC, and evaluation.
 - Updates the desktop to Tauri 2.13 and the dialog plugin to 2.9.0. Linux GTK dependencies now select glib 0.22.11 instead of the version affected by GHSA-wrw7-89jp-8q8g. macOS and Windows use their native desktop stacks.
 
+- Native Windows role transport uses framed in-process channels without a TCP listener or socket files; Unix retains private peer-authenticated sockets. The supervised Windows worker and CLI use native lifecycle handling. On Windows the read-only CLI resolves only from fixed machine-wide tool directories, and protected system paths are denied before writes.
+
 [Release notes](releases/RELEASE_NOTES_v15.1.0.md).
 
 ## [15.0.2] - 2026-11-30 — Native Runtime, Living Studio

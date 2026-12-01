@@ -160,7 +160,7 @@ pip install --upgrade ltcai
 - All new retrieval settings are listed in the
   [14.2.0 release notes](releases/RELEASE_NOTES_v14.2.0.md#environment-variables).
 
-### 6.5 Native Text Models (Unreleased)
+### 6.5 Native ONNX Search and Reranking (15.1.0)
 - torch, torchvision, sentence-transformers, and transformers are no longer
   installed or used, and the `rag` pip extra is gone. Text embedding and
   cross-encoder reranking run natively in `lattice-host` through ONNX Runtime.

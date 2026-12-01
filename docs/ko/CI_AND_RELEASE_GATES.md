@@ -53,7 +53,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `lattice-agent`·`lattice-platform`·`lattice-chat`·`lattice-host` nextest 및 doctest.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-windows`, `tauri-check`, `docker-smoke`)
-- **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다.
+- **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
 - **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: `macos-latest`에서 `cargo test --manifest-path src-tauri/Cargo.toml`을 실행해 `PortPolicy::PinnedProduction`, 설정/권한 정합성, 게이트웨이 생명주기를 검증합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고 `docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version`을 스모크 검증합니다.
 

@@ -54,8 +54,7 @@ readers share `admin`'s one audit writer.
 A handler here that re-derives "is this allowed" has forked
 `lattice_agent::kernel::permission`. A module here that opens the graph directly
 has become a second writer. Both are the failure this boundary exists to
-prevent. Compute — inference, the document parser/generator matrix, ASR — stays
-with the Python worker.
+prevent. Inference can use direct provider HTTP or the host's allowlisted worker seam. The Python worker covers ASR and selected parsing/compute; `lattice-render` owns native document export, and the host wires ONNX retrieval through `lattice-rag`. The native computer-use routes receive a host-provided actuator; they do not forward pointer actions to the worker.
 
 ## Where do I add…
 
@@ -72,7 +71,7 @@ which carries its own `require_user` and is therefore `toolsurface::plugins`'.
 **…a new tool?** `toolsurface/tools/`, in the file named for what it *touches*
 (`fs`, `shell`, `knowledge`, `downloads`, `meta`), plus its class in
 `tools::governance_for`, which `lattice-host` reads from outside the crate.
-Filesystem writes go through `lattice_agent::sandbox::Workspace` so the agent's
+Filesystem writes go through `lattice_agent::tools::sandbox::Workspace` so the agent's
 `write_file`, `/tools/write_file` and an approved change proposal share one path
 policy. A tool that runs *inside an agent turn* is not added here at all — its
 handler is `lattice_agent::tools`, and this crate only exposes it over HTTP.

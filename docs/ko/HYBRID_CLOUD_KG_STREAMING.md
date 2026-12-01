@@ -45,7 +45,7 @@ POST /api/network-boundary/policy
 ### 멀티모달 / 비디오
 클라우드 멀티모달 *스트리밍* 경로는 존재하지 않습니다. 프로바이더 어댑터 형태로 작성되었던 `multimodal_streaming` 모듈은 어떤 프로바이더나 라우트에도 연결되지 않았고, 설계 초안이 실제 기능처럼 보이지 않도록 11.5.2에서 삭제되었습니다.
 
-멀티모달 수집 자체는 로컬 기능이며 이 문서의 클라우드 경계와는 별개입니다(`lattice_brain/ingestion/routing.py` 및 `allow_multimodal` 게이트 참고). 향후 클라우드 비디오 프로바이더가 도입된다면 git 이력에서 해당 모듈(`latticeai/services/multimodal_streaming.py`, 11.5.2 제거)을 복구할 수 있습니다.
+멀티모달 수집 자체는 로컬 기능이며 이 문서의 클라우드 경계와는 별개입니다(`lattice-ingest`의 `document_structure.rs`가 네이티브 문서 관찰을 처리하며, `allow_multimodal`은 클라우드 정책 설정입니다). 향후 클라우드 비디오 프로바이더가 도입된다면 git 이력에서 해당 모듈(`latticeai/services/multimodal_streaming.py`, 11.5.2 제거)을 복구할 수 있습니다.
 
 ### UI
 `NetworkBoundaryPanel`(React) + `GET /api/network-boundary/ui-state`:

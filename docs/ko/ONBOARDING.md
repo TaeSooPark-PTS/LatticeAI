@@ -4,9 +4,11 @@
 
 ## Mac에 설치하기
 
-Apple Silicon Mac에서 [Lattice AI_15.0.2_aarch64.dmg](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.0.2/Lattice.AI_15.0.2_aarch64.dmg)를 다운로드하세요. 파일을 열고 **Lattice AI**를 **응용 프로그램** 폴더로 옮깁니다.
+Apple Silicon Mac에서 [최신 Apple Silicon DMG](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest)를 다운로드하세요. 파일을 열고 **Lattice AI**를 **응용 프로그램** 폴더로 옮깁니다.
 
 처음 열면 언어와 로컬 소유자 프로필을 설정하고 내 컴퓨터에 맞는 추천 모델을 내려받습니다. **자료 → 문서 추가**에서 파일을 선택하세요. 파일이 추가되면 대화창으로 돌아가 문서에 대해 질문하고 답변에 붙은 인용을 눌러 출처를 확인할 수 있습니다.
+
+채팅 모델과 ONNX 검색 모델은 별개입니다. 키워드 검색은 검색 모델 없이도 동작합니다. 벡터·이미지 검색을 사용하려면 [모델 설정 안내](MODEL_POLICY.md)에 따라 검증된 검색 모델 파일을 설치하고 이전 모델의 인덱스를 다시 만드세요.
 
 ## 웹 스튜디오와 CLI
 

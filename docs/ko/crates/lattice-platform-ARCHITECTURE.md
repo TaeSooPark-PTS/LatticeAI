@@ -40,13 +40,13 @@ adminops/      설치 환경 운영 및 감사
 | `lattice-agent` (kernel) | 이를 실행해도 **되는가(may)**, 그리고 무엇을 **수행(do)**하는가? | `block_reason_for_tool`, 루프 게이트, 네이티브 `write_file` |
 | `lattice-core` | 무엇이 **진실(true)**인가? | 그래프, 단일 그래프 작성자(`GraphWriter`), 상태 파일들 |
 
-이 크레이트의 핸들러가 "이 작업이 허용되는가"를 자체적으로 다시 도출한다면 `lattice_agent::kernel::permission`을 포크한 것입니다. 이 크레이트의 모듈이 그래프를 직접 열어 수정한다면 두 번째 작성자가 된 것입니다. 두 경우 모두 이 경계가 방지하고자 하는 실패 모드입니다. 추론, 문서 파서/생성기 매트릭스, ASR과 같은 연산(compute)은 Python 워커에 남습니다.
+이 크레이트의 핸들러가 "이 작업이 허용되는가"를 자체적으로 다시 도출한다면 `lattice_agent::kernel::permission`을 포크한 것입니다. 이 크레이트의 모듈이 그래프를 직접 열어 수정한다면 두 번째 작성자가 된 것입니다. 두 경우 모두 이 경계가 방지하고자 하는 실패 모드입니다. 추론은 제공자 HTTP에 직접 연결하거나 호스트의 허용 목록 워커 경계를 거칩니다. Python 워커는 음성 전사와 일부 파싱·연산을 맡습니다. 네이티브 문서 내보내기는 `lattice-render`가 담당하며, 호스트는 `lattice-rag`를 통해 ONNX 검색을 연결합니다. 네이티브 컴퓨터 조작 경로는 호스트가 주입한 액추에이터를 사용하고 포인터 동작을 워커에 전달하지 않습니다.
 
 ## 어디에 추가해야 하나요?
 
 **…새로운 라우트 패밀리?** 해당 주제를 이름으로 갖는 도메인 안에 새 모듈을 만들고, `(method, path)` 쌍을 나열하는 `MOUNTED: &[(&str, &str)]`와 `router(state) -> Router` 팩토리를 정의한 뒤 `lattice-host`의 `gateway/product.rs`에 마운트합니다. 한 모듈이 정확히 하나의 라우트 패밀리를 소유하므로 두 작업 패키지가 같은 파일을 동시에 편집할 일이 없습니다. `lattice-host`는 라우터를 빌드하기 *전에* 모든 `MOUNTED`의 합집합에 중복이 없음을 검증하므로, 이중 마운트는 생성자 패닉이 아닌 명확한 어설션으로 잡힙니다. 만약 라우트가 **페이지 셸**이라면 `shell/ui_redirects`의 308 리다이렉트로 추가합니다(단, 자체 `require_user`를 가지는 `GET /plugins/sdk`는 예외적으로 `toolsurface::plugins`에 속합니다).
 
-**…새로운 도구?** `toolsurface/tools/` 아래에서 해당 도구가 *다루는 대상*의 이름을 딴 파일(`fs`, `shell`, `knowledge`, `downloads`, `meta`)에 추가하고, 외부의 `lattice-host`가 읽는 `tools::governance_for`에 등급을 등록합니다. 파일시스템 쓰기는 `lattice_agent::sandbox::Workspace`를 거치므로 에이전트의 `write_file`, `/tools/write_file`, 승인된 변경 제안이 모두 단일 경로 정책을 공유합니다. *에이전트 턴 내부에서* 실행되는 도구는 이곳에 추가하지 않습니다 — 그 핸들러는 `lattice_agent::tools`에 있으며 이 크레이트는 이를 HTTP로 노출할 뿐입니다.
+**…새로운 도구?** `toolsurface/tools/` 아래에서 해당 도구가 *다루는 대상*의 이름을 딴 파일(`fs`, `shell`, `knowledge`, `downloads`, `meta`)에 추가하고, 외부의 `lattice-host`가 읽는 `tools::governance_for`에 등급을 등록합니다. 파일시스템 쓰기는 `lattice_agent::tools::sandbox::Workspace`를 거치므로 에이전트의 `write_file`, `/tools/write_file`, 승인된 변경 제안이 모두 단일 경로 정책을 공유합니다. *에이전트 턴 내부에서* 실행되는 도구는 이곳에 추가하지 않습니다 — 그 핸들러는 `lattice_agent::tools`에 있으며 이 크레이트는 이를 HTTP로 노출할 뿐입니다.
 
 **…워크플로 노드, 훅, 또는 검토 항목 유형?** `governance/`에 추가합니다. 변경을 스테이징하는 모든 항목은 기반 SHA(base SHA)를 함께 기록합니다. 승인 시점에 기반 SHA가 더 이상 일치하지 않으면 병합이나 조용한 덮어쓰기가 아니라 **409**를 반환해야 합니다.
 

@@ -23,6 +23,8 @@
 - Python torch 검색 스택과 Python 포인터 조작 및 중복 도구 거버넌스를 제거했습니다. Rust 호스트가 ONNX Runtime으로 텍스트·이미지 임베딩과 텍스트 재랭킹을 수행합니다. 검증된 모델 파일을 명시적으로 설치한 뒤 새 모델에 맞춰 인덱스를 다시 만들어야 합니다. 이미지 검색은 지원하며 이미지 캡션은 지원하지 않습니다.
 - 데스크톱을 Tauri 2.13과 대화상자 플러그인 2.9.0으로 올렸습니다. Linux GTK 의존성이 GHSA-wrw7-89jp-8q8g의 영향 버전 대신 glib 0.22.11을 선택하며, macOS와 Windows는 각 플랫폼의 네이티브 데스크톱 스택을 사용합니다.
 
+- 15.0.x에서 올릴 때는 데이터 디렉터리를 백업하고 네이티브 ONNX [설치 및 재인덱싱 절차](OPERATIONS.md)를 따른 뒤 벡터 검색을 사용하기 전에 상태를 확인합니다. Windows 역할 통신은 호스트 내부로 제한하고 Unix는 비공개 소켓의 피어 자격을 확인합니다. 역할 분리는 역할별 운영체제 프로세스 격리를 뜻하지 않습니다.
+
 [릴리스 노트](releases/RELEASE_NOTES_v15.1.0.md).
 
 빌드 산출물 — `dist/ltcai-15.1.0-py3-none-any.whl`, `dist/ltcai-15.1.0.tar.gz`, `ltcai-15.1.0.tgz`, `dist/ltcai-15.1.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.1.0_aarch64.dmg`.

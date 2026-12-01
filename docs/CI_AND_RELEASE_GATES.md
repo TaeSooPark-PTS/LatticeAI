@@ -59,7 +59,7 @@ Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`c
 - **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `cargo nextest run` + `cargo test --doc` for `lattice-agent`, `lattice-platform`, `lattice-chat`, and `lattice-host`.
 
 ### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)
-- **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest`, exercising Windows handle-pinned `safe_io.rs` and path semantics.
+- **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
 - **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: runs `cargo test --manifest-path src-tauri/Cargo.toml` on `macos-latest`, verifying `PortPolicy::PinnedProduction`, config/capability parity, and gateway lifecycle state.
 - **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile` and runs `docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version`.
 

@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../PUBLIC_MODE.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./PUBLIC_MODE.md)
 
-# Lattice AI 로컬 / 퍼블릭 모드 (v9.6.0)
+# Lattice AI 로컬 / 퍼블릭 모드
 
-Lattice AI는 두 가지 런타임 모드를 지원합니다.
+`ltcai` 실행기는 Rust 호스트를 시작하고 필요한 경우 루프백 전용 Python 워커를 설정합니다. 호스트를 시작하기 전에 런타임 모드를 선택하세요.
 
 ## 로컬 모드 (Local Mode)
 
@@ -12,7 +12,7 @@ Mac에서 MLX-VLM, 로컬 파일, 이미지 분석, 데스크톱 인접 도구�
 LATTICEAI_MODE=local \
 LATTICEAI_DATA_DIR="$PWD/.ltcai" \
 LATTICEAI_BRAIN_DIR="$PWD/.ltcai-brain" \
-python server.py
+ltcai
 ```
 
 기본값:
@@ -30,6 +30,7 @@ Render, Fly.io, Railway, VPS 또는 Docker 호스트와 같은 공개 서버에�
 
 ```bash
 LATTICEAI_MODE=public \
+LATTICEAI_REQUIRE_AUTH=true \
 LATTICEAI_ENABLE_TELEGRAM=false \
 LATTICEAI_ALLOW_LOCAL_MODELS=false \
 LATTICEAI_DATA_DIR=/data \
@@ -38,7 +39,7 @@ LATTICEAI_PUBLIC_MODEL=openai:gpt-4o-mini \
 LATTICEAI_INVITE_GATE_ENABLED=true \
 LATTICEAI_INVITE_CODE="$(openssl rand -hex 24)" \
 OPENAI_API_KEY=... \
-python server.py
+ltcai
 ```
 
 지원되는 퍼블릭 모델 접두사:
