@@ -8,8 +8,15 @@ use tokio::process::Command;
 use crate::tools::command::Validated;
 use crate::tools::sandbox::{ToolError, Workspace, MAX_COMMAND_OUTPUT, MAX_COMMAND_SECONDS};
 
+#[cfg(not(windows))]
 pub const SAFE_EXECUTABLE_PATH: &str =
     "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin";
+
+#[cfg(windows)]
+pub const SAFE_EXECUTABLE_PATH: &str =
+    r"C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;C:\Program Files\ripgrep";
+
+const PATH_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
 pub const NATIVE_EXECUTABLES: [&str; 8] = ["cat", "find", "head", "ls", "pwd", "rg", "tail", "wc"];
 
@@ -45,8 +52,20 @@ pub fn sandbox_env(
 }
 
 pub fn which(executable: &str) -> Option<PathBuf> {
-    for directory in SAFE_EXECUTABLE_PATH.split(':') {
-        let candidate = Path::new(directory).join(executable);
+    if executable.is_empty()
+        || !executable
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return None;
+    }
+    let file = if cfg!(windows) {
+        format!("{executable}.exe")
+    } else {
+        executable.to_owned()
+    };
+    for directory in SAFE_EXECUTABLE_PATH.split(PATH_SEPARATOR) {
+        let candidate = Path::new(directory).join(&file);
         let Ok(metadata) = std::fs::metadata(&candidate) else {
             continue;
         };
@@ -171,7 +190,9 @@ mod tests {
         assert_eq!(env["PATH"], SAFE_EXECUTABLE_PATH);
         assert!(
             !SAFE_EXECUTABLE_PATH.contains('.')
-                || !SAFE_EXECUTABLE_PATH.split(':').any(|p| p.is_empty()),
+                || !SAFE_EXECUTABLE_PATH
+                    .split(PATH_SEPARATOR)
+                    .any(|p| p.is_empty()),
             "an empty PATH entry means the current directory"
         );
     }
@@ -180,10 +201,12 @@ mod tests {
     fn resolution_happens_on_the_fixed_path_only() {
         assert!(which("ls").is_some(), "ls must exist on the safe PATH");
         assert!(which("definitely-not-a-real-binary").is_none());
+        assert!(which("../ls").is_none());
+        assert!(which("/usr/bin/ls").is_none());
         let resolved = which("ls").expect("ls");
         assert!(
             SAFE_EXECUTABLE_PATH
-                .split(':')
+                .split(PATH_SEPARATOR)
                 .any(|dir| resolved.starts_with(dir)),
             "{resolved:?} came from outside the safe PATH"
         );

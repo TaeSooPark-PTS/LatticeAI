@@ -655,7 +655,10 @@ mod tests {
             std::env::var(NATIVE_READONLY_ENV).is_err()
         );
         assert!(!ToolConfig::default().native_readonly);
-        assert_eq!(config.blocked_write_prefixes.len(), 8);
+        assert_eq!(
+            config.blocked_write_prefixes,
+            crate::kernel::policy::default_blocked_write_prefixes()
+        );
         assert!(config.brain_dir.ends_with(".ltcai-brain") || config.brain_dir.is_absolute());
         let configured = ToolConfig::default()
             .with_role(Some("owner".into()))

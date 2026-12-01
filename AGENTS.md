@@ -141,6 +141,8 @@ When refactoring:
 
 `lattice-harness-api` defines contracts and `lattice-harness` orchestrates the eight pillars: execution, model backends, retrieval, memory, sandboxing, desktop interaction, IPC, and evaluation. Dedicated backend, RAG, memory, sandbox, computer, and IPC crates implement these boundaries. The Rust host owns ONNX Runtime text/image embedding and reranking; the Python worker no longer owns those operations or pointer and tool governance paths. Keep approval and missing-model behavior explicit; model assets must be verified and installed before use, never fetched by a query.
 
+On Windows, read-only CLI tools resolve only from the fixed machine-wide Git for Windows and ripgrep install directories; never add workspace or user PATH entries or fall back to a shell.
+
 ## Knowledge Graph Rules
 
 Knowledge Graph changes must:

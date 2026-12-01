@@ -31,7 +31,26 @@ fn absolute(value: &str) -> std::path::PathBuf {
     resolve_soft(&candidate)
 }
 
+fn windows_policy_path(value: &str) -> String {
+    let path = value.replace('\\', "/");
+    path.strip_prefix("//?/")
+        .unwrap_or(&path)
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
 pub fn is_blocked(normalized: &str, prefixes: &[String]) -> bool {
+    if cfg!(windows) {
+        let candidate = windows_policy_path(normalized);
+        return prefixes.iter().any(|prefix| {
+            let prefix = windows_policy_path(prefix);
+            !prefix.is_empty()
+                && (candidate == prefix
+                    || candidate
+                        .strip_prefix(&prefix)
+                        .is_some_and(|rest| rest.starts_with('/')))
+        });
+    }
     prefixes.iter().any(|prefix| {
         normalized == prefix.trim_end_matches('/') || normalized.starts_with(prefix.as_str())
     })
@@ -143,16 +162,42 @@ mod tests {
             "/Library/LaunchAgents/x.plist",
         ] {
             assert!(is_blocked(blocked, &prefixes), "{blocked}");
-            assert_eq!(
-                local_write(&prefixes, &args(json!({"path": blocked, "content": "x"})))
-                    .expect_err("blocked")
-                    .message,
-                "차단된 시스템 경로에는 쓸 수 없습니다."
-            );
+            if cfg!(unix) {
+                assert_eq!(
+                    local_write(&prefixes, &args(json!({"path": blocked, "content": "x"})))
+                        .expect_err("blocked")
+                        .message,
+                    "차단된 시스템 경로에는 쓸 수 없습니다."
+                );
+            }
         }
         for allowed in ["/etcetera/a", "/home/u/etc/a", "/tmp/a"] {
             assert!(!is_blocked(allowed, &prefixes), "{allowed}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_prefixes_protect_the_directory_not_its_neighbours() {
+        let prefixes = default_blocked_write_prefixes();
+        for root in &prefixes[8..] {
+            let root = root.trim_end_matches(['/', '\\']);
+            assert!(is_blocked(root, &prefixes));
+            assert!(is_blocked(&format!(r"{root}\child.txt"), &prefixes));
+            assert!(!is_blocked(&format!("{root}-fixture"), &prefixes));
+        }
+
+        let temp = tempfile::tempdir().expect("temp");
+        let protected = temp.path().join("protected");
+        let target = protected.join("note.txt");
+        let prefixes = vec![format!("{}/", protected.display())];
+        assert_eq!(
+            local_write(&prefixes, &args(json!({"path": target, "content": "x"})))
+                .expect_err("blocked")
+                .message,
+            "차단된 시스템 경로에는 쓸 수 없습니다."
+        );
+        assert!(!protected.exists());
     }
 
     #[test]
