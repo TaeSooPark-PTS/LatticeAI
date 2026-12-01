@@ -117,9 +117,21 @@ fn the_constants_match_the_python_tables() {
     );
     assert_eq!(
         manifest()["which_paths"],
-        json!([SAFE_EXECUTABLE_PATH]),
-        "the validator searched some other PATH"
+        json!([&constants["safe_executable_path"]]),
+        "the frozen Python resolver searched a different PATH than its safe PATH"
     );
+    if cfg!(windows) {
+        let resolver_path = std::env::split_paths(SAFE_EXECUTABLE_PATH).collect::<Vec<_>>();
+        assert_eq!(
+            resolver_path,
+            [
+                std::path::PathBuf::from(r"C:\Program Files\Git\usr\bin"),
+                std::path::PathBuf::from(r"C:\Program Files\Git\bin"),
+                std::path::PathBuf::from(r"C:\Program Files\ripgrep"),
+            ],
+            "the Windows resolver must only search the approved machine-wide directories"
+        );
+    }
 }
 
 #[test]
