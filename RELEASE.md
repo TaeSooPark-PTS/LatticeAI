@@ -2,10 +2,10 @@
 
 # Lattice AI Release Guide
 
-This document is the single checklist and canonical release ledger for building, verifying, and publishing Lattice AI across `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, and macOS Apple Silicon DMG releases.
+This document is the single checklist and canonical release ledger for building, verifying, and publishing Lattice AI across `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, macOS Apple Silicon DMG, and Windows x64 NSIS/MSI installer releases.
 
 > **CI-gated automatic Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
-> `main` is PR-gated with every core CI check required and the branch up to date. Full CI runs on PRs and manual dispatch, not every `main` push. A `main` push starts `release.yml`, which verifies the merged PR's full green CI and identical tree, checks version consistency and bilingual release docs, tags and builds exact-version assets, then chains `publish.yml` for npm, PyPI, Marketplace, and Open VSX. CD verifies the tagged tree independently. Automatic releases skip `[skip release]` / `[no release]` and already-published versions. Tag pushes and manual runs still require a verified PR or a dispatched full CI run on the exact `main` commit.
+> `main` is PR-gated with every core CI check required and the branch up to date. Full CI runs on PRs and manual dispatch, not every `main` push. A `main` push starts `release.yml`, which verifies the merged PR's full green CI and identical tree, checks version consistency and bilingual release docs, tags and builds exact-version assets (core packages, macOS Apple Silicon DMG, and Windows x64 NSIS/MSI installers), then chains `publish.yml` for npm, PyPI, Marketplace, and Open VSX. CD verifies the tagged tree independently. Automatic releases skip `[skip release]` / `[no release]` and already-published versions. Tag pushes and manual runs still require a verified PR or a dispatched full CI run on the exact `main` commit.
 
 > **Exact-version artifact publishing only (never use wildcards)**:
 > Manual fallback commands must always name exact-version files:
@@ -14,6 +14,8 @@ This document is the single checklist and canonical release ledger for building,
 > - VS Code Marketplace: `vsce publish --packagePath dist/ltcai-X.Y.Z.vsix`
 > - Open VSX: `ovsx publish dist/ltcai-X.Y.Z.vsix`
 > - macOS DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_X.Y.Z_aarch64.dmg`
+> - Windows NSIS: `src-tauri/target/release/bundle/nsis/Lattice AI_X.Y.Z_x64-setup.exe`
+> - Windows MSI: `src-tauri/target/release/bundle/msi/Lattice AI_X.Y.Z_x64_en-US.msi`
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 

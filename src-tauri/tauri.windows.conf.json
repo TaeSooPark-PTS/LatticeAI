@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "icon": [
+      "../static/favicon.ico",
+      "../static/icons/icon-192.png",
+      "../static/icons/icon-512.png"
+    ]
+  }
+}

@@ -2,10 +2,10 @@
 
 # Lattice AI 릴리스 가이드
 
-이 문서는 `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, macOS Apple Silicon DMG 배포를 한 번에 관리하기 위한 체크리스트이자 정본 릴리스 원장입니다.
+이 문서는 `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, macOS Apple Silicon DMG, Windows x64 NSIS/MSI 설치 프로그램 배포를 한 번에 관리하기 위한 체크리스트이자 정본 릴리스 원장입니다.
 
 > **CI 게이트 기반 자동 Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
-> `main`은 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 요구합니다. 전체 CI는 PR과 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 실행해 머지된 PR의 전체 CI 통과와 트리 일치를 확인합니다. 버전 일치와 이중 언어 릴리스 문서를 검사한 뒤 태그와 정확한 버전의 산출물을 만들고, `publish.yml`을 호출해 npm, PyPI, Marketplace, Open VSX에 배포합니다. CD는 태그 트리를 독립 검증합니다. 자동 릴리스는 `[skip release]` / `[no release]` 또는 이미 배포된 버전을 건너뜁니다. 태그 푸시·수동 실행에도 검증된 PR 또는 해당 `main` 커밋의 전체 수동 CI 통과 기록이 필요합니다.
+> `main`은 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 요구합니다. 전체 CI는 PR과 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 실행해 머지된 PR의 전체 CI 통과와 트리 일치를 확인합니다. 버전 일치와 이중 언어 릴리스 문서를 검사한 뒤 태그와 정확한 버전의 산출물(핵심 패키지, macOS Apple Silicon DMG, Windows x64 NSIS/MSI 설치 프로그램)을 만들고, `publish.yml`을 호출해 npm, PyPI, Marketplace, Open VSX에 배포합니다. CD는 태그 트리를 독립 검증합니다. 자동 릴리스는 `[skip release]` / `[no release]` 또는 이미 배포된 버전을 건너뜁니다. 태그 푸시·수동 실행에도 검증된 PR 또는 해당 `main` 커밋의 전체 수동 CI 통과 기록이 필요합니다.
 
 > **정확한 버전 파일명만 사용 (와일드카드 업로드 금지)**:
 > 수동 폴백 배포 시에는 반드시 정확한 버전 파일명을 지정합니다.
@@ -14,6 +14,8 @@
 > - VS Code Marketplace: `vsce publish --packagePath dist/ltcai-X.Y.Z.vsix`
 > - Open VSX: `ovsx publish dist/ltcai-X.Y.Z.vsix`
 > - macOS DMG: `src-tauri/target/release/bundle/dmg/Lattice AI_X.Y.Z_aarch64.dmg`
+> - Windows NSIS: `src-tauri/target/release/bundle/nsis/Lattice AI_X.Y.Z_x64-setup.exe`
+> - Windows MSI: `src-tauri/target/release/bundle/msi/Lattice AI_X.Y.Z_x64_en-US.msi`
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 

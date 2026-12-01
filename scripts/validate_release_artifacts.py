@@ -52,6 +52,10 @@ NPM_SMOKE_ENTRIES = (
     "package/static/app/asset-manifest.json",
 )
 
+CORE_KINDS = ("wheel", "sdist", "tgz", "vsix")
+WINDOWS_INSTALLER_KINDS = ("nsis", "msi")
+BINARY_INSTALLER_KINDS = ("dmg", *WINDOWS_INSTALLER_KINDS)
+
 
 def expected_names(version: str) -> dict[str, str]:
     return {
@@ -60,13 +64,20 @@ def expected_names(version: str) -> dict[str, str]:
         "tgz": f"ltcai-{version}.tgz",
         "vsix": f"ltcai-{version}.vsix",
         "dmg": f"Lattice AI_{version}_aarch64.dmg",
+        "nsis": f"Lattice AI_{version}_x64-setup.exe",
+        "msi": f"Lattice AI_{version}_x64_en-US.msi",
     }
 
 
 def github_asset_name(name: str, version: str) -> str:
-    dmg = expected_names(version)["dmg"]
-    normalized = f"Lattice.AI_{version}_aarch64.dmg"
-    return {dmg: normalized, f"{dmg}.sha256": f"{normalized}.sha256"}.get(name, name)
+    names = expected_names(version)
+    aliases: dict[str, str] = {}
+    for kind in BINARY_INSTALLER_KINDS:
+        raw = names[kind]
+        normalized = raw.replace(" ", ".")
+        aliases[raw] = normalized
+        aliases[f"{raw}.sha256"] = f"{normalized}.sha256"
+    return aliases.get(name, name)
 
 
 def _check_names(names: list[str]) -> None:
@@ -277,17 +288,26 @@ def artifact_paths(
     names = expected_names(version)
     if assets_dir is not None:
         paths = {kind: assets_dir / name for kind, name in names.items()}
-        dmg = paths["dmg"]
-        normalized = dmg.with_name(github_asset_name(dmg.name, version))
-        if normalized.exists():
-            if dmg.exists():
-                raise ValueError(f"ambiguous DMG: {dmg.name} and {normalized.name}")
-            paths["dmg"] = normalized
+        for kind in BINARY_INSTALLER_KINDS:
+            candidate = paths[kind]
+            normalized = candidate.with_name(github_asset_name(candidate.name, version))
+            if normalized.exists():
+                if candidate.exists():
+                    raise ValueError(
+                        f"ambiguous {kind.upper()}: {candidate.name} and {normalized.name}"
+                    )
+                paths[kind] = normalized
         return paths
     paths = {kind: dist_dir / name for kind, name in names.items()}
     paths["tgz"] = dist_dir.parent / names["tgz"]
     paths["dmg"] = (
         dist_dir.parent / "src-tauri/target/release/bundle/dmg" / names["dmg"]
+    )
+    paths["nsis"] = (
+        dist_dir.parent / "src-tauri/target/release/bundle/nsis" / names["nsis"]
+    )
+    paths["msi"] = (
+        dist_dir.parent / "src-tauri/target/release/bundle/msi" / names["msi"]
     )
     return paths
 
@@ -299,7 +319,9 @@ def validate(
     require_vsix: bool,
     require_tgz: bool,
     require_dmg: bool = False,
+    require_windows: bool = False,
     dmg_only: bool = False,
+    windows_only: bool = False,
     assets_dir: Path | None = None,
     sha256sums: Path | None = None,
     assemble_sha256sums: Path | None = None,
@@ -322,28 +344,42 @@ def validate(
         errors.append(f"version {version!r} is not a valid semantic version")
     elif not directory.is_dir():
         errors.append(f"artifact directory not found: {directory}")
+    if dmg_only and windows_only:
+        errors.append("dmg_only and windows_only cannot be combined")
     if errors:
         return result
 
     required = {
-        "wheel": True,
-        "sdist": True,
-        "vsix": require_vsix,
-        "tgz": require_tgz,
-        "dmg": require_dmg or dmg_only or require_signed or require_notarized,
+        "wheel": not (dmg_only or windows_only),
+        "sdist": not (dmg_only or windows_only),
+        "vsix": require_vsix and not (dmg_only or windows_only),
+        "tgz": require_tgz and not (dmg_only or windows_only),
+        "dmg": (require_dmg or dmg_only or require_signed or require_notarized)
+        and not windows_only,
+        "nsis": (require_windows or windows_only) and not dmg_only,
+        "msi": (require_windows or windows_only) and not dmg_only,
     }
-    labels = {"tgz": "npm tarball"}
+    labels = {
+        "tgz": "npm tarball",
+        "nsis": "Windows NSIS installer",
+        "msi": "Windows MSI installer",
+    }
     try:
         paths = artifact_paths(version, dist_dir, assets_dir)
         for kind, path in paths.items():
             if dmg_only and kind != "dmg":
+                continue
+            if windows_only and kind not in WINDOWS_INSTALLER_KINDS:
                 continue
             if not path.is_file():
                 if required[kind]:
                     errors.append(f"missing {labels.get(kind, kind)}: {path.name}")
                 continue
             found[kind] = path
-            if kind != "dmg":
+            if kind in BINARY_INSTALLER_KINDS:
+                if path.stat().st_size == 0:
+                    errors.append(f"{path.name}: installer artifact is empty")
+            else:
                 try:
                     validate_archive(kind, path, version)
                 except ARCHIVE_ERRORS as exc:
@@ -387,7 +423,9 @@ def main(argv: list[str] | None = None) -> int:
     checksums = parser.add_mutually_exclusive_group()
     checksums.add_argument("--sha256sums", type=Path)
     checksums.add_argument("--assemble-sha256sums", type=Path)
-    parser.add_argument("--dmg-only", action="store_true")
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--dmg-only", action="store_true")
+    scope.add_argument("--windows-only", action="store_true")
     parser.add_argument("--require-signed", action="store_true")
     parser.add_argument("--require-notarized", action="store_true")
     parser.add_argument(
@@ -402,6 +440,11 @@ def main(argv: list[str] | None = None) -> int:
         "--require-dmg", action="store_true", help="fail if the Tauri DMG is absent"
     )
     parser.add_argument(
+        "--require-windows",
+        action="store_true",
+        help="fail if the Windows NSIS or MSI installer is absent",
+    )
+    parser.add_argument(
         "--json", action="store_true", help="emit machine-readable JSON"
     )
     args = parser.parse_args(argv)
@@ -412,7 +455,9 @@ def main(argv: list[str] | None = None) -> int:
         require_vsix=args.require_vsix,
         require_tgz=args.require_tgz,
         require_dmg=args.require_dmg,
+        require_windows=args.require_windows,
         dmg_only=args.dmg_only,
+        windows_only=args.windows_only,
         assets_dir=args.assets_dir,
         sha256sums=args.sha256sums,
         assemble_sha256sums=args.assemble_sha256sums,
