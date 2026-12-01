@@ -263,11 +263,14 @@ pub(super) fn search_notes_with_options(
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        let relative_path = path
-            .strip_prefix(&root)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .into_owned();
+        let relative_path = match path.strip_prefix(&root) {
+            Ok(relative) => relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/"),
+            Err(_) => path.to_string_lossy().into_owned(),
+        };
         let stem_lower = path
             .file_stem()
             .unwrap_or_default()

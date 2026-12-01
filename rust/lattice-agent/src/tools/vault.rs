@@ -190,8 +190,11 @@ mod tests {
         assert_eq!(result["folder"], "00_Raw");
         assert_eq!(result["filename"], "회의_메모_첫_줄.md");
         let path = result["path"].as_str().expect("path");
-        assert!(path.contains("/.lattice-scopes/workspace-"), "{path}");
-        assert!(path.contains("/user-"), "{path}");
+        let scoped = scope_root(dir.path(), "personal", "owner@example.com");
+        assert_eq!(
+            Path::new(path),
+            scoped.join("00_Raw").join("회의_메모_첫_줄.md")
+        );
         assert_eq!(
             std::fs::read_to_string(path).expect("read"),
             "회의 메모: 첫 줄\n\n본문"
