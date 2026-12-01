@@ -48,7 +48,25 @@ pub fn force_kill(_pid: u32) -> SignalOutcome {
     SignalOutcome::Unsupported
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn is_alive(pid: u32) -> bool {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+
+    let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if raw.is_null() {
+        return std::io::Error::last_os_error().raw_os_error()
+            != Some(ERROR_INVALID_PARAMETER as i32);
+    }
+    let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let status = unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) };
+    status != WAIT_OBJECT_0
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn is_alive(_pid: u32) -> bool {
     true
 }
@@ -352,6 +370,7 @@ mod tests {
         .expect("spawn");
         wait_for_marker(&marker).await;
         let pid = child.id().expect("child ID");
+        assert!(is_alive(pid));
         assert_eq!(terminate(pid), SignalOutcome::Unsupported);
         assert!(child.try_wait().expect("running state").is_none());
         assert_eq!(force_kill(pid), SignalOutcome::Unsupported);
@@ -360,6 +379,7 @@ mod tests {
             .expect("child kill completes")
             .expect("kill");
         assert!(!child.wait().await.expect("exit status").success());
+        assert!(!is_alive(pid));
     }
 
     #[test]
