@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./PERMISSION_MODE.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/PERMISSION_MODE.md)
 
-# Permission Mode (v9.9.8)
+# Permission Mode
 
 Frontier agents expose an autonomy dial. LatticeAI maps the same idea onto
 ToolRegistry + Change Governor without discarding fail-closed defaults.
@@ -16,10 +16,7 @@ ToolRegistry + Change Governor without discarding fail-closed defaults.
 Hard circuit breakers always apply: destructive risk, `rm -rf /` / `~`,
 blocked path prefixes, binary overwrite without proposal support.
 
-Under **trusted** / **bypass** the governed mutation path is decided *before*
-`ChangeGovernor.review` runs. That call persists a proposal as a side effect, so
-reviewing first and discarding the verdict afterwards would apply the change
-*and* leave an orphan proposal pending in the Review Center.
+For a proposal-capable mutation, the agent kernel decides whether the chosen mode can apply it directly or requires a proposal. A direct application does not create a second, orphaned proposal. Circuit breakers, workspace limits and tool authorization still apply.
 
 ## API
 
@@ -34,7 +31,7 @@ POST /api/permission-mode
 Scope: optional `workspace_id` query/body or `X-Workspace-Id` header.
 Per-workspace overrides per-user; both override the process default.
 
-Env default: `LATTICEAI_PERMISSION_MODE=strict|trusted|bypass`.
+The settings route defaults to `strict` if there is no stored override.
 
 ## UI
 
@@ -62,60 +59,18 @@ The apply button stays disabled until
 A failed change is surfaced with the server's own message; the panel never
 reports success it did not get.
 
-## Scope resolution
+## Scope and code map
 
-Scope is not cosmetic — it is what makes a stored override take effect. Every
-enforcement point resolves the dial *with the caller's identity*:
-
-| Enforcement point | Scope passed |
-|-------------------|--------------|
-| `ToolDispatchService.enforce_policy` | `current_user` + `workspace_id` |
-| `SingleAgentRuntime` tool gate | `current_user` + `req.workspace_id` |
-| Agent plan gate | the run's stamped mode (see below) |
-
-`chat_agent_http` resolves the mode **once per run** and stamps it on
-`AgentRunContext.permission_mode`, so the plan the user approved and every tool
-step in that run are judged by the same dial even if the stored preference
-changes mid-run. A paused approval run persists that stamp, so it resumes under
-the mode it was approved with.
-
-A resolver bound into `ToolDispatchService.permission_mode` may accept
-`user_email`/`workspace_id` kwargs (preferred) or take no arguments; see
-`call_mode_source`. An unscoped resolver always returns the process default —
-which would make per-user and per-workspace overrides silently inert.
-
-## Wiring (automatic)
-
-No manual `app_factory` edits required. On startup:
-
-1. `build_chat_agent_runtime_from_context` binds dispatch + agent to the
-   shared mode resolver.
-2. `register_review_and_brain_tail_routers` mounts `/api/permission-mode`
-   and rebinds `PermissionModeService` onto the real `data_dir` + audit sink.
-
-Step 2 *rebinds* rather than "first caller wins": a tool dispatch that happens
-before routers are mounted would otherwise pin the store to the fallback
-`~/.ltcai` path with no audit sink.
-
-## Code map
-
-The dial is native. v11.6.0 moved the agent loop into `lattice-agent` and the
-routes into `lattice-platform`; v11.8.0 deleted the last Python module that
-still carried a copy of the gate helpers (`latticeai/core/agent_permission.py`,
-whose only readers were already ported).
+The native settings route derives the caller from the host's authentication state. It reads the workspace override first, then the user override, then its default. `lattice-host` mounts this route using the configured data directory. The native agent kernel separately resolves the effective mode for the run; plan and execution gates use that value. This is not a Python worker permission service.
 
 | Module | Role |
-|--------|------|
-| `rust/lattice-agent/src/mode.rs` | Pure decision table (port of `latticeai.core.permission_mode`) |
-| `rust/lattice-agent/src/permission.rs` | Plan/tool gate helpers — the ordered block-reason chain |
-| `rust/lattice-agent/src/breaker.rs` | Mode-invariant circuit breakers |
-| `rust/lattice-agent/src/agentloop/gates.rs` | The gates one executor step passes, in the order that decides it |
-| `rust/lattice-agent/src/agentloop/planning.rs` | The plan gate |
-| `rust/lattice-platform/src/permission_mode.rs` | HTTP routes + persistence (`permission_mode.json`, atomic replace) |
-| `rust/lattice-auth/src/policy.rs` | The tool policy table the gates read |
-| `frontend/src/components/PermissionModePanel.tsx` | Settings selector |
-| `frontend/src/lib/permissionCopy.ts` | The plain-language wording for each mode |
-| `latticeai/core/permission_mode.py` | The worker's own `is_circuit_breaker`, asked by `POST /agent/tool` — the mode-invariant refusal holds on the executing side too, not only at the gate that dispatched |
+| --- | --- |
+| `rust/lattice-agent/src/kernel/mode.rs` | Native mode table |
+| `rust/lattice-agent/src/kernel/permission.rs` and `kernel/breaker.rs` | Ordered approval decisions and mode-invariant circuit breakers |
+| `rust/lattice-agent/src/kernel/agentloop/{planning.rs,gates.rs}` | Run plan and execution gates |
+| `rust/lattice-platform/src/workspaceos/permission_mode.rs` | Settings routes and atomic `permission_mode.json` persistence |
+| `rust/lattice-platform/src/toolsurface/tools/shell.rs` | Native command surface applies the kernel circuit breaker before dispatch |
+| `frontend/src/components/PermissionModePanel.tsx` and `frontend/src/lib/permissionCopy.ts` | Settings UI and wording |
 
 ## AGENTS.md note
 

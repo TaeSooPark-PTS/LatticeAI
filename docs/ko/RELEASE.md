@@ -5,7 +5,7 @@
 이 문서는 `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, macOS Apple Silicon DMG 배포를 한 번에 관리하기 위한 체크리스트이자 정본 릴리스 원장입니다.
 
 > **CI 게이트 기반 자동 Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
-> `.github/workflows/release.yml`은 `main` 브랜치에서 `CI`(`ci.yml`)가 `success`로 완료되면 자동으로 트리거됩니다(수동 태그 push 및 `workflow_dispatch`도 지원). 정확한 커밋 SHA에 대한 그린 `CI` 실행을 강제 검증하고, `scripts/bump_version.py <VERSION> --check`, `scripts/check_current_release_docs.mjs`, `scripts/check_doc_languages.mjs` 통과를 확인한 뒤 미릴리스 `package.json` 버전을 자동 태깅합니다(이미 태그된 일반 커밋이나 `[skip release]`/`[no release]` 커밋은 안전하게 건너뜀). 이어서 정확한 버전의 산출물을 빌드·서명해 GitHub Release를 게시하고 `.github/workflows/publish.yml`(CD)을 연쇄 실행해 npm, PyPI, VS Code Marketplace, Open VSX에 배포합니다. CD는 이미 게시된 버전을 `already-published`로 안전하게 건너뛰므로 재실행해도 멱등합니다.
+> `main`은 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 요구합니다. 전체 CI는 PR과 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 실행해 머지된 PR의 전체 CI 통과와 트리 일치를 확인합니다. 버전 일치와 이중 언어 릴리스 문서를 검사한 뒤 태그와 정확한 버전의 산출물을 만들고, `publish.yml`을 호출해 npm, PyPI, Marketplace, Open VSX에 배포합니다. CD는 태그 트리를 독립 검증합니다. 자동 릴리스는 `[skip release]` / `[no release]` 또는 이미 배포된 버전을 건너뜁니다. 태그 푸시·수동 실행에도 검증된 PR 또는 해당 `main` 커밋의 전체 수동 CI 통과 기록이 필요합니다.
 
 > **정확한 버전 파일명만 사용 (와일드카드 업로드 금지)**:
 > 수동 폴백 배포 시에는 반드시 정확한 버전 파일명을 지정합니다.
@@ -22,6 +22,8 @@
 - 모델 백엔드, 검색, 메모리, 제한된 실행, macOS 조작, IPC, 평가를 통합하는 모델 독립형 Rust 하네스를 선택 기능으로 제공합니다.
 - Python torch 검색 스택과 Python 포인터 조작 및 중복 도구 거버넌스를 제거했습니다. Rust 호스트가 ONNX Runtime으로 텍스트·이미지 임베딩과 텍스트 재랭킹을 수행합니다. 검증된 모델 파일을 명시적으로 설치한 뒤 새 모델에 맞춰 인덱스를 다시 만들어야 합니다. 이미지 검색은 지원하며 이미지 캡션은 지원하지 않습니다.
 - 데스크톱을 Tauri 2.13과 대화상자 플러그인 2.9.0으로 올렸습니다. Linux GTK 의존성이 GHSA-wrw7-89jp-8q8g의 영향 버전 대신 glib 0.22.11을 선택하며, macOS와 Windows는 각 플랫폼의 네이티브 데스크톱 스택을 사용합니다.
+
+- 15.0.x에서 올릴 때는 데이터 디렉터리를 백업하고 네이티브 ONNX [설치 및 재인덱싱 절차](OPERATIONS.md)를 따른 뒤 벡터 검색을 사용하기 전에 상태를 확인합니다. Windows 역할 통신은 호스트 내부로 제한하고 Unix는 비공개 소켓의 피어 자격을 확인합니다. 역할 분리는 역할별 운영체제 프로세스 격리를 뜻하지 않습니다.
 
 [릴리스 노트](releases/RELEASE_NOTES_v15.1.0.md).
 

@@ -369,4 +369,7 @@ def test_ubuntu_runner_compat_script_passes():
         check=False,
     )
     assert res.returncode == 0, res.stderr
-    assert "Verified 8 GitHub Actions workflow(s)" in res.stdout
+    workflows = ROOT / ".github" / "workflows"
+    count = sum(1 for path in workflows.iterdir() if path.suffix in {".yml", ".yaml"})
+    assert count > 0
+    assert f"Verified {count} GitHub Actions workflow(s)" in res.stdout

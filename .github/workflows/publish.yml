@@ -2,8 +2,8 @@ name: CD
 
 # Publishes the released version to npm, PyPI, VS Code Marketplace and Open VSX.
 #
-# Hard-enforces completed green CI (`ci.yml`) and Visual Smoke (`visual.yml`) on
-# the exact tagged commit SHA before publishing. Reuses exact-version verified
+# Independently verifies the CI evidence for the exact tagged tree (including
+# the required Visual Smoke job) before publishing. Reuses exact-version verified
 # assets already uploaded to the GitHub Release by `release.yml` (falling back
 # to building only if assets are absent), and checks macOS DMG presence on
 # Ubuntu so a second `macos-latest` runner is never allocated unnecessarily.
@@ -11,7 +11,12 @@ name: CD
 on:
   release:
     types: [published]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published version tag to verify and distribute"
+        required: true
+        type: string
   workflow_call:
     inputs:
       tag:
@@ -38,6 +43,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -46,28 +52,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name || github.ref }}
+          fetch-depth: 0
 
       - name: Refuse to publish unreleased or unverified commits
         id: meta
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
-          if [ -z "$(git ls-remote --tags origin "refs/tags/v${VERSION}")" ]; then
-            echo "::error::v${VERSION} has no pushed tag — refusing to publish an unreleased version."
-            exit 1
-          fi
+          TAG="v${VERSION}"
+          git fetch --no-tags origin "refs/tags/$TAG"
           SHA="$(git rev-parse HEAD)"
-          echo "Verifying required CI workflow (ci.yml) on commit ${SHA}..."
-          OK="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
-          if [ "${OK:-0}" -lt 1 ]; then
-            echo "::error::CD blocked: CI (ci.yml) has no completed success run for commit ${SHA}."
-            exit 1
-          fi
-          echo "Verified ci.yml passed on ${SHA} (${OK} successful run(s))."
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
+          gh release view "$TAG" --json isDraft --jq '.isDraft == false' | grep -qx true
+          python3 scripts/verify_release_ci.py "$SHA" --allow-manual
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

@@ -1,30 +1,52 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./MULTI_AGENT_RUNTIME.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/MULTI_AGENT_RUNTIME.md)
 
-# Lattice AI Multi-Agent Runtime 2.1
+# Lattice AI Multi-Agent Runtime
 
-The Multi-Agent Runtime is the **orchestration layer** introduced in v2.0.0 and
-operationalized in v2.2.0. It sits
-*above* the single-agent state machine, which since 11.6.0 is the Rust loop
-orchestrator ([`lattice_agent::agentloop`](../rust/lattice-agent/src/kernel/agentloop/mod.rs))
-and coordinates a pipeline of named **roles** that hand off work to one another,
-retry on a failing review, and emit a fully observable, replayable timeline.
+The Rust host mounts the agent APIs from `lattice-platform`. Single-agent runs,
+the multi-agent runner, and durable workflow jobs are separate paths. A status or
+preview response is not proof that a tool ran or that a live model was attached.
 
-- **Source of truth:** `rust/lattice-platform/src/toolsurface/agents/mod.rs` (the orchestration
-  routes) over `rust/lattice-agent/src/kernel/agentloop/` (the state machine)
-- **HTTP surface:** the `agents` family, mounted by `lattice-platform`
-- **Persistence:** `rust/lattice-platform/src/governance/review_queue.rs` — the same
-  `workspace_os.json` document the Review Center reads
+| Path | Implementation and boundary |
+| --- | --- |
+| Single-agent plan, execution, verification, and resume | [`lattice-agent/src/kernel/agentloop`](../rust/lattice-agent/src/kernel/agentloop/) owns the state machine and gates. [Platform run handlers](../rust/lattice-platform/src/toolsurface/agents/run_handlers.rs) expose it over HTTP. |
+| Blackboard role runs | [`MultiAgentRunner`](../rust/lattice-agent/src/kernel/multi_agent_runner.rs) owns the run engine, step budget, and cancellation. [Multi-agent handlers](../rust/lattice-platform/src/toolsurface/agents/multi_agent.rs) use an in-memory registry and stream events. |
+| Recorded agent history | [Agent routes](../rust/lattice-platform/src/toolsurface/agents/mod.rs) read run history, handoffs, and memory snapshots from the platform store. The in-memory blackboard registry is not the durable history store. |
+| Durable, restartable DAG workflows | [`DurableWorkflowStore`](../rust/lattice-agent/src/kernel/workflow/) is the separate checkpoint and recovery path. See [Workflow Designer](WORKFLOW_DESIGNER.md). |
 
-> **Moved in 11.6.0.** The Python modules this page used to name
-> (`lattice_brain/runtime/multi_agent.py`, `latticeai/api/agents.py`,
-> `latticeai/core/workspace_os.py`) were deleted when the product server became
-> Rust. The behaviour described below is served natively.
+The optional [native harness](architecture.md#native-harness-and-model-boundaries)
+has its own backend, sandbox, and transport boundaries. An OS process is not
+created per role merely because the application isolates roles.
 
-```python
-MULTI_AGENT_VERSION = "2.2.0"
-```
+## HTTP API
 
-## What v2.2 adds
+Use [the generated OpenAPI contract](../frontend/openapi.json) for request and
+response schemas. Routes are mounted by the native host, not the Python worker.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /agents` | Authenticated redirect to the Agents view in Web Studio. |
+| `POST /agent`, `POST /agent/resume`, `GET /agent/approvals` | Run the single-agent loop and manage paused approval. |
+| `GET /agents/api/runtime/{status,health,config}` | Inspect readiness and configuration. Check `ready` before assuming a live model is available. |
+| `GET /agents/api/roles` | List supported roles and their configured pipeline. |
+| `POST /agents/api/run`, `POST /agents/api/run/preview` | Run or preview the platform's single-agent surface. |
+| `POST /agents/api/multi-agent/run` | Start a blackboard run. Requires a nonempty `goal`; optionally accepts `roles`, `workspace_id`, `max_budget_steps`, and `wait`. With `wait` false, it returns HTTP 202 with a run ID. |
+| `GET /agents/api/multi-agent/runs`, `GET /agents/api/multi-agent/runs/{run_id}` | List current blackboard runs or get one snapshot. |
+| `GET /agents/api/multi-agent/runs/{run_id}/events` | Stream blackboard run events. Use `POST /agents/api/multi-agent/runs/{run_id}/stop` to request cancellation. |
+| `GET /agents/api/runs`, `GET /agents/api/runs/{run_id}`, `GET /agents/api/handoffs` | List recorded runs, inspect one record, or look up handoffs. |
+| `GET /agents/api/runs/{run_id}/events`, `POST /agents/api/runs/{run_id}/stop` | Stream platform-run events or request a stop. These are separate from the blackboard endpoints. |
+| `GET /agents/api/runs/{run_id}/replay` | Replay recorded history, distinct from live blackboard events. |
+
+For governance, see [Permission Mode](PERMISSION_MODE.md). For crate ownership
+and contributor entry points, see the [agent domain map](../rust/lattice-agent/ARCHITECTURE.md).
+
+## Historical reference: original v2 runtime design
+
+> The material below records the v2 design inherited from the earlier runtime, including pseudocode, examples, and phase names. Use the code map and generated API contract above for current implementation and schema. In particular, the older orchestrator pseudocode is not the current blackboard runner.
+
+<details>
+<summary>Historical v2 design, not current instructions</summary>
+
+### What v2.2 adds
 
 v2.2 does not replace the v2.0 runtime; it makes the runtime's operational
 objects durable and inspectable:
@@ -41,7 +63,7 @@ objects durable and inspectable:
 - **Replay**: persisted runs can be replayed as frames showing actor, time,
   reason, input, output, and decision via `/agents/api/runs/{run_id}/replay`.
 
-## How it relates to the v1 single-agent runtime
+### How it relates to the v1 single-agent runtime
 
 v1.x shipped a single-agent state machine — `SingleAgentRuntime` driving
 `PLAN → EXECUTE → VERIFY → DONE` (with `ROLLBACK` / `FAILED` recovery paths) over an
@@ -62,10 +84,10 @@ injected runner port.
 > single-agent `/agent` routes. Existing v1.x data is preserved; new runs are appended
 > to workspace state and the Knowledge Graph alongside it.
 
-## Built-in roles (`AGENT_ROLES`)
+### Built-in roles (`AGENT_ROLES`)
 
 The runtime defines five built-in roles. Each role id matches an entry in
-`latticeai.core.workspace_os.DEFAULT_AGENTS`, so orchestrated runs reference the same
+`lattice_platform::workspaceos::workspace::constants::DEFAULT_AGENTS`, so orchestrated runs reference the same
 agents that already appear in the Workspace.
 
 ```python
@@ -93,7 +115,7 @@ The `agent:*` ids correspond one-to-one with `DEFAULT_AGENTS` in `workspace_os`
 `agent:release`), which is why an orchestrated run can record relationships against
 agents that the Workspace already knows about.
 
-### The core pipeline
+#### The core pipeline
 
 `researcher` and `release` are optional stages — they run only when explicitly
 requested. A quick, default run is therefore three stages:
@@ -106,7 +128,7 @@ When `MultiAgentOrchestrator.run(...)` is called without an explicit `roles` lis
 uses `CORE_PIPELINE`. Any roles passed in are filtered to the set of known
 `AGENT_ROLES`; if nothing valid remains, it falls back to `CORE_PIPELINE`.
 
-## Orchestration: `MultiAgentOrchestrator.run`
+### Orchestration: `MultiAgentOrchestrator.run`
 
 ```python
 def run(
@@ -132,7 +154,7 @@ every stage. As it goes it appends two kinds of events to an observable timeline
 The timeline is also bracketed by a `start` event (carrying the goal and resolved
 pipeline) and an `end` event (carrying the final status and retry count).
 
-### Retry: reviewer rewinds to executor
+#### Retry: reviewer rewinds to executor
 
 The pipeline is ordinarily linear, but the **reviewer can rewind** the pipeline to the
 executor. After the reviewer runs, if its verdict is `retry` and the retry budget is
@@ -151,7 +173,7 @@ planner → executor → reviewer ──pass──▶ (continue / end)
                         └──retry (and retries < max_retries)──▶ executor (rewind)
 ```
 
-### Final status
+#### Final status
 
 The terminal status is derived from the final reviewer verdict and retry count:
 
@@ -161,7 +183,7 @@ The terminal status is derived from the final reviewer verdict and retry count:
 | Final verdict `pass`, after one or more retries | `retried_ok` |
 | Final verdict not `pass` (retries exhausted) | `failed` |
 
-### `OrchestrationContext`
+#### `OrchestrationContext`
 
 The mutable carrier threaded through every stage:
 
@@ -183,7 +205,7 @@ class OrchestrationContext:
     def handoff(self, frm: str, to: str, note: str = "") -> None: ...
 ```
 
-### `AgentRunResult`
+#### `AgentRunResult`
 
 `run` returns an `AgentRunResult`, which exposes `as_dict()` for serialization:
 
@@ -200,7 +222,7 @@ class AgentRunResult:
     retries: int = 0
 ```
 
-## The role runner is an injected port
+### The role runner is an injected port
 
 Like the v1 runtime, the orchestrator is **pure logic over an injected `role_runner`
 port**. It runs with no LLM and no server:
@@ -227,7 +249,7 @@ model-backed reasoning.
 If a runner raises, `_run_role` captures the exception into the `role` event as
 `status: "error"` with an `{"error": ...}` result, rather than crashing the run.
 
-## The default runner is deterministic and useful
+### The default runner is deterministic and useful
 
 `default_role_runner` builds a **dependency-free, deterministic** runner that
 implements every built-in role with real (non-LLM) behavior. This is what makes
@@ -271,7 +293,7 @@ Behavior by role:
 
 An unrecognized role returns `{"role": role, "status": "noop"}`.
 
-### Agent → workflow and agent → plugin integration
+#### Agent → workflow and agent → plugin integration
 
 The executor role is where Lattice's cross-feature integration happens. When the
 `default_role_runner` is built with a `workflow_runner` and/or `plugin_runner`, a plan
@@ -287,7 +309,7 @@ This is the **agent → workflow** and **agent → plugin** seam: an orchestrate
 can actually execute Workflows and Plugins, in the community edition, with no model
 required.
 
-## Persistence and Knowledge Graph
+### Persistence and Knowledge Graph
 
 After a run completes, the API persists it via
 `WorkspaceOSStore.record_agent_run`, which both ingests a Knowledge Graph node and
@@ -322,21 +344,20 @@ What it does:
 Runs are workspace-scoped; `list_agents(workspace_id=...)` returns the registered
 `agents` plus the most recent runs for that scope.
 
-## HTTP API
+### HTTP API
 
-The router is created by `create_agents_router(...)` in `latticeai/api/agents.py`. All
-paths live under `/agents` (plural).
+The documented v2 API lived under `/agents` (plural). For current routes and owners, see the API summary above.
 
 > **Compatibility.** `/agents` does **not** collide with the existing single-agent
 > `/agent` endpoints — the trailing `s` keeps the v2 namespace fully separate, so v1
 > clients continue to work unchanged.
 
-### `GET /agents` — UI page
+#### `GET /agents` — UI page
 
 Requires an authenticated user. Serves the `agents.html` Multi-Agent UI from the static
 directory; returns `404` if the UI is not available or not found.
 
-### `GET /agents/api/roles`
+#### `GET /agents/api/roles`
 
 Requires an authenticated user. Lists the built-in roles and the default pipeline.
 
@@ -353,7 +374,7 @@ Requires an authenticated user. Lists the built-in roles and the default pipelin
 }
 ```
 
-### `GET /agents/api/runs`
+#### `GET /agents/api/runs`
 
 Requires an authenticated user; reads are scoped via `gate_read`. Returns the registered
 agents plus recent runs for the resolved workspace scope (the result of
@@ -366,7 +387,7 @@ agents plus recent runs for the resolved workspace scope (the result of
 }
 ```
 
-### `POST /agents/api/run`
+#### `POST /agents/api/run`
 
 Requires an authenticated user; writes are scoped via `gate_write`. Runs the
 orchestrator and persists the result.
@@ -422,7 +443,7 @@ appends a `multi_agent_run` audit event.
 }
 ```
 
-## Timeline event reference
+### Timeline event reference
 
 The orchestration timeline is a flat, ordered list of event objects. Event types:
 
@@ -435,3 +456,5 @@ The orchestration timeline is a flat, ordered list of event objects. Event types
 
 This timeline is returned on the run result and persisted with the run, so it drops
 straight into the Workspace timeline and Knowledge Graph.
+
+</details>

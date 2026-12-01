@@ -42,6 +42,8 @@ flowchart LR
 | 검색, 인용, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
 | 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice-jobs`](../../rust/lattice-jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
+| 선택형 하네스 계약과 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
+| ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
 | 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) |
 | 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../latticeai/services/) |
@@ -51,7 +53,7 @@ flowchart LR
 
 ## 실행과 데이터 경계
 
-- **네이티브 런타임.** 마크다운 수집과 키워드 검색은 Python 워커를 끈 상태에서도 동작합니다. PDF 텍스트 추출, DOCX, XLSX, PPTX, PDF 생성, 그리고 ONNX Runtime 기반 텍스트 임베딩과 재정렬도 Rust에서 처리합니다. 워커는 모델 로딩, 음성 전사, 일부 문서 형식의 파싱을 맡습니다. 호스트가 워커에 전달할 수 있는 경로는 [워커 허용 목록](../../rust/fixtures/worker_allowlist.json)에 있습니다.
+- **네이티브 런타임.** 마크다운 수집과 키워드 검색은 Python 워커를 끈 상태에서도 동작합니다. PDF 텍스트 추출, DOCX, XLSX, PPTX, PDF 생성, 그리고 ONNX Runtime 기반 텍스트·이미지 임베딩과 텍스트 재랭킹도 Rust에서 처리합니다. 워커는 모델 로딩, 음성 전사, 일부 문서 형식의 파싱을 맡습니다. 호스트가 워커에 전달할 수 있는 경로는 [워커 허용 목록](../../rust/fixtures/worker_allowlist.json)에 있습니다.
 - **승인.** 호스트가 인증과 워크스페이스 범위를 검사합니다. 기존 사용자 파일 변경에 승인이 필요하면 검토 센터를 거칩니다. 워크플로우 실행 상태를 저장하므로 재시작 후에도 승인 대기 단계를 포함해 이어갈 수 있습니다.
 - **저장과 네트워크.** 실행 중인 그래프는 SQLite에 저장합니다. 기본 네트워크 정책은 로컬 전용입니다. 클라우드 모델을 쓰려면 직접 활성화해야 하며 외부 전송 제어가 적용됩니다. 암호화된 `.latticebrain` 파일로 백업과 복원을 할 수 있습니다.
 

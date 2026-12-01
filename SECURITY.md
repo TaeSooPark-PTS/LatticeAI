@@ -53,8 +53,8 @@ Lattice AI is a local-first Digital Brain. User knowledge, conversation context,
 Knowledge Graph data, and archives stay local by default while every external
 path requires explicit opt-in.
 
-The Rust product server (`lattice-host`) owns all trust boundaries across **422
-native operations (41 route families)** and supervises the loopback-only Python
+The Rust product server (`lattice-host`) owns authentication, workspace scope and
+product routing, and supervises the loopback-only Python
 AI compute worker (`latticeai.worker_app`), which is restricted to **12**
 allow-listed compute routes (`rust/fixtures/worker_allowlist.json`, pinned from
 both Python and Rust; all non-native unallowlisted paths answer `404`). Security
@@ -75,6 +75,8 @@ responsibilities map to explicit domain addresses:
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — single-writer
   SQLite pool (`Store::write_conn`), workspace-scoped integrity checks/repairs,
   and compiled `OnceLock` PII/secret redaction.
+
+- `rust/lattice-ipc/src/` — private peer-authenticated role sockets on Unix and framed in-process role streams on Windows. Neither transport establishes separate OS processes for roles. Seatbelt-constrained code execution remains macOS-only; unsupported platforms fail closed.
 
 ### Default Secure Settings
 

@@ -42,6 +42,8 @@ flowchart LR
 | Search, citations, and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
 | Graph writes, storage, or indexing jobs | [`lattice-core`](rust/lattice-core/) · [`lattice-jobs`](rust/lattice-jobs/) |
 | Agent execution and durable workflows | [`lattice-agent` map](rust/lattice-agent/ARCHITECTURE.md) |
+| Optional harness contracts and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |
+| ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
 | Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) |
 | Authentication or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](latticeai/services/) |

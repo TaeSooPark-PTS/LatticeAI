@@ -3,15 +3,16 @@ updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
       python-dependencies:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "python"
@@ -19,79 +20,70 @@ updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
       frontend-dependencies:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "frontend"
 
   - package-ecosystem: "npm"
     directory: "/vscode-extension"
+    ignore:
+      - dependency-name: "@types/vscode"
+        versions: [">=1.106.0"]
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
       vscode-extension-dependencies:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "vscode-extension"
 
   - package-ecosystem: "cargo"
-    directory: "/rust"
+    directories: ["/rust", "/src-tauri"]
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
-      rust-dependencies:
+      cargo-dependencies:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "rust"
 
-  - package-ecosystem: "cargo"
-    directory: "/src-tauri"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-      timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
-    groups:
-      desktop-dependencies:
-        patterns:
-          - "*"
-    labels:
-      - "dependencies"
-      - "desktop"
-
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: "monthly"
       time: "09:00"
       timezone: "Asia/Seoul"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
       github-actions-dependencies:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "ci"

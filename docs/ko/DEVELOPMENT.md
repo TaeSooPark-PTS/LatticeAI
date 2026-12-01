@@ -8,7 +8,7 @@
 
 ## 소스에서 웹 스튜디오 실행
 
-macOS나 Linux의 저장소 루트에서 Python 3.11 이상, Node.js 22.12 이상(또는 지원되는 최신 Node 버전), Developer Quick Start에 나온 빌드 도구를 준비합니다. 각 명령을 순서대로 실행하세요.
+macOS나 Linux의 저장소 루트에서 Python 3.11 이상, Node.js 22.12 이상(또는 지원되는 최신 Node 버전), CI와 동일한 Rust 1.100.0, Developer Quick Start에 나온 빌드 도구를 준비합니다. 각 명령을 순서대로 실행하세요.
 
 ```bash
 python3 -m venv .venv
@@ -59,7 +59,7 @@ npm run release:validate
 5. `scripts/check_i18n_literals.mjs` — `frontend/src` TS/TSX 내 사용자 노출 리터럴 금지.
 6. `check:i18n-namespaces` — 지연 로드 청크는 자신이 임포트한 i18n 네임스페이스 키만 참조 가능.
 7. `check:bundle` — 초기 JS gzip 번들 150 KiB 미만 유지(`React.lazy` 활용).
-8. `check:server-i18n` — `scripts/check_server_i18n.mjs`의 `LOCALIZED` 라우터 6개 모두 `http_error` / `translate` 사용을 강제하고 비라우터 헬퍼(`worker_compute_render.py`, `worker_resilience.py`)를 `NON_ROUTER_HELPERS`에 명시 등록해 미분류 `latticeai/api/*.py` 모듈 추가 시 즉시 실패(`exit 1`, `0 unclaimed`).
+8. `check:server-i18n` — `scripts/check_server_i18n.mjs`의 `LOCALIZED` 라우터 5개 모두 `http_error` / `translate` 사용을 강제하고 비라우터 헬퍼(`worker_resilience.py`)를 `NON_ROUTER_HELPERS`에 명시 등록해 미분류 `latticeai/api/*.py` 모듈 추가 시 즉시 실패(`exit 1`, `0 unclaimed`).
 9. `scripts/check_release_evidence_bound.mjs` — 릴리스 증거 바인딩 검사.
 10. `check:max-file-lines` — 파일당 최대 1,000줄 제한 검사.
 
