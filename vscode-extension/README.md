@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.2.0 — Native Runtime, Living Studio** follows the Rust host with native ONNX text/image retrieval, image captioning, text-to-image generation, structured `ActionableError` remediation, and the optional harness. The extension minimum remains VS Code 1.105 and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.2.0 release notes](../docs/releases/RELEASE_NOTES_v15.2.0.md).
+**15.2.1 — Native Runtime, Living Studio** follows the Rust host with native ONNX text/image retrieval, image captioning, text-to-image generation, structured `ActionableError` remediation, and the optional harness. The extension minimum remains VS Code 1.105 and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.2.1 release notes](../docs/releases/RELEASE_NOTES_v15.2.1.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

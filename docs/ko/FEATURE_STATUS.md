@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](FEATURE_STATUS.md)
 
-# Lattice AI 기능 현황 (v15.2.0)
+# Lattice AI 기능 현황 (v15.2.1)
 
-현재 릴리스: **15.2.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.2.1 — Native Runtime, Living Studio**.
 
 | 기능 | 현재 가능한 일 |
 | --- | --- |
@@ -16,6 +16,6 @@
 | 다른 도구에서 가져오기 | 로컬 Obsidian 보관소, Notion 내보내기, Git 로그, 내보낸 메일·일정 파일을 가져올 수 있습니다. |
 | 이미지, 오디오, 동영상 | 직접 켜서 사용합니다. OCR, 이미지 인식, 음성 전사, 동영상 처리에는 해당 모델이나 도구 설정이 필요합니다. |
 | 백업과 워크스페이스 | 데이터는 SQLite에 저장되며 암호화된 `.latticebrain` 파일로 백업과 복원이 가능합니다. 공유 워크스페이스에 올린 자료는 비공개로 지정할 수 있으며 기본 공개 범위는 해당 워크스페이스입니다. |
-| 앱과 연동 | Apple Silicon 데스크톱 앱, 로컬 웹 스튜디오, CLI, VS Code 및 브라우저 확장, 네이티브 MCP를 제공합니다. |
+| 앱과 연동 | Apple Silicon(`.dmg`) 및 Windows x64(NSIS `.exe` · `.msi`) 데스크톱 앱, 로컬 웹 스튜디오, CLI, VS Code 및 브라우저 확장, 네이티브 MCP를 제공합니다. |
 
 구현은 [아키텍처](ARCHITECTURE.md), 하드웨어와 엔진 요구 사항은 [모델 가이드](MODEL_POLICY.md), 개발 계획은 [로드맵](ROADMAP.md)을 참고하세요.

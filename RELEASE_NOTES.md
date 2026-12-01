@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.2.1 - Native Runtime, Living Studio] (2026-12-01)
+
+- Adds automated Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installers (`windows-installer` job in `.github/workflows/release.yml` using `src-tauri/tauri.windows.conf.json`) alongside macOS Apple Silicon DMG, VS Code extension (`.vsix`), PyPI, and npm packages.
+- Stages and verifies `.sha256` sidecars and `SHA256SUMS-15.2.1.txt` for both Windows installer formats in `scripts/stage_release_assets.py` and `scripts/validate_release_artifacts.py`.
+- Regenerates `output/release/v15.2.1` release evidence and synchronizes manifests and English/Korean documentation to `15.2.1`.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.2.1.md).
+
 # [v15.2.0 - Native Runtime, Living Studio] (2026-12-01)
 
 - Adds native ONNX image captioning (`POST /harness/images/caption`) and text-to-image generation (`POST /harness/images/generate`) with SHA-256 verified model catalogs, modality status, policy/kill-switch gates, and output verification while keeping text search independent.
@@ -217,10 +225,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.2.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.2.1** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.2.1 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.2.1.md)
 - [v15.2.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.2.0.md)
 - [v15.1.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.1.0.md)
 - [v15.0.2 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.0.2.md)

@@ -2722,7 +2722,7 @@
   },
   "schema_count": 40,
   "source": "frontend/openapi.json",
-  "spec_version": "15.2.0",
+  "spec_version": "15.2.1",
   "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
   "target": "lattice-host (ServeDir + SPA shells)",
   "wp": "I4"

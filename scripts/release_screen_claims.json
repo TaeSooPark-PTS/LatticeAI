@@ -1,4 +1,11 @@
 {
+  "15.2.1": {
+    "_why": [
+      "Patch release adding automated Windows NSIS (.exe) and MSI (.msi) Tauri desktop installers to .github/workflows/release.yml and staging/checksum verification scripts alongside macOS DMG, VSIX, PyPI, and npm.",
+      "No UI screen layout was changed; empty claim set on purpose. Unclaimed screens are still measured and printed."
+    ],
+    "claims": []
+  },
   "15.2.0": {
     "_why": [
       "Adds native ONNX image captioning, text-to-image generation, the structured ActionableError contract, and the unified bilingual ActionableErrorDialog modal (wrapping UnavailableModelDialog) mounted on demand.",

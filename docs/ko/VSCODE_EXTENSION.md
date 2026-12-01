@@ -12,7 +12,7 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**15.2.0 — Native Runtime, Living Studio**는 Rust 호스트의 네이티브 ONNX 텍스트·이미지 검색, 이미지 캡셔닝, 텍스트-이미지 생성, 구조화 `ActionableError` 복구, 선택형 하네스에 맞춘 버전입니다. 최소 지원 버전은 VS Code 1.105로 유지하며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.2.0 릴리스 노트](./releases/RELEASE_NOTES_v15.2.0.md)를 참고하세요.
+**15.2.1 — Native Runtime, Living Studio**는 Rust 호스트의 네이티브 ONNX 텍스트·이미지 검색, 이미지 캡셔닝, 텍스트-이미지 생성, 구조화 `ActionableError` 복구, 선택형 하네스에 맞춘 버전입니다. 최소 지원 버전은 VS Code 1.105로 유지하며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.2.1 릴리스 노트](./releases/RELEASE_NOTES_v15.2.1.md)를 참고하세요.
 
 **핵심 프로토콜은 기존과 호환됩니다.** 동기화, 상태, 회상, 임시 제안, `POST /agent`(`stream:true`), `strict`/`trusted`/`bypass` 모드는 이전과 동일하게 동작하며, 클라우드 에스컬레이션과 MCP는 에디터가 아닌 호스트에서 실행됩니다.
 

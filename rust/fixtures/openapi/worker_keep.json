@@ -447,7 +447,7 @@
   },
   "schema_count": 5,
   "source": "frontend/openapi.json",
-  "spec_version": "15.2.0",
+  "spec_version": "15.2.1",
   "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
   "target": "Python AI worker (proxy allowlist)",
   "wp": "\u2014"

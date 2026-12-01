@@ -19,6 +19,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.2.1 — Native Runtime, Living Studio (2026-12-01)
+
+- Adds an automated `windows-installer` job (`windows-latest`, `src-tauri/tauri.windows.conf.json`) to `.github/workflows/release.yml` to build and attach Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installers alongside the macOS Apple Silicon DMG, VS Code extension (`.vsix`), PyPI wheel/sdist, and npm tarball.
+- Extends `scripts/stage_release_assets.py` and `scripts/validate_release_artifacts.py` to stage, sidecar-hash (`.sha256`), and verify Windows NSIS and MSI installers inside `SHA256SUMS-15.2.1.txt` prior to GitHub Release publication and `publish.yml` CD dispatch.
+- Regenerates `output/release/v15.2.1` release evidence and synchronizes all 49 version manifests, OpenAPI artifacts, and English/Korean documentation to `15.2.1`.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.2.1.md).
+
+Build artifacts — `dist/ltcai-15.2.1-py3-none-any.whl`, `dist/ltcai-15.2.1.tar.gz`, `ltcai-15.2.1.tgz`, `dist/ltcai-15.2.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.2.1_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.2.1_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.2.1_x64_en-US.msi`.
+
 ## v15.2.0 — Native Runtime, Living Studio (2026-12-01)
 
 - Adds native ONNX image captioning (`POST /harness/images/caption`) and text-to-image diffusion generation (`POST /harness/images/generate`) in `lattice-rag` and `lattice-host`, with a curated SHA-256 recommended model catalog (`GET /harness/models/recommended`), modality status (`GET /harness/modalities`), policy/kill-switch gates, and output verification while keeping text search independent.
