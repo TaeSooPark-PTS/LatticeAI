@@ -1,0 +1,76 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Evaluate Dependabot auto-merge eligibility
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read verified Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Queue only low-risk minor and patch updates
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+          METADATA_OUTCOME: ${{ steps.metadata.outcome }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          PR="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json author,baseRefName,headRefOid,isDraft,state,autoMergeRequest)"
+          if ! jq -e --arg head "$HEAD_SHA" '
+              .author.login == "dependabot[bot]" and .baseRefName == "main"
+              and .headRefOid == $head and .state == "OPEN" and (.isDraft | not)
+            ' <<< "$PR" >/dev/null; then
+            echo "Pull request no longer matches the trusted event; no auto-merge change."
+            exit 0
+          fi
+
+          if [[ "$METADATA_OUTCOME" != success ||
+                ( "$UPDATE_TYPE" != version-update:semver-minor &&
+                  "$UPDATE_TYPE" != version-update:semver-patch ) ]] ||
+             ! jq -en --arg names "$DEPENDENCY_NAMES" '
+                 ($names | split(",") | map(ascii_downcase | gsub("^\\s+|\\s+$"; ""))) as $items
+                 | ($items | length) > 0 and all($items[];
+                     test("^[a-z0-9@._+/-]+$") and
+                     (test("^(tauri|@tauri-apps/|ort)|^@types/vscode$") | not))
+               ' >/dev/null; then
+            if jq -e '.autoMergeRequest.enabledBy.login == "github-actions[bot]"' <<< "$PR" >/dev/null; then
+              gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --disable-auto
+            fi
+            echo "Not eligible for automatic merge. Human review remains available."
+            exit 0
+          fi
+
+          if jq -e '.autoMergeRequest != null' <<< "$PR" >/dev/null; then
+            echo "Auto-merge is already enabled; leaving its request unchanged."
+            exit 0
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash \
+            --match-head-commit "$HEAD_SHA" \
+            --subject "chore(deps): update dependencies (#$PR_NUMBER) [skip release]"
