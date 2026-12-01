@@ -345,6 +345,8 @@ Expected artifact naming:
 - `dist/ltcai-X.Y.Z.vsix`
 - `ltcai-X.Y.Z.tgz`
 - `src-tauri/target/release/bundle/dmg/Lattice AI_X.Y.Z_aarch64.dmg`
+- `src-tauri/target/release/bundle/nsis/Lattice AI_X.Y.Z_x64-setup.exe`
+- `src-tauri/target/release/bundle/msi/Lattice AI_X.Y.Z_x64_en-US.msi`
 
 Manual package publish commands must use exact target-version filenames.
 

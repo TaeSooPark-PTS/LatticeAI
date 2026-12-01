@@ -251,13 +251,16 @@ def staged_assets(tmp_path):
     _write_vsix(tmp_path, VERSION)
     names = validator.expected_names(VERSION)
     write_tar(tmp_path / names["tgz"], [("package/package.json", _npm_manifest())])
-    (tmp_path / validator.github_asset_name(names["dmg"], VERSION)).write_bytes(
-        b"example"
-    )
+    for kind in ("dmg", "nsis", "msi"):
+        (tmp_path / validator.github_asset_name(names[kind], VERSION)).write_bytes(
+            b"example"
+        )
     paths = validator.artifact_paths(VERSION, tmp_path, tmp_path)
     for kind, path in paths.items():
         path.with_name(path.name + ".sha256").write_text(
-            f"{validator.sha256(path)}  {names[kind]}\n"
+            f"{validator.sha256(path)}  {names[kind]}\n",
+            encoding="ascii",
+            newline="\n",
         )
     return paths
 
@@ -265,7 +268,7 @@ def staged_assets(tmp_path):
 def test_checksum_assembly_checks_producer_digests(tmp_path, staged_assets):
     sums = tmp_path / "SHA256SUMS.txt"
     validator.verify_checksums(staged_assets, sums, VERSION, assemble=True)
-    assert len(sums.read_text().splitlines()) == 5
+    assert len(sums.read_text().splitlines()) == 7
     assert validator.validate(
         VERSION,
         tmp_path,
@@ -274,10 +277,130 @@ def test_checksum_assembly_checks_producer_digests(tmp_path, staged_assets):
         require_vsix=True,
         require_tgz=True,
         require_dmg=True,
+        require_windows=True,
     )["ok"]
     staged_assets["dmg"].write_bytes(b"changed")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         validator.verify_checksums(staged_assets, sums, VERSION, assemble=True)
+
+
+def test_windows_only_and_require_windows_validation(tmp_path: Path):
+    names = validator.expected_names(VERSION)
+    assets = tmp_path / "assets"
+    assets.mkdir()
+
+    missing = validator.validate(
+        VERSION,
+        tmp_path,
+        assets_dir=assets,
+        require_vsix=False,
+        require_tgz=False,
+        windows_only=True,
+    )
+    assert missing["ok"] is False
+    assert any("Windows NSIS installer" in err for err in missing["errors"])
+    assert any("Windows MSI installer" in err for err in missing["errors"])
+
+    (assets / names["nsis"]).write_bytes(b"MZ-nsis-installer")
+    (assets / names["msi"]).write_bytes(b"")
+    empty_msi = validator.validate(
+        VERSION,
+        tmp_path,
+        assets_dir=assets,
+        require_vsix=False,
+        require_tgz=False,
+        windows_only=True,
+    )
+    assert empty_msi["ok"] is False
+    assert any("installer artifact is empty" in err for err in empty_msi["errors"])
+
+    (assets / names["msi"]).write_bytes(b"msi-installer-bytes")
+    ok = validator.validate(
+        VERSION,
+        tmp_path,
+        assets_dir=assets,
+        require_vsix=False,
+        require_tgz=False,
+        windows_only=True,
+    )
+    assert ok["ok"] is True
+    assert set(ok["found"].keys()) == {"nsis", "msi"}
+
+
+def test_core_and_dmg_without_windows_still_pass_when_not_required(tmp_path: Path):
+    _write_python_artifacts(tmp_path, VERSION)
+    _write_vsix(tmp_path, VERSION)
+    names = validator.expected_names(VERSION)
+    write_tar(tmp_path / names["tgz"], [("package/package.json", _npm_manifest())])
+    (tmp_path / names["dmg"]).write_bytes(b"dmg-bytes")
+
+    ok = validator.validate(
+        VERSION,
+        tmp_path,
+        assets_dir=tmp_path,
+        require_vsix=True,
+        require_tgz=True,
+        require_dmg=True,
+    )
+    assert ok["ok"] is True
+    assert "nsis" not in ok["found"] and "msi" not in ok["found"]
+
+    required = validator.validate(
+        VERSION,
+        tmp_path,
+        assets_dir=tmp_path,
+        require_vsix=True,
+        require_tgz=True,
+        require_dmg=True,
+        require_windows=True,
+    )
+    assert required["ok"] is False
+    assert any("Windows NSIS installer" in err for err in required["errors"])
+    assert any("Windows MSI installer" in err for err in required["errors"])
+
+
+def test_stage_windows_and_verify_staged(tmp_path: Path):
+    from scripts import stage_release_assets as stager
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    names = validator.expected_names(VERSION)
+    nsis_src = tmp_path / "src-tauri/target/release/bundle/nsis" / names["nsis"]
+    msi_src = tmp_path / "src-tauri/target/release/bundle/msi" / names["msi"]
+    nsis_src.parent.mkdir(parents=True)
+    msi_src.parent.mkdir(parents=True)
+    nsis_src.write_bytes(b"MZ-nsis-payload")
+    msi_src.write_bytes(b"msi-payload")
+
+    staged_dir = tmp_path / "release-assets"
+    staged = stager.stage_windows(VERSION, staged_dir, dist_dir=dist)
+    assert set(staged.keys()) == {"nsis", "msi"}
+    for kind in ("nsis", "msi"):
+        sidecar = staged[kind].with_name(f"{staged[kind].name}.sha256")
+        raw = sidecar.read_bytes()
+        assert b"\r" not in raw
+        assert raw.endswith(b"\n")
+
+    _write_python_artifacts(staged_dir, VERSION)
+    _write_vsix(staged_dir, VERSION)
+    write_tar(staged_dir / names["tgz"], [("package/package.json", _npm_manifest())])
+    (staged_dir / names["dmg"]).write_bytes(b"dmg-payload")
+    for kind in ("wheel", "sdist", "tgz", "vsix", "dmg"):
+        path = staged_dir / names[kind]
+        path.with_name(f"{path.name}.sha256").write_text(
+            f"{validator.sha256(path)}  {path.name}\n",
+            encoding="ascii",
+            newline="\n",
+        )
+
+    found_kinds = stager.verify_staged(VERSION, staged_dir, require_windows=True)
+    assert set(found_kinds) == {"wheel", "sdist", "tgz", "vsix", "dmg", "nsis", "msi"}
+
+
+def test_flat_layout_rejects_ambiguous_windows_aliases(tmp_path, staged_assets):
+    (tmp_path / validator.expected_names(VERSION)["nsis"]).write_bytes(b"other")
+    with pytest.raises(ValueError, match="ambiguous NSIS"):
+        validator.artifact_paths(VERSION, tmp_path, tmp_path)
 
 
 @pytest.mark.parametrize(
