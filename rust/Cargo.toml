@@ -58,7 +58,7 @@ sha2 = "=0.11.3"
 base64 = "0.23"
 getrandom = "0.4"
 futures-core = "0.3"
-zip = { version = "=9.8.2", default-features = false, features = ["deflate"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 pdf-writer = "0.15"
 ttf-parser = "0.25"
 flate2 = "=1.1.11"
