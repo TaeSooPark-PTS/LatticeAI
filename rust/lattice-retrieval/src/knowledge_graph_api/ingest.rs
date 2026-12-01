@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::{TextModels, TextPurpose};
 
 use serde_json::{json, Value};
 
@@ -24,39 +24,26 @@ const INGEST_REQUEST: &[crate::search_api::FieldSpec] = &[
     crate::search_api::optional("metadata", Kind::Object),
 ];
 
-const EMBED_PATH: &str = "/worker/embed";
-
-async fn embed_via_seam(
-    seam: Option<&WorkerSeamClient>,
+async fn embed_one(
+    models: &TextModels,
     text: &str,
 ) -> Option<lattice_core::graph_write::types::SuppliedVector> {
     if text.trim().is_empty() {
         return None;
     }
-    let seam = seam?;
-    let payload = seam
-        .post_idempotent_compute(EMBED_PATH, &json!({"texts": [text], "kind": "passage"}))
+    let batch = models
+        .embed(&[text.to_string()], TextPurpose::Passage)
         .await
         .ok()?;
-    let values = payload
-        .get("vectors")
-        .and_then(Value::as_array)
-        .and_then(|rows| rows.first())
-        .and_then(Value::as_array)
-        .map(|row| row.iter().filter_map(Value::as_f64).collect::<Vec<f64>>())?;
+    let dim = batch.dimension();
+    let model_id = batch.model_id().to_string();
+    let values = batch.vectors.into_iter().next()?;
     if values.is_empty() {
         return None;
     }
     Some(lattice_core::graph_write::types::SuppliedVector {
-        model_id: payload
-            .get("model_id")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string(),
-        dim: payload
-            .get("dim")
-            .and_then(Value::as_u64)
-            .unwrap_or(values.len() as u64) as usize,
+        model_id,
+        dim,
         values,
     })
 }
@@ -174,7 +161,7 @@ pub(crate) async fn ingest(
         .await;
     extracted.record(&mut metadata);
     let extracted = extracted.reply;
-    let embedding = embed_via_seam(state.seam(), &extract_text).await;
+    let embedding = embed_one(state.text_models(), &extract_text).await;
     let native_agrees = match (embedding.as_ref(), state.graph()) {
         (Some(vector), Some(graph)) => {
             vector.model_id == graph.embedder().model_id() && vector.dim == graph.embedder().dim()

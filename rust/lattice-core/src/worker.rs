@@ -522,12 +522,12 @@ mod tests {
     #[test]
     fn errors_say_what_went_wrong_and_carry_the_status() {
         let rejected = WorkerSeamError::Rejected {
-            path: "/agent/tool".into(),
+            path: "/agent/llm".into(),
             status: 403,
             detail: "forbidden".into(),
         };
         assert_eq!(rejected.status(), Some(403));
-        assert_eq!(rejected.path(), Some("/agent/tool"));
+        assert_eq!(rejected.path(), Some("/agent/llm"));
         assert!(rejected.to_string().contains("403"));
 
         let transport = WorkerSeamError::Transport {
@@ -605,7 +605,7 @@ mod tests {
         };
         let ok = client
             .post_idempotent_json(
-                "/worker/embed",
+                "/worker/extract",
                 "job-123",
                 &serde_json::json!({"q": "hi"}),
                 policy,
@@ -617,7 +617,7 @@ mod tests {
 
         let err = client
             .post_idempotent_json(
-                "/worker/embed",
+                "/worker/extract",
                 "job-123",
                 &serde_json::json!({"q": "bad"}),
                 policy,

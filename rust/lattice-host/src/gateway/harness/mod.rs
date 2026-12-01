@@ -1,0 +1,413 @@
+pub mod control;
+pub mod images;
+pub mod model_setup;
+pub mod models;
+pub mod native;
+pub mod registry;
+pub mod retrieval_models;
+pub mod role_tools;
+pub mod run;
+pub mod summary;
+pub mod verifier;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{get, post};
+use axum::Router;
+use lattice_agent::kernel::proposals::ProposalStore;
+use lattice_agent::surface::worker::WorkerClient;
+use lattice_auth::AuthState;
+use lattice_computer::AtomicKillSwitch;
+use lattice_harness::orchestrator::OrchestratorConfig;
+use lattice_harness::policy::{DefaultPolicyEngine, PolicyConfig};
+use lattice_harness::slots::UnifiedMemorySlots;
+use lattice_harness_api::model::ModelRouter;
+use lattice_harness_api::security::{PolicyEngine, ProcessRole, SecretStore};
+use lattice_ipc::{IpcClient, KeychainSecretStore};
+use lattice_memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
+use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
+
+use super::onedoor::OneDoorState;
+use crate::supervisor::roles::{RoleServerState, RoleServers};
+use retrieval_models::RetrievalModels;
+
+pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
+
+pub fn flag_from_env() -> bool {
+    flag_value(std::env::var(HARNESS_ENV).ok().as_deref())
+}
+
+pub fn flag_value(raw: Option<&str>) -> bool {
+    raw.is_some_and(|value| value.trim() == "1")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HarnessSettings {
+    pub data_dir: PathBuf,
+    pub workspace_root: PathBuf,
+    pub home_dir: PathBuf,
+    pub brain_dir: PathBuf,
+}
+
+impl HarnessSettings {
+    pub fn new(data_dir: impl Into<PathBuf>, workspace_root: impl Into<PathBuf>) -> Self {
+        let home_dir = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let data_dir = data_dir.into();
+        Self {
+            brain_dir: data_dir.join("brain"),
+            data_dir,
+            workspace_root: workspace_root.into(),
+            home_dir,
+        }
+    }
+
+    pub fn with_home_dir(mut self, home_dir: impl Into<PathBuf>) -> Self {
+        self.home_dir = home_dir.into();
+        self
+    }
+
+    pub fn with_brain_dir(mut self, brain_dir: impl Into<PathBuf>) -> Self {
+        self.brain_dir = brain_dir.into();
+        self
+    }
+
+    pub fn policy_config(&self) -> PolicyConfig {
+        PolicyConfig::single_user_macos(
+            &self.home_dir.to_string_lossy(),
+            &self.data_dir.to_string_lossy(),
+            &self.workspace_root.to_string_lossy(),
+        )
+    }
+}
+
+pub struct HarnessRuntime {
+    settings: HarnessSettings,
+    policy: Arc<DefaultPolicyEngine>,
+    kill_switch: AtomicKillSwitch,
+    proposals: Arc<dyn ProposalStore>,
+    auth: Arc<AuthState>,
+    worker: WorkerClient,
+    secrets: Arc<dyn SecretStore>,
+    router_override: Option<Arc<dyn ModelRouter>>,
+    config: OrchestratorConfig,
+    roles: RoleServers,
+    sandbox_client: Arc<IpcClient>,
+    computer_client: Arc<IpcClient>,
+    memory: OnceLock<Option<Arc<SqliteMemoryStore>>>,
+    trajectories: OnceLock<Option<Arc<JsonlTrajectorySink>>>,
+    images: OnceLock<Result<Arc<ImageIndex>, String>>,
+    slots: Arc<UnifiedMemorySlots>,
+    code_graph: Arc<TreeSitterCodeGraph>,
+    retrieval: Arc<RetrievalModels>,
+}
+
+pub const SYSTEM_RESERVE_MB: u64 = 4_096;
+
+pub fn physical_memory_mb() -> u64 {
+    physical_memory_bytes()
+        .map(|bytes| bytes / (1024 * 1024))
+        .filter(|megabytes| *megabytes > 0)
+        .unwrap_or(16_384)
+}
+
+#[cfg(unix)]
+fn physical_memory_bytes() -> Option<u64> {
+    let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
+    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    let pages = u64::try_from(pages).ok()?;
+    let page_size = u64::try_from(page_size).ok()?;
+    pages.checked_mul(page_size)
+}
+
+#[cfg(windows)]
+fn physical_memory_bytes() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullTotalPhys)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn physical_memory_bytes() -> Option<u64> {
+    None
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod memory_tests {
+    use super::{physical_memory_bytes, physical_memory_mb};
+
+    #[test]
+    fn reports_memory_from_the_operating_system() {
+        assert_eq!(
+            physical_memory_bytes().map(|bytes| bytes / (1024 * 1024)),
+            Some(physical_memory_mb())
+        );
+    }
+}
+
+impl HarnessRuntime {
+    pub fn new(
+        settings: HarnessSettings,
+        auth: Arc<AuthState>,
+        proposals: Arc<dyn ProposalStore>,
+        worker: WorkerClient,
+    ) -> Self {
+        Self::with_kill_switch(settings, auth, proposals, worker, AtomicKillSwitch::new())
+    }
+
+    pub fn with_kill_switch(
+        settings: HarnessSettings,
+        auth: Arc<AuthState>,
+        proposals: Arc<dyn ProposalStore>,
+        worker: WorkerClient,
+        kill_switch: AtomicKillSwitch,
+    ) -> Self {
+        let retrieval = Arc::new(RetrievalModels::new(&settings.data_dir));
+        Self::assemble(settings, auth, proposals, worker, kill_switch, retrieval)
+    }
+
+    fn assemble(
+        settings: HarnessSettings,
+        auth: Arc<AuthState>,
+        proposals: Arc<dyn ProposalStore>,
+        worker: WorkerClient,
+        kill_switch: AtomicKillSwitch,
+        retrieval: Arc<RetrievalModels>,
+    ) -> Self {
+        let policy = Arc::new(DefaultPolicyEngine::new(settings.policy_config()));
+        let engine: Arc<dyn PolicyEngine> = policy.clone();
+        let secrets: Arc<dyn SecretStore> = Arc::new(KeychainSecretStore::new(engine.clone()));
+        let roles = RoleServers::new(
+            &settings.data_dir,
+            &settings.workspace_root,
+            engine,
+            kill_switch.clone(),
+            Arc::clone(&retrieval),
+        );
+        let sandbox_client = Arc::new(IpcClient::new(
+            &settings.data_dir,
+            ProcessRole::Orchestrator,
+            ProcessRole::CodeSandboxWorker,
+        ));
+        let computer_client = Arc::new(IpcClient::new(
+            &settings.data_dir,
+            ProcessRole::Orchestrator,
+            ProcessRole::ComputerUseAgent,
+        ));
+        let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
+        Self {
+            slots: Arc::new(UnifiedMemorySlots::new(
+                physical_memory_mb(),
+                SYSTEM_RESERVE_MB,
+            )),
+            code_graph,
+            retrieval,
+            settings,
+            policy,
+            kill_switch,
+            proposals,
+            auth,
+            worker,
+            secrets,
+            router_override: None,
+            config: OrchestratorConfig::default(),
+            roles,
+            sandbox_client,
+            computer_client,
+            memory: OnceLock::new(),
+            trajectories: OnceLock::new(),
+            images: OnceLock::new(),
+        }
+    }
+
+    pub fn from_product(
+        product: &OneDoorState,
+        worker_origin: &str,
+        client: reqwest::Client,
+    ) -> Self {
+        Self::assemble(
+            HarnessSettings::new(&product.data_dir, &product.agent_root)
+                .with_brain_dir(&product.brain_dir),
+            Arc::clone(&product.auth),
+            Arc::new(product.governance.clone()),
+            WorkerClient::with_client(worker_origin, client),
+            product.pointer.kill_switch().clone(),
+            Arc::clone(&product.retrieval_models),
+        )
+    }
+
+    pub fn with_router(mut self, router: Arc<dyn ModelRouter>) -> Self {
+        self.router_override = Some(router);
+        self
+    }
+
+    pub fn with_secret_store(mut self, secrets: Arc<dyn SecretStore>) -> Self {
+        self.secrets = secrets;
+        self
+    }
+
+    pub fn with_orchestrator_config(mut self, config: OrchestratorConfig) -> Self {
+        self.config = config;
+        self
+    }
+
+    pub fn settings(&self) -> &HarnessSettings {
+        &self.settings
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.settings.data_dir
+    }
+
+    pub fn policy(&self) -> Arc<dyn PolicyEngine> {
+        self.policy.clone()
+    }
+
+    pub fn kill_switch(&self) -> &AtomicKillSwitch {
+        &self.kill_switch
+    }
+
+    pub fn proposals(&self) -> Arc<dyn ProposalStore> {
+        Arc::clone(&self.proposals)
+    }
+
+    pub fn auth(&self) -> &Arc<AuthState> {
+        &self.auth
+    }
+
+    pub fn worker(&self) -> &WorkerClient {
+        &self.worker
+    }
+
+    pub fn secrets(&self) -> Arc<dyn SecretStore> {
+        Arc::clone(&self.secrets)
+    }
+
+    pub fn orchestrator_config(&self) -> &OrchestratorConfig {
+        &self.config
+    }
+
+    pub fn sandbox_client(&self) -> Arc<IpcClient> {
+        Arc::clone(&self.sandbox_client)
+    }
+
+    pub fn computer_client(&self) -> Arc<IpcClient> {
+        Arc::clone(&self.computer_client)
+    }
+
+    pub fn router(&self) -> Option<Arc<dyn ModelRouter>> {
+        match &self.router_override {
+            Some(router) => Some(Arc::clone(router)),
+            None => models::configured_router(
+                &self.settings.data_dir,
+                self.policy(),
+                self.secrets(),
+                &self.slots,
+            ),
+        }
+    }
+
+    pub fn slots(&self) -> Arc<UnifiedMemorySlots> {
+        Arc::clone(&self.slots)
+    }
+
+    pub fn code_graph(&self) -> Arc<TreeSitterCodeGraph> {
+        Arc::clone(&self.code_graph)
+    }
+
+    pub fn retrieval_models(&self) -> Arc<RetrievalModels> {
+        Arc::clone(&self.retrieval)
+    }
+
+    pub fn memory(&self) -> Option<Arc<SqliteMemoryStore>> {
+        self.memory
+            .get_or_init(|| {
+                SqliteMemoryStore::open_in(&self.settings.data_dir)
+                    .map(Arc::new)
+                    .map_err(|error| {
+                        eprintln!("lattice-host: harness memory store unavailable: {error}");
+                    })
+                    .ok()
+            })
+            .clone()
+    }
+
+    pub fn image_index(&self) -> Result<Arc<ImageIndex>, String> {
+        self.images
+            .get_or_init(|| {
+                ImageIndex::open_in(&self.settings.data_dir)
+                    .map(Arc::new)
+                    .map_err(|error| error.to_string())
+            })
+            .clone()
+    }
+
+    pub fn trajectories(&self) -> Option<Arc<JsonlTrajectorySink>> {
+        self.trajectories
+            .get_or_init(|| {
+                JsonlTrajectorySink::start(TrajectorySinkConfig::new(&self.settings.data_dir))
+                    .map(Arc::new)
+                    .map_err(|error| {
+                        eprintln!("lattice-host: harness trajectory sink unavailable: {error}");
+                    })
+                    .ok()
+            })
+            .clone()
+    }
+
+    pub async fn start_roles(&self) -> Vec<String> {
+        self.roles.start().await
+    }
+
+    pub async fn stop_roles(&self) {
+        self.roles.shutdown().await;
+        if let Some(Some(sink)) = self.trajectories.get() {
+            let _ = sink.flush();
+        }
+    }
+
+    pub async fn role_states(&self) -> Vec<RoleServerState> {
+        self.roles.snapshot().await
+    }
+}
+
+pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
+    Router::new()
+        .route("/harness/run", post(run::run))
+        .route("/harness/status", get(control::status))
+        .route("/harness/kill", post(control::kill))
+        .route("/harness/secrets/migrate", post(control::migrate_secrets))
+        .route("/harness/secrets/restore", post(control::restore_secrets))
+        .route("/harness/models/setup", post(model_setup::setup))
+        .route("/harness/images/status", get(images::status))
+        .route(
+            "/harness/images/index",
+            post(images::index).layer(DefaultBodyLimit::max(images::MAX_REQUEST_BYTES)),
+        )
+        .route(
+            "/harness/images/search",
+            post(images::search).layer(DefaultBodyLimit::max(images::MAX_REQUEST_BYTES)),
+        )
+        .route("/harness/images/remove", post(images::remove))
+        .with_state(runtime)
+}
+
+pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/harness/run"),
+    ("GET", "/harness/status"),
+    ("POST", "/harness/kill"),
+    ("POST", "/harness/secrets/migrate"),
+    ("POST", "/harness/secrets/restore"),
+    ("POST", "/harness/models/setup"),
+    ("GET", "/harness/images/status"),
+    ("POST", "/harness/images/index"),
+    ("POST", "/harness/images/search"),
+    ("POST", "/harness/images/remove"),
+];

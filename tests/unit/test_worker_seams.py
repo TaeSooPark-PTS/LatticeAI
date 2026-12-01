@@ -138,9 +138,7 @@ def test_the_probe_reports_unified_memory_the_way_local_sysinfo_does(monkeypatch
     assert result["gpu_mem_pct"] == 15.6
     assert result["total_bytes"] == 16 * 1024**3
     assert result["detail"] is None
-    assert "capabilities" in result
-    assert "pointer_tools" in result["capabilities"]
-    assert isinstance(result["capabilities"]["pointer_tools"], bool)
+    assert "capabilities" not in result
     assert result["python_version"]
 
 

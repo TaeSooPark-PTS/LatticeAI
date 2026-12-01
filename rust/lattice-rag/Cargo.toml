@@ -1,0 +1,37 @@
+[package]
+name = "lattice-rag"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-harness-api = { workspace = true }
+lattice-core = { workspace = true }
+lattice-retrieval = { workspace = true }
+lattice-ingest = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+tree-sitter = "=0.27.2"
+tree-sitter-rust = "=0.24.2"
+tree-sitter-python = "=0.25.0"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-javascript = "=0.25.0"
+tree-sitter-go = { workspace = true }
+tree-sitter-java = { workspace = true }
+tree-sitter-cpp = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+ort = { workspace = true }
+tokenizers = { workspace = true }
+image = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { workspace = true, features = ["coreml"] }
+
+[target.'cfg(windows)'.dependencies]
+ort = { workspace = true, features = ["directml"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+axum = { workspace = true }

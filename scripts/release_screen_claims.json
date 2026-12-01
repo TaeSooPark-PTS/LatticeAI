@@ -1,4 +1,10 @@
 {
+  "15.1.0": {
+    "_why": [
+      "The release adds the opt-in harness to Act and changes the native search runtime.",
+      "The standard thirteen captures are evidence for existing UI flows, not claims of layout redesign. The pixel tool still measures every capture; Visual Smoke independently exercises the UI."
+    ]
+  },
   "_comment": [
     "Which screens each release claims to have changed, and where.",
     "",

@@ -167,7 +167,8 @@ async fn proof_of(
         let wsos_state = snapshot.state.clone();
         let text = query.clone();
         let resolution = if graph {
-            crate::query_embed::resolve_query_embedding(state.store(), state.seam(), &text).await
+            crate::query_embed::resolve_query_embedding(state.store(), state.text_models(), &text)
+                .await
         } else {
             crate::query_embed::QueryEmbedResolution::default()
         };
@@ -307,7 +308,8 @@ async fn memory_recall(State(state): State<BrainState>, request: Request) -> Res
     let viewer = state.graph_viewer(&caller.email);
     let wsos_state = snapshot.state;
     let resolution = if graph && !query.trim().is_empty() {
-        crate::query_embed::resolve_query_embedding(state.store(), state.seam(), &query).await
+        crate::query_embed::resolve_query_embedding(state.store(), state.text_models(), &query)
+            .await
     } else {
         crate::query_embed::QueryEmbedResolution::default()
     };

@@ -447,19 +447,23 @@ async fn embed_for_file(state: &ChatState, text: &str) -> Option<SuppliedVector>
     if text.trim().is_empty() {
         return None;
     }
-    let worker = state.worker.as_ref()?;
-    let reply = worker.embed(&[text.to_string()], "passage").await.ok()?;
+    let reply = state
+        .text_models
+        .embed(
+            &[text.to_string()],
+            lattice_core::text_models::TextPurpose::Passage,
+        )
+        .await
+        .ok()?;
+    let dim = reply.dimension();
+    let model_id = reply.model_id().to_string();
     let values = reply.vectors.into_iter().next()?;
     if values.is_empty() {
         return None;
     }
     Some(SuppliedVector {
-        dim: if reply.dim == 0 {
-            values.len()
-        } else {
-            reply.dim
-        },
-        model_id: reply.model_id,
+        dim,
+        model_id,
         values,
     })
 }

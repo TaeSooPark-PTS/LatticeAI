@@ -432,7 +432,7 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
                         .unwrap_or_default();
                     if !batches.is_empty() {
                         if let Some(graph) = state.graph().cloned() {
-                            let mut ingestor = NoteIngestor::new(graph);
+                            let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
                             if let Some(seam) = state.seam() {
                                 ingestor = ingestor.with_seam(seam.clone());
                             }
@@ -532,7 +532,7 @@ pub async fn scan_watches(state: &Arc<LocalFilesState>) -> Value {
         return json!({"status": "unavailable", "detail": "the Brain is not wired", "watches": []});
     };
     let _scan = state.watch_scan.lock().await;
-    let mut ingestor = NoteIngestor::new(graph);
+    let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
     if let Some(seam) = state.seam() {
         ingestor = ingestor.with_seam(seam.clone());
     }

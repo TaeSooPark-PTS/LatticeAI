@@ -9,18 +9,18 @@ COPY scripts/build_frontend_assets.mjs ./scripts/build_frontend_assets.mjs
 COPY static/ ./static/
 RUN npm ci --no-audit --no-fund && npm run build:assets
 
-FROM rust:1.100-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS host-builder
+FROM rust:1.100-slim-trixie@sha256:331d9dba6516301a0f22f629a544e74d4ae0e331fc8c2f7dd2a035050712bb95 AS host-builder
 
 WORKDIR /build/rust
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev ca-certificates \
+    pkg-config libssl-dev libstdc++-14-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
 COPY frontend/openapi.json /build/frontend/openapi.json
 RUN cargo build --release --locked -p lattice-host
 
-FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS runtime
+FROM python:3.11-slim-trixie@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -33,7 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates \
+    curl ca-certificates libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 lattice \
     && useradd --uid 10001 --gid lattice --create-home --shell /usr/sbin/nologin lattice \

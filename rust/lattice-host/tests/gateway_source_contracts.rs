@@ -28,6 +28,11 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
         "/rust/ingest/chunk",
         "lattice-ingest's native dry-run route (api::CHUNK_PATH)",
     ),
+    (
+        "/harness/images/search",
+        "lattice-host mounts native image search itself (gateway::harness::images); \
+         the multimodal contract names it as the image_retrieval endpoint",
+    ),
 ];
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
@@ -47,6 +52,12 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
          asserts it is NOT forwarded — same reason as the line above: an \
          unregenerated fixture would keep proxying it, and the browser would \
          then get the *worker's* 404 instead of the front door's",
+    ),
+    (
+        "/usr/bin/sandbox-exec",
+        "lattice-sandbox/src/config.rs",
+        "the macOS Seatbelt launcher binary the sandbox executor spawns; a \
+         filesystem path, never an HTTP request to the worker",
     ),
 ];
 
@@ -214,8 +225,10 @@ fn no_source_file_names_a_stranded_worker_path() {
         let shown = file
             .strip_prefix(&root)
             .unwrap_or(&file)
-            .display()
-            .to_string();
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
         for (line, literal) in path_literals(&text) {
             if allowed.iter().any(|route| path_matches(&literal, route)) {
                 continue;

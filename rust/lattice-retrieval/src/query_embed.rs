@@ -6,9 +6,8 @@ use lattice_core::embedding_contract::EmbeddingIndexContract;
 use lattice_core::embeddings::QueryEmbeddingPlan;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::pytext::clean_text;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::{TextModelError, TextModels, TextPurpose};
 use rusqlite::Connection;
-use serde_json::{json, Value};
 
 use crate::bm25::QueryVectorOverride;
 use crate::policy::{resolve_policy, rewrite_query};
@@ -16,7 +15,6 @@ use crate::vector_alignment::inspect_stored_embedding_models;
 
 pub const DEFAULT_QUERY_EMBED_TIMEOUT_MS: u64 = 1_500;
 pub const QUERY_EMBED_TIMEOUT_ENV: &str = "LATTICEAI_QUERY_EMBED_TIMEOUT_MS";
-const EMBED_PATH: &str = "/worker/embed";
 
 #[derive(Debug, Clone, Default)]
 pub struct QueryEmbedResolution {
@@ -81,57 +79,17 @@ fn query_embed_timeout() -> Duration {
     Duration::from_millis(ms)
 }
 
-fn parse_query_embed_payload(payload: &Value) -> Result<QueryVectorOverride, String> {
-    let model_id = payload
-        .get("model_id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if model_id.is_empty() {
-        return Err("worker embed response missing model_id".into());
+fn degraded(contract: EmbeddingIndexContract, reason: String) -> QueryEmbedResolution {
+    QueryEmbedResolution {
+        semantic_contract: Some(contract),
+        query_vector: None,
+        degraded_reason: Some(reason),
     }
-    let dim = payload.get("dim").and_then(Value::as_u64).unwrap_or(0) as usize;
-    if dim == 0 {
-        return Err("worker embed response missing positive dim".into());
-    }
-    let first = payload
-        .get("vectors")
-        .and_then(Value::as_array)
-        .and_then(|rows| rows.first())
-        .and_then(Value::as_array)
-        .ok_or_else(|| "worker embed response missing vectors[0]".to_string())?;
-    let mut vector = Vec::with_capacity(first.len());
-    for value in first {
-        let Some(num) = value.as_f64().filter(|n| n.is_finite()) else {
-            return Err("worker embed vector contains non-finite float".into());
-        };
-        vector.push(num);
-    }
-    if vector.len() != dim {
-        return Err(format!(
-            "worker embed vector length {} != declared dim {}",
-            vector.len(),
-            dim
-        ));
-    }
-    let provider = payload
-        .get("provider")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
-    let is_hash_fallback = provider.eq_ignore_ascii_case("hash")
-        || EmbeddingIndexContract::is_hash_model_id(&model_id);
-    Ok(QueryVectorOverride {
-        model_id,
-        vector,
-        is_hash_fallback,
-    })
 }
 
 pub async fn resolve_query_embedding_with_contract(
     contract: Option<EmbeddingIndexContract>,
-    seam: Option<&WorkerSeamClient>,
+    models: &TextModels,
     query: &str,
 ) -> QueryEmbedResolution {
     let trimmed = query.trim().to_string();
@@ -142,109 +100,44 @@ pub async fn resolve_query_embedding_with_contract(
         QueryEmbeddingPlan::Neural(active) => active,
         QueryEmbeddingPlan::LocalFallback(_) => return QueryEmbedResolution::default(),
     };
-    if let Some(embedder_res) = lattice_core::embed_http::Embedder::from_env() {
-        let query_vec = match embedder_res {
-            Ok(embedder) => match embedder.embed(std::slice::from_ref(&trimmed)).await {
-                Ok(out) => {
-                    let is_hash = matches!(embedder, lattice_core::embed_http::Embedder::Hash(_))
-                        || EmbeddingIndexContract::is_hash_model_id(&out.contract.model_id);
-                    let Some(first) = out.vectors.into_iter().next() else {
-                        return QueryEmbedResolution {
-                            semantic_contract: Some(contract),
-                            query_vector: None,
-                            degraded_reason: Some("query_embed_empty_vectors".into()),
-                        };
-                    };
-                    QueryVectorOverride {
-                        model_id: out.contract.model_id,
-                        vector: first,
-                        is_hash_fallback: is_hash,
-                    }
-                }
-                Err(err) => {
-                    return QueryEmbedResolution {
-                        semantic_contract: Some(contract),
-                        query_vector: None,
-                        degraded_reason: Some(format!("query_embed_http_failed: {err}")),
-                    };
-                }
-            },
-            Err(err) => {
-                return QueryEmbedResolution {
-                    semantic_contract: Some(contract),
-                    query_vector: None,
-                    degraded_reason: Some(format!("query_embed_http_config: {err}")),
-                };
-            }
-        };
-        if let Some(reason) =
-            contract.query_vector_mismatch(&query_vec.model_id, query_vec.vector.len())
-        {
-            return QueryEmbedResolution {
-                semantic_contract: Some(contract),
-                query_vector: None,
-                degraded_reason: Some(format!("query_embed_contract_mismatch: {reason}")),
-            };
-        }
-        return QueryEmbedResolution {
-            semantic_contract: Some(contract),
-            query_vector: Some(query_vec),
-            degraded_reason: None,
-        };
-    }
-    let Some(seam) = seam else {
-        return QueryEmbedResolution {
-            semantic_contract: Some(contract),
-            query_vector: None,
-            degraded_reason: Some("query_embed_seam_unavailable".into()),
-        };
-    };
-
-    let client = seam.clone().with_timeout(query_embed_timeout());
-    let body = json!({
-        "texts": [trimmed],
-        "kind": "query",
-    });
-    let policy = lattice_core::worker::WorkerRetryPolicy {
-        max_retries: 0,
-        ..lattice_core::worker::WorkerRetryPolicy::default()
-    };
-    match client
-        .post_idempotent_compute_with_policy(EMBED_PATH, &body, policy)
-        .await
+    let timeout = query_embed_timeout();
+    let texts = [trimmed];
+    let batch = match tokio::time::timeout(timeout, models.embed(&texts, TextPurpose::Query)).await
     {
-        Ok(payload) => match parse_query_embed_payload(&payload) {
-            Ok(query_vector) => match contract
-                .query_vector_mismatch(&query_vector.model_id, query_vector.vector.len())
-            {
-                Some(reason) => QueryEmbedResolution {
-                    semantic_contract: Some(contract),
-                    query_vector: None,
-                    degraded_reason: Some(format!("query_embed_contract_mismatch: {reason}")),
-                },
-                None => QueryEmbedResolution {
-                    semantic_contract: Some(contract),
-                    query_vector: Some(query_vector),
-                    degraded_reason: None,
-                },
-            },
-            Err(reason) => QueryEmbedResolution {
-                semantic_contract: Some(contract),
-                query_vector: None,
-                degraded_reason: Some(format!("query_embed_invalid: {reason}")),
-            },
-        },
-        Err(err) => QueryEmbedResolution {
-            semantic_contract: Some(contract),
-            query_vector: None,
-            degraded_reason: Some(format!("query_embed_failed: {err}")),
-        },
+        Err(_) => {
+            return degraded(
+                contract,
+                format!("query_embed_timeout_after_{}ms", timeout.as_millis()),
+            )
+        }
+        Ok(Err(TextModelError::Unavailable(_))) => {
+            return degraded(contract, "query_embed_unavailable".into())
+        }
+        Ok(Err(error)) => return degraded(contract, format!("query_embed_failed: {error}")),
+        Ok(Ok(batch)) => batch,
+    };
+    let is_hash_fallback = batch.is_hash_fallback();
+    let model_id = batch.model_id().to_string();
+    let Some(vector) = batch.vectors.into_iter().next() else {
+        return degraded(contract, "query_embed_empty_vectors".into());
+    };
+    if let Some(reason) = contract.query_vector_mismatch(&model_id, vector.len()) {
+        return degraded(contract, format!("query_embed_contract_mismatch: {reason}"));
+    }
+    QueryEmbedResolution {
+        semantic_contract: Some(contract),
+        query_vector: Some(QueryVectorOverride {
+            model_id,
+            vector,
+            is_hash_fallback,
+        }),
+        degraded_reason: None,
     }
 }
 
 pub async fn resolve_query_embedding(
     store: &Arc<Store>,
-    seam: Option<&WorkerSeamClient>,
+    models: &TextModels,
     query: &str,
 ) -> QueryEmbedResolution {
     let trimmed = query.trim().to_string();
@@ -262,7 +155,7 @@ pub async fn resolve_query_embedding(
     .ok()
     .flatten();
 
-    resolve_query_embedding_with_contract(contract, seam, &trimmed).await
+    resolve_query_embedding_with_contract(contract, models, &trimmed).await
 }
 
 #[cfg(test)]

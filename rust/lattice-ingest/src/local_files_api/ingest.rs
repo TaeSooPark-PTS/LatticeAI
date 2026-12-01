@@ -554,7 +554,7 @@ pub(super) async fn upload_document(
     } else {
         Some(
             super::enrich::embed_texts_with_contract(
-                state.seam(),
+                state.text_models(),
                 std::slice::from_ref(&extract_text),
             )
             .await,
@@ -598,7 +598,7 @@ pub(super) async fn upload_document(
     let chunk_embed = if chunk_texts.is_empty() {
         None
     } else {
-        Some(super::enrich::embed_texts_with_contract(state.seam(), &chunk_texts).await)
+        Some(super::enrich::embed_texts_with_contract(state.text_models(), &chunk_texts).await)
     };
     chunks = super::enrich::attach_chunk_embeddings_from_batch(
         chunks,

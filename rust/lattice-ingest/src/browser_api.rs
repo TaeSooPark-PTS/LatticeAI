@@ -12,6 +12,7 @@ use lattice_auth::AuthState;
 use lattice_core::db::{tables, RuntimeConfig};
 use lattice_core::graph_write::types::IngestContentRequest;
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
@@ -47,6 +48,7 @@ const INGEST_TAB: &[FieldSpec] = &[
 pub struct BrowserState {
     auth: Arc<AuthState>,
     seam: Option<WorkerSeamClient>,
+    text_models: TextModels,
     graph: Option<GraphWriter>,
 }
 
@@ -74,6 +76,7 @@ impl BrowserState {
         Self {
             auth,
             seam: None,
+            text_models: TextModels::none(),
             graph,
         }
     }
@@ -85,6 +88,11 @@ impl BrowserState {
 
     pub fn with_graph(mut self, graph: GraphWriter) -> Self {
         self.graph = Some(graph);
+        self
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
         self
     }
 
@@ -152,7 +160,8 @@ async fn read_url(
             let ingestor = match state.seam.as_ref() {
                 Some(seam) => crate::worker::NoteIngestor::new(graph).with_seam(seam.clone()),
                 None => crate::worker::NoteIngestor::new(graph),
-            };
+            }
+            .with_text_models(state.text_models.clone());
             match ingestor
                 .ingest_note(&submission, owner.as_deref(), None)
                 .await
@@ -269,7 +278,7 @@ async fn ingest_current_tab(
     } else {
         Some(
             crate::local_files_api::enrich::embed_texts_with_contract(
-                state.seam.as_ref(),
+                &state.text_models,
                 std::slice::from_ref(&extract_text),
             )
             .await,
@@ -289,7 +298,7 @@ async fn ingest_current_tab(
     } else {
         Some(
             crate::local_files_api::enrich::embed_texts_with_contract(
-                state.seam.as_ref(),
+                &state.text_models,
                 &chunk_texts,
             )
             .await,

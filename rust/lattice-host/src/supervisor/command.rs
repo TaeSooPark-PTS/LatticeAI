@@ -5,14 +5,21 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 
+#[cfg(not(windows))]
 pub const FALLBACK_PATH_DIRS: [&str; 4] =
     ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
 
+#[cfg(not(windows))]
 pub const ABSOLUTE_PYTHON_CANDIDATES: [&str; 3] = [
     "/opt/homebrew/bin/python3",
     "/usr/local/bin/python3",
     "/usr/bin/python3",
 ];
+
+#[cfg(windows)]
+pub const FALLBACK_PATH_DIRS: [&str; 0] = [];
+#[cfg(windows)]
+pub const ABSOLUTE_PYTHON_CANDIDATES: [&str; 0] = [];
 
 pub const WORKER_MODULE: &str = "latticeai.worker_app";
 
@@ -240,8 +247,19 @@ pub fn dedup_preserving_order<T: Clone + Eq + std::hash::Hash>(items: Vec<T>) ->
 pub fn find_in_path(probe: &dyn HostProbe, name: &str) -> Option<String> {
     let mut dirs = probe.path_dirs();
     dirs.extend(FALLBACK_PATH_DIRS.iter().map(PathBuf::from));
+    #[cfg(windows)]
+    dirs.retain(|dir| dir.is_absolute());
+    let name = Path::new(name);
+    if name.file_name() != Some(name.as_os_str()) {
+        return None;
+    }
+    let executable = if cfg!(windows) && name.extension().is_none() {
+        name.with_extension("exe")
+    } else {
+        name.to_path_buf()
+    };
     for dir in dedup_preserving_order(dirs) {
-        let candidate = dir.join(name);
+        let candidate = dir.join(&executable);
         if probe.is_file(&candidate) {
             return Some(candidate.to_string_lossy().into_owned());
         }

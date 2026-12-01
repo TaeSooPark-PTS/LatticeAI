@@ -10,6 +10,22 @@ use super::process::spawn_worker;
 use super::status::{origin_for, WorkerStatus};
 use super::{SupervisorConfig, SupervisorError};
 
+async fn wait_while_stopping(
+    child: &mut tokio::process::Child,
+    grace: Duration,
+) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(windows)]
+    {
+        if let Ok(status) = tokio::time::timeout(grace, child.wait()).await {
+            return status;
+        }
+        child.start_kill()?;
+    }
+    #[cfg(not(windows))]
+    let _ = grace;
+    child.wait().await
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct State {
     pub running: bool,
@@ -236,16 +252,16 @@ pub(crate) async fn run_monitor(
         let mut consecutive_failures: u32 = 0;
         let exit = loop {
             if *stop_rx.borrow() {
-                break child.wait().await;
+                break wait_while_stopping(&mut child, shared.config.stop_grace).await;
             }
             tokio::select! {
                 res = child.wait() => break res,
                 _ = stop_rx.changed() => {
-                    break child.wait().await;
+                    break wait_while_stopping(&mut child, shared.config.stop_grace).await;
                 }
                 _ = tokio::time::sleep(poll_interval) => {
                     if *stop_rx.borrow() {
-                        break child.wait().await;
+                        break wait_while_stopping(&mut child, shared.config.stop_grace).await;
                     }
                     let ok = check_health(&shared.client, &origin).await;
                     shared.observe_health(ok);

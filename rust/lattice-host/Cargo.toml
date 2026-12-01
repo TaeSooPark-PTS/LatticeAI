@@ -33,12 +33,25 @@ lattice-agent = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-platform = { workspace = true }
 lattice-chat = { workspace = true }
+lattice-harness = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-backends = { workspace = true }
+lattice-rag = { workspace = true }
+lattice-memory = { workspace = true }
+lattice-sandbox = { workspace = true }
+lattice-computer = { workspace = true }
+lattice-ipc = { workspace = true }
 rusqlite = { workspace = true }
 tower = { version = "0.5", default-features = false }
-# Only for kill(2)/SIGTERM on unix; every other platform falls back to the
-# std `Child::kill` path.
+futures-core = { workspace = true }
+base64 = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
 [dev-dependencies]
-base64 = { workspace = true }
+image = { workspace = true }
 tempfile = { workspace = true }

@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.0.2)
+# Lattice AI — 운영 가이드 (v15.1.0)
 
-> **상태: 정본 (15.0.2)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.1.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -145,10 +145,21 @@ pip install --upgrade ltcai
   적용되며 읽기 호환성/롤백/동등성 테스트로 보호됩니다.
 
 ### 6.4 14.2.0 업그레이드
-- `LATTICEAI_EMBEDDING_PROVIDER` 기본값이 `auto`입니다. 이전 동작을 유지하려면 `hash`로 설정하세요. 임베더가 바뀌면 `reindex_required`가 보고됩니다.
-- 선택 모델: `pip install "ltcai[rag]"` 후 `google/embeddinggemma-2`와 `BAAI/bge-reranker-v2-m3`를 미리 캐시하세요.
+- 임베더가 바뀌면 `reindex_required`가 보고됩니다.
+- 14.2.0에서 도입된 `auto` 임베딩 제공자와 `ltcai[rag]` extra는 이후 제거되었습니다. 현재 모델 설정은 6.5를 참고하세요.
 - 기존 문서는 다음 동기화 때 한 번 다시 임베딩됩니다. 파괴적 마이그레이션은 없습니다.
 - 새 검색 설정 전체는 [14.2.0 릴리스 노트](./releases/RELEASE_NOTES_v14.2.0.md#환경-변수)를 참고하세요.
+
+### 6.5 네이티브 텍스트 모델 (미배포)
+- torch, torchvision, sentence-transformers, transformers는 더 이상 설치하거나 사용하지 않으며 `rag` pip extra도 없어졌습니다. 텍스트 임베딩과 cross-encoder 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행됩니다.
+- 모델은 `POST /harness/models/setup`으로 한 번 설치합니다. `<data dir>/models`에 저장되며 질의 시점에는 다운로드하지 않습니다.
+- `LATTICEAI_HARNESS_EMBEDDING=native|http|off`로 임베딩 경로를, `LATTICEAI_ONNX_PROVIDER=auto|cpu`로 ONNX 실행 제공자를 선택합니다. 명시적인 `LATTICEAI_EMBEDDING_PROVIDER=hash|ollama|openai`는 네이티브에서 계속 동작합니다.
+- 제거된 설정: `LATTICEAI_RERANKER`, `LATTICEAI_RERANKER_MODEL`, `LATTICEAI_EMBEDDING_CUSTOM_TARGET`, 그리고 `LATTICEAI_EMBEDDING_PROVIDER`의 `auto`, `huggingface`, `mlx`, `custom` 값.
+- 네이티브 벡터 인덱스 ID는 `onnx:<name>:<dim>`입니다. 다른 모델이 쓴 벡터는 오래된 것(`needs_reindex`)으로 보고되며 섞이지 않습니다. 모델을 바꾼 뒤에는 재인덱싱하세요.
+- 모델이 설치되지 않았으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고합니다(재랭크 사유 `rerank_unavailable`, 질의 임베딩 `query_embed_unavailable`).
+- 이미지 검색은 네이티브로 동작합니다. `vision` 모델(이미지 인코더 `model.onnx`, 텍스트 인코더 `text_model.onnx`, `tokenizer.json`, 그리고 `size`, `resize` = `shortest_edge_crop`(CLIP) 또는 `squash`(SigLIP), `mean`, `std`를 담은 `image` 블록)을 `POST /harness/models/setup`으로 설치합니다. 모든 파일은 설치 시와 로드 시 SHA-256으로 검증됩니다. 이후 `POST /harness/images/index`(base64 이미지, 요청당 최대 16개, 개당 20 MiB), `POST /harness/images/search`(`query` 텍스트 또는 `image`), `POST /harness/images/remove`를 사용하고, `GET /harness/images/status`가 모델과 인덱스 크기를 보고합니다. 비전 모델이 없으면 이 라우트는 `503 vision_model_unavailable`을 반환하며 아무것도 다운로드하지 않습니다.
+- 이미지 캡션은 제거되었습니다.
+- Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
 
 ## 7. 공개 서버 체크리스트
 
@@ -182,18 +193,18 @@ pip install --upgrade ltcai
   있을 때만 허용됩니다. 지식 노드는 `KnowledgeLifecycleState`(`active`,
   `superseded`, `deprecated`, `disputed`, `pending_verification`)를 추적하며
   기본 검색에서는 `superseded`/`deprecated` 노드를 제외합니다.
-- **임베딩 계약 및 인제스트 상태**: Python(`latticeai.core.embedding_providers`)과
-  Rust(`lattice_core::embeddings`)는 동일한 `EmbeddingIndexContract`
+- **임베딩 계약 및 인제스트 상태**: Rust(`lattice_core::embeddings`)가 `EmbeddingIndexContract`
   (`provider`, `model_id`, `model_revision`, `dimension`, `normalization`,
-  `passage_mode`, `query_mode`, `index_version`, `grade`, `semantic`)를 공유합니다.
+  `passage_mode`, `query_mode`, `index_version`, `grade`, `semantic`)를 소유합니다.
   계약이 불일치하거나 인덱스 재구축이 필요하면 `IngestStatus::ReindexRequired`
   (`complete` / `partial` / `pending` / `failed` / `reindex_required`)로 보고됩니다.
 - **Hugging Face 모델 카탈로그 및 캐시 검증**:
   - `.venv/bin/python scripts/verify_hf_model_registry.py` 는 가중치 다운로드
     없이 Hub 메타데이터/파일 크기를 정적 검증합니다.
-  - 운영/오프라인 환경에서는 `hf_hub_download` / `from_pretrained` 호출 경로에
-    대한 커밋 `revision` 고정 및 해시 검증 도입 전까지 로컬 사전 다운로드 캐시와
-    `EmbeddingIndexContract.model_revision` 기록을 점검하세요.
+  - 텍스트 임베딩·재랭킹 모델은 `POST /harness/models/setup`으로
+    `<data dir>/models`에 한 번 설치되고 ONNX Runtime으로 네이티브 로드됩니다.
+    `from_pretrained` 경로는 남아 있지 않습니다. 관리형 채팅 모델 다운로드는
+    커밋 고정과 SHA-256 검증을 유지합니다.
   - PostgreSQL / pgvector 마이그레이션 경로는 `Planned` (사전 점검/드라이런)
     상태이며 공식 라이브 스토어는 SQLite 입니다.
 

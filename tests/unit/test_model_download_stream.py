@@ -82,27 +82,29 @@ def test_is_gated_or_auth_error_and_resolve_download_candidates():
     )
     assert (
         is_gated_or_auth_error(
-            RuntimeError("Access to model google/embeddinggemma-2 is restricted")
+            RuntimeError("Access to model ggml-org/Qwen3.8-27B-GGUF is restricted")
         )
         is True
     )
     assert is_gated_or_auth_error(RuntimeError("disk full")) is False
 
-    unauth = resolve_download_candidates("google/embeddinggemma-2", "local_mlx", env={})
+    unauth = resolve_download_candidates(
+        "ggml-org/Qwen3.8-27B-GGUF", "local_mlx", env={}
+    )
     assert unauth["proactive_fallback"] is True
-    assert unauth["primary_repo"] == "mlx-community/embeddinggemma-2-4bit"
-    assert unauth["candidates"][0] == "mlx-community/embeddinggemma-2-4bit"
-    assert "ggml-org/embeddinggemma-2-GGUF" in unauth["public_mirror_repos"]
+    assert unauth["primary_repo"] == "unsloth/Qwen3.8-27B-GGUF"
+    assert unauth["candidates"][0] == "unsloth/Qwen3.8-27B-GGUF"
+    assert "unsloth/Qwen3.8-27B-GGUF" in unauth["public_mirror_repos"]
 
     authed = resolve_download_candidates(
-        "google/embeddinggemma-2",
+        "ggml-org/Qwen3.8-27B-GGUF",
         "local_mlx",
         env={"HF_TOKEN": "hf_secret", "HF_ENDPOINT": "https://hf-mirror.com/"},
     )
     assert authed["proactive_fallback"] is False
-    assert authed["primary_repo"] == "google/embeddinggemma-2"
-    assert authed["candidates"][0] == "google/embeddinggemma-2"
-    assert authed["candidates"][1] == "mlx-community/embeddinggemma-2-4bit"
+    assert authed["primary_repo"] == "ggml-org/Qwen3.8-27B-GGUF"
+    assert authed["candidates"][0] == "ggml-org/Qwen3.8-27B-GGUF"
+    assert authed["candidates"][1] == "unsloth/Qwen3.8-27B-GGUF"
     assert authed["hf_endpoint"] == "https://hf-mirror.com"
 
 
@@ -150,13 +152,13 @@ def test_download_hf_model_unauthenticated_proactive_mirror_fallback(
 
     events: list[dict] = []
     result = download_hf_model(
-        "google/embeddinggemma-2", "local_mlx", progress_emit=events.append
+        "ggml-org/Qwen3.8-27B-GGUF", "local_mlx", progress_emit=events.append
     )
 
-    assert result["model"] == "mlx-community/embeddinggemma-2-4bit"
-    assert result["requested_model"] == "google/embeddinggemma-2"
+    assert result["model"] == "unsloth/Qwen3.8-27B-GGUF"
+    assert result["requested_model"] == "ggml-org/Qwen3.8-27B-GGUF"
     assert result["gated_fallback"] is True
-    assert result["fallback_repo"] == "mlx-community/embeddinggemma-2-4bit"
+    assert result["fallback_repo"] == "unsloth/Qwen3.8-27B-GGUF"
     assert any(ev.get("gated_fallback") is True for ev in events)
     assert events[-1]["percent"] == 100
 
@@ -180,9 +182,9 @@ def test_download_hf_model_gated_403_falls_back_to_public_mirror(
     )
 
     def fake_files(repo: str, **_kwargs):
-        if repo == "google/embeddinggemma-2":
+        if repo == "ggml-org/Qwen3.8-27B-GGUF":
             raise RuntimeError(
-                "403 Forbidden: Cannot access gated repo for url https://huggingface.co/google/embeddinggemma-2"
+                "403 Forbidden: Cannot access gated repo for url https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF"
             )
         return [{"name": "model.safetensors", "size": 2048}]
 
@@ -199,11 +201,11 @@ def test_download_hf_model_gated_403_falls_back_to_public_mirror(
 
     events: list[dict] = []
     result = download_hf_model(
-        "google/embeddinggemma-2", "local_mlx", progress_emit=events.append
+        "ggml-org/Qwen3.8-27B-GGUF", "local_mlx", progress_emit=events.append
     )
-    assert result["model"] == "mlx-community/embeddinggemma-2-4bit"
+    assert result["model"] == "unsloth/Qwen3.8-27B-GGUF"
     assert result["gated_fallback"] is True
-    assert result["fallback_repo"] == "mlx-community/embeddinggemma-2-4bit"
+    assert result["fallback_repo"] == "unsloth/Qwen3.8-27B-GGUF"
     assert any(ev.get("current_file") == "model.safetensors" for ev in events)
 
 

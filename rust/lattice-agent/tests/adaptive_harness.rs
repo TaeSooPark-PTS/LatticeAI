@@ -1,7 +1,5 @@
 mod common;
 
-use std::path::PathBuf;
-
 use common::{loop_deps, loop_request, start_replay_worker};
 use lattice_agent::kernel::agentloop::execution::{
     request_wants_computer_use, request_wants_knowledge, request_wants_web, url_named_in_request,
@@ -24,18 +22,17 @@ use lattice_agent::tools::catalog::{coerce_and_unwrap_args, entry_for, native_en
 use lattice_agent::tools::sandbox::Workspace;
 use serde_json::{json, Map, Value};
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join("adaptive_harness")
-        .join(name);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("scratch dir");
-    dir
+fn scratch(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(name)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("scratch dir")
 }
 
 #[tokio::test]
 async fn probe_measures_reasoning_framing_and_grounding_with_legacy_cache_compatibility() {
-    let dir = scratch("probe_measure");
+    let dir_fixture = scratch("probe_measure");
+    let dir = dir_fixture.path().to_path_buf();
     let config = ProbeConfig::new(dir.join("probe_cache"));
 
     std::fs::create_dir_all(&config.cache_dir).expect("cache dir");
@@ -265,7 +262,8 @@ fn bilingual_domain_classifiers_and_observation_first_ranking_work() {
         Some("https://docs.lattice.ai/v13/guide")
     );
 
-    let dir = scratch("ranking_obs");
+    let dir_fixture = scratch("ranking_obs");
+    let dir = dir_fixture.path().to_path_buf();
     let workspace = Workspace::new(dir.join("ws")).expect("workspace");
     let mut deps = lattice_agent::kernel::agentloop::LoopDeps::new(
         WorkerClient::new("http://127.0.0.1:9"),
@@ -323,7 +321,8 @@ fn bilingual_domain_classifiers_and_observation_first_ranking_work() {
 
 #[tokio::test]
 async fn execution_resolves_ui_element_coords_fills_url_coerces_args_and_upgrades_refusal_hint() {
-    let dir = scratch("exec_ui_url");
+    let dir_fixture = scratch("exec_ui_url");
+    let dir = dir_fixture.path().to_path_buf();
     let workspace = Workspace::new(dir.join("ws")).expect("workspace");
     let server = start_replay_worker(workspace.root()).await;
     server.worker.load_tool_calls(&[
@@ -405,7 +404,8 @@ async fn execution_resolves_ui_element_coords_fills_url_coerces_args_and_upgrade
 #[tokio::test]
 async fn mid_run_adaptive_escalation_enables_json_prefix_then_demotes_to_guided_keeping_transcript()
 {
-    let dir = scratch("mid_run_escalation");
+    let dir_fixture = scratch("mid_run_escalation");
+    let dir = dir_fixture.path().to_path_buf();
     let workspace = Workspace::new(dir.join("ws")).expect("workspace");
     let server = start_replay_worker(workspace.root()).await;
 
@@ -508,7 +508,8 @@ async fn rag_grounding_distills_context_enforces_abstention_self_repairs_and_ver
     let pol_report = verify_grounded_answer("Active port is not 8443 [1].", &passages);
     assert!(pol_report.has(GroundingDefect::PolarityMismatch));
 
-    let dir = scratch("rag_abstention");
+    let dir_fixture = scratch("rag_abstention");
+    let dir = dir_fixture.path().to_path_buf();
     let workspace = Workspace::new(dir.join("ws")).expect("workspace");
     let server = start_replay_worker(workspace.root()).await;
     server.worker.load_tool_calls(&[json!({
@@ -548,7 +549,8 @@ async fn rag_grounding_distills_context_enforces_abstention_self_repairs_and_ver
         ctx.final_message
     );
 
-    let dir2 = scratch("rag_self_repair");
+    let dir2_fixture = scratch("rag_self_repair");
+    let dir2 = dir2_fixture.path().to_path_buf();
     let workspace2 = Workspace::new(dir2.join("ws")).expect("workspace");
     let server2 = start_replay_worker(workspace2.root()).await;
     server2.worker.load_tool_calls(&[json!({
@@ -598,7 +600,8 @@ async fn rag_grounding_distills_context_enforces_abstention_self_repairs_and_ver
         ctx2.trace.events
     );
 
-    let dir3 = scratch("rag_guided_final");
+    let dir3_fixture = scratch("rag_guided_final");
+    let dir3 = dir3_fixture.path().to_path_buf();
     let workspace3 = Workspace::new(dir3.join("ws")).expect("workspace");
     let server3 = start_replay_worker(workspace3.root()).await;
     server3

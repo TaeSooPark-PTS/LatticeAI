@@ -38,6 +38,30 @@ pub(super) struct Call<'a> {
 }
 
 impl Runtime {
+    pub(in crate::kernel::agentloop) async fn run_tool(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        req: &RunRequest,
+    ) -> ToolOutcome {
+        if !self.deps.native.handles(name) {
+            return ToolOutcome::Error(format!("Unknown tool: {name}"));
+        }
+        let scope = CallScope {
+            user_email: req.user_email.clone(),
+            workspace_id: req.workspace_id.clone(),
+        };
+        self.deps
+            .native
+            .execute(NativeCall {
+                tool: name,
+                args,
+                policy: self.deps.policies.get(name),
+                scope: &scope,
+            })
+            .await
+    }
+
     pub(super) async fn governor_review(
         &mut self,
         ctx: &mut AgentRunContext,
@@ -412,28 +436,7 @@ impl Runtime {
             }
         }
 
-        let execute = async {
-            if self.deps.native.handles(name) {
-                let scope = CallScope {
-                    user_email: req.user_email.clone(),
-                    workspace_id: req.workspace_id.clone(),
-                };
-                self.deps
-                    .native
-                    .execute(NativeCall {
-                        tool: name,
-                        args,
-                        policy: self.deps.policies.get(name),
-                        scope: &scope,
-                    })
-                    .await
-            } else {
-                self.deps
-                    .worker
-                    .tool(name, args, req.workspace_id.as_deref())
-                    .await
-            }
-        };
+        let execute = self.run_tool(name, args, req);
         let outcome = if policy.risk() == "read" {
             let Some(outcome) = self.deps.worker.until_disconnect(execute).await else {
                 return;

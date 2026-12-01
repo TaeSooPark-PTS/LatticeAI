@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request
@@ -16,8 +16,6 @@ from latticeai.api.agent_worker_seam import (
     create_agent_worker_seam_router,
 )
 from latticeai.core.messages import LANGUAGE_HEADER, MESSAGES
-from latticeai.services.tool_dispatch import DEFAULT_TOOL_DISPATCH_SERVICE
-from latticeai.tools import ToolError
 
 USER = "worker@local"
 
@@ -54,60 +52,6 @@ class FakeRouter:
         return self.text
 
 
-class FakeDispatch:
-    def __init__(
-        self,
-        *,
-        policy: Optional[Dict[str, Any]] = None,
-        exists: bool = False,
-        role_error: Optional[BaseException] = None,
-    ) -> None:
-        self._policy = policy
-        self._exists = exists
-        self._role_error = role_error
-        self.policy_calls: list = []
-        self.probe_calls: list = []
-        self.role_calls: list = []
-
-    def policy_for(self, tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        self.policy_calls.append((tool, dict(args)))
-        if self._policy is not None:
-            return dict(self._policy)
-        return dict(DEFAULT_TOOL_DISPATCH_SERVICE.policy_for(tool, args))
-
-    def _governed_path_exists(self, tool: str, path: str) -> bool:
-        self.probe_calls.append((tool, path))
-        return self._exists
-
-    def check_role(self, tool: str, user: str) -> None:
-        self.role_calls.append((tool, user))
-        if self._role_error is not None:
-            raise self._role_error
-
-
-class ProbelessDispatch:
-    def __init__(self) -> None:
-        self.role_calls: list = []
-
-    def policy_for(self, tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        return dict(DEFAULT_TOOL_DISPATCH_SERVICE.policy_for(tool, args))
-
-    def check_role(self, tool: str, user: str) -> None:
-        self.role_calls.append((tool, user))
-
-
-class FakeHooks:
-    def __init__(self, *, block: str = "") -> None:
-        self.block = block
-        self.fired: list = []
-
-    def fire_hook(self, kind: str, event: str, **kwargs: Any) -> Dict[str, Any]:
-        self.fired.append({"kind": kind, "event": event, **kwargs})
-        if kind == "pre_tool" and self.block:
-            return {"blocked": True, "block_reason": self.block}
-        return {}
-
-
 class RecordingLimiter:
     def __init__(self, *, boom: bool = False) -> None:
         self.calls: list = []
@@ -122,9 +66,6 @@ class RecordingLimiter:
 def _client(
     *,
     model_router: Any = None,
-    dispatch: Any = None,
-    execute_tool: Any = None,
-    hooks: Any = None,
     user: Optional[str] = USER,
     limiter: Any = None,
 ) -> TestClient:
@@ -137,21 +78,11 @@ def _client(
     app.include_router(
         create_agent_worker_seam_router(
             model_router=model_router if model_router is not None else FakeRouter(),
-            dispatch_service=dispatch if dispatch is not None else FakeDispatch(),
-            execute_tool=execute_tool
-            if execute_tool is not None
-            else (lambda name, args: {"ok": True, "tool": name, "args": args}),
-            hooks=hooks,
             require_user=require_user,
             enforce_rate_limit=limiter if limiter is not None else RecordingLimiter(),
         )
     )
     return TestClient(app)
-
-
-@pytest.fixture
-def seam_on(monkeypatch):
-    monkeypatch.setenv(SEAM_ENV_VAR, "1")
 
 
 @pytest.fixture
@@ -321,249 +252,19 @@ def test_a_rate_limited_worker_gets_the_limiters_own_answer():
     assert response.status_code == 429
 
 
-@pytest.mark.parametrize(
-    ("path", "body"),
-    [
-        ("/agent/tool", {"tool": "computer_click", "args": {"x": 5, "y": 7}}),
-    ],
-)
-def test_the_side_effecting_routes_are_404_until_the_host_opens_the_seam(
-    seam_off, path, body
-):
-    response = _client().post(path, json=body)
-    assert response.status_code == 404
-    assert response.json()["detail"] == MESSAGES["agent_seam.disabled"]["ko"]
-
-
-def test_the_gate_is_read_per_request_so_it_follows_the_environment(monkeypatch):
-    client = _client()
-    monkeypatch.delenv(SEAM_ENV_VAR, raising=False)
-    body = {"tool": "computer_click", "args": {"x": 5, "y": 7}}
-    assert client.post("/agent/tool", json=body).status_code == 404
-    monkeypatch.setenv(SEAM_ENV_VAR, "1")
-    assert client.post("/agent/tool", json=body).status_code == 200
-
-
-@pytest.mark.parametrize("value", ["0", "true", "yes", ""])
-def test_only_the_exact_value_one_opens_the_seam(monkeypatch, value):
-    monkeypatch.setenv(SEAM_ENV_VAR, value)
-    response = _client().post("/agent/tool", json={"tool": "computer_click"})
-    assert response.status_code == 404
-
-
-def test_a_closed_seam_answers_before_authentication_is_even_consulted(seam_off):
-    limiter = RecordingLimiter()
-    response = _client(user=None, limiter=limiter).post(
-        "/agent/tool", json={"tool": "computer_click"}
-    )
-    assert response.status_code == 404
-    assert limiter.calls == []
-
-
-def test_a_destructive_shell_command_is_refused_in_every_mode(seam_on):
-    dispatch = FakeDispatch()
-    executed: list = []
-    response = _client(
-        dispatch=dispatch,
-        execute_tool=lambda name, args: executed.append((name, args)),
-    ).post(
-        "/agent/tool",
-        json={
-            "tool": "run_command",
-            "args": {"command": "rm -rf / --no-preserve-root"},
-        },
-        headers={LANGUAGE_HEADER: "en"},
-    )
-    assert response.status_code == 403
-    assert "destructive shell command" in response.json()["detail"]
-    assert executed == []
-    assert dispatch.role_calls == []
-
-
-def test_a_destructive_policy_is_refused_in_every_mode(seam_on):
-    destructive = dict(DEFAULT_TOOL_DISPATCH_SERVICE.policy_for("write_file", {}))
-    destructive["destructive"] = True
-    response = _client(dispatch=FakeDispatch(policy=destructive)).post(
-        "/agent/tool",
-        json={"tool": "write_file", "args": {"path": "a.md", "content": "x"}},
-        headers={LANGUAGE_HEADER: "en"},
-    )
-    assert response.status_code == 403
-    assert "always blocked" in response.json()["detail"]
-
-
-def test_a_home_wipe_path_is_refused_in_every_mode(seam_on):
-    response = _client().post(
-        "/agent/tool", json={"tool": "write_file", "args": {"path": "~"}}
-    )
-    assert response.status_code == 403
-
-
-def test_a_deletion_cannot_be_staged_so_it_is_fail_closed(seam_on):
-    response = _client().post(
-        "/agent/tool",
-        json={"tool": "delete_file", "args": {"path": "notes.md"}},
-        headers={LANGUAGE_HEADER: "en"},
-    )
-    assert response.status_code == 409
-    assert response.json()["detail"] == MESSAGES["agent_seam.tool_fail_closed"][
-        "en"
-    ].replace("{tool}", "delete_file").replace("{reason}", "removes existing content")
-
-
-def test_overwriting_a_binary_document_is_fail_closed(seam_on):
-    dispatch = FakeDispatch(exists=True)
-    response = _client(dispatch=dispatch).post(
-        "/agent/tool",
-        json={"tool": "create_docx", "args": {"filename": "report.docx"}},
-    )
-    assert response.status_code == 409
-    assert dispatch.probe_calls == [("create_docx", "report.docx")]
-
-
-def test_a_role_denial_from_the_shipped_service_stays_a_403(seam_on):
-    denial = HTTPException(status_code=403, detail="admin only")
-    response = _client(dispatch=FakeDispatch(role_error=denial)).post(
-        "/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}}
-    )
-    assert response.status_code == 403
-    assert response.json()["detail"] == "admin only"
-
-
-def test_a_port_that_raises_permission_error_gets_the_same_403(seam_on):
-    response = _client(
-        dispatch=FakeDispatch(role_error=PermissionError("no capability"))
-    ).post("/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}})
-    assert response.status_code == 403
-    assert response.json()["detail"] == "no capability"
-
-
-def test_a_successful_tool_call_returns_the_handlers_result_verbatim(seam_on):
-    dispatch = FakeDispatch()
-    response = _client(
-        dispatch=dispatch,
-        execute_tool=lambda name, args: {"lines": 3, "tool": name, "args": args},
-    ).post(
-        "/agent/tool",
-        json={
-            "tool": "computer_click",
-            "args": {"x": 5, "y": 7},
-            "workspace_id": "ws-1",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json() == {
-        "result": {"lines": 3, "tool": "computer_click", "args": {"x": 5, "y": 7}}
-    }
-    assert dispatch.role_calls == [("computer_click", USER)]
-
-
-def test_the_call_fires_the_shared_hook_lifecycle_as_an_agent(seam_on):
-    hooks = FakeHooks()
-    _client(hooks=hooks).post(
-        "/agent/tool",
-        json={
-            "tool": "computer_click",
-            "args": {"x": 5, "y": 7},
-            "workspace_id": "ws-1",
-        },
-    )
-    assert [entry["kind"] for entry in hooks.fired] == ["pre_tool", "post_tool"]
-    assert every_source_is_agent(hooks)
-    assert {entry["workspace_id"] for entry in hooks.fired} == {"ws-1"}
-    assert {entry["user_email"] for entry in hooks.fired} == {USER}
-
-
-def every_source_is_agent(hooks: FakeHooks) -> bool:
-    return all(entry["payload"]["source"] == "agent" for entry in hooks.fired)
-
-
-@pytest.mark.parametrize(
-    "exc",
-    [
-        ToolError("path escapes the workspace"),
-        KeyError("no_such_tool"),
-        TypeError("missing argument"),
-        PermissionError("blocked downstream"),
-    ],
-)
-def test_a_tool_failure_is_the_steps_outcome_not_the_requests(seam_on, exc):
-
-    def boom(_name, _args):
-        raise exc
-
-    response = _client(execute_tool=boom).post(
-        "/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}}
-    )
-    assert response.status_code == 200
-    assert response.json() == {"error": str(exc)}
-
-
-def test_a_blocking_pre_tool_hook_is_reported_as_a_step_error(seam_on):
-    executed: list = []
-    response = _client(
-        hooks=FakeHooks(block="a hook said no"),
-        execute_tool=lambda name, args: executed.append(name),
-    ).post("/agent/tool", json={"tool": "computer_click", "args": {"x": 5, "y": 7}})
-    assert response.status_code == 200
-    assert response.json() == {"error": "a hook said no"}
-    assert executed == []
-
-
-@pytest.mark.parametrize("tool", ["", "   "])
-def test_a_blank_tool_name_is_a_422(seam_on, tool):
-    response = _client().post(
-        "/agent/tool", json={"tool": tool}, headers={LANGUAGE_HEADER: "en"}
-    )
-    assert response.status_code == 422
-    assert response.json()["detail"] == MESSAGES["agent_seam.tool_required"]["en"]
-
-
-def test_tool_requires_an_authenticated_user(seam_on):
-    response = _client(user=None).post("/agent/tool", json={"tool": "computer_click"})
-    assert response.status_code == 401
-
-
-def test_args_default_to_an_empty_object(seam_on):
-    seen: list = []
-    response = _client(
-        execute_tool=lambda name, args: seen.append(args) or {"ok": True}
-    ).post("/agent/tool", json={"tool": "computer_move"})
-    assert response.status_code == 200
-    assert seen == [{}]
-
-
-def test_the_router_registers_exactly_the_two_seam_paths():
+def test_the_router_registers_only_the_llm_seam_path():
     app = FastAPI()
     app.include_router(
         create_agent_worker_seam_router(
             model_router=FakeRouter(),
-            dispatch_service=FakeDispatch(),
-            execute_tool=lambda name, args: {},
-            hooks=None,
             require_user=lambda _request: USER,
             enforce_rate_limit=RecordingLimiter(),
         )
     )
     paths = set(app.openapi()["paths"])
-    assert {"/agent/llm", "/agent/tool"} <= paths
-    assert not {path for path in paths if path.startswith("/agent/")} - {
-        "/agent/llm",
-        "/agent/tool",
-    }
+    assert {path for path in paths if path.startswith("/agent/")} == {"/agent/llm"}
 
 
 def test_the_seam_variable_is_not_left_set_by_this_module():
     assert SEAM_ENV_VAR == "LATTICEAI_AGENT_TOOL_SEAM"
     assert os.environ.get(SEAM_ENV_VAR) in (None, "1", "0", "true", "yes", "")
-
-
-def test_native_read_only_tools_do_not_dispatch_on_the_worker(seam_on):
-    calls = []
-    response = _client(execute_tool=lambda name, args: calls.append(name)).post(
-        "/agent/tool", json={"tool": "read_file", "args": {"path": "notes.md"}}
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {"error": "Unknown worker pointer tool: read_file"}
-    assert calls == []

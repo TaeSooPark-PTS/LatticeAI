@@ -5,7 +5,7 @@ use lattice_core::archive_limits::{
     self, ArchiveBudget, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES, MAX_ENTRIES,
 };
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 use zip::ZipArchive;
 
 use super::ParseError;
@@ -45,7 +45,7 @@ impl<'a> Package<'a> {
             ),
         };
         let types = package.part("[Content_Types].xml")?;
-        visit(&types, b"Types", |_, _| Ok(()))?;
+        visit(&types, "Types", |_, _| Ok(()))?;
         Ok(package)
     }
 
@@ -78,15 +78,15 @@ impl<'a> Package<'a> {
         };
         let xml = self.part(&format!("{prefix}_rels/{file}.rels"))?;
         let mut entries = HashMap::new();
-        visit(&xml, b"Relationships", |event, depth| {
+        visit(&xml, "Relationships", |event, depth| {
             if let Xml::Start(tag) = event {
                 if depth == 2
-                    && tag.local_name().as_ref() == b"Relationship"
-                    && attribute(tag, b"TargetMode")?.as_deref() != Some("External")
+                    && tag.local_name().as_ref() == "Relationship"
+                    && attribute(tag, "TargetMode")?.as_deref() != Some("External")
                 {
-                    let id = required(tag, b"Id")?;
-                    let target = required(tag, b"Target")?;
-                    let relation_type = required(tag, b"Type")?;
+                    let id = required(tag, "Id")?;
+                    let target = required(tag, "Target")?;
+                    let relation_type = required(tag, "Type")?;
                     let path = resolve_part(parent, &target)?;
                     if entries
                         .insert(
@@ -142,13 +142,13 @@ fn resolve_part(parent: &str, target: &str) -> Result<String, ParseError> {
 
 pub(super) enum Xml<'a> {
     Start(&'a BytesStart<'a>),
-    End(&'a [u8]),
+    End(&'a str),
     Text(&'a str),
 }
 
 pub(super) fn visit(
     bytes: &[u8],
-    root: &[u8],
+    root: &str,
     mut handle: impl FnMut(Xml<'_>, usize) -> Result<(), ParseError>,
 ) -> Result<(), ParseError> {
     let mut reader = Reader::from_reader(bytes);
@@ -182,22 +182,21 @@ pub(super) fn visit(
                 depth -= 1;
             }
             Event::Text(text) => {
-                let text = text.xml10_content().map_err(|_| ParseError::Xml)?;
+                let text = text.xml10_content();
                 if depth == 0 && !text.trim().is_empty() {
                     return Err(ParseError::Xml);
                 }
                 handle(Xml::Text(&text), depth)?;
             }
             Event::CData(text) if depth != 0 => {
-                let text = text.xml10_content().map_err(|_| ParseError::Xml)?;
+                let text = text.xml10_content();
                 handle(Xml::Text(&text), depth)?;
             }
             Event::GeneralRef(reference) if depth != 0 => {
                 if let Some(ch) = reference.resolve_char_ref().map_err(|_| ParseError::Xml)? {
                     handle(Xml::Text(ch.encode_utf8(&mut [0; 4])), depth)?;
                 } else {
-                    let reference = reference.decode().map_err(|_| ParseError::Xml)?;
-                    let text = quick_xml::escape::resolve_predefined_entity(&reference)
+                    let text = quick_xml::escape::resolve_predefined_entity(reference.as_ref())
                         .ok_or(ParseError::Xml)?;
                     handle(Xml::Text(text), depth)?;
                 }
@@ -209,19 +208,19 @@ pub(super) fn visit(
     }
 }
 
-pub(super) fn attribute(tag: &BytesStart<'_>, name: &[u8]) -> Result<Option<String>, ParseError> {
+pub(super) fn attribute(tag: &BytesStart<'_>, name: &str) -> Result<Option<String>, ParseError> {
     tag.try_get_attribute(name)
         .map_err(|_| ParseError::Xml)?
         .map(|attribute| {
             attribute
-                .unescape_value()
+                .normalized_value(XmlVersion::Implicit1_0)
                 .map(|value| value.into_owned())
                 .map_err(|_| ParseError::Xml)
         })
         .transpose()
 }
 
-pub(super) fn required(tag: &BytesStart<'_>, name: &[u8]) -> Result<String, ParseError> {
+pub(super) fn required(tag: &BytesStart<'_>, name: &str) -> Result<String, ParseError> {
     attribute(tag, name)?.ok_or(ParseError::Xml)
 }
 
@@ -229,13 +228,13 @@ pub(super) fn relationship_id(tag: &BytesStart<'_>) -> Result<String, ParseError
     let mut id = None;
     for attribute in tag.attributes() {
         let attribute = attribute.map_err(|_| ParseError::Xml)?;
-        if attribute.key.as_ref().ends_with(b":id") {
+        if attribute.key.as_ref().ends_with(":id") {
             if id.is_some() {
                 return Err(ParseError::Xml);
             }
             id = Some(
                 attribute
-                    .unescape_value()
+                    .normalized_value(XmlVersion::Implicit1_0)
                     .map_err(|_| ParseError::Xml)?
                     .into_owned(),
             );

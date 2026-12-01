@@ -85,33 +85,12 @@ def test_verification_report_exists_and_valid():
     assert all(r["verdict"] == "loadable_static" for r in data["results"])
 
 
-def test_embeddinggemma_models_in_capability_registry():
-    from latticeai.services.model_capability_registry import (
-        get_embedding_capabilities,
-        recommend_embedding_for_hardware,
-    )
+def test_embedding_models_are_not_worker_loadable_capabilities():
+    from latticeai.services import model_capability_registry as registry
 
-    emb_ids = {c.id for c in get_embedding_capabilities()}
-    assert "google/embeddinggemma-2" in emb_ids
-    assert "mlx-community/embeddinggemma-2-4bit" in emb_ids
-    assert "google/embeddinggemma-300m" in emb_ids
-    assert "mlx-community/embeddinggemma-300m-4bit" in emb_ids
-
-    cap = get_capability("google/embeddinggemma-2")
-    assert cap is not None
-    assert cap.category == "embedding"
-    assert cap.task == "embedding"
-    assert cap.dimensions == 768
-    assert cap.hf_repo_id == "google/embeddinggemma-2"
-
-    rec_hi = recommend_embedding_for_hardware(ram_gb=16.0, apple_silicon=True)
-    assert rec_hi["id"] == "google/embeddinggemma-2"
-    assert rec_hi["mlx_repo_id"] == "mlx-community/embeddinggemma-2-4bit"
-    assert rec_hi["memory_footprint_gb"] == 0.5
-
-    rec_lo = recommend_embedding_for_hardware(ram_gb=4.0, apple_silicon=False)
-    assert rec_lo["id"] == "google/embeddinggemma-300m"
-    assert rec_lo["memory_footprint_gb"] == 0.3
+    assert registry.get_embedding_capabilities() == []
+    assert get_capability("google/embeddinggemma-2") is None
+    assert not hasattr(registry, "recommend_embedding_for_hardware")
 
 
 def test_verified_badge_requires_config_and_tokenizer():

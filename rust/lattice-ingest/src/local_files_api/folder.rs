@@ -125,7 +125,7 @@ async fn run_folder_items(
         .store
         .clone()
         .ok_or_else(|| "the Brain is not wired".to_string())?;
-    let mut ingestor = NoteIngestor::new(graph);
+    let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
     if let Some(seam) = state.seam() {
         ingestor = ingestor.with_seam(seam.clone());
     }

@@ -10,6 +10,7 @@ use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::TextModels;
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
@@ -276,6 +277,7 @@ pub struct LocalFilesState {
     config: RuntimeConfig,
     graph: Option<GraphWriter>,
     seam: Option<WorkerSeamClient>,
+    text_models: TextModels,
     permissions: Arc<LocalApprovals>,
     agent_root: PathBuf,
     version: String,
@@ -301,6 +303,7 @@ impl LocalFilesState {
             config,
             graph: None,
             seam: None,
+            text_models: TextModels::none(),
             permissions: LocalApprovals::new(),
             agent_root: PathBuf::from(
                 std::env::var("LATTICEAI_AGENT_ROOT").unwrap_or_else(|_| "agent_workspace".into()),
@@ -347,6 +350,15 @@ impl LocalFilesState {
 
     pub fn seam(&self) -> Option<&WorkerSeamClient> {
         self.seam.as_ref()
+    }
+
+    pub fn with_text_models(mut self, models: TextModels) -> Self {
+        self.text_models = models;
+        self
+    }
+
+    pub fn text_models(&self) -> &TextModels {
+        &self.text_models
     }
 
     pub fn with_permissions(mut self, permissions: Arc<LocalApprovals>) -> Self {

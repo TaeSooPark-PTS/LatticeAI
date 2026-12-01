@@ -2,11 +2,7 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use axum::extract::State;
-use axum::http::StatusCode;
-use axum::routing::post;
-use axum::{Json, Router};
-use tokio::net::TcpListener;
+use lattice_core::text_models::FnReranker;
 
 fn item(id: &str, title: &str, summary: &str, score: f64) -> Value {
     json!({"id": id, "title": title, "summary": summary, "score": score})
@@ -29,62 +25,31 @@ fn ids(matches: &[Value]) -> Vec<String> {
     matches.iter().map(match_id).collect()
 }
 
-#[derive(Clone)]
-struct Mock {
-    calls: Arc<AtomicUsize>,
-    mode: &'static str,
-    delay: Duration,
-}
-
-async fn rerank_handler(
-    State(mock): State<Mock>,
-    Json(body): Json<Value>,
-) -> (StatusCode, Json<Value>) {
-    mock.calls.fetch_add(1, Ordering::SeqCst);
-    if !mock.delay.is_zero() {
-        tokio::time::sleep(mock.delay).await;
-    }
-    let documents = body["documents"].as_array().cloned().unwrap_or_default();
-    match mock.mode {
-        "unavailable" => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"detail": "reranker unavailable"})),
-        ),
-        "short" => (StatusCode::OK, Json(json!({"scores": [0.5]}))),
-        "nan" => (
-            StatusCode::OK,
-            Json(json!({"scores": documents.iter().map(|_| "x").collect::<Vec<_>>()})),
-        ),
-        _ => {
-            let scores: Vec<f64> = (0..documents.len()).map(|index| index as f64).collect();
-            (
-                StatusCode::OK,
-                Json(
-                    json!({"scores": scores, "model_id": "cross-encoder:BAAI/bge-reranker-v2-m3"}),
-                ),
-            )
-        }
-    }
-}
-
-async fn spawn(mode: &'static str, delay: Duration) -> (WorkerSeamClient, Arc<AtomicUsize>) {
+fn spawn(mode: &'static str, delay: Duration) -> (TextModels, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
-    let app = Router::new()
-        .route(RERANK_PATH, post(rerank_handler))
-        .with_state(Mock {
-            calls: Arc::clone(&calls),
-            mode,
-            delay,
-        });
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    (
-        WorkerSeamClient::new(format!("http://{addr}")).unwrap(),
-        calls,
-    )
+    let counter = Arc::clone(&calls);
+    let reranker = FnReranker::new(
+        "cross-encoder:BAAI/bge-reranker-v2-m3",
+        Arc::new(move |_query, documents: Vec<String>| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                match mode {
+                    "unavailable" => Err(TextModelError::failed("reranker unavailable", true)),
+                    "short" => Ok(vec![0.5]),
+                    "nan" => Ok(vec![f64::NAN; documents.len()]),
+                    _ => Ok((0..documents.len()).map(|index| index as f64).collect()),
+                }
+            })
+        }),
+    );
+    (TextModels::fixed(None, Some(Arc::new(reranker))), calls)
+}
+
+fn none() -> TextModels {
+    TextModels::none()
 }
 
 #[test]
@@ -167,29 +132,29 @@ fn ties_keep_fusion_order_and_empty_scores_change_nothing() {
 }
 
 #[tokio::test]
-async fn disabled_or_missing_seam_keeps_rrf_order() {
+async fn disabled_or_missing_reranker_keeps_rrf_order() {
     let mut matches = sample(5);
     let off = RerankConfig {
         enabled: false,
         ..RerankConfig::default()
     };
-    let outcome = rerank_matches(None, "query", &mut matches, &off).await;
+    let outcome = rerank_matches(&none(), "query", &mut matches, &off).await;
     assert_eq!(outcome.reason.as_deref(), Some("rerank_disabled"));
-    let outcome = rerank_matches(None, "query", &mut matches, &RerankConfig::default()).await;
+    let outcome = rerank_matches(&none(), "query", &mut matches, &RerankConfig::default()).await;
     assert!(!outcome.applied);
     assert_eq!(outcome.strategy, STRATEGY_RRF);
-    assert_eq!(outcome.reason.as_deref(), Some("rerank_seam_unavailable"));
+    assert_eq!(outcome.reason.as_deref(), Some("rerank_unavailable"));
     let mut single = sample(1);
-    let outcome = rerank_matches(None, "query", &mut single, &RerankConfig::default()).await;
+    let outcome = rerank_matches(&none(), "query", &mut single, &RerankConfig::default()).await;
     assert_eq!(outcome.reason.as_deref(), Some("rerank_too_few_candidates"));
     assert_eq!(ids(&matches), vec!["n0", "n1", "n2", "n3", "n4"]);
 }
 
 #[tokio::test]
 async fn cross_encoder_scores_promote_the_best_of_the_top_twenty() {
-    let (seam, calls) = spawn("ok", Duration::ZERO).await;
+    let (seam, calls) = spawn("ok", Duration::ZERO);
     let mut report = json!({"query": "q", "matches": sample(25)});
-    let outcome = rerank_report(Some(&seam), "q", &mut report, &RerankConfig::default()).await;
+    let outcome = rerank_report(&seam, "q", &mut report, &RerankConfig::default()).await;
     assert!(outcome.applied, "{outcome:?}");
     assert_eq!(outcome.strategy, STRATEGY_CROSS_ENCODER);
     assert_eq!(outcome.candidates, 20);
@@ -207,14 +172,14 @@ async fn cross_encoder_scores_promote_the_best_of_the_top_twenty() {
 
 #[tokio::test]
 async fn a_slow_reranker_times_out_into_rrf_order() {
-    let (seam, _calls) = spawn("ok", Duration::from_millis(600)).await;
+    let (seam, _calls) = spawn("ok", Duration::from_millis(600));
     let config = RerankConfig {
         timeout: Duration::from_millis(80),
         ..RerankConfig::default()
     };
     let mut report = json!({"matches": sample(6)});
     let started = Instant::now();
-    let outcome = rerank_report(Some(&seam), "q", &mut report, &config).await;
+    let outcome = rerank_report(&seam, "q", &mut report, &config).await;
     assert!(started.elapsed() < Duration::from_millis(500));
     assert!(!outcome.applied);
     let reason = outcome.reason.unwrap();
@@ -236,10 +201,9 @@ async fn unavailable_or_malformed_replies_fall_back_to_rrf() {
         ("short", "rerank_invalid"),
         ("nan", "rerank_invalid"),
     ] {
-        let (seam, _calls) = spawn(mode, Duration::ZERO).await;
+        let (seam, _calls) = spawn(mode, Duration::ZERO);
         let mut matches = sample(4);
-        let outcome =
-            rerank_matches(Some(&seam), "q", &mut matches, &RerankConfig::default()).await;
+        let outcome = rerank_matches(&seam, "q", &mut matches, &RerankConfig::default()).await;
         assert!(!outcome.applied, "{mode}");
         assert!(outcome.reason.unwrap().starts_with(prefix), "{mode}");
         assert_eq!(ids(&matches), vec!["n0", "n1", "n2", "n3"]);
@@ -249,13 +213,13 @@ async fn unavailable_or_malformed_replies_fall_back_to_rrf() {
 #[tokio::test]
 async fn reports_without_matches_only_gain_a_rerank_block() {
     let mut report = json!({"detail": "none"});
-    let outcome = rerank_report(None, "q", &mut report, &RerankConfig::default()).await;
+    let outcome = rerank_report(&none(), "q", &mut report, &RerankConfig::default()).await;
     assert!(!outcome.applied);
     assert!(report.get("matches").is_none());
     assert_eq!(report["rerank"]["applied"], json!(false));
     let mut blank = json!({"matches": [{"id": "a"}, {"id": "b"}]});
-    let (seam, calls) = spawn("ok", Duration::ZERO).await;
-    let outcome = rerank_report(Some(&seam), "q", &mut blank, &RerankConfig::default()).await;
+    let (seam, calls) = spawn("ok", Duration::ZERO);
+    let outcome = rerank_report(&seam, "q", &mut blank, &RerankConfig::default()).await;
     assert_eq!(
         outcome.reason.as_deref(),
         Some("rerank_candidates_without_text")

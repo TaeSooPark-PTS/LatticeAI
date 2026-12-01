@@ -15,7 +15,6 @@ from latticeai.api.worker_compute import (
     EXTRACT_LIMITS,
     create_worker_compute_router,
 )
-from latticeai.core.embedding_providers import resolve_embedder
 from latticeai.core.messages import MESSAGES
 
 
@@ -56,7 +55,6 @@ def _client() -> TestClient:
     app = FastAPI()
     app.include_router(
         create_worker_compute_router(
-            embedder=resolve_embedder(""),
             transcriber=None,
             require_user=lambda request: "worker@local",
             enforce_rate_limit=lambda user, bucket: None,

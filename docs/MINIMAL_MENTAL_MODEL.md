@@ -4,7 +4,7 @@
 
 ## 1. Host vs Worker
 
-Start with `lattice-host`. The Rust host serves the product API and Web Studio, applies request policy, and owns workspace state. It calls `latticeai.worker_app` over a loopback connection for tasks such as model loading, embeddings, and transcription. The host can ingest Markdown and run keyword search with the worker disabled. [Architecture](../ARCHITECTURE.md)
+Start with `lattice-host`. The Rust host serves the product API and Web Studio, applies request policy, and owns workspace state. It calls `latticeai.worker_app` over a loopback connection for tasks such as model loading and transcription. Text embedding and reranking run natively in the host through ONNX Runtime. The host can ingest Markdown and run keyword search with the worker disabled. [Architecture](../ARCHITECTURE.md)
 
 ## 2. Single-writer Knowledge Graph
 

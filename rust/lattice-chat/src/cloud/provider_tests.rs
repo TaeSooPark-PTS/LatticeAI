@@ -40,6 +40,32 @@ fn file_api_key_wins_over_env_and_cli() {
 }
 
 #[test]
+fn a_migrated_key_ref_that_cannot_be_read_falls_back_to_the_env_key() {
+    let dir = tempfile::tempdir().unwrap();
+    write_json(
+        dir.path(),
+        CLOUD_PROVIDER_FILE,
+        json!({
+            "mode": "api_key",
+            "provider": "openai_compatible",
+            "model": "file-model",
+            "base_url": "http://127.0.0.1:9/v1",
+            "api_key_ref": {"service": "ai.lattice.ltcai.test", "account": "absent-account-for-tests"},
+        }),
+    );
+    let without_env = CloudProvider::resolve_with(dir.path(), &empty_input()).unwrap();
+    assert!(!without_env.configured());
+    let input = ResolveInput {
+        api_key: Some("from-env".into()),
+        path_dirs: vec![PathBuf::from("/no/such")],
+        ..ResolveInput::default()
+    };
+    let provider = CloudProvider::resolve_with(dir.path(), &input).unwrap();
+    assert_eq!(provider.model(), "file-model");
+    assert!(provider.configured());
+}
+
+#[test]
 fn env_key_wins_over_cli_when_no_file() {
     let dir = tempfile::tempdir().unwrap();
     let input = ResolveInput {
@@ -125,19 +151,56 @@ fn compose_prompt_joins_system_context_and_question() {
     assert_eq!(bare, "sys\n\nq");
 }
 
+#[cfg(unix)]
+fn fixture_cli(
+    dir: &std::path::Path,
+    unix: &str,
+    _windows: &str,
+) -> (std::path::PathBuf, Vec<String>) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script = dir.join("provider-cli");
+    std::fs::write(&script, format!("#!/bin/sh\n{unix}\n")).expect("write CLI");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("set executable mode");
+    (script, vec!["-p".into(), "{prompt}".into()])
+}
+
+#[cfg(windows)]
+fn fixture_cli(
+    _dir: &std::path::Path,
+    _unix: &str,
+    windows: &str,
+) -> (std::path::PathBuf, Vec<String>) {
+    let root = std::env::var_os("SystemRoot").expect("Windows system root");
+    let shell = std::path::PathBuf::from(root)
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+    let args = [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        windows,
+    ]
+    .map(str::to_string)
+    .into();
+    (shell, args)
+}
+
 #[tokio::test]
 async fn a_fake_cli_yields_its_stdout() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("fake-cli");
-    std::fs::write(&script, "#!/bin/sh\necho canned-from-cli\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let (program, args) = fixture_cli(
+        dir.path(),
+        "echo canned-from-cli",
+        "[Console]::Out.WriteLine('canned-from-cli')",
+    );
     let provider = CloudProvider::cli_oauth(
-        &script,
-        vec!["-p".into(), "{prompt}".into()],
+        &program,
+        args,
         "gemini",
         AGY_DEFAULT_MODEL,
         Duration::from_secs(5),
@@ -156,16 +219,10 @@ async fn a_fake_cli_yields_its_stdout() {
 #[tokio::test]
 async fn a_hanging_cli_is_killed_and_reported() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("hang");
-    std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let (program, args) = fixture_cli(dir.path(), "exec sleep 30", "Start-Sleep -Seconds 30");
     let provider = CloudProvider::cli_oauth(
-        &script,
-        vec!["-p".into(), "{prompt}".into()],
+        &program,
+        args,
         "gemini",
         AGY_DEFAULT_MODEL,
         Duration::from_millis(200),
@@ -180,16 +237,14 @@ async fn a_hanging_cli_is_killed_and_reported() {
 #[tokio::test]
 async fn a_nonzero_cli_exit_is_an_honest_error() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("fail");
-    std::fs::write(&script, "#!/bin/sh\necho boom >&2\nexit 3\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let (program, args) = fixture_cli(
+        dir.path(),
+        "echo boom >&2; exit 3",
+        "[Console]::Error.WriteLine('boom'); exit 3",
+    );
     let provider = CloudProvider::cli_oauth(
-        &script,
-        vec!["-p".into(), "{prompt}".into()],
+        &program,
+        args,
         "xai",
         GROK_DEFAULT_MODEL,
         Duration::from_secs(5),

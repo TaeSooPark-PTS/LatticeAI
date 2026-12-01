@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.0.2 — Native Runtime, Living Studio**.
+Current release: **15.1.0 — Native Runtime, Living Studio**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -130,6 +130,19 @@ When refactoring:
 
 ---
 
+## Rust Core Standards
+
+- Run `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, and workspace tests with zero warnings and no failures. Source files must have no comments and stay within the 1,000-line limit.
+- In non-test Rust, propagate typed errors rather than calling `unwrap()` or `expect()`. Restrict new `unsafe` to FFI, validate its boundary, and explain the necessity in the final report.
+- Borrow large buffers with `&T` or share ownership with `Arc<T>` instead of cloning them.
+- Zero Deferral: finish the work and verification in this change; if an external blocker prevents that, report the exact blocker rather than treating the work as complete.
+
+### Native harness boundaries
+
+`lattice-harness-api` defines contracts and `lattice-harness` orchestrates the eight pillars: execution, model backends, retrieval, memory, sandboxing, desktop interaction, IPC, and evaluation. Dedicated backend, RAG, memory, sandbox, computer, and IPC crates implement these boundaries. The Rust host owns ONNX Runtime text/image embedding and reranking; the Python worker no longer owns those operations or pointer and tool governance paths. Keep approval and missing-model behavior explicit; model assets must be verified and installed before use, never fetched by a query.
+
+On Windows, read-only CLI tools resolve only from the fixed machine-wide Git for Windows and ripgrep install directories; never add workspace or user PATH entries or fall back to a shell.
+
 ## Knowledge Graph Rules
 
 Knowledge Graph changes must:
@@ -193,8 +206,8 @@ evaluated; changes to them must keep these invariants:
   branch anywhere in the loop: a new tolerance must work for any model that
   behaves the same way, and the dial that selects it must be decided by the
   loop's own parser scoring a real completion.
-- Change governance is proposal-first (`latticeai/core/tool_governor.py` +
-  `latticeai/services/change_proposals.py`): additive creates run with
+- Change governance is proposal-first (`lattice-agent` kernel +
+  `lattice-platform` change proposals): additive creates run with
   minimal friction; mutations/deletions of existing files are staged as
   review proposals (source `change_proposal`) and applied exactly as
   reviewed, only on approval. Never let an autonomous path mutate or delete
@@ -267,7 +280,7 @@ If the release target is known, also check for stale current references to prior
 
 ### Documentation Update Policy
 
-Update documentation in the same commit when the code change affects it.
+Update documentation in the same commit when the code change affects it. Synchronize the actual bodies of README.md, README.ko.md, AGENTS.md, docs/ko/AGENTS.md, SECURITY.md, and architecture documentation against the code diff; changing only version numbers or adding a one-line summary is not sufficient. Use `rg` to catch references to removed modules and stale current versions; preserve clearly marked historical references.
 
 Do not create a separate docs cleanup commit unless explicitly requested.
 

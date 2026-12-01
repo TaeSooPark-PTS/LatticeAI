@@ -27,17 +27,18 @@ fn a_watched_file_becomes_a_note_with_its_provenance() {
     assert_eq!(request.text, "결정 사항");
     assert_eq!(request.owner.as_deref(), Some("owner@lattice.test"));
     assert_eq!(request.workspace_id.as_deref(), Some("personal"));
+    let expected_path = Path::new("/brain/notes").join("회의/2026-08-11.md");
     assert_eq!(
-        request.source_uri.as_deref(),
-        Some("/brain/notes/회의/2026-08-11.md")
+        request.source_uri.as_deref().map(Path::new),
+        Some(expected_path.as_path())
     );
     assert_eq!(
         request.metadata["relative_path"],
         Value::from("회의/2026-08-11.md")
     );
     assert_eq!(
-        request.metadata["path"],
-        Value::from("/brain/notes/회의/2026-08-11.md")
+        request.metadata["path"].as_str().map(Path::new),
+        Some(expected_path.as_path())
     );
     assert_eq!(request.metadata["folder_watch"], Value::Bool(true));
     assert_eq!(request.metadata["watch_id"], Value::from("watch_abc"));
@@ -52,7 +53,10 @@ fn without_a_watch_id_the_key_is_absent_rather_than_null() {
     let note = NoteSubmission::from_watched_file(Path::new("/root"), "a.txt", "x", None);
     let request = note.content_request(None, None);
     assert!(request.metadata.get("watch_id").is_none());
-    assert_eq!(request.source_uri.as_deref(), Some("/root/a.txt"));
+    assert_eq!(
+        request.source_uri.as_deref().map(Path::new),
+        Some(Path::new("/root").join("a.txt").as_path())
+    );
     let empty = note.content_request(Some(""), Some(""));
     assert_eq!(empty.owner, None);
     assert_eq!(empty.workspace_id, None);
@@ -412,19 +416,27 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
 }
 
 #[tokio::test]
-async fn malformed_worker_json_keeps_the_local_ingest_path_available() {
+async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
     let dir = tempfile::tempdir().unwrap();
-    let worker = axum::Router::new().route(
-        "/worker/embed",
-        axum::routing::post(|| async { "worker is restarting" }),
+    let broken = lattice_core::text_models::FnEmbedder::new(
+        "onnx",
+        "onnx:broken:4",
+        4,
+        std::sync::Arc::new(|_texts, _purpose| {
+            Box::pin(async {
+                Err(lattice_core::text_models::TextModelError::failed(
+                    "session is restarting",
+                    true,
+                ))
+            })
+        }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let seam = WorkerSeamClient::new(format!("http://{}", listener.local_addr().unwrap())).unwrap();
-    let server = tokio::spawn(async move { axum::serve(listener, worker).await.unwrap() });
-    let ingest = NoteIngestor::new(writer(dir.path())).with_seam(seam);
+    let models =
+        lattice_core::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
+            .with_configured_embedding(false);
+    let ingest = NoteIngestor::new(writer(dir.path())).with_text_models(models);
     let note = NoteSubmission::from_watched_file(dir.path(), "note.md", "The text survives.", None);
     let result = ingest.ingest_note(&note, None, None).await.unwrap();
     assert!(result.indexed);
     assert!(result.node_id.starts_with("webdoc:"));
-    server.abort();
 }

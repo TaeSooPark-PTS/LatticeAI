@@ -16,10 +16,13 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
     let worker = FakeWorker::start().await;
     let gateway_port = free_port();
 
-    let scratch = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("binary_frontdoor");
-    let agent_root = scratch.join("agent_workspace");
-    let data_dir = scratch.join("data");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lattice-host"))
+    let scratch = tempfile::tempdir().expect("scratch");
+    let agent_root = scratch.path().join("agent_workspace");
+    let data_dir = scratch.path().join("data");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lattice-host"));
+    #[cfg(windows)]
+    let _console = connect_test_console(&mut command);
+    let mut child = command
         .args([
             "--no-spawn",
             "--port",
@@ -126,16 +129,63 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
         "no timer means no drain"
     );
 
-    let pid = child.id().expect("pid");
-    assert_eq!(
-        lattice_host::supervisor::process::terminate(pid),
-        lattice_host::supervisor::SignalOutcome::Delivered
-    );
+    request_shutdown(child.id().expect("pid"));
     let status = tokio::time::timeout(Duration::from_secs(10), child.wait())
         .await
-        .expect("the binary exits on SIGTERM")
+        .expect("the binary exits after the shutdown signal")
         .expect("wait");
     assert!(status.success(), "clean exit, got {status}");
 
     worker.shutdown();
+}
+
+#[cfg(unix)]
+fn request_shutdown(pid: u32) {
+    assert_eq!(
+        lattice_host::supervisor::process::terminate(pid),
+        lattice_host::supervisor::SignalOutcome::Delivered
+    );
+}
+
+#[cfg(windows)]
+struct TestConsole(bool);
+
+#[cfg(windows)]
+impl Drop for TestConsole {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { windows_sys::Win32::System::Console::FreeConsole() };
+        }
+    }
+}
+
+#[cfg(windows)]
+fn connect_test_console(command: &mut Command) -> TestConsole {
+    use windows_sys::Win32::System::Console::{AllocConsole, GetConsoleCP};
+    use windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP;
+
+    let needs_console = unsafe { GetConsoleCP() } == 0;
+    if needs_console {
+        assert_ne!(
+            unsafe { AllocConsole() },
+            0,
+            "{}",
+            std::io::Error::last_os_error()
+        );
+    }
+    command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    TestConsole(needs_console)
+}
+
+#[cfg(windows)]
+fn request_shutdown(pid: u32) {
+    use windows_sys::Win32::System::Console::{GenerateConsoleCtrlEvent, CTRL_BREAK_EVENT};
+
+    assert_ne!(pid, 0);
+    assert_ne!(
+        unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) },
+        0,
+        "{}",
+        std::io::Error::last_os_error()
+    );
 }

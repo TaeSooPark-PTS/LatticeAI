@@ -22,7 +22,7 @@ def _build_test_app() -> tuple[FastAPI, dict[str, int]]:
         app, store=WorkerIdempotencyStore(max_entries=16, ttl_s=30.0)
     )
 
-    @app.post("/worker/embed")
+    @app.post("/worker/echo")
     async def _embed(request: Request) -> dict[str, object]:
         payload = await request.json()
         counts["embed"] += 1
@@ -55,7 +55,7 @@ def test_idempotency_replays_cached_response_and_rejects_payload_mismatch() -> N
             transport=transport, base_url="http://test"
         ) as client:
             r1 = await client.post(
-                "/worker/embed",
+                "/worker/echo",
                 headers={IDEMPOTENCY_HEADER: "idem-001"},
                 json={"text": "hello brain"},
             )
@@ -64,7 +64,7 @@ def test_idempotency_replays_cached_response_and_rejects_payload_mismatch() -> N
             assert r1.json()["calls"] == 1
 
             r2 = await client.post(
-                "/worker/embed",
+                "/worker/echo",
                 headers={IDEMPOTENCY_HEADER: "idem-001"},
                 json={"text": "hello brain"},
             )
@@ -74,7 +74,7 @@ def test_idempotency_replays_cached_response_and_rejects_payload_mismatch() -> N
             assert counts["embed"] == 1
 
             mismatch = await client.post(
-                "/worker/embed",
+                "/worker/echo",
                 headers={IDEMPOTENCY_HEADER: "idem-001"},
                 json={"text": "mutated payload"},
             )
@@ -93,12 +93,12 @@ def test_idempotency_coalesces_concurrent_identical_requests() -> None:
         ) as client:
             r1, r2 = await asyncio.gather(
                 client.post(
-                    "/worker/embed",
+                    "/worker/echo",
                     headers={IDEMPOTENCY_HEADER: "idem-concurrent"},
                     json={"text": "same", "delay": 0.05},
                 ),
                 client.post(
-                    "/worker/embed",
+                    "/worker/echo",
                     headers={IDEMPOTENCY_HEADER: "idem-concurrent"},
                     json={"text": "same", "delay": 0.05},
                 ),
@@ -131,13 +131,13 @@ def test_timeout_and_fault_isolation_keep_worker_healthy(
             transport=transport, base_url="http://test"
         ) as client:
             timed_out = await client.post(
-                "/worker/embed", json={"text": "slow", "delay": 0.25}
+                "/worker/echo", json={"text": "slow", "delay": 0.25}
             )
             assert timed_out.status_code == 504
             assert timed_out.json()["code"] == "worker_compute_timeout"
 
             timed_out_idem = await client.post(
-                "/worker/embed",
+                "/worker/echo",
                 headers={IDEMPOTENCY_HEADER: "idem-slow"},
                 json={"text": "slow", "delay": 0.25},
             )
@@ -156,7 +156,7 @@ def test_timeout_and_fault_isolation_keep_worker_healthy(
 
             monkeypatch.setenv("LATTICEAI_WORKER_COMPUTE_TIMEOUT_S", "invalid-float")
             assert resolve_compute_timeout_s() == pytest.approx(60.0)
-            ok = await client.post("/worker/embed", json={"text": "recovered"})
+            ok = await client.post("/worker/echo", json={"text": "recovered"})
             assert ok.status_code == 200
             health = await client.get("/health")
             assert health.status_code == 200
@@ -176,12 +176,12 @@ def test_coalesced_waiter_receives_structured_error_when_leader_fails_or_times_o
         ) as client:
             r1, r2 = await asyncio.gather(
                 client.post(
-                    "/worker/embed",
+                    "/worker/echo",
                     headers={IDEMPOTENCY_HEADER: "idem-waiter-timeout"},
                     json={"text": "slow", "delay": 0.25},
                 ),
                 client.post(
-                    "/worker/embed",
+                    "/worker/echo",
                     headers={IDEMPOTENCY_HEADER: "idem-waiter-timeout"},
                     json={"text": "slow", "delay": 0.25},
                 ),

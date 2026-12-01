@@ -29,15 +29,14 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
     let xml = package.part(&workbook.path)?;
     let mut sheets = Vec::new();
     let mut date1904 = false;
-    visit(&xml, b"workbook", |event, depth| {
+    visit(&xml, "workbook", |event, depth| {
         if let Xml::Start(tag) = event {
             match tag.local_name().as_ref() {
-                b"workbookPr" if depth == 2 => {
-                    date1904 =
-                        matches!(attribute(tag, b"date1904")?.as_deref(), Some("1" | "true"));
+                "workbookPr" if depth == 2 => {
+                    date1904 = matches!(attribute(tag, "date1904")?.as_deref(), Some("1" | "true"));
                 }
-                b"sheet" if depth == 3 => {
-                    sheets.push((required(tag, b"name")?, relationship_id(tag)?));
+                "sheet" if depth == 3 => {
+                    sheets.push((required(tag, "name")?, relationship_id(tag)?));
                 }
                 _ => {}
             }
@@ -79,24 +78,24 @@ fn shared_strings(xml: &[u8]) -> Result<Vec<String>, ParseError> {
     let mut strings = Vec::new();
     let mut text_depth = None;
     let mut in_run = false;
-    visit(xml, b"sst", |event, depth| {
+    visit(xml, "sst", |event, depth| {
         match event {
             Xml::Start(tag) => match (tag.local_name().as_ref(), depth) {
-                (b"si", 2) => {
+                ("si", 2) => {
                     if strings.len() == MAX_CELLS {
                         return Err(ParseError::Limit);
                     }
                     strings.push(String::new());
                 }
-                (b"r", 3) => in_run = true,
-                (b"t", 3) => text_depth = Some(depth),
-                (b"t", 4) if in_run => text_depth = Some(depth),
+                ("r", 3) => in_run = true,
+                ("t", 3) => text_depth = Some(depth),
+                ("t", 4) if in_run => text_depth = Some(depth),
                 _ => {}
             },
             Xml::Text(text) if text_depth == Some(depth) => {
                 strings.last_mut().ok_or(ParseError::Xml)?.push_str(text)
             }
-            Xml::End(b"r") if depth == 3 => in_run = false,
+            Xml::End("r") if depth == 3 => in_run = false,
             Xml::End(_) if text_depth == Some(depth) => text_depth = None,
             _ => {}
         }
@@ -109,27 +108,27 @@ fn number_formats(xml: &[u8]) -> Result<Vec<NumberFormat>, ParseError> {
     let mut custom = std::collections::HashMap::new();
     let mut styles = Vec::new();
     let mut cell_styles = false;
-    visit(xml, b"styleSheet", |event, depth| {
+    visit(xml, "styleSheet", |event, depth| {
         match event {
             Xml::Start(tag) => match (tag.local_name().as_ref(), depth) {
-                (b"cellXfs", 2) => cell_styles = true,
-                (b"numFmt", 3) => {
-                    let id = required(tag, b"numFmtId")?
+                ("cellXfs", 2) => cell_styles = true,
+                ("numFmt", 3) => {
+                    let id = required(tag, "numFmtId")?
                         .parse::<u32>()
                         .map_err(|_| ParseError::Xml)?;
-                    let code = required(tag, b"formatCode")?;
+                    let code = required(tag, "formatCode")?;
                     custom.insert(id, format_from_code(&code));
                 }
-                (b"xf", 3) if cell_styles => {
+                ("xf", 3) if cell_styles => {
                     styles.push(
-                        attribute(tag, b"numFmtId")?
+                        attribute(tag, "numFmtId")?
                             .map_or(Ok(0), |id| id.parse::<u32>())
                             .map_err(|_| ParseError::Xml)?,
                     );
                 }
                 _ => {}
             },
-            Xml::End(b"cellXfs") if depth == 2 => cell_styles = false,
+            Xml::End("cellXfs") if depth == 2 => cell_styles = false,
             _ => {}
         }
         Ok(())
@@ -211,18 +210,18 @@ fn read_sheet(
     let mut inline_run = false;
     let mut cells = Vec::new();
     let mut width = 0;
-    visit(xml, b"worksheet", |event, depth| {
+    visit(xml, "worksheet", |event, depth| {
         match event {
             Xml::Start(tag) => match (tag.local_name().as_ref(), depth) {
-                (b"sheetData", 2) => sheet_data = true,
-                (b"row", 3) if sheet_data => {
-                    row = attribute(tag, b"r")?
+                ("sheetData", 2) => sheet_data = true,
+                ("row", 3) if sheet_data => {
+                    row = attribute(tag, "r")?
                         .map_or(Ok(row + 1), |value| value.parse())
                         .map_err(|_| ParseError::Xml)?;
                     column = 0;
                 }
-                (b"c", 4) if sheet_data => {
-                    let (cell_row, cell_column) = match attribute(tag, b"r")? {
+                ("c", 4) if sheet_data => {
+                    let (cell_row, cell_column) = match attribute(tag, "r")? {
                         Some(reference) => coordinates(&reference)?,
                         None => (row, column + 1),
                     };
@@ -235,17 +234,17 @@ fn read_sheet(
                     active = Some(Cell {
                         row: cell_row,
                         column: cell_column,
-                        kind: attribute(tag, b"t")?.unwrap_or_default(),
-                        style: attribute(tag, b"s")?
+                        kind: attribute(tag, "t")?.unwrap_or_default(),
+                        style: attribute(tag, "s")?
                             .map_or(Ok(0), |value| value.parse())
                             .map_err(|_| ParseError::Xml)?,
                         ..Cell::default()
                     });
                 }
-                (b"v", 5) => value_depth = Some(depth),
-                (b"r", 6) => inline_run = true,
-                (b"t", 6) => inline_depth = Some(depth),
-                (b"t", 7) if inline_run => inline_depth = Some(depth),
+                ("v", 5) => value_depth = Some(depth),
+                ("r", 6) => inline_run = true,
+                ("t", 6) => inline_depth = Some(depth),
+                ("t", 7) if inline_run => inline_depth = Some(depth),
                 _ => {}
             },
             Xml::Text(text) => {
@@ -258,11 +257,11 @@ fn read_sheet(
                     }
                 }
             }
-            Xml::End(b"r") if depth == 6 => inline_run = false,
-            Xml::End(b"v") if depth == 5 => value_depth = None,
-            Xml::End(b"t") if inline_depth == Some(depth) => inline_depth = None,
-            Xml::End(b"sheetData") if depth == 2 => sheet_data = false,
-            Xml::End(b"c") if depth == 4 => {
+            Xml::End("r") if depth == 6 => inline_run = false,
+            Xml::End("v") if depth == 5 => value_depth = None,
+            Xml::End("t") if inline_depth == Some(depth) => inline_depth = None,
+            Xml::End("sheetData") if depth == 2 => sheet_data = false,
+            Xml::End("c") if depth == 4 => {
                 if let Some(cell) = active.take() {
                     if cells.len() == MAX_CELLS {
                         return Err(ParseError::Limit);

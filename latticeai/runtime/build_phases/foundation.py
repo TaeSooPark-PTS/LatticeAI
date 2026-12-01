@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import Any, Dict, Optional
 
 from latticeai.core.quiet import quiet
@@ -133,30 +132,8 @@ def phase_identity(ctx: RuntimeContext) -> None:
 def phase_brain(ctx: RuntimeContext) -> None:
     ctx.enter("brain")
 
-    from latticeai.core.embedding_providers import (
-        resolve_embedder,
-        resolve_embedding_profile,
-    )
-    from latticeai.runtime.brain_runtime import build_embedder_runtime
     from latticeai.services.multimodal_ports import build_multimodal_ports
     from latticeai.services.voice_capture import VoiceCaptureService
-
-    try:
-        embedding_profile = resolve_embedding_profile(ctx.CONFIG.embedding_profile)
-    except ValueError as exc:
-        logging.warning("Embedding profile ignored: %s", exc)
-        embedding_profile = {}
-
-    embedder = build_embedder_runtime(
-        config=ctx.CONFIG,
-        profile=embedding_profile,
-        resolve_embedder=resolve_embedder,
-    )
-    if embedder.fell_back:
-        logging.warning(
-            "Embedding provider %s unavailable: %s", embedder.requested, embedder.detail
-        )
-    ctx.set(EMBEDDING_PROFILE=embedding_profile, EMBEDDER=embedder)
 
     voice_capture = VoiceCaptureService(transcriber=None)
     multimodal_ports = build_multimodal_ports(

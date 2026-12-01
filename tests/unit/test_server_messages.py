@@ -99,7 +99,6 @@ MIGRATED_ROUTERS = [
     "latticeai/api/agent_worker_seam.py",
     "latticeai/api/health.py",
     "latticeai/api/models.py",
-    "latticeai/api/search.py",
     "latticeai/api/worker_compute.py",
     "latticeai/api/worker_seams.py",
 ]
@@ -180,19 +179,14 @@ def _seam_client(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from latticeai.api.agent_worker_seam import (
-        SEAM_ENV_VAR,
-        create_agent_worker_seam_router,
-    )
+    from latticeai.api.agent_worker_seam import SEAM_ENV_VAR
+    from latticeai.api.worker_seams import create_worker_seams_router
 
     monkeypatch.delenv(SEAM_ENV_VAR, raising=False)
     app = FastAPI()
     app.include_router(
-        create_agent_worker_seam_router(
-            model_router=object(),
-            dispatch_service=object(),
-            execute_tool=lambda name, args: {},
-            hooks=None,
+        create_worker_seams_router(
+            model_router=None,
             require_user=lambda _request: "owner@example.com",
             enforce_rate_limit=lambda *_args: None,
         )
@@ -202,9 +196,8 @@ def _seam_client(monkeypatch):
 
 @pytest.mark.parametrize("language", SUPPORTED_LANGUAGES)
 def test_a_closed_seam_is_explained_in_the_requested_language(language, monkeypatch):
-    response = _seam_client(monkeypatch).post(
-        "/agent/tool",
-        json={"tool": "read_file", "args": {"path": "a.md"}},
+    response = _seam_client(monkeypatch).get(
+        "/worker/sysinfo",
         headers={LANGUAGE_HEADER: language},
     )
     assert response.status_code == 404
@@ -212,9 +205,8 @@ def test_a_closed_seam_is_explained_in_the_requested_language(language, monkeypa
 
 
 def test_a_browser_that_only_sends_accept_language_is_still_understood(monkeypatch):
-    response = _seam_client(monkeypatch).post(
-        "/agent/tool",
-        json={"tool": "read_file", "args": {"path": "a.md"}},
+    response = _seam_client(monkeypatch).get(
+        "/worker/sysinfo",
         headers={"Accept-Language": "en-US,en;q=0.9"},
     )
     assert response.json()["detail"] == MESSAGES["agent_seam.disabled"]["en"]

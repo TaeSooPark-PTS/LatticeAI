@@ -29,7 +29,6 @@ def test_foundation_web_worker_and_typed_chunks(monkeypatch, tmp_path: Path):
             self.CONFIG = SimpleNamespace(
                 data_dir=tmp_path / "data",
                 static_dir=tmp_path / "static",
-                embedding_profile="nope",
             )
             self.RATE_LIMIT_ENABLED = False
             self.CORS_ALLOW_NETWORK = True
@@ -64,15 +63,6 @@ def test_foundation_web_worker_and_typed_chunks(monkeypatch, tmp_path: Path):
 
         q()
 
-    import logging as _logging
-
-    from latticeai.core.embedding_providers.profiles import resolve_embedding_profile
-
-    try:
-        resolve_embedding_profile(ctx.CONFIG.embedding_profile)
-    except ValueError as exc:
-        _logging.warning("Embedding profile ignored: %s", exc)
-
     origins = [f"http://localhost:{ctx.DEFAULT_PORT}"]
     if ctx.CORS_ALLOW_NETWORK:
         origins = origins + [
@@ -100,17 +90,12 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
 
     from fastapi import HTTPException
 
-    from lattice_brain.runtime.hooks import dispatch_tool
-    from latticeai.core.embedding_providers.base import EmbeddingProvider, _RemoteConfig
-    from latticeai.core.embedding_providers.profiles import resolve_embedding_profile
-    from latticeai.core.embedding_providers.text import OllamaEmbeddingProvider
     from latticeai.core.http_origin import effective_origin
     from latticeai.core.model_resolution import (
         ModelResolution,
         PrepareState,
         transition_log,
     )
-    from latticeai.core.permission_mode import effective_auto_approve
     from latticeai.core.security import _rate_buckets, enforce_rate_limit
     from latticeai.runtime.access_runtime import build_access_runtime
     from latticeai.services.model_runtime.status import engine_status
@@ -119,30 +104,7 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
         confirmation_token,
         require_command_confirmation,
     )
-    from latticeai.services.tool_dispatch import ToolDispatchService
     from latticeai.tools.documents import read_document
-
-    class BadDict(dict):
-        def keys(self):
-            raise RuntimeError("no keys")
-
-    class Hooks:
-        def fire_hook(self, *a, **k):
-            return {}
-
-    dispatch_tool(Hooks(), "t", BadDict(a=1), lambda: {"ok": True})
-
-    assert resolve_embedding_profile("mlx:bge-m3")["provider"] == "mlx"
-    OllamaEmbeddingProvider(_RemoteConfig(model="nomic", dim=768))
-
-    class P(EmbeddingProvider):
-        dim = 2
-
-        def embed_batch(self, texts):
-            return [[0.0, 0.0] for _ in texts]
-
-    packed = P().encode([1.0, 2.0])
-    assert P().decode(packed, dim=2)
 
     assert effective_origin(host="x:1", forwarded_proto="https", peer="8.8.8.8")
 
@@ -156,11 +118,6 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
     res.update_after_load(actual_current="plain-id")
     res.update_after_load(actual_current="provider:name")
     assert "extra" not in transition_log(PrepareState.READY, "ok")
-
-    assert (
-        effective_auto_approve("bypass", "x", {"risk": "read", "sandbox": "system"})
-        is True
-    )
 
     _rate_buckets["rl2@x.com:chat"] = {"tokens": 0.0, "ts": time.time()}
     with pytest.raises(HTTPException):
@@ -231,13 +188,6 @@ def test_third_wave_close_remaining_gaps(tmp_path: Path, monkeypatch):
     assert _text_hash("hello")
     token = confirmation_token(["echo", "ok"], cwd=".", purpose="installer")
     require_command_confirmation(["echo", "ok"], token, cwd=".", purpose="installer")
-
-    dispatch = ToolDispatchService()
-    monkeypatch.setattr(
-        "latticeai.services.tool_dispatch.document_output_target",
-        lambda *a, **k: "rel.txt",
-    )
-    assert dispatch._governed_path_exists("write_file", "rel.txt") in {True, False}
 
     note = tmp_path / "n.csv"
     note.write_text("a,b\n", encoding="utf-8")
@@ -367,7 +317,6 @@ def test_third_wave_download_lifespan_and_foundation_gaps(tmp_path: Path, monkey
         Config.from_env(
             {
                 "LATTICEAI_DATA_DIR": str(tmp_path / "data2"),
-                "LATTICEAI_EMBEDDING_PROFILE": "nope",
                 "LATTICEAI_CORS_ALLOW_NETWORK": "true",
                 "LATTICEAI_HOST": "0.0.0.0",
             },

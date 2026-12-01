@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.0.2 — Native Runtime, Living Studio**.
+현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -120,6 +120,19 @@ LatticeAI는 로컬 우선(Local-first) AI 워크스페이스 플랫폼입니다
 
 ---
 
+## Rust 핵심 규칙
+
+- `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, 워크스페이스 테스트를 실행하고 경고와 실패가 없어야 합니다. 소스 주석을 금지하고 파일당 1,000줄 제한을 지킵니다.
+- 테스트 외 Rust 코드에서는 `unwrap()`과 `expect()` 대신 타입으로 정의된 오류를 전파합니다. 새 `unsafe`는 FFI에 한정하고 경계를 검증한 뒤 최종 보고서에 이유를 명시합니다.
+- 큰 버퍼를 복제하기보다 `&T`로 빌리거나 `Arc<T>`로 공유합니다.
+- 이월 금지(Zero Deferral): 작업과 검증을 이 변경에서 완료합니다. 외부 요인으로 막히면 완료로 처리하지 말고 정확한 장애 원인을 기록합니다.
+
+### 네이티브 하네스 경계
+
+`lattice-harness-api`는 인터페이스를 정의하고 `lattice-harness`는 실행, 모델 백엔드, 검색, 메모리, 샌드박스, 데스크톱 조작, IPC, 평가를 조율합니다. 백엔드·검색·메모리·샌드박스·컴퓨터·IPC 전용 크레이트가 각 기능을 구현합니다. ONNX Runtime 텍스트·이미지 임베딩 및 재랭킹은 Rust 호스트가 담당하며, Python 워커는 이 기능이나 포인터 조작·도구 거버넌스를 담당하지 않습니다. 승인과 모델 미설치 상태를 명시적으로 처리하고 질의 중 모델 파일을 내려받지 않습니다.
+
+Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgrep의 고정 설치 경로에서만 찾습니다. 작업공간이나 사용자 PATH를 추가하거나 셸로 대체하지 마십시오.
+
 ## 지식 그래프 규칙
 
 지식 그래프(Knowledge Graph) 변경 시 반드시 다음을 준수해야 합니다.
@@ -148,7 +161,7 @@ LatticeAI는 로컬 우선(Local-first) AI 워크스페이스 플랫폼입니다
 - 루프 검증기(verifier)는 실패 시 안전하게 닫힙니다(fail-closed): 검증할 수 없는 결과는 성공으로 보고되는 대신 `NEEDS_REVIEW`로 귀결되어 검토 대기열(review queue)로 들어갑니다. 이 로직은 `lattice-agent`(`kernel/agentloop/verification.rs`)에 있으며 해당 크레이트의 자체 테스트로 검증됩니다. `scripts/agent_eval.py`는 존재하지 않습니다(스크립트 모델 하니스는 CI 게이트 역할이 종료되어 11.8.0에서 삭제됨).
 - 12.0.0부터 가장 큰 두 크레이트는 목적별로 그룹화되었으며, 모든 변경은 해당 주제를 나타내는 그룹에 속해야 합니다. `lattice-agent`는 `kernel` / `parse` / `content` / `tools` / `surface` / `prompts`로, `lattice-platform`은 `workspaceos` / `toolsurface` / `governance` / `adminops` / `knowledge` / `modelops` / `shell`로 구성됩니다. 파일을 추가하기 전에 해당 그룹의 `mod.rs`를 읽어 무엇이 속하고 무엇이 절대 들어오면 안 되는지 확인하십시오. 크레이트 맵은 [`rust/lattice-agent/ARCHITECTURE.md`](./crates/lattice-agent-ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](./crates/lattice-platform-ARCHITECTURE.md)에 있으며, 기여자 가이드는 [`docs/DEVELOPMENT.md`](./DEVELOPMENT.md), 미해결 과제는 [`docs/ROADMAP.md`](./ROADMAP.md)에 있습니다.
 - 에이전트 프로필(`standard` / `compact` / `guided`)은 모델 이름에서 추론하지 않고 `kernel/probe.rs`를 통해 **실측**합니다. 루프 어디에도 모델별 분기(per-model branch)를 추가하지 마십시오. 새로운 허용 오차는 동일하게 동작하는 모든 모델에서 작동해야 하며, 프로필 선택 다이얼은 루프 자체 파서가 실제 완성 결과를 채점하여 결정해야 합니다.
-- 변경 거버넌스는 제안 우선(proposal-first, `latticeai/core/tool_governor.py` + `latticeai/services/change_proposals.py`)입니다. 추가적인 생성(additive create)은 최소한의 마찰로 실행되지만, 기존 파일의 수정/삭제는 검토 제안(출처 `change_proposal`)으로 스테이징되어 승인 시에만 검토된 내용 그대로 적용됩니다. 자율 실행 경로가 기존 사용자 콘텐츠를 직접 수정하거나 삭제하게 두지 마십시오.
+- 변경 거버넌스는 제안 우선(proposal-first, `lattice-agent` 커널 + `lattice-platform` 변경 제안)입니다. 추가적인 생성(additive create)은 최소한의 마찰로 실행되지만, 기존 파일의 수정/삭제는 검토 제안(출처 `change_proposal`)으로 스테이징되어 승인 시에만 검토된 내용 그대로 적용됩니다. 자율 실행 경로가 기존 사용자 콘텐츠를 직접 수정하거나 삭제하게 두지 마십시오.
 
 ---
 
@@ -216,6 +229,8 @@ grep -R "ltcai-[0-9]\+\.[0-9]\+\.[0-9]\+\.vsix" -n README.md RELEASE.md docs/*.m
 릴리스 대상 버전이 정해진 경우, 이전 버전을 가리키는 오래된 현재 릴리스 참조가 없는지도 함께 점검합니다.
 
 ### 문서 업데이트 정책
+
+버전 숫자만 바꾸거나 한 줄 요약만 추가하지 않습니다. 코드 변경과 맞춰 README.md, README.ko.md, AGENTS.md, docs/ko/AGENTS.md, SECURITY.md, 아키텍처 문서의 실제 본문을 동기화합니다. `rg`로 삭제된 모듈과 오래된 현재 버전 참조를 검사하되, 명확히 구분된 역사 기록은 유지합니다.
 
 코드 변경이 문서에 영향을 줄 때는 동일한 커밋에서 문서를 업데이트합니다.
 

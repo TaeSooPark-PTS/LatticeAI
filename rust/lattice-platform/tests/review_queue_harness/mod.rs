@@ -4,9 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::Json;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
@@ -552,12 +549,7 @@ fn write_file(path: &Path, content: &str) {
 }
 
 async fn spawn_fake_worker(agent_root: PathBuf) -> String {
-    async fn tool(Json(_body): Json<Value>) -> axum::response::Response {
-        (StatusCode::OK, axum::Json(json!({"result": "ok"}))).into_response()
-    }
-
     let app = Router::new()
-        .route("/agent/tool", post(tool))
         .route(
             "/worker/graph/mutate",
             post(|| async {

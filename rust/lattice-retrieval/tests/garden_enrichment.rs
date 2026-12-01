@@ -9,6 +9,7 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
+use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_core::worker::WorkerSeamClient;
 use lattice_retrieval::garden_api;
 use lattice_retrieval::memory_api::shared::BrainState;
@@ -49,25 +50,6 @@ async fn spawn_worker() -> String {
                     "semantic": [],
                 }))
             }),
-        )
-        .route(
-            "/worker/embed",
-            post(|Json(body): Json<Value>| async move {
-                let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
-                let vectors: Vec<Vec<f64>> = body["texts"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|text| model.embed(text.as_str().unwrap_or("")))
-                    .collect();
-                axum::Json(json!({
-                    "vectors": vectors,
-                    "dim": model.dim(),
-                    "model_id": model.model_id(),
-                    "kind": "passage",
-                }))
-            }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -77,6 +59,22 @@ async fn spawn_worker() -> String {
         let _ = axum::serve(listener, app.into_make_service()).await;
     });
     format!("http://{addr}")
+}
+
+fn local_models() -> TextModels {
+    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let id = model.model_id().to_string();
+    let dim = model.dim();
+    let embedder = FnEmbedder::new(
+        "hash",
+        id,
+        dim,
+        Arc::new(move |texts: Vec<String>, _purpose| {
+            let model = model.clone();
+            Box::pin(async move { Ok(texts.iter().map(|text| model.embed(text)).collect()) })
+        }),
+    );
+    TextModels::fixed(Some(Arc::new(embedder)), None).with_configured_embedding(false)
 }
 
 #[tokio::test]
@@ -112,6 +110,7 @@ async fn a_garden_note_writes_chunk_vectors_when_the_embedder_agrees() {
     let state = BrainState::new(auth, runtime, store)
         .with_graph(graph)
         .with_seam(WorkerSeamClient::new(&worker).expect("seam"))
+        .with_text_models(local_models())
         .with_brain_dir(data.path().join("brain"));
     let app = garden_api::router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

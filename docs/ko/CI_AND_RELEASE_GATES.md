@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본 (2026-11-29 갱신) — 현재 릴리스: 15.0.2 — Native Runtime, Living Studio**
+> **상태: 정본 (2026-11-29 갱신) — 현재 릴리스: 15.1.0 — Native Runtime, Living Studio**
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -76,7 +76,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 | `actions/download-artifact` | `v7.0.0` | `37930b1c2abaa49bbe596cd826c3c89aef350131` |
 | `Swatinem/rust-cache` | `v2.9.3` | `d1527c8f67ef9af357290475d4af4b0fab8f12e0` |
 | `dtolnay/rust-toolchain` | `stable` | `b725eda525362e7cf34af9a7243cac1e3f01a7ec` |
-| `taiki-e/install-action` | `v2.90.8` | `fe3acb53a98b62c772db35de75ce0e4595e7ca8c` |
+| `taiki-e/install-action` | `v2.90.11` | `073e1fd0bc889c9aee68dbaaa927cde1b5653a83` |
 
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
@@ -125,3 +125,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - Apple 서명 및 공증 시크릿이 모두 비어 있으면 macOS 러너가 ad-hoc 서명을 사용합니다. 일부만 구성하면 빌드가 실패합니다. Developer ID 빌드는 DMG 서명, 마운트한 앱의 강화된 런타임, 첨부된 공증 티켓 및 Gatekeeper 평가를 검증합니다.
 - 릴리스는 매니페스트를 만들기 전에 각 산출물의 SHA-256을 검증합니다. CD는 재사용하거나 다시 빌드한 각 패키지를 스모크 테스트하고 `twine check`를 실행합니다. 재실행은 누락된 GitHub Release 산출물을 채우고 해시 충돌 시 실패합니다.
 - 의존성 보안 감사는 상위 취약점 DB(OSV, npm 레지스트리)에 의존합니다.
+
+15.1.0 검증은 로컬 및 CI Rust 1.100.0과 Docker Rust 1.100 베이스에 맞춥니다. Tauri는 최소 1.92, 대화상자 플러그인 2.9.0은 최소 1.94가 필요합니다. CI의 Linux 데스크톱 검사는 GTK/WebKitGTK 빌드와 glib 해석 결과를 확인합니다. Windows nextest와 doctest는 별도 단계로 처리하며 nextest 실패를 숨기지 않습니다.
+
+ONNX Runtime의 Linux 배포 바이너리와 호환되도록 Docker 빌더와 런타임 모두 Debian 13(Trixie) 이미지를 다이제스트로 고정합니다. 빌더에는 GCC 14 C++ 개발 라이브러리가 포함됩니다. Smoke 검사는 최종 이미지에서 호스트의 공유 라이브러리가 모두 해석되고 버전 명령이 실행되는지 확인합니다.

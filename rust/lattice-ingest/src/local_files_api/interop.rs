@@ -96,7 +96,8 @@ pub(super) async fn ingest_obsidian_native(
     let ingestor = match state.seam() {
         Some(seam) => NoteIngestor::new(graph.clone()).with_seam(seam.clone()),
         None => NoteIngestor::new(graph.clone()),
-    };
+    }
+    .with_text_models(state.text_models().clone());
     let mut stem_to_node_id: HashMap<String, String> = HashMap::new();
     let mut note_links: Vec<(String, Vec<String>)> = Vec::new();
     let mut ingested = 0usize;
@@ -224,7 +225,8 @@ pub(super) async fn ingest_interop_native(
     let ingestor = match state.seam() {
         Some(seam) => NoteIngestor::new(graph).with_seam(seam.clone()),
         None => NoteIngestor::new(graph),
-    };
+    }
+    .with_text_models(state.text_models().clone());
     let mut ingested = 0usize;
     let mut duplicates = 0usize;
     let mut failed = 0usize;

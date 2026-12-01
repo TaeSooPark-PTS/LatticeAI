@@ -28,7 +28,7 @@ PHASE_OWNERS = {
     "DATA_DIR": "config",
     "require_user": "identity",
     "load_users": "identity",
-    "EMBEDDER": "brain",
+    "MULTIMODAL_PORTS": "brain",
     "model_router": "domain",
     "app": "web",
     "_spawn": "web",
@@ -113,23 +113,23 @@ print(json.dumps({
 
 def test_require_names_the_unset_attribute() -> None:
     ctx = RuntimeContext()
-    with pytest.raises(RuntimeError, match="EMBEDDER"):
-        ctx.require("EMBEDDER")
+    with pytest.raises(RuntimeError, match="MULTIMODAL_PORTS"):
+        ctx.require("MULTIMODAL_PORTS")
 
 
 def test_require_reports_the_producing_phase_when_known() -> None:
     ctx = RuntimeContext()
     ctx.enter("brain")
-    ctx.set(EMBEDDER=object())
-    del ctx.EMBEDDER
+    ctx.set(MULTIMODAL_PORTS=object())
+    del ctx.MULTIMODAL_PORTS
     with pytest.raises(RuntimeError, match="phase 'brain'"):
-        ctx.require("EMBEDDER")
+        ctx.require("MULTIMODAL_PORTS")
 
 
 def test_unset_attribute_raises_rather_than_returning_none() -> None:
     ctx = RuntimeContext()
     with pytest.raises(AttributeError):
-        _ = ctx.EMBEDDER
+        _ = ctx.MULTIMODAL_PORTS
 
 
 def test_set_records_the_current_phase() -> None:

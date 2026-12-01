@@ -351,7 +351,12 @@ pub fn values_match(expected: &Value, actual: &Value) -> bool {
             actual.as_str().map(|t| !t.is_empty()).unwrap_or(false)
         }
         Value::String(s) if s.contains("<DATA_DIR>") => actual.as_str().is_some_and(|got| {
-            got.ends_with(s.rsplit("<DATA_DIR>").next().unwrap_or("")) && !got.is_empty()
+            let suffix = s
+                .rsplit("<DATA_DIR>")
+                .next()
+                .unwrap_or("")
+                .trim_start_matches('/');
+            !got.is_empty() && (suffix.is_empty() || Path::new(got).ends_with(Path::new(suffix)))
         }),
         Value::Object(exp) if exp.len() == 1 && exp.contains_key("@text") => {
             let exp_text = exp.get("@text").and_then(Value::as_str).unwrap_or("");

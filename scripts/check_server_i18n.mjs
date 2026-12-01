@@ -8,7 +8,6 @@ const LOCALIZED = [
   "agent_worker_seam",
   "health",
   "models",
-  "search",
   "worker_compute",
   "worker_seams",
 ];

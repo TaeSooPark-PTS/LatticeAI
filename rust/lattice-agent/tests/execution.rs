@@ -1,7 +1,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{assert_no_failures, cases, read_golden, with_root};
 use lattice_agent::tools::command::{validate, Validated};
@@ -42,7 +42,11 @@ async fn every_execution_matches_its_python_golden() {
             }
         };
         let expected_stdout = with_root(case["stdout"].as_str().expect("stdout"), &workspace);
-        if result.stdout != expected_stdout {
+        let same_stdout = result.stdout == expected_stdout
+            || (cfg!(windows)
+                && validated.executable == "pwd"
+                && same_windows_pwd(&result.stdout, &validated.workdir));
+        if !same_stdout {
             failures.push(format!(
                 "  {key}: stdout differs (python {} chars, rust {} chars)",
                 expected_stdout.chars().count(),
@@ -71,6 +75,26 @@ async fn every_execution_matches_its_python_golden() {
         }
     }
     assert_no_failures(rows.len(), failures, "executions");
+}
+
+fn same_windows_pwd(stdout: &str, workdir: &std::path::Path) -> bool {
+    let Some(path) = stdout.strip_suffix('\n') else {
+        return false;
+    };
+    let path = path.trim_end_matches('\r');
+    let mut parts = path.strip_prefix('/').unwrap_or("").splitn(2, '/');
+    let disk_path = match (parts.next(), parts.next()) {
+        (Some(drive), Some(rest))
+            if drive.len() == 1 && drive.as_bytes()[0].is_ascii_alphabetic() =>
+        {
+            format!("{drive}:/{rest}")
+        }
+        _ => path.to_owned(),
+    };
+    std::fs::canonicalize(disk_path)
+        .ok()
+        .zip(std::fs::canonicalize(workdir).ok())
+        .is_some_and(|(result, expected)| result == expected)
 }
 
 #[tokio::test]
@@ -123,6 +147,7 @@ async fn a_symlink_escape_is_attempted_and_refused() {
     assert_eq!(result.stdout, "alpha\nbeta\ngamma\n");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn the_timeout_kills_a_command_that_would_hang_forever() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -133,13 +158,10 @@ async fn the_timeout_kills_a_command_that_would_hang_forever() {
         .status()
         .map(|status| status.success())
         .unwrap_or(false);
-    if !made {
-        eprintln!("mkfifo unavailable — skipping the blocking half of the timeout test");
-        return;
-    }
+    assert!(made, "named FIFO must be created");
 
     let validated = validate(&workspace, "cat blocking_fifo", None).expect("valid");
-    let started = Instant::now();
+    let started = std::time::Instant::now();
     let err = execute(&workspace, &validated, Duration::from_secs(1))
         .await
         .expect_err("must time out");
@@ -183,16 +205,22 @@ async fn the_child_environment_is_replaced_not_extended() {
         Some(workspace.root()),
         "the child starts inside the workspace"
     );
-    assert!(
-        standard.get_program().to_string_lossy().ends_with("/ls"),
+    let resolved = which("ls").expect("ls");
+    assert_eq!(
+        standard.get_program(),
+        resolved.as_os_str(),
         "the program is the resolved binary, not the bare name"
     );
 
-    let Some(env_binary) = which("env") else {
-        eprintln!("env(1) not on the safe PATH — skipping the observed-environment half");
-        return;
+    #[cfg(windows)]
+    let mut probe = {
+        let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+        command.args(["--exact", "report_windows_child_environment", "--nocapture"]);
+        command
     };
-    let output = std::process::Command::new(env_binary)
+    #[cfg(not(windows))]
+    let mut probe = std::process::Command::new(which("env").expect("env on the safe PATH"));
+    let output = probe
         .env_clear()
         .envs(sandbox_env(
             workspace.root(),
@@ -201,11 +229,19 @@ async fn the_child_environment_is_replaced_not_extended() {
         ))
         .current_dir(workspace.root())
         .output()
-        .expect("env runs");
-    let mut observed: Vec<String> = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::to_string)
-        .collect();
+        .expect("report child environment");
+    assert!(output.status.success());
+    let rendered = String::from_utf8_lossy(&output.stdout);
+    let mut observed: Vec<String> = if cfg!(windows) {
+        let marker = "ENVIRONMENT_JSON=";
+        let line = rendered
+            .lines()
+            .find_map(|line| line.strip_prefix(marker))
+            .expect("child environment marker");
+        serde_json::from_str(line).expect("child variables")
+    } else {
+        rendered.lines().map(str::to_string).collect()
+    };
     observed.sort();
     assert_eq!(
         observed,
@@ -216,6 +252,27 @@ async fn the_child_environment_is_replaced_not_extended() {
             format!("PATH={SAFE_EXECUTABLE_PATH}"),
         ],
         "the parent's environment leaked into the child"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn report_windows_child_environment() {
+    if std::env::var("PATH").as_deref() != Ok(SAFE_EXECUTABLE_PATH) {
+        return;
+    }
+    let values: Vec<String> = std::env::vars()
+        .map(|(key, value)| {
+            if matches!(key.as_str(), "HOME" | "LANG" | "LC_ALL" | "PATH") {
+                format!("{key}={value}")
+            } else {
+                format!("{key}=<redacted>")
+            }
+        })
+        .collect();
+    println!(
+        "ENVIRONMENT_JSON={}",
+        serde_json::to_string(&values).expect("environment")
     );
 }
 

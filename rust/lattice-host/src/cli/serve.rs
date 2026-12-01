@@ -197,7 +197,16 @@ async fn shutdown_signal() {
             Err(_) => std::future::pending::<()>().await,
         }
     };
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let terminate = async {
+        match tokio::signal::windows::ctrl_break() {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(any(unix, windows)))]
     let terminate = std::future::pending::<()>();
 
     tokio::select! {
@@ -303,10 +312,9 @@ async fn run(options: Options) -> Result<(), String> {
     let product = state
         .product()
         .ok_or_else(|| "product surface missing after open_product".to_string())?;
-    let graph = product.graph.clone();
     let triggers = product.workflow_designer.triggers();
     let scheduler =
-        mounts::scheduler_with_graph(&supervisor.worker_origin(), supervisor.client(), graph);
+        mounts::scheduler_for_product(&supervisor.worker_origin(), supervisor.client(), product);
     let state = Arc::new(state.with_jobs(Arc::clone(&scheduler)));
 
     if required {

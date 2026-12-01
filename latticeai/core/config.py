@@ -109,15 +109,6 @@ class Config:
     allow_model_downloads: bool
     model_download_timeout: int
 
-    embedding_provider: str
-    embedding_profile: str
-    embedding_model: str
-    embedding_base_url: str
-    embedding_api_key: str
-    embedding_dim: int
-    embedding_timeout: int
-    embedding_custom_target: str
-
     storage_engine: str
     postgres_dsn: str
     postgres_schema: str
@@ -249,20 +240,6 @@ class Config:
                 env, "LATTICEAI_ALLOW_MODEL_DOWNLOADS", default=False
             ),
             model_download_timeout=_int(env, "LATTICEAI_MODEL_DOWNLOAD_TIMEOUT", 300),
-            embedding_provider=_value(env, "LATTICEAI_EMBEDDING_PROVIDER", "auto")
-            .strip()
-            .lower(),
-            embedding_profile=_value(env, "LATTICEAI_EMBEDDING_PROFILE", "")
-            .strip()
-            .lower(),
-            embedding_model=_value(env, "LATTICEAI_EMBEDDING_MODEL", ""),
-            embedding_base_url=_value(env, "LATTICEAI_EMBEDDING_BASE_URL", ""),
-            embedding_api_key=_value(env, "LATTICEAI_EMBEDDING_API_KEY", ""),
-            embedding_dim=_int(env, "LATTICEAI_VECTOR_DIM", 0),
-            embedding_timeout=_int(env, "LATTICEAI_EMBEDDING_TIMEOUT", 30),
-            embedding_custom_target=_value(
-                env, "LATTICEAI_EMBEDDING_CUSTOM_TARGET", ""
-            ),
             storage_engine=_value(env, "LATTICEAI_STORAGE_ENGINE", "sqlite")
             .strip()
             .lower()

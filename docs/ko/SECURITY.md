@@ -4,15 +4,15 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.0.2 — Native Runtime, Living Studio**.
+현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.0.2까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.1.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.0.x (최신) | 지원 |
+| 15.1.x (최신) | 지원 |
 | 14.9.x | 지원 |
 | 14.8.x | 지원 |
 | 14.6.x | 지원 |
@@ -50,7 +50,7 @@
 
 Lattice AI는 로컬 우선(local-first) Digital Brain입니다. 사용자 지식, 대화 컨텍스트, 지식 그래프 데이터, 아카이브를 기본값으로 로컬에 보관하며 모든 외부 통신 경로는 명시적 옵트인을 통해서만 활성화됩니다.
 
-Rust 제품 서버(`lattice-host`)가 **422개 네이티브 오퍼레이션(41개 라우트 패밀리)** 전반의 모든 신뢰 경계를 소유하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **21개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
+Rust 제품 서버(`lattice-host`)가 **422개 네이티브 오퍼레이션(41개 라우트 패밀리)** 전반의 모든 신뢰 경계를 소유하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **12개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
@@ -146,4 +146,5 @@ Lattice AI를 `localhost` 외부에 노출할 경우:
 - 로컬 파일 보안은 사용자의 OS 계정, 디스크 암호화, 백업 정책에 의존합니다.
 - 클라우드 모델 프롬프트는 사용자가 명시적으로 활성화한 뒤 해당 공급자의 정책을 따릅니다.
 - 신뢰된 로컬 관리자는 Lattice AI 외부에서 로컬 파일과 프로세스 메모리를 검사할 수 있습니다.
-- Hugging Face 모델 다운로드: `scripts/verify_hf_model_registry.py`는 가중치 다운로드 없이 Hub 메타데이터를 정적 검증하고 `EmbeddingIndexContract`는 `model_revision`을 기록하지만, `latticeai/services/model_runtime/download.py`와 `latticeai/core/embedding_providers/text.py`에는 아직 모든 다운로드 경로에 불변 기본 커밋 `revision=` 고정이 적용되지 않았습니다([`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md)에 Bandit `B615`로 추적 중).
+- 네이티브 ONNX 모델 파일은 설치·로드 시 SHA-256으로 검증합니다. 질의 중에는 모델을 내려받지 않으며, 이미지 인덱스는 소유자 범위로 분리합니다.
+- Linux 데스크톱의 Tauri 2.13과 대화상자 플러그인 2.9.0은 GTK 0.19 및 glib 0.22.11을 사용해 GHSA-wrw7-89jp-8q8g의 영향 범위를 벗어납니다.

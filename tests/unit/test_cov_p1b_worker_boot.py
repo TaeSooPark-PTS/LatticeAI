@@ -46,7 +46,6 @@ def test_in_process_worker_hits_every_product_get(worker):
     for path in (
         "/health",
         "/models",
-        "/api/embeddings/status",
     ):
         assert worker.get(path).status_code < 500, path
 
@@ -54,6 +53,7 @@ def test_in_process_worker_hits_every_product_get(worker):
 def test_in_process_worker_answers_404_for_the_routes_v11_8_0_removed(worker):
     for path in (
         "/api/embeddings/providers",
+        "/api/embeddings/status",
         "/api/ingestion/multimodal",
         "/api/capture/voice/status",
         "/tools/pdf_pages",
@@ -79,37 +79,6 @@ def test_build_session_runtime_reads_tokens(tmp_path: Path):
     token = store.create("owner@example.com")
     assert runtime["get_session_email"](token) == "owner@example.com"
     assert runtime["get_session_email"]("missing") is None
-
-
-def test_build_embedder_runtime_uses_the_profile(monkeypatch):
-    from latticeai.runtime.brain_runtime import build_embedder_runtime
-
-    seen = {}
-
-    def resolve(provider, **kwargs):
-        seen["provider"] = provider
-        seen.update(kwargs)
-        return SimpleNamespace(provider=provider)
-
-    config = SimpleNamespace(
-        embedding_provider="hash",
-        embedding_model="",
-        embedding_dim=0,
-        embedding_profile="default",
-        embedding_base_url="",
-        embedding_api_key="",
-        embedding_timeout=5,
-        embedding_custom_target="",
-    )
-    result = build_embedder_runtime(
-        config=config,
-        profile={"model": "m", "dimensions": 8, "provider": "hash"},
-        resolve_embedder=resolve,
-    )
-    assert result.provider == "hash"
-    assert seen["model"] == "m"
-    assert seen["dim"] == 8
-    assert seen["probe"] is False
 
 
 def test_build_model_service_and_payloads():
@@ -148,30 +117,24 @@ def test_multimodal_ports_default_off(monkeypatch):
         build_multimodal_ports,
         describe_multimodal,
         multimodal_enabled,
-        text_to_image_port,
     )
 
     monkeypatch.delenv("LATTICEAI_ALLOW_MULTIMODAL", raising=False)
-    monkeypatch.delenv("LATTICEAI_VISION_PROVIDER", raising=False)
     assert multimodal_enabled() is False
     ports = build_multimodal_ports()
     status = describe_multimodal(ports)
     assert status["enabled"] is False
-    assert text_to_image_port(None) is None
+    assert status["vision_embedding"] is False
+    assert status["caption"] is False
+    assert status["text_to_image_query"] is False
+    assert status["transcription"] is False
 
-    class Shared:
-        shares_text_space = True
+    def transcribe(path: str) -> str:
+        return path
 
-        def embed_batch(self, texts):
-            return [[0.1, 0.2]]
-
-    port = text_to_image_port(Shared())
-    assert port("q") == [0.1, 0.2]
-
-    class ImageOnly:
-        shares_text_space = False
-
-    assert text_to_image_port(ImageOnly()) is None
+    heard = build_multimodal_ports(transcriber=transcribe)
+    assert heard.transcriber is transcribe
+    assert describe_multimodal(heard)["transcription"] is True
 
 
 def test_session_store_create_get_expire_and_migrate(tmp_path: Path):

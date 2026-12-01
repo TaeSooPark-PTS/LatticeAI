@@ -14,7 +14,7 @@ serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # Chunk ids and content hashes are sha256 over UTF-8 bytes; the digest *is* the
 # contract, so it comes from a maintained implementation rather than a local one.
-sha2 = "0.11"
+sha2 = { workspace = true }
 # The poll loop (timer) and the dry-run routes.
 tokio = { workspace = true }
 axum = { workspace = true }
@@ -26,10 +26,10 @@ reqwest = { workspace = true }
 rusqlite = { workspace = true }
 notify = { workspace = true }
 quick-xml = { workspace = true }
-thiserror = "2"
+thiserror = "=2.0.21"
 
 html5ever = { workspace = true }
-zip = { version = "=9.8.0", default-features = false, features = ["deflate"] }
+zip = { workspace = true }
 tree-sitter = "0.27"
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"

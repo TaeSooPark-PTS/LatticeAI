@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::{LoopDeps, RunRequest, Runtime};
 use crate::kernel::state::AgentRunContext;
 use crate::kernel::trace::LoopTrace;
-use crate::seam::worker::WorkerClient;
+use crate::seam::worker::{ToolOutcome, WorkerClient};
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeCall, NativeTools, ToolConfig, ToolFuture, ToolHost};
 
@@ -75,8 +75,8 @@ pub(crate) struct RecordingHost {
 }
 
 impl ToolHost for RecordingHost {
-    fn handles(&self, tool: &str) -> bool {
-        self.inner.handles(tool)
+    fn handles(&self, _tool: &str) -> bool {
+        true
     }
 
     fn execute<'a>(&'a self, call: NativeCall<'a>) -> ToolFuture<'a> {
@@ -85,7 +85,19 @@ impl ToolHost for RecordingHost {
             body["workspace_id"] = json!(workspace_id);
         }
         self.log.record("tool", &body);
-        self.inner.execute(call)
+        let pointer =
+            crate::kernel::policy::in_set(&crate::tools::pointer::POINTER_TOOLS, call.tool);
+        if self.inner.handles(call.tool) && !pointer {
+            return self.inner.execute(call);
+        }
+        let answer = self.log.dispatch(&body);
+        Box::pin(async move {
+            match (answer.get("result"), answer.get("error")) {
+                (Some(result), _) => ToolOutcome::Result(result.clone()),
+                (None, Some(error)) => ToolOutcome::Error(crate::parse::pystr::py_str(error)),
+                _ => ToolOutcome::Error("the fake worker answered nothing".into()),
+            }
+        })
     }
 }
 
@@ -148,39 +160,25 @@ pub(crate) async fn harness(completions: &[&str]) -> Harness {
         ..FakeWorker::default()
     });
     let state = Arc::clone(&fake);
-    let app = Router::new()
-        .route(
-            "/agent/llm",
-            post({
+    let app = Router::new().route(
+        "/agent/llm",
+        post({
+            let state = Arc::clone(&state);
+            move |Json(body): Json<Value>| {
                 let state = Arc::clone(&state);
-                move |Json(body): Json<Value>| {
-                    let state = Arc::clone(&state);
-                    async move {
-                        state.record("llm", &body);
-                        let text = state
-                            .completions
-                            .lock()
-                            .expect("lock")
-                            .pop_front()
-                            .unwrap_or_default();
-                        Json(json!({"text": text}))
-                    }
+                async move {
+                    state.record("llm", &body);
+                    let text = state
+                        .completions
+                        .lock()
+                        .expect("lock")
+                        .pop_front()
+                        .unwrap_or_default();
+                    Json(json!({"text": text}))
                 }
-            }),
-        )
-        .route(
-            "/agent/tool",
-            post({
-                let state = Arc::clone(&state);
-                move |Json(body): Json<Value>| {
-                    let state = Arc::clone(&state);
-                    async move {
-                        state.record("tool", &body);
-                        Json(state.dispatch(&body))
-                    }
-                }
-            }),
-        );
+            }
+        }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");

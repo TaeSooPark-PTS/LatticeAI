@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use lattice_agent::kernel::workflow::{
     CancellationToken, DurableWorkflowStore, StepExecOutput, WorkflowAdvanceOutcome,
@@ -52,27 +52,29 @@ async fn parallel_waves_sqlite_recovery_approval_and_rollback_hold() {
     store.create_checkpoint(&record).unwrap();
 
     let count = Arc::new(AtomicUsize::new(0));
-    let started = Instant::now();
-    let outcome = store
-        .run_until_yield_parallel("wf-parallel-1", 101.0, {
+    let barrier = Arc::new(tokio::sync::Barrier::new(4));
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(8),
+        store.run_until_yield_parallel("wf-parallel-1", 101.0, {
             let count = count.clone();
             move |spec| {
                 let count = count.clone();
+                let barrier = barrier.clone();
                 async move {
                     count.fetch_add(1, Ordering::SeqCst);
-                    tokio::time::sleep(Duration::from_millis(45)).await;
+                    barrier.wait().await;
                     Ok(StepExecOutput {
                         value: json!({"step": spec.step_id}),
                         generated_artifacts: Vec::new(),
                     })
                 }
             }
-        })
-        .await
-        .unwrap();
+        }),
+    )
+    .await
+    .expect("all four readers must be concurrently in flight")
+    .unwrap();
 
-    let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_millis(150), "took {elapsed:?}");
     assert_eq!(count.load(Ordering::SeqCst), 4);
     let token = match outcome {
         WorkflowAdvanceOutcome::PausedForApproval {

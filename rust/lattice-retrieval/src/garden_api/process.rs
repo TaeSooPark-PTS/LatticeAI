@@ -9,7 +9,7 @@ use lattice_auth::OrderedMap;
 use lattice_core::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
-use lattice_core::worker::WorkerSeamClient;
+use lattice_core::text_models::{TextModels, TextPurpose};
 use serde_json::{json, Value};
 
 use crate::memory_api::shared::{body_opt_str, body_required_str, json_body, ok_json, BrainState};
@@ -125,13 +125,11 @@ fn save_note(dir: &Path, raw: &str, category: Option<&str>, now: &str) -> Result
     })
 }
 
-const EMBED_PATH: &str = "/worker/embed";
-
-async fn embed_via_seam(seam: Option<&WorkerSeamClient>, text: &str) -> Option<SuppliedVector> {
+async fn embed_one(models: &TextModels, text: &str) -> Option<SuppliedVector> {
     if text.trim().is_empty() {
         return None;
     }
-    let (model_id, dim, rows) = embed_texts_via_seam(seam, &[text.to_string()]).await?;
+    let (model_id, dim, rows) = embed_texts(models, &[text.to_string()]).await?;
     let values = rows.into_iter().next().filter(|row| !row.is_empty())?;
     Some(SuppliedVector {
         model_id,
@@ -140,37 +138,22 @@ async fn embed_via_seam(seam: Option<&WorkerSeamClient>, text: &str) -> Option<S
     })
 }
 
-async fn embed_texts_via_seam(
-    seam: Option<&WorkerSeamClient>,
+async fn embed_texts(
+    models: &TextModels,
     texts: &[String],
 ) -> Option<(String, usize, Vec<Vec<f64>>)> {
     if texts.is_empty() {
         return None;
     }
-    let seam = seam?;
-    let payload = seam
-        .post_idempotent_compute(EMBED_PATH, &json!({"texts": texts, "kind": "passage"}))
-        .await
-        .ok()?;
-    let rows = payload.get("vectors").and_then(Value::as_array)?;
-    let values: Vec<Vec<f64>> = rows
-        .iter()
-        .map(|row| {
-            row.as_array()
-                .map(|cells| cells.iter().filter_map(Value::as_f64).collect())
-                .unwrap_or_default()
-        })
-        .collect();
-    if values.iter().all(|row| row.is_empty()) {
+    let batch = models.embed(texts, TextPurpose::Passage).await.ok()?;
+    if batch.vectors.iter().all(|row| row.is_empty()) {
         return None;
     }
-    let model_id = payload
-        .get("model_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let dim = payload.get("dim").and_then(Value::as_u64).unwrap_or(0) as usize;
-    Some((model_id, dim, values))
+    Some((
+        batch.model_id().to_string(),
+        batch.dimension(),
+        batch.vectors,
+    ))
 }
 
 fn plain_chunk_pieces(text: &str) -> Vec<ChunkPiece> {
@@ -246,7 +229,7 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
     let extracted = Extractor::new(state.seam())
         .extract(&extract_text, ExtractKind::Document)
         .await;
-    let embedding = embed_via_seam(state.seam(), &extract_text).await;
+    let embedding = embed_one(state.text_models(), &extract_text).await;
     let native_agrees = match embedding.as_ref() {
         Some(vector) => {
             vector.model_id == graph.embedder().model_id() && vector.dim == graph.embedder().dim()
@@ -255,7 +238,7 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
     };
     let mut chunks = plain_chunk_pieces(&saved.text);
     let chunk_texts: Vec<String> = chunks.iter().map(|piece| piece.text.clone()).collect();
-    let chunk_batch = embed_texts_via_seam(state.seam(), &chunk_texts).await;
+    let chunk_batch = embed_texts(state.text_models(), &chunk_texts).await;
     let chunk_agrees = match chunk_batch.as_ref() {
         Some((model_id, dim, _)) => {
             model_id == graph.embedder().model_id() && *dim == graph.embedder().dim()

@@ -275,6 +275,7 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
             proposals: None,
             hooks: None,
             external: None,
+            pointer: None,
         },
         lattice_auth::AuthConfig {
             require_auth: false,

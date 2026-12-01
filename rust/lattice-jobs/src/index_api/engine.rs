@@ -1,10 +1,7 @@
-use std::sync::Arc;
-
 use lattice_core::embed_http::Embedder;
 use lattice_core::graph_write::types::SuppliedVector;
 use lattice_core::graph_write::{Clock, GraphWriter, SystemClock};
-use lattice_core::worker::WorkerSeamClient;
-use serde_json::Value;
+use lattice_core::text_models::{TextModels, TextPurpose};
 
 use super::status;
 
@@ -12,20 +9,14 @@ pub(crate) async fn drain_once(
     graph: GraphWriter,
     db: std::path::PathBuf,
     limit: usize,
-    seam: Option<WorkerSeamClient>,
+    models: TextModels,
 ) -> Result<crate::tick::DrainOutcome, String> {
-    let native = Embedder::from_env()
-        .transpose()
-        .map_err(|error| error.to_string())?
-        .map(Arc::new);
-    if seam.is_none() && native.is_none() {
+    if !models.has_embedder().await {
         return tokio::task::spawn_blocking(move || drain_queue(&graph, &db, limit))
             .await
             .map_err(|error| error.to_string());
     }
-    let semantic_upgrade = native
-        .as_deref()
-        .is_none_or(|provider| matches!(provider, Embedder::Http(_)));
+    let semantic_upgrade = !matches!(Embedder::from_env(), Some(Ok(Embedder::Hash(_))));
     let claimed = {
         let db = db.clone();
         tokio::task::spawn_blocking(move || {
@@ -50,7 +41,7 @@ pub(crate) async fn drain_once(
             .await
             .map_err(|error| error.to_string())?
     };
-    let supplied = match embed_texts_batched(seam.as_ref(), native, &items).await {
+    let supplied = match embed_texts_batched(&models, &items).await {
         Ok(supplied) => supplied,
         Err(error) => {
             let db = db.clone();
@@ -73,12 +64,10 @@ pub(crate) async fn drain_once(
 }
 
 async fn embed_texts_batched(
-    seam: Option<&WorkerSeamClient>,
-    native: Option<Arc<Embedder>>,
+    models: &TextModels,
     items: &[(String, String, String)],
 ) -> Result<Vec<(String, SuppliedVector)>, String> {
-    use crate::drain::{embed_batches, embed_inflight, is_worker_busy_status, EMBED_BATCH};
-    use lattice_core::worker::WorkerSeamError;
+    use crate::drain::{embed_batches, embed_inflight, EMBED_BATCH};
 
     if items.is_empty() {
         return Ok(Vec::new());
@@ -89,66 +78,32 @@ async fn embed_texts_batched(
     for wave in batches.chunks(width) {
         let mut set = tokio::task::JoinSet::new();
         for batch in wave {
-            let seam = seam.cloned();
-            let native = native.clone();
+            let models = models.clone();
             let texts: Vec<String> = batch.iter().map(|item| item.2.clone()).collect();
             let ids: Vec<String> = batch.iter().map(|item| item.1.clone()).collect();
             set.spawn(async move {
-                let payload = if let Some(native) = native {
-                    native
-                        .embed(&texts)
-                        .await
-                        .map(|batch| batch.worker_payload())
-                        .map_err(|error| error.to_string())
-                } else {
-                    let seam = seam.expect("embedding transport selected");
-                    seam.post_idempotent_compute(
-                        "/worker/embed",
-                        &serde_json::json!({ "texts": texts, "kind": "passage" }),
-                    )
+                let embedded = models
+                    .embed(&texts, TextPurpose::Passage)
                     .await
-                    .map_err(|error| match &error {
-                        WorkerSeamError::Rejected { status, .. }
-                            if is_worker_busy_status(*status) =>
-                        {
-                            format!("worker embed answered {status}: busy")
-                        }
-                        other => other.to_string(),
-                    })
-                };
-                (ids, payload)
+                    .map_err(|error| error.to_string());
+                (ids, embedded)
             });
         }
         while let Some(joined) = set.join_next().await {
-            let (ids, payload) = joined.map_err(|error| error.to_string())?;
-            let payload = payload?;
-            let model_id = payload
-                .get("model_id")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            let dim = payload.get("dim").and_then(Value::as_u64).unwrap_or(0) as usize;
-            let rows = payload
-                .get("vectors")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            for (index, item_id) in ids.into_iter().enumerate() {
-                let values: Vec<f64> = rows
-                    .get(index)
-                    .and_then(Value::as_array)
-                    .map(|cells| cells.iter().filter_map(Value::as_f64).collect())
-                    .unwrap_or_default();
+            let (ids, embedded) = joined.map_err(|error| error.to_string())?;
+            let embedded = embedded?;
+            let model_id = embedded.model_id().to_string();
+            let dim = embedded.dimension();
+            for (item_id, values) in ids.into_iter().zip(embedded.vectors) {
                 if values.is_empty() {
                     continue;
                 }
-                let width = if dim == 0 { values.len() } else { dim };
                 supplied.push((
                     item_id,
                     SuppliedVector {
                         values,
                         model_id: model_id.clone(),
-                        dim: width,
+                        dim,
                     },
                 ));
             }
