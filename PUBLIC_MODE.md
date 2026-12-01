@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./PUBLIC_MODE.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/PUBLIC_MODE.md)
 
-# Lattice AI Local / Public Mode (v9.6.0)
+# Lattice AI Local / Public Mode
 
-Lattice AI now has two runtime modes.
+The `ltcai` launcher starts the Rust host and configures a loopback-only Python worker when required. Choose the runtime mode before starting the host.
 
 ## Local Mode
 
@@ -14,7 +14,7 @@ security settings are present.
 LATTICEAI_MODE=local \
 LATTICEAI_DATA_DIR="$PWD/.ltcai" \
 LATTICEAI_BRAIN_DIR="$PWD/.ltcai-brain" \
-python server.py
+ltcai
 ```
 
 Defaults:
@@ -32,6 +32,7 @@ Public mode does not try to load Apple Silicon MLX models. It expects an OpenAI-
 
 ```bash
 LATTICEAI_MODE=public \
+LATTICEAI_REQUIRE_AUTH=true \
 LATTICEAI_ENABLE_TELEGRAM=false \
 LATTICEAI_ALLOW_LOCAL_MODELS=false \
 LATTICEAI_DATA_DIR=/data \
@@ -40,7 +41,7 @@ LATTICEAI_PUBLIC_MODEL=openai:gpt-4o-mini \
 LATTICEAI_INVITE_GATE_ENABLED=true \
 LATTICEAI_INVITE_CODE="$(openssl rand -hex 24)" \
 OPENAI_API_KEY=... \
-python server.py
+ltcai
 ```
 
 Supported public model prefixes:

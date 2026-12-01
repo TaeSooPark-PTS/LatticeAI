@@ -150,7 +150,7 @@ pip install --upgrade ltcai
 - 기존 문서는 다음 동기화 때 한 번 다시 임베딩됩니다. 파괴적 마이그레이션은 없습니다.
 - 새 검색 설정 전체는 [14.2.0 릴리스 노트](./releases/RELEASE_NOTES_v14.2.0.md#환경-변수)를 참고하세요.
 
-### 6.5 네이티브 텍스트 모델 (미배포)
+### 6.5 네이티브 ONNX 검색 및 재랭킹 (15.1.0)
 - torch, torchvision, sentence-transformers, transformers는 더 이상 설치하거나 사용하지 않으며 `rag` pip extra도 없어졌습니다. 텍스트 임베딩과 cross-encoder 재랭킹은 `lattice-host`에서 ONNX Runtime으로 네이티브 실행됩니다.
 - 모델은 `POST /harness/models/setup`으로 한 번 설치합니다. `<data dir>/models`에 저장되며 질의 시점에는 다운로드하지 않습니다.
 - `LATTICEAI_HARNESS_EMBEDDING=native|http|off`로 임베딩 경로를, `LATTICEAI_ONNX_PROVIDER=auto|cpu`로 ONNX 실행 제공자를 선택합니다. 명시적인 `LATTICEAI_EMBEDDING_PROVIDER=hash|ollama|openai`는 네이티브에서 계속 동작합니다.

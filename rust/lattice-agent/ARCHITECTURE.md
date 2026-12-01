@@ -41,6 +41,10 @@ process reaches Python compute through. A handler that answers "is this allowed"
 itself has forked `kernel::permission`; a kernel module that knows how a caller
 phrased something has been handed the wrong argument.
 
+## Native tools and optional harness
+
+`tools/host.rs` dispatches registered native tools after kernel policy. `tools/pointer.rs` uses the pointer actuator injected by the host; without one it refuses. `tools/safe_io.rs` keeps workspace I/O handle-confined on Unix and Windows. The model-agnostic execution orchestrator lives in `lattice-harness`; do not confuse it with the single-agent profile selection and guided tool loop described below.
+
 ## The small-model harness
 
 The product runs on whatever model fits the machine, and a 0.5B model is not a

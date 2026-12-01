@@ -4,9 +4,11 @@
 
 ## Install on a Mac
 
-On an Apple Silicon Mac, download [Lattice AI_15.0.2_aarch64.dmg](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.0.2/Lattice.AI_15.0.2_aarch64.dmg), open it, and drag **Lattice AI** into **Applications**.
+On an Apple Silicon Mac, download [the current Apple Silicon DMG](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest), open it, and drag **Lattice AI** into **Applications**.
 
 On first launch, choose your language, set up the local owner profile, and download a model suggested for your computer. Open **Sources → Add documents** and pick a file. When it appears in your library, return to chat, ask a question about it, and select a citation to inspect its source.
+
+The chat model is separate from the ONNX search models. Keyword search works without those models. To enable vector or image search, install verified search assets as described in the [model setup guide](MODEL_POLICY.md) and rebuild any index created for another model.
 
 ## Web Studio and CLI
 

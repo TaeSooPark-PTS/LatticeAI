@@ -78,6 +78,10 @@ architecture with a loader in mlx-lm / mlx-vlm + community downloads. That means
 loader plus the on-device smoke test remain the only authority on whether a
 model really runs.
 
+## Native ONNX retrieval
+
+Chat-model selection and search assets are separate. The Rust host runs text embedding and reranking and loads a separate image/text encoder pair for image search. An administrator installs verified assets via `POST /harness/models/setup`; a query never downloads weights. Rebuild an index when its model or dimension changes. Keyword search works without a text model, and image search reports unavailability without the vision model. See [operations](OPERATIONS.md) for model files, SHA-256 checks, runtime settings, and endpoints.
+
 ## Hugging Face revisions and checksums
 
 Catalog repositories use built-in commit pins. For other remote downloads, set

@@ -160,16 +160,16 @@ Knowledge Graph changes must:
 
 ---
 
-## Agent Loop & Durable Workflow Rules (9.6.0 / 13.2.0)
+## Agent Loop & Durable Workflow Rules
 
-The single-agent reasoning loop (`latticeai/core/agent/`) and durable DAG workflow engine (`rust/lattice-agent/src/kernel/workflow.rs`) are observable and
+The Rust single-agent loop (`rust/lattice-agent/src/kernel/agentloop/`) and durable DAG workflow engine (`rust/lattice-agent/src/kernel/workflow/`) are observable and
 evaluated; changes to them must keep these invariants:
 
-- Every run carries a `LoopTrace` (`latticeai/core/agent_trace.py`): llm
+- Every run carries a `LoopTrace` (`rust/lattice-agent/src/kernel/trace.rs`): llm
   calls, parse errors (recovered or not), format repairs, corrections, tool
   outcomes, retries. The API returns `loop` (trace summary) with each agent
   response — do not remove or bypass it.
-- Durable multi-step workflows (`DurableWorkflowStore` in `rust/lattice-agent/src/kernel/workflow.rs`)
+- Durable multi-step workflows (`DurableWorkflowStore` in `rust/lattice-agent/src/kernel/workflow/`)
   checkpoint atomically before and after every step, enforce SHA-256
   `idempotency_ledger` replay across restarts, gate `requires_approval` steps
   behind constant-time `WaitingApproval` tokens, restore pre-mutation file
@@ -280,7 +280,9 @@ If the release target is known, also check for stale current references to prior
 
 ### Documentation Update Policy
 
-Update documentation in the same commit when the code change affects it. Synchronize the actual bodies of README.md, README.ko.md, AGENTS.md, docs/ko/AGENTS.md, SECURITY.md, and architecture documentation against the code diff; changing only version numbers or adding a one-line summary is not sufficient. Use `rg` to catch references to removed modules and stale current versions; preserve clearly marked historical references.
+Every release or architecture change must update the actual body of the affected documentation in both English and Korean mirrors in the same change. Version-string-only edits and one-line summaries are forbidden as substitutes for updating the affected sections. Compare the code diff and manifests against the README, release notes, changelog, AGENTS, security policy, and architecture/crate maps; describe changed responsibilities, trust boundaries, prerequisites and setup or migration steps where applicable.
+
+Before committing, run `rg` across the active English and Korean documentation for removed modules, retired runtime paths, obsolete dependencies, and prior versions presented as current. The check passes only when there are zero stale active references; preserve explicitly historical entries. Report the search terms and any historical matches you retained, and run `npm run docs:check-current` and `npm run docs:check-languages`.
 
 Do not create a separate docs cleanup commit unless explicitly requested.
 
@@ -298,6 +300,8 @@ For release commits:
 ---
 
 ## Testing Requirements
+
+In Windows CI, never chain native commands in one PowerShell step unless it uses PowerShell 7.4 or later and begins with both `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`. Otherwise split the commands into separate named steps so a later success cannot mask an earlier native failure.
 
 Before completion:
 
@@ -331,7 +335,7 @@ For release work:
 - Validate release artifacts before reporting completion
 - Use exact artifact paths
 - Do not use `dist/*` for upload or release commands
-- After `main` CI (including Visual Smoke) passes on a release commit, `.github/workflows/release.yml` automatically verifies green CI on that exact SHA, runs `bump_version.py --check` + `docs:check-current` + `docs:check-languages`, creates/pushes `vX.Y.Z`, attaches exact-version artifacts to the GitHub Release, and chains `.github/workflows/publish.yml` (CD). Include `[skip release]` in the commit message if a pre-release version bump must not trigger automatic release/CD yet.
+- Require PRs, every core CI check, and an up-to-date branch on `main`. Run the full matrix on PRs targeting `main` or by manual dispatch. A `main` push triggers `release.yml` directly; it verifies the full green PR run and that the tested tree matches the merged release commit, runs `bump_version.py --check` + `docs:check-current` + `docs:check-languages`, tags and attaches exact-version assets, then chains `publish.yml` (CD), which independently verifies the tagged tree. Use `[skip release]` in the squash commit message for maintenance or pre-release changes. CI and Release retain manual dispatch. Consider GitHub Merge Queue for multiple contributors; add the `merge_group` CI trigger and queue evidence verification before enabling it.
 - Keep GitHub Markdown documentation strictly separated by language (`npm run docs:check-languages`): canonical root and `docs/*.md` files must be pure English (zero Hangul outside the Korean language-switcher badge), and Korean mirrors live in `README.ko.md` and `docs/ko/*.md`.
 
 Expected artifact naming:

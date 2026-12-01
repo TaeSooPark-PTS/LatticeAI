@@ -6,7 +6,7 @@ Plugin SDK는 Lattice AI 에이전틱 워크스페이스 플랫폼의 확장 계
 
 이 SDK는 의도적으로 **추가적(additive)**으로 설계되었습니다. 플러그인은 기존의 Skill, Tool, Workflow 표면을 *확장*할 뿐 절대 대체하지 않습니다. 이미 설치된 독립형 스킬들은 아무런 영향 없이 그대로 작동하며, 스킬을 번들링한 플러그인도 별도의 병렬 레지스트리를 만드는 대신 기존 스킬 레지스트리에 해당 스킬을 등록합니다.
 
-> **호환성.** v1.x 데이터와 API는 모두 보존됩니다. Plugin SDK는 새로운 코드와 영속 상태(워크스페이스 스토어 내부의 `plugin_registry`)를 추가하며 기존 v1.x 계약은 변경하지 않습니다. 새로운 HTTP 라우트는 `/plugins/registry` 및 관련 액션 경로 아래에 위치하므로 기존의 `/plugins/directory` 마켓플레이스 라우트와 충돌하지 **않습니다**.
+> **호스트 소유권.** `lattice-platform::toolsurface::plugins`가 네이티브 플러그인 레지스트리 경로를 제공하고 `lattice-platform::toolsurface::marketplace`가 별도 디렉터리·템플릿 경로를 제공합니다. Rust 호스트가 두 경로를 연결합니다. 플러그인은 기능을 선언하고 호스트의 도구 거버넌스 게이트를 통과해야 합니다.
 
 호스트 SDK 버전은 다음과 같이 노출됩니다.
 
@@ -18,7 +18,7 @@ PLUGIN_SDK_VERSION = "2.2.0"
 
 - `execute_action(...)`이 기존 워크스페이스 타임라인/실시간 피드를 통해 `plugin_started`, `plugin_completed`, `execution_failed` 이벤트를 방출합니다.
 - 플러그인 출력이 에이전트 컨텍스트 패킷에 담겨 전달될 수 있으며 에이전트/워크플로 실행 이력에서 리플레이될 수 있습니다.
-- 로컬 템플릿 카탈로그(`latticeai.core.marketplace`)가 외부 클라우드 마켓플레이스 서비스 없이도 플러그인, 워크플로, 에이전트 템플릿 메타데이터와 내보내기/가져오기, 설치 훅, 템플릿 레지스트리를 제공합니다.
+- 로컬 템플릿 카탈로그(`lattice-platform::toolsurface::marketplace`)가 외부 클라우드 마켓플레이스 서비스 없이도 플러그인, 워크플로, 에이전트 템플릿 메타데이터와 내보내기/가져오기, 설치 훅, 템플릿 레지스트리를 제공합니다.
 
 ---
 

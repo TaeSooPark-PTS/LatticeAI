@@ -14,12 +14,10 @@ and Workflow surfaces; they never replace them. Standalone skills that are alrea
 installed keep working untouched, and a plugin that bundles a skill registers it
 through the existing skill registry rather than owning a parallel one.
 
-> **Compatibility.** v1.x data and APIs are preserved. The Plugin SDK adds new
-> code (`latticeai/core/plugins.py`, `latticeai/api/plugins.py`) and new
-> persisted state (`plugin_registry` inside the workspace store). Nothing in
-> the v1.x contract changes. The new HTTP routes live under `/plugins/registry`
-> and friends, which do **not** collide with the pre-existing
-> `/plugins/directory` marketplace routes.
+> **Host ownership.** `lattice-platform::toolsurface::plugins` provides the
+> native plugin registry routes. `lattice-platform::toolsurface::marketplace`
+> provides separate directory/template routes; the Rust host mounts both.
+> Plugins declare capabilities and must pass the host's tool governance gates.
 
 The host SDK version is exposed as:
 
@@ -33,7 +31,7 @@ PLUGIN_SDK_VERSION = "2.2.0"
   `execution_failed` through the existing workspace timeline/realtime feed.
 - Plugin outputs can be carried inside agent context packets and replayed from
   agent/workflow run history.
-- The local template catalog (`latticeai.core.marketplace`) adds Plugin,
+- The local template catalog (`lattice-platform::toolsurface::marketplace`) adds Plugin,
   Workflow, and Agent template metadata, export/import, install hooks, and a
   template registry without introducing a cloud marketplace service.
 

@@ -5,7 +5,7 @@
 This document is the single checklist and canonical release ledger for building, verifying, and publishing Lattice AI across `npm`, `PyPI`, `VS Code Marketplace`, `Cursor`, `Antigravity`, `Open VSX`, and macOS Apple Silicon DMG releases.
 
 > **CI-gated automatic Release → CD (`.github/workflows/release.yml` → `.github/workflows/publish.yml`)**:
-> `.github/workflows/release.yml` triggers automatically when `CI` (`ci.yml`) completes with `success` on `main` (and also supports manual tag pushes or `workflow_dispatch`). It hard-enforces a green `CI` run on the exact commit SHA, validates `scripts/bump_version.py <VERSION> --check`, `scripts/check_current_release_docs.mjs`, and `scripts/check_doc_languages.mjs`, auto-tags any unreleased `package.json` version (skipping ordinary already-tagged commits or `[skip release]`/`[no release]` commits), builds and signs exact-version release artifacts, publishes the GitHub Release, and chains `.github/workflows/publish.yml` (CD) to publish packages to npm, PyPI, VS Code Marketplace, and Open VSX. CD safely skips versions that are already published (`already-published`), so re-running it is idempotent.
+> `main` is PR-gated with every core CI check required and the branch up to date. Full CI runs on PRs and manual dispatch, not every `main` push. A `main` push starts `release.yml`, which verifies the merged PR's full green CI and identical tree, checks version consistency and bilingual release docs, tags and builds exact-version assets, then chains `publish.yml` for npm, PyPI, Marketplace, and Open VSX. CD verifies the tagged tree independently. Automatic releases skip `[skip release]` / `[no release]` and already-published versions. Tag pushes and manual runs still require a verified PR or a dispatched full CI run on the exact `main` commit.
 
 > **Exact-version artifact publishing only (never use wildcards)**:
 > Manual fallback commands must always name exact-version files:
@@ -22,6 +22,8 @@ This document is the single checklist and canonical release ledger for building,
 - Introduces an opt-in, model-agnostic Rust harness for model backends, retrieval, memory, constrained execution, macOS interaction, IPC, and evaluation.
 - Removes the Python torch search stack, Python pointer control, and duplicated tool governance. The Rust host runs text and image embedding and text reranking through ONNX Runtime. Install verified model files explicitly before enabling vector search and rebuild indexes for the new model. Image search is supported; image captioning is not.
 - Updates the desktop to Tauri 2.13 and the dialog plugin to 2.9.0. Linux GTK dependencies now select glib 0.22.11 instead of the version affected by GHSA-wrw7-89jp-8q8g. macOS and Windows use their native desktop stacks.
+
+- Upgrading from 15.0.x: back up the data directory, use the native ONNX [installation and reindex procedure](docs/OPERATIONS.md), and check search status before enabling vector workloads. Windows role transport stays inside the host; Unix private sockets authenticate peers. Role separation is not per-role OS process isolation.
 
 [Release notes](docs/releases/RELEASE_NOTES_v15.1.0.md).
 

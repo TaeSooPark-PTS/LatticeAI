@@ -10,10 +10,10 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 푸시 / PR | 10개 병렬 게이트: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS 매트릭스, 통합 스모크, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), PR + `main` Playwright 시각 스모크(`visual`) |
-| Release | `.github/workflows/release.yml` | `workflow_run` (`main`에서 `CI` 완료), 태그 `v*` / `[0-9]*`, 수동 실행 | 정확한 커밋 SHA의 `CI` 통과를 하드 강제(fail-closed), `[skip release]` 제외 지원, 전체 매니페스트 버전 일치(`bump_version.py --check`) 및 문서·언어 게이트 확인 후 미배포 버전 자동 태깅, 핵심 아티팩트 + Apple Silicon macOS DMG 빌드/서명/검증, GitHub Release 게시 후 `workflow_call`로 CD 자동 연결 |
-| CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 커밋 SHA의 `CI` 통과를 독립 재검증, GitHub Release에 이미 첨부된 아티팩트를 SHA-256 검증 후 재사용(중복 빌드 제거), npm / PyPI / VS Code Marketplace / Open VSX 멱등 배포, DMG가 이미 존재하면 macOS 러너 할당 생략 |
-| Visual Smoke | `.github/workflows/visual.yml` | 야간 크론, 수동 실행 | Chromium 캐시 및 공유 라이브러리 패스트패스를 사용하는 예약/수동 Playwright 시각 스모크 (PR 및 `main` 푸시 검증은 `ci.yml`에서 실행) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행 | 14개 병렬 검사: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS 매트릭스, 통합 스모크, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
+| CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
+| Visual Smoke | `.github/workflows/visual.yml` | 야간 크론, 수동 실행 | Chromium 캐시 및 공유 라이브러리 패스트패스를 사용하는 예약/수동 Playwright 시각 스모크 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | 결정적 검색 보고서가 필요하며, 워크스페이스 누출, 가짜 인용, 잘못된 지표 또는 설정된 모델 평가 실패가 있으면 실패합니다. 두 엔드포인트가 모두 비어 있으면 경고합니다. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + CycloneDX SBOM 생성 |
@@ -53,7 +53,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `lattice-agent`·`lattice-platform`·`lattice-chat`·`lattice-host` nextest 및 doctest.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-windows`, `tauri-check`, `docker-smoke`)
-- **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다.
+- **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
 - **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: `macos-latest`에서 `cargo test --manifest-path src-tauri/Cargo.toml`을 실행해 `PortPolicy::PinnedProduction`, 설정/권한 정합성, 게이트웨이 생명주기를 검증합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고 `docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version`을 스모크 검증합니다.
 
@@ -81,10 +81,10 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
 1. **실패 시 배포 완전 차단 (fail-closed):**
-   - `release.yml`(`verify-ci`)과 `publish.yml`(`publish`) 모두 GitHub Actions API로 `git rev-parse HEAD` 커밋에 완료된 `ci.yml` `conclusion == "success"` 기록이 1건 이상 있는지 검증합니다.
-   - CI가 실패했거나 실행되지 않은 커밋에서는 태그 푸시나 수동 실행으로도 배포할 수 없습니다.
+   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.py`로 필수 검사 14개의 성공, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
+   - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
-   - `main` 푸시의 `CI`가 성공하면 `release.yml`이 `workflow_run`으로 자동 트리거됩니다.
+   - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
    - 커밋 메시지에 `[skip release]` 또는 `[no release]`가 포함되어 있으면 자동 태깅과 CD를 안전하게 건너뜁니다.
    - 이미 `origin`에 `v<version>` 태그가 있는 일반 커밋도 자동으로 스킵합니다.
    - 미배포 버전을 자동 태깅하기 전에 다음 3개 게이트를 모두 통과해야 합니다:
@@ -99,6 +99,8 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ## `main` 권장 브랜치 보호 규칙
 
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 14개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
@@ -111,6 +113,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - `Rust (agent, platform, chat & host)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`
+- `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`
 

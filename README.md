@@ -22,7 +22,7 @@
 
 The Rust host handles indexing, text and image embeddings, and reranking with ONNX Runtime. Install the matching model assets explicitly and rebuild old indexes before using the native vector paths. Without a text model, keyword search remains available; image search reports when its model is unavailable.
 
-The optional Rust harness coordinates model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation. The Python worker still covers selected model and compute tasks, but the product no longer depends on the Python torch stack for search.
+The optional Rust harness coordinates model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation. The Python worker covers model loading and selected compute; the Rust host runs search independently.
 
 ## Developer Quick Start
 

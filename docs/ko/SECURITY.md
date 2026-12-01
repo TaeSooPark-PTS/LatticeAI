@@ -50,13 +50,15 @@
 
 Lattice AI는 로컬 우선(local-first) Digital Brain입니다. 사용자 지식, 대화 컨텍스트, 지식 그래프 데이터, 아카이브를 기본값으로 로컬에 보관하며 모든 외부 통신 경로는 명시적 옵트인을 통해서만 활성화됩니다.
 
-Rust 제품 서버(`lattice-host`)가 **422개 네이티브 오퍼레이션(41개 라우트 패밀리)** 전반의 모든 신뢰 경계를 소유하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **12개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
+Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제품 라우팅을 담당하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **12개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
 - `rust/lattice-agent/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS 수준 TOCTOU 방지 워크스페이스 I/O(Unix `openat` + `O_NOFOLLOW` + `fstat` 루트 고정; Windows 컴포넌트별 핸들 고정 `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`).
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
+
+- `rust/lattice-ipc/src/` — Unix에서는 피어 인증 비공개 소켓, Windows에서는 프로세스 내부 프레임 스트림을 사용합니다. 역할별 운영체제 프로세스를 보장하지 않습니다. Seatbelt로 제한된 코드 실행은 macOS에서만 지원하며 다른 플랫폼에서는 실행을 거부합니다.
 
 ### 기본 보안 설정
 
