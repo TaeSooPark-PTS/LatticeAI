@@ -376,6 +376,7 @@ jobs:
       - name: Build multi-stage Docker image & smoke-check lattice-host
         run: |
           docker build -t latticeai:ci-smoke .
+          docker run --rm --entrypoint sh latticeai:ci-smoke -ec 'deps="$(ldd /usr/local/bin/lattice-host)"; printf "%s\n" "$deps"; case "$deps" in *"not found"*) exit 1;; esac'
           docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version
 
   visual:

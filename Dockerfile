@@ -13,7 +13,7 @@ FROM rust:1.100-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591
 
 WORKDIR /build/rust
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev ca-certificates \
+    pkg-config libssl-dev libstdc++-12-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
@@ -33,7 +33,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates \
+    curl ca-certificates libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 lattice \
     && useradd --uid 10001 --gid lattice --create-home --shell /usr/sbin/nologin lattice \

@@ -139,3 +139,5 @@ Advisory / scheduled checks:
 - Dependency audits rely on upstream advisory databases (OSV, npm registry); zero findings means no known advisories rather than formal proof of absence.
 
 The 15.1.0 validation toolchain is Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.
+
+The Docker builder installs the C++ development library for native ONNX Runtime linking. Smoke verifies shared-library resolution and the host version command in the final image.
