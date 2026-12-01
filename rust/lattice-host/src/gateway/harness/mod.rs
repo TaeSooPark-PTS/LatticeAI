@@ -108,12 +108,48 @@ pub struct HarnessRuntime {
 pub const SYSTEM_RESERVE_MB: u64 = 4_096;
 
 pub fn physical_memory_mb() -> u64 {
+    physical_memory_bytes()
+        .map(|bytes| bytes / (1024 * 1024))
+        .filter(|megabytes| *megabytes > 0)
+        .unwrap_or(16_384)
+}
+
+#[cfg(unix)]
+fn physical_memory_bytes() -> Option<u64> {
     let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
     let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    if pages <= 0 || page_size <= 0 {
-        return 16_384;
+    let pages = u64::try_from(pages).ok()?;
+    let page_size = u64::try_from(page_size).ok()?;
+    pages.checked_mul(page_size)
+}
+
+#[cfg(windows)]
+fn physical_memory_bytes() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullTotalPhys)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn physical_memory_bytes() -> Option<u64> {
+    None
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod memory_tests {
+    use super::{physical_memory_bytes, physical_memory_mb};
+
+    #[test]
+    fn reports_memory_from_the_operating_system() {
+        assert_eq!(
+            physical_memory_bytes().map(|bytes| bytes / (1024 * 1024)),
+            Some(physical_memory_mb())
+        );
     }
-    (pages as u64).saturating_mul(page_size as u64) / (1024 * 1024)
 }
 
 impl HarnessRuntime {
