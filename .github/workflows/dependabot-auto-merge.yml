@@ -44,11 +44,12 @@ jobs:
           METADATA_OUTCOME: ${{ steps.metadata.outcome }}
         run: |
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          PR="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
-            --json author,baseRefName,headRefOid,isDraft,state,autoMergeRequest)"
-          if ! jq -e --arg head "$HEAD_SHA" '
-              .author.login == "dependabot[bot]" and .baseRefName == "main"
-              and .headRefOid == $head and .state == "OPEN" and (.isDraft | not)
+          PR="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          if ! jq -e --arg head "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .user.login == "dependabot[bot]" and .user.type == "Bot"
+              and .base.ref == "main" and .base.repo.full_name == $repo
+              and .head.repo.full_name == $repo and .head.sha == $head
+              and .state == "open" and .draft == false
             ' <<< "$PR" >/dev/null; then
             echo "Pull request no longer matches the trusted event; no auto-merge change."
             exit 0
@@ -63,14 +64,14 @@ jobs:
                      test("^[a-z0-9@._+/-]+$") and
                      (test("^(tauri|@tauri-apps/|ort)|^@types/vscode$") | not))
                ' >/dev/null; then
-            if jq -e '.autoMergeRequest.enabledBy.login == "github-actions[bot]"' <<< "$PR" >/dev/null; then
+            if jq -e '.auto_merge.enabled_by.login == "github-actions[bot]"' <<< "$PR" >/dev/null; then
               gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --disable-auto
             fi
             echo "Not eligible for automatic merge. Human review remains available."
             exit 0
           fi
 
-          if jq -e '.autoMergeRequest != null' <<< "$PR" >/dev/null; then
+          if jq -e '.auto_merge != null' <<< "$PR" >/dev/null; then
             echo "Auto-merge is already enabled; leaving its request unchanged."
             exit 0
           fi
