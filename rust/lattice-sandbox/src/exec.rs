@@ -1,21 +1,30 @@
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use lattice_harness_api::code::{
-    ExecRequest, ExecResult, SandboxExecutor, SandboxKind, StackTraceExtractor,
-};
+#[cfg(unix)]
+use lattice_harness_api::code::StackTraceExtractor;
+use lattice_harness_api::code::{ExecRequest, ExecResult, SandboxExecutor, SandboxKind};
+#[cfg(unix)]
 use lattice_harness_api::ids::{RunId, ToolCallId};
-use lattice_harness_api::tool::{OutputHandle, OutputSpool};
+#[cfg(unix)]
+use lattice_harness_api::tool::OutputHandle;
+use lattice_harness_api::tool::OutputSpool;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 use crate::config::SandboxConfig;
 use crate::spool::FileSpool;
+#[cfg(unix)]
 use crate::stacktrace::StackTraceParser;
 
 pub struct SeatbeltExecutor {
+    #[cfg(unix)]
     config: Arc<SandboxConfig>,
+    #[cfg(unix)]
     spool: Arc<dyn OutputSpool>,
+    #[cfg(unix)]
     sequence: AtomicU64,
 }
 
@@ -26,20 +35,27 @@ impl SeatbeltExecutor {
     }
 
     pub fn with_spool(config: SandboxConfig, spool: Arc<dyn OutputSpool>) -> Self {
+        #[cfg(windows)]
+        let _ = (config, spool);
         Self {
+            #[cfg(unix)]
             config: Arc::new(config),
+            #[cfg(unix)]
             spool,
+            #[cfg(unix)]
             sequence: AtomicU64::new(0),
         }
     }
 }
 
+#[cfg(unix)]
 #[derive(Debug, Default)]
 pub(crate) struct Captured {
     pub kept: Vec<u8>,
     pub total: u64,
 }
 
+#[cfg(unix)]
 const MEMORY_MARKERS: &[&str] = &[
     "Cannot allocate memory",
     "MemoryError",
@@ -49,10 +65,12 @@ const MEMORY_MARKERS: &[&str] = &[
     "std::bad_alloc",
 ];
 
+#[cfg(unix)]
 pub(crate) fn memory_exceeded(stderr: &str) -> bool {
     MEMORY_MARKERS.iter().any(|marker| stderr.contains(marker))
 }
 
+#[cfg(unix)]
 fn head(text: &str, limit: usize) -> &str {
     if text.len() <= limit {
         return text;
@@ -64,6 +82,7 @@ fn head(text: &str, limit: usize) -> &str {
     &text[..end]
 }
 
+#[cfg(unix)]
 impl SeatbeltExecutor {
     pub(crate) async fn render_stream(
         &self,
@@ -199,14 +218,20 @@ impl SandboxExecutor for SeatbeltExecutor {
                 }
                 SandboxKind::Seatbelt => {}
             }
-            if !cfg!(target_os = "macos") {
-                return Err(HarnessError::unsupported("seatbelt sandbox requires macOS"));
+            #[cfg(windows)]
+            return Err(HarnessError::unsupported("seatbelt sandbox requires macOS"));
+            #[cfg(unix)]
+            {
+                if !cfg!(target_os = "macos") {
+                    return Err(HarnessError::unsupported("seatbelt sandbox requires macOS"));
+                }
+                let (program, cwd) = self.validate(&request)?;
+                let profile = crate::seatbelt::render(&request.profile, &program)?;
+                let raw =
+                    crate::exec_unix::launch(&self.config, &request, &program, &cwd, &profile)
+                        .await?;
+                self.finish(&request, &cwd, raw).await
             }
-            let (program, cwd) = self.validate(&request)?;
-            let profile = crate::seatbelt::render(&request.profile, &program)?;
-            let raw =
-                crate::exec_unix::launch(&self.config, &request, &program, &cwd, &profile).await?;
-            self.finish(&request, &cwd, raw).await
         })
     }
 }

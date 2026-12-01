@@ -1,6 +1,3 @@
-use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 use lattice_harness_api::ids::{HandleId, RunId, ToolCallId};
@@ -9,7 +6,7 @@ use lattice_harness_api::{BoxFuture, HarnessResult};
 
 use crate::config::SandboxConfig;
 use crate::fsutil::{
-    blocking, ensure_private_dir, safe_component, sha256_hex, storage, unique_suffix,
+    atomic_write, blocking, ensure_private_dir, safe_component, sha256_hex, unique_suffix,
 };
 
 #[derive(Debug, Clone)]
@@ -37,22 +34,7 @@ impl FileSpool {
         ensure_private_dir(&run_dir)?;
         let name = format!("{call}-{}.txt", unique_suffix());
         let path = run_dir.join(&name);
-        let temp = run_dir.join(format!(".{name}.tmp"));
-        let result = (|| -> std::io::Result<()> {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&temp)?;
-            file.set_permissions(fs::Permissions::from_mode(0o600))?;
-            file.write_all(content.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&temp, &path)
-        })();
-        if let Err(error) = result {
-            let _ = fs::remove_file(&temp);
-            return Err(storage("spool write", error));
-        }
+        atomic_write(&path, content.as_bytes(), 0o600)?;
         Ok(OutputHandle {
             id: HandleId::new(format!("{run}/{name}")),
             path: path.to_string_lossy().into_owned(),

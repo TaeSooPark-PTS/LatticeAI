@@ -45,6 +45,7 @@ pub fn user_process_count() -> u64 {
     0
 }
 
+#[cfg(unix)]
 fn set(resource: libc::c_int, value: u64) -> std::io::Result<()> {
     let mut current = libc::rlimit {
         rlim_cur: 0,
@@ -96,6 +97,7 @@ pub fn resident_bytes(pid: u32) -> Option<u64> {
     Some(kib * 1024)
 }
 
+#[cfg(unix)]
 pub fn apply(plan: &RlimitPlan) -> std::io::Result<()> {
     set(libc::RLIMIT_CPU as libc::c_int, plan.cpu_seconds)?;
     match set(libc::RLIMIT_AS as libc::c_int, plan.address_space_bytes) {

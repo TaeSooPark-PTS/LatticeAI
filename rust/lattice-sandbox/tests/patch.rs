@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -110,7 +111,19 @@ async fn write_failure_mid_commit_rolls_back_earlier_writes() {
     fx.write("ro/b.txt", "beta\n");
     fx.write("ro/new_parent_marker.txt", "keep\n");
     let ro = fx.work.path().join("ro");
+    #[cfg(unix)]
     fs::set_permissions(&ro, fs::Permissions::from_mode(0o555)).expect("chmod");
+    #[cfg(windows)]
+    let locked = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        const FILE_SHARE_WRITE: u32 = 2;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(ro.join("b.txt"))
+            .expect("lock against replacement")
+    };
     let result = fx
         .applier
         .apply(fx.set(vec![
@@ -118,7 +131,10 @@ async fn write_failure_mid_commit_rolls_back_earlier_writes() {
             sr("ro/b.txt", "beta", "BETA", 1),
         ]))
         .await;
+    #[cfg(unix)]
     fs::set_permissions(&ro, fs::Permissions::from_mode(0o755)).expect("chmod back");
+    #[cfg(windows)]
+    drop(locked);
     assert!(result.is_err(), "write into read-only dir must fail");
     assert_eq!(fx.read("a.txt"), "alpha\n", "earlier write restored");
     assert_eq!(fx.read("ro/b.txt"), "beta\n");
@@ -263,7 +279,11 @@ async fn paths_escaping_the_workspace_are_policy_denied() {
     let fx = fixture();
     let outside = tempfile::tempdir().expect("outside");
     fs::write(outside.path().join("secret.txt"), "s").expect("write");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(outside.path(), fx.work.path().join("link")).expect("symlink");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(outside.path(), fx.work.path().join("link"))
+        .expect("symlink");
     for path in ["../escape.txt", "link/secret.txt", "/etc/hosts"] {
         let err = fx
             .applier

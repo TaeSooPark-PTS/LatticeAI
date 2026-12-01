@@ -87,11 +87,21 @@ pub(crate) fn gate_label(gate: GateKind) -> &'static str {
 }
 
 pub(crate) fn locate(dirs: &[PathBuf], program: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    let program = format!("{program}.exe");
+    let program: &std::ffi::OsStr = program.as_ref();
     dirs.iter().map(|dir| dir.join(program)).find(|candidate| {
         std::fs::metadata(candidate)
             .map(|meta| {
-                use std::os::unix::fs::PermissionsExt;
-                meta.is_file() && meta.permissions().mode() & 0o111 != 0
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    meta.is_file() && meta.permissions().mode() & 0o111 != 0
+                }
+                #[cfg(windows)]
+                {
+                    meta.is_file()
+                }
             })
             .unwrap_or(false)
     })
@@ -104,12 +114,7 @@ pub(crate) async fn run(
     program: &Path,
     targets: &[(String, PathBuf)],
 ) -> Result<Vec<Diagnostic>, String> {
-    let path_value = config
-        .tool_dirs
-        .iter()
-        .map(|d| d.to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join(":");
+    let path_value = std::env::join_paths(&config.tool_dirs).map_err(|error| error.to_string())?;
     let mut command = tokio::process::Command::new(program);
     command
         .args(checker.args(config))

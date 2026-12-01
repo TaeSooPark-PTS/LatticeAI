@@ -2,6 +2,7 @@ mod adopt;
 mod checkers;
 pub mod config;
 pub mod exec;
+#[cfg(unix)]
 mod exec_unix;
 mod fsutil;
 pub mod gate;

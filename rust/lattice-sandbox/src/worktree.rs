@@ -104,7 +104,18 @@ fn copy_tree(state: &mut CopyState<'_>, source: &Path, dest: &Path) -> HarnessRe
                     .and_then(|parent| lexical_normalize(&parent.join(&target)))
                     .is_some_and(|resolved| resolved.starts_with(state.base));
             if inside {
+                #[cfg(unix)]
                 std::os::unix::fs::symlink(&target, &to).map_err(|e| storage("symlink", e))?;
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::FileTypeExt;
+                    if meta.file_type().is_symlink_dir() {
+                        std::os::windows::fs::symlink_dir(&target, &to)
+                    } else {
+                        std::os::windows::fs::symlink_file(&target, &to)
+                    }
+                    .map_err(|e| storage("symlink", e))?;
+                }
             }
         }
     }

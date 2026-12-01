@@ -233,9 +233,7 @@ pub(crate) fn adopt(
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent).map_err(|e| storage("create parent", e))?;
                 }
-                let mode = fs::metadata(path.join(&rel))
-                    .map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777)
-                    .unwrap_or(0o644);
+                let mode = crate::fsutil::file_mode(&path.join(&rel)).unwrap_or(0o644) & 0o777;
                 atomic_write(&target, &bytes, mode)?;
                 report.created.push(rel);
                 continue;

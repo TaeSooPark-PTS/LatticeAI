@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 use lattice_harness_api::code::{GateKind, Severity, StackTraceExtractor, StaticGate};
@@ -88,13 +89,36 @@ async fn installed_linters_run_and_their_findings_are_parsed() {
     let data = tempfile::tempdir().expect("data");
     let work = tempfile::tempdir().expect("work");
     let tools = tempfile::tempdir().expect("tools");
-    let ruff = tools.path().join("ruff");
-    fs::write(
-        &ruff,
-        "#!/bin/sh\necho 'ok.py:1:8: F401 [*] os imported but unused'\necho 'ok.py:2:1: E501 Line too long'\nexit 1\n",
-    )
-    .expect("write");
-    fs::set_permissions(&ruff, fs::Permissions::from_mode(0o755)).expect("chmod");
+    #[cfg(unix)]
+    {
+        let ruff = tools.path().join("ruff");
+        fs::write(
+            &ruff,
+            "#!/bin/sh\necho 'ok.py:1:8: F401 [*] os imported but unused'\necho 'ok.py:2:1: E501 Line too long'\nexit 1\n",
+        )
+        .expect("write");
+        fs::set_permissions(&ruff, fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    #[cfg(windows)]
+    {
+        let source = tools.path().join("fixture.rs");
+        fs::write(
+            &source,
+            r#"fn main() {
+            println!("ok.py:1:8: F401 [*] os imported but unused");
+            println!("ok.py:2:1: E501 Line too long");
+            std::process::exit(1);
+        }"#,
+        )
+        .expect("write");
+        let compiled = std::process::Command::new("rustc.exe")
+            .arg(source)
+            .arg("-o")
+            .arg(tools.path().join("ruff.exe"))
+            .status()
+            .expect("rustc");
+        assert!(compiled.success());
+    }
     fs::write(work.path().join("ok.py"), "import os\nx = 1\n").expect("write");
     let report = gate(data.path(), vec![tools.path().to_path_buf()])
         .check(&work.path().to_string_lossy(), vec!["ok.py".to_string()])
@@ -211,6 +235,7 @@ async fn spool_files_are_private_and_hashed() {
     let path = std::path::Path::new(&handle.path);
     assert!(path.starts_with(data.path().join("spool").join("run-7")));
     assert_eq!(fs::read_to_string(path).expect("read"), "hello spool");
+    #[cfg(unix)]
     assert_eq!(
         fs::metadata(path).expect("meta").permissions().mode() & 0o777,
         0o600

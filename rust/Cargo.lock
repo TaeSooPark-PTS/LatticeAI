@@ -1727,6 +1727,7 @@ dependencies = [
  "lattice-core",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-ipc",
  "libc",
  "serde",
  "serde_json",

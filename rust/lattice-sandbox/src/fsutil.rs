@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -48,12 +49,14 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(unix)]
 pub(crate) fn ensure_private_dir(path: &Path) -> HarnessResult<()> {
     fs::create_dir_all(path).map_err(|e| storage(&format!("create {}", path.display()), e))?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
         .map_err(|e| storage(&format!("chmod {}", path.display()), e))
 }
 
+#[cfg(unix)]
 pub(crate) fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> HarnessResult<()> {
     let parent = path
         .parent()
@@ -102,8 +105,8 @@ pub(crate) fn lexical_normalize(path: &Path) -> Option<PathBuf> {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
-            Component::Prefix(_) => return None,
-            Component::RootDir => out.push("/"),
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+            Component::RootDir => out.push(std::path::MAIN_SEPARATOR_STR),
             Component::CurDir => {}
             Component::ParentDir => {
                 if !out.pop() || out.as_os_str().is_empty() {
@@ -164,10 +167,16 @@ pub(crate) fn resolve_in_root(root: &Path, rel: &str) -> HarnessResult<PathBuf> 
 
 pub(crate) fn relative_to(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|p| {
+            p.components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
         .unwrap_or_else(|_| path.to_string_lossy().into_owned())
 }
 
+#[cfg(unix)]
 pub(crate) fn file_mode(path: &Path) -> Option<u32> {
     fs::metadata(path)
         .ok()
@@ -186,4 +195,38 @@ where
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|e| HarnessError::internal(format!("blocking task failed: {e}")))?
+}
+
+#[cfg(windows)]
+pub(crate) fn ensure_private_dir(path: &Path) -> HarnessResult<()> {
+    lattice_ipc::fsutil::ensure_private_dir(path, 0o700, lattice_ipc::current_uid())
+}
+
+#[cfg(windows)]
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> HarnessResult<()> {
+    if mode == 0o600 {
+        return lattice_ipc::fsutil::atomic_write(path, bytes);
+    }
+    let result = (|| -> std::io::Result<()> {
+        let parent = path.parent().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "path has no parent")
+        })?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        temp.write_all(bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist(path).map_err(|error| error.error)?;
+        Ok(())
+    })();
+    result.map_err(|error| storage(&format!("write {}", path.display()), error))
+}
+
+#[cfg(windows)]
+pub(crate) fn file_mode(path: &Path) -> Option<u32> {
+    fs::metadata(path).ok().map(|metadata| {
+        if metadata.permissions().readonly() {
+            0o444
+        } else {
+            0o644
+        }
+    })
 }

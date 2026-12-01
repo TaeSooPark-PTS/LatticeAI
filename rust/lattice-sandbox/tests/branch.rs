@@ -124,9 +124,12 @@ async fn fork_does_not_follow_symlinks_out_of_the_base() {
     let outside = tempfile::tempdir().expect("outside");
     fs::write(outside.path().join("secret"), "s").expect("write");
     fs::write(base.path().join("inner.txt"), "i").expect("write");
-    std::os::unix::fs::symlink(outside.path().join("secret"), base.path().join("escape"))
-        .expect("link");
-    std::os::unix::fs::symlink("inner.txt", base.path().join("alias")).expect("link");
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+    symlink(outside.path().join("secret"), base.path().join("escape")).expect("link");
+    symlink("inner.txt", base.path().join("alias")).expect("link");
     let brancher = DirBrancher::new(SandboxConfig::new(data.path()));
     let handles = brancher.fork(spec(base.path(), 1)).await.expect("fork");
     let wt = std::path::Path::new(&handles[0].path);

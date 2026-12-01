@@ -23,6 +23,10 @@ tree-sitter-java = { workspace = true }
 tree-sitter-cpp = { workspace = true }
 tree-sitter-json = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+lattice-ipc = { workspace = true }
+tempfile = { workspace = true }
+
 [dev-dependencies]
 lattice-harness = { workspace = true }
 tempfile = { workspace = true }
