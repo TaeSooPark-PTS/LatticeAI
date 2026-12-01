@@ -73,7 +73,13 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
     if let Err(error) = supervisor.ensure_worker().await {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error": "worker_unavailable", "detail": error.to_string()})),
+            Json(crate::gateway::harness::actionable::body(
+                "worker_unavailable",
+                &lattice_harness_api::ActionableError::new(
+                    lattice_harness_api::ActionCode::BackendOffline,
+                )
+                .with_detail(error.to_string()),
+            )),
         )
             .into_response();
     }

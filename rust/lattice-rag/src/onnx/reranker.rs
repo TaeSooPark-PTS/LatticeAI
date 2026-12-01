@@ -1,12 +1,12 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use lattice_harness_api::retrieval::{ChannelScore, Reranker, RetrievalChannel, RetrievedChunk};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use ort::session::Session;
 use tokenizers::{EncodeInput, Tokenizer};
 
-use super::manifest::{load_verified, onnx_error, ModelKind, ModelManifest};
+use super::manifest::{load_verified, onnx_error, ModelKind, ModelManifest, MODEL_FILE};
+use super::resilient::{GraphSource, OnnxSession};
 use super::session::{
     encode, open_session, pick_output, prepare_tokenizer, run, OutputTensor, ProviderPreference,
     SessionReport,
@@ -16,10 +16,9 @@ pub const RERANK_BATCH: usize = 16;
 pub const RERANK_OUTPUTS: [&str; 2] = ["logits", "scores"];
 
 struct RerankInner {
-    session: Mutex<Session>,
+    session: OnnxSession,
     tokenizer: Tokenizer,
     manifest: ModelManifest,
-    report: SessionReport,
     output: String,
 }
 
@@ -33,7 +32,7 @@ impl std::fmt::Debug for OrtReranker {
         formatter
             .debug_struct("OrtReranker")
             .field("name", &self.inner.manifest.name)
-            .field("provider", &self.inner.report.provider)
+            .field("provider", &self.inner.session.report().provider)
             .finish()
     }
 }
@@ -48,12 +47,12 @@ impl OrtReranker {
             verified.manifest.output.as_deref(),
             &RERANK_OUTPUTS,
         )?;
+        let session = OnnxSession::new(session, report, GraphSource::of(&verified, MODEL_FILE));
         Ok(Self {
             inner: Arc::new(RerankInner {
-                session: Mutex::new(session),
+                session,
                 tokenizer,
                 manifest: verified.manifest,
-                report,
                 output,
             }),
         })
@@ -63,8 +62,8 @@ impl OrtReranker {
         &self.inner.manifest
     }
 
-    pub fn report(&self) -> &SessionReport {
-        &self.inner.report
+    pub fn report(&self) -> SessionReport {
+        self.inner.session.report()
     }
 
     pub fn score_blocking(&self, query: &str, documents: &[String]) -> HarnessResult<Vec<f32>> {

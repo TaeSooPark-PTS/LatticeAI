@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessRunHandlers, HarnessStatus } from "@/api/harness";
+import { useActionableErrorStore } from "@/store/actionableErrorStore";
 import { fail, ok, renderPage } from "@/test/renderPage";
 import { HarnessPanel } from "./HarnessPanel";
 
@@ -101,5 +102,33 @@ describe("HarnessPanel", () => {
     const button = await screen.findByRole("button", { name: "Stop everything" });
     expect(button.hasAttribute("disabled")).toBe(true);
     expect(screen.queryByText("Role servers")).toBeNull();
+  });
+
+  it("opens the ActionableErrorDialog store with a retry handler when harnessRun returns an actionable error", async () => {
+    useActionableErrorStore.getState().clear();
+    const run = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        error: "Local model backend is offline",
+        actionable: {
+          code: "backend_offline",
+          action: "reconnect_backend",
+          message: "offline",
+          remediation_steps: [],
+          recommended_models: [],
+          retryable: true,
+        },
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+    renderPage(<HarnessPanel />, { language: "en", api: { harnessStatus: ok(STATUS), harnessRun: run } });
+    await userEvent.type(await screen.findByLabelText("Task"), "retry me");
+    await userEvent.click(screen.getByRole("button", { name: "Start run" }));
+    await waitFor(() => {
+      expect(useActionableErrorStore.getState().error?.code).toBe("backend_offline");
+    });
+    await useActionableErrorStore.getState().retry?.();
+    expect(run).toHaveBeenCalledTimes(2);
+    useActionableErrorStore.getState().clear();
   });
 });

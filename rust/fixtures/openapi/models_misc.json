@@ -2162,7 +2162,7 @@
   },
   "schema_count": 18,
   "source": "frontend/openapi.json",
-  "spec_version": "15.1.0",
+  "spec_version": "15.2.0",
   "summary": "Model catalog/recommendation reads, engine install surface, permission mode, workflow designer and the residual runtime probes.",
   "target": "lattice-platform (misc)",
   "wp": "R10"

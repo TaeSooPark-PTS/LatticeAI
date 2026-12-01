@@ -44,7 +44,9 @@ impl ProposalApprovalBroker {
 pub fn action_risk(kind: &ActionKind) -> RiskLevel {
     match kind {
         ActionKind::ToolCall { risk, .. } => *risk,
-        ActionKind::FileRead { .. } | ActionKind::UiInspect { .. } => RiskLevel::ReadOnly,
+        ActionKind::FileRead { .. }
+        | ActionKind::UiInspect { .. }
+        | ActionKind::LocalInference { .. } => RiskLevel::ReadOnly,
         ActionKind::FileWrite { creates: true, .. } => RiskLevel::Additive,
         ActionKind::FileWrite { creates: false, .. } | ActionKind::InputInject { .. } => {
             RiskLevel::Mutation

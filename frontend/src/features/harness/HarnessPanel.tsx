@@ -11,6 +11,7 @@ import { navigateHash } from "@/features/brain/navigation";
 import { t } from "@/i18n";
 import "@/i18n/harness";
 import { useAppStore } from "@/store/appStore";
+import { showActionableError } from "@/store/actionableErrorStore";
 import { HarnessTimeline } from "./HarnessTimeline";
 import { HARNESS_STATUS_KEY, loopNumbers, OUTCOME_STATUSES, outcomeTone } from "./harnessHelpers";
 import { useHarnessStatus } from "./useHarnessStatus";
@@ -43,7 +44,12 @@ export function HarnessPanel() {
         onOutcome: (frame) => setOutcome(frame),
       },
     );
-    if (!result.ok) setError(t(language, "harness.run.failed", { reason: result.error || String(result.status) }));
+    if (!result.ok) {
+      if (result.actionable) {
+        showActionableError(result.actionable, () => start());
+      }
+      setError(t(language, "harness.run.failed", { reason: result.error || String(result.status) }));
+    }
     setRunning(false);
   };
   const result = outcome?.outcome;

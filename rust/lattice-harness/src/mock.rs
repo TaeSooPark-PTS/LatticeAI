@@ -48,6 +48,8 @@ pub fn mock_profile(model: &str, tier: ModelTier) -> ModelCapabilityProfile {
         tokens_per_second: 30.0,
         cost_per_mtok_in: 0.0,
         cost_per_mtok_out: 0.0,
+        image_caption: false,
+        image_generation: false,
     }
 }
 

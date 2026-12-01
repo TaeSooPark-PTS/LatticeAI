@@ -2212,7 +2212,7 @@
   },
   "schema_count": 21,
   "source": "frontend/openapi.json",
-  "spec_version": "15.1.0",
+  "spec_version": "15.2.0",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",
   "target": "lattice-retrieval / lattice-platform",
   "wp": "R5"

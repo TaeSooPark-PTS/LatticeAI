@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.1.0 — Native Runtime, Living Studio**.
+Current release: **15.2.0 — Native Runtime, Living Studio**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `lattice_brain/graph/schema.py`

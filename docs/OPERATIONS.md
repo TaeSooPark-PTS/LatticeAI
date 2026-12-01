@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.1.0)
+# Lattice AI — Operations Guide (v15.2.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -188,7 +188,17 @@ pip install --upgrade ltcai
   `POST /harness/images/remove`; `GET /harness/images/status` reports the model
   and index size. Without a vision model these routes answer
   `503 vision_model_unavailable` and nothing is downloaded.
-- Image captioning is removed.
+- Native ONNX image captioning and text-to-image generation are supported in
+  15.2.0: install curated `caption` or `image_gen` models via
+  `POST /harness/models/setup` (with live progress at
+  `GET /harness/models/setup/progress` and cancellation at
+  `POST /harness/models/setup/cancel`; discover curated models at
+  `GET /harness/models/recommended` and modality readiness at
+  `GET /harness/modalities`). Use `POST /harness/images/caption` and
+  `POST /harness/images/generate` (status at `/status`). Missing models return
+  structured `ActionableError` payloads (`caption_model_unavailable`,
+  `image_gen_model_unavailable`) with recommended models and never download at
+  query time; every installed file is SHA-256 verified.
 - The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`,
   or `GET /api/embeddings/status`; the latter is served natively by
   `lattice-retrieval`. The worker allowlist has 12 routes.

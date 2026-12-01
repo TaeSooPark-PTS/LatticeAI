@@ -101,9 +101,24 @@ pub struct ModelCapabilityProfile {
     pub tokens_per_second: f32,
     pub cost_per_mtok_in: f64,
     pub cost_per_mtok_out: f64,
+    #[serde(default)]
+    pub image_caption: bool,
+    #[serde(default)]
+    pub image_generation: bool,
 }
 
 impl ModelCapabilityProfile {
+    pub fn modalities(&self) -> Vec<crate::modality::Modality> {
+        let mut out = Vec::new();
+        if self.image_caption {
+            out.push(crate::modality::Modality::ImageCaption);
+        }
+        if self.image_generation {
+            out.push(crate::modality::Modality::ImageGeneration);
+        }
+        out
+    }
+
     pub fn supports_grammar(&self, kind: GrammarKind) -> bool {
         self.grammars.contains(&kind)
     }

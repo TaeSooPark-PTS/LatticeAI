@@ -4694,7 +4694,7 @@
   },
   "schema_count": 44,
   "source": "frontend/openapi.json",
-  "spec_version": "15.1.0",
+  "spec_version": "15.2.0",
   "summary": "MCP, marketplace, plugin SDK, agent registry, multi-agent runtime and the direct tool surface.",
   "target": "lattice-platform / lattice-agent",
   "wp": "R8"

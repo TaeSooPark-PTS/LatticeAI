@@ -10,6 +10,7 @@ import { latticeApi } from "@/api/client";
 import { useQuery } from "@tanstack/react-query";
 import { Brain, Ellipsis, Moon, Search, Sun, X } from "lucide-react";
 import { CoreServiceUnavailableBanner } from "@/components/CoreServiceUnavailableBanner";
+import { ActionableErrorHost } from "@/components/ActionableErrorDialog";
 import { BrainVitalPill } from "@/components/BrainVitalPill";
 import { CommandPaletteHost } from "@/features/command/CommandPaletteHost";
 import { LazyRoute } from "@/components/ErrorBoundary";
@@ -51,6 +52,7 @@ export default function App() {
     <div className="brain-space">
       <div className="brain-field" />
       <CoreServiceUnavailableBanner />
+      <ActionableErrorHost />
       <CommandPaletteHost language={language} />
       {resolved.kind === "admin" ? (
         <AdminRouteView language={language} rawRoute={rawRoute} />

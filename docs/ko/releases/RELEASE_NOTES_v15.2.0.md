@@ -1,0 +1,7 @@
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../releases/RELEASE_NOTES_v15.2.0.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](RELEASE_NOTES_v15.2.0.md)
+
+# Lattice AI 15.2.0 — Native Runtime, Living Studio
+
+- **네이티브 ONNX 이미지 캡셔닝 및 이미지 생성**: `lattice-rag`에 네이티브 ONNX 이미지-텍스트 캡셔닝(`caption.rs`)과 텍스트-이미지 디퓨전 생성(`diffusion.rs`, `generate.rs`), SHA-256 기반 추천 모델 카탈로그(`catalog.rs`), 복원력 있는 미디어 수명주기·메모리 관리(`resilient.rs`)를 추가했습니다. `lattice-host`가 `GET /harness/images/caption/status`, `POST /harness/images/caption`, `GET /harness/images/generate/status`, `POST /harness/images/generate`, `GET /harness/modalities`, `GET /harness/models/recommended`를 제공하며, 로컬 정책·긴급 정지·출력 검증을 거치고 텍스트 검색 독립성을 유지합니다.
+- **실행 가능한 오류 계약(ActionableError) 및 통합 `ActionableErrorDialog`**: `lattice-harness-api`에 24개 오류 코드를 포괄하는 구조화 `ActionableError`(`ActionCode`, `RemediationAction`, `RecommendedModel`)와 백그라운드 모델 설치 작업 추적(`POST /harness/models/setup`, `GET /harness/models/setup/progress`, `POST /harness/models/setup/cancel`)을 도입했습니다. 프런트엔드에는 원시 HTTP 503/500·스택 트레이스·내부 오류 코드를 노출하지 않는 컴팩트한 한/영 `ActionableErrorDialog`(`UnavailableModelDialog` 래핑)를 추가해 추천 모델 선택, 실시간 다운로드 진행률·취소, SHA-256 검증, 설치 완료 후 자동 재시도, 비모델 오류(권한 설정, 백엔드 재연결, 긴급 정지 해제, 정책 확인, 디스크/메모리 안내) 원클릭 복구를 지원합니다.
+- **불용 코드 정리 및 릴리스 검증**: 미사용 레거시 `latticeai/services/p_reinforce.py` 모듈을 제거하고 OpenAPI 스키마(`frontend/openapi.json`, `frontend/src/api/openapi.ts`)를 재생성했으며, 제로-워커 모드·미디어 게이트웨이/런타임 테스트·프런트엔드 테스트·정확 버전 패키징을 검증했습니다.

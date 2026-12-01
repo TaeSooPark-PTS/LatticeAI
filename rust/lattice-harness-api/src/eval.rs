@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::computer::ComputerStepReport;
 use crate::ids::{ModelId, RunId};
+use crate::modality::Modality;
 use crate::model::{RoutingDecision, TokenUsage, ToolCallingMode};
 use crate::tool::{BreakerAction, ToolStatus, Verdict};
 use crate::{BoxFuture, HarnessResult};
@@ -66,6 +67,14 @@ pub enum TrajectoryEvent {
     },
     ComputerStep {
         report: ComputerStepReport,
+    },
+    ModalityCall {
+        modality: Modality,
+        model: String,
+        provider: String,
+        latency_ms: u64,
+        verdict: Verdict,
+        reasons: Vec<String>,
     },
     RunFinished {
         status: RunStatus,

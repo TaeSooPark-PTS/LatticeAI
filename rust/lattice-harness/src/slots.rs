@@ -30,11 +30,14 @@ enum Step {
     Fail(HarnessError),
 }
 
+pub type Releaser = Arc<dyn Fn() + Send + Sync>;
+
 pub struct UnifiedMemorySlots {
     total_mb: u64,
     system_reserve_mb: u64,
     state: Mutex<SlotState>,
     backends: Mutex<BTreeMap<ModelId, Arc<dyn ModelBackend>>>,
+    releasers: Mutex<BTreeMap<ModelId, Releaser>>,
 }
 
 impl UnifiedMemorySlots {
@@ -44,7 +47,21 @@ impl UnifiedMemorySlots {
             system_reserve_mb,
             state: Mutex::new(SlotState::default()),
             backends: Mutex::new(BTreeMap::new()),
+            releasers: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    pub fn register_releaser(&self, model: ModelId, releaser: Releaser) {
+        lock(&self.releasers).insert(model, releaser);
+    }
+
+    pub fn forget(&self, model: &ModelId) -> bool {
+        lock(&self.releasers).remove(model);
+        lock(&self.state).resident.remove(model).is_some()
+    }
+
+    pub fn is_resident(&self, model: &ModelId) -> bool {
+        lock(&self.state).resident.contains_key(model)
     }
 
     pub fn register(&self, backend: Arc<dyn ModelBackend>) {
@@ -139,6 +156,10 @@ impl SlotManager for UnifiedMemorySlots {
                         if let Some(backend) = backend {
                             let _ = backend.unload().await;
                         }
+                        let releaser = lock(&self.releasers).remove(&model);
+                        if let Some(releaser) = releaser {
+                            releaser();
+                        }
                     }
                 }
             }
@@ -201,6 +222,33 @@ mod tests {
         );
         assert_eq!(small.unload_count(), 1);
         assert_eq!(slots.pressure().resident_mb, 12_000);
+    }
+
+    #[tokio::test]
+    async fn evicting_an_idle_media_session_runs_its_releaser_and_forget_frees_memory() {
+        let slots = UnifiedMemorySlots::new(10_000, 2_000);
+        let released = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = Arc::clone(&released);
+        let lease = slots
+            .acquire(request("caption", 6_000))
+            .await
+            .expect("caption");
+        slots.register_releaser(
+            ModelId::new("caption"),
+            Arc::new(move || flag.store(true, std::sync::atomic::Ordering::SeqCst)),
+        );
+        slots.release(lease).await.expect("release");
+        assert!(slots.is_resident(&ModelId::new("caption")));
+        let generator = slots
+            .acquire(request("generator", 6_000))
+            .await
+            .expect("gen");
+        assert!(released.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!slots.is_resident(&ModelId::new("caption")));
+        slots.release(generator).await.expect("release");
+        assert!(slots.forget(&ModelId::new("generator")));
+        assert!(!slots.forget(&ModelId::new("generator")));
+        assert_eq!(slots.pressure().resident_mb, 0);
     }
 
     #[tokio::test]

@@ -18,6 +18,7 @@ pub fn event_kind(event: &TrajectoryEvent) -> &'static str {
         TrajectoryEvent::Verification { .. } => "verification",
         TrajectoryEvent::Compaction { .. } => "compaction",
         TrajectoryEvent::ComputerStep { .. } => "computer_step",
+        TrajectoryEvent::ModalityCall { .. } => "modality_call",
         TrajectoryEvent::RunFinished { .. } => "run_finished",
     }
 }

@@ -282,16 +282,20 @@ fn spec(tokenizer: &str, model_sha: String) -> ModelSpec {
         output: None,
         text_output: None,
         image: None,
+        caption: None,
+        generation: None,
         files: vec![
             SetupFile {
                 path: MODEL_FILE.into(),
                 url: "mem://model".into(),
                 sha256: model_sha,
+                size: None,
             },
             SetupFile {
                 path: TOKENIZER_FILE.into(),
                 url: "mem://tokenizer".into(),
                 sha256: sha256_hex(tokenizer.as_bytes()),
+                size: None,
             },
         ],
     }
