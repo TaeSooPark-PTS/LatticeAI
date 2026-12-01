@@ -304,6 +304,29 @@ describe("apiBase inside the desktop shell", () => {
 });
 
 describe("uiLanguage resilience", () => {
+  it("localizes ActionableError payloads in friendlyError and openApiJson", async () => {
+    useAppStore.getState().setLanguage("en");
+    const payload = {
+      code: "backend_offline",
+      action: "reconnect_backend",
+      message: "raw",
+      remediation_steps: [],
+      recommended_models: [],
+      retryable: true,
+    };
+    expect(friendlyError(payload, "fallback")).toBe(
+      "The local model backend is not responding right now.",
+    );
+    const { openApiJson } = await import("./base");
+    const res = await openApiJson({ items: [] }, async () => ({
+      data: undefined,
+      error: payload,
+      response: new Response(JSON.stringify(payload), { status: 503 }),
+    }));
+    expect(res.ok).toBe(false);
+    expect(res.actionable?.code).toBe("backend_offline");
+  });
+
   it("falls back to Korean copy when the store itself is unreadable", () => {
     const spy = vi.spyOn(useAppStore, "getState").mockImplementation(() => {
       throw new Error("store torn down");

@@ -47,7 +47,7 @@ type DialogPhase =
   | { kind: "working"; label: string }
   | { kind: "notice"; text: string; tone: "info" | "error" };
 
-function defaultNavigate(target: string) {
+export function navigateActionTarget(target: string) {
   if (target.startsWith("#/")) {
     window.location.hash = target.slice(1);
     return;
@@ -60,8 +60,8 @@ function defaultNavigate(target: string) {
 }
 
 function phaseLabel(phase: SetupJob["phase"] | undefined, language: Language): string {
-  if (!phase) return t(language, "actionable.phase.queued");
-  return t(language, `actionable.phase.${phase}`, {
+  const key = phase ? `actionable.phase.${phase}` : "actionable.phase.queued";
+  return t(language, key, {
     defaultValue: t(language, "actionable.phase.downloading"),
   });
 }
@@ -82,39 +82,30 @@ export function ActionableErrorDialog({
   const [activeError, setActiveError] = React.useState<ActionableError | null>(error);
   const [selectedModelId, setSelectedModelId] = React.useState<string>("");
   const [phase, setPhase] = React.useState<DialogPhase>({ kind: "idle" });
-  const mountedRef = React.useRef(true);
   const pollTimerRef = React.useRef<number | null>(null);
 
-  React.useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (pollTimerRef.current !== null) {
-        window.clearTimeout(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  React.useEffect(() => {
-    setActiveError(error);
-    setSelectedModelId(error?.recommended_models?.[0]?.id ?? "");
-    setPhase({ kind: "idle" });
+  const clearPoll = React.useCallback(() => {
     if (pollTimerRef.current !== null) {
       window.clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-  }, [error]);
+  }, []);
+
+  React.useEffect(() => clearPoll, [clearPoll]);
+
+  React.useEffect(() => {
+    clearPoll();
+    setActiveError(error);
+    setSelectedModelId(error?.recommended_models[0]?.id ?? "");
+    setPhase({ kind: "idle" });
+  }, [clearPoll, error]);
 
   const busy = phase.kind === "installing" || phase.kind === "retrying" || phase.kind === "working";
   const handleClose = React.useCallback(() => {
     if (busy) return;
-    if (pollTimerRef.current !== null) {
-      window.clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
+    clearPoll();
     onClose();
-  }, [busy, onClose]);
+  }, [busy, clearPoll, onClose]);
 
   const trapRef = useFocusTrap<HTMLDivElement>(handleClose);
 
@@ -126,24 +117,19 @@ export function ActionableErrorDialog({
     setPhase({ kind: "retrying" });
     try {
       await onRetry();
-      if (mountedRef.current) {
-        setPhase({ kind: "idle" });
-        onClose();
-      }
+      setPhase({ kind: "idle" });
+      onClose();
     } catch {
-      if (mountedRef.current) {
-        setPhase({
-          kind: "notice",
-          text: t(language, "actionable.code.internal.body"),
-          tone: "error",
-        });
-      }
+      setPhase({
+        kind: "notice",
+        text: t(language, "actionable.code.internal.body"),
+        tone: "error",
+      });
     }
   }, [language, onClose, onRetry]);
 
   const finishJob = React.useCallback(
     async (job: SetupJob) => {
-      if (!mountedRef.current) return;
       if (job.phase === "done") {
         await runRetry();
         return;
@@ -159,23 +145,21 @@ export function ActionableErrorDialog({
         action: "retry",
         message: "",
         remediation_steps: [],
-        recommended_models: error?.recommended_models ?? [],
+        recommended_models: [],
         retryable: true,
         action_target: null,
       });
       setPhase({ kind: "idle" });
     },
-    [error?.recommended_models, runRetry],
+    [runRetry],
   );
 
   const pollProgress = React.useCallback(
     (modelId: string) => {
       const tick = async () => {
-        if (!mountedRef.current) return;
         const result = await latticeApi.setupProgress(modelId);
-        if (!mountedRef.current) return;
-        const job = result.ok ? result.data?.job ?? null : null;
-        if (!job) {
+        const job = result.data?.job ?? null;
+        if (!result.ok || !job) {
           setPhase({
             kind: "notice",
             text: t(language, "actionable.code.download_failed.body"),
@@ -187,7 +171,7 @@ export function ActionableErrorDialog({
           kind: "installing",
           modelId,
           job,
-          cancelling: previous.kind === "installing" ? previous.cancelling : false,
+          cancelling: "cancelling" in previous && previous.cancelling,
         }));
         if (job.finished) {
           await finishJob(job);
@@ -204,98 +188,91 @@ export function ActionableErrorDialog({
     [finishJob, language, pollIntervalMs],
   );
 
-  const startInstall = React.useCallback(async () => {
-    const targetId = selectedModelId || activeError?.recommended_models?.[0]?.id;
-    if (!targetId) return;
-    setPhase({ kind: "installing", modelId: targetId, job: null, cancelling: false });
-    const response = await latticeApi.setupModel({
-      recommended: targetId,
-      background: true,
-      activate: true,
-    });
-    if (!mountedRef.current) return;
-    if (!response.ok) {
-      if (response.actionable) {
-        setActiveError(response.actionable);
-        setPhase({ kind: "idle" });
-      } else {
-        setPhase({
-          kind: "notice",
-          text: t(language, "actionable.code.download_failed.body"),
-          tone: "error",
-        });
-      }
-      return;
-    }
-    const payload = response.data;
-    if (payload && "job" in payload && payload.job) {
-      setPhase({ kind: "installing", modelId: targetId, job: payload.job, cancelling: false });
-      if (payload.job.finished) {
-        await finishJob(payload.job);
-      } else {
-        pollProgress(targetId);
-      }
-      return;
-    }
-    await runRetry();
-  }, [activeError?.recommended_models, finishJob, language, pollProgress, runRetry, selectedModelId]);
-
-  const cancelInstall = React.useCallback(async () => {
-    if (phase.kind !== "installing") return;
-    setPhase({ ...phase, cancelling: true });
-    const response = await latticeApi.cancelModelSetup(phase.modelId);
-    if (!mountedRef.current) return;
-    const job = response.ok ? response.data?.job ?? null : null;
-    if (job?.finished) {
-      if (pollTimerRef.current !== null) {
-        window.clearTimeout(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-      await finishJob(job);
-    }
-  }, [finishJob, phase]);
-
-  const handleNonModelAction = React.useCallback(async () => {
-    if (!activeError) return;
-    if (activeError.action === "open_permission_settings") {
-      const target =
-        activeError.action_target ||
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
-      if (onOpenSettings) onOpenSettings(target);
-      else defaultNavigate(target);
-      setPhase({
-        kind: "notice",
-        text: t(language, "actionable.dialog.permissionOpened"),
-        tone: "info",
+  const startInstall = React.useCallback(
+    async (targetId: string) => {
+      setPhase({ kind: "installing", modelId: targetId, job: null, cancelling: false });
+      const response = await latticeApi.setupModel({
+        recommended: targetId,
+        background: true,
+        activate: true,
       });
-      return;
-    }
-    if (activeError.action === "review_policy") {
-      const target = activeError.action_target || "#/system";
-      if (onOpenSettings) onOpenSettings(target);
-      else defaultNavigate(target);
-      onClose();
-      return;
-    }
-    if (activeError.action === "reconnect_backend") {
-      setPhase({ kind: "working", label: t(language, "actionable.button.reconnecting") });
-      const health = await latticeApi.health();
-      if (!mountedRef.current) return;
-      if (health.ok) {
-        await runRetry();
-      } else {
+      if (!response.ok) {
+        if (response.actionable) {
+          setActiveError(response.actionable);
+          setPhase({ kind: "idle" });
+        } else {
+          setPhase({
+            kind: "notice",
+            text: t(language, "actionable.code.download_failed.body"),
+            tone: "error",
+          });
+        }
+        return;
+      }
+      const payload = response.data;
+      if (payload && "job" in payload && payload.job) {
+        setPhase({ kind: "installing", modelId: targetId, job: payload.job, cancelling: false });
+        if (payload.job.finished) {
+          await finishJob(payload.job);
+        } else {
+          pollProgress(targetId);
+        }
+        return;
+      }
+      await runRetry();
+    },
+    [finishJob, language, pollProgress, runRetry],
+  );
+
+  const cancelInstall = React.useCallback(
+    async (modelId: string, currentJob: SetupJob | null) => {
+      setPhase({ kind: "installing", modelId, job: currentJob, cancelling: true });
+      const response = await latticeApi.cancelModelSetup(modelId);
+      const job = response.data?.job ?? null;
+      if (response.ok && job?.finished) {
+        clearPoll();
+        await finishJob(job);
+      }
+    },
+    [clearPoll, finishJob],
+  );
+
+  const handleNonModelAction = React.useCallback(
+    async (current: ActionableError) => {
+      const openTarget = onOpenSettings ?? navigateActionTarget;
+      if (current.action === "open_permission_settings") {
+        openTarget(
+          current.action_target ||
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+        );
         setPhase({
           kind: "notice",
-          text: t(language, "actionable.dialog.stillOffline"),
-          tone: "error",
+          text: t(language, "actionable.dialog.permissionOpened"),
+          tone: "info",
         });
+        return;
       }
-      return;
-    }
-    if (activeError.action === "release_kill_switch") {
+      if (current.action === "review_policy") {
+        openTarget(current.action_target || "#/system");
+        onClose();
+        return;
+      }
+      if (current.action === "reconnect_backend") {
+        setPhase({ kind: "working", label: t(language, "actionable.button.reconnecting") });
+        const health = await latticeApi.health();
+        if (health.ok) {
+          await runRetry();
+        } else {
+          setPhase({
+            kind: "notice",
+            text: t(language, "actionable.dialog.stillOffline"),
+            tone: "error",
+          });
+        }
+        return;
+      }
       setPhase({ kind: "working", label: t(language, "actionable.button.releasing") });
       const released = await latticeApi.harnessKill(false);
-      if (!mountedRef.current) return;
       if (released.ok) {
         await runRetry();
       } else {
@@ -305,19 +282,19 @@ export function ActionableErrorDialog({
           tone: "error",
         });
       }
-      return;
-    }
-    await runRetry();
-  }, [activeError, language, onClose, onOpenSettings, runRetry]);
+    },
+    [language, onClose, onOpenSettings, runRetry],
+  );
 
   if (!visible || !activeError) return null;
 
   const installMode = isInstallAction(activeError.action);
-  const models: RecommendedModel[] = activeError.recommended_models ?? [];
+  const models: RecommendedModel[] = activeError.recommended_models;
   const title = localizeActionableTitle(activeError, language);
   const body = localizeActionableBody(activeError, language);
   const step = localizeActionableStep(activeError, language);
   const canDownload = installMode && models.length > 0;
+  const chosenModelId = selectedModelId || models[0]?.id || "";
 
   return (
     <div
@@ -371,7 +348,7 @@ export function ActionableErrorDialog({
             language={language}
             job={phase.job}
             cancelling={phase.cancelling}
-            onCancel={() => void cancelInstall()}
+            onCancel={() => void cancelInstall(phase.modelId, phase.job)}
           />
         ) : phase.kind === "retrying" ? (
           <div
@@ -387,7 +364,7 @@ export function ActionableErrorDialog({
             {canDownload ? (
               <div className="mt-4 space-y-2" role="radiogroup" aria-label={t(language, "actionable.dialog.modelsLabel")}>
                 {models.map((model) => {
-                  const selected = (selectedModelId || models[0]?.id) === model.id;
+                  const selected = chosenModelId === model.id;
                   return (
                     <label
                       key={model.id}
@@ -462,7 +439,7 @@ export function ActionableErrorDialog({
                   size="sm"
                   disabled={busy}
                   data-testid="actionable-download-button"
-                  onClick={() => void startInstall()}
+                  onClick={() => void startInstall(chosenModelId)}
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   {t(language, "actionable.button.downloadAndUse")}
@@ -473,7 +450,7 @@ export function ActionableErrorDialog({
                   language={language}
                   working={phase.kind === "working" ? phase.label : null}
                   hasRetry={Boolean(onRetry)}
-                  onPrimary={() => void handleNonModelAction()}
+                  onPrimary={() => void handleNonModelAction(activeError)}
                   onRetry={() => void runRetry()}
                 />
               )}

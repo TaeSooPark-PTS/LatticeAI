@@ -35,6 +35,23 @@ describe("streamHarnessRun", () => {
     expect(await streamHarnessRun({ task: "x" })).toEqual({ ok: false, status: 404, error: "404" });
   });
 
+  it("extracts structured ActionableError payloads from failed harness runs", async () => {
+    const actionable = {
+      code: "kill_switch_engaged",
+      action: "release_kill_switch",
+      message: "stopped",
+      remediation_steps: [],
+      recommended_models: [],
+      retryable: true,
+      action_target: "/harness/kill",
+    };
+    recordFetch(() => jsonResponse(actionable, 409));
+    const result = await streamHarnessRun({ task: "x" });
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(409);
+    expect(result.actionable?.code).toBe("kill_switch_engaged");
+  });
+
   it("reports a network failure", async () => {
     failFetchWith(new Error("boom"));
     const failed = await streamHarnessRun({ task: "x" });
@@ -102,8 +119,10 @@ describe("harnessApi", () => {
       jsonResponse({ image: "data:image/png;base64,AA==", model_id: "sd-turbo", provider: "onnx", seed: 1, steps: 2, width: 256, height: 256, latency_ms: 10, verdict: "pass" }),
       jsonResponse({ modalities: [], search_independent: true }),
       jsonResponse({ models: [] }),
+      jsonResponse({ models: [] }),
       jsonResponse({ attached: false, job: { name: "vit-gpt2-image-captioning-q8", kind: "caption", phase: "queued", bytes_done: 0, bytes_total: 10, percent: 0, started_ms: 1, finished: false, cancel_requested: false } }, 202),
       jsonResponse({ job: { name: "vit-gpt2-image-captioning-q8", kind: "caption", phase: "done", bytes_done: 10, bytes_total: 10, percent: 100, started_ms: 1, finished: true, cancel_requested: false } }),
+      jsonResponse({ jobs: [] }),
       jsonResponse({ cancelled: true, job: null }),
     ];
     const calls = recordFetch(() => replies.shift()!);
@@ -116,8 +135,10 @@ describe("harnessApi", () => {
     expect((await harnessApi.generateImage({ prompt: "red sunset" })).ok).toBe(true);
     expect((await harnessApi.modalities()).ok).toBe(true);
     expect((await harnessApi.recommendedModels("caption")).ok).toBe(true);
+    expect((await harnessApi.recommendedModels()).ok).toBe(true);
     expect((await harnessApi.setupModel({ recommended: "vit-gpt2-image-captioning-q8", background: true })).ok).toBe(true);
     expect((await harnessApi.setupProgress("vit-gpt2-image-captioning-q8")).ok).toBe(true);
+    expect((await harnessApi.setupProgress()).ok).toBe(true);
     expect((await harnessApi.cancelModelSetup("vit-gpt2-image-captioning-q8")).ok).toBe(true);
 
     expect(calls.map((call) => call.url.pathname)).toEqual([
@@ -127,7 +148,9 @@ describe("harnessApi", () => {
       "/harness/images/generate",
       "/harness/modalities",
       "/harness/models/recommended",
+      "/harness/models/recommended",
       "/harness/models/setup",
+      "/harness/models/setup/progress",
       "/harness/models/setup/progress",
       "/harness/models/setup/cancel",
     ]);
