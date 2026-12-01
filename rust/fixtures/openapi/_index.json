@@ -80,10 +80,10 @@
     {
       "family": "static_ui",
       "file": "static_ui.json",
-      "operations": 16,
-      "paths": 16,
-      "schemas": 14,
-      "sha256": "4589740fb3070a9a17ee99b0cefd34646902c06b2a9287be52a4c820fdc1f9ac"
+      "operations": 20,
+      "paths": 20,
+      "schemas": 25,
+      "sha256": "6a419e8076cd7fcaffc57d4414aa4f759595a825f4ff1d6f266c18ed8943d827"
     },
     {
       "family": "ui_redirects",
@@ -129,8 +129,8 @@
   "spec_version": "15.0.2",
   "totals": {
     "families": 13,
-    "operations": 501,
-    "paths": 456,
-    "schemas": 219
+    "operations": 505,
+    "paths": 460,
+    "schemas": 230
   }
 }

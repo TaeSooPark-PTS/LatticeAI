@@ -70,6 +70,7 @@ tree-sitter-json = "0.24"
 tokio-tungstenite = "0.29"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31"] }
 tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 
 # Test-only conveniences.
 tempfile = "3"

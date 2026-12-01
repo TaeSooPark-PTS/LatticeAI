@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 pub const MANIFEST_FILE: &str = "manifest.json";
 pub const MODEL_FILE: &str = "model.onnx";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
+pub const TEXT_MODEL_FILE: &str = "text_model.onnx";
 pub const MAX_NAME_LEN: usize = 96;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -17,6 +18,7 @@ pub const MAX_NAME_LEN: usize = 96;
 pub enum ModelKind {
     Embedding,
     Reranker,
+    Vision,
 }
 
 impl ModelKind {
@@ -24,6 +26,7 @@ impl ModelKind {
         match self {
             Self::Embedding => "embedding",
             Self::Reranker => "reranker",
+            Self::Vision => "vision",
         }
     }
 }
@@ -58,6 +61,10 @@ pub struct ModelManifest {
     pub document_prefix: String,
     #[serde(default)]
     pub output: Option<String>,
+    #[serde(default)]
+    pub text_output: Option<String>,
+    #[serde(default)]
+    pub image: Option<ImagePreprocess>,
     pub files: Vec<ManifestFile>,
 }
 
@@ -95,10 +102,26 @@ impl ModelManifest {
         if self.max_length == 0 {
             return Err(HarnessError::invalid("max_length must be positive"));
         }
-        if self.kind == ModelKind::Embedding && self.dimensions == 0 {
-            return Err(HarnessError::invalid(
-                "embedding models must declare positive dimensions",
-            ));
+        if matches!(self.kind, ModelKind::Embedding | ModelKind::Vision) && self.dimensions == 0 {
+            return Err(HarnessError::invalid(format!(
+                "{} models must declare positive dimensions",
+                self.kind.slug()
+            )));
+        }
+        match (&self.image, self.kind) {
+            (Some(image), ModelKind::Vision) => image.validate()?,
+            (None, ModelKind::Vision) => {
+                return Err(HarnessError::invalid(
+                    "vision models must declare image preprocessing",
+                ))
+            }
+            (Some(_), _) => {
+                return Err(HarnessError::invalid(format!(
+                    "{} models take no image preprocessing",
+                    self.kind.slug()
+                )))
+            }
+            (None, _) => {}
         }
         let mut seen = BTreeSet::new();
         for file in &self.files {
@@ -121,7 +144,7 @@ impl ModelManifest {
                 )));
             }
         }
-        for required in [MODEL_FILE, TOKENIZER_FILE] {
+        for required in self.required_files() {
             if !seen.contains(required) {
                 return Err(HarnessError::invalid(format!(
                     "model manifest must list {required}"
@@ -129,6 +152,13 @@ impl ModelManifest {
             }
         }
         Ok(())
+    }
+
+    pub fn required_files(&self) -> &'static [&'static str] {
+        match self.kind {
+            ModelKind::Vision => &[MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE],
+            _ => &[MODEL_FILE, TOKENIZER_FILE],
+        }
     }
 
     pub fn digest_of(&self, path: &str) -> Option<&str> {
@@ -208,20 +238,42 @@ pub struct VerifiedModel {
     pub dir: PathBuf,
     pub manifest: ModelManifest,
     pub model: Vec<u8>,
+    pub text_model: Vec<u8>,
     pub tokenizer: Vec<u8>,
 }
 
 impl VerifiedModel {
     pub fn has_external_data(&self) -> bool {
-        self.manifest
-            .files
-            .iter()
-            .any(|file| file.path != MODEL_FILE && file.path != TOKENIZER_FILE)
+        self.manifest.files.iter().any(|file| {
+            ![MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE].contains(&file.path.as_str())
+        })
     }
 
     pub fn model_path(&self) -> PathBuf {
         self.dir.join(MODEL_FILE)
     }
+
+    pub fn graph(&self) -> Graph<'_> {
+        Graph {
+            bytes: &self.model,
+            path: self.model_path(),
+            external: self.has_external_data(),
+        }
+    }
+
+    pub fn text_graph(&self) -> Graph<'_> {
+        Graph {
+            bytes: &self.text_model,
+            path: self.dir.join(TEXT_MODEL_FILE),
+            external: self.has_external_data(),
+        }
+    }
+}
+
+pub struct Graph<'a> {
+    pub bytes: &'a [u8],
+    pub path: PathBuf,
+    pub external: bool,
 }
 
 fn read_verified(dir: &Path, file: &ManifestFile) -> HarnessResult<Vec<u8>> {
@@ -250,10 +302,13 @@ pub fn load_verified(dir: &Path, kind: ModelKind) -> HarnessResult<VerifiedModel
         )));
     }
     let mut model = Vec::new();
+    let mut text_model = Vec::new();
     let mut tokenizer = Vec::new();
     for file in &manifest.files {
         if file.path == MODEL_FILE {
             model = read_verified(dir, file)?;
+        } else if file.path == TEXT_MODEL_FILE && manifest.kind == ModelKind::Vision {
+            text_model = read_verified(dir, file)?;
         } else if file.path == TOKENIZER_FILE {
             tokenizer = read_verified(dir, file)?;
         } else {
@@ -268,6 +323,72 @@ pub fn load_verified(dir: &Path, kind: ModelKind) -> HarnessResult<VerifiedModel
         dir: dir.to_path_buf(),
         manifest,
         model,
+        text_model,
         tokenizer,
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeMode {
+    #[default]
+    ShortestEdgeCrop,
+    Squash,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImagePreprocess {
+    pub size: u32,
+    #[serde(default)]
+    pub resize: ResizeMode,
+    pub mean: [f32; 3],
+    pub std: [f32; 3],
+    #[serde(default)]
+    pub input: Option<String>,
+}
+
+impl Eq for ImagePreprocess {}
+
+pub const MAX_IMAGE_SIZE: u32 = 1024;
+
+impl ImagePreprocess {
+    pub fn clip() -> Self {
+        Self {
+            size: 224,
+            resize: ResizeMode::ShortestEdgeCrop,
+            mean: [0.481_454_66, 0.457_827_5, 0.408_210_73],
+            std: [0.268_629_54, 0.261_302_6, 0.275_777_1],
+            input: None,
+        }
+    }
+
+    pub fn siglip() -> Self {
+        Self {
+            size: 224,
+            resize: ResizeMode::Squash,
+            mean: [0.5, 0.5, 0.5],
+            std: [0.5, 0.5, 0.5],
+            input: None,
+        }
+    }
+
+    pub fn validate(&self) -> HarnessResult<()> {
+        if self.size == 0 || self.size > MAX_IMAGE_SIZE {
+            return Err(HarnessError::invalid(format!(
+                "image size {} must be in 1..={MAX_IMAGE_SIZE}",
+                self.size
+            )));
+        }
+        if self
+            .std
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
+            || self.mean.iter().any(|value| !value.is_finite())
+        {
+            return Err(HarnessError::invalid(
+                "image mean must be finite and std must be finite and positive",
+            ));
+        }
+        Ok(())
+    }
 }

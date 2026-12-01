@@ -429,6 +429,10 @@ const ENDPOINT_TABLE: EndpointCase[] = [
   { name: "indexDrain", invoke: () => api.indexDrain(), method: "POST", path: "/api/index/drain", body: { limit: 50 } },
   { name: "harnessStatus", invoke: () => api.harnessStatus(), method: "GET", path: "/harness/status" },
   { name: "harnessKill", invoke: () => api.harnessKill(true, "stop"), method: "POST", path: "/harness/kill", body: { engage: true, reason: "stop" } },
+  { name: "imageSearchStatus", invoke: () => api.imageSearchStatus(), method: "GET", path: "/harness/images/status" },
+  { name: "indexImages", invoke: () => api.indexImages([{ source: "a.png", data: "AAAA" }]), method: "POST", path: "/harness/images/index", body: { images: [{ source: "a.png", data: "AAAA" }] } },
+  { name: "searchImages", invoke: () => api.searchImages({ query: "red", top_k: 3 }), method: "POST", path: "/harness/images/search", body: { query: "red", top_k: 3 } },
+  { name: "removeImage", invoke: () => api.removeImage("abc"), method: "POST", path: "/harness/images/remove", body: { id: "abc" } },
 ];
 
 const SPECIAL_CASES = new Set([

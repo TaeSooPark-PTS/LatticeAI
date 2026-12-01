@@ -2304,6 +2304,330 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HarnessImageHit": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "indexed_at": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "number"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sha256",
+          "width",
+          "height",
+          "score",
+          "indexed_at"
+        ],
+        "title": "HarnessImageHit",
+        "type": "object"
+      },
+      "HarnessImageIndexRequest": {
+        "properties": {
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessImageUpload"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "HarnessImageIndexRequest",
+        "type": "object"
+      },
+      "HarnessImageIndexResult": {
+        "properties": {
+          "indexed": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessIndexedImage"
+            },
+            "type": "array"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "model_id",
+          "indexed",
+          "total"
+        ],
+        "title": "HarnessImageIndexResult",
+        "type": "object"
+      },
+      "HarnessImagePreprocess": {
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "resize": {
+            "enum": [
+              "shortest_edge_crop",
+              "squash"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "std": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "size",
+          "mean",
+          "std"
+        ],
+        "title": "HarnessImagePreprocess",
+        "type": "object"
+      },
+      "HarnessImageRemoveRequest": {
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HarnessImageRemoveRequest",
+        "type": "object"
+      },
+      "HarnessImageRemoveResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "removed"
+        ],
+        "title": "HarnessImageRemoveResult",
+        "type": "object"
+      },
+      "HarnessImageSearchRequest": {
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "description": "Base64 image bytes or a data: URL",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "HarnessImageSearchRequest",
+        "type": "object"
+      },
+      "HarnessImageSearchResult": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessImageHit"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "text",
+              "image"
+            ],
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "model_id",
+          "hits",
+          "stale"
+        ],
+        "title": "HarnessImageSearchResult",
+        "type": "object"
+      },
+      "HarnessImageStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indexed": {
+            "type": "integer"
+          },
+          "max_image_bytes": {
+            "type": "integer"
+          },
+          "max_images_per_request": {
+            "type": "integer"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "integer"
+          },
+          "vision": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          }
+        },
+        "required": [
+          "available",
+          "vision",
+          "indexed",
+          "stale"
+        ],
+        "title": "HarnessImageStatus",
+        "type": "object"
+      },
+      "HarnessImageUpload": {
+        "properties": {
+          "data": {
+            "description": "Base64 image bytes or a data: URL",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "HarnessImageUpload",
+        "type": "object"
+      },
+      "HarnessIndexedImage": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sha256",
+          "width",
+          "height"
+        ],
+        "title": "HarnessIndexedImage",
+        "type": "object"
+      },
       "HarnessKillRequest": {
         "properties": {
           "engage": {
@@ -2411,10 +2735,21 @@
             },
             "type": "array"
           },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HarnessImagePreprocess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "enum": [
               "embedding",
-              "reranker"
+              "reranker",
+              "vision"
             ],
             "type": "string"
           },
@@ -2444,6 +2779,16 @@
           },
           "query_prefix": {
             "type": "string"
+          },
+          "text_output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2549,6 +2894,9 @@
             "$ref": "#/components/schemas/HarnessRetrievalBackend"
           },
           "rerank": {
+            "$ref": "#/components/schemas/HarnessRetrievalBackend"
+          },
+          "vision": {
             "$ref": "#/components/schemas/HarnessRetrievalBackend"
           }
         },
@@ -16594,6 +16942,144 @@
           }
         },
         "summary": "Knowledge Graph Page"
+      }
+    },
+    "/harness/images/index": {
+      "post": {
+        "operationId": "harness_images_index",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageIndexRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageIndexResult"
+                }
+              }
+            },
+            "description": "Images embedded and indexed"
+          },
+          "400": {
+            "description": "Invalid or undecodable image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "503": {
+            "description": "No native vision model is installed (vision_model_unavailable); nothing is downloaded"
+          }
+        },
+        "summary": "Embed and index images with the native vision model"
+      }
+    },
+    "/harness/images/remove": {
+      "post": {
+        "operationId": "harness_images_remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageRemoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageRemoveResult"
+                }
+              }
+            },
+            "description": "Image removed"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Remove an image from the index"
+      }
+    },
+    "/harness/images/search": {
+      "post": {
+        "operationId": "harness_images_search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessImageSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageSearchResult"
+                }
+              }
+            },
+            "description": "Ranked image hits"
+          },
+          "400": {
+            "description": "Send exactly one of query or image"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          },
+          "503": {
+            "description": "No native vision model is installed (vision_model_unavailable); nothing is downloaded"
+          }
+        },
+        "summary": "Search indexed images by text or by example image"
+      }
+    },
+    "/harness/images/status": {
+      "get": {
+        "operationId": "harness_images_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessImageStatus"
+                }
+              }
+            },
+            "description": "Vision model state and index size"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "Native image search status"
       }
     },
     "/harness/kill": {

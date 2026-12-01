@@ -28,6 +28,11 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
         "/rust/ingest/chunk",
         "lattice-ingest's native dry-run route (api::CHUNK_PATH)",
     ),
+    (
+        "/harness/images/search",
+        "lattice-host mounts native image search itself (gateway::harness::images); \
+         the multimodal contract names it as the image_retrieval endpoint",
+    ),
 ];
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[

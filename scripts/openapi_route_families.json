@@ -55,7 +55,7 @@
       "wp": "R7"
     },
     "static_ui": {
-      "operations": 16,
+      "operations": 20,
       "summary": "Static assets, SPA shells and the host status/sysinfo surface served straight from the gateway.",
       "target": "lattice-host (ServeDir + SPA shells)",
       "wp": "I4"
@@ -70,7 +70,7 @@
       "operations": 7,
       "summary": "Public worker proxy operations retained for local model management and ML compute. Internal /worker seams are tracked in the worker allowlist.",
       "target": "Python AI worker (proxy allowlist)",
-      "wp": "—"
+      "wp": "\u2014"
     },
     "workspace": {
       "operations": 61,
@@ -153,7 +153,7 @@
     "latticeai.services.local_knowledge": "knowledge_search"
   },
   "note": [
-    "WP-I5 route → family map for the v11.6.0 One Door OpenAPI contract pipeline.",
+    "WP-I5 route \u2192 family map for the v11.6.0 One Door OpenAPI contract pipeline.",
     "Every operation in the committed frontend/openapi.json is listed exactly once,",
     "keyed 'METHOD /path' with the path template as the schema spells it.",
     "'family' is derived: module_family[module], unless the operation appears in",
@@ -776,6 +776,10 @@
     "GET /graph": {
       "family": "ui_redirects",
       "module": "latticeai.api.knowledge_graph"
+    },
+    "GET /harness/images/status": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
     },
     "GET /harness/status": {
       "family": "static_ui",
@@ -1705,6 +1709,18 @@
       "family": "memory_brain",
       "module": "latticeai.api.garden"
     },
+    "POST /harness/images/index": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/images/remove": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
+    "POST /harness/images/search": {
+      "family": "static_ui",
+      "module": "lattice_host.gateway.harness"
+    },
     "POST /harness/kill": {
       "family": "static_ui",
       "module": "lattice_host.gateway.harness"
@@ -2235,8 +2251,8 @@
   "source": {
     "classification": "scout_routes.md (v11.6.0 route inventory) + docs/v11.6.0_ONE_DOOR_PLAN.md",
     "module_attribution": "FastAPI route.endpoint.__module__ of the app built by scripts/export_openapi.py",
-    "operations": 501,
-    "paths": 456,
+    "operations": 505,
+    "paths": 460,
     "spec": "frontend/openapi.json",
     "spec_version": "11.8.0"
   }

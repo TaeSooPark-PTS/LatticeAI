@@ -280,6 +280,8 @@ fn spec(tokenizer: &str, model_sha: String) -> ModelSpec {
         query_prefix: "query: ".into(),
         document_prefix: "passage: ".into(),
         output: None,
+        text_output: None,
+        image: None,
         files: vec![
             SetupFile {
                 path: MODEL_FILE.into(),

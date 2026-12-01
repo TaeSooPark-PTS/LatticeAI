@@ -5,6 +5,12 @@ import type { components } from "./openapi";
 export type HarnessStatus = components["schemas"]["HarnessStatus"];
 export type HarnessKillSwitch = components["schemas"]["HarnessKillSwitch"];
 export type HarnessRunRequest = components["schemas"]["HarnessRunRequest"];
+export type HarnessImageStatus = components["schemas"]["HarnessImageStatus"];
+export type HarnessImageUpload = components["schemas"]["HarnessImageUpload"];
+export type HarnessImageIndexResult = components["schemas"]["HarnessImageIndexResult"];
+export type HarnessImageSearchRequest = components["schemas"]["HarnessImageSearchRequest"];
+export type HarnessImageSearchResult = components["schemas"]["HarnessImageSearchResult"];
+export type HarnessImageRemoveResult = components["schemas"]["HarnessImageRemoveResult"];
 
 export type HarnessRecord = {
   run_id: string;
@@ -73,4 +79,10 @@ export const harnessApi = {
   harnessKill: (engage: boolean, reason?: string) =>
     post<{ kill_switch: HarnessKillSwitch } | null>("/harness/kill", reason ? { engage, reason } : { engage }, null),
   harnessRun: streamHarnessRun,
+  imageSearchStatus: () => get<HarnessImageStatus | null>("/harness/images/status", null),
+  indexImages: (images: HarnessImageUpload[]) =>
+    post<HarnessImageIndexResult | null>("/harness/images/index", { images }, null),
+  searchImages: (request: HarnessImageSearchRequest) =>
+    post<HarnessImageSearchResult | null>("/harness/images/search", request, null),
+  removeImage: (id: string) => post<HarnessImageRemoveResult | null>("/harness/images/remove", { id }, null),
 };

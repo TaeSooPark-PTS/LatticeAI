@@ -52,4 +52,34 @@ describe("harnessApi", () => {
     expect(calls.map((call) => call.body)).toEqual([{ engage: true, reason: "stop" }, { engage: false }, undefined]);
     expect(calls[2]!.url.pathname).toBe("/harness/status");
   });
+
+  it("indexes, searches and removes images through the native vision routes", async () => {
+    const replies = [
+      jsonResponse({ available: true, vision: { backend: "onnx", state: "ready" }, indexed: 0, stale: 0 }),
+      jsonResponse({ ok: true, model_id: "onnx-vision:m:3", indexed: [], total: 1 }),
+      jsonResponse({ mode: "text", model_id: "onnx-vision:m:3", hits: [], stale: 0 }),
+      jsonResponse({ ok: true, removed: 1 }),
+      jsonResponse({ error: "vision_model_unavailable", detail: "none installed" }, 503),
+    ];
+    const calls = recordFetch(() => replies.shift()!);
+    expect((await harnessApi.imageSearchStatus()).ok).toBe(true);
+    expect((await harnessApi.indexImages([{ source: "a.png", data: "AAAA" }])).ok).toBe(true);
+    expect((await harnessApi.searchImages({ query: "red", top_k: 3 })).ok).toBe(true);
+    expect((await harnessApi.removeImage("abc")).ok).toBe(true);
+    expect((await harnessApi.searchImages({ query: "red" })).ok).toBe(false);
+    expect(calls.map((call) => call.url.pathname)).toEqual([
+      "/harness/images/status",
+      "/harness/images/index",
+      "/harness/images/search",
+      "/harness/images/remove",
+      "/harness/images/search",
+    ]);
+    expect(calls.map((call) => call.body)).toEqual([
+      undefined,
+      { images: [{ source: "a.png", data: "AAAA" }] },
+      { query: "red", top_k: 3 },
+      { id: "abc" },
+      { query: "red" },
+    ]);
+  });
 });

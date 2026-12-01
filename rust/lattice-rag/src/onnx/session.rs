@@ -9,7 +9,7 @@ use ort::value::Tensor;
 use serde::{Deserialize, Serialize};
 use tokenizers::{EncodeInput, PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
-use super::manifest::{onnx_error, VerifiedModel};
+use super::manifest::{onnx_error, Graph, VerifiedModel};
 
 pub const CPU_PROVIDER: &str = "cpu";
 
@@ -62,11 +62,11 @@ fn accelerator() -> Option<(&'static str, ExecutionProviderDispatch)> {
     None
 }
 
-fn commit(mut builder: SessionBuilder, model: &VerifiedModel) -> Result<Session, String> {
-    let committed = if model.has_external_data() {
-        builder.commit_from_file(model.model_path())
+fn commit(mut builder: SessionBuilder, graph: &Graph<'_>) -> Result<Session, String> {
+    let committed = if graph.external {
+        builder.commit_from_file(&graph.path)
     } else {
-        builder.commit_from_memory(&model.model)
+        builder.commit_from_memory(graph.bytes)
     };
     committed.map_err(|error| error.to_string())
 }
@@ -74,24 +74,31 @@ fn commit(mut builder: SessionBuilder, model: &VerifiedModel) -> Result<Session,
 fn accelerated(
     environment: &Environment,
     provider: ExecutionProviderDispatch,
-    model: &VerifiedModel,
+    graph: &Graph<'_>,
 ) -> Result<Session, String> {
     let builder = Session::builder(environment).map_err(|error| error.to_string())?;
     let builder = builder
         .with_execution_providers([provider])
         .map_err(|error| error.to_string())?;
-    commit(builder, model)
+    commit(builder, graph)
 }
 
 pub fn open_session(
     model: &VerifiedModel,
     preference: ProviderPreference,
 ) -> HarnessResult<(Session, SessionReport)> {
+    open_graph(&model.graph(), preference)
+}
+
+pub fn open_graph(
+    graph: &Graph<'_>,
+    preference: ProviderPreference,
+) -> HarnessResult<(Session, SessionReport)> {
     let environment = environment()?;
     let mut fallback = None;
     if preference == ProviderPreference::Auto {
         if let Some((name, provider)) = accelerator() {
-            match accelerated(&environment, provider, model) {
+            match accelerated(&environment, provider, graph) {
                 Ok(session) => {
                     return Ok((
                         session,
@@ -107,7 +114,7 @@ pub fn open_session(
     }
     let builder = Session::builder(&environment)
         .map_err(|error| onnx_error(format!("onnx session builder: {error}"), false))?;
-    let session = commit(builder, model)
+    let session = commit(builder, graph)
         .map_err(|detail| onnx_error(format!("onnx session: {detail}"), false))?;
     Ok((
         session,
@@ -217,6 +224,42 @@ fn tensor(encoded: &Encoded, values: &[i64]) -> HarnessResult<SessionInputValue<
     Ok(SessionInputValue::from(tensor))
 }
 
+fn extract(
+    outputs: &ort::session::SessionOutputs<'_>,
+    output: &str,
+) -> HarnessResult<OutputTensor> {
+    let value = outputs
+        .get(output)
+        .ok_or_else(|| onnx_error(format!("onnx output {output} missing"), false))?;
+    let (shape, data) = value
+        .try_extract_tensor::<f32>()
+        .map_err(|error| onnx_error(format!("onnx output {output}: {error}"), false))?;
+    Ok(OutputTensor {
+        shape: shape.to_vec(),
+        data: data.to_vec(),
+    })
+}
+
+pub fn run_pixels(
+    session: &Mutex<Session>,
+    input: &str,
+    shape: [usize; 4],
+    pixels: Vec<f32>,
+    output: &str,
+) -> HarnessResult<OutputTensor> {
+    let mut session = session
+        .lock()
+        .map_err(|_| HarnessError::internal("onnx session lock poisoned"))?;
+    let tensor = Tensor::from_array((shape, pixels))
+        .map_err(|error| onnx_error(format!("pixel tensor: {error}"), false))?;
+    let inputs: Vec<(String, SessionInputValue<'static>)> =
+        vec![(input.to_string(), SessionInputValue::from(tensor))];
+    let outputs = session
+        .run(inputs)
+        .map_err(|error| onnx_error(format!("onnx vision inference: {error}"), false))?;
+    extract(&outputs, output)
+}
+
 pub fn run(
     session: &Mutex<Session>,
     encoded: &Encoded,
@@ -248,14 +291,5 @@ pub fn run(
     let outputs = session
         .run(inputs)
         .map_err(|error| onnx_error(format!("onnx inference: {error}"), false))?;
-    let value = outputs
-        .get(output)
-        .ok_or_else(|| onnx_error(format!("onnx output {output} missing"), false))?;
-    let (shape, data) = value
-        .try_extract_tensor::<f32>()
-        .map_err(|error| onnx_error(format!("onnx output {output}: {error}"), false))?;
-    Ok(OutputTensor {
-        shape: shape.to_vec(),
-        data: data.to_vec(),
-    })
+    extract(&outputs, output)
 }

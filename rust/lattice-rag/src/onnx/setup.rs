@@ -5,8 +5,8 @@ use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 
 use super::manifest::{
-    load_verified, mismatch, sha256_file, storage_error, valid_sha256, ManifestFile, ModelKind,
-    ModelManifest, Pooling, MANIFEST_FILE,
+    load_verified, mismatch, sha256_file, storage_error, valid_sha256, ImagePreprocess,
+    ManifestFile, ModelKind, ModelManifest, Pooling, MANIFEST_FILE,
 };
 
 pub trait ModelFetcher: Send + Sync {
@@ -39,6 +39,10 @@ pub struct ModelSpec {
     pub document_prefix: String,
     #[serde(default)]
     pub output: Option<String>,
+    #[serde(default)]
+    pub text_output: Option<String>,
+    #[serde(default)]
+    pub image: Option<ImagePreprocess>,
     pub files: Vec<SetupFile>,
 }
 
@@ -53,6 +57,8 @@ impl ModelSpec {
             query_prefix: self.query_prefix.clone(),
             document_prefix: self.document_prefix.clone(),
             output: self.output.clone(),
+            text_output: self.text_output.clone(),
+            image: self.image.clone(),
             files: self
                 .files
                 .iter()

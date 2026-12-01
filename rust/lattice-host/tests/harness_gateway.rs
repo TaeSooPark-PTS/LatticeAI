@@ -20,7 +20,7 @@ use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::product::product_router;
 use lattice_host::GatewayState;
 use lattice_ipc::{IpcClient, MemorySecretStore};
-use lattice_rag::onnx::fixture::{embedding_model, word_level_tokenizer};
+use lattice_rag::onnx::fixture::{colour_vision_fixture, embedding_model, word_level_tokenizer};
 use lattice_rag::onnx::{models_root, sha256_hex, ModelFetcher};
 use product_controls::{product, request};
 use serde_json::{json, Value};
@@ -202,6 +202,8 @@ async fn with_the_flag_off_every_harness_route_is_a_404() {
         (reqwest::Method::GET, "/harness/status"),
         (reqwest::Method::POST, "/harness/kill"),
         (reqwest::Method::POST, "/harness/secrets/migrate"),
+        (reqwest::Method::GET, "/harness/images/status"),
+        (reqwest::Method::POST, "/harness/images/search"),
     ] {
         let response = harness.call(method, path, json!({"task": "x"})).await;
         assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND, "{path}");
@@ -581,5 +583,130 @@ async fn native_models_are_reported_honestly_and_installed_only_by_explicit_admi
         denied,
         lattice_harness_api::HarnessError::PolicyDenied { .. }
     ));
+    harness.gateway.stop().await;
+}
+
+fn colour_png(colour: [u8; 3]) -> String {
+    use base64::Engine;
+    let image = image::RgbImage::from_pixel(24, 16, image::Rgb(colour));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .expect("encode");
+    base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+}
+
+async fn post_json(harness: &Harness, path: &str, body: Value) -> (reqwest::StatusCode, Value) {
+    let response = harness.call(reqwest::Method::POST, path, body).await;
+    let status = response.status();
+    (status, response.json().await.expect("json"))
+}
+
+#[tokio::test]
+async fn native_image_search_degrades_without_a_model_and_ranks_with_one() {
+    let harness = start(Some(scripted(&[])), true).await;
+    let status: Value = harness
+        .call(reqwest::Method::GET, "/harness/images/status", json!({}))
+        .await
+        .json()
+        .await
+        .expect("status");
+    assert_eq!(status["available"], false);
+    assert_eq!(status["vision"]["state"], "not_installed");
+    let (code, body) = post_json(&harness, "/harness/images/search", json!({"query": "red"})).await;
+    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"], "vision_model_unavailable");
+    let (code, _) = post_json(
+        &harness,
+        "/harness/images/index",
+        json!({"images": [{"source": "a.png", "data": colour_png([255, 0, 0])}]}),
+    )
+    .await;
+    assert_eq!(code, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+
+    let (image_model, text_model, tokenizer) = colour_vision_fixture();
+    let origin = serve_files(vec![
+        ("/model.onnx", image_model.clone()),
+        ("/text_model.onnx", text_model.clone()),
+        ("/tokenizer.json", tokenizer.clone().into_bytes()),
+    ])
+    .await;
+    let spec = json!({
+        "name": "tiny-vision",
+        "kind": "vision",
+        "dimensions": 3,
+        "max_length": 16,
+        "image": {"size": 8, "resize": "squash", "mean": [0.5, 0.5, 0.5], "std": [0.5, 0.5, 0.5]},
+        "files": [
+            {"path": "model.onnx", "url": format!("{origin}/model.onnx"), "sha256": sha256_hex(&image_model)},
+            {"path": "text_model.onnx", "url": format!("{origin}/text_model.onnx"), "sha256": sha256_hex(&text_model)},
+            {"path": "tokenizer.json", "url": format!("{origin}/tokenizer.json"), "sha256": sha256_hex(tokenizer.as_bytes())},
+        ],
+    });
+    let fetcher = HttpModelFetcher::new().expect("fetcher");
+    let body: SetupBody = serde_json::from_value(spec).expect("body");
+    let installed = install(harness.runtime(), body, &fetcher)
+        .await
+        .expect("install");
+    assert_eq!(installed["retrieval_models"]["vision"]["state"], "ready");
+
+    let images: Vec<Value> = [
+        ("sunset.png", [240, 30, 20]),
+        ("forest.png", [20, 220, 30]),
+        ("ocean.png", [10, 40, 230]),
+    ]
+    .iter()
+    .map(|(source, colour)| json!({"source": source, "data": colour_png(*colour)}))
+    .collect();
+    let (code, indexed) =
+        post_json(&harness, "/harness/images/index", json!({"images": images})).await;
+    assert_eq!(code, reqwest::StatusCode::OK, "{indexed}");
+    assert_eq!(indexed["model_id"], "onnx-vision:tiny-vision:3");
+    assert_eq!(indexed["total"], 3);
+    assert_eq!(indexed["indexed"][0]["width"], 24);
+
+    let (code, found) = post_json(
+        &harness,
+        "/harness/images/search",
+        json!({"query": "blue", "top_k": 2}),
+    )
+    .await;
+    assert_eq!(code, reqwest::StatusCode::OK, "{found}");
+    assert_eq!(found["mode"], "text");
+    assert_eq!(found["hits"].as_array().map(Vec::len), Some(2));
+    assert_eq!(found["hits"][0]["source"], "ocean.png");
+
+    let (code, similar) = post_json(
+        &harness,
+        "/harness/images/search",
+        json!({"image": format!("data:image/png;base64,{}", colour_png([250, 10, 10]))}),
+    )
+    .await;
+    assert_eq!(code, reqwest::StatusCode::OK, "{similar}");
+    assert_eq!(similar["mode"], "image");
+    assert_eq!(similar["hits"][0]["source"], "sunset.png");
+
+    let (code, _) = post_json(&harness, "/harness/images/search", json!({})).await;
+    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST);
+    let (code, bad) = post_json(
+        &harness,
+        "/harness/images/index",
+        json!({"images": [{"source": "x", "data": "bm90IGFuIGltYWdl"}]}),
+    )
+    .await;
+    assert_eq!(code, reqwest::StatusCode::BAD_REQUEST, "{bad}");
+
+    let id = found["hits"][0]["id"].clone();
+    let (code, removed) = post_json(&harness, "/harness/images/remove", json!({"id": id})).await;
+    assert_eq!(code, reqwest::StatusCode::OK);
+    assert_eq!(removed["removed"], 1);
+    let status: Value = harness
+        .call(reqwest::Method::GET, "/harness/images/status", json!({}))
+        .await
+        .json()
+        .await
+        .expect("status");
+    assert_eq!(status["available"], true);
+    assert_eq!(status["indexed"], 2);
     harness.gateway.stop().await;
 }

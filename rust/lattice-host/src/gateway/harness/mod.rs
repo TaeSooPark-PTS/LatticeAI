@@ -1,4 +1,5 @@
 pub mod control;
+pub mod images;
 pub mod model_setup;
 pub mod models;
 pub mod native;
@@ -12,6 +13,7 @@ pub mod verifier;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::kernel::proposals::ProposalStore;
@@ -25,7 +27,7 @@ use lattice_harness_api::model::ModelRouter;
 use lattice_harness_api::security::{PolicyEngine, ProcessRole, SecretStore};
 use lattice_ipc::{IpcClient, KeychainSecretStore};
 use lattice_memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
-use lattice_rag::TreeSitterCodeGraph;
+use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
 
 use super::onedoor::OneDoorState;
 use crate::supervisor::roles::{RoleServerState, RoleServers};
@@ -97,6 +99,7 @@ pub struct HarnessRuntime {
     computer_client: Arc<IpcClient>,
     memory: OnceLock<Option<Arc<SqliteMemoryStore>>>,
     trajectories: OnceLock<Option<Arc<JsonlTrajectorySink>>>,
+    images: OnceLock<Result<Arc<ImageIndex>, String>>,
     slots: Arc<UnifiedMemorySlots>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
@@ -184,6 +187,7 @@ impl HarnessRuntime {
             computer_client,
             memory: OnceLock::new(),
             trajectories: OnceLock::new(),
+            images: OnceLock::new(),
         }
     }
 
@@ -299,6 +303,16 @@ impl HarnessRuntime {
             .clone()
     }
 
+    pub fn image_index(&self) -> Result<Arc<ImageIndex>, String> {
+        self.images
+            .get_or_init(|| {
+                ImageIndex::open_in(&self.settings.data_dir)
+                    .map(Arc::new)
+                    .map_err(|error| error.to_string())
+            })
+            .clone()
+    }
+
     pub fn trajectories(&self) -> Option<Arc<JsonlTrajectorySink>> {
         self.trajectories
             .get_or_init(|| {
@@ -336,6 +350,16 @@ pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
         .route("/harness/secrets/migrate", post(control::migrate_secrets))
         .route("/harness/secrets/restore", post(control::restore_secrets))
         .route("/harness/models/setup", post(model_setup::setup))
+        .route("/harness/images/status", get(images::status))
+        .route(
+            "/harness/images/index",
+            post(images::index).layer(DefaultBodyLimit::max(images::MAX_REQUEST_BYTES)),
+        )
+        .route(
+            "/harness/images/search",
+            post(images::search).layer(DefaultBodyLimit::max(images::MAX_REQUEST_BYTES)),
+        )
+        .route("/harness/images/remove", post(images::remove))
         .with_state(runtime)
 }
 
@@ -346,4 +370,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/harness/secrets/migrate"),
     ("POST", "/harness/secrets/restore"),
     ("POST", "/harness/models/setup"),
+    ("GET", "/harness/images/status"),
+    ("POST", "/harness/images/index"),
+    ("POST", "/harness/images/search"),
+    ("POST", "/harness/images/remove"),
 ];

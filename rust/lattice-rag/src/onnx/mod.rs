@@ -1,9 +1,11 @@
 pub mod embedder;
 pub mod fixture;
+pub mod image;
 pub mod manifest;
 pub mod reranker;
 pub mod session;
 pub mod setup;
+pub mod vision;
 
 use std::path::{Path, PathBuf};
 
@@ -11,13 +13,15 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 
 pub use embedder::OrtEmbedder;
+pub use image::{preprocess, PixelBatch, MAX_IMAGE_BYTES};
 pub use manifest::{
-    load_verified, read_manifest, sha256_hex, ManifestFile, ModelKind, ModelManifest, Pooling,
-    MANIFEST_FILE, MODEL_FILE, TOKENIZER_FILE,
+    load_verified, read_manifest, sha256_hex, ImagePreprocess, ManifestFile, ModelKind,
+    ModelManifest, Pooling, ResizeMode, MANIFEST_FILE, MODEL_FILE, TEXT_MODEL_FILE, TOKENIZER_FILE,
 };
 pub use reranker::OrtReranker;
 pub use session::{ProviderPreference, SessionReport};
 pub use setup::{setup_model, ModelFetcher, ModelSpec, SetupFile, SetupReport};
+pub use vision::{OrtVisionEncoder, VisionEncoder};
 
 use manifest::{storage_error, valid_name};
 
@@ -42,6 +46,8 @@ pub struct ActiveModels {
     pub embedding: Option<String>,
     #[serde(default)]
     pub reranker: Option<String>,
+    #[serde(default)]
+    pub vision: Option<String>,
 }
 
 impl ActiveModels {
@@ -49,6 +55,7 @@ impl ActiveModels {
         match kind {
             ModelKind::Embedding => self.embedding.as_deref(),
             ModelKind::Reranker => self.reranker.as_deref(),
+            ModelKind::Vision => self.vision.as_deref(),
         }
     }
 
@@ -56,6 +63,7 @@ impl ActiveModels {
         let slot = match kind {
             ModelKind::Embedding => &mut self.embedding,
             ModelKind::Reranker => &mut self.reranker,
+            ModelKind::Vision => &mut self.vision,
         };
         *slot = Some(name.to_string());
     }

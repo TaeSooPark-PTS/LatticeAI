@@ -178,9 +178,17 @@ pip install --upgrade ltcai
 - With no model installed, search uses BM25/keyword only and reports
   `unavailable` (rerank reason `rerank_unavailable`, query embedding
   `query_embed_unavailable`).
-- Vision embedding, image captioning, and text-to-image retrieval are removed
-  and reported as unavailable (`modality_unavailable`,
-  `unavailable.image_retrieval`).
+- Image search runs natively. Install a `vision` model (image encoder
+  `model.onnx`, text encoder `text_model.onnx`, `tokenizer.json`, plus an
+  `image` block with `size`, `resize` = `shortest_edge_crop` (CLIP) or `squash`
+  (SigLIP), `mean`, `std`) with `POST /harness/models/setup`; every file is
+  SHA-256 verified on setup and on load. Then use `POST /harness/images/index`
+  (base64 images, at most 16 per request, 20 MiB each),
+  `POST /harness/images/search` (`query` text or `image`), and
+  `POST /harness/images/remove`; `GET /harness/images/status` reports the model
+  and index size. Without a vision model these routes answer
+  `503 vision_model_unavailable` and nothing is downloaded.
+- Image captioning is removed.
 - The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`,
   or `GET /api/embeddings/status`; the latter is served natively by
   `lattice-retrieval`. The worker allowlist has 12 routes.

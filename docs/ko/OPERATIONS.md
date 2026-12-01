@@ -157,7 +157,8 @@ pip install --upgrade ltcai
 - 제거된 설정: `LATTICEAI_RERANKER`, `LATTICEAI_RERANKER_MODEL`, `LATTICEAI_EMBEDDING_CUSTOM_TARGET`, 그리고 `LATTICEAI_EMBEDDING_PROVIDER`의 `auto`, `huggingface`, `mlx`, `custom` 값.
 - 네이티브 벡터 인덱스 ID는 `onnx:<name>:<dim>`입니다. 다른 모델이 쓴 벡터는 오래된 것(`needs_reindex`)으로 보고되며 섞이지 않습니다. 모델을 바꾼 뒤에는 재인덱싱하세요.
 - 모델이 설치되지 않았으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고합니다(재랭크 사유 `rerank_unavailable`, 질의 임베딩 `query_embed_unavailable`).
-- 비전 임베딩, 이미지 캡션, 텍스트-이미지 검색은 제거되었으며 사용 불가로 보고됩니다(`modality_unavailable`, `unavailable.image_retrieval`).
+- 이미지 검색은 네이티브로 동작합니다. `vision` 모델(이미지 인코더 `model.onnx`, 텍스트 인코더 `text_model.onnx`, `tokenizer.json`, 그리고 `size`, `resize` = `shortest_edge_crop`(CLIP) 또는 `squash`(SigLIP), `mean`, `std`를 담은 `image` 블록)을 `POST /harness/models/setup`으로 설치합니다. 모든 파일은 설치 시와 로드 시 SHA-256으로 검증됩니다. 이후 `POST /harness/images/index`(base64 이미지, 요청당 최대 16개, 개당 20 MiB), `POST /harness/images/search`(`query` 텍스트 또는 `image`), `POST /harness/images/remove`를 사용하고, `GET /harness/images/status`가 모델과 인덱스 크기를 보고합니다. 비전 모델이 없으면 이 라우트는 `503 vision_model_unavailable`을 반환하며 아무것도 다운로드하지 않습니다.
+- 이미지 캡션은 제거되었습니다.
 - Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
 
 ## 7. 공개 서버 체크리스트

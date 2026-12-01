@@ -11,7 +11,8 @@ use lattice_harness_api::retrieval::{CodeGraph, Reranker};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_rag::embed::IndexedEmbedder;
 use lattice_rag::onnx::{
-    active_dir, models_root, ModelKind, OrtEmbedder, OrtReranker, ProviderPreference, SessionReport,
+    active_dir, models_root, ModelKind, OrtEmbedder, OrtReranker, OrtVisionEncoder,
+    ProviderPreference, SessionReport, VisionEncoder,
 };
 use lattice_rag::{
     GraphSource, HttpEmbedding, HybridRetriever, IndexedTextEmbedder, NativeTextReranker,
@@ -100,8 +101,10 @@ pub struct LoadedModels {
     pub embedder: Option<Arc<dyn IndexedEmbedder>>,
     pub reranker: Option<Arc<dyn Reranker>>,
     pub text_reranker: Option<Arc<dyn TextReranker>>,
+    pub vision_encoder: Option<Arc<dyn VisionEncoder>>,
     pub embedding: BackendStatus,
     pub rerank: BackendStatus,
+    pub vision: BackendStatus,
 }
 
 impl LoadedModels {
@@ -114,8 +117,10 @@ impl LoadedModels {
             embedder: None,
             reranker: None,
             text_reranker: None,
+            vision_encoder: None,
             embedding: pending.clone(),
-            rerank: pending,
+            rerank: pending.clone(),
+            vision: pending,
         }
     }
 
@@ -126,7 +131,7 @@ impl LoadedModels {
     }
 
     pub fn status_json(&self) -> Value {
-        json!({"embedding": self.embedding, "rerank": self.rerank})
+        json!({"embedding": self.embedding, "rerank": self.rerank, "vision": self.vision})
     }
 
     pub fn retriever(
@@ -203,8 +208,10 @@ impl RetrievalModels {
                     embedder: None,
                     reranker: None,
                     text_reranker: None,
+                    vision_encoder: None,
                     embedding: BackendStatus::failed("onnx", &failure),
                     rerank: BackendStatus::failed("onnx", &failure),
+                    vision: BackendStatus::failed("onnx", &failure),
                 });
             }
         };
@@ -230,12 +237,34 @@ impl RetrievalModels {
             .map(|native| Arc::new(native) as Arc<dyn Reranker>);
         let text_reranker =
             native.map(|native| Arc::new(NativeTextReranker::new(native)) as Arc<dyn TextReranker>);
+        let (vision_encoder, vision) = self.native_vision(preference);
         LoadedModels {
             embedder,
             reranker,
             text_reranker,
+            vision_encoder,
             embedding,
             rerank,
+            vision,
+        }
+    }
+
+    fn native_vision(
+        &self,
+        preference: ProviderPreference,
+    ) -> (Option<Arc<dyn VisionEncoder>>, BackendStatus) {
+        match active_dir(&self.data_dir, ModelKind::Vision)
+            .and_then(|dir| OrtVisionEncoder::open(&dir, preference))
+        {
+            Ok(encoder) => {
+                let status = BackendStatus::ready(
+                    "onnx",
+                    encoder.manifest().name.clone(),
+                    Some(encoder.report()),
+                );
+                (Some(Arc::new(encoder)), status)
+            }
+            Err(error) => (None, BackendStatus::failed("onnx", &error)),
         }
     }
 
