@@ -3,8 +3,11 @@ use std::path::{Path, PathBuf};
 
 use super::command::{HostProbe, WorkerCommand};
 
+#[cfg(not(windows))]
 pub const WORKER_PATH_PREFIX: &str =
     "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+#[cfg(windows)]
+pub const WORKER_PATH_PREFIX: &str = "";
 
 pub const SAFETY_OFF_FLAGS: [&str; 6] = [
     "LATTICEAI_ENABLE_TELEGRAM",
@@ -62,6 +65,7 @@ pub fn open_log(path: &Path) -> std::io::Result<File> {
 
 pub fn worker_path(probe: &dyn HostProbe) -> String {
     match probe.env_var("PATH") {
+        Some(existing) if WORKER_PATH_PREFIX.is_empty() => existing,
         Some(existing) if !existing.is_empty() => format!("{WORKER_PATH_PREFIX}:{existing}"),
         _ => WORKER_PATH_PREFIX.to_string(),
     }
@@ -158,7 +162,12 @@ mod tests {
         }
         assert_eq!(
             lookup(&env, "PATH"),
-            Some(format!("{WORKER_PATH_PREFIX}:/custom/bin").as_str())
+            Some(if cfg!(windows) {
+                "/custom/bin".to_string()
+            } else {
+                format!("{WORKER_PATH_PREFIX}:/custom/bin")
+            })
+            .as_deref()
         );
         assert_eq!(
             lookup(&env, "LATTICEAI_AGENT_ROOT").map(Path::new),
