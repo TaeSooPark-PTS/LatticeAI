@@ -285,7 +285,7 @@ Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이�
 - 완료 보고 전 릴리스 아티팩트 검증
 - 정확한 아티팩트 경로 사용
 - 업로드 또는 릴리스 명령어에 `dist/*` 사용 금지
-- 릴리스 커밋에서 `main` CI(Visual Smoke 포함)가 통과하면 `.github/workflows/release.yml`이 해당 정확한 SHA의 그린 CI 여부를 자동 검증하고, `bump_version.py --check` + `docs:check-current` + `docs:check-languages`를 실행한 뒤 `vX.Y.Z` 태그를 생성/푸시하며, 정확한 버전 아티팩트를 GitHub Release에 첨부하고 `.github/workflows/publish.yml`(CD)을 연쇄 실행합니다. 사전 릴리스 버전 상향이 자동 릴리스/CD를 즉시 트리거하지 않아야 하는 경우 커밋 메시지에 `[skip release]`를 포함하십시오.
+- `main`에는 PR, 핵심 CI 검사 전체 통과, 최신 베이스 반영을 필수로 설정합니다. 전체 CI 매트릭스는 `main` 대상 PR이나 수동 실행에서만 돕니다. `main` 푸시는 `release.yml`을 직접 실행하며, PR의 전체 CI 통과와 테스트한 트리가 머지 커밋과 일치하는지 확인합니다. `bump_version.py --check`, `docs:check-current`, `docs:check-languages`를 통과하면 태그와 해당 버전 산출물을 게시하고, 태그 트리를 독립 검증하는 `publish.yml`(CD)을 호출합니다. 유지보수·사전 릴리스 변경은 스쿼시 커밋 메시지에 `[skip release]`를 넣습니다. CI와 Release는 수동 실행을 계속 지원합니다. 여러 기여자가 합류하면 GitHub Merge Queue를 검토하되, 활성화 전에 `merge_group` CI 트리거와 큐 검증을 추가합니다.
 - GitHub Markdown 문서를 언어별로 엄격히 분리하십시오(`npm run docs:check-languages`): 표준 루트 및 `docs/*.md` 파일은 순수 영어(한국어 언어 전환 배지 외부에는 한글 0자)여야 하며, 한국어 미러는 `README.ko.md` 및 `docs/ko/*.md`에 위치합니다.
 
 예상 아티팩트 명명 규칙:

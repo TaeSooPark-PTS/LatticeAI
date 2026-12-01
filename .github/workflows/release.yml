@@ -1,22 +1,10 @@
 name: Release
 
-# Automatically triggers when `CI` (`ci.yml`) completes on `main` (auto-tagging
-# & releasing any new unreleased version in package.json, while cleanly
-# skipping ordinary already-tagged commits), and also supports manual tag push
-# or workflow_dispatch.
-#
-# Hard-enforces completed green `CI` (`ci.yml` — including Rust, Python matrix,
-# Frontend 100% coverage, Integration smoke, Build, and Visual Smoke) on the
-# exact commit SHA before building, signing, publishing the GitHub Release, or
-# chaining CD (`publish.yml`). If CI failed or never ran on the commit, Release
-# and CD are strictly blocked.
-
+# Automatic releases use the green, up-to-date PR tree already tested before merging.
+# Manual releases can also use a full dispatched CI run on the exact main commit.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
   push:
+    branches: [main]
     tags:
       - 'v*'
       - '[0-9]*'
@@ -27,7 +15,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: release-${{ github.event.workflow_run.head_sha || github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 # GitHub is migrating JS actions to Node.js 24 (Node 20 removed 2026-09-16).
@@ -42,94 +30,70 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read
     outputs:
       should_release: ${{ steps.gate.outputs.should_release }}
       version: ${{ steps.gate.outputs.version }}
       tag: ${{ steps.gate.outputs.tag }}
       sha: ${{ steps.gate.outputs.sha }}
     steps:
-      - name: Skip when triggered by non-push or failed CI workflow_run
-        id: precheck
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            if [ "${{ github.event.workflow_run.event }}" != "push" ] || [ "${{ github.event.workflow_run.head_branch }}" != "main" ]; then
-              echo "proceed=false" >> "$GITHUB_OUTPUT"
-              echo "Skipping auto-release: CI run was not a push to main."
-              exit 0
-            fi
-            if [ "${{ github.event.workflow_run.conclusion }}" != "success" ]; then
-              echo "proceed=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::CI did not succeed (conclusion=${{ github.event.workflow_run.conclusion }}); Release & CD blocked."
-              exit 0
-            fi
-          fi
-          echo "proceed=true" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.precheck.outputs.proceed == 'true'
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Verify green CI on exact commit SHA & auto-tag unreleased versions
+      - name: Verify release CI and tag exact version
         id: gate
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ steps.precheck.outputs.proceed }}" != "true" ]; then
+          SHA="$(git rev-parse HEAD)"
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            COMMIT_MSG="$(git log -1 --pretty=%B "$SHA")"
+            if grep -qiE '\[(skip release|no release)\]' <<< "$COMMIT_MSG"; then
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Commit $SHA opts out of automatic release."
+              exit 0
+            fi
+            PROOF_ARGS=()
+          else
+            PROOF_ARGS=(--allow-manual)
+          fi
+
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="$GITHUB_REF_NAME"
+            test "${TAG#v}" = "$VERSION"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+
+          EXISTING="$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] &&
+             [ -n "$EXISTING" ] && gh release view "$TAG" --json isDraft --jq '.isDraft == false' | grep -qx true; then
             echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$TAG already has a GitHub Release."
             exit 0
           fi
 
-          SHA="$(git rev-parse HEAD)"
-          OK="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
-          if [ "${OK:-0}" -lt 1 ]; then
-            echo "::error::Release & CD blocked: CI (ci.yml) has no completed success run for commit ${SHA}."
-            exit 1
-          fi
-          echo "Verified CI passed on commit ${SHA} (${OK} successful run(s))."
+          python3 scripts/verify_release_ci.py "$SHA" "${PROOF_ARGS[@]}"
+          python3 scripts/bump_version.py "$VERSION" --check
+          npm run docs:check-current
+          npm run docs:check-languages
 
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            TAG="${GITHUB_REF_NAME}"
+          if [ -z "$EXISTING" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            THEME="$(sed -n 's/^const releaseTheme = "\(.*\)";$/\1/p' scripts/check_current_release_docs.mjs)"
+            test -n "$THEME"
+            git tag -a "$TAG" -m "Lattice AI $TAG — $THEME" "$SHA"
+            git push origin "refs/tags/$TAG"
           else
-            VERSION="$(node -p "require('./package.json').version")"
-            TAG="v${VERSION}"
-          fi
-
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            COMMIT_MSG="$(git log -1 --pretty=%B "${SHA}")"
-            if echo "${COMMIT_MSG}" | grep -qiE '\[(skip release|no release)\]'; then
-              echo "should_release=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::Commit ${SHA} includes [skip release] / [no release] — skipping automatic Release & CD."
-              exit 0
-            fi
-            if [ -n "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]; then
-              if gh release view "${TAG}" >/dev/null 2>&1; then
-                echo "should_release=false" >> "$GITHUB_OUTPUT"
-                echo "Tag ${TAG} and GitHub Release already exist on origin — ordinary main commit, skipping Release & CD."
-                exit 0
-              fi
-              echo "::notice::Tag ${TAG} exists on origin without a published GitHub Release — resuming Release & CD."
-              python3 scripts/bump_version.py "${VERSION}" --check
-              node scripts/check_current_release_docs.mjs
-              node scripts/check_doc_languages.mjs
-            else
-              # Guard against accidental partial version bumps: require every manifest
-              # (package.json, pyproject.toml, Cargo.toml, tauri.conf.json, VSIX, markers)
-              # AND release docs / language gates to match VERSION before auto-tagging.
-              python3 scripts/bump_version.py "${VERSION}" --check
-              node scripts/check_current_release_docs.mjs
-              node scripts/check_doc_languages.mjs
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              THEME="$(sed -n 's/^const releaseTheme = "\(.*\)";$/\1/p' scripts/check_current_release_docs.mjs)"
-              test -n "${THEME}"
-              git tag -a "${TAG}" -m "Lattice AI ${TAG} — ${THEME}" "${SHA}"
-              git push origin "${TAG}"
-              echo "Auto-created and pushed tag ${TAG} at CI-verified commit ${SHA}."
-            fi
+            git fetch --no-tags origin "refs/tags/$TAG"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
           fi
 
           echo "should_release=true" >> "$GITHUB_OUTPUT"
@@ -455,6 +419,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read
     uses: ./.github/workflows/publish.yml
     with:
       tag: ${{ needs.verify-ci.outputs.tag }}

@@ -13,10 +13,10 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 
 | Workflow | File | Triggers | Purpose |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | push/PR to `main` | 10-job parallel gate: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS matrix, Integration smoke, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and PR + `main` Playwright Visual Smoke (`visual`) |
-| Release | `.github/workflows/release.yml` | `workflow_run` (`CI` completed on `main`), tags `v*` / `[0-9]*`, dispatch | Hard-enforces completed green `CI` on exact commit SHA, supports `[skip release]` opt-out, verifies full multi-manifest version consistency (`bump_version.py --check`) + docs/language gates before auto-tagging unreleased versions on `main`, builds & smoke-verifies core assets + Apple Silicon macOS DMG, attaches GitHub Release assets, and chains CD via `workflow_call` |
-| CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently re-enforces green `CI` on exact commit SHA, reuses checksum-verified GitHub Release assets (zero duplicate build), publishes npm / PyPI / Marketplace / Open VSX (idempotent), and skips macOS runner allocation when DMG already exists |
-| Visual Smoke | `.github/workflows/visual.yml` | nightly cron, dispatch | Scheduled / on-demand Playwright visual smoke with cached Chromium and fast-path shared-lib check (PR and `main` push visual smoke run inside `ci.yml`) |
+| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch | 14-job parallel gate: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS matrix, Integration smoke, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`) |
+| Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs before tagging, builds and attaches artifacts, and chains CD |
+| CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently verifies CI for the exact tagged tree, reuses checksum-verified release artifacts, and publishes idempotently |
+| Visual Smoke | `.github/workflows/visual.yml` | nightly cron, dispatch | Scheduled / on-demand Playwright visual smoke with cached Chromium and fast-path shared-lib check |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + CycloneDX SBOMs |
@@ -87,10 +87,10 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
 1. **Strict fail-closed CI verification:**
-   - Both `release.yml` (`verify-ci`) and `publish.yml` (`publish`) query the GitHub Actions API for `ci.yml` runs matching `git rev-parse HEAD` with `status=completed` and `conclusion == "success"`.
-   - If `CI` failed or never completed cleanly on that exact SHA, Release and CD exit non-zero and **never deploy**.
+   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.py` to verify the 14 required jobs, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
+   - If any check is missing or non-success, the PR branch is behind, or the trees differ, Release and CD stop. Manual releases may use a successful full CI dispatch on the exact `main` SHA.
 2. **Automatic post-CI release & premature-bump protection:**
-   - When `CI` completes with `success` on a `main` push, `release.yml` fires automatically via `workflow_run`.
+   - A push to `main` starts `release.yml` directly without a duplicate full CI run.
    - If the commit message contains `[skip release]` or `[no release]`, auto-release is cleanly skipped (`should_release=false`).
    - If `v<version>` already exists on `origin`, ordinary `main` commits are cleanly skipped.
    - Before auto-creating and pushing tag `v<version>`, `verify-ci` runs:
@@ -105,6 +105,8 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
+Require pull requests and up-to-date branches (`strict: true`). Keep all 14 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+
 Required status checks (blocking):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
@@ -117,6 +119,7 @@ Required status checks (blocking):
 - `Rust (agent, platform, chat & host)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`
+- `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`
 
