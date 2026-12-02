@@ -14,7 +14,7 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.2.1_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+[**Lattice AI_15.3.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
 
 [화면 둘러보기](output/release/v15.3.0/SCREENSHOT_INDEX.md)
 
@@ -29,7 +29,7 @@ Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.2.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.3.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -47,10 +47,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.2.1.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.3.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
 기본 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 정해진 규칙으로 동작하며 모델을 호출하지 않습니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.3.0 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.2.1.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.3.0 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.3.0.md) · [변경 이력](docs/ko/CHANGELOG.md)
