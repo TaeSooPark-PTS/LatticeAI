@@ -50,7 +50,7 @@ class LoadedHandle:
 
 
 def _mlx_available() -> bool:
-    return importlib.util.find_spec("mlx.core") is not None
+    return importlib.util.find_spec("mlx") is not None
 
 
 def _clear_mlx_cache() -> None:
@@ -135,7 +135,9 @@ class MlxRuntime:
                 draft_model, _ = lm_load(draft_path)
             return LoadedHandle("mlx_lm", model, tokenizer, draft_model=draft_model)
         except Exception as lm_exc:
-            raise RuntimeError(f"mlx_vlm failed ({vlm_error}); mlx_lm failed ({lm_exc})") from lm_exc
+            raise RuntimeError(
+                f"mlx_vlm failed ({vlm_error}); mlx_lm failed ({lm_exc})"
+            ) from lm_exc
 
     def _build_prompt(self, handle: LoadedHandle, req: GenerateRequest) -> str:
         messages = []
@@ -146,11 +148,15 @@ class MlxRuntime:
             from mlx_vlm.prompt_utils import apply_chat_template
 
             images = [req.image_path] if req.image_path else []
-            prompt = apply_chat_template(handle.processor, handle.config, req.message, num_images=len(images))
+            prompt = apply_chat_template(
+                handle.processor, handle.config, req.message, num_images=len(images)
+            )
         else:
             tokenizer = handle.processor
             if hasattr(tokenizer, "apply_chat_template"):
-                prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+                prompt = tokenizer.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=True
+                )
             else:
                 prompt = f"{req.system}\n\n{req.message}".strip()
         if req.prefix:
@@ -206,7 +212,9 @@ class MlxRuntime:
             return
         from mlx_lm import stream_generate as lm_stream
 
-        for piece in lm_stream(handle.model, handle.processor, prompt=prompt, max_tokens=req.max_tokens):
+        for piece in lm_stream(
+            handle.model, handle.processor, prompt=prompt, max_tokens=req.max_tokens
+        ):
             text = getattr(piece, "text", piece)
             if text:
                 yield str(text)
@@ -220,9 +228,13 @@ def _check_token(request: Request, expected: str) -> None:
         raise HTTPException(status_code=403, detail="invalid worker token")
 
 
-def create_worker_app(runtime: Optional[MlxRuntime] = None, token: Optional[str] = None) -> FastAPI:
+def create_worker_app(
+    runtime: Optional[MlxRuntime] = None, token: Optional[str] = None
+) -> FastAPI:
     mlx = runtime or MlxRuntime()
-    expected_token = token if token is not None else os.environ.get(WORKER_TOKEN_ENV, "")
+    expected_token = (
+        token if token is not None else os.environ.get(WORKER_TOKEN_ENV, "")
+    )
     app = FastAPI(title="LatticeAI MLX Worker", version=__version__)
 
     @app.get("/health")
@@ -244,7 +256,9 @@ def create_worker_app(runtime: Optional[MlxRuntime] = None, token: Optional[str]
     async def mlx_load(req: LoadRequest, request: Request) -> Dict[str, Any]:
         _check_token(request, expected_token)
         try:
-            loader_kind = await asyncio.to_thread(mlx.load, req.model_id, req.path, req.draft_path)
+            loader_kind = await asyncio.to_thread(
+                mlx.load, req.model_id, req.path, req.draft_path
+            )
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"status": "ok", "model_id": req.model_id, "loader_kind": loader_kind}

@@ -13,7 +13,7 @@ FROM rust:1.100-slim-trixie@sha256:331d9dba6516301a0f22f629a544e74d4ae0e331fc8c2
 
 WORKDIR /build/rust
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev libstdc++-14-dev ca-certificates \
+    pkg-config libssl-dev libstdc++-14-dev ca-certificates cmake clang libclang-dev g++ \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
@@ -43,7 +43,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=host-builder --chown=lattice:lattice --chmod=0755 /build/rust/target/release/lattice-host /usr/local/bin/lattice-host
 COPY --chown=lattice:lattice pyproject.toml MANIFEST.in README.md LICENSE ./
 COPY --chown=lattice:lattice latticeai/ ./latticeai/
-COPY --chown=lattice:lattice lattice_brain/ ./lattice_brain/
 COPY --chown=lattice:lattice --from=frontend-builder /build/static/ ./static/
 COPY --chown=lattice:lattice skills/ ./skills/
 COPY --chown=lattice:lattice plugins/ ./plugins/
