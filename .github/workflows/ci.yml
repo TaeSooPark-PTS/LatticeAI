@@ -61,14 +61,21 @@ jobs:
         run: npm run test:frontend:coverage
 
   test:
-    name: Test (MLX worker Python ${{ matrix.python-version }} on ${{ matrix.os }})
+    name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["3.11"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.14"
+          - os: macos-latest
+            python-version: "3.11"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,7 +87,7 @@ jobs:
           cache: pip
 
       - name: Set up Node (OpenAPI drift check leg only)
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -88,7 +95,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.11" ]; then
             pip install -e "." pytest pytest-asyncio httpx ruff "mypy>=1.14,<2"
             npm ci
           else
@@ -96,14 +103,14 @@ jobs:
           fi
 
       - name: Check OpenAPI sync
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: |
           npm run frontend:openapi:check
           mkdir -p openapi-artifacts
           cp frontend/openapi.json frontend/src/api/openapi.ts openapi-artifacts/
 
       - name: Upload OpenAPI artifacts
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: openapi-generated
@@ -111,7 +118,7 @@ jobs:
           retention-days: 1
 
       - name: Lint and typecheck Python
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: npm run lint:python
 
       - name: Run MLX worker contract tests
