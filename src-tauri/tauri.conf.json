@@ -29,6 +29,9 @@
       "../static/icons/icon-192.png",
       "../static/icons/icon-512.png"
     ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
     "resources": [
       "../requirements.txt",
       "../latticeai",

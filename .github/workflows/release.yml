@@ -288,6 +288,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: npm run desktop:tauri:build
 
       - name: Sign, notarize, and verify the Developer ID DMG
@@ -333,7 +334,7 @@ jobs:
           MAIN_BIN="$(find "${MOUNTED_APP}/Contents/MacOS" -maxdepth 1 -type f -perm +111 | head -n 1)"
           test -n "${MAIN_BIN}"
           file "${MAIN_BIN}" | grep -q "arm64"
-          python -c "import scripts.release_smoke as rs; rs.smoke_static_assets('${V}'); rs.smoke_tauri('${V}', launch=False)"
+          node scripts/release_smoke.mjs "${V}" --macos-tauri
 
       - name: Stage macOS DMG and checksum
         run: |
@@ -424,7 +425,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          python -c "import os, scripts.release_smoke as rs; rs.smoke_static_assets(os.environ['VERSION'])"
+          node scripts/release_smoke.mjs "$env:VERSION" --static-only
 
       - name: Stage Windows installers and checksums
         shell: pwsh
