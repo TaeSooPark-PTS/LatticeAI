@@ -94,6 +94,49 @@ test("check_current_release_docs catches brittle counts and stale artifacts", ()
   }
 });
 
+test("check_current_release_docs catches stale README links and feature status titles", () => {
+  const dir = makeFixture((root, version) => {
+    const readmePath = path.join(root, "README.md");
+    fs.writeFileSync(
+      readmePath,
+      fs
+        .readFileSync(readmePath, "utf8")
+        .replace(`releases/download/v${version}/`, "releases/download/v0.0.1/")
+        .replace(`Lattice AI_${version}_`, "Lattice AI_0.0.1_")
+        .replace(`git clone --branch v${version}`, "git clone --branch v0.0.1")
+        .replace(`RELEASE_NOTES_v${version}.md`, "RELEASE_NOTES_v0.0.1.md"),
+    );
+    const statusPath = path.join(root, "FEATURE_STATUS.md");
+    fs.writeFileSync(
+      statusPath,
+      fs.readFileSync(statusPath, "utf8").replace(`(v${version})`, "(v0.0.1)"),
+    );
+    const statusKoPath = path.join(root, "docs/ko/FEATURE_STATUS.md");
+    fs.writeFileSync(
+      statusKoPath,
+      fs.readFileSync(statusKoPath, "utf8").replace(`(v${version})`, "(v0.0.1)"),
+    );
+  });
+  try {
+    assert.throws(
+      () => execFileSync(process.execPath, [checker, "--root", dir], { encoding: "utf8", stdio: "pipe" }),
+      (err) => {
+        const msg = `${err.stdout ?? ""}${err.stderr ?? ""}`;
+        return (
+          msg.includes("README.md: stale download link version") &&
+          msg.includes("README.md: stale desktop artifact version") &&
+          msg.includes("README.md: stale git clone branch version") &&
+          msg.includes("README.md: stale release notes link version") &&
+          msg.includes("FEATURE_STATUS.md: title must include") &&
+          msg.includes("docs/ko/FEATURE_STATUS.md: title must include")
+        );
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("check_current_release_docs passes on the current repository", () => {
   const out = execFileSync(process.execPath, [checker], { cwd: repo, encoding: "utf8" });
   assert.match(out, /synchronized for/);
