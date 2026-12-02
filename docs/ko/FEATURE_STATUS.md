@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](FEATURE_STATUS.md)
 
-# Lattice AI 기능 현황 (v15.2.1)
+# Lattice AI 기능 현황 (v15.3.0)
 
 현재 릴리스: **15.3.0 — Native Runtime, Living Studio**.
 

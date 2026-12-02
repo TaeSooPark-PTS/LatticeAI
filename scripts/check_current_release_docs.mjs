@@ -16,6 +16,7 @@ const escapedVersion = version.replaceAll(".", "\\.");
 const currentReleaseFiles = [
   "AGENTS.md",
   "README.md",
+  "README.ko.md",
   "FEATURE_STATUS.md",
   "PRIVACY.md",
   "SECURITY.md",
@@ -127,6 +128,12 @@ requireIncludes("SECURITY.md", `${version.split(".").slice(0, 2).join(".")}.x (l
 
 for (const statusDoc of ["FEATURE_STATUS.md", "docs/ko/FEATURE_STATUS.md"]) {
   const text = read(statusDoc);
+  const titleMatch = text.match(/^#\s+(.+)$/m);
+  if (!titleMatch || !titleMatch[1].includes(`(v${version})`)) {
+    errors.push(
+      `${statusDoc}: title must include (v${version}), found ${JSON.stringify(titleMatch ? titleMatch[1] : "")}`,
+    );
+  }
   if (/\b\d[\d,]*\s+(?:test files|tests|개 테스트)\b/i.test(text)) {
     errors.push(`${statusDoc}: brittle hard-coded test count found`);
   }
@@ -168,6 +175,23 @@ for (const rel of [
 
 for (const readmeRel of ["README.md", "README.ko.md"]) {
   const readme = read(readmeRel);
+  const versionedPatterns = [
+    { label: "download link", regex: /releases\/download\/v(\d+\.\d+\.\d+)/g },
+    { label: "desktop artifact", regex: /Lattice[ .]AI_(\d+\.\d+\.\d+)/g },
+    { label: "git clone branch", regex: /git clone --branch v(\d+\.\d+\.\d+)/g },
+    { label: "release notes link", regex: /RELEASE_NOTES_v(\d+\.\d+\.\d+)\.md/g },
+  ];
+  for (const { label, regex } of versionedPatterns) {
+    const matches = [...readme.matchAll(regex)];
+    if (matches.length === 0) {
+      errors.push(`${readmeRel}: missing ${label} reference for ${version}`);
+    }
+    for (const match of matches) {
+      if (match[1] !== version) {
+        errors.push(`${readmeRel}: stale ${label} version ${match[0]} (expected ${version})`);
+      }
+    }
+  }
   const mediaRefs = [...readme.matchAll(/\]\((output\/release\/v[^)]+)\)/g)].map((m) => m[1]);
   if (mediaRefs.length === 0) {
     errors.push(`${readmeRel}: no release evidence media references found`);

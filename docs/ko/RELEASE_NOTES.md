@@ -233,10 +233,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.2.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.3.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.3.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.0.md)
 - [v15.2.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.1.md)
 - [v15.2.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.0.md)
 - [v15.1.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.1.0.md)
