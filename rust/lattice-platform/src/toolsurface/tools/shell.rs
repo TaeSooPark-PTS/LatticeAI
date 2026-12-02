@@ -428,7 +428,7 @@ mod tests {
         let workspace = Workspace::new(dir.path().join("ws")).expect("ws");
         std::fs::write(
             workspace.root().join("package.json"),
-            r#"{"scripts": {"build": "node -e \"process.exit(0)\""}}"#,
+            r#"{"scripts": {"build": "exit 0"}}"#,
         )
         .expect("manifest");
         let auth = {
