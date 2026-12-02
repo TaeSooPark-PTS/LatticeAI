@@ -6,6 +6,16 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.3.1] - 2026-12-02 — Native Runtime, Living Studio
+
+- Routes every sandboxed run through the Rust harness: the new `lattice-harness-api` `sandbox` contract (`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`) and `lattice-harness::sandbox::GovernedSandbox` refuse runs whose filesystem, network, or process-limit isolation cannot be enforced (`sandbox_denied`) and classify violations; `GET /harness/status` reports `sandbox` readiness.
+- Linux `bwrap` now installs a real seccomp-bpf filter (x86_64/aarch64) through a sealed `memfd` passed as `--seccomp <fd>`. 15.3.0 declared seccomp but passed no filter. `loopback_only` keeps a private network namespace, and output over `max_output_bytes` is spooled with handles.
+- Windows children are created suspended and resumed only after a checked `AssignProcessToJobObject`; a failed assignment terminates them. Each run uses its own AppContainer profile with minimal, revoked-after-run ACLs on the read/write roots and no network capabilities when the network is denied. Oversized output is spooled.
+- `EmbeddedSlot::load()` serializes loads with `load_lock`, keeps `snapshot()` / `acquire()` non-blocking while weights load, resets `starting` through a drop guard on cancellation, and discards weights when an engine is turned off mid-load. `EngineTogglesCard` surfaces toggle failures through the actionable error dialog with retry.
+- Fixed `cargo xtask bump-version` to edit JSON version fields in place (it re-serialized manifests with sorted keys) and `npm run test:integration` to run the native `lattice-host` integration suites (it still pointed at the Python integration directory removed in 15.3.0).
+
+[Release notes](releases/RELEASE_NOTES_v15.3.1.md).
+
 ## [15.3.0] - 2026-12-02 — Native Runtime, Living Studio
 
 - Completed the full Rust-native runtime migration: `lattice-host` (`gateway::runtime_api`) natively serves `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr` (`whisper-rs` + `symphonia`), `/worker/extract`, and `/worker/parse` (`pdfium-render` + table reconstruction parity-verified against `pdfplumber`).

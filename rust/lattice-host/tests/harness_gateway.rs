@@ -308,6 +308,17 @@ async fn role_servers_answer_over_their_sockets_and_status_reports_them() {
     assert_eq!(status["enabled"], true);
     assert_eq!(status["kill_switch"]["engaged"], false);
     assert!(status["tcc"]["accessibility"].is_string());
+    let sandbox = &status["sandbox"];
+    assert!(sandbox["backend"].is_string(), "{status}");
+    assert!(sandbox["isolation"]["filesystem"].is_string(), "{status}");
+    assert_eq!(
+        sandbox["ready"],
+        sandbox["unmet"].as_array().is_some_and(Vec::is_empty)
+    );
+    if cfg!(target_os = "macos") {
+        assert_eq!(sandbox["backend"], "macos-seatbelt");
+        assert_eq!(sandbox["ready"], true);
+    }
     let roles = status["roles"].as_array().expect("roles");
     assert_eq!(roles.len(), 3);
     assert!(roles.iter().all(|role| role["running"] == true));

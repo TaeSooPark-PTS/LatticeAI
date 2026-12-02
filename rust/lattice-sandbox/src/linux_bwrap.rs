@@ -1,12 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_harness_api::code::{ExecRequest, ExecResult, SandboxExecutor, SandboxKind};
+use lattice_harness_api::code::{
+    ExecRequest, ExecResult, SandboxExecutor, SandboxKind, SandboxProfile,
+};
+use lattice_harness_api::sandbox::{IsolationLevel, SandboxBackend, SandboxIsolation};
 use lattice_harness_api::security::NetworkPolicy;
 use lattice_harness_api::tool::OutputSpool;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 use crate::config::SandboxConfig;
+#[cfg(any(target_os = "linux", test))]
+use crate::output::{Captured, StreamSpooler};
 use crate::spool::FileSpool;
 
 pub const FIXED_BWRAP_PATHS: [&str; 3] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
@@ -24,27 +29,44 @@ const SYSTEM_RO_DIRS: [&str; 6] = [
 pub struct BwrapSpec {
     pub args: Vec<String>,
     pub seccomp_required: bool,
+    pub seccomp_fd: Option<i32>,
     pub network_isolated: bool,
+}
+
+fn bind_args(args: &mut Vec<String>, flag: &str, roots: &[String]) {
+    for root in roots {
+        let canonical = Path::new(root)
+            .canonicalize()
+            .unwrap_or_else(|_| PathBuf::from(root));
+        let text = canonical.to_string_lossy().into_owned();
+        args.push(flag.to_string());
+        args.push(text.clone());
+        args.push(text);
+    }
 }
 
 pub fn build_bwrap_spec(
     request: &ExecRequest,
     program: &Path,
     cwd: &Path,
+    seccomp_fd: Option<i32>,
 ) -> HarnessResult<BwrapSpec> {
-    let mut args = vec![
-        "--unshare-all".to_string(),
-        "--die-with-parent".to_string(),
-        "--new-session".to_string(),
-        "--proc".to_string(),
-        "/proc".to_string(),
-        "--dev".to_string(),
-        "/dev".to_string(),
-        "--tmpfs".to_string(),
-        "/tmp".to_string(),
-        "--clearenv".to_string(),
-    ];
-    let network_isolated = matches!(request.profile.network, NetworkPolicy::DenyAll);
+    let mut args: Vec<String> = [
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--clearenv",
+    ]
+    .iter()
+    .map(|arg| arg.to_string())
+    .collect();
+    let network_isolated = !matches!(request.profile.network, NetworkPolicy::Allowlist { .. });
     if !network_isolated {
         args.push("--share-net".to_string());
     }
@@ -55,36 +77,23 @@ pub fn build_bwrap_spec(
             args.push(dir.to_string());
         }
     }
-    for root in &request.profile.read_roots {
-        let canonical = Path::new(root)
-            .canonicalize()
-            .unwrap_or_else(|_| PathBuf::from(root));
-        let text = canonical.to_string_lossy().into_owned();
-        args.push("--ro-bind".to_string());
-        args.push(text.clone());
-        args.push(text);
-    }
-    for root in &request.profile.write_roots {
-        let canonical = Path::new(root)
-            .canonicalize()
-            .unwrap_or_else(|_| PathBuf::from(root));
-        let text = canonical.to_string_lossy().into_owned();
-        args.push("--bind".to_string());
-        args.push(text.clone());
-        args.push(text);
-    }
+    bind_args(&mut args, "--ro-bind", &request.profile.read_roots);
+    bind_args(&mut args, "--bind", &request.profile.write_roots);
     args.push("--chdir".to_string());
     args.push(cwd.to_string_lossy().into_owned());
-    args.push("--setenv".to_string());
-    args.push("PATH".to_string());
-    args.push("/usr/local/bin:/usr/bin:/bin".to_string());
-    args.push("--setenv".to_string());
-    args.push("TMPDIR".to_string());
-    args.push("/tmp".to_string());
+    for (key, value) in [("PATH", "/usr/local/bin:/usr/bin:/bin"), ("TMPDIR", "/tmp")] {
+        args.push("--setenv".to_string());
+        args.push(key.to_string());
+        args.push(value.to_string());
+    }
     for (key, value) in &request.profile.env {
         args.push("--setenv".to_string());
         args.push(key.clone());
         args.push(value.clone());
+    }
+    if let Some(fd) = seccomp_fd {
+        args.push("--seccomp".to_string());
+        args.push(fd.to_string());
     }
     args.push("--".to_string());
     args.push(program.to_string_lossy().into_owned());
@@ -92,6 +101,7 @@ pub fn build_bwrap_spec(
     Ok(BwrapSpec {
         args,
         seccomp_required: true,
+        seccomp_fd,
         network_isolated,
     })
 }
@@ -103,9 +113,44 @@ pub fn find_bwrap_binary() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+pub fn bwrap_isolation(profile: &SandboxProfile, bwrap_available: bool) -> SandboxIsolation {
+    let native = cfg!(target_os = "linux")
+        && bwrap_available
+        && crate::seccomp::SeccompArch::native().is_some();
+    let level = |ok: bool| {
+        if ok {
+            IsolationLevel::Enforced
+        } else {
+            IsolationLevel::Unverified
+        }
+    };
+    let network_ok = !matches!(profile.network, NetworkPolicy::Allowlist { .. });
+    SandboxIsolation {
+        backend: SandboxBackend::LinuxBwrap,
+        filesystem: level(native),
+        network: level(native && network_ok),
+        syscall_filter: level(native),
+        process_limits: level(native),
+        app_container: IsolationLevel::NotApplicable,
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn bwrap_violations(timed_out: bool, memory: bool, stderr: &str) -> Vec<String> {
+    let mut violations = crate::seatbelt::stderr_violations(stderr);
+    if timed_out {
+        violations.push("wall_time_exceeded".to_string());
+    }
+    if memory {
+        violations.push("memory_exceeded".to_string());
+    }
+    violations
+}
+
 pub struct LinuxBwrapExecutor {
-    _config: Arc<SandboxConfig>,
-    _spool: Arc<dyn OutputSpool>,
+    config: Arc<SandboxConfig>,
+    #[cfg(any(target_os = "linux", test))]
+    spooler: StreamSpooler,
 }
 
 impl LinuxBwrapExecutor {
@@ -115,14 +160,73 @@ impl LinuxBwrapExecutor {
     }
 
     pub fn with_spool(config: SandboxConfig, spool: Arc<dyn OutputSpool>) -> Self {
+        #[cfg(not(any(target_os = "linux", test)))]
+        let _ = spool;
         Self {
-            _config: Arc::new(config),
-            _spool: spool,
+            config: Arc::new(config),
+            #[cfg(any(target_os = "linux", test))]
+            spooler: StreamSpooler::new(spool),
         }
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+impl LinuxBwrapExecutor {
+    pub(crate) async fn finish(
+        &self,
+        request: &ExecRequest,
+        cwd: &Path,
+        raw: RawBwrap,
+    ) -> HarnessResult<ExecResult> {
+        use lattice_harness_api::code::StackTraceExtractor;
+
+        let stderr_full = String::from_utf8_lossy(&raw.stderr.kept).into_owned();
+        let failure = crate::stacktrace::StackTraceParser
+            .extract(&stderr_full, &crate::output::workspace_root(request, cwd));
+        let memory = crate::output::memory_exceeded(&stderr_full);
+        let violations = bwrap_violations(raw.timed_out, memory, &stderr_full);
+        let streams = self
+            .spooler
+            .render_pair(
+                &request.run_id,
+                raw.stdout,
+                raw.stderr,
+                request.profile.limits.max_output_bytes,
+            )
+            .await?;
+        Ok(ExecResult {
+            exit_code: raw.exit_code,
+            signal: raw.signal,
+            stdout: streams.stdout,
+            stderr: streams.stderr,
+            stdout_handle: streams.stdout_handle,
+            stderr_handle: streams.stderr_handle,
+            timed_out: raw.timed_out,
+            memory_exceeded: memory,
+            wall_ms: raw.wall_ms,
+            failure,
+            sandbox_violations: violations,
+            isolation: bwrap_isolation(&request.profile, true),
+            diagnostics: Vec::new(),
+        })
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) struct RawBwrap {
+    pub exit_code: i32,
+    pub signal: Option<i32>,
+    pub stdout: Captured,
+    pub stderr: Captured,
+    pub timed_out: bool,
+    pub wall_ms: u64,
+}
+
 impl SandboxExecutor for LinuxBwrapExecutor {
+    fn isolation(&self, profile: &SandboxProfile) -> SandboxIsolation {
+        bwrap_isolation(profile, find_bwrap_binary().is_some())
+    }
+
     fn execute<'a>(&'a self, request: ExecRequest) -> BoxFuture<'a, HarnessResult<ExecResult>> {
         Box::pin(async move {
             match request.profile.kind {
@@ -135,85 +239,17 @@ impl SandboxExecutor for LinuxBwrapExecutor {
             }
             #[cfg(not(target_os = "linux"))]
             {
-                let _ = request;
+                let _ = (&self.config, &request);
                 Err(HarnessError::unsupported(
                     "linux bwrap sandbox requires Linux",
                 ))
             }
             #[cfg(target_os = "linux")]
             {
-                use std::process::Stdio;
-                use std::time::{Duration, Instant};
-
-                use lattice_harness_api::code::StackTraceExtractor;
-                use tokio::process::Command;
-
-                let bwrap = find_bwrap_binary().ok_or_else(|| {
-                    HarnessError::not_found(
-                        "bubblewrap (bwrap) is not installed in /usr/bin/bwrap or /bin/bwrap",
-                    )
-                })?;
-                let program = Path::new(&request.program).canonicalize().map_err(|e| {
-                    HarnessError::not_found(format!("program {}: {e}", request.program))
-                })?;
-                let cwd = crate::fsutil::canonical_dir(&request.cwd)?;
-                let spec = build_bwrap_spec(&request, &program, &cwd)?;
-                let started = Instant::now();
-                let mut cmd = Command::new(&bwrap);
-                cmd.args(&spec.args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .kill_on_drop(true);
-                let child = cmd
-                    .spawn()
-                    .map_err(|e| HarnessError::internal(format!("failed to spawn bwrap: {e}")))?;
-                let timeout = Duration::from_millis(request.profile.limits.wall_ms.max(1000));
-                let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
-                    Ok(Ok(out)) => (out, false),
-                    Ok(Err(e)) => {
-                        return Err(HarnessError::internal(format!("bwrap wait failed: {e}")))
-                    }
-                    Err(_) => {
-                        return Ok(ExecResult {
-                            exit_code: -1,
-                            signal: Some(9),
-                            stdout: String::new(),
-                            stderr: "sandbox execution timed out".to_string(),
-                            stdout_handle: None,
-                            stderr_handle: None,
-                            timed_out: true,
-                            memory_exceeded: false,
-                            wall_ms: started.elapsed().as_millis() as u64,
-                            failure: None,
-                            sandbox_violations: vec!["wall_time_exceeded".to_string()],
-                        });
-                    }
-                };
-                let (out, timed_out) = output;
-                let stdout_text = String::from_utf8_lossy(&out.stdout).into_owned();
-                let stderr_text = String::from_utf8_lossy(&out.stderr).into_owned();
-                let workspace_root = request
-                    .profile
-                    .write_roots
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| cwd.to_string_lossy().into_owned());
-                let failure =
-                    crate::stacktrace::StackTraceParser.extract(&stderr_text, &workspace_root);
-                Ok(ExecResult {
-                    exit_code: out.status.code().unwrap_or(-1),
-                    signal: None,
-                    stdout: stdout_text,
-                    stderr: stderr_text,
-                    stdout_handle: None,
-                    stderr_handle: None,
-                    timed_out,
-                    memory_exceeded: false,
-                    wall_ms: started.elapsed().as_millis() as u64,
-                    failure,
-                    sandbox_violations: Vec::new(),
-                })
+                let (program, cwd) = crate::linux_launch::validate(&request)?;
+                let raw =
+                    crate::linux_launch::launch(&self.config, &request, &program, &cwd).await?;
+                self.finish(&request, &cwd, raw).await
             }
         })
     }
@@ -224,6 +260,23 @@ mod tests {
     use super::*;
     use lattice_harness_api::code::SandboxProfile;
     use lattice_harness_api::ids::RunId;
+    use lattice_harness_api::tool::OutputHandle;
+
+    fn request_in(rw: &Path, ro: &Path) -> ExecRequest {
+        let mut profile = SandboxProfile::workspace_default(rw.to_string_lossy().into_owned());
+        profile.read_roots = vec![ro.to_string_lossy().into_owned()];
+        profile.write_roots = vec![rw.to_string_lossy().into_owned()];
+        profile.network = NetworkPolicy::DenyAll;
+        profile.env.insert("CUSTOM".into(), "1".into());
+        ExecRequest {
+            run_id: RunId::new("run-1"),
+            program: "/bin/echo".into(),
+            args: vec!["hello".into()],
+            cwd: rw.to_string_lossy().into_owned(),
+            stdin: None,
+            profile,
+        }
+    }
 
     #[test]
     fn bwrap_spec_isolates_namespaces_and_binds_roots() {
@@ -232,20 +285,8 @@ mod tests {
         let rw = dir.path().join("rw");
         std::fs::create_dir_all(&ro).expect("ro");
         std::fs::create_dir_all(&rw).expect("rw");
-        let mut profile = SandboxProfile::workspace_default(rw.to_string_lossy().into_owned());
-        profile.read_roots = vec![ro.to_string_lossy().into_owned()];
-        profile.write_roots = vec![rw.to_string_lossy().into_owned()];
-        profile.network = NetworkPolicy::DenyAll;
-        profile.env.insert("CUSTOM".into(), "1".into());
-        let request = ExecRequest {
-            run_id: RunId::new("run-1"),
-            program: "/bin/echo".into(),
-            args: vec!["hello".into()],
-            cwd: rw.to_string_lossy().into_owned(),
-            stdin: None,
-            profile,
-        };
-        let spec = build_bwrap_spec(&request, Path::new("/bin/echo"), &rw).expect("spec");
+        let request = request_in(&rw, &ro);
+        let spec = build_bwrap_spec(&request, Path::new("/bin/echo"), &rw, None).expect("spec");
         assert!(spec.network_isolated);
         assert!(spec.seccomp_required);
         assert!(spec.args.contains(&"--unshare-all".to_string()));
@@ -255,5 +296,139 @@ mod tests {
         assert!(spec.args.contains(&"--ro-bind".to_string()));
         assert!(spec.args.contains(&"--bind".to_string()));
         assert!(spec.args.contains(&"CUSTOM".to_string()));
+        assert!(!spec.args.contains(&"--seccomp".to_string()));
+    }
+
+    #[test]
+    fn seccomp_fd_is_passed_before_the_program_separator() {
+        let dir = tempfile::tempdir().expect("dir");
+        let request = request_in(dir.path(), dir.path());
+        let spec =
+            build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), Some(7)).expect("spec");
+        assert_eq!(spec.seccomp_fd, Some(7));
+        let flag = spec
+            .args
+            .iter()
+            .position(|arg| arg == "--seccomp")
+            .expect("--seccomp present");
+        assert_eq!(spec.args[flag + 1], "7");
+        let separator = spec.args.iter().position(|arg| arg == "--").expect("--");
+        assert!(flag < separator);
+        assert_eq!(spec.args[separator + 1], "/bin/echo");
+        assert_eq!(spec.args.last().map(String::as_str), Some("hello"));
+    }
+
+    #[test]
+    fn loopback_keeps_the_private_network_namespace_and_allowlists_share_it() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut request = request_in(dir.path(), dir.path());
+        request.profile.network = NetworkPolicy::LoopbackOnly;
+        let spec = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
+            .expect("loopback spec");
+        assert!(!spec.args.contains(&"--share-net".to_string()));
+        request.profile.network = NetworkPolicy::Allowlist {
+            hosts: vec!["example.com".into()],
+        };
+        let shared = build_bwrap_spec(&request, Path::new("/bin/echo"), dir.path(), None)
+            .expect("allowlist spec");
+        assert!(!shared.network_isolated);
+        assert!(shared.args.contains(&"--share-net".to_string()));
+        let isolation = bwrap_isolation(&request.profile, true);
+        assert_eq!(isolation.network, IsolationLevel::Unverified);
+        assert!(isolation.unmet().contains(&"network"));
+    }
+
+    #[test]
+    fn isolation_plan_requires_bwrap_and_reports_seccomp() {
+        let profile = SandboxProfile::workspace_default("/work");
+        let missing = bwrap_isolation(&profile, false);
+        assert_eq!(missing.backend, SandboxBackend::LinuxBwrap);
+        assert_eq!(missing.filesystem, IsolationLevel::Unverified);
+        assert!(!missing.unmet().is_empty());
+        let present = bwrap_isolation(&profile, true);
+        if cfg!(target_os = "linux") {
+            assert_eq!(present.syscall_filter, IsolationLevel::Enforced);
+            assert!(present.unmet().is_empty());
+        } else {
+            assert_eq!(present.syscall_filter, IsolationLevel::Unverified);
+        }
+        assert_eq!(present.app_container, IsolationLevel::NotApplicable);
+    }
+
+    #[test]
+    fn violations_record_timeouts_memory_and_permission_denials() {
+        let violations = bwrap_violations(true, true, "cat: /etc/shadow: Operation not permitted");
+        assert!(violations
+            .iter()
+            .any(|v| v.contains("Operation not permitted")));
+        assert!(violations.contains(&"wall_time_exceeded".to_string()));
+        assert!(violations.contains(&"memory_exceeded".to_string()));
+        assert!(bwrap_violations(false, false, "ok").is_empty());
+    }
+
+    struct MemorySpool;
+
+    impl OutputSpool for MemorySpool {
+        fn persist<'a>(
+            &'a self,
+            run_id: &'a RunId,
+            call_id: &'a lattice_harness_api::ids::ToolCallId,
+            content: &'a str,
+        ) -> BoxFuture<'a, HarnessResult<OutputHandle>> {
+            let bytes = content.len() as u64;
+            let id = format!("{}/{}", run_id.as_str(), call_id.as_str());
+            Box::pin(async move {
+                Ok(OutputHandle {
+                    id: lattice_harness_api::ids::HandleId::new(id),
+                    path: "/spool".into(),
+                    bytes,
+                    sha256: String::new(),
+                    media_type: "text/plain".into(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_output_is_spooled_with_handles() {
+        let dir = tempfile::tempdir().expect("dir");
+        let executor =
+            LinuxBwrapExecutor::with_spool(SandboxConfig::new(dir.path()), Arc::new(MemorySpool));
+        let mut request = request_in(dir.path(), dir.path());
+        request.profile.limits.max_output_bytes = 8;
+        let mut stdout = Captured::default();
+        stdout.push(&[b'a'; 32], 1024);
+        let mut stderr = Captured::default();
+        stderr.push(&[b'b'; 40], 1024);
+        let raw = RawBwrap {
+            exit_code: 0,
+            signal: None,
+            stdout,
+            stderr,
+            timed_out: false,
+            wall_ms: 3,
+        };
+        let result = executor
+            .finish(&request, dir.path(), raw)
+            .await
+            .expect("finish");
+        assert_eq!(result.stdout_handle.expect("stdout handle").bytes, 32);
+        assert_eq!(result.stderr_handle.expect("stderr handle").bytes, 40);
+        assert!(result.stdout.contains("output truncated: 32 bytes total"));
+        assert_eq!(result.isolation.backend, SandboxBackend::LinuxBwrap);
+    }
+
+    #[tokio::test]
+    async fn non_linux_hosts_refuse_bwrap_execution() {
+        let dir = tempfile::tempdir().expect("dir");
+        let executor = LinuxBwrapExecutor::new(SandboxConfig::new(dir.path()));
+        let mut request = request_in(dir.path(), dir.path());
+        request.profile.kind = SandboxKind::Virtualization;
+        assert!(executor.execute(request.clone()).await.is_err());
+        if !cfg!(target_os = "linux") {
+            request.profile.kind = SandboxKind::Container;
+            let error = executor.execute(request).await.expect_err("non-linux");
+            assert!(error.to_string().contains("requires Linux"));
+        }
     }
 }

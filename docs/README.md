@@ -11,7 +11,7 @@
 | Find the code that owns a feature | [Architecture](../ARCHITECTURE.md) |
 | Set up an editor or browser extension | [VS Code](../vscode-extension/README.md) · [Browser capture](../browser-extension/README.md) |
 | Back up my library or operate a server | [Operations](OPERATIONS.md) |
-| Understand storage, privacy, and permissions | [Privacy](../PRIVACY.md) · [Trust model](TRUST_MODEL.md) |
+| Understand storage, privacy, and permissions | [Privacy](../PRIVACY.md) · [Trust model](TRUST_MODEL.md) · [Code sandbox](SANDBOX.md) |
 | Check availability or planned work | [Feature status](../FEATURE_STATUS.md) · [Roadmap](ROADMAP.md) |
 | Find releases or build distribution packages | [Changelog](CHANGELOG.md) · [Release guide](../RELEASE.md) |
 

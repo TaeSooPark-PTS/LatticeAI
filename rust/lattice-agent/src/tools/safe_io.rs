@@ -260,6 +260,8 @@ mod windows_handle {
 
     struct OwnedWinHandle(isize);
 
+    type TraversedParents = (Vec<OwnedWinHandle>, PathBuf, String, (u32, u32, u32));
+
     impl OwnedWinHandle {
         fn raw(&self) -> isize {
             self.0
@@ -390,7 +392,7 @@ mod windows_handle {
         root: &Path,
         parent_parts: &[String],
         create_missing: bool,
-    ) -> io::Result<(Vec<OwnedWinHandle>, PathBuf, String, (u32, u32, u32))> {
+    ) -> io::Result<TraversedParents> {
         let (root_h, root_info, root_final) = open_dir_handle_no_reparse(root)?;
         let root_id = (
             root_info.volume_serial_number,

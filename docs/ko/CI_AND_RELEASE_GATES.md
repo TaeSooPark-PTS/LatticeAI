@@ -44,8 +44,8 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ### 3. 병렬 후속 잡 (`integration` & `build`)
 `frontend`와 `test`가 통과하면 두 잡이 동시에 실행됩니다:
-- **`Integration smoke test` (`integration`)**: `lattice-host`가 Python 워커를 감독하는 실제 구성으로 `npm run test:integration`을 실행합니다.
-- **`Build package` (`build`)**: wheel/sdist 빌드(`python -m build`), `twine check`, 격리 가상환경 휠 스모크(`scripts/wheel_smoke.py`)를 검증합니다.
+- **`Integration smoke test` (`integration`)**: `cargo nextest`로 네이티브 `lattice-host` 통합 테스트(`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`)를 실행합니다. 로컬의 `npm run test:integration`은 실제 호스트와 Python 워커를 띄워 프런트 도어가 정상 응답하는지 확인한 뒤 같은 테스트를 실행합니다.
+- **`Build package` (`build`)**: wheel/sdist 빌드(`python -m build`), `twine check`, 저장소 밖의 새 가상환경에서 설치된 휠을 가져와 `latticeai.__version__`을 확인합니다.
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:

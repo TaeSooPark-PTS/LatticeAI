@@ -177,10 +177,16 @@ async function main() {
   let exitCode = 1;
   try {
     await waitForHealth(baseUrl);
-    console.log("[integration] front door healthy — running pytest");
-    const result = await run(python, ["-m", "pytest", "tests/integration/", "-v"], {
-      env: { LTCAI_TEST_BASE_URL: baseUrl },
-    });
+    console.log("[integration] front door healthy — running native lattice-host integration suites");
+    const suites = ["binary_frontdoor", "gateway_onedoor", "harness_gateway", "roadmap_section16_suite"];
+    const result = await run(
+      "cargo",
+      ["nextest", "run", "--no-fail-fast", "-p", "lattice-host", ...suites.flatMap((suite) => ["--test", suite])],
+      {
+        cwd: join(process.cwd(), "rust"),
+        env: { ...process.env, LTCAI_TEST_BASE_URL: baseUrl },
+      },
+    );
     exitCode = result.code || 0;
   } catch (error) {
     console.error(String(error?.message || error));

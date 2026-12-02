@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cpu, Power } from "lucide-react";
+import type { ActionableError } from "@/api/actionable";
 import { latticeApi } from "@/api/client";
 import type { HarnessEngineId, HarnessEngineState, HarnessEngineStatus } from "@/api/harness";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { t, type Language } from "@/i18n";
 import "@/i18n/harness";
+import { showActionableError } from "@/store/actionableErrorStore";
 import { useAppStore } from "@/store/appStore";
 
 export const HARNESS_ENGINES_KEY = ["harness", "engines"] as const;
@@ -40,6 +42,42 @@ function engineMemoryLabel(engine: HarnessEngineStatus, language: Language): str
   );
 }
 
+export class EngineCommandError extends Error {
+  readonly actionable: ActionableError;
+
+  constructor(actionable: ActionableError) {
+    super(actionable.detail ?? actionable.message);
+    this.name = "EngineCommandError";
+    this.actionable = actionable;
+  }
+}
+
+export function engineCommandActionable(
+  status: number,
+  detail?: string,
+  actionable?: ActionableError,
+): ActionableError {
+  if (actionable) return actionable;
+  const offline = status === 0;
+  return {
+    code: offline ? "backend_offline" : "internal",
+    action: offline ? "reconnect_backend" : "retry",
+    message: detail ?? "",
+    remediation_steps: [],
+    recommended_models: [],
+    retryable: true,
+    action_target: null,
+    detail,
+  };
+}
+
+export function toEngineActionable(error: unknown): ActionableError {
+  if (error instanceof EngineCommandError) return error.actionable;
+  return engineCommandActionable(0, error instanceof Error ? error.message : String(error));
+}
+
+type EngineToggle = { engine: HarnessEngineId; command: "on" | "off" };
+
 export function useHarnessEngines() {
   return useQuery({
     queryKey: HARNESS_ENGINES_KEY,
@@ -55,9 +93,19 @@ export function EngineTogglesCard() {
   const query = useHarnessEngines();
   const [pendingEngine, setPendingEngine] = React.useState<HarnessEngineId | null>(null);
   const toggle = useMutation({
-    mutationFn: ({ engine, command }: { engine: HarnessEngineId; command: "on" | "off" }) =>
-      latticeApi.harnessEngineCommand(engine, command),
+    mutationFn: async ({ engine, command }: EngineToggle) => {
+      const result = await latticeApi.harnessEngineCommand(engine, command);
+      if (!result.ok) {
+        throw new EngineCommandError(
+          engineCommandActionable(result.status, result.error, result.actionable),
+        );
+      }
+      return result;
+    },
     onMutate: ({ engine }) => setPendingEngine(engine),
+    onError: (error, variables) => {
+      showActionableError(toEngineActionable(error), () => toggle.mutate(variables));
+    },
     onSettled: () => {
       setPendingEngine(null);
       void queryClient.invalidateQueries({ queryKey: HARNESS_ENGINES_KEY });

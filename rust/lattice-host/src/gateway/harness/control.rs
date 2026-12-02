@@ -4,7 +4,9 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use lattice_harness_api::code::SandboxProfile;
 use lattice_harness_api::computer::KillSwitch;
+use lattice_harness_api::sandbox::SandboxReport;
 use lattice_harness_api::security::ProcessRole;
 use lattice_ipc::{migrate_plaintext_secrets, restore_plaintext_secrets, KeychainSecretStore};
 use serde_json::{json, Value};
@@ -20,6 +22,11 @@ pub fn kill_switch_json(runtime: &HarnessRuntime) -> Value {
         "reason": switch.reason(),
         "engagements": switch.engagements(),
     })
+}
+
+pub fn sandbox_report(workspace_root: &str) -> SandboxReport {
+    let profile = SandboxProfile::workspace_default(workspace_root);
+    SandboxReport::from_isolation(lattice_sandbox::platform_isolation(&profile))
 }
 
 pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderMap) -> Response {
@@ -51,6 +58,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         })
         .collect();
     let retrieval = runtime.retrieval_models().current().await;
+    let sandbox = sandbox_report(&runtime.settings().workspace_root.to_string_lossy());
     Json(json!({
         "enabled": true,
         "retrieval_models": retrieval.status_json(),
@@ -60,6 +68,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         "model_lanes": lanes,
         "keychain_available": KeychainSecretStore::available(),
         "workspace_root": runtime.settings().workspace_root.to_string_lossy(),
+        "sandbox": sandbox,
     }))
     .into_response()
 }

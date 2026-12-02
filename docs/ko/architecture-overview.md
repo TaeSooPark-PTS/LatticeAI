@@ -2,7 +2,7 @@
 
 # Lattice AI 하위 시스템
 
-현재 릴리스: **15.3.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 
@@ -11,6 +11,6 @@
 
 ## 네이티브 하네스와 모델 경계
 
-`lattice-harness-api`는 공용 계약을 제공하고 `lattice-harness`가 실행을 조율합니다. `lattice-backends`는 모델 연결, `lattice-rag`는 검색, `lattice-memory`는 메모리·평가, `lattice-sandbox`는 실행 제약, `lattice-computer`는 컴퓨터 조작, `lattice-ipc`는 역할별 통신을 담당합니다. Unix는 비공개 역할별 소켓의 피어 자격 증명을 확인하고, Windows는 소켓 파일이나 TCP 대신 호스트 내부 프레임 채널을 사용합니다. 두 방식 모두 운영체제 프로세스 분리를 뜻하지 않습니다. Seatbelt 코드는 macOS에서만 실행되며 다른 운영체제에서는 실행을 거부합니다. 하네스는 명시적으로 활성화합니다.
+`lattice-harness-api`는 공용 계약을 제공하고 `lattice-harness`가 실행을 조율합니다. `lattice-backends`는 모델 연결, `lattice-rag`는 검색, `lattice-memory`는 메모리·평가, `lattice-sandbox`는 실행 제약, `lattice-computer`는 컴퓨터 조작, `lattice-ipc`는 역할별 통신을 담당합니다. Unix는 비공개 역할별 소켓의 피어 자격 증명을 확인하고, Windows는 소켓 파일이나 TCP 대신 호스트 내부 프레임 채널을 사용합니다. 두 방식 모두 운영체제 프로세스 분리를 뜻하지 않습니다. 코드 실행은 `lattice-harness`의 `GovernedSandbox`를 거칩니다. 플랫폼 백엔드(macOS Seatbelt, Linux bubblewrap과 seccomp-bpf, Windows Job Object와 실행별 AppContainer)가 파일 시스템·네트워크·프로세스 제한 격리를 강제하지 않으면 실행을 거부합니다(`sandbox_denied`). 자세한 내용은 [코드 샌드박스](SANDBOX.md)를 참고하세요. 내장 엔진은 상태 조회를 막지 않는 전용 잠금 아래에서 로드되며, 취소된 로드는 깔끔하게 정리됩니다. 하네스는 명시적으로 활성화합니다.
 
 텍스트 임베딩·재랭킹과 이미지 검색 전용 이미지·텍스트 인코더는 ONNX Runtime에서 실행합니다. 검증된 모델 파일만 로드하며 모델이나 차원이 다르면 인덱스를 다시 만듭니다. 텍스트 모델이 없으면 키워드 검색은 계속 동작하고, 비전 모델이 없으면 이미지 검색은 사용 불가 상태를 반환합니다. 허용 목록에 있는 12개 Python 워커 경로는 일부 모델 관리와 연산에 사용하며 네이티브 검색을 대신하지 않습니다.

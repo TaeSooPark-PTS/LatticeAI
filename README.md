@@ -14,22 +14,22 @@
 
 ## Try the app
 
-[**Download Lattice AI_15.3.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.0/Lattice.AI_15.3.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+[**Download Lattice AI_15.3.1_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
 
-[Browse screenshots](output/release/v15.3.0/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.3.1/SCREENSHOT_INDEX.md)
 
 ## What runs locally
 
 The Rust host handles indexing, text and image embeddings, reranking, image captioning, and image generation with ONNX Runtime. Install the matching model assets explicitly (verified with SHA-256) and rebuild old indexes before using the native vector paths. Without a text model, keyword search remains available; missing modality models surface guided 1-click download, verification, and automatic retry through `ActionableErrorDialog`.
 
-The optional Rust harness coordinates model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation. The Python worker covers model loading and selected compute; the Rust host runs search and native ONNX media independently.
+The optional Rust harness coordinates model backends, retrieval and memory, sandboxed execution, macOS interaction, IPC and approvals, and evaluation. Code runs only under an enforced OS sandbox: Seatbelt on macOS, bubblewrap with seccomp on Linux, and a Job Object with AppContainer on Windows. If the host cannot enforce one, it refuses the run ([Code Sandbox](docs/SANDBOX.md)). The Python worker covers model loading and selected compute; the Rust host runs search and native ONNX media independently.
 
 ## Developer Quick Start
 
 On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
 
 ```bash
-git clone --branch v15.3.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.3.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -47,10 +47,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.3.0.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.3.1.md) · [Contributing](CONTRIBUTING.md)
 
 The default [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) is deterministic and does not call a model.
 
 ## Current Release
 
-Current release: **15.3.0 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.3.0.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.3.1 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.3.1.md) · [Changelog](docs/CHANGELOG.md)

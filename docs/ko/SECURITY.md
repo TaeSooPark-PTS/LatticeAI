@@ -4,11 +4,11 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.3.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.3.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.3.1까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
@@ -59,7 +59,8 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS 수준 TOCTOU 방지 워크스페이스 I/O(Unix `openat` + `O_NOFOLLOW` + `fstat` 루트 고정; Windows 컴포넌트별 핸들 고정 `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`).
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
 
-- `rust/lattice-ipc/src/` — Unix에서는 피어 인증 비공개 소켓, Windows에서는 프로세스 내부 프레임 스트림을 사용합니다. 역할별 운영체제 프로세스를 보장하지 않습니다. Seatbelt로 제한된 코드 실행은 macOS에서만 지원하며 다른 플랫폼에서는 실행을 거부합니다.
+- `rust/lattice-ipc/src/` — Unix에서는 피어 인증 비공개 소켓, Windows에서는 프로세스 내부 프레임 스트림을 사용합니다. 역할별 운영체제 프로세스를 보장하지 않습니다.
+- `rust/lattice-sandbox/src/`와 `rust/lattice-harness/src/sandbox.rs` — macOS는 Seatbelt, Linux는 봉인된 `memfd`로 전달하는 seccomp-bpf 필터와 bubblewrap, Windows는 일시 중지 생성·결과를 확인하는 작업 할당·실행별 AppContainer를 갖춘 Job Object에서 코드를 실행합니다. `GovernedSandbox`는 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고, 적용된 격리와 분류된 위반을 보고합니다. [코드 샌드박스](SANDBOX.md)를 참고하세요.
 
 ### 기본 보안 설정
 

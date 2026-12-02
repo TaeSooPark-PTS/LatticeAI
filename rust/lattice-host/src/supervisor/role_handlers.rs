@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 use lattice_computer::{AtomicKillSwitch, ComputerUse};
 use lattice_harness::computer::ComputerUseDriver;
 use lattice_harness::runtime::TrajectoryRecorder;
+use lattice_harness::sandbox::GovernedSandbox;
 use lattice_harness_api::code::{
     ExecRequest, Patch, PatchApplier, PatchSet, SandboxExecutor, SandboxProfile, StaticGate,
 };
@@ -152,7 +153,7 @@ impl IpcHandler for RagMemoryRoleHandler {
 pub struct SandboxRoleHandler {
     workspace_root: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    executor: PlatformExecutor,
+    executor: GovernedSandbox<PlatformExecutor>,
     applier: FsPatchApplier,
     gate: TreeSitterGate,
 }
@@ -163,7 +164,7 @@ impl SandboxRoleHandler {
         Self {
             workspace_root: workspace_root.to_path_buf(),
             policy,
-            executor: platform_executor(config.clone()),
+            executor: GovernedSandbox::new(platform_executor(config.clone())),
             applier: FsPatchApplier::new(&config),
             gate: TreeSitterGate::new(config),
         }

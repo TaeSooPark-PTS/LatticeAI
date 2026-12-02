@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.3.0)
+# Lattice AI — Operations Guide (v15.3.1)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -203,6 +203,24 @@ pip install --upgrade ltcai
   or `GET /api/embeddings/status`; the latter is served natively by
   `lattice-retrieval`. The worker allowlist has 12 routes.
 
+### 6.6 Code Sandbox Prerequisites (15.3.1)
+- Every `sandbox_exec` run goes through the harness, which refuses runs the
+  platform backend cannot isolate (`sandbox_denied`). Check
+  `GET /harness/status` → `sandbox.ready` and `sandbox.unmet` after upgrading.
+- Linux: install `bubblewrap` so that `bwrap` exists at `/usr/bin/bwrap`,
+  `/bin/bwrap`, or `/usr/local/bin/bwrap`, and allow unprivileged user
+  namespaces. On Ubuntu 24.04 or later, AppArmor may block them
+  (`kernel.apparmor_restrict_unprivileged_userns`). If `bwrap` cannot create
+  the sandbox, the run fails; it never falls back to unsandboxed execution. A
+  seccomp-bpf filter is always applied.
+- Windows: each run creates and later deletes an AppContainer profile named
+  `lattice.sandbox.<run id>` and temporarily grants that container access to
+  the workspace roots. The program must be readable by
+  `ALL APPLICATION PACKAGES` or must sit inside a workspace root.
+- `NetworkPolicy::Allowlist` is refused on Linux and Windows because neither
+  backend can enforce host allowlists.
+- Details: [Code Sandbox](SANDBOX.md).
+
 ## 7. Public Server Checklist
 
 Verify every item before exposing an instance to the public internet:
@@ -302,14 +320,10 @@ layout or UI change:
    entry file, so pre-v11.3.0 evidence reports a mismatch until recaptured
    (computed in one place: `scripts/lib/mock_server_fingerprint.mjs`).
 
-To catch cases where a layout change was claimed while pixels stayed identical,
-since v10.7.0 `scripts/check_screenshot_pixel_delta.py` compares all 12
-captures against the previous release (`npm run check:screenshot-delta` to run
-standalone). Static views require at least 1.5% pixel difference and animated
-views require at least 8%. Copy-only edits fail this gate by design — if it
-fails, inspect the layout rather than re-running capture. If the previous
-version directory was pruned, check out the baseline tag to restore it before
-running the check.
+The Python pixel-delta comparison against the previous release was retired
+with the Python script tree in 15.3.0, and `release:evidence` no longer calls it.
+If a release claims a layout change, compare the new captures with the previous
+`output/release/vX.Y.Z/` directory by eye before tagging.
 
 Overwriting an already-tagged `output/release/vX.Y.Z/` directory with WIP UI
 permanently falsifies that release's evidence. When you only need a preview,

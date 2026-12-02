@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.3.1 - Native Runtime, Living Studio] (2026-12-02)
+
+- 모든 샌드박스 실행이 Rust 하네스를 거칩니다. 새 `lattice-harness-api` `sandbox` 계약(`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`)과 `lattice-harness::sandbox::GovernedSandbox`가 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고(`sandbox_denied`) 위반을 분류합니다. `GET /harness/status`가 `sandbox` 준비 상태를 보고합니다.
+- Linux `bwrap`이 봉인된 `memfd`를 `--seccomp <fd>`로 전달해 실제 seccomp-bpf 필터(x86_64/aarch64)를 적용합니다. 15.3.0은 seccomp를 선언만 하고 필터를 전달하지 않았습니다. `loopback_only`는 전용 네트워크 네임스페이스를 유지하고, `max_output_bytes`를 넘는 출력은 핸들과 함께 스풀링합니다.
+- Windows 자식 프로세스는 일시 중지 상태로 생성하고, 결과를 확인한 `AssignProcessToJobObject`가 성공한 뒤에만 재개합니다. 할당에 실패하면 자식을 종료합니다. 실행마다 별도의 AppContainer 프로필을 쓰며, 읽기·쓰기 루트에만 최소 ACL을 부여하고 실행 후 회수합니다. 네트워크가 거부되면 네트워크 capability를 부여하지 않고, 큰 출력은 스풀링합니다.
+- `EmbeddedSlot::load()`는 `load_lock`으로 로드를 직렬화합니다. 가중치를 로드하는 동안에도 `snapshot()` / `acquire()`는 막히지 않고, 취소되면 drop 가드가 `starting`을 되돌리며, 로드 중에 엔진을 끄면 가중치를 버립니다. `EngineTogglesCard`는 토글 실패를 다시 시도할 수 있는 조치 가능한 오류 대화 상자로 보여 줍니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.3.1.md).
+
 # [v15.3.0 - Native Runtime, Living Studio] (2026-12-02)
 
 - `lattice-core`, `lattice-ingest`, `lattice-backends`, `lattice-harness`, `lattice-host` 전역에 완전 Rust 네이티브 런타임을 적용하고 `whisper-rs` + `symphonia` 음성 인식 및 `pdfium-render` 정밀 PDF·표 파싱을 추가했습니다. `lattice_brain/`과 `scripts/*.py`를 삭제하고 `latticeai/`를 명시적 On/Off 전용 6개 경로 Apple Silicon MLX 워커로 축소했습니다.
@@ -233,10 +242,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.3.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.3.1까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.3.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.1.md)
 - [v15.3.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.0.md)
 - [v15.2.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.1.md)
 - [v15.2.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.2.0.md)

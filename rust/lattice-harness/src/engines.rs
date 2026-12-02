@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use lattice_harness_api::engine::{
     Engine, EngineCommand, EngineHosting, EngineId, EngineState, EngineStatus,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex as AsyncMutex, RwLock};
+
+pub const LOAD_CANCELLED: &str = "engine load was cancelled before it finished";
+pub const LOAD_SUPERSEDED: &str = "engine was turned off while it was loading";
 
 pub struct Loaded<T> {
     pub value: Arc<T>,
@@ -18,13 +21,58 @@ pub type Loader<T> = Arc<dyn Fn() -> BoxFuture<'static, HarnessResult<Loaded<T>>
 
 pub type Availability = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LastOutcome {
+    Clean,
+    Failed(String),
+    Cancelled(&'static str),
+}
+
+struct StartingGuard<'a> {
+    starting: &'a AtomicBool,
+    outcome: &'a Mutex<LastOutcome>,
+    settled: bool,
+}
+
+impl<'a> StartingGuard<'a> {
+    fn engage(starting: &'a AtomicBool, outcome: &'a Mutex<LastOutcome>) -> Self {
+        starting.store(true, Ordering::SeqCst);
+        Self {
+            starting,
+            outcome,
+            settled: false,
+        }
+    }
+
+    fn settle(mut self, outcome: LastOutcome) {
+        store_outcome(self.outcome, outcome);
+        self.settled = true;
+    }
+}
+
+impl Drop for StartingGuard<'_> {
+    fn drop(&mut self) {
+        if !self.settled {
+            store_outcome(self.outcome, LastOutcome::Cancelled(LOAD_CANCELLED));
+        }
+        self.starting.store(false, Ordering::SeqCst);
+    }
+}
+
+fn store_outcome(slot: &Mutex<LastOutcome>, outcome: LastOutcome) {
+    let mut guard = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = outcome;
+}
+
 pub struct EmbeddedSlot<T: Send + Sync + 'static> {
     engine: EngineId,
     slot: Arc<RwLock<Option<Loaded<T>>>>,
     loader: Loader<T>,
     availability: Option<Availability>,
     starting: AtomicBool,
-    last_error: Mutex<Option<String>>,
+    load_lock: AsyncMutex<()>,
+    generation: AtomicU64,
+    last_outcome: Mutex<LastOutcome>,
 }
 
 impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
@@ -35,7 +83,9 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
             loader,
             availability: None,
             starting: AtomicBool::new(false),
-            last_error: Mutex::new(None),
+            load_lock: AsyncMutex::new(()),
+            generation: AtomicU64::new(0),
+            last_outcome: Mutex::new(LastOutcome::Clean),
         }
     }
 
@@ -44,19 +94,15 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
         self
     }
 
-    fn record_error(&self, detail: Option<String>) {
-        let mut guard = self
-            .last_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = detail;
-    }
-
-    fn last_error(&self) -> Option<String> {
-        self.last_error
+    fn last_outcome(&self) -> LastOutcome {
+        self.last_outcome
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
+    }
+
+    pub fn is_starting(&self) -> bool {
+        self.starting.load(Ordering::SeqCst)
     }
 
     pub async fn current(&self) -> Option<Arc<T>> {
@@ -75,6 +121,12 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
         if let Some(value) = self.current().await {
             return Ok(value);
         }
+        if self.is_starting() {
+            return Err(HarnessError::unsupported(format!(
+                "engine {} is still starting; try again when it is on",
+                self.engine.slug()
+            )));
+        }
         Err(HarnessError::unsupported(format!(
             "engine {} is off; turn it on before use",
             self.engine.slug()
@@ -83,30 +135,43 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
 
     pub async fn load(&self) -> HarnessResult<EngineStatus> {
         if let Some(reason) = self.availability.as_ref().and_then(|probe| probe()) {
-            self.record_error(Some(reason.clone()));
+            store_outcome(&self.last_outcome, LastOutcome::Failed(reason.clone()));
             return Err(HarnessError::not_found(reason));
         }
-        let mut guard = self.slot.write().await;
-        if guard.is_none() {
-            self.starting.store(true, Ordering::SeqCst);
-            let outcome = (self.loader)().await;
-            self.starting.store(false, Ordering::SeqCst);
-            match outcome {
-                Ok(loaded) => {
-                    *guard = Some(loaded);
-                    self.record_error(None);
+        if self.is_loaded().await {
+            return Ok(self.snapshot().await);
+        }
+        let _serial = self.load_lock.lock().await;
+        if self.is_loaded().await {
+            return Ok(self.snapshot().await);
+        }
+        let generation = self.generation.load(Ordering::SeqCst);
+        let guard = StartingGuard::engage(&self.starting, &self.last_outcome);
+        match (self.loader)().await {
+            Ok(loaded) => {
+                let mut slot = self.slot.write().await;
+                if self.generation.load(Ordering::SeqCst) != generation {
+                    drop(slot);
+                    drop(loaded);
+                    guard.settle(LastOutcome::Cancelled(LOAD_SUPERSEDED));
+                    return Err(HarnessError::Cancelled {
+                        reason: LOAD_SUPERSEDED.to_string(),
+                    });
                 }
-                Err(error) => {
-                    self.record_error(Some(error.to_string()));
-                    return Err(error);
-                }
+                *slot = Some(loaded);
+                drop(slot);
+                guard.settle(LastOutcome::Clean);
+            }
+            Err(error) => {
+                guard.settle(LastOutcome::Failed(error.to_string()));
+                return Err(error);
             }
         }
-        drop(guard);
         Ok(self.snapshot().await)
     }
 
     pub async fn unload(&self) -> EngineStatus {
+        self.generation.fetch_add(1, Ordering::SeqCst);
         let taken = self.slot.write().await.take();
         drop(taken);
         self.snapshot().await
@@ -114,7 +179,7 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
 
     pub async fn snapshot(&self) -> EngineStatus {
         let base = EngineStatus::new(self.engine, EngineHosting::Embedded, EngineState::Unloaded);
-        if self.starting.load(Ordering::SeqCst) {
+        if self.is_starting() {
             return EngineStatus {
                 state: EngineState::Starting,
                 ..base
@@ -137,13 +202,14 @@ impl<T: Send + Sync + 'static> EmbeddedSlot<T> {
             }
             .with_detail(reason);
         }
-        match self.last_error() {
-            Some(detail) => EngineStatus {
+        match self.last_outcome() {
+            LastOutcome::Failed(detail) => EngineStatus {
                 state: EngineState::Failed,
                 ..base
             }
             .with_detail(detail),
-            None => base,
+            LastOutcome::Cancelled(detail) => base.with_detail(detail),
+            LastOutcome::Clean => base,
         }
     }
 }
@@ -343,6 +409,149 @@ mod tests {
         let status = engine.snapshot().await;
         assert_eq!(status.state, EngineState::Failed);
         assert!(status.detail.unwrap_or_default().contains("bad weights"));
+    }
+
+    fn gated_slot(
+        gate: Arc<tokio::sync::Notify>,
+        loads: Arc<AtomicUsize>,
+    ) -> EmbeddedSlot<Weights> {
+        EmbeddedSlot::new(
+            EngineId::Ort,
+            Arc::new(move || {
+                let gate = Arc::clone(&gate);
+                let loads = Arc::clone(&loads);
+                Box::pin(async move {
+                    loads.fetch_add(1, Ordering::SeqCst);
+                    gate.notified().await;
+                    Ok(Loaded {
+                        value: Arc::new(Weights {
+                            drops: Arc::new(AtomicUsize::new(0)),
+                        }),
+                        bytes: 2048,
+                        model_id: None,
+                    })
+                })
+            }),
+        )
+    }
+
+    async fn wait_until_starting(engine: &EmbeddedSlot<Weights>) {
+        for _ in 0..200 {
+            if engine.is_starting() {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("engine never reported starting");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_load_resets_starting_and_reports_the_cancellation() {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let loads = Arc::new(AtomicUsize::new(0));
+        let engine = Arc::new(gated_slot(Arc::clone(&gate), Arc::clone(&loads)));
+        let task = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        wait_until_starting(&engine).await;
+        assert_eq!(engine.snapshot().await.state, EngineState::Starting);
+        task.abort();
+        assert!(task.await.expect_err("aborted").is_cancelled());
+        assert!(!engine.is_starting());
+        let status = engine.snapshot().await;
+        assert_eq!(status.state, EngineState::Unloaded);
+        assert_eq!(status.detail.as_deref(), Some(LOAD_CANCELLED));
+        let retry = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        wait_until_starting(&engine).await;
+        gate.notify_one();
+        let loaded = retry.await.expect("join").expect("retry loads");
+        assert_eq!(loaded.state, EngineState::Loaded);
+        assert_eq!(loaded.detail, None);
+        assert_eq!(loads.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn snapshot_and_acquire_do_not_block_while_loading() {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let engine = Arc::new(gated_slot(Arc::clone(&gate), Arc::new(AtomicUsize::new(0))));
+        let task = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        wait_until_starting(&engine).await;
+        let quick = std::time::Duration::from_millis(250);
+        let status = tokio::time::timeout(quick, engine.snapshot())
+            .await
+            .expect("snapshot must not wait for the loader");
+        assert_eq!(status.state, EngineState::Starting);
+        let refused = tokio::time::timeout(quick, engine.acquire())
+            .await
+            .expect("acquire must not wait for the loader");
+        assert!(refused
+            .err()
+            .is_some_and(|error| error.to_string().contains("still starting")));
+        assert!(!tokio::time::timeout(quick, engine.is_loaded())
+            .await
+            .expect("is_loaded must not wait"));
+        gate.notify_one();
+        assert_eq!(
+            task.await.expect("join").expect("loaded").state,
+            EngineState::Loaded
+        );
+        assert!(engine.acquire().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn concurrent_loads_are_serialized_into_one_loader_call() {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let loads = Arc::new(AtomicUsize::new(0));
+        let engine = Arc::new(gated_slot(Arc::clone(&gate), Arc::clone(&loads)));
+        let first = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        wait_until_starting(&engine).await;
+        let second = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        tokio::task::yield_now().await;
+        gate.notify_one();
+        assert_eq!(
+            first.await.expect("join").expect("first").state,
+            EngineState::Loaded
+        );
+        assert_eq!(
+            second.await.expect("join").expect("second").state,
+            EngineState::Loaded
+        );
+        assert_eq!(loads.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn turning_off_during_a_load_discards_the_loaded_weights() {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let engine = Arc::new(gated_slot(Arc::clone(&gate), Arc::new(AtomicUsize::new(0))));
+        let task = tokio::spawn({
+            let engine = Arc::clone(&engine);
+            async move { engine.load().await }
+        });
+        wait_until_starting(&engine).await;
+        let off = tokio::time::timeout(std::time::Duration::from_millis(250), engine.unload())
+            .await
+            .expect("off must not wait for the loader");
+        assert_eq!(off.state, EngineState::Starting);
+        gate.notify_one();
+        let error = task.await.expect("join").expect_err("superseded");
+        assert!(matches!(error, HarnessError::Cancelled { .. }));
+        let status = engine.snapshot().await;
+        assert_eq!(status.state, EngineState::Unloaded);
+        assert_eq!(status.detail.as_deref(), Some(LOAD_SUPERSEDED));
+        assert!(!engine.is_loaded().await);
     }
 
     #[tokio::test]

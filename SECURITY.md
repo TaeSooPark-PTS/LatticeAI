@@ -5,11 +5,11 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.3.0 — Native Runtime, Living Studio**.
+Current release: **15.3.1 — Native Runtime, Living Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.3.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.3.1** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
@@ -77,7 +77,8 @@ responsibilities map to explicit domain addresses:
   SQLite pool (`Store::write_conn`), workspace-scoped integrity checks/repairs,
   and compiled `OnceLock` PII/secret redaction.
 
-- `rust/lattice-ipc/src/` — private peer-authenticated role sockets on Unix and framed in-process role streams on Windows. Neither transport establishes separate OS processes for roles. Seatbelt-constrained code execution remains macOS-only; unsupported platforms fail closed.
+- `rust/lattice-ipc/src/` — private peer-authenticated role sockets on Unix and framed in-process role streams on Windows. Neither transport establishes separate OS processes for roles.
+- `rust/lattice-sandbox/src/` and `rust/lattice-harness/src/sandbox.rs` — code execution under Seatbelt (macOS), bubblewrap with a seccomp-bpf filter passed through a sealed `memfd` (Linux), or a Job Object with a per-run AppContainer, a suspended spawn, and checked job assignment (Windows). `GovernedSandbox` refuses any run whose filesystem, network, or process-limit isolation cannot be enforced, and reports applied isolation and classified violations. See [Code Sandbox](docs/SANDBOX.md).
 
 ### Default Secure Settings
 

@@ -10,9 +10,10 @@ use lattice_harness::engines::EngineController;
 use lattice_harness_api::engine::{
     Engine, EngineCommand, EngineHosting, EngineId, EngineState, EngineStatus,
 };
-use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_harness_api::{ActionCode, ActionableError, BoxFuture, HarnessError, HarnessResult};
 use serde_json::{json, Value};
 
+use super::actionable::respond_as;
 use super::media_runtime::MediaRuntime;
 use super::retrieval_models::RetrievalModels;
 use super::run::refuse;
@@ -329,15 +330,64 @@ async fn dispatch(
             "report": runtime.engines().report().await,
         }))
         .into_response(),
-        Err(error) => {
-            let code = match error {
-                HarnessError::NotFound { .. } => StatusCode::NOT_FOUND,
-                HarnessError::Unsupported { .. } | HarnessError::InvalidInput { .. } => {
-                    StatusCode::CONFLICT
-                }
-                _ => StatusCode::SERVICE_UNAVAILABLE,
-            };
-            refuse(code, "engine_command_failed", error.to_string())
-        }
+        Err(error) => engine_failure(&error),
+    }
+}
+
+pub fn engine_failure(error: &HarnessError) -> Response {
+    let code = match error {
+        HarnessError::NotFound { .. } => StatusCode::NOT_FOUND,
+        HarnessError::Unsupported { .. }
+        | HarnessError::InvalidInput { .. }
+        | HarnessError::Cancelled { .. } => StatusCode::CONFLICT,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    let actionable = match error {
+        HarnessError::Cancelled { .. } => ActionableError::new(ActionCode::Internal),
+        other => ActionableError::from_harness(other),
+    }
+    .with_detail(error.to_string());
+    respond_as(code, "engine_command_failed", actionable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn body(response: Response) -> (StatusCode, Value) {
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        (status, serde_json::from_slice(&bytes).expect("json"))
+    }
+
+    #[tokio::test]
+    async fn engine_failures_are_actionable_and_keep_the_legacy_error() {
+        let (status, value) = body(engine_failure(&HarnessError::Cancelled {
+            reason: "engine was turned off while it was loading".into(),
+        }))
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(value["error"], "engine_command_failed");
+        assert_eq!(value["code"], "internal");
+        assert_eq!(value["action"], "retry");
+        assert_eq!(value["retryable"], true);
+        assert!(value["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("turned off while it was loading"));
+        let (status, value) = body(engine_failure(&HarnessError::not_found("model missing"))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(value["code"], "internal");
+        let (status, value) = body(engine_failure(&HarnessError::Backend {
+            backend: "mlx".into(),
+            detail: "worker down".into(),
+            transient: true,
+        }))
+        .await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(value["code"], "backend_offline");
+        assert_eq!(value["action"], "reconnect_backend");
     }
 }

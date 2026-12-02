@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.3.0)
+# Lattice AI — 운영 가이드 (v15.3.1)
 
-> **상태: 정본 (15.3.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.3.1)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -161,6 +161,22 @@ pip install --upgrade ltcai
 - 15.2.0부터 네이티브 ONNX 이미지 캡셔닝과 텍스트-이미지 생성을 지원합니다. `GET /harness/models/recommended`와 `GET /harness/modalities`로 추천 모델과 모달리티 준비 상태를 확인하고, `POST /harness/models/setup`(`GET /harness/models/setup/progress`로 실시간 진행률 조회, `POST /harness/models/setup/cancel`로 취소)으로 SHA-256 검증을 거쳐 `caption` 또는 `image_gen` 모델을 설치하세요. 설치 후 `POST /harness/images/caption`과 `POST /harness/images/generate`(상태는 각 `/status`)를 사용할 수 있습니다. 모델이 없으면 질의 시 다운로드하지 않고 추천 모델 목록을 포함한 구조화 `ActionableError`(`caption_model_unavailable`, `image_gen_model_unavailable`)를 반환합니다.
 - Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
 
+### 6.6 코드 샌드박스 사전 요구 사항 (15.3.1)
+- 모든 `sandbox_exec` 실행은 하네스를 거치며, 플랫폼 백엔드가 격리할 수 없는 실행은
+  거부합니다(`sandbox_denied`). 업그레이드 후 `GET /harness/status`의
+  `sandbox.ready`와 `sandbox.unmet`을 확인하세요.
+- Linux: `bwrap`이 `/usr/bin/bwrap`, `/bin/bwrap`, `/usr/local/bin/bwrap` 중 한 곳에
+  있도록 `bubblewrap`을 설치하고 비특권 사용자 네임스페이스를 허용하세요. Ubuntu 24.04
+  이상에서는 AppArmor가 이를 막을 수 있습니다(`kernel.apparmor_restrict_unprivileged_userns`).
+  `bwrap`이 샌드박스를 만들지 못하면 실행이 실패하며, 샌드박스 없이 실행하는 대체 경로는
+  없습니다. seccomp-bpf 필터는 항상 적용됩니다.
+- Windows: 실행마다 `lattice.sandbox.<실행 ID>` AppContainer 프로필을 만들었다가
+  삭제하고, 그동안 해당 컨테이너에 워크스페이스 루트 접근 권한을 부여합니다. 실행 파일은
+  `ALL APPLICATION PACKAGES`가 읽을 수 있거나 워크스페이스 루트 안에 있어야 합니다.
+- Linux와 Windows 백엔드는 호스트 허용 목록을 강제할 수 없으므로
+  `NetworkPolicy::Allowlist`는 거부합니다.
+- 자세한 내용: [코드 샌드박스](SANDBOX.md).
+
 ## 7. 공개 서버 체크리스트
 
 공개 인터넷에 노출할 경우 반드시 확인:
@@ -245,12 +261,10 @@ Ctrl+C  또는  kill <pid>
    v11.3.0 이전에 찍은 증거는 재캡처 전까지 불일치로 보고된다
    (지문 계산은 `scripts/lib/mock_server_fingerprint.mjs` 한 곳에만 있다).
 
-레이아웃을 바꿨다고 보고했는데 배치는 그대로인 경우를 잡기 위해 v10.7.0 부터
-`scripts/check_screenshot_pixel_delta.py` 가 12개 캡처를 직전 버전과 대조한다
-(`npm run check:screenshot-delta` 로 단독 실행). 정적 화면은 1.5%, 애니메이션이
-있는 화면은 8% 이상 픽셀이 달라져야 통과한다. 문구만 고친 화면은 여기서 실패로
-잡히므로, 실패했다면 캡처가 아니라 레이아웃을 다시 본다. 직전 버전 디렉터리가
-정리되어 없으면 기준선을 꺼낼 태그를 체크아웃한 뒤 다시 돌린다.
+직전 릴리스와 픽셀 차이를 비교하던 Python 검사는 15.3.0에서 Python 스크립트
+트리와 함께 폐기되었고, `release:evidence`는 더 이상 이 검사를 호출하지 않는다.
+레이아웃 변경을 내세우는 릴리스라면 태그 전에 새 캡처를 직전
+`output/release/vX.Y.Z/` 디렉터리와 눈으로 비교한다.
 
 이미 태그가 찍힌 버전의 `output/release/vX.Y.Z/` 를 WIP UI로 덮으면 그 릴리스
 증거가 영구히 거짓이 된다. 미리보기만 필요하면

@@ -3081,6 +3081,15 @@
         "title": "HarnessIndexedImage",
         "type": "object"
       },
+      "HarnessIsolationLevel": {
+        "enum": [
+          "enforced",
+          "not_applicable",
+          "unverified"
+        ],
+        "type": "string",
+        "title": "HarnessIsolationLevel"
+      },
       "HarnessKillRequest": {
         "properties": {
           "engage": {
@@ -3701,6 +3710,71 @@
         "title": "HarnessRunRequest",
         "type": "object"
       },
+      "HarnessSandboxIsolation": {
+        "properties": {
+          "backend": {
+            "enum": [
+              "macos_seatbelt",
+              "linux_bwrap",
+              "windows_job_object",
+              "unspecified"
+            ],
+            "type": "string"
+          },
+          "filesystem": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "network": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "syscall_filter": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "process_limits": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "app_container": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          }
+        },
+        "required": [
+          "backend",
+          "filesystem",
+          "network",
+          "syscall_filter",
+          "process_limits",
+          "app_container"
+        ],
+        "title": "HarnessSandboxIsolation",
+        "type": "object"
+      },
+      "HarnessSandboxReport": {
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "unmet": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "isolation": {
+            "$ref": "#/components/schemas/HarnessSandboxIsolation"
+          }
+        },
+        "required": [
+          "backend",
+          "ready",
+          "unmet",
+          "isolation"
+        ],
+        "title": "HarnessSandboxReport",
+        "type": "object"
+      },
       "HarnessSecretReport": {
         "properties": {
           "ok": {
@@ -3909,6 +3983,9 @@
               "$ref": "#/components/schemas/HarnessRoleState"
             },
             "type": "array"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/HarnessSandboxReport"
           },
           "tcc": {
             "properties": {
@@ -8422,7 +8499,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.3.0"
+    "version": "15.3.1"
   },
   "openapi": "3.1.0",
   "paths": {
