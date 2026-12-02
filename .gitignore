@@ -99,3 +99,8 @@ openapi-artifacts/
 *.db-shm
 
 Plans.md
+
+# Release walkthrough media (keep off git history to prevent repo bloat)
+output/release/**/gifs/
+output/release/**/videos/
+lattice_ai_full_spec.pptx
