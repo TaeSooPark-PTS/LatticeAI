@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{RunId, SnapshotId};
+use crate::sandbox::{SandboxIsolation, SandboxViolation};
 use crate::security::NetworkPolicy;
 use crate::tool::OutputHandle;
 use crate::{BoxFuture, HarnessResult};
@@ -197,6 +198,10 @@ pub struct ExecResult {
     pub wall_ms: u64,
     pub failure: Option<ExecFailure>,
     pub sandbox_violations: Vec<String>,
+    #[serde(default)]
+    pub isolation: SandboxIsolation,
+    #[serde(default)]
+    pub diagnostics: Vec<SandboxViolation>,
 }
 
 impl ExecResult {
@@ -207,6 +212,10 @@ impl ExecResult {
 
 pub trait SandboxExecutor: Send + Sync {
     fn execute<'a>(&'a self, request: ExecRequest) -> BoxFuture<'a, HarnessResult<ExecResult>>;
+
+    fn isolation(&self, _profile: &SandboxProfile) -> SandboxIsolation {
+        SandboxIsolation::default()
+    }
 }
 
 pub trait StackTraceExtractor: Send + Sync {

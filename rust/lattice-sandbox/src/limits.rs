@@ -99,12 +99,18 @@ pub fn resident_bytes(pid: u32) -> Option<u64> {
 
 #[cfg(unix)]
 pub fn apply(plan: &RlimitPlan) -> std::io::Result<()> {
+    apply_resource_limits(plan)?;
+    set(libc::RLIMIT_NPROC as libc::c_int, plan.processes)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+pub fn apply_resource_limits(plan: &RlimitPlan) -> std::io::Result<()> {
     set(libc::RLIMIT_CPU as libc::c_int, plan.cpu_seconds)?;
     match set(libc::RLIMIT_AS as libc::c_int, plan.address_space_bytes) {
         Err(error) if error.raw_os_error() == Some(libc::EINVAL) => {}
         other => other?,
     }
     set(libc::RLIMIT_FSIZE as libc::c_int, plan.file_size_bytes)?;
-    set(libc::RLIMIT_NPROC as libc::c_int, plan.processes)?;
     Ok(())
 }

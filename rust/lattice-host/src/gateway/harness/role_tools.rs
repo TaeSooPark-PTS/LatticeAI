@@ -224,7 +224,7 @@ impl Tool for RoleTool {
     fn descriptor(&self) -> ToolDescriptor {
         let (summary, parameters, risk, side_effect, owner) = match self.kind {
             RoleToolKind::SandboxExec => (
-                "Run a program inside the Seatbelt sandbox (no network, workspace-only writes).",
+                "Run a program inside the platform sandbox (Seatbelt, bubblewrap+seccomp, or Job Object+AppContainer; no network, workspace-only writes).",
                 json!({"type": "object", "properties": {
                     "program": {"type": "string"},
                     "args": {"type": "array", "items": {"type": "string"}},

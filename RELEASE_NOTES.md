@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.3.1 - Native Runtime, Living Studio] (2026-12-02)
+
+- Routes every sandboxed run through the Rust harness: the new `lattice-harness-api` `sandbox` contract (`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`) and `lattice-harness::sandbox::GovernedSandbox` refuse runs whose filesystem, network, or process-limit isolation cannot be enforced (`sandbox_denied`) and classify violations; `GET /harness/status` reports `sandbox` readiness.
+- Linux `bwrap` now installs a real seccomp-bpf filter (x86_64/aarch64) through a sealed `memfd` passed as `--seccomp <fd>`. 15.3.0 declared seccomp but passed no filter. `loopback_only` keeps a private network namespace, and output over `max_output_bytes` is spooled with handles.
+- Windows children are created suspended and resumed only after a checked `AssignProcessToJobObject`; a failed assignment terminates them. Each run uses its own AppContainer profile with minimal, revoked-after-run ACLs on the read/write roots and no network capabilities when the network is denied. Oversized output is spooled.
+- `EmbeddedSlot::load()` serializes loads with `load_lock`, keeps `snapshot()` / `acquire()` non-blocking while weights load, resets `starting` through a drop guard on cancellation, and discards weights when an engine is turned off mid-load. `EngineTogglesCard` surfaces toggle failures through the actionable error dialog with retry.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.3.1.md).
+
 # [v15.3.0 - Native Runtime, Living Studio] (2026-12-02)
 
 - Completes the full Rust-native migration across `lattice-core`, `lattice-ingest`, `lattice-backends`, `lattice-harness`, and `lattice-host`, adding native `whisper-rs` + `symphonia` ASR and `pdfium-render` PDF + table extraction, deleting `lattice_brain/` and `scripts/*.py`, and reducing `latticeai/` to the minimal 6-route Apple Silicon MLX inference worker with explicit On/Off lifecycle.
@@ -233,10 +242,12 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.3.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.3.1** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.3.1 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.3.1.md)
+- [v15.3.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.3.0.md)
 - [v15.2.1 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.2.1.md)
 - [v15.2.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.2.0.md)
 - [v15.1.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.1.0.md)

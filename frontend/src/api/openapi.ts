@@ -8129,6 +8129,7 @@ export interface components {
             source: string;
             width: number;
         };
+        HarnessIsolationLevel: "enforced" | "not_applicable" | "unverified";
         HarnessKillRequest: {
             engage: boolean;
             reason?: string;
@@ -8238,6 +8239,20 @@ export interface components {
             task: string;
             task_kind?: "chat" | "plan" | "execute" | "verify" | "summarize" | "extract" | "vision" | "code";
         };
+        HarnessSandboxIsolation: {
+            backend: "macos_seatbelt" | "linux_bwrap" | "windows_job_object" | "unspecified";
+            filesystem: components["schemas"]["HarnessIsolationLevel"];
+            network: components["schemas"]["HarnessIsolationLevel"];
+            syscall_filter: components["schemas"]["HarnessIsolationLevel"];
+            process_limits: components["schemas"]["HarnessIsolationLevel"];
+            app_container: components["schemas"]["HarnessIsolationLevel"];
+        };
+        HarnessSandboxReport: {
+            backend: string;
+            ready: boolean;
+            unmet: string[];
+            isolation: components["schemas"]["HarnessSandboxIsolation"];
+        };
         HarnessSecretReport: {
             ok: boolean;
             report: Record<string, unknown>;
@@ -8278,6 +8293,7 @@ export interface components {
             model_lanes: components["schemas"]["HarnessModelLane"][];
             retrieval_models?: components["schemas"]["HarnessRetrievalModels"];
             roles: components["schemas"]["HarnessRoleState"][];
+            sandbox?: components["schemas"]["HarnessSandboxReport"];
             tcc: {
                 accessibility: "granted" | "not_granted" | "unsupported";
                 screen_recording: "granted" | "not_granted" | "unsupported";

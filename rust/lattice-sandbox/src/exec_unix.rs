@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 
 use lattice_harness_api::code::ExecRequest;
 use lattice_harness_api::{HarnessError, HarnessResult};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 use crate::config::SandboxConfig;
-use crate::exec::Captured;
 use crate::limits::{self, RlimitPlan};
+use crate::output::{drain, Captured};
 
 pub(crate) struct RawOutcome {
     pub exit_code: i32,
@@ -43,22 +43,7 @@ fn spawn_memory_watchdog(
     })
 }
 
-async fn drain<R: AsyncRead + Unpin>(mut reader: R, ceiling: u64) -> Captured {
-    let mut captured = Captured::default();
-    let mut buffer = vec![0u8; 64 * 1024];
-    loop {
-        match reader.read(&mut buffer).await {
-            Ok(0) | Err(_) => return captured,
-            Ok(read) => {
-                captured.total += read as u64;
-                let room = ceiling.saturating_sub(captured.kept.len() as u64) as usize;
-                captured.kept.extend_from_slice(&buffer[..read.min(room)]);
-            }
-        }
-    }
-}
-
-fn kill_group(pid: u32) {
+pub(crate) fn kill_group(pid: u32) {
     unsafe {
         libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
     }

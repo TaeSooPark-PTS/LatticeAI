@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-01. Current release: **15.3.0 — Native Runtime, Living Studio**.
+> **Status: canonical** — updated 2026-12-01. Current release: **15.3.1 — Native Runtime, Living Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -50,8 +50,8 @@ Four legs (`Test (Python <ver> on <os>)`):
 
 ### 3. Parallel Downstream Jobs (`integration` & `build`)
 After `frontend` and `test` pass, both run in parallel:
-- **`Integration smoke test` (`integration`)**: boots `lattice-host` supervising the Python worker and runs `npm run test:integration`.
-- **`Build package` (`build`)**: builds wheel + sdist (`python -m build`), checks metadata with `twine check`, and executes `scripts/wheel_smoke.py` in a fresh isolated venv.
+- **`Integration smoke test` (`integration`)**: runs the native `lattice-host` integration suites (`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`) with `cargo nextest`. Locally, `npm run test:integration` boots the real host and Python worker, waits for a healthy front door, and then runs the same suites.
+- **`Build package` (`build`)**: builds wheel + sdist (`python -m build`), checks metadata with `twine check`, and imports the installed wheel from a fresh venv outside the repository to confirm `latticeai.__version__`.
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:

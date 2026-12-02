@@ -11,6 +11,7 @@ pub mod modality;
 pub mod model;
 pub mod perception;
 pub mod retrieval;
+pub mod sandbox;
 pub mod security;
 pub mod tool;
 

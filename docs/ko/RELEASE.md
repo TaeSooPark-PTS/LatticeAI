@@ -19,6 +19,17 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.3.1 — Native Runtime, Living Studio (2026-12-02)
+
+- 모든 샌드박스 실행이 Rust 하네스를 거칩니다. 새 `lattice-harness-api` `sandbox` 계약(`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`)과 `lattice-harness::sandbox::GovernedSandbox`가 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고(`sandbox_denied`) 위반을 분류합니다. `GET /harness/status`가 `sandbox` 준비 상태를 보고합니다.
+- Linux `bwrap`이 봉인된 `memfd`를 `--seccomp <fd>`로 전달해 실제 seccomp-bpf 필터(x86_64/aarch64)를 적용합니다. 15.3.0은 seccomp를 선언만 하고 필터를 전달하지 않았습니다. `loopback_only`는 전용 네트워크 네임스페이스를 유지하고, `max_output_bytes`를 넘는 출력은 핸들과 함께 스풀링합니다.
+- Windows 자식 프로세스는 일시 중지 상태로 생성하고, 결과를 확인한 `AssignProcessToJobObject`가 성공한 뒤에만 재개합니다. 할당에 실패하면 자식을 종료합니다. 실행마다 별도의 AppContainer 프로필을 쓰며, 읽기·쓰기 루트에만 최소 ACL을 부여하고 실행 후 회수합니다. 네트워크가 거부되면 네트워크 capability를 부여하지 않고, 큰 출력은 스풀링합니다.
+- `EmbeddedSlot::load()`는 `load_lock`으로 로드를 직렬화합니다. 가중치를 로드하는 동안에도 `snapshot()` / `acquire()`는 막히지 않고, 취소되면 drop 가드가 `starting`을 되돌리며, 로드 중에 엔진을 끄면 가중치를 버립니다. `EngineTogglesCard`는 토글 실패를 다시 시도할 수 있는 조치 가능한 오류 대화 상자로 보여 줍니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.3.1.md).
+
+빌드 산출물 — `dist/ltcai-15.3.1-py3-none-any.whl`, `dist/ltcai-15.3.1.tar.gz`, `ltcai-15.3.1.tgz`, `dist/ltcai-15.3.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.3.1_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.3.1_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.3.1_x64_en-US.msi`.
+
 ## v15.3.0 — Native Runtime, Living Studio (2026-12-02)
 
 - 완전 Rust 네이티브 런타임 마이그레이션을 완료했습니다: `lattice-host`가 `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr`(`whisper-rs` + `symphonia`), `/worker/extract`, `/worker/parse`(`pdfium-render` + `pdfplumber` 동등성 검증 표 복원)를 직접 처리합니다. `lattice_brain/`, `scripts/*.py`, 비-MLX Python 모듈을 모두 삭제하고 `latticeai/`와 `rust/fixtures/worker_allowlist.json`을 유휴 자동 종료 없는 명시적 On/Off 전용 6개 MLX 경로로 축소했습니다.

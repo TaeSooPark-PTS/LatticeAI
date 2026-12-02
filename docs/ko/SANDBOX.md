@@ -1,0 +1,61 @@
+[![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../SANDBOX.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./SANDBOX.md)
+
+# Lattice AI 코드 샌드박스
+
+현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
+
+이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
+
+## 하나의 제어 평면
+
+샌드박스 실행은 모두 Rust 하네스를 거칩니다. 실행이 충분히 안전한지를 백엔드가 혼자 판단하지 않습니다.
+
+1. **계약** (`lattice-harness-api`). `SandboxExecutor::isolation(profile)`은 실행 전에 프로필에 대한 `SandboxIsolation` 계획을 반환합니다. 계획에는 백엔드(`macos_seatbelt`, `linux_bwrap`, `windows_job_object`)와 계층별 `IsolationLevel`(`enforced`, `not_applicable`, `unverified`)이 들어 있습니다. 계층은 `filesystem`, `network`, `syscall_filter`, `process_limits`, `app_container`입니다. `ExecResult`에는 실제 적용된 `isolation`과 분류된 `SandboxViolation { kind, detail }` 목록인 `diagnostics`가 담깁니다. 두 필드 모두 값이 없으면 기본값을 쓰므로 이전 IPC 페이로드도 그대로 역직렬화됩니다.
+2. **통제** (`lattice-harness`). `GovernedSandbox`는 플랫폼 실행기를 감쌉니다. 실행 전에 파일 시스템·네트워크·프로세스 제한 계층이 모두 `enforced`인지 확인합니다. 하나라도 아니면 `PolicyDenied { action: "sandbox_exec" }`를 반환하고, 조치 가능한 오류 계층은 이를 `sandbox_denied`로 표시합니다. 샌드박스 없이 실행하는 경우는 없습니다. 실행 후 `reconcile`은 백엔드가 격리 정보를 보고하지 않았으면 계획을 채웁니다. 계획에 있었지만 적용되지 않은 계층은 `isolation_downgraded:<계층>`으로 기록하고, `wall_time_exceeded`와 `memory_exceeded`도 기록합니다. 모든 위반은 `wall_time`, `memory`, `filesystem`, `network`, `syscall`, `process`, `isolation`, `other` 중 하나로 분류합니다.
+3. **호스트** (`lattice-host`). 코드 샌드박스 역할 핸들러(`rust/lattice-host/src/supervisor/role_handlers.rs`)는 정책 엔진이 `Execute` 동작을 승인한 뒤 `GovernedSandbox<PlatformExecutor>`를 실행합니다. `GET /harness/status`에는 기본 워크스페이스 프로필 기준의 `SandboxReport`(`backend`, `ready`, `unmet`, `isolation`)가 `sandbox` 필드로 포함됩니다. 그래서 UI와 운영자는 에이전트가 실행을 요청하기 전에 호스트가 무엇을 강제할지 확인할 수 있습니다.
+
+## 플랫폼별 백엔드
+
+| 계층 | macOS (`SeatbeltExecutor`) | Linux (`LinuxBwrapExecutor`) | Windows (`WindowsJobExecutor`) |
+| --- | --- | --- | --- |
+| 파일 시스템 | 생성된 Seatbelt 프로필, 읽기/쓰기 루트만 허용 | `bwrap --unshare-all`, 시스템 디렉터리 읽기 전용, 읽기 루트 `--ro-bind`, 쓰기 루트 `--bind`, 전용 `/tmp` | 실행마다 AppContainer를 만들고 컨테이너 SID에 읽기 루트는 읽기·실행, 쓰기 루트는 읽기·쓰기·실행·삭제 권한을 부여하며 실행 후 회수 |
+| 네트워크 | Seatbelt 네트워크 규칙 | 전용 네트워크 네임스페이스(`deny_all`, `loopback_only`). `deny_all`에서는 seccomp가 `AF_UNIX` 외 소켓도 거부 | `deny_all`·`loopback_only`에서는 네트워크 capability 없음(AppContainer는 루프백도 차단) |
+| 시스템 콜 필터 | 해당 없음 | `bwrap --seccomp <fd>`로 전달하는 seccomp-bpf | 해당 없음 |
+| 프로세스 제한 | rlimit(CPU, 주소 공간, 파일 크기, 프로세스 수), RSS 감시, 프로세스 그룹 종료 | rlimit(CPU, 주소 공간, 파일 크기), 프로세스 그룹 종료, `--die-with-parent` | Job Object: 프로세스 메모리, 활성 프로세스 수, 닫힐 때 종료, 시간 초과 시 `TerminateJobObject` |
+| 환경 변수 | 모두 지운 뒤 프로필 변수만 설정 | `--clearenv`, 고정 `PATH`/`TMPDIR`, 프로필 변수 | 모두 지운 뒤 `SystemRoot`와 프로필 변수 설정 |
+
+`NetworkPolicy::Allowlist`는 bubblewrap과 AppContainer로 강제할 수 없습니다. 이 백엔드들은 해당 정책에 `network: unverified`를 보고하고, 하네스는 실행을 거부합니다.
+
+### Linux: bubblewrap과 seccomp
+
+- `bwrap`은 고정 경로 `/usr/bin/bwrap`, `/bin/bwrap`, `/usr/local/bin/bwrap`에서만 찾습니다. 없으면 계획이 `unverified`가 되고 하네스가 실행을 거부합니다.
+- 필터는 Rust 코드(`rust/lattice-sandbox/src/seccomp.rs`)가 x86_64와 aarch64용으로 생성합니다. 다른 아키텍처의 시스템 콜은 프로세스를 종료하고, x86_64의 x32 시스템 콜은 `EPERM`을 반환합니다. `ptrace`, `mount`/`umount2`/`pivot_root`와 새 마운트 API, `unshare`, `setns`, 네임스페이스 플래그가 있는 `clone`, `bpf`, `perf_event_open`, `userfaultfd`, `io_uring_*`, 키링 호출, 모듈·kexec 로드, `process_vm_*`, `open_by_handle_at` 등은 `EPERM`을 반환합니다. `clone3`은 `ENOSYS`를 반환하므로 libc가 필터링되는 `clone`으로 되돌아갑니다. `deny_all`에서는 `AF_UNIX` 외 주소 계열의 `socket()`이 `EAFNOSUPPORT`를 반환합니다.
+- 컴파일된 프로그램은 `MFD_CLOEXEC | MFD_ALLOW_SEALING`으로 만든 `memfd`에 기록한 뒤 쓰기·확장·축소·추가 봉인을 막도록 봉인합니다. `FD_CLOEXEC`는 fork된 `bwrap` 자식의 `pre_exec`에서만 해제하므로, 동시에 생성되는 다른 프로세스는 이 디스크립터를 상속하지 않습니다. 부모는 생성 직후 디스크립터를 닫습니다.
+- 비특권 사용자 네임스페이스가 꺼져 있는 등의 이유로 `bwrap`이 샌드박스를 만들지 못하면 내부 오류로 실패합니다. 샌드박스 없이 실행하는 대체 경로는 없습니다.
+
+### Windows: Job Object와 AppContainer
+
+- 자식 프로세스는 `CreateProcessW(CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)`로 만듭니다. `STARTUPINFOEXW`에는 `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`(AppContainer SID와 capability)와 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`가 들어 있어, 자식은 파이프 핸들 세 개만 상속합니다.
+- `AssignProcessToJobObject`의 결과를 확인합니다. 실패하면 일시 중지된 자식을 `TerminateProcess`로 종료하고 `HarnessError::Internal`을 반환합니다. `ResumeThread`는 할당에 성공한 뒤에만 호출하므로 작업 밖에서 자식 코드가 실행되는 일은 없습니다. 재개되지 않은 일시 중지 자식은 해제될 때 종료됩니다.
+- AppContainer 프로필 이름은 `lattice.sandbox.<실행 ID>`입니다. 안전하지 않은 문자는 바꾸고, 64자를 넘으면 해시 접미사를 붙여 줄입니다. 프로필은 실행마다 만들거나(이미 있으면 SID를 유도) 실행 후 삭제합니다. ACL 변경은 실행기 단위로 직렬화합니다.
+- 실행 파일은 `ALL APPLICATION PACKAGES`가 읽을 수 있거나(시스템 바이너리와 `Program Files`는 가능) 권한이 부여된 루트 안에 있어야 합니다.
+
+## 출력 스풀링
+
+세 백엔드는 `StreamSpooler`(`rust/lattice-sandbox/src/output.rs`)를 공유합니다. 각 스트림은 `SandboxConfig::spool_ceiling_bytes`까지 수집합니다. 스트림이 `ResourceLimits::max_output_bytes`를 넘으면 수집한 전체 텍스트를 `OutputSpool::persist`(`FileSpool`, `<데이터 디렉터리>/spool/<실행 ID>/`, 권한 `0600`)로 저장합니다. 결과에는 스트림 앞부분, 핸들 이름이 적힌 잘림 안내, 크기와 SHA-256이 포함된 `stdout_handle` / `stderr_handle`이 담깁니다.
+
+## 사전 요구 사항
+
+| 플랫폼 | 요구 사항 |
+| --- | --- |
+| macOS | `/usr/bin/sandbox-exec`(기본 제공) |
+| Linux | 고정 경로 중 하나에 설치된 `bubblewrap`, 비특권 사용자 네임스페이스 활성화. Ubuntu 24.04 이상에서는 AppArmor가 이를 제한할 수 있습니다(`kernel.apparmor_restrict_unprivileged_userns`). |
+| Windows | Windows 10 이상(AppContainer, Job Object). 추가 설치는 필요 없습니다. |
+
+설치 후 `GET /harness/status`의 `sandbox.ready`와 `sandbox.unmet`을 확인하세요.
+
+## 테스트
+
+- `cargo test -p lattice-harness-api sandbox` — 계약, 준비 상태, 위반 분류.
+- `cargo test -p lattice-harness sandbox` — 실행 전 거부, 결과 보정, 격리 저하 보고.
+- `cargo test -p lattice-sandbox` — 두 아키텍처용 seccomp 프로그램(테스트 안의 BPF 인터프리터로 평가), `--seccomp` 인자 위치, Windows 인용 규칙, 환경 블록, AppContainer 이름, 스풀링. `tests/platform_sandbox.rs`는 Linux에서 실제 bubblewrap·seccomp 실행을(bubblewrap이 네임스페이스를 만들 수 없으면 건너뜀), Windows에서 실제 Job Object·AppContainer 실행을 검증합니다. `src/windows_launch.rs`는 작업 할당 실패와 작업 종료를 검증합니다.

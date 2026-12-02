@@ -105,11 +105,48 @@ fn replace_line_version(path: &Path, prefix: &str, new_version: &str) -> Result<
     fs::write(path, joined).map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
+fn replace_json_versions(text: &str, old: &str, new: &str, limit: usize) -> (String, usize) {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut replaced = 0;
+    while replaced < limit {
+        let Some(at) = rest.find("\"version\"") else {
+            break;
+        };
+        let key_end = at + "\"version\"".len();
+        let after_key = &rest[key_end..];
+        let trimmed = after_key.trim_start();
+        let colon_gap = after_key.len() - trimmed.len();
+        let Some(after_colon) = trimmed.strip_prefix(':') else {
+            out.push_str(&rest[..key_end]);
+            rest = &rest[key_end..];
+            continue;
+        };
+        let value_part = after_colon.trim_start();
+        let value_gap = after_colon.len() - value_part.len();
+        let quoted_old = format!("\"{old}\"");
+        if !value_part.starts_with(&quoted_old) {
+            out.push_str(&rest[..key_end]);
+            rest = &rest[key_end..];
+            continue;
+        }
+        let value_start = key_end + colon_gap + 1 + value_gap;
+        out.push_str(&rest[..value_start]);
+        out.push_str(&format!("\"{new}\""));
+        rest = &rest[value_start + quoted_old.len()..];
+        replaced += 1;
+    }
+    out.push_str(rest);
+    (out, replaced)
+}
+
 fn update_json_version(path: &Path, new_version: &str, nested_info: bool) -> Result<(), String> {
     let text =
         fs::read_to_string(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     let mut value: Value = serde_json::from_str(&text)
         .map_err(|err| format!("invalid JSON in {}: {err}", path.display()))?;
+    let old_version = read_json_version(path, nested_info)?;
+    let mut targets = 1;
     if nested_info {
         let info = value
             .get_mut("info")
@@ -128,12 +165,19 @@ fn update_json_version(path: &Path, new_version: &str, nested_info: bool) -> Res
             .and_then(Value::as_object_mut)
         {
             root_pkg.insert("version".into(), Value::String(new_version.to_string()));
+            targets += 1;
         }
     }
-    let rendered = serde_json::to_string_pretty(&value)
-        .map_err(|err| format!("cannot serialize {}: {err}", path.display()))?;
-    fs::write(path, format!("{rendered}\n"))
-        .map_err(|err| format!("cannot write {}: {err}", path.display()))
+    let (rendered, replaced) = replace_json_versions(&text, &old_version, new_version, targets);
+    let reparsed: Value = serde_json::from_str(&rendered)
+        .map_err(|err| format!("version edit broke JSON in {}: {err}", path.display()))?;
+    if replaced != targets || reparsed != value {
+        return Err(format!(
+            "cannot bump {} in place without touching unrelated fields",
+            path.display()
+        ));
+    }
+    fs::write(path, rendered).map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
 fn check_versions(root: &Path) -> Result<String, String> {
@@ -293,5 +337,20 @@ mod tests {
         assert!(validate_semver("15.3.0").is_ok());
         assert!(validate_semver("15.3").is_err());
         assert!(validate_semver("v15.3.0").is_err());
+    }
+
+    #[test]
+    fn json_version_edits_preserve_key_order_and_formatting() {
+        let text = "{\n  \"name\": \"x\",\n  \"manifest_version\": 3,\n  \"version\" : \"1.0.0\",\n  \"packages\": {\"\": {\"version\": \"1.0.0\"}, \"dep\": {\"version\": \"1.0.0\"}}\n}\n";
+        let (out, replaced) = replace_json_versions(text, "1.0.0", "1.0.1", 2);
+        assert_eq!(replaced, 2);
+        assert_eq!(
+            out,
+            "{\n  \"name\": \"x\",\n  \"manifest_version\": 3,\n  \"version\" : \"1.0.1\",\n  \"packages\": {\"\": {\"version\": \"1.0.1\"}, \"dep\": {\"version\": \"1.0.0\"}}\n}\n"
+        );
+        let (untouched, none) =
+            replace_json_versions("{\"version\": \"2.0.0\"}", "1.0.0", "1.0.1", 1);
+        assert_eq!(none, 0);
+        assert_eq!(untouched, "{\"version\": \"2.0.0\"}");
     }
 }

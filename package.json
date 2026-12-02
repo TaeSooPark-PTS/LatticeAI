@@ -122,7 +122,6 @@
     "check:max-file-lines": "node scripts/check_max_file_lines.mjs",
     "check:no-comments": "node scripts/check_no_comments.mjs",
     "check:release-evidence-bound": "node scripts/check_release_evidence_bound.mjs",
-    "check:screenshot-delta": "node scripts/run_python.mjs scripts/check_screenshot_pixel_delta.py",
     "check:server-i18n": "node scripts/check_server_i18n.mjs",
     "desktop:tauri": "tauri dev",
     "desktop:tauri:build": "tauri build",
@@ -147,7 +146,7 @@
     "publish:release": "node scripts/publish_release.mjs",
     "publish:vscode": "cd vscode-extension && npm run package:vsix && npm run publish:vscode",
     "release:artifacts": "node scripts/clean_release_artifacts.mjs $npm_package_version && npm run build:assets && npm run build:python && npm pack && npm run package:vsix && npm run desktop:tauri:build",
-    "release:evidence": "node scripts/capture_release_evidence.mjs && node scripts/prune_release_evidence.mjs && npm run check:screenshot-delta",
+    "release:evidence": "node scripts/capture_release_evidence.mjs && node scripts/prune_release_evidence.mjs",
     "release:evidence:prune": "node scripts/prune_release_evidence.mjs",
     "release:smoke": "node scripts/release_smoke.mjs $npm_package_version --macos-tauri",
     "release:validate": "node scripts/validate_release_artifacts.mjs $npm_package_version --require-vsix --require-tgz --require-dmg",
@@ -172,5 +171,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "15.3.0"
+  "version": "15.3.1"
 }

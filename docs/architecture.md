@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.3.0 — Native Runtime, Living Studio**.
+Current release: **15.3.1 — Native Runtime, Living Studio**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 
@@ -10,6 +10,6 @@ For deeper subsystem details, see [graph storage](kg-schema.md), [trust and perm
 
 ## Native harness and model boundaries
 
-`lattice-harness-api` supplies shared contracts and `lattice-harness` owns orchestration. The `lattice-backends`, `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, and `lattice-ipc` crates implement model access, retrieval, memory/evaluation, constrained execution, desktop interaction, and role transport. Unix verifies peer credentials on private role sockets; Windows uses framed, host-local channels rather than socket files or TCP. These are role-isolation boundaries, not promises of OS process separation. Seatbelt code execution remains macOS-only and fails closed elsewhere. Enable the optional harness explicitly.
+`lattice-harness-api` supplies shared contracts and `lattice-harness` owns orchestration. The `lattice-backends`, `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, and `lattice-ipc` crates implement model access, retrieval, memory/evaluation, constrained execution, desktop interaction, and role transport. Unix verifies peer credentials on private role sockets; Windows uses framed, host-local channels rather than socket files or TCP. These are role-isolation boundaries, not promises of OS process separation. Code execution runs through `GovernedSandbox` in `lattice-harness`. It refuses a run (`sandbox_denied`) unless the platform backend enforces filesystem, network, and process-limit isolation: Seatbelt on macOS, bubblewrap plus seccomp-bpf on Linux, or a Job Object plus a per-run AppContainer on Windows. See [Code Sandbox](SANDBOX.md). Embedded engines load under a dedicated lock without blocking status reads, and cancelled loads reset cleanly. Enable the optional harness explicitly.
 
 Text embedding and reranking and the separate shared-space image/text encoders run on ONNX Runtime. The host only loads verified model assets. Indexes identify their model and dimension; rebuild incompatible indexes instead of mixing vector spaces. Keyword retrieval remains available without the text model; the image lane reports degradation when unavailable. The 12-route Python worker retains selected model management and compute; the host does not forward native retrieval to it.

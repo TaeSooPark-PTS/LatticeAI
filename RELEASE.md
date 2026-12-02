@@ -19,6 +19,17 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.3.1 — Native Runtime, Living Studio (2026-12-02)
+
+- Routes every sandboxed run through the Rust harness: the new `lattice-harness-api` `sandbox` contract (`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`) and `lattice-harness::sandbox::GovernedSandbox` refuse runs whose filesystem, network, or process-limit isolation cannot be enforced (`sandbox_denied`) and classify violations; `GET /harness/status` reports `sandbox` readiness.
+- Linux `bwrap` now installs a real seccomp-bpf filter (x86_64/aarch64) through a sealed `memfd` passed as `--seccomp <fd>`. 15.3.0 declared seccomp but passed no filter. `loopback_only` keeps a private network namespace, and output over `max_output_bytes` is spooled with handles.
+- Windows children are created suspended and resumed only after a checked `AssignProcessToJobObject`; a failed assignment terminates them. Each run uses its own AppContainer profile with minimal, revoked-after-run ACLs on the read/write roots and no network capabilities when the network is denied. Oversized output is spooled.
+- `EmbeddedSlot::load()` serializes loads with `load_lock`, keeps `snapshot()` / `acquire()` non-blocking while weights load, resets `starting` through a drop guard on cancellation, and discards weights when an engine is turned off mid-load. `EngineTogglesCard` surfaces toggle failures through the actionable error dialog with retry.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.3.1.md).
+
+Build artifacts — `dist/ltcai-15.3.1-py3-none-any.whl`, `dist/ltcai-15.3.1.tar.gz`, `ltcai-15.3.1.tgz`, `dist/ltcai-15.3.1.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.3.1_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.3.1_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.3.1_x64_en-US.msi`.
+
 ## v15.3.0 — Native Runtime, Living Studio (2026-12-02)
 
 - Completes the full Rust-native runtime migration: `lattice-host` natively serves `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr` (`whisper-rs` + `symphonia`), `/worker/extract`, and `/worker/parse` (`pdfium-render` + table reconstruction parity-verified against `pdfplumber`). Deletes `lattice_brain/`, `scripts/*.py`, and non-MLX Python modules, reducing `latticeai/` and `rust/fixtures/worker_allowlist.json` strictly to the 6-route Apple Silicon MLX worker with explicit On/Off lifecycle (no idle auto-shutdown).

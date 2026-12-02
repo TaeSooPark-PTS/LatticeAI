@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.3.0 — Native Runtime, Living Studio**.
+Current release: **15.3.1 — Native Runtime, Living Studio**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -140,6 +140,8 @@ When refactoring:
 ### Native harness boundaries
 
 `lattice-harness-api` defines contracts (including `ActionableError` and modality types) and `lattice-harness` orchestrates the eight pillars: execution, model backends, retrieval, memory, sandboxing, desktop interaction, IPC, and evaluation. Dedicated backend, RAG, memory, sandbox, computer, and IPC crates implement these boundaries. The Rust host owns ONNX Runtime text/image embedding, reranking, image captioning, and text-to-image generation; the Python worker no longer owns those operations or pointer and tool governance paths. Keep approval and missing-model behavior explicit; model assets must be verified with SHA-256 and installed before use, never fetched by a query.
+
+Every code-execution path goes through `lattice-harness::sandbox::GovernedSandbox`, which refuses runs whose filesystem, network, or process-limit isolation is not `enforced` by the platform executor (Seatbelt, bubblewrap plus seccomp-bpf, or a Job Object plus AppContainer). New isolation capabilities must be expressed in the `lattice-harness-api` `sandbox` contract, not decided inside a backend. Never add a path that runs a child unsandboxed when a backend is unavailable. Embedded engine loads must not hold the slot lock while loading, and must reset their starting state on cancellation. See [docs/SANDBOX.md](docs/SANDBOX.md).
 
 On Windows, read-only CLI tools resolve only from the fixed machine-wide Git for Windows and ripgrep install directories; never add workspace or user PATH entries or fall back to a shell.
 
