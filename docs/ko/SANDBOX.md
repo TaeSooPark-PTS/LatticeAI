@@ -22,7 +22,7 @@
 | 네트워크 | Seatbelt 네트워크 규칙 | 전용 네트워크 네임스페이스(`deny_all`, `loopback_only`). `deny_all`에서는 seccomp가 `AF_UNIX` 외 소켓도 거부 | `deny_all`·`loopback_only`에서는 네트워크 capability 없음(AppContainer는 루프백도 차단) |
 | 시스템 콜 필터 | 해당 없음 | `bwrap --seccomp <fd>`로 전달하는 seccomp-bpf | 해당 없음 |
 | 프로세스 제한 | rlimit(CPU, 주소 공간, 파일 크기, 프로세스 수), RSS 감시, 프로세스 그룹 종료 | rlimit(CPU, 주소 공간, 파일 크기), 프로세스 그룹 종료, `--die-with-parent` | Job Object: 프로세스 메모리, 활성 프로세스 수, 닫힐 때 종료, 시간 초과 시 `TerminateJobObject` |
-| 환경 변수 | 모두 지운 뒤 프로필 변수만 설정 | `--clearenv`, 고정 `PATH`/`TMPDIR`, 프로필 변수 | 모두 지운 뒤 `SystemRoot`와 프로필 변수 설정 |
+| 환경 변수 | 모두 지운 뒤 프로필 변수만 설정 | `--clearenv`, 고정 `PATH`/`TMPDIR`, 프로필 변수 | 모두 지운 뒤 `SystemRoot`, AppContainer 전용 폴더를 가리키는 `LOCALAPPDATA`/`TEMP`/`TMP`(Windows가 컨테이너 프로세스를 시작할 때 요구함), 프로필 변수 설정 |
 
 `NetworkPolicy::Allowlist`는 bubblewrap과 AppContainer로 강제할 수 없습니다. 이 백엔드들은 해당 정책에 `network: unverified`를 보고하고, 하네스는 실행을 거부합니다.
 
@@ -58,4 +58,4 @@
 
 - `cargo test -p lattice-harness-api sandbox` — 계약, 준비 상태, 위반 분류.
 - `cargo test -p lattice-harness sandbox` — 실행 전 거부, 결과 보정, 격리 저하 보고.
-- `cargo test -p lattice-sandbox` — 두 아키텍처용 seccomp 프로그램(테스트 안의 BPF 인터프리터로 평가), `--seccomp` 인자 위치, Windows 인용 규칙, 환경 블록, AppContainer 이름, 스풀링. `tests/platform_sandbox.rs`는 Linux에서 실제 bubblewrap·seccomp 실행을(bubblewrap이 네임스페이스를 만들 수 없으면 건너뜀), Windows에서 실제 Job Object·AppContainer 실행을 검증합니다. `src/windows_launch.rs`는 작업 할당 실패와 작업 종료를 검증합니다.
+- `cargo test -p lattice-sandbox` — 두 아키텍처용 seccomp 프로그램(테스트 안의 BPF 인터프리터로 평가), `--seccomp` 인자 위치, Windows 인용 규칙, 환경 블록, AppContainer 이름, 스풀링. `tests/platform_sandbox.rs`는 Linux에서 실제 bubblewrap·seccomp 실행을(bubblewrap이 네임스페이스를 만들 수 없으면 건너뜀), Windows에서 실제 Job Object·AppContainer 실행을 검증합니다. `src/windows_launch.rs`는 작업 할당 실패, 작업 종료, AppContainer 안에서의 자식 프로세스 시작을 검증합니다.

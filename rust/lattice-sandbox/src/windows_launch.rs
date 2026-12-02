@@ -354,7 +354,12 @@ fn read_all(handle: OwnedHandle, ceiling: u64) -> Captured {
     }
 }
 
+#[cfg(test)]
 fn sandbox_environment(env: &BTreeMap<String, String>) -> HarnessResult<Vec<u16>> {
+    environment_block(&with_system_root(env))
+}
+
+fn with_system_root(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut merged = env.clone();
     if !merged
         .keys()
@@ -362,6 +367,22 @@ fn sandbox_environment(env: &BTreeMap<String, String>) -> HarnessResult<Vec<u16>
     {
         if let Ok(root) = std::env::var("SystemRoot") {
             merged.insert("SystemRoot".to_string(), root);
+        }
+    }
+    merged
+}
+
+const CONTAINER_FOLDER_VARIABLES: [&str; 3] = ["LOCALAPPDATA", "TEMP", "TMP"];
+
+fn container_environment(
+    env: &BTreeMap<String, String>,
+    container_folder: &Path,
+) -> HarnessResult<Vec<u16>> {
+    let mut merged = with_system_root(env);
+    let folder = container_folder.to_string_lossy().into_owned();
+    for variable in CONTAINER_FOLDER_VARIABLES {
+        if !merged.keys().any(|key| key.eq_ignore_ascii_case(variable)) {
+            merged.insert(variable.to_string(), folder.clone());
         }
     }
     environment_block(&merged)
@@ -424,7 +445,7 @@ fn run_sync(input: LaunchInput, acl_lock: Arc<Mutex<()>>) -> HarnessResult<RawJo
     let spec = LaunchSpec {
         program: &input.program,
         command_line: command_line(&input.program.to_string_lossy(), &input.args),
-        environment: sandbox_environment(&input.env)?,
+        environment: container_environment(&input.env, &container.folder()?)?,
         cwd: &input.cwd,
     };
     let started = Instant::now();
@@ -565,6 +586,69 @@ mod tests {
         job.terminate();
         assert!(child.wait(5_000).expect("terminated"));
         assert_eq!(child.exit_code(), 1);
+    }
+
+    #[test]
+    fn container_environment_points_temp_and_local_app_data_at_the_container_folder() {
+        let folder = PathBuf::from("C:\\Users\\u\\AppData\\Local\\Packages\\x\\AC");
+        let mut env = BTreeMap::new();
+        env.insert("tmp".to_string(), "C:\\custom".to_string());
+        let block = container_environment(&env, &folder).expect("env");
+        let text = String::from_utf16(&block).expect("utf16");
+        let expected = folder.to_string_lossy().into_owned();
+        assert!(text.contains(&format!("LOCALAPPDATA={expected}\0")));
+        assert!(text.contains(&format!("TEMP={expected}\0")));
+        assert!(text.contains("tmp=C:\\custom\0"));
+        assert!(!text.contains("TMP="));
+        assert!(text.contains("SystemRoot="));
+    }
+
+    #[test]
+    fn a_child_starts_inside_an_app_container() {
+        let dir = tempfile::tempdir().expect("dir");
+        let mut container =
+            AppContainer::create("lattice.sandbox.test-spawn", true).expect("container");
+        let folder = container.folder().expect("folder");
+        assert!(folder.is_absolute());
+        let program = cmd();
+        let stdin = pipe(true).expect("stdin");
+        let stdout = pipe(false).expect("stdout");
+        let stderr = pipe(false).expect("stderr");
+        let spec = LaunchSpec {
+            program: &program,
+            command_line: command_line(
+                &program.to_string_lossy(),
+                &["/c".to_string(), "echo contained".to_string()],
+            ),
+            environment: container_environment(&BTreeMap::new(), &folder).expect("env"),
+            cwd: &PathBuf::from(
+                std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string()),
+            ),
+        };
+        let mut child = spawn_suspended(
+            &spec,
+            Some(&mut container),
+            [&stdin.child, &stdout.child, &stderr.child],
+        )
+        .expect("spawn inside the AppContainer");
+        drop((stdin.child, stdout.child, stderr.child));
+        drop(stdin.parent);
+        let job = Job::with_limits(&WindowsJobLimits {
+            max_memory_bytes: 256 * 1024 * 1024,
+            max_wall_seconds: 5,
+            max_wall_ms: 5_000,
+            max_processes: 4,
+            kill_on_job_close: true,
+            network_denied: true,
+            app_container_profile: "lattice.sandbox.test-spawn".to_string(),
+        })
+        .expect("job");
+        child.assign_and_resume(job.raw()).expect("assign");
+        assert!(child.wait(10_000).expect("wait"));
+        assert_eq!(child.exit_code(), 0);
+        let captured = read_all(stdout.parent, 1024);
+        assert_eq!(String::from_utf8_lossy(&captured.kept).trim(), "contained");
+        drop(dir);
     }
 
     #[test]

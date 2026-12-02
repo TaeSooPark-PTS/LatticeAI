@@ -4,12 +4,13 @@ use std::sync::{Arc, Mutex};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use windows_sys::Win32::Foundation::{LocalFree, ERROR_ALREADY_EXISTS};
 use windows_sys::Win32::Security::Authorization::{
-    GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, ACCESS_MODE, EXPLICIT_ACCESS_W,
-    GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SE_FILE_OBJECT, TRUSTEE_IS_SID,
-    TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
+    ConvertSidToStringSidW, GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW,
+    ACCESS_MODE, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS,
+    SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::Isolation::{
-    CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+    CreateAppContainerProfile, DeleteAppContainerProfile,
+    DeriveAppContainerSidFromAppContainerName, GetAppContainerFolderPath,
 };
 use windows_sys::Win32::Security::{
     CreateWellKnownSid, FreeSid, WinCapabilityInternetClientSid,
@@ -20,12 +21,22 @@ use windows_sys::Win32::Security::{
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
 };
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::SystemServices::SE_GROUP_ENABLED;
 
 use crate::windows_job::RootGrant;
 
 pub(crate) fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
     text.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+unsafe fn owned_wide_string(text: *const u16) -> std::ffi::OsString {
+    use std::os::windows::ffi::OsStringExt;
+    let mut len = 0usize;
+    while unsafe { *text.add(len) } != 0 {
+        len += 1;
+    }
+    std::ffi::OsString::from_wide(unsafe { std::slice::from_raw_parts(text, len) })
 }
 
 pub(crate) struct AppContainer {
@@ -91,6 +102,27 @@ impl AppContainer {
 
     pub(crate) fn sid(&self) -> PSID {
         self.sid
+    }
+
+    pub(crate) fn folder(&self) -> HarnessResult<std::path::PathBuf> {
+        let mut sid_text: windows_sys::core::PWSTR = std::ptr::null_mut();
+        if unsafe { ConvertSidToStringSidW(self.sid, &mut sid_text) } == 0 || sid_text.is_null() {
+            return Err(HarnessError::internal(format!(
+                "ConvertSidToStringSidW failed for the AppContainer SID: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        let mut folder: windows_sys::core::PWSTR = std::ptr::null_mut();
+        let status = unsafe { GetAppContainerFolderPath(sid_text, &mut folder) };
+        unsafe { LocalFree(sid_text.cast()) };
+        if status < 0 || folder.is_null() {
+            return Err(HarnessError::internal(format!(
+                "GetAppContainerFolderPath failed: {status:#x}"
+            )));
+        }
+        let path = unsafe { owned_wide_string(folder) };
+        unsafe { CoTaskMemFree(folder.cast()) };
+        Ok(std::path::PathBuf::from(path))
     }
 
     pub(crate) fn capabilities(&mut self) -> (*mut SID_AND_ATTRIBUTES, u32) {

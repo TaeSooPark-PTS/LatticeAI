@@ -3,9 +3,12 @@
 use lattice_harness_api::code::{ExecRequest, SandboxProfile};
 use lattice_harness_api::ids::RunId;
 
+static NEXT_RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn request(root: &str, program: &str, args: &[&str]) -> ExecRequest {
+    let run = NEXT_RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     ExecRequest {
-        run_id: RunId::new("run-platform"),
+        run_id: RunId::new(format!("run-platform-{}-{run}", std::process::id())),
         program: program.to_string(),
         args: args.iter().map(|a| a.to_string()).collect(),
         cwd: root.to_string(),

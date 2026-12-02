@@ -22,7 +22,7 @@ Every sandboxed run goes through the Rust harness. Backends do not decide on the
 | Network | Seatbelt network rules | Private network namespace (`deny_all`, `loopback_only`); seccomp also refuses non-`AF_UNIX` sockets under `deny_all` | No network capabilities for `deny_all` / `loopback_only` (AppContainer also blocks loopback) |
 | Syscall filter | not applicable | seccomp-bpf passed to `bwrap --seccomp <fd>` | not applicable |
 | Process limits | rlimits (CPU, address space, file size, process count), RSS watchdog, process-group kill | rlimits (CPU, address space, file size), process-group kill, `--die-with-parent` | Job Object: process memory, active-process count, kill-on-close, `TerminateJobObject` on timeout |
-| Environment | Cleared, then profile variables | `--clearenv`, fixed `PATH`/`TMPDIR`, then profile variables | Cleared, `SystemRoot`, then profile variables |
+| Environment | Cleared, then profile variables | `--clearenv`, fixed `PATH`/`TMPDIR`, then profile variables | Cleared, `SystemRoot`, `LOCALAPPDATA`/`TEMP`/`TMP` pointing at the AppContainer's own folder (Windows requires them to start a container process), then profile variables |
 
 A `NetworkPolicy::Allowlist` cannot be enforced by bubblewrap or AppContainer. Those backends report `network: unverified` for it, and the harness refuses the run.
 
@@ -58,4 +58,4 @@ Check `GET /harness/status` → `sandbox.ready` and `sandbox.unmet` after instal
 
 - `cargo test -p lattice-harness-api sandbox` — contract, readiness, and violation classification.
 - `cargo test -p lattice-harness sandbox` — pre-launch refusal, reconciliation, and downgrade reporting.
-- `cargo test -p lattice-sandbox` — the seccomp program, evaluated by a BPF interpreter in the tests for both architectures, `--seccomp` argument placement, Windows quoting, environment blocks, AppContainer names, and spooling. `tests/platform_sandbox.rs` runs real bubblewrap and seccomp executions on Linux (skipped when bubblewrap cannot create namespaces) and real Job Object and AppContainer executions on Windows. `src/windows_launch.rs` covers failed job assignment and job termination.
+- `cargo test -p lattice-sandbox` — the seccomp program, evaluated by a BPF interpreter in the tests for both architectures, `--seccomp` argument placement, Windows quoting, environment blocks, AppContainer names, and spooling. `tests/platform_sandbox.rs` runs real bubblewrap and seccomp executions on Linux (skipped when bubblewrap cannot create namespaces) and real Job Object and AppContainer executions on Windows. `src/windows_launch.rs` covers failed job assignment, job termination, and starting a child inside an AppContainer.
