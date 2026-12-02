@@ -2,7 +2,7 @@
 
 # Lattice AI Feature Status (v15.2.1)
 
-Current release: **15.2.1 — Native Runtime, Living Studio**.
+Current release: **15.3.0 — Native Runtime, Living Studio**.
 
 | Capability | Available today |
 | --- | --- |

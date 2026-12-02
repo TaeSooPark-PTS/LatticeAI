@@ -1,10 +1,18 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.3.0 - Native Runtime, Living Studio] (2026-12-02)
+
+- `lattice-core`, `lattice-ingest`, `lattice-backends`, `lattice-harness`, `lattice-host` 전역에 완전 Rust 네이티브 런타임을 적용하고 `whisper-rs` + `symphonia` 음성 인식 및 `pdfium-render` 정밀 PDF·표 파싱을 추가했습니다. `lattice_brain/`과 `scripts/*.py`를 삭제하고 `latticeai/`를 명시적 On/Off 전용 6개 경로 Apple Silicon MLX 워커로 축소했습니다.
+- `GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}` 통합 엔진 제어 API와 `BrainVitalPill.tsx`, `System.tsx`, `HarnessPanel.tsx`의 엔진별 메모리·토글 UI를 구현했습니다.
+- `rust/lattice-sandbox`에 Linux `bwrap` 및 Windows Job Object/AppContainer 실행기를 추가하고 `rust/xtask`(`cargo xtask`)로 정적·버전·릴리스 검사를 통합했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.3.0.md).
+
 # [v15.2.1 - Native Runtime, Living Studio] (2026-12-01)
 
 - macOS Apple Silicon DMG, VS Code 확장(`.vsix`), PyPI, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자 자동 빌드(`.github/workflows/release.yml`의 `windows-installer` 작업, `src-tauri/tauri.windows.conf.json`)를 추가했습니다.
 - `scripts/stage_release_assets.py`와 `scripts/validate_release_artifacts.py`에서 두 Windows 설치 관리자 형식의 `.sha256` 사이드카와 `SHA256SUMS-15.2.1.txt` 무결성 검증을 지원합니다.
-- `output/release/v15.2.1` 릴리스 증빙을 재생성하고 매니페스트 및 영문·국문 문서를 `15.2.1`로 동기화했습니다.
+- `output/release/v15.3.0` 릴리스 증빙을 재생성하고 매니페스트 및 영문·국문 문서를 `15.2.1`로 동기화했습니다.
 
 [릴리스 노트](releases/RELEASE_NOTES_v15.2.1.md).
 

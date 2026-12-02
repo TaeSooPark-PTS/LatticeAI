@@ -33,6 +33,38 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
         "lattice-host mounts native image search itself (gateway::harness::images); \
          the multimodal contract names it as the image_retrieval endpoint",
     ),
+    (
+        "/agent/llm",
+        "lattice-host mounts /agent/llm natively via gateway::runtime_api",
+    ),
+    (
+        "/worker/llm/stream",
+        "lattice-host mounts /worker/llm/stream natively via gateway::runtime_api",
+    ),
+    (
+        "/worker/sysinfo",
+        "lattice-host mounts /worker/sysinfo natively via gateway::runtime_api",
+    ),
+    (
+        "/worker/asr",
+        "lattice-host mounts /worker/asr natively via gateway::runtime_api (WhisperTranscriber)",
+    ),
+    (
+        "/worker/extract",
+        "lattice-host mounts /worker/extract natively via gateway::runtime_api",
+    ),
+    (
+        "/worker/parse",
+        "lattice-host mounts /worker/parse natively via gateway::runtime_api (PdfiumParser)",
+    ),
+    (
+        "/models",
+        "lattice-host mounts /models natively via gateway::runtime_api",
+    ),
+    (
+        "/engines/prepare-model/stream",
+        "lattice-host mounts /engines/prepare-model/stream natively via gateway::runtime_api",
+    ),
 ];
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[

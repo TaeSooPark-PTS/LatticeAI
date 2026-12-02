@@ -97,3 +97,5 @@ openapi-artifacts/
 /verification_report.json
 *.db-wal
 *.db-shm
+
+Plans.md

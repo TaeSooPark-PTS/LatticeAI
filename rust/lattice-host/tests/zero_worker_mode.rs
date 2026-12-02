@@ -44,7 +44,7 @@ async fn disabled_is_ready_without_resolving_python_and_rejects_worker_activatio
     assert_eq!(health["worker_mode"], "disabled");
     assert_eq!(health["worker_healthy"], false);
     let unavailable = client
-        .post(format!("{origin}/worker/extract"))
+        .post(format!("{origin}/mlx/generate"))
         .send()
         .await
         .unwrap();

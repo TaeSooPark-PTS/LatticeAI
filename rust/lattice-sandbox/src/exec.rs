@@ -235,3 +235,48 @@ impl SandboxExecutor for SeatbeltExecutor {
         })
     }
 }
+
+pub enum PlatformExecutor {
+    MacOs(SeatbeltExecutor),
+    Linux(crate::linux_bwrap::LinuxBwrapExecutor),
+    Windows(crate::windows_job::WindowsJobExecutor),
+}
+
+impl PlatformExecutor {
+    pub fn name(&self) -> &'static str {
+        match self {
+            PlatformExecutor::MacOs(_) => "macos-seatbelt",
+            PlatformExecutor::Linux(_) => "linux-bwrap",
+            PlatformExecutor::Windows(_) => "windows-job-object",
+        }
+    }
+}
+
+pub fn platform_executor(config: SandboxConfig) -> PlatformExecutor {
+    #[cfg(target_os = "macos")]
+    {
+        PlatformExecutor::MacOs(SeatbeltExecutor::new(config))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        PlatformExecutor::Linux(crate::linux_bwrap::LinuxBwrapExecutor::new(config))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        PlatformExecutor::Windows(crate::windows_job::WindowsJobExecutor::new(config))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        PlatformExecutor::MacOs(SeatbeltExecutor::new(config))
+    }
+}
+
+impl SandboxExecutor for PlatformExecutor {
+    fn execute<'a>(&'a self, request: ExecRequest) -> BoxFuture<'a, HarnessResult<ExecResult>> {
+        match self {
+            PlatformExecutor::MacOs(exec) => exec.execute(request),
+            PlatformExecutor::Linux(exec) => exec.execute(request),
+            PlatformExecutor::Windows(exec) => exec.execute(request),
+        }
+    }
+}

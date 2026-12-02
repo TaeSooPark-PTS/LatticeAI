@@ -132,7 +132,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         None,
     );
     let loop_config = lattice_agent::surface::looproutes::LoopConfig {
-        worker_origin: worker.origin(),
+        worker_origin: "http://127.0.0.1:1".into(),
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(std::sync::Arc::new(

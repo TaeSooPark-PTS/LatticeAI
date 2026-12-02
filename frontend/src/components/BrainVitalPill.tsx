@@ -2,7 +2,9 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { latticeApi } from "@/api/client";
 import { computeBrainGrowth } from "@/features/brain3d/brainGrowth";
+import { formatMemoryBytes, useHarnessEngines } from "@/features/harness/EngineTogglesCard";
 import { t, type Language } from "@/i18n";
+import "@/i18n/harness";
 import { fmtNumber } from "@/lib/utils";
 
 function sumRecordValues(value: unknown): number {
@@ -29,9 +31,21 @@ export function BrainVitalPill({ language }: { language: Language }) {
     queryFn: latticeApi.graphStats,
     staleTime: 30_000,
   });
+  const enginesQ = useHarnessEngines();
   const counts = React.useMemo(() => extractGraphCounts(statsQ.data?.data), [statsQ.data]);
   const growth = React.useMemo(() => computeBrainGrowth(counts.nodes, counts.edges), [counts.nodes, counts.edges]);
   const stageLabel = t(language, `shell.vital.stage.${growth.stage}`);
+  const engineReport = enginesQ.data?.data;
+  const engineList = Array.isArray(engineReport?.engines) ? engineReport.engines : [];
+  const residentBytes = engineReport ? engineReport.resident_bytes : 0;
+  const activeEngines = engineList.filter((engine) => engine.state === "loaded" || engine.state === "starting").length;
+  const engineSummary = engineList.length > 0
+    ? t(language, "harness.engines.vital", {
+      active: activeEngines,
+      total: engineList.length,
+      memory: formatMemoryBytes(residentBytes),
+    })
+    : null;
   const ariaLabel = t(language, "shell.vital.aria", {
     stage: stageLabel,
     nodes: fmtNumber(counts.nodes),
@@ -45,12 +59,13 @@ export function BrainVitalPill({ language }: { language: Language }) {
       data-testid="brain-vital-pill"
       data-stage={growth.stage}
       aria-label={ariaLabel}
-      title={ariaLabel}
+      title={engineSummary ? `${ariaLabel} · ${engineSummary}` : ariaLabel}
     >
       <span className="brain-vital-pill-dot" aria-hidden="true" />
       <span className="brain-vital-pill-stage">{stageLabel}</span>
       <span className="brain-vital-pill-counts" aria-hidden="true">
         {fmtNumber(counts.nodes)} · {fmtNumber(counts.edges)}
+        {engineSummary ? ` · ${formatMemoryBytes(residentBytes)}` : ""}
       </span>
     </a>
   );

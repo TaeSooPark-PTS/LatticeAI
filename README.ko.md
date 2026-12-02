@@ -16,7 +16,7 @@
 
 [**Lattice AI_15.2.1_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
 
-[화면 둘러보기](output/release/v15.2.1/SCREENSHOT_INDEX.md)
+[화면 둘러보기](output/release/v15.3.0/SCREENSHOT_INDEX.md)
 
 ## 로컬에서 실행하는 기능
 
@@ -53,4 +53,4 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 현재 릴리스
 
-현재 릴리스: **15.2.1 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.2.1.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.3.0 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.2.1.md) · [변경 이력](docs/ko/CHANGELOG.md)

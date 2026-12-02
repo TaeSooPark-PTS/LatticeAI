@@ -96,6 +96,7 @@ pub struct MediaRuntime {
     generator: Arc<Mutex<Option<Resident<dyn ImageGenerator>>>>,
     sweeper: Mutex<bool>,
     load_gate: tokio::sync::Mutex<()>,
+    enabled: std::sync::atomic::AtomicBool,
 }
 
 fn estimate_mb(bytes: u64) -> u64 {
@@ -135,6 +136,7 @@ impl MediaRuntime {
             generator: Arc::new(Mutex::new(None)),
             sweeper: Mutex::new(false),
             load_gate: tokio::sync::Mutex::new(()),
+            enabled: std::sync::atomic::AtomicBool::new(true),
         }
     }
 
@@ -213,9 +215,44 @@ impl MediaRuntime {
         }
     }
 
+    pub fn set_enabled(&self, enabled: bool) {
+        self.enabled
+            .store(enabled, std::sync::atomic::Ordering::SeqCst);
+        if !enabled {
+            self.unload_captioner_if_idle();
+            self.unload_generator_if_idle();
+        }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn resident_models(&self) -> Vec<ModelId> {
+        let mut out = Vec::new();
+        if let Some(resident) = lock(&self.captioner).as_ref() {
+            out.push(resident.model.clone());
+        }
+        if let Some(resident) = lock(&self.generator).as_ref() {
+            out.push(resident.model.clone());
+        }
+        out
+    }
+
+    fn require_enabled(&self) -> MediaResult<()> {
+        if self.is_enabled() {
+            return Ok(());
+        }
+        Err(Box::new(
+            ActionableError::new(ActionCode::PolicyDenied)
+                .with_detail("the ort engine is off; turn it on in System → Engines"),
+        ))
+    }
+
     pub async fn acquire_captioner(
         self: &Arc<Self>,
     ) -> MediaResult<MediaLease<dyn ImageCaptioner>> {
+        self.require_enabled()?;
         if let Some(lease) = self.reuse(&self.captioner).await {
             return lease;
         }
@@ -249,6 +286,7 @@ impl MediaRuntime {
     pub async fn acquire_generator(
         self: &Arc<Self>,
     ) -> MediaResult<MediaLease<dyn ImageGenerator>> {
+        self.require_enabled()?;
         if !self.generation_enabled {
             return Err(Box::new(
                 ActionableError::new(ActionCode::PolicyDenied).with_detail(format!(

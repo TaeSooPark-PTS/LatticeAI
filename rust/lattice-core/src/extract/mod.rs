@@ -1,4 +1,5 @@
 pub mod concepts;
+pub mod llm;
 pub mod node_type;
 pub mod normalize;
 mod triples;
@@ -15,14 +16,14 @@ pub enum ExtractKind {
 }
 
 impl ExtractKind {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Message => "message",
             Self::Document => "document",
         }
     }
 
-    fn limit(self) -> usize {
+    pub fn limit(self) -> usize {
         match self {
             Self::Message => 12,
             Self::Document => 15,

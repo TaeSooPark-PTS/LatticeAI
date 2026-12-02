@@ -72,13 +72,15 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
     );
     assert_eq!(body["worker"]["port"], worker.port());
 
-    let proxied = http
+    let models_response = http
         .get(format!("{base}/models"))
         .send()
         .await
-        .expect("proxied request");
-    assert_eq!(proxied.status(), 200);
-    assert_eq!(proxied.text().await.expect("body"), "worker saw /models");
+        .expect("native models request");
+    assert_eq!(models_response.status(), 200);
+    let models_json = json(models_response).await;
+    assert!(models_json["engines"].is_array(), "{models_json}");
+    assert!(models_json["recommended"].is_array(), "{models_json}");
 
     let refused = http
         .get(format!("{base}/not-a-route"))

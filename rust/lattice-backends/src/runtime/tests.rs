@@ -1,0 +1,246 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use axum::routing::post;
+use serde_json::{json, Value};
+
+use super::load::LoadRequest;
+use super::mlx::MlxClient;
+use super::servers::HostFacts;
+use super::*;
+
+fn runtime_with(env: BTreeMap<&'static str, String>, home: &std::path::Path) -> ModelRuntime {
+    let env: SharedEnv = Arc::new(move |key: &str| env.get(key).cloned());
+    let config = RuntimeConfig {
+        home: home.to_path_buf(),
+        scratch_dir: home.join("scratch"),
+        env,
+        host: HostFacts {
+            os: "macos",
+            arch: "aarch64",
+            ram_gb: 32.0,
+            available_ram_gb: None,
+        },
+        mlx_ready: Arc::new(|| false),
+        user_keys: Some(Arc::new(|owner: &str, provider: &str| {
+            (owner == "a@example.com" && provider == "groq").then(|| "user-key".to_string())
+        })),
+    };
+    let client = reqwest::Client::new();
+    let mlx = MlxClient::new(client.clone(), Arc::new(|| None), "token");
+    ModelRuntime::new(config, client, mlx)
+}
+
+async fn fake_openai() -> String {
+    let app = axum::Router::new().route(
+        "/v1/chat/completions",
+        post(|headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| async move {
+            let auth = headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            if body.get("stream").is_some() {
+                let frames = "data: {\"choices\":[{\"delta\":{\"content\":\"Connect AI \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"streams\"}}]}\n\ndata: [DONE]\n\n";
+                return axum::response::Response::builder()
+                    .header("content-type", "text/event-stream")
+                    .body(axum::body::Body::from(frames))
+                    .unwrap_or_default();
+            }
+            let system = body["messages"][0]["content"].as_str().unwrap_or_default().to_string();
+            axum::response::IntoResponse::into_response(axum::Json(json!({
+                "choices": [{"message": {"content": format!("OK from Connect AI|{auth}|{}|{system}", body["model"].as_str().unwrap_or_default())}}]
+            })))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}/v1")
+}
+
+#[tokio::test]
+async fn nothing_loaded_answers_like_the_python_router() {
+    let home = tempfile::tempdir().expect("home");
+    let runtime = runtime_with(BTreeMap::new(), home.path());
+    assert_eq!(
+        runtime
+            .generate(&Generation::chat("hi"))
+            .await
+            .expect("reply"),
+        "No model."
+    );
+    let mut document = Generation::chat("hi");
+    document.document = true;
+    assert_eq!(
+        runtime.generate(&document).await.expect("reply"),
+        "No model loaded."
+    );
+    let mut missing = Generation::chat("hi");
+    missing.model_id = Some("ghost".into());
+    let error = runtime.generate(&missing).await.expect_err("not loaded");
+    assert_eq!(error.status, 400);
+    assert!(!runtime.llm_ready());
+}
+
+#[tokio::test]
+async fn cloud_models_load_with_the_owners_key_and_generate_natively() {
+    let base = fake_openai().await;
+    let home = tempfile::tempdir().expect("home");
+    let mut env = BTreeMap::new();
+    env.insert("OPENAI_BASE_URL", base.clone());
+    env.insert("OPENAI_API_KEY", "env-key".to_string());
+    let runtime = runtime_with(env, home.path());
+    let loaded = runtime
+        .prepare_and_load(
+            &LoadRequest {
+                model_id: "openai:gpt-test".into(),
+                ..LoadRequest::default()
+            },
+            None,
+        )
+        .await
+        .expect("load");
+    assert_eq!(loaded["status"], "ok");
+    assert_eq!(loaded["current"], "openai:gpt-test::global");
+    assert_eq!(loaded["ready_to_chat"], true);
+    assert_eq!(loaded["engine"], "openai");
+    assert_eq!(loaded["resolution"]["load_id"], "openai:gpt-test");
+    let mut chat = Generation::chat("hello");
+    chat.context = Some("ctx".into());
+    chat.cite_sources = false;
+    chat.stop = vec!["|ctx".into()];
+    let reply = runtime.generate(&chat).await.expect("generate");
+    assert_eq!(reply, "OK from Lattice AI|Bearer env-key|gpt-test");
+    let mut streamed = String::new();
+    runtime
+        .stream(&Generation::chat("hello"), |piece| {
+            streamed.push_str(&piece);
+            true
+        })
+        .await
+        .expect("stream");
+    assert_eq!(streamed, "Lattice AI streams");
+    let unloaded = runtime.unload("openai:gpt-test::global").await;
+    assert_eq!(unloaded["unloaded"], "openai:gpt-test::global");
+    assert_eq!(runtime.current_model(), None);
+}
+
+#[tokio::test]
+async fn a_cloud_model_without_any_key_is_refused() {
+    let home = tempfile::tempdir().expect("home");
+    let runtime = runtime_with(BTreeMap::new(), home.path());
+    let error = runtime
+        .prepare_and_load(
+            &LoadRequest {
+                model_id: "groq:llama".into(),
+                ..LoadRequest::default()
+            },
+            None,
+        )
+        .await
+        .expect_err("no key");
+    assert_eq!(error.message(), "Missing API key env var: GROQ_API_KEY");
+}
+
+#[tokio::test]
+async fn mlx_loads_refuse_downloads_without_consent() {
+    let home = tempfile::tempdir().expect("home");
+    let mut env = BTreeMap::new();
+    env.insert("PATH", String::new());
+    let runtime = runtime_with(env, home.path());
+    let error = runtime
+        .prepare_and_load(
+            &LoadRequest {
+                model_id: "ollama:gemma4".into(),
+                ..LoadRequest::default()
+            },
+            None,
+        )
+        .await
+        .expect_err("engine missing");
+    assert_eq!(error.status, 409);
+    assert_eq!(error.detail["capability"], "engine_install");
+}
+
+#[test]
+fn requests_normalize_through_the_engine_aliases() {
+    let home = tempfile::tempdir().expect("home");
+    let runtime = runtime_with(BTreeMap::new(), home.path());
+    assert_eq!(
+        runtime.normalize_request("mlx:org/model", Some("mlx")),
+        "org/model"
+    );
+    assert_eq!(
+        runtime.normalize_request("org/model", Some("ollama")),
+        "ollama:org/model"
+    );
+    assert_eq!(runtime.normalize_request("openai:gpt", None), "openai:gpt");
+    assert_eq!(runtime.provider_for("org/model", None), "local_mlx");
+    assert_eq!(runtime.provider_for("groq:x", None), "groq");
+}
+
+#[tokio::test]
+async fn the_models_body_keeps_the_worker_contract_shape() {
+    let home = tempfile::tempdir().expect("home");
+    let mut env = BTreeMap::new();
+    env.insert("PATH", String::new());
+    env.insert("LMSTUDIO_BASE_URL", "http://127.0.0.1:9/v1".into());
+    env.insert("OLLAMA_BASE_URL", "http://127.0.0.1:9/v1".into());
+    let runtime = runtime_with(env, home.path());
+    let body = runtime.models_body().await;
+    for key in [
+        "recommended",
+        "embedding_model",
+        "embedding_recommendation",
+        "download_progress",
+        "cloud",
+        "engines",
+        "loaded",
+        "current",
+        "compat_profiles",
+        "vision",
+        "registry",
+    ] {
+        assert!(body.get(key).is_some(), "{key}");
+    }
+    let engines: Vec<&str> = body["engines"]
+        .as_array()
+        .expect("engines")
+        .iter()
+        .filter_map(|engine| engine["id"].as_str())
+        .collect();
+    assert_eq!(
+        engines,
+        vec![
+            "local_mlx",
+            "ollama",
+            "omlx",
+            "vllm",
+            "lmstudio",
+            "llamacpp",
+            "openai",
+            "openrouter",
+            "groq",
+            "together",
+            "xai"
+        ]
+    );
+    let first = &body["recommended"][0];
+    assert!(first["engine_options"]
+        .as_array()
+        .is_some_and(|options| !options.is_empty()));
+    assert!(matches!(
+        first["load_status"].as_str(),
+        Some("runtime_not_installed" | "unavailable" | "download_required")
+    ));
+    assert_ne!(first["load_status"], "loaded");
+    assert_eq!(body["vision"]["engine_available"], false);
+    let sysinfo = runtime.sysinfo().await;
+    assert_eq!(sysinfo["mlx_available"], false);
+    assert_eq!(sysinfo["capabilities"]["llm_extraction_ready"], false);
+}

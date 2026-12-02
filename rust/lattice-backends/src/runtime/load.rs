@@ -1,0 +1,731 @@
+use std::path::PathBuf;
+
+use serde_json::{json, Value};
+
+use super::catalog;
+use super::hf::{self, normalize_omlx_repo};
+use super::hf_fetch::{download_snapshot, SnapshotRequest};
+use super::progress::{payload, ProgressSink, ProgressUpdate};
+use super::providers::{endpoint, parse_model_ref};
+use super::registry::LoadedModel;
+use super::servers::{engine_support, Binaries};
+use super::{Generation, ModelRuntime, RuntimeError};
+
+pub const LOCAL_ENGINES: [&str; 6] = [
+    "local_mlx",
+    "omlx",
+    "ollama",
+    "vllm",
+    "lmstudio",
+    "llamacpp",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LoadRequest {
+    pub model_id: String,
+    pub engine: Option<String>,
+    pub owner: Option<String>,
+    pub allow_download: bool,
+    pub draft_model_id: Option<String>,
+}
+
+fn canonical_engine(engine: &str) -> String {
+    let lowered = engine.trim().to_ascii_lowercase();
+    match lowered.as_str() {
+        "mlx" | "local-mlx" => "local_mlx".into(),
+        "openmlx" => "omlx".into(),
+        "llama.cpp" | "llama-cpp" => "llamacpp".into(),
+        "lm-studio" => "lmstudio".into(),
+        _ => lowered,
+    }
+}
+
+fn emit(progress: &Option<ProgressSink>, stage: &str, message: &str, update: ProgressUpdate) {
+    if let Some(sink) = progress {
+        sink(payload(stage, message, &update));
+    }
+}
+
+fn at(percent: f64, indeterminate: bool) -> ProgressUpdate {
+    ProgressUpdate {
+        percent: Some(percent),
+        indeterminate,
+        ..ProgressUpdate::default()
+    }
+}
+
+fn cached(detail: &str) -> ProgressUpdate {
+    ProgressUpdate {
+        percent: Some(100.0),
+        detail: Some(detail.to_string()),
+        eta_seconds: Some(0.0),
+        ..ProgressUpdate::default()
+    }
+}
+
+fn download_block(provider: &str, model: &str) -> RuntimeError {
+    RuntimeError::structured(
+        409,
+        json!({
+            "status": "unavailable",
+            "capability": "model_download",
+            "provider": provider,
+            "model": model,
+            "reason": "Model files are not present locally. Lattice AI does not start outbound model downloads by default, and token/model presence alone never authorizes network activity.",
+            "action": "Use the explicit pull/prepare flow with download consent, or set LATTICEAI_ALLOW_MODEL_DOWNLOADS=true.",
+        }),
+    )
+}
+
+fn engine_install_block(engine: &str) -> RuntimeError {
+    RuntimeError::structured(
+        409,
+        json!({
+            "status": "unavailable",
+            "capability": "engine_install",
+            "engine": engine,
+            "reason": "The requested local runtime is not installed. Lattice AI does not run package-manager or installer commands from Model Load.",
+            "action": "Install the runtime explicitly (see Library → Engines), then load the model again.",
+        }),
+    )
+}
+
+struct Prepared {
+    provider: String,
+    model: String,
+    model_id: String,
+    download: Value,
+    local_path: Option<PathBuf>,
+}
+
+impl ModelRuntime {
+    fn downloads_allowed(&self, consent: bool) -> bool {
+        let flag = |key: &str| {
+            self.env()(key).is_some_and(|value| {
+                matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                )
+            })
+        };
+        consent || flag("LATTICEAI_ALLOW_MODEL_DOWNLOADS") || flag("LATTICEAI_AUTOLOAD_MODELS")
+    }
+
+    fn default_local_engine(&self) -> String {
+        let binaries = self.binaries();
+        if self.host().apple_silicon() {
+            let omlx_only = binaries.installed("omlx", false) && !self.mlx_ready();
+            return if omlx_only { "omlx" } else { "local_mlx" }.into();
+        }
+        ["ollama", "llamacpp", "vllm", "lmstudio"]
+            .iter()
+            .find(|candidate| binaries.installed(candidate, false))
+            .unwrap_or(&"ollama")
+            .to_string()
+    }
+
+    pub fn binaries(&self) -> Binaries<'_> {
+        Binaries {
+            home: &self.config.home,
+            env: self.env(),
+        }
+    }
+
+    pub fn normalize_request(&self, model_id: &str, engine: Option<&str>) -> String {
+        let raw = model_id.trim().to_string();
+        let mut hint = engine.map(canonical_engine).unwrap_or_default();
+        if hint == "auto" {
+            hint = self.default_local_engine();
+        }
+        let (prefixed, model_name) = match raw.split_once(':') {
+            Some((prefix, rest)) if LOCAL_ENGINES.contains(&canonical_engine(prefix).as_str()) => {
+                (Some(canonical_engine(prefix)), rest.trim().to_string())
+            }
+            _ => (None, raw.clone()),
+        };
+        let provider = prefixed.unwrap_or_else(|| {
+            if hint.is_empty() {
+                "local_mlx".into()
+            } else {
+                hint.clone()
+            }
+        });
+        let lookup = normalize_omlx_repo(&model_name);
+        let aliases = {
+            let direct = catalog::engine_aliases(&model_name);
+            if direct.is_empty() {
+                catalog::engine_aliases(&lookup)
+            } else {
+                direct
+            }
+        };
+        let resolved = match aliases.get(&provider) {
+            Some(mapped) if provider == "local_mlx" => mapped.clone(),
+            Some(mapped) => format!("{provider}:{mapped}"),
+            None => raw,
+        };
+        if matches!(hint.as_str(), "local_mlx") {
+            if let Some(rest) = resolved
+                .strip_prefix("local_mlx:")
+                .or_else(|| resolved.strip_prefix("mlx:"))
+            {
+                return rest.trim().to_string();
+            }
+        }
+        if !hint.is_empty() && hint != "local_mlx" && !resolved.contains(':') {
+            return format!("{hint}:{resolved}");
+        }
+        resolved
+    }
+
+    pub fn provider_for(&self, model_id: &str, engine: Option<&str>) -> String {
+        let normalized = self.normalize_request(model_id, engine);
+        let parsed = parse_model_ref(&normalized);
+        if parsed.is_mlx() {
+            "local_mlx".into()
+        } else {
+            parsed.provider
+        }
+    }
+
+    fn compatibility(&self, model: &str, provider: &str) -> Value {
+        catalog::runtime_compatibility(model, provider, self.mlx_ready())
+    }
+
+    async fn ensure_engine(&self, provider: &str) -> Result<(), RuntimeError> {
+        let (supported, reason) = engine_support(provider, self.host());
+        if !supported {
+            return Err(RuntimeError::new(
+                400,
+                reason.unwrap_or("unsupported engine"),
+            ));
+        }
+        if !self.binaries().installed(provider, self.mlx_ready()) {
+            return Err(engine_install_block(provider));
+        }
+        Ok(())
+    }
+
+    async fn hf_source(
+        &self,
+        provider: &str,
+        download_provider: &str,
+        model: &str,
+        consent: bool,
+        progress: &Option<ProgressSink>,
+        cached_message: &str,
+    ) -> Result<(String, Value, Option<PathBuf>), RuntimeError> {
+        let env = self.env();
+        if let Some(path) = hf::resolve_local_model(&self.config.home, model, provider, env) {
+            emit(progress, "download", cached_message, cached(model));
+            return Ok((
+                model.to_string(),
+                json!({"provider": provider, "model": model, "path": path.to_string_lossy(), "cached": true}),
+                Some(path),
+            ));
+        }
+        if !self.downloads_allowed(consent) {
+            return Err(download_block(provider, model));
+        }
+        let repo = if provider == "omlx" {
+            normalize_omlx_repo(model)
+        } else {
+            model.to_string()
+        };
+        let sink = self.board.sink(repo.clone(), progress.clone());
+        let result = download_snapshot(SnapshotRequest {
+            home: &self.config.home,
+            repo_id: &repo,
+            provider: download_provider,
+            env,
+            board: &self.board,
+            progress: Some(sink),
+        })
+        .await
+        .map_err(|error| RuntimeError::new(error.status, error.detail))?;
+        let active = result
+            .get("gated_fallback")
+            .and_then(Value::as_bool)
+            .filter(|fallback| *fallback)
+            .and_then(|_| result.get("fallback_repo").and_then(Value::as_str))
+            .unwrap_or(model)
+            .to_string();
+        let path = result
+            .get("path")
+            .and_then(Value::as_str)
+            .map(PathBuf::from);
+        Ok((active, result, path))
+    }
+
+    async fn prepare(
+        &self,
+        provider: &str,
+        model: &str,
+        model_id: &str,
+        consent: bool,
+        progress: &Option<ProgressSink>,
+    ) -> Result<Prepared, RuntimeError> {
+        let mut prepared = Prepared {
+            provider: provider.to_string(),
+            model: model.to_string(),
+            model_id: model_id.to_string(),
+            download: Value::Null,
+            local_path: None,
+        };
+        if LOCAL_ENGINES.contains(&provider) {
+            emit(
+                progress,
+                "engine",
+                "실행 엔진을 확인하는 중입니다.",
+                at(2.0, true),
+            );
+            self.ensure_engine(provider).await?;
+            emit(
+                progress,
+                "engine",
+                "실행 엔진 준비가 완료되었습니다.",
+                at(10.0, false),
+            );
+        }
+        let binaries = self.binaries();
+        match provider {
+            "local_mlx" | "huggingface" => {
+                let explicit = PathBuf::from(model);
+                if explicit.is_absolute() && explicit.exists() {
+                    emit(
+                        progress,
+                        "download",
+                        "로컬 모델 경로를 확인했습니다.",
+                        cached(model),
+                    );
+                    prepared.download = json!({"model": model, "path": model, "cached": true});
+                    prepared.local_path = Some(explicit);
+                    return Ok(prepared);
+                }
+                let (active, download, path) = self
+                    .hf_source(
+                        "local_mlx",
+                        "local_mlx",
+                        model,
+                        consent,
+                        progress,
+                        "이미 다운로드된 모델을 확인했습니다.",
+                    )
+                    .await?;
+                prepared.model_id = active.clone();
+                prepared.model = active;
+                prepared.download = download;
+                prepared.local_path = path;
+            }
+            "ollama" => {
+                emit(
+                    progress,
+                    "engine",
+                    "Ollama 서버를 확인하는 중입니다.",
+                    at(12.0, true),
+                );
+                self.servers
+                    .ensure_ollama(&binaries)
+                    .await
+                    .map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                if self
+                    .servers
+                    .ollama_pulled(self.env())
+                    .await
+                    .iter()
+                    .any(|name| name == model)
+                {
+                    emit(
+                        progress,
+                        "download",
+                        "이미 다운로드된 Ollama 모델을 확인했습니다.",
+                        cached(model),
+                    );
+                    prepared.download =
+                        json!({"provider": "ollama", "model": model, "cached": true});
+                } else {
+                    if !self.downloads_allowed(consent) {
+                        return Err(download_block("ollama", model));
+                    }
+                    prepared.download = self.pull_ollama(model, progress).await?;
+                }
+            }
+            "omlx" => {
+                let (_, download, _) = self
+                    .hf_source(
+                        "omlx",
+                        "local_mlx",
+                        model,
+                        consent,
+                        progress,
+                        "이미 다운로드된 모델을 확인했습니다.",
+                    )
+                    .await?;
+                emit(
+                    progress,
+                    "server",
+                    "oMLX 서버를 시작하는 중입니다.",
+                    at(92.0, true),
+                );
+                let served = self
+                    .servers
+                    .ensure_omlx(&binaries, model, self.host())
+                    .await
+                    .map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                let mut download = download;
+                download["provider"] = json!("omlx");
+                download["model"] = json!(served);
+                download["server_ready"] = json!(true);
+                prepared.model_id = format!("omlx:{served}");
+                prepared.model = served;
+                prepared.download = download;
+            }
+            "vllm" | "llamacpp" => {
+                let cached_message = if provider == "llamacpp" {
+                    "이미 다운로드된 GGUF 모델을 확인했습니다."
+                } else {
+                    "이미 다운로드된 모델을 확인했습니다."
+                };
+                let (active, mut download, path) =
+                    if provider == "vllm" && binaries.vllm_metal_python().is_some() {
+                        (
+                            model.to_string(),
+                            json!({"provider": "vllm", "model": model, "cached": true}),
+                            None,
+                        )
+                    } else {
+                        self.hf_source(provider, provider, model, consent, progress, cached_message)
+                            .await?
+                    };
+                let message = if provider == "llamacpp" {
+                    "llama.cpp 서버를 시작하는 중입니다."
+                } else {
+                    "vLLM 서버를 시작하는 중입니다."
+                };
+                emit(progress, "server", message, at(92.0, true));
+                let outcome = if provider == "llamacpp" {
+                    let dir = path.clone().ok_or_else(|| {
+                        RuntimeError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다.")
+                    })?;
+                    self.servers
+                        .ensure_llamacpp(&binaries, &active, &dir, self.host().ram_gb)
+                        .await
+                } else {
+                    self.servers
+                        .ensure_vllm(&binaries, &active, path.as_deref())
+                        .await
+                };
+                outcome.map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                download["provider"] = json!(provider);
+                download["model"] = json!(active);
+                download["server_ready"] = json!(true);
+                prepared.model_id = format!("{provider}:{active}");
+                prepared.model = active;
+                prepared.download = download;
+            }
+            "lmstudio" => {
+                let downloaded = self.servers.lmstudio_models(self.env(), false).await;
+                let known = downloaded.iter().any(|item| {
+                    item.get("key").and_then(Value::as_str).map(str::trim) == Some(model)
+                });
+                if !known && !self.downloads_allowed(consent) {
+                    return Err(download_block("lmstudio", model));
+                }
+                emit(
+                    progress,
+                    "download",
+                    "LM Studio 모델을 확인하는 중입니다.",
+                    at(35.0, true),
+                );
+                let ensured = self
+                    .servers
+                    .ensure_lmstudio_model(&binaries, model)
+                    .await
+                    .map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                let resolved = ensured
+                    .get("instance_id")
+                    .and_then(Value::as_str)
+                    .or_else(|| ensured.get("resolved_model").and_then(Value::as_str))
+                    .unwrap_or(model)
+                    .trim()
+                    .to_string();
+                prepared.model_id = format!("lmstudio:{resolved}");
+                prepared.model = resolved;
+                prepared.download = ensured;
+            }
+            _ => emit(
+                progress,
+                "engine",
+                "모델 연결을 준비하는 중입니다.",
+                at(30.0, true),
+            ),
+        }
+        Ok(prepared)
+    }
+
+    async fn pull_ollama(
+        &self,
+        model: &str,
+        progress: &Option<ProgressSink>,
+    ) -> Result<Value, RuntimeError> {
+        emit(
+            progress,
+            "download",
+            "Ollama 모델 다운로드를 시작합니다.",
+            ProgressUpdate {
+                percent: Some(0.0),
+                detail: Some(model.into()),
+                indeterminate: true,
+                ..ProgressUpdate::default()
+            },
+        );
+        let base = endpoint("ollama", self.env(), None)
+            .map(|endpoint| endpoint.base_url)
+            .unwrap_or_else(|| "http://localhost:11434/v1".into());
+        let root = base
+            .trim_end_matches('/')
+            .trim_end_matches("/v1")
+            .to_string();
+        let sink = progress.clone();
+        let detail = model.to_string();
+        let report = move |completed: u64, total: Option<u64>| {
+            if let Some(sink) = &sink {
+                let percent = total
+                    .filter(|total| *total > 0)
+                    .map(|total| completed as f64 * 100.0 / total as f64);
+                sink(payload(
+                    "download",
+                    "Ollama 모델 다운로드 중입니다.",
+                    &ProgressUpdate {
+                        percent,
+                        detail: Some(detail.clone()),
+                        downloaded_bytes: Some(completed),
+                        total_bytes: total,
+                        indeterminate: percent.is_none(),
+                        ..ProgressUpdate::default()
+                    },
+                ));
+            }
+        };
+        crate::download::ollama_pull(&root, model, Some(&report))
+            .await
+            .map_err(|error| RuntimeError::new(500, error.to_string()))?;
+        emit(
+            progress,
+            "download",
+            "Ollama 모델 다운로드가 완료되었습니다.",
+            cached(model),
+        );
+        Ok(json!({"provider": "ollama", "model": model, "returncode": 0}))
+    }
+
+    async fn register(
+        &self,
+        prepared: &Prepared,
+        owner: Option<&str>,
+        draft: Option<&str>,
+    ) -> Result<String, RuntimeError> {
+        let parsed = parse_model_ref(&prepared.model_id);
+        if !parsed.is_mlx() {
+            let user_key = owner.and_then(|owner| {
+                self.config
+                    .user_keys
+                    .as_ref()
+                    .and_then(|keys| keys(owner, &parsed.provider))
+            });
+            let target =
+                endpoint(&parsed.provider, self.env(), user_key.as_deref()).ok_or_else(|| {
+                    RuntimeError::new(
+                        400,
+                        format!("Unsupported cloud provider: {}", parsed.provider),
+                    )
+                })?;
+            if target.api_key.is_none() {
+                let env_key = catalog::providers()
+                    .get(&parsed.provider)
+                    .and_then(|config| config.get("env_key"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("API key");
+                return Err(RuntimeError::new(
+                    400,
+                    format!("Missing API key env var: {env_key}"),
+                ));
+            }
+            let key = format!(
+                "{}:{}::{}",
+                parsed.provider,
+                parsed.model,
+                owner.filter(|owner| !owner.is_empty()).unwrap_or("global")
+            );
+            self.registry.insert(
+                &key,
+                LoadedModel::Remote {
+                    provider: parsed.provider.clone(),
+                    model: parsed.model.clone(),
+                    endpoint: target,
+                },
+            );
+            return Ok(format!("Cloud provider ready: {key}"));
+        }
+        let key = match draft {
+            Some(draft) => format!("{}_{draft}", prepared.model_id),
+            None => prepared.model_id.clone(),
+        };
+        if self.registry.touch_current(&key) {
+            return Ok(format!("Cached: {key}"));
+        }
+        for victim in self.registry.eviction_victims(&key) {
+            if let Some(LoadedModel::Mlx { model_id, .. }) = self.registry.remove(&victim) {
+                let _ = self.mlx.unload(&model_id).await;
+            }
+        }
+        let path = prepared
+            .local_path
+            .clone()
+            .or_else(|| {
+                hf::resolve_local_model(&self.config.home, &prepared.model, "local_mlx", self.env())
+            })
+            .ok_or_else(|| {
+                RuntimeError::new(
+                    500,
+                    format!("{} 모델 파일을 찾지 못했습니다.", prepared.model),
+                )
+            })?;
+        let draft_path = draft.and_then(|draft| {
+            hf::resolve_local_model(&self.config.home, draft, "local_mlx", self.env())
+        });
+        let loader = self
+            .mlx
+            .load(
+                &key,
+                &path.to_string_lossy(),
+                draft_path.as_deref().and_then(|path| path.to_str()),
+            )
+            .await
+            .map_err(|detail| RuntimeError::new(503, detail))?;
+        self.registry.insert(
+            &key,
+            LoadedModel::Mlx {
+                model_id: key.clone(),
+                loader_kind: loader.clone(),
+            },
+        );
+        Ok(format!("Success: {key} ({loader})"))
+    }
+
+    async fn smoke(&self, key: &str) -> Value {
+        let mut probe = Generation::chat("Reply with the single word OK.");
+        probe.model_id = Some(key.to_string());
+        probe.max_tokens = 16;
+        probe.temperature = 0.0;
+        probe.cite_sources = false;
+        probe.context = Some("You are a health check. Answer briefly.".into());
+        match self.generate(&probe).await {
+            Ok(text) if !text.trim().is_empty() => {
+                json!({"ok": true, "status": "ok", "sample": text.chars().take(80).collect::<String>()})
+            }
+            Ok(_) => json!({"ok": false, "status": "degraded", "reason": "empty reply"}),
+            Err(error) => json!({"ok": false, "status": "degraded", "reason": error.message()}),
+        }
+    }
+
+    pub async fn prepare_and_load(
+        &self,
+        request: &LoadRequest,
+        progress: Option<ProgressSink>,
+    ) -> Result<Value, RuntimeError> {
+        let model_id = self.normalize_request(&request.model_id, request.engine.as_deref());
+        if model_id.is_empty() {
+            return Err(RuntimeError::new(400, "모델 식별자가 비어 있습니다."));
+        }
+        let parsed = parse_model_ref(&model_id);
+        let provider = if parsed.is_mlx() {
+            "local_mlx".to_string()
+        } else {
+            parsed.provider.clone()
+        };
+        let compatibility = self.compatibility(&parsed.model, &provider);
+        if compatibility.get("supported") == Some(&Value::Bool(false)) {
+            return Err(RuntimeError::structured(400, compatibility));
+        }
+        self.board.clear_cancel(&model_id);
+        self.board.clear_cancel(&parsed.model);
+        let prepared = self
+            .prepare(
+                &provider,
+                &parsed.model,
+                &model_id,
+                request.allow_download,
+                &progress,
+            )
+            .await?;
+        emit(
+            &progress,
+            "load",
+            "모델을 메모리에 로드하는 중입니다.",
+            at(96.0, true),
+        );
+        let owner = request
+            .owner
+            .as_deref()
+            .map(str::trim)
+            .filter(|owner| !owner.is_empty());
+        let message = self
+            .register(&prepared, owner, request.draft_model_id.as_deref())
+            .await?;
+        let current = self.registry.current();
+        emit(
+            &progress,
+            "smoke_test",
+            "채팅 호환성 테스트 중입니다.",
+            at(98.0, true),
+        );
+        let smoke = match &current {
+            Some(key) => self.smoke(key).await,
+            None => json!({"ok": false, "status": "unknown"}),
+        };
+        let ready = smoke.get("ok").and_then(Value::as_bool).unwrap_or(false);
+        let load_id = if prepared.provider == "local_mlx" {
+            prepared.model.clone()
+        } else {
+            format!("{}:{}", prepared.provider, prepared.model)
+        };
+        emit(
+            &progress,
+            "done",
+            "모델 준비가 완료되었습니다.",
+            ProgressUpdate {
+                percent: Some(100.0),
+                eta_seconds: Some(0.0),
+                ..ProgressUpdate::default()
+            },
+        );
+        let downloaded = prepared.download.is_object()
+            && prepared.download.get("cached") != Some(&Value::Bool(true));
+        Ok(json!({
+            "status": "ok",
+            "message": message,
+            "model": prepared.model_id,
+            "current": current,
+            "engine": prepared.provider,
+            "installed_now": false,
+            "download": prepared.download,
+            "resolution": {
+                "input_id": request.model_id.trim(),
+                "engine": prepared.provider,
+                "provider": prepared.provider,
+                "resolved_model": prepared.model,
+                "download_id": prepared.model,
+                "load_id": load_id,
+                "expected_current": current,
+                "display_name": request.model_id.trim(),
+                "metadata": {"engine_hint": request.engine.as_deref().map(canonical_engine).unwrap_or_default()},
+            },
+            "downloaded": downloaded,
+            "loaded": true,
+            "ready_to_chat": ready,
+            "compatibility_status": smoke.get("status").cloned().unwrap_or(json!("unknown")),
+            "smoke_test": smoke,
+        }))
+    }
+}

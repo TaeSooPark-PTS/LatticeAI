@@ -296,7 +296,8 @@ async fn run(options: Options) -> Result<(), String> {
     }
 
     let mut state = GatewayState::with_client(Arc::new(supervisor.clone()), supervisor.client())
-        .map_err(|err| format!("cannot build gateway state: {err}"))?;
+        .map_err(|err| format!("cannot build gateway state: {err}"))?
+        .with_supervisor(supervisor.clone());
     if let Some(root) = agent_root {
         state = state.with_agent_root(root);
     }

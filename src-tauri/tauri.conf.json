@@ -1,31 +1,45 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lattice AI",
-  "version": "15.2.1",
-  "identifier": "ai.lattice.desktop",
-  "build": {
-    "beforeDevCommand": "npm run frontend:dev",
-    "beforeBuildCommand": "npm run build:assets",
-    "devUrl": "http://127.0.0.1:5173",
-    "frontendDist": "../static/app"
-  },
   "app": {
-    "windows": [
-      {
-        "title": "Lattice AI",
-        "label": "main",
-        "width": 1440,
-        "height": 920,
-        "minWidth": 1024,
-        "minHeight": 720,
-        "resizable": true
-      }
-    ],
     "security": {
       "csp": "default-src 'self' asset: tauri: http://127.0.0.1:4825; script-src 'self'; style-src 'self'; img-src 'self' asset: data: blob: http://127.0.0.1:4825; font-src 'self' data:; connect-src 'self' ipc: http://127.0.0.1:4825; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "devCsp": "default-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
-    }
+    },
+    "windows": [
+      {
+        "height": 920,
+        "label": "main",
+        "minHeight": 720,
+        "minWidth": 1024,
+        "resizable": true,
+        "title": "Lattice AI",
+        "width": 1440
+      }
+    ]
   },
+  "build": {
+    "beforeBuildCommand": "npm run build:assets",
+    "beforeDevCommand": "npm run frontend:dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "frontendDist": "../static/app"
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "../static/icons/icon-192.png",
+      "../static/icons/icon-512.png"
+    ],
+    "resources": [
+      "../requirements.txt",
+      "../latticeai",
+      "../static"
+    ],
+    "targets": [
+      "dmg",
+      "app"
+    ]
+  },
+  "identifier": "ai.lattice.desktop",
   "plugins": {
     "deep-link": {
       "desktop": {
@@ -35,21 +49,6 @@
       }
     }
   },
-  "bundle": {
-    "active": true,
-    "targets": [
-      "dmg",
-      "app"
-    ],
-    "resources": [
-      "../requirements.txt",
-      "../latticeai",
-      "../lattice_brain",
-      "../static"
-    ],
-    "icon": [
-      "../static/icons/icon-192.png",
-      "../static/icons/icon-512.png"
-    ]
-  }
+  "productName": "Lattice AI",
+  "version": "15.3.0"
 }

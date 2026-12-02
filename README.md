@@ -16,7 +16,7 @@
 
 [**Download Lattice AI_15.2.1_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.2.1/Lattice.AI_15.2.1_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
 
-[Browse screenshots](output/release/v15.2.1/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.3.0/SCREENSHOT_INDEX.md)
 
 ## What runs locally
 
@@ -53,4 +53,4 @@ The default [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) is deterministic a
 
 ## Current Release
 
-Current release: **15.2.1 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.2.1.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.3.0 — Native Runtime, Living Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.2.1.md) · [Changelog](docs/CHANGELOG.md)

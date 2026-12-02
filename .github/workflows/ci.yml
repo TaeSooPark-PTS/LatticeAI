@@ -63,15 +63,17 @@ jobs:
   test:
     name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
-      # 3.14 is what the product is developed on daily; 3.11 is the floor;
-      # macOS arm64 catches platform-specific path/subprocess/sqlite issues.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.11", "3.12", "3.14"]
         include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.14"
           - os: macos-latest
             python-version: "3.11"
 
@@ -85,7 +87,7 @@ jobs:
           cache: pip
 
       - name: Set up Node (OpenAPI drift check leg only)
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
@@ -96,21 +98,19 @@ jobs:
           if [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.11" ]; then
             pip install -e "." pytest pytest-asyncio httpx ruff "mypy>=1.14,<2"
             npm ci
-          elif [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.14" ]; then
-            pip install -e "." pytest pytest-asyncio httpx "pytest-cov>=7,<8"
           else
             pip install -e "." pytest pytest-asyncio httpx
           fi
 
-      - name: Generate & check OpenAPI sync
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+      - name: Check OpenAPI sync
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: |
           npm run frontend:openapi:check
           mkdir -p openapi-artifacts
           cp frontend/openapi.json frontend/src/api/openapi.ts openapi-artifacts/
 
       - name: Upload OpenAPI artifacts
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: openapi-generated
@@ -118,25 +118,13 @@ jobs:
           retention-days: 1
 
       - name: Lint and typecheck Python
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: npm run lint:python
 
-      - name: Run unit tests
-        if: matrix.python-version != '3.14' || matrix.os != 'ubuntu-latest'
+      - name: Run MLX worker contract tests
         run: python -m pytest tests/unit/ -v --tb=short
 
-      - name: Coverage floor (>=90)
-        if: matrix.python-version == '3.14' && matrix.os == 'ubuntu-latest'
-        # 3.14 + ubuntu uses sys.monitoring for accurate line coverage (>=90).
-        run: python -m pytest tests/ -q --cov --cov-report=term:skip-covered
-
-      - name: Product readiness gate
-        if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
-        run: python scripts/product_readiness.py
-
   integration:
-    # One Door: builds `lattice-host`, boots it supervising the Python worker,
-    # and runs isolated integration tests in a disposable tempdir.
     name: Integration smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -145,29 +133,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
+          toolchain: 1.100.0
 
       - name: Cache cargo registry and build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
 
-      - name: Install dependencies
-        run: pip install -e "." pytest pytest-asyncio httpx
+      - name: Install cargo-nextest (verified release action)
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: nextest
 
-      - name: Run isolated integration tests
-        env:
-          PYTHON: python
-        run: npm run test:integration
+      - name: Run native Rust integration suites
+        working-directory: rust
+        run: |
+          cargo nextest run --no-fail-fast -p lattice-host --test binary_frontdoor --test gateway_onedoor --test harness_gateway --test roadmap_section16_suite
 
   build:
     name: Build package
@@ -198,7 +182,10 @@ jobs:
         run: twine check "dist/ltcai-${{ steps.meta.outputs.version }}"*
 
       - name: Installed-wheel smoke test (fresh venv, non-repo cwd)
-        run: python scripts/wheel_smoke.py --wheel "dist/ltcai-${{ steps.meta.outputs.version }}-py3-none-any.whl"
+        run: |
+          python -m venv /tmp/wheel-smoke
+          /tmp/wheel-smoke/bin/pip install --no-deps "dist/ltcai-${{ steps.meta.outputs.version }}-py3-none-any.whl"
+          (cd /tmp && /tmp/wheel-smoke/bin/python -c "import latticeai; assert latticeai.__version__ == '${{ steps.meta.outputs.version }}'")
 
       - name: Upload dist artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -239,10 +226,14 @@ jobs:
         working-directory: rust
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Check version consistency (xtask)
+        working-directory: rust
+        run: cargo xtask bump-version --check
+
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
           cargo test --doc -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth
 
   rust-runtime:

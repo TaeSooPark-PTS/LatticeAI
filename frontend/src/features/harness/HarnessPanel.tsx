@@ -12,6 +12,7 @@ import { t } from "@/i18n";
 import "@/i18n/harness";
 import { useAppStore } from "@/store/appStore";
 import { showActionableError } from "@/store/actionableErrorStore";
+import { EngineTogglesCard } from "./EngineTogglesCard";
 import { HarnessTimeline } from "./HarnessTimeline";
 import { HARNESS_STATUS_KEY, loopNumbers, OUTCOME_STATUSES, outcomeTone } from "./harnessHelpers";
 import { useHarnessStatus } from "./useHarnessStatus";
@@ -94,6 +95,7 @@ export function HarnessPanel() {
           ) : null}
         </CardContent>
       </Card>
+      <EngineTogglesCard />
       <Card>
         <CardContent className="space-y-3 pt-6">
           <Textarea

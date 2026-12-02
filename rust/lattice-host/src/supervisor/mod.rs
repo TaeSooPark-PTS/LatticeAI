@@ -533,4 +533,19 @@ mod tests {
             .to_string()
             .contains("worker unavailable"));
     }
+
+    #[tokio::test]
+    async fn supervisor_has_no_idle_auto_shutdown_and_stays_explicit_on_off() {
+        let mut config = config();
+        config.supervise = false;
+        let supervisor =
+            Supervisor::with_probe(config, Arc::new(StaticProbe::new())).expect("supervisor");
+        supervisor.start().await.expect("start");
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(supervisor.shared.state().started);
+        let stopped = supervisor.stop().await;
+        assert!(!supervisor.shared.state().started);
+        assert!(!stopped.ready);
+        assert!(!stopped.running);
+    }
 }
