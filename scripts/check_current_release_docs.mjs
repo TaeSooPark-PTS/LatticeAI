@@ -217,7 +217,6 @@ if (!existsSync(evidenceRoot)) {
     "screenshots/03-install-load-progress.png",
     "screenshots/04-brain-chat-home.png",
     "screenshots/12-review-center.png",
-    `gifs/v${version}-living-brain-walkthrough.gif`,
   ]) {
     const target = path.join(evidenceRoot, rel);
     if (!existsSync(target)) {
