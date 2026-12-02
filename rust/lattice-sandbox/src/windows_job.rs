@@ -33,10 +33,8 @@ impl WindowsJobLimits {
 }
 
 pub struct WindowsJobExecutor {
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    config: Arc<SandboxConfig>,
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    spool: Arc<dyn OutputSpool>,
+    _config: Arc<SandboxConfig>,
+    _spool: Arc<dyn OutputSpool>,
 }
 
 impl WindowsJobExecutor {
@@ -47,8 +45,8 @@ impl WindowsJobExecutor {
 
     pub fn with_spool(config: SandboxConfig, spool: Arc<dyn OutputSpool>) -> Self {
         Self {
-            config: Arc::new(config),
-            spool,
+            _config: Arc::new(config),
+            _spool: spool,
         }
     }
 }
@@ -81,6 +79,23 @@ impl SandboxExecutor for WindowsJobExecutor {
 }
 
 #[cfg(target_os = "windows")]
+struct OwnedJob(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(target_os = "windows")]
+unsafe impl Send for OwnedJob {}
+
+#[cfg(target_os = "windows")]
+impl Drop for OwnedJob {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 async fn execute_with_job_object(
     request: &ExecRequest,
     limits: &WindowsJobLimits,
@@ -91,7 +106,7 @@ async fn execute_with_job_object(
 
     use lattice_harness_api::code::StackTraceExtractor;
     use tokio::process::Command;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
         SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -108,10 +123,11 @@ async fn execute_with_job_object(
         )));
     }
     let cwd = crate::fsutil::canonical_dir(&request.cwd)?;
-    let job: HANDLE = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-    if job.is_null() {
+    let raw_job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if raw_job.is_null() {
         return Err(HarnessError::internal("CreateJobObjectW failed"));
     }
+    let job = OwnedJob(raw_job);
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         | JOB_OBJECT_LIMIT_PROCESS_MEMORY
@@ -120,16 +136,13 @@ async fn execute_with_job_object(
     info.ProcessMemoryLimit = limits.max_memory_bytes as usize;
     let configured = unsafe {
         SetInformationJobObject(
-            job,
+            job.0,
             JobObjectExtendedLimitInformation,
             (&raw const info).cast(),
             std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         )
     };
     if configured == 0 {
-        unsafe {
-            CloseHandle(job);
-        }
         return Err(HarnessError::internal("SetInformationJobObject failed"));
     }
     let started = Instant::now();
@@ -144,29 +157,21 @@ async fn execute_with_job_object(
     for (key, value) in &request.profile.env {
         cmd.env(key, value);
     }
-    let child = match cmd.spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            unsafe {
-                CloseHandle(job);
-            }
-            return Err(HarnessError::internal(format!(
-                "failed to spawn sandboxed child: {error}"
-            )));
-        }
-    };
+    let child = cmd.spawn().map_err(|error| {
+        HarnessError::internal(format!("failed to spawn sandboxed child: {error}"))
+    })?;
     if let Some(pid) = child.id() {
         let proc_handle = unsafe { OpenProcess(PROCESS_ALL_ACCESS, 0, pid) };
         if !proc_handle.is_null() {
             unsafe {
-                AssignProcessToJobObject(job, proc_handle);
+                AssignProcessToJobObject(job.0, proc_handle);
                 CloseHandle(proc_handle);
             }
         }
     }
     let timeout = Duration::from_secs(limits.max_wall_seconds);
     let outcome = tokio::time::timeout(timeout, child.wait_with_output()).await;
-    let result = match outcome {
+    match outcome {
         Ok(Ok(out)) => {
             let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
             let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -194,7 +199,7 @@ async fn execute_with_job_object(
         Ok(Err(error)) => Err(HarnessError::internal(format!("wait failed: {error}"))),
         Err(_) => {
             unsafe {
-                TerminateJobObject(job, 1);
+                TerminateJobObject(job.0, 1);
             }
             Ok(ExecResult {
                 exit_code: -1,
@@ -210,11 +215,7 @@ async fn execute_with_job_object(
                 sandbox_violations: vec!["wall_time_exceeded".to_string()],
             })
         }
-    };
-    unsafe {
-        CloseHandle(job);
     }
-    result
 }
 
 #[cfg(test)]

@@ -104,10 +104,8 @@ pub fn find_bwrap_binary() -> Option<PathBuf> {
 }
 
 pub struct LinuxBwrapExecutor {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    config: Arc<SandboxConfig>,
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    spool: Arc<dyn OutputSpool>,
+    _config: Arc<SandboxConfig>,
+    _spool: Arc<dyn OutputSpool>,
 }
 
 impl LinuxBwrapExecutor {
@@ -118,8 +116,8 @@ impl LinuxBwrapExecutor {
 
     pub fn with_spool(config: SandboxConfig, spool: Arc<dyn OutputSpool>) -> Self {
         Self {
-            config: Arc::new(config),
-            spool,
+            _config: Arc::new(config),
+            _spool: spool,
         }
     }
 }

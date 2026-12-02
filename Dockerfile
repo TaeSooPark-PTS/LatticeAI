@@ -13,7 +13,7 @@ FROM rust:1.100-slim-trixie@sha256:331d9dba6516301a0f22f629a544e74d4ae0e331fc8c2
 
 WORKDIR /build/rust
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev libstdc++-14-dev ca-certificates cmake clang libclang-dev g++ \
+    pkg-config libssl-dev libstdc++-14-dev ca-certificates cmake make clang libclang-dev g++ \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
