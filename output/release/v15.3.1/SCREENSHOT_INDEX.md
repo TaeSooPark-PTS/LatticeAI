@@ -38,5 +38,3 @@ screenshots even when their mtimes look fresh.
 
 ## Motion Evidence
 
-- [v15.3.1-living-brain-walkthrough.webm](videos/v15.3.1-living-brain-walkthrough.webm)
-- [v15.3.1-living-brain-walkthrough.gif](gifs/v15.3.1-living-brain-walkthrough.gif)
