@@ -16,6 +16,7 @@ pub mod pages;
 pub mod parse;
 
 pub mod pystr;
+pub mod quality;
 pub mod sections;
 pub mod strategy;
 pub mod watch;

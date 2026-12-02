@@ -7,7 +7,9 @@ use lattice_platform::governance::{
 };
 use lattice_platform::knowledge::{network, network_boundary, portability, voice};
 use lattice_platform::modelops::{models_catalog, setup};
-use lattice_platform::shell::static_ui::{StaticUiConfig, SysinfoState, WorkerGpuSource};
+use lattice_platform::shell::static_ui::{
+    GpuFuture, GpuReading, GpuSource, StaticUiConfig, SysinfoState,
+};
 use lattice_platform::shell::{static_ui, ui_redirects};
 use lattice_platform::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
@@ -81,6 +83,7 @@ pub const REDIRECTS_OWNED_ELSEWHERE: [&str; 1] = ["/plugins/sdk"];
 pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str)])> {
     vec![
         ("host::metrics", super::metrics::MOUNTED),
+        ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
         ("platform::agent_registry", agent_registry::MOUNTED),
         ("platform::agents", agents::MOUNTED),
@@ -157,13 +160,41 @@ pub fn mounted_route_count() -> usize {
     mount_table().iter().map(|(_, rows)| rows.len()).sum()
 }
 
+struct NativeGpuSource(Arc<super::runtime_api::NativeRuntime>);
+
+impl GpuSource for NativeGpuSource {
+    fn read(&self) -> GpuFuture<'_> {
+        let runtime = Arc::clone(&self.0);
+        Box::pin(async move {
+            let payload = runtime.models.sysinfo().await;
+            if payload
+                .get("mlx_available")
+                .and_then(serde_json::Value::as_bool)
+                != Some(true)
+            {
+                return None;
+            }
+            Some(GpuReading {
+                gpu_mem_gb: payload
+                    .get("gpu_mem_gb")
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0),
+                gpu_mem_pct: payload
+                    .get("gpu_mem_pct")
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(0.0),
+            })
+        })
+    }
+}
+
 pub fn shell_router(state: &OneDoorState) -> Router {
     let mut config = StaticUiConfig::from_env(state.static_dir.clone());
     config.secure_cookies = state.auth.config().secure_cookies;
 
     let gated = ui_redirects::router_from(authenticated_redirects())
         .merge(static_ui::sysinfo_router(Arc::new(SysinfoState {
-            gpu: Arc::new(WorkerGpuSource::with_client(state.seam.clone())),
+            gpu: Arc::new(NativeGpuSource(Arc::clone(&state.native_runtime))),
         })))
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(&state.auth),
@@ -201,7 +232,6 @@ fn local_files_state(
             state.config.clone(),
         )
         .with_graph(state.graph.clone())
-        .with_seam(state.seam.clone())
         .with_text_models(state.text_models.clone())
         .with_permissions(Arc::clone(&state.local_approvals))
         .with_workspaces(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>),
@@ -222,13 +252,11 @@ fn platform_router_with_files(
     let mut admin_state = admin::AdminState::new(auth(), &data_dir);
     admin_state.graph_stats = state.graph_stats();
 
-    let mut security = security_dashboard::SecurityState::new(auth(), &data_dir);
-    security.worker = Some(state.seam.clone());
+    let security = security_dashboard::SecurityState::new(auth(), &data_dir);
 
     let mut setup_state = setup::SetupState::new(auth(), &data_dir);
     setup_state.graph = Some(state.graph.clone());
     setup_state.pipeline_available = true;
-    setup_state.worker = Some(state.seam.clone());
 
     let mut network_state = network::NetworkState::new(auth(), state.config.clone());
     network_state.graph = Some(state.graph.clone());
@@ -334,8 +362,7 @@ fn platform_router_with_files(
             state.agent_root.clone(),
         )))
         .merge(models_catalog::router(
-            models_catalog::ModelsCatalogState::new(auth(), &data_dir)
-                .with_worker(state.seam.clone()),
+            models_catalog::ModelsCatalogState::new(auth(), &data_dir),
         ))
         .merge(permission_mode::router(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
@@ -365,7 +392,6 @@ fn knowledge_router_with_files(
         state.config.clone(),
         Arc::clone(&state.store),
     )
-    .with_seam(state.seam.clone())
     .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_brain_dir(state.brain_dir.clone());
@@ -377,7 +403,6 @@ fn knowledge_router_with_files(
             state.config.clone(),
         )
         .with_graph(state.graph.clone())
-        .with_seam(state.seam.clone())
         .with_text_models(state.text_models.clone())
         .with_scopes(Arc::new(WorkspaceScopes::new(Arc::clone(&state.resolver)))),
     );
@@ -425,7 +450,6 @@ fn knowledge_router_with_files(
         .merge(lattice_ingest::local_files_api::router(local_files))
         .merge(lattice_ingest::browser_api::router(Arc::new(
             lattice_ingest::browser_api::BrowserState::new(auth(), state.config.clone())
-                .with_seam(state.seam.clone())
                 .with_text_models(state.text_models.clone()),
         )))
         .merge(lattice_jobs::index_api::router(index))
@@ -435,6 +459,9 @@ fn knowledge_router_with_files(
 pub fn product_router(state: &OneDoorState) -> Router {
     let local_files = local_files_state(state);
     shell_router(state)
+        .merge(super::runtime_api::router(Arc::clone(
+            &state.native_runtime,
+        )))
         .merge(platform_router_with_files(state, local_files.clone()))
         .merge(knowledge_router_with_files(state, local_files))
 }

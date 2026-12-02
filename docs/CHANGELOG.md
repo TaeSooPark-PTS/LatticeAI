@@ -6,6 +6,15 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## [15.3.0] - 2026-12-02 — Native Runtime, Living Studio
+
+- Completed the full Rust-native runtime migration: `lattice-host` (`gateway::runtime_api`) natively serves `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr` (`whisper-rs` + `symphonia`), `/worker/extract`, and `/worker/parse` (`pdfium-render` + table reconstruction parity-verified against `pdfplumber`).
+- Deleted `lattice_brain/`, `scripts/*.py`, migrated Python tests, and non-MLX Python modules; reduced `latticeai/` and `rust/fixtures/worker_allowlist.json` strictly to the 6-route Apple Silicon MLX inference + health worker with explicit On/Off lifecycle (no idle auto-shutdown).
+- Implemented global harness unified engine On/Off (`EngineController`, `GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}`) across `mlx`, `llama_cpp`, `ort`, `whisper`, and `pdfium`, paired with per-engine memory usage and On/Off toggles in `BrainVitalPill.tsx`, `System.tsx`, and `HarnessPanel.tsx`.
+- Added Linux `bwrap` (`LinuxBwrapExecutor`) and Windows Job Object / AppContainer (`WindowsJobExecutor`) sandbox executors in `rust/lattice-sandbox`, and consolidated static/version/release checks into `rust/xtask` (`cargo xtask`).
+
+[Release notes](releases/RELEASE_NOTES_v15.3.0.md).
+
 ## [15.2.1] - 2026-12-01 — Native Runtime, Living Studio
 
 - Added automated Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installer builds (`windows-installer` job on `windows-latest` with `src-tauri/tauri.windows.conf.json`) to `.github/workflows/release.yml` alongside the macOS DMG, VSIX, PyPI wheel/sdist, and npm tarball.

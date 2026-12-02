@@ -1536,6 +1536,170 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "HarnessEngineId": {
+        "type": "string",
+        "enum": [
+          "mlx",
+          "llama_cpp",
+          "ort",
+          "whisper",
+          "pdfium"
+        ]
+      },
+      "HarnessEngineHosting": {
+        "type": "string",
+        "enum": [
+          "external_process",
+          "embedded"
+        ]
+      },
+      "HarnessEngineState": {
+        "type": "string",
+        "enum": [
+          "unloaded",
+          "starting",
+          "loaded",
+          "stopping",
+          "failed",
+          "unavailable"
+        ]
+      },
+      "HarnessEngineMemory": {
+        "type": "object",
+        "required": [
+          "bytes",
+          "estimated"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HarnessEngineStatus": {
+        "type": "object",
+        "required": [
+          "engine",
+          "hosting",
+          "state",
+          "idle_shutdown",
+          "controllable"
+        ],
+        "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineId"
+          },
+          "hosting": {
+            "$ref": "#/components/schemas/HarnessEngineHosting"
+          },
+          "state": {
+            "$ref": "#/components/schemas/HarnessEngineState"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HarnessEngineMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idle_shutdown": {
+            "type": "boolean"
+          },
+          "controllable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HarnessEnginesReport": {
+        "type": "object",
+        "required": [
+          "engines",
+          "resident_bytes"
+        ],
+        "properties": {
+          "engines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HarnessEngineStatus"
+            }
+          },
+          "resident_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "HarnessEngineCommandRequest": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HarnessEngineCommandResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "engine",
+          "report"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineStatus"
+          },
+          "report": {
+            "$ref": "#/components/schemas/HarnessEnginesReport"
+          }
+        }
       }
     }
   },
@@ -1607,7 +1771,7 @@
   "paths": {
     "/": {
       "get": {
-        "description": "\ub85c\uadf8\uc778/\ud68c\uc6d0\uac00\uc785 \ud398\uc774\uc9c0. \ucd08\ub300 \uac8c\uc774\ud2b8 \ud65c\uc131\ud654 \uc2dc \ucf54\ub4dc \uac80\uc99d \ud6c4 \uc9c4\uc785.",
+        "description": "로그인/회원가입 페이지. 초대 게이트 활성화 시 코드 검증 후 진입.",
         "operationId": "root__get",
         "parameters": [
           {
@@ -2655,7 +2819,7 @@
     },
     "/local/sysinfo": {
       "get": {
-        "description": "CPU / RAM / GPU(MLX) usage plus a plain-language readiness bucket.\n\n``readiness`` is ``roomy`` | ``tight`` | ``low`` so basic System copy\ndoes not re-interpret raw percents on the client.\n\nThe probe itself is three subprocesses \u2014 ``top -l 1`` alone samples for\nabout a second \u2014 so it runs on a worker thread. Run inline it held the\nevent loop for the whole sample, and this route is hit on the System\nscreen *and* during first-run analysis, i.e. exactly while an answer is\nstreaming: one status poll used to stall every open stream.",
+        "description": "CPU / RAM / GPU(MLX) usage plus a plain-language readiness bucket.\n\n``readiness`` is ``roomy`` | ``tight`` | ``low`` so basic System copy\ndoes not re-interpret raw percents on the client.\n\nThe probe itself is three subprocesses — ``top -l 1`` alone samples for\nabout a second — so it runs on a worker thread. Run inline it held the\nevent loop for the whole sample, and this route is hit on the System\nscreen *and* during first-run analysis, i.e. exactly while an answer is\nstreaming: one status poll used to stall every open stream.",
         "operationId": "local_sysinfo_local_sysinfo_get",
         "responses": {
           "200": {
@@ -2688,7 +2852,7 @@
     },
     "/status": {
       "get": {
-        "description": "\uc11c\ubc84 \uc0c1\ud0dc \ubc0f \ud604\uc7ac \ub85c\ub4dc\ub41c \ubaa8\ub378 \uc815\ubcf4\ub97c \ubc18\ud658\ud569\ub2c8\ub2e4.",
+        "description": "서버 상태 및 현재 로드된 모델 정보를 반환합니다.",
         "operationId": "status_status_get",
         "responses": {
           "200": {
@@ -2717,6 +2881,130 @@
           }
         },
         "summary": "Service Worker"
+      }
+    },
+    "/harness/engines": {
+      "get": {
+        "summary": "List managed inference and perception engines and resident memory",
+        "operationId": "harness_engines_list",
+        "responses": {
+          "200": {
+            "description": "Current engine statuses and total resident memory bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEnginesReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        }
+      }
+    },
+    "/harness/engines/{engine}": {
+      "post": {
+        "summary": "Turn a managed engine on or off",
+        "operationId": "harness_engine_command",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessEngineCommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated engine status and full engine report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        }
+      }
+    },
+    "/harness/engines/{engine}/on": {
+      "post": {
+        "summary": "Turn a managed engine on",
+        "operationId": "harness_engine_on",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated engine status and full engine report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        }
+      }
+    },
+    "/harness/engines/{engine}/off": {
+      "post": {
+        "summary": "Turn a managed engine off",
+        "operationId": "harness_engine_off",
+        "parameters": [
+          {
+            "name": "engine",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated engine status and full engine report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        }
       }
     }
   },

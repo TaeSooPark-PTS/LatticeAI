@@ -157,6 +157,7 @@ pub struct RetrievalModels {
     data_dir: PathBuf,
     env: EnvReader,
     cache: Mutex<Option<Arc<LoadedModels>>>,
+    enabled: std::sync::atomic::AtomicBool,
 }
 
 fn process_env() -> EnvReader {
@@ -169,7 +170,24 @@ impl RetrievalModels {
             data_dir: data_dir.to_path_buf(),
             env: process_env(),
             cache: Mutex::new(None),
+            enabled: std::sync::atomic::AtomicBool::new(true),
         }
+    }
+
+    pub fn set_enabled(&self, enabled: bool) {
+        self.enabled
+            .store(enabled, std::sync::atomic::Ordering::SeqCst);
+        if !enabled {
+            self.invalidate();
+        }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn resident(&self) -> Option<Arc<LoadedModels>> {
+        lock(&self.cache).clone()
     }
 
     pub fn with_env(mut self, env: EnvReader) -> Self {
@@ -200,6 +218,9 @@ impl RetrievalModels {
     }
 
     pub async fn current(self: &Arc<Self>) -> Arc<LoadedModels> {
+        if !self.is_enabled() {
+            return Arc::new(LoadedModels::unloaded());
+        }
         if let Some(loaded) = lock(&self.cache).clone() {
             return loaded;
         }

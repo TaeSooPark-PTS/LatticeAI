@@ -1,0 +1,81 @@
+{
+  "producer": "pdfplumber 0.11.11",
+  "metadata": {
+    "Author": "Lattice Fixtures",
+    "Subject": "table parity",
+    "Title": "Inventory and Suppliers"
+  },
+  "pages": [
+    {
+      "text": "Inventory\nSKU Item Qty\nA-100 Widget 40\nB-200 Gadget 12\nSuppliers\nName Country Rating\nAcme Corp USA 4.5\nGlobex Germany 4.1\nInitech Canada 3.9",
+      "tables": [
+        [
+          [
+            "SKU",
+            "Item",
+            "Qty"
+          ],
+          [
+            "A-100",
+            "Widget",
+            "40"
+          ],
+          [
+            "B-200",
+            "Gadget",
+            "12"
+          ]
+        ],
+        [
+          [
+            "Name",
+            "Country",
+            "Rating"
+          ],
+          [
+            "Acme Corp",
+            "USA",
+            "4.5"
+          ],
+          [
+            "Globex",
+            "Germany",
+            "4.1"
+          ],
+          [
+            "Initech",
+            "Canada",
+            "3.9"
+          ]
+        ]
+      ]
+    },
+    {
+      "text": "Appendix\nSpanned header table follows.\n2025\nMetric H1 H2\nUsers 1,200 1,450\nChurn 2.1% 1.8%",
+      "tables": [
+        [
+          [
+            "Metric",
+            "2025",
+            null
+          ],
+          [
+            null,
+            "H1",
+            "H2"
+          ],
+          [
+            "Users",
+            "1,200",
+            "1,450"
+          ],
+          [
+            "Churn",
+            "2.1%",
+            "1.8%"
+          ]
+        ]
+      ]
+    }
+  ]
+}

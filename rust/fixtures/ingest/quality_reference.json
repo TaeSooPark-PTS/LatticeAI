@@ -1,0 +1,483 @@
+{
+ "generated_from": "lattice_brain/ingestion/quality.py (15.2.1)",
+ "cases": [
+  {
+   "text": "",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.0,
+    "level": "low",
+    "reasons": [
+     "empty_text"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 비어 있습니다",
+    "reason_codes": [
+     "empty_text"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.0,
+    "level": "low"
+   },
+   "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "text": "   \n  ",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.0,
+    "level": "low",
+    "reasons": [
+     "empty_text"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 비어 있습니다",
+    "reason_codes": [
+     "empty_text"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.0,
+    "level": "low"
+   },
+   "hash": "1af22e2abd5986c4200daf1a1426a3b201d7bd3fd5ed1e588af8b1e47120a967"
+  },
+  {
+   "text": "Short.",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.07,
+    "level": "low",
+    "reasons": [
+     "very_short_text",
+     "low_character_diversity"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 매우 짧습니다; 반복 문자가 대부분입니다",
+    "reason_codes": [
+     "very_short_text",
+     "low_character_diversity"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.07,
+    "level": "low"
+   },
+   "hash": "c9145e654bf3ea4822d6f2a3246ab4e18e28ad6c950bf80d7b1e4d81eb315f6a"
+  },
+  {
+   "text": "A medium length sentence that is just over forty characters long.",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.6,
+    "level": "medium",
+    "reasons": [
+     "short_text"
+    ]
+   },
+   "verdict": {
+    "status": "ok",
+    "reason": null,
+    "reason_codes": [],
+    "suggestions": [],
+    "score": 0.6,
+    "level": "medium"
+   },
+   "hash": "8b93aabb6cfbd9c057898a101af27a4da201570062e4cca558dfefd0b466bbc5"
+  },
+  {
+   "text": "Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats. Lattice keeps a durable knowledge graph. It links notes, files, and chats.",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.5,
+    "level": "medium",
+    "reasons": [
+     "repetitive_words"
+    ]
+   },
+   "verdict": {
+    "status": "ok",
+    "reason": null,
+    "reason_codes": [],
+    "suggestions": [],
+    "score": 0.5,
+    "level": "medium"
+   },
+   "hash": "6b78645ea8573098ebe6f0d5117797319e60ad7dff9aef26348cd0eac27c2c16"
+  },
+  {
+   "text": "aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.09,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "low_character_diversity"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 반복 문자가 대부분입니다",
+    "reason_codes": [
+     "short_text",
+     "low_character_diversity"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.09,
+    "level": "low"
+   },
+   "hash": "3fa0216d169c9213f002154f3d891ed5b31fbe6aab1bb40f686f771e679ab13f"
+  },
+  {
+   "text": "Home\nMenu\nLogin\nSign up\nSearch\nAbout us\nContact\nPrivacy policy\nReal content line with several words in it.",
+   "source_type": "web_url",
+   "upstream": null,
+   "quality": {
+    "score": 0.126,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "fragmented_lines",
+     "nav_menu_remnants"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 줄이 잘게 조각나 있습니다; 메뉴/내비게이션 잔여물이 많습니다",
+    "reason_codes": [
+     "short_text",
+     "fragmented_lines",
+     "nav_menu_remnants"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.126,
+    "level": "low"
+   },
+   "hash": "a4471e2b13116f5ef768e76ccc4dd59013b9deddf0e2266821212a20afb616a7"
+  },
+  {
+   "text": "Home\nMenu\nLogin\nSign up\nSearch\nAbout us\nContact\nPrivacy policy\nReal content line with several words in it.",
+   "source_type": "file",
+   "upstream": null,
+   "quality": {
+    "score": 0.126,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "fragmented_lines",
+     "boilerplate_markers"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 줄이 잘게 조각나 있습니다; 상용구 텍스트가 많습니다",
+    "reason_codes": [
+     "short_text",
+     "fragmented_lines",
+     "boilerplate_markers"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.126,
+    "level": "low"
+   },
+   "hash": "a4471e2b13116f5ef768e76ccc4dd59013b9deddf0e2266821212a20afb616a7"
+  },
+  {
+   "text": "same line here\nsame line here\nsame line here\nsame line here\nsame line here\nsame line here\nsame line here\nsame line here",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.0945,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "repetitive_lines",
+     "fragmented_lines"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 같은 줄이 반복됩니다; 줄이 잘게 조각나 있습니다",
+    "reason_codes": [
+     "short_text",
+     "repetitive_lines",
+     "fragmented_lines"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.0945,
+    "level": "low"
+   },
+   "hash": "8aab15cc087c1431a5a6e862ec858058145fc42b57ec921d1f235f6dcca4e649"
+  },
+  {
+   "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.045,
+    "level": "low",
+    "reasons": [
+     "no_sentence_structure",
+     "low_character_diversity",
+     "repetitive_words"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "문장 구조가 거의 없습니다; 반복 문자가 대부분입니다; 같은 단어가 반복됩니다",
+    "reason_codes": [
+     "no_sentence_structure",
+     "low_character_diversity",
+     "repetitive_words"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.045,
+    "level": "low"
+   },
+   "hash": "c2c2e0390713e95f6c7e3477eee7c1d5a54043b30df1c4e8695fd37e1e2cf7b3"
+  },
+  {
+   "text": "한국어 문장입니다. 지식 그래프는 노트와 파일을 연결합니다! 정말 유용한가요? 한국어 문장입니다. 지식 그래프는 노트와 파일을 연결합니다! 정말 유용한가요? 한국어 문장입니다. 지식 그래프는 노트와 파일을 연결합니다! 정말 유용한가요? 한국어 문장입니다. 지식 그래프는 노트와 파일을 연결합니다! 정말 유용한가요? 한국어 문장입니다. 지식 그래프는 노트와 파일을 연결합니다! 정말 유용한가요? ",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.425,
+    "level": "medium",
+    "reasons": [
+     "repetitive_words"
+    ]
+   },
+   "verdict": {
+    "status": "ok",
+    "reason": null,
+    "reason_codes": [],
+    "suggestions": [],
+    "score": 0.425,
+    "level": "medium"
+   },
+   "hash": "a71933eb05162ee4d3d9e35530b400d35a9b69b7735e02173b01f9dd1066d045"
+  },
+  {
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.09,
+    "level": "low",
+    "reasons": [
+     "no_sentence_structure",
+     "low_character_diversity"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "문장 구조가 거의 없습니다; 반복 문자가 대부분입니다",
+    "reason_codes": [
+     "no_sentence_structure",
+     "low_character_diversity"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.09,
+    "level": "low"
+   },
+   "hash": "c38c2bf3055c516a98ac5d97f30e7c364e827bc0199e1c3415b794afbe55dcad"
+  },
+  {
+   "text": "a b\nc d\ne f\ng h\ni j\nk l\nm n\no p long line with many words in it",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.27,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "fragmented_lines"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 줄이 잘게 조각나 있습니다",
+    "reason_codes": [
+     "short_text",
+     "fragmented_lines"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.27,
+    "level": "low"
+   },
+   "hash": "36ed7090ed60e750dade3cbba44b6a171ddaf180efe159cc0819b14365689bdb"
+  },
+  {
+   "text": "anything",
+   "source_type": null,
+   "upstream": 0.73456,
+   "quality": {
+    "score": 0.7346,
+    "level": "high",
+    "reasons": [
+     "upstream_confidence"
+    ]
+   },
+   "verdict": {
+    "status": "ok",
+    "reason": null,
+    "reason_codes": [],
+    "suggestions": [],
+    "score": 0.7346,
+    "level": "high"
+   },
+   "hash": "ee0874170b7f6f32b8c2ac9573c428d35b575270a66b757c2c0185d2bd09718d"
+  },
+  {
+   "text": "anything",
+   "source_type": null,
+   "upstream": 4,
+   "quality": {
+    "score": 1.0,
+    "level": "high",
+    "reasons": [
+     "upstream_confidence"
+    ]
+   },
+   "verdict": {
+    "status": "ok",
+    "reason": null,
+    "reason_codes": [],
+    "suggestions": [],
+    "score": 1.0,
+    "level": "high"
+   },
+   "hash": "ee0874170b7f6f32b8c2ac9573c428d35b575270a66b757c2c0185d2bd09718d"
+  },
+  {
+   "text": "anything",
+   "source_type": null,
+   "upstream": "oops",
+   "quality": {
+    "score": 0.0525,
+    "level": "low",
+    "reasons": [
+     "very_short_text",
+     "low_character_diversity"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 매우 짧습니다; 반복 문자가 대부분입니다",
+    "reason_codes": [
+     "very_short_text",
+     "low_character_diversity"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.0525,
+    "level": "low"
+   },
+   "hash": "ee0874170b7f6f32b8c2ac9573c428d35b575270a66b757c2c0185d2bd09718d"
+  },
+  {
+   "text": "Title\n\n\n\n            spaced            out            text            .",
+   "source_type": null,
+   "upstream": null,
+   "quality": {
+    "score": 0.252,
+    "level": "low",
+    "reasons": [
+     "short_text",
+     "high_whitespace_ratio"
+    ]
+   },
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 본문이 짧습니다; 공백이 지나치게 많습니다",
+    "reason_codes": [
+     "short_text",
+     "high_whitespace_ratio"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": 0.252,
+    "level": "low"
+   },
+   "hash": "fe9d8f6c357fd66533f6f087d65cda99b083a69e66e34790430f6894c14252e0"
+  },
+  {
+   "text": null,
+   "source_type": null,
+   "upstream": null,
+   "quality": null,
+   "verdict": {
+    "status": "thin",
+    "reason": "추출된 텍스트가 없습니다",
+    "reason_codes": [
+     "no_extracted_text"
+    ],
+    "suggestions": [
+     "recapture",
+     "paste_manually",
+     "highlight_source"
+    ],
+    "score": null,
+    "level": null
+   },
+   "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ ]
+}

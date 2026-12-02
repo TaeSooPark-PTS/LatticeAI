@@ -18,7 +18,9 @@ use lattice_harness_api::security::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use lattice_memory::SqliteMemoryStore;
 use lattice_rag::TreeSitterCodeGraph;
-use lattice_sandbox::{FsPatchApplier, SandboxConfig, SeatbeltExecutor, TreeSitterGate};
+use lattice_sandbox::{
+    platform_executor, FsPatchApplier, PlatformExecutor, SandboxConfig, TreeSitterGate,
+};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
@@ -150,7 +152,7 @@ impl IpcHandler for RagMemoryRoleHandler {
 pub struct SandboxRoleHandler {
     workspace_root: PathBuf,
     policy: Arc<dyn PolicyEngine>,
-    executor: SeatbeltExecutor,
+    executor: PlatformExecutor,
     applier: FsPatchApplier,
     gate: TreeSitterGate,
 }
@@ -161,7 +163,7 @@ impl SandboxRoleHandler {
         Self {
             workspace_root: workspace_root.to_path_buf(),
             policy,
-            executor: SeatbeltExecutor::new(config.clone()),
+            executor: platform_executor(config.clone()),
             applier: FsPatchApplier::new(&config),
             gate: TreeSitterGate::new(config),
         }

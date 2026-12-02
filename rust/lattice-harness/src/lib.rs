@@ -3,6 +3,7 @@ pub mod breaker;
 pub mod compaction;
 pub mod computer;
 pub mod context;
+pub mod engines;
 pub mod gates;
 pub mod ipc;
 pub mod mock;

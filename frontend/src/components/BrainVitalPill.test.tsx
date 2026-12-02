@@ -40,6 +40,65 @@ describe("BrainVitalPill", () => {
     expect(pill.textContent).toContain("96");
     expect(pill.getAttribute("href")).toBe("#/knowledge-graph");
   });
+
+  it("appends resident engine memory when harness engines report active runtimes", async () => {
+    vi.spyOn(latticeApi, "graphStats").mockResolvedValue({
+      ok: true,
+      status: 200,
+      source: "live",
+      data: { total_nodes: 12, total_edges: 20 },
+    } as never);
+    vi.spyOn(latticeApi, "harnessEngines").mockResolvedValue({
+      ok: true,
+      status: 200,
+      source: "live",
+      data: {
+        resident_bytes: 512 * 1024 * 1024,
+        engines: [
+          {
+            engine: "ort",
+            hosting: "embedded",
+            state: "loaded",
+            pid: null,
+            memory: { bytes: 512 * 1024 * 1024, estimated: true },
+            model_id: null,
+            detail: null,
+            idle_shutdown: false,
+            controllable: true,
+          },
+          {
+            engine: "mlx",
+            hosting: "external_process",
+            state: "starting",
+            pid: 42,
+            memory: null,
+            model_id: null,
+            detail: null,
+            idle_shutdown: false,
+            controllable: true,
+          },
+          {
+            engine: "whisper",
+            hosting: "embedded",
+            state: "unloaded",
+            pid: null,
+            memory: null,
+            model_id: null,
+            detail: null,
+            idle_shutdown: false,
+            controllable: true,
+          },
+        ],
+      },
+    });
+
+    renderPill("en");
+    const pill = await screen.findByTestId("brain-vital-pill");
+    await vi.waitFor(() => {
+      expect(pill.textContent).toContain("512 MB");
+    });
+    expect(pill.getAttribute("title")).toContain("Engines 2/3");
+  });
 });
 
 describe("extractGraphCounts with irregular payloads", () => {

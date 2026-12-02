@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from typing import Iterator, Optional
+
+from fastapi.testclient import TestClient
+
+from latticeai.worker_app import (
+    WORKER_TOKEN_HEADER,
+    GenerateRequest,
+    MlxRuntime,
+    create_worker_app,
+)
+
+
+class FakeMlxRuntime(MlxRuntime):
+    def __init__(self) -> None:
+        super().__init__()
+        self.models: dict[str, str] = {}
+
+    def loaded_ids(self) -> list[str]:
+        return list(self.models.keys())
+
+    def load(self, model_id: str, path: str, draft_path: Optional[str] = None) -> str:
+        self.models[model_id] = path
+        return "mlx_lm" if draft_path else "mlx_vlm"
+
+    def unload(self, model_id: str) -> bool:
+        return self.models.pop(model_id, None) is not None
+
+    def generate(self, req: GenerateRequest) -> str:
+        if req.model_id not in self.models:
+            raise KeyError(f"model not loaded: {req.model_id}")
+        return f"{req.system}|{req.message}"
+
+    def stream(self, req: GenerateRequest) -> Iterator[str]:
+        if req.model_id not in self.models:
+            raise KeyError(f"model not loaded: {req.model_id}")
+        yield "hel"
+        yield "lo"
+
+
+def test_mlx_worker_health_and_token_gate() -> None:
+    app = create_worker_app(runtime=FakeMlxRuntime(), token="secret-token")
+    client = TestClient(app)
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "ok"
+    assert body["worker"] == "mlx"
+    assert body["loaded"] == []
+
+    denied = client.post("/mlx/load", json={"model_id": "m1", "path": "/tmp/m1"})
+    assert denied.status_code == 403
+
+
+def test_mlx_worker_load_generate_stream_and_unload() -> None:
+    headers = {WORKER_TOKEN_HEADER: "secret-token"}
+    app = create_worker_app(runtime=FakeMlxRuntime(), token="secret-token")
+    client = TestClient(app)
+
+    loaded = client.post(
+        "/mlx/load",
+        headers=headers,
+        json={"model_id": "qwen", "path": "/models/qwen"},
+    )
+    assert loaded.status_code == 200
+    assert loaded.json()["loader_kind"] == "mlx_vlm"
+
+    generated = client.post(
+        "/mlx/generate",
+        headers=headers,
+        json={"model_id": "qwen", "system": "sys", "message": "hi"},
+    )
+    assert generated.status_code == 200
+    assert generated.json()["text"] == "sys|hi"
+
+    streamed = client.post(
+        "/mlx/stream",
+        headers=headers,
+        json={"model_id": "qwen", "system": "sys", "message": "hi"},
+    )
+    assert streamed.status_code == 200
+    assert '"text": "hel"' in streamed.text
+    assert '"text": "lo"' in streamed.text
+    assert "data: [DONE]" in streamed.text
+
+    unloaded = client.post("/mlx/unload", headers=headers, json={"model_id": "qwen"})
+    assert unloaded.status_code == 200
+    assert unloaded.json()["unloaded"] is True
+
+    missing = client.post(
+        "/mlx/generate",
+        headers=headers,
+        json={"model_id": "qwen", "system": "sys", "message": "hi"},
+    )
+    assert missing.status_code == 404
+
+
+def test_mlx_worker_sysinfo() -> None:
+    headers = {WORKER_TOKEN_HEADER: "secret-token"}
+    app = create_worker_app(runtime=FakeMlxRuntime(), token="secret-token")
+    client = TestClient(app)
+
+    info = client.get("/mlx/sysinfo", headers=headers)
+    assert info.status_code == 200
+    payload = info.json()
+    assert "mlx_available" in payload
+    assert "gpu_mem_gb" in payload

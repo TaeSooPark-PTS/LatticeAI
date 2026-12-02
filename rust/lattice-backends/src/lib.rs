@@ -1,14 +1,19 @@
 pub mod anthropic;
+pub mod assets;
 pub mod catalog;
 pub mod download;
+pub mod engine_adapters;
 pub mod http;
 pub mod llamacpp;
 pub mod mlx_bridge;
 pub mod ollama;
 pub mod openai_compat;
 pub mod openai_wire;
+pub mod pdf;
 pub mod profile_probe;
 pub mod render;
+pub mod runtime;
+pub mod speech;
 
 pub use anthropic::AnthropicBackend;
 pub use http::{ApiKey, HttpBackendConfig};

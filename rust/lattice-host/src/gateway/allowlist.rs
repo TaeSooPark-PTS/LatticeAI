@@ -157,14 +157,9 @@ mod tests {
     fn the_compiled_fixture_parses_and_is_not_empty() {
         let allowlist = Allowlist::shared();
         assert!(!allowlist.is_empty());
-        assert_eq!(allowlist.len(), 12);
+        assert_eq!(allowlist.len(), 6);
         assert_eq!(allowlist.len(), allowlist.routes().len());
-        for group in ["product", "state_seam", "compute_seam"] {
-            assert!(
-                !allowlist.group(group).is_empty(),
-                "{group} routes vanished from the fixture"
-            );
-        }
+        assert!(!allowlist.group("mlx").is_empty());
     }
 
     #[test]
@@ -172,12 +167,11 @@ mod tests {
         let allowlist = Allowlist::shared();
         for (method, path) in [
             (Method::GET, "/health"),
-            (Method::POST, "/agent/llm"),
-            (Method::POST, "/worker/extract"),
-            (Method::POST, "/worker/llm/stream"),
-            (Method::GET, "/models"),
-            (Method::POST, "/models/load"),
-            (Method::POST, "/engines/prepare-model"),
+            (Method::GET, "/mlx/sysinfo"),
+            (Method::POST, "/mlx/load"),
+            (Method::POST, "/mlx/unload"),
+            (Method::POST, "/mlx/generate"),
+            (Method::POST, "/mlx/stream"),
         ] {
             assert!(allowlist.allows(&method, path), "{method} {path}");
         }
@@ -190,6 +184,12 @@ mod tests {
             (Method::POST, "/upload/document"),
             (Method::POST, "/tools/create_docx"),
             (Method::POST, "/worker/graph/mutate"),
+            (Method::POST, "/worker/extract"),
+            (Method::POST, "/worker/parse"),
+            (Method::POST, "/worker/asr"),
+            (Method::POST, "/agent/llm"),
+            (Method::GET, "/models"),
+            (Method::POST, "/models/load"),
             (Method::GET, "/app"),
             (Method::GET, "/nonsense"),
         ] {
@@ -230,16 +230,17 @@ mod tests {
     #[test]
     fn the_method_has_to_match() {
         let allowlist = Allowlist::shared();
-        assert!(allowlist.allows(&Method::POST, "/models/load"));
-        assert!(!allowlist.allows(&Method::GET, "/models/load"));
+        assert!(allowlist.allows(&Method::POST, "/mlx/load"));
+        assert!(!allowlist.allows(&Method::GET, "/mlx/load"));
         assert!(!allowlist.allows(&Method::DELETE, "/health"));
         assert!(allowlist.allows(&Method::HEAD, "/health"));
-        assert!(!allowlist.allows(&Method::HEAD, "/models/load"));
+        assert!(!allowlist.allows(&Method::HEAD, "/mlx/load"));
     }
 
     #[test]
     fn a_greedy_converter_matches_slashes_and_refuses_an_empty_parameter() {
-        let allowlist = Allowlist::shared();
+        let allowlist =
+            Allowlist::from_pairs([("DELETE".into(), "/models/unload/*model_id".into())]);
         assert!(allowlist.allows(&Method::DELETE, "/models/unload/gemma-3"));
         assert!(allowlist.allows(
             &Method::DELETE,

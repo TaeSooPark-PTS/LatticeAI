@@ -1,10 +1,18 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.3.0 - Native Runtime, Living Studio] (2026-12-02)
+
+- Completes the full Rust-native migration across `lattice-core`, `lattice-ingest`, `lattice-backends`, `lattice-harness`, and `lattice-host`, adding native `whisper-rs` + `symphonia` ASR and `pdfium-render` PDF + table extraction, deleting `lattice_brain/` and `scripts/*.py`, and reducing `latticeai/` to the minimal 6-route Apple Silicon MLX inference worker with explicit On/Off lifecycle.
+- Adds global harness unified engine On/Off (`GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}`) with per-engine memory usage and On/Off toggles in `BrainVitalPill.tsx`, `System.tsx`, and `HarnessPanel.tsx`.
+- Adds Linux `bwrap` and Windows Job Object / AppContainer sandbox executors in `rust/lattice-sandbox` and consolidates static/version/release checks into `rust/xtask` (`cargo xtask`).
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.3.0.md).
+
 # [v15.2.1 - Native Runtime, Living Studio] (2026-12-01)
 
 - Adds automated Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installers (`windows-installer` job in `.github/workflows/release.yml` using `src-tauri/tauri.windows.conf.json`) alongside macOS Apple Silicon DMG, VS Code extension (`.vsix`), PyPI, and npm packages.
 - Stages and verifies `.sha256` sidecars and `SHA256SUMS-15.2.1.txt` for both Windows installer formats in `scripts/stage_release_assets.py` and `scripts/validate_release_artifacts.py`.
-- Regenerates `output/release/v15.2.1` release evidence and synchronizes manifests and English/Korean documentation to `15.2.1`.
+- Regenerates `output/release/v15.3.0` release evidence and synchronizes manifests and English/Korean documentation to `15.2.1`.
 
 [Release notes](docs/releases/RELEASE_NOTES_v15.2.1.md).
 
@@ -225,7 +233,7 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.2.1** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.3.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 

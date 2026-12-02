@@ -25,6 +25,13 @@ export type HarnessModelSetupResult = components["schemas"]["HarnessModelSetupRe
 export type HarnessSetupAccepted = components["schemas"]["HarnessSetupAccepted"];
 export type HarnessSetupProgress = components["schemas"]["HarnessSetupProgress"];
 export type HarnessSetupCancelResult = components["schemas"]["HarnessSetupCancelResult"];
+export type HarnessEngineId = components["schemas"]["HarnessEngineId"];
+export type HarnessEngineState = components["schemas"]["HarnessEngineState"];
+export type HarnessEngineHosting = components["schemas"]["HarnessEngineHosting"];
+export type HarnessEngineMemory = components["schemas"]["HarnessEngineMemory"];
+export type HarnessEngineStatus = components["schemas"]["HarnessEngineStatus"];
+export type HarnessEnginesReport = components["schemas"]["HarnessEnginesReport"];
+export type HarnessEngineCommandResponse = components["schemas"]["HarnessEngineCommandResponse"];
 
 export type HarnessRecord = {
   run_id: string;
@@ -105,6 +112,9 @@ export async function streamHarnessRun(
 
 export const harnessApi = {
   harnessStatus: () => get<HarnessStatus | null>("/harness/status", null),
+  harnessEngines: () => get<HarnessEnginesReport | null>("/harness/engines", null),
+  harnessEngineCommand: (engine: HarnessEngineId, command: "on" | "off") =>
+    post<HarnessEngineCommandResponse | null>(`/harness/engines/${engine}/${command}`, {}, null),
   harnessKill: (engage: boolean, reason?: string) =>
     post<{ kill_switch: HarnessKillSwitch } | null>("/harness/kill", reason ? { engage, reason } : { engage }, null),
   harnessRun: streamHarnessRun,

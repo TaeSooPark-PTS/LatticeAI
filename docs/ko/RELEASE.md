@@ -19,6 +19,16 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.3.0 — Native Runtime, Living Studio (2026-12-02)
+
+- 완전 Rust 네이티브 런타임 마이그레이션을 완료했습니다: `lattice-host`가 `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr`(`whisper-rs` + `symphonia`), `/worker/extract`, `/worker/parse`(`pdfium-render` + `pdfplumber` 동등성 검증 표 복원)를 직접 처리합니다. `lattice_brain/`, `scripts/*.py`, 비-MLX Python 모듈을 모두 삭제하고 `latticeai/`와 `rust/fixtures/worker_allowlist.json`을 유휴 자동 종료 없는 명시적 On/Off 전용 6개 MLX 경로로 축소했습니다.
+- `mlx`, `llama_cpp`, `ort`, `whisper`, `pdfium` 5개 엔진의 상주 메모리 점유량과 명시적 On/Off를 통합 관리하는 전역 하네스 `EngineController`(`GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}`)와 `BrainVitalPill.tsx`, `System.tsx`, `HarnessPanel.tsx` UI 토글을 구현했습니다.
+- `rust/lattice-sandbox`에 Linux `bwrap`(`LinuxBwrapExecutor`) 및 Windows Job Object/AppContainer(`WindowsJobExecutor`) 실행기를 추가하고, 정적·버전·릴리스 검사를 `rust/xtask`(`cargo xtask`)로 통합했으며 CI와 한/영 문서를 `15.3.0`으로 동기화했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.3.0.md).
+
+빌드 산출물 — `dist/ltcai-15.3.0-py3-none-any.whl`, `dist/ltcai-15.3.0.tar.gz`, `ltcai-15.3.0.tgz`, `dist/ltcai-15.3.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.3.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.3.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.3.0_x64_en-US.msi`.
+
 ## v15.2.1 — Native Runtime, Living Studio (2026-12-01)
 
 - `.github/workflows/release.yml`에 `windows-installer` 작업(`windows-latest`, `src-tauri/tauri.windows.conf.json`)을 추가해 macOS Apple Silicon DMG, VS Code 확장(`.vsix`), PyPI 휠/sdist, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자를 자동 빌드·첨부합니다.

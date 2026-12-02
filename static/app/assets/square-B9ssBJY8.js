@@ -1,1 +1,0 @@
-import{st as e}from"./index-7n4BQ7XZ.js";var t={name:`square`,size:24,node:[[`rect`,{width:`18`,height:`18`,x:`3`,y:`3`,rx:`2`,key:`afitv7`}]]};t.node;var n=e(t);export{n as t};

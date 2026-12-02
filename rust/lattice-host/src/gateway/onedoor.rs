@@ -47,6 +47,7 @@ pub struct OneDoorState {
     pub local_approvals: Arc<lattice_ingest::local_files_api::LocalApprovals>,
     pub retrieval_models: Arc<RetrievalModels>,
     pub text_models: TextModels,
+    pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
 }
 
 impl OneDoorState {
@@ -167,6 +168,13 @@ impl OneDoorState {
         let loop_config = loop_config.with_pointer(pointer.clone());
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));
         let text_models = retrieval_models::text_models(&retrieval_models);
+        let native_runtime = Arc::new(super::runtime_api::NativeRuntime::new(
+            Arc::clone(&auth),
+            data_dir.clone(),
+            client.clone(),
+            Arc::new(|| None),
+            Arc::new(|| false),
+        ));
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let preload = Arc::clone(&retrieval_models);
             handle.spawn(async move {
@@ -196,7 +204,13 @@ impl OneDoorState {
             local_approvals: lattice_ingest::local_files_api::LocalApprovals::new(),
             retrieval_models,
             text_models,
+            native_runtime,
         })
+    }
+
+    pub fn with_native_runtime(mut self, runtime: Arc<super::runtime_api::NativeRuntime>) -> Self {
+        self.native_runtime = runtime;
+        self
     }
 
     pub fn graph_stats(&self) -> Arc<dyn Fn() -> Result<serde_json::Value, String> + Send + Sync> {

@@ -1,81 +1,44 @@
 {
-  "count": 12,
-  "generated_by": "scripts/gen_worker_allowlist_fixture.py",
-  "note": "The gateway's reverse proxy allowlist. Generated from latticeai.runtime.build_phases.worker_profile.worker_route_keys() by scripts/gen_worker_allowlist_fixture.py; a path absent here is answered natively or 404, never forwarded.",
+  "count": 6,
+  "note": "The minimal MLX inference worker contract. All product, model, retrieval, extraction, ASR, and PDF routes are served natively by lattice-host; only MLX inference and health belong to the Python worker.",
   "routes": [
     {
-      "axum": "/models/unload/*model_id",
-      "group": "product",
-      "method": "DELETE",
-      "path": "/models/unload/{model_id:path}"
-    },
-    {
       "axum": "/health",
-      "group": "product",
+      "group": "mlx",
       "method": "GET",
       "path": "/health"
     },
     {
-      "axum": "/models",
-      "group": "product",
+      "axum": "/mlx/sysinfo",
+      "group": "mlx",
       "method": "GET",
-      "path": "/models"
+      "path": "/mlx/sysinfo"
     },
     {
-      "axum": "/worker/sysinfo",
-      "group": "state_seam",
-      "method": "GET",
-      "path": "/worker/sysinfo"
-    },
-    {
-      "axum": "/agent/llm",
-      "group": "product",
+      "axum": "/mlx/generate",
+      "group": "mlx",
       "method": "POST",
-      "path": "/agent/llm"
+      "path": "/mlx/generate"
     },
     {
-      "axum": "/engines/prepare-model",
-      "group": "product",
+      "axum": "/mlx/load",
+      "group": "mlx",
       "method": "POST",
-      "path": "/engines/prepare-model"
+      "path": "/mlx/load"
     },
     {
-      "axum": "/engines/prepare-model/stream",
-      "group": "product",
+      "axum": "/mlx/stream",
+      "group": "mlx",
       "method": "POST",
-      "path": "/engines/prepare-model/stream"
+      "path": "/mlx/stream"
     },
     {
-      "axum": "/models/load",
-      "group": "product",
+      "axum": "/mlx/unload",
+      "group": "mlx",
       "method": "POST",
-      "path": "/models/load"
-    },
-    {
-      "axum": "/worker/asr",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/asr"
-    },
-    {
-      "axum": "/worker/extract",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/extract"
-    },
-    {
-      "axum": "/worker/llm/stream",
-      "group": "state_seam",
-      "method": "POST",
-      "path": "/worker/llm/stream"
-    },
-    {
-      "axum": "/worker/parse",
-      "group": "compute_seam",
-      "method": "POST",
-      "path": "/worker/parse"
+      "path": "/mlx/unload"
     }
   ],
-  "schema": "worker-proxy-allowlist/v1",
-  "source": "latticeai/runtime/build_phases/worker_profile.py"
+  "schema": "worker-proxy-allowlist/v2",
+  "source": "latticeai/worker_app.py"
 }

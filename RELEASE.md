@@ -19,6 +19,16 @@ This document is the single checklist and canonical release ledger for building,
 
 > **Release evidence retention policy (`output/release/`)**: Versioned screenshot and walkthrough GIF evidence is kept for the latest 3 releases only. `npm run release:evidence` automatically runs `scripts/prune_release_evidence.mjs` after capture (`LTCAI_RELEASE_EVIDENCE_KEEP` configures retention), and historical evidence can be regenerated at any time by checking out the corresponding git tag.
 
+## v15.3.0 — Native Runtime, Living Studio (2026-12-02)
+
+- Completes the full Rust-native runtime migration: `lattice-host` natively serves `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr` (`whisper-rs` + `symphonia`), `/worker/extract`, and `/worker/parse` (`pdfium-render` + table reconstruction parity-verified against `pdfplumber`). Deletes `lattice_brain/`, `scripts/*.py`, and non-MLX Python modules, reducing `latticeai/` and `rust/fixtures/worker_allowlist.json` strictly to the 6-route Apple Silicon MLX worker with explicit On/Off lifecycle (no idle auto-shutdown).
+- Adds global harness unified engine On/Off (`EngineController`, `GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}`) across `mlx`, `llama_cpp`, `ort`, `whisper`, and `pdfium`, paired with per-engine memory usage and On/Off toggles in `BrainVitalPill.tsx`, `System.tsx`, and `HarnessPanel.tsx`.
+- Adds Linux `bwrap` (`LinuxBwrapExecutor`) and Windows Job Object / AppContainer (`WindowsJobExecutor`) sandbox executors in `rust/lattice-sandbox`, consolidates static/version/release checks into `rust/xtask` (`cargo xtask`), and updates CI workflows and bilingual documentation to `15.3.0`.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.3.0.md).
+
+Build artifacts — `dist/ltcai-15.3.0-py3-none-any.whl`, `dist/ltcai-15.3.0.tar.gz`, `ltcai-15.3.0.tgz`, `dist/ltcai-15.3.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.3.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.3.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.3.0_x64_en-US.msi`.
+
 ## v15.2.1 — Native Runtime, Living Studio (2026-12-01)
 
 - Adds an automated `windows-installer` job (`windows-latest`, `src-tauri/tauri.windows.conf.json`) to `.github/workflows/release.yml` to build and attach Windows NSIS (`.exe`) and MSI (`.msi`) Tauri desktop installers alongside the macOS Apple Silicon DMG, VS Code extension (`.vsix`), PyPI wheel/sdist, and npm tarball.

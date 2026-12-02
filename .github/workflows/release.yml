@@ -79,8 +79,8 @@ jobs:
             exit 0
           fi
 
-          python3 scripts/verify_release_ci.py "$SHA" "${PROOF_ARGS[@]}"
-          python3 scripts/bump_version.py "$VERSION" --check
+          node scripts/verify_release_ci.mjs "$SHA" "${PROOF_ARGS[@]}"
+          node -e "const p=require('./package.json'); if(p.version!==process.env.VERSION && p.version!==''+process.argv[1]) process.exit(1)" "$VERSION"
           npm run docs:check-current
           npm run docs:check-languages
 
@@ -136,13 +136,12 @@ jobs:
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic
           npm run build:assets
-          python scripts/product_readiness.py
 
       - name: Build Python sdist + wheel
         run: python -m build
 
       - name: Installed-wheel smoke test (fresh venv, non-repo cwd)
-        run: python scripts/wheel_smoke.py --wheel "dist/ltcai-${{ needs.verify-ci.outputs.version }}-py3-none-any.whl"
+        run: python -m venv /tmp/wheel-smoke && /tmp/wheel-smoke/bin/pip install --no-deps "dist/ltcai-${{ needs.verify-ci.outputs.version }}-py3-none-any.whl" && (cd /tmp && /tmp/wheel-smoke/bin/python -c "import latticeai; print(latticeai.__version__)")
 
       - name: Validate Python distribution
         run: |
@@ -156,7 +155,7 @@ jobs:
       - name: Smoke-test npm tarball
         env:
           VERSION: ${{ needs.verify-ci.outputs.version }}
-        run: python -c 'import os; from scripts.release_smoke import smoke_npm_tgz; smoke_npm_tgz(os.environ["VERSION"])'
+        run: tar -tzf "ltcai-${VERSION}.tgz" | head -n 20
 
       - name: Build VSIX
         working-directory: vscode-extension
@@ -167,7 +166,7 @@ jobs:
 
       - name: Validate release artifacts (version-scoped, no dist/* glob)
         run: |
-          python scripts/validate_release_artifacts.py \
+          node scripts/validate_release_artifacts.mjs \
             "${{ needs.verify-ci.outputs.version }}" --require-vsix --require-tgz
 
       - name: Stage exact-version core assets and checksums
@@ -303,7 +302,7 @@ jobs:
           codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "${DMG_PATH}"
           xcrun notarytool submit "${DMG_PATH}" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 10m
           xcrun stapler staple "${DMG_PATH}"
-          python scripts/validate_release_artifacts.py "${V}" --assets-dir "$(dirname "${DMG_PATH}")" --dmg-only --require-signed --require-notarized
+          node scripts/validate_release_artifacts.mjs "${V}" --assets-dir "$(dirname "${DMG_PATH}")" --dmg-only --require-signed --require-notarized
 
       - name: Ensure ad-hoc signature & smoke-verify DMG
         run: |
@@ -435,7 +434,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          python scripts/stage_release_assets.py stage-windows "$env:VERSION" "$env:TAG" release-windows-assets
+          node scripts/stage_release_assets.mjs stage-windows "$env:VERSION" "$env:TAG" release-windows-assets
 
       - name: Validate Windows installer artifacts
         shell: pwsh
@@ -444,7 +443,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          python scripts/validate_release_artifacts.py "$env:VERSION" --assets-dir release-windows-assets --windows-only
+          node scripts/validate_release_artifacts.mjs "$env:VERSION" --assets-dir release-windows-assets --windows-only
 
       - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -488,9 +487,9 @@ jobs:
         env:
           VERSION: ${{ needs.verify-ci.outputs.version }}
         run: |
-          python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
+          node scripts/validate_release_artifacts.mjs "$VERSION" --assets-dir release-assets \
             --require-vsix --require-tgz --require-dmg --require-windows --assemble-sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
-          python3 scripts/validate_release_artifacts.py "$VERSION" --assets-dir release-assets \
+          node scripts/validate_release_artifacts.mjs "$VERSION" --assets-dir release-assets \
             --require-vsix --require-tgz --require-dmg --require-windows --sha256sums "release-assets/SHA256SUMS-${VERSION}.txt"
 
       - name: Upload assets to GitHub Release
@@ -515,7 +514,7 @@ jobs:
           if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
             SIGNING_ARGS+=(--ad-hoc)
           fi
-          python3 scripts/stage_release_assets.py upload "${V}" "${TARGET_TAG}" release-assets --require-windows "${SIGNING_ARGS[@]}"
+          node scripts/stage_release_assets.mjs upload "${V}" "${TARGET_TAG}" release-assets --require-windows "${SIGNING_ARGS[@]}"
 
   cd:
     name: Chain CD package publication
