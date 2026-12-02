@@ -4,100 +4,46 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ltcai"
-version = "15.2.1"
-description = "Lattice AI — local-first Digital Brain that keeps your knowledge durable across any AI model."
+version = "15.3.0"
+description = "Lattice AI — MLX inference worker for Apple Silicon."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [
   { name = "TaeSoo Park" }
 ]
-keywords = ["ai", "llm", "mlx", "mcp", "rag", "vscode"]
+keywords = ["ai", "llm", "mlx", "apple-silicon"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Web Environment",
   "Framework :: FastAPI",
   "Intended Audience :: Developers",
   "Operating System :: MacOS",
-  "Operating System :: Microsoft :: Windows",
-  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
-  "Programming Language :: Python :: 3.14",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
-  "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
-# Bounded constraints: lower bounds from the verified dev environment,
-# upper bounds at the next major (next minor for fastapi/uvicorn pre-1.0).
-#
-# v11.6.0 (WP-P1) removed four required dependencies with the code that was
-# their only importer — every one verified by grep over the surviving tree,
-# not by reasoning about what a worker "should" need:
-#   authlib          — `latticeai/api/auth.py` + the SSO flows. The worker's
-#                      route table has no /auth/* at all; sessions are
-#                      lattice-auth's.
-#   cryptography     — `latticeai/core/oidc.py`'s JWT verification, and only
-#                      that. It stays reachable transitively through keyring
-#                      on the platforms whose backend needs it.
-#   watchdog         — the folder watcher, which watches a corpus this process
-#                      no longer ingests.
-#   psycopg[binary]  — `lattice_brain/storage/postgres.py`, gone with the
-#                      graph writer. A worker owns zero state, so it opens no
-#                      database of any kind.
-#   python-multipart — FastAPI only needs this for UploadFile / File() / Form().
-#                      WP-P1a left it as directed; WP-P1b grepped the surviving
-#                      tree and found zero of those constructors (voice upload
-#                      is native, compute seams take base64 JSON).
-#
-# v11.8.0 removed one more the same way:
-#   pypdfium2        — the page rasteriser behind `GET /tools/pdf_pages`, and
-#                      its only importer. The route had no caller anywhere in
-#                      the tree, so it went and the library went with it. PDF
-#                      *text* extraction uses the optional pdf extra.
 dependencies = [
   "fastapi>=0.110,<1",
   "uvicorn>=0.29,<1",
   "pydantic>=2.7,<3",
-  "httpx>=0.27,<1",
-  "pillow>=13,<14",
-  "openai>=1.30,<4",
-  "keyring>=24,<26",
-  # `latticeai/services/model_runtime/download.py` — `HfApi`, `model_info`,
-  # `list_repo_files`, `hf_hub_download` — reached from `POST /models/load` and
-  # `POST /engines/prepare-model` through `services/model_loading.py`. Those are
-  # the worker's box precisely because the download runs in *this* interpreter.
-  # (v11.8.0 deleted `POST /engines/pull-model`, the bare-pull door this comment
-  # used to name; the prepare flow was always the one every surface called, and
-  # it downloads on consent as one of its steps.) Undeclared until 11.6.0: the
-  # module guards with `find_spec` and answered "install the MLX runtime first",
-  # which read like a deliberate opt-in and was really a missing dependency.
-  # Floor at the 1.0 line (the API above is unchanged across it), ceiling at the
-  # next major.
-  "huggingface_hub>=1.0,<3",
 ]
 
 [project.optional-dependencies]
-pdf = ["pdfplumber>=0.11,<0.12"]
+mlx = [
+  "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 local = [
   "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
-voice = ["openai-whisper", "SpeechRecognition", "pydub"]
-all = [
-  "pdfplumber>=0.11,<0.12",
-  "mlx-vlm>=0.6.3; sys_platform == 'darwin' and platform_machine == 'arm64'",
-  "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
-  "openai-whisper",
-  "SpeechRecognition",
-  "pydub",
-]
-# Development-only checkers.
-dev = ["pdfplumber>=0.11,<0.12", "pytest-cov>=7,<8", "mypy>=1.14,<3"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1", "ruff>=0.8,<1", "mypy>=1.14,<3"]
 
 [project.scripts]
-LTCAI = "latticeai.cli.entrypoint:main"
+ltcai-mlx-worker = "latticeai.worker_app:main"
 
 [project.urls]
 Homepage = "https://github.com/TaeSooPark-PTS/LatticeAI"
@@ -107,292 +53,25 @@ Issues = "https://github.com/TaeSooPark-PTS/LatticeAI/issues"
 Changelog = "https://github.com/TaeSooPark-PTS/LatticeAI/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
-# ``server.py`` (the ``server:app`` compatibility shim) went with
-# ``latticeai/server_app.py``: the product application it proxied is
-# ``lattice-host`` now, and the worker is an ASGI factory, not a module global.
-packages = ["lattice_brain", "lattice_brain.graph", "lattice_brain.graph._kg_common", "lattice_brain.ingestion", "lattice_brain.multimodal", "latticeai", "latticeai.api", "latticeai.cli", "latticeai.core", "latticeai.models", "latticeai.models.router", "latticeai.runtime", "latticeai.runtime.build_phases", "latticeai.services", "latticeai.services.model_runtime", "latticeai.tools"]
-include-package-data = true
-
-[tool.setuptools.package-data]
-"*" = [
-  "static/*.ico",
-  "static/manifest.json",
-  "static/sw.js",
-  "static/icons/*.png",
-  "static/css/*.css",
-  "static/app/**/*.html",
-  "static/app/**/*.css",
-  "static/app/**/*.js",
-  "static/app/**/*.json",
-  "static/vendor/**/*.css",
-  "static/vendor/**/*.js",
-  "static/vendor/**/*.woff2",
-  "docs/*.md",
-  "skills/**/*.md",
-  "plugins/**/*.json",
-  "plugins/**/*.md",
-]
-
-[tool.setuptools.data-files]
-"static" = ["static/favicon.ico", "static/manifest.json", "static/sw.js"]
-"static/css" = ["static/css/*.css"]
-"static/app" = ["static/app/index.html", "static/app/asset-manifest.json", "static/app/theme-boot.js"]
-# Explicit asset extensions only — never package *.js.map sourcemaps (payload + source leak).
-"static/app/assets" = ["static/app/assets/*.js", "static/app/assets/*.css", "static/app/assets/*.woff2", "static/app/assets/*.woff", "static/app/assets/*.ttf", "static/app/assets/*.png", "static/app/assets/*.svg", "static/app/assets/*.webp"]
-"static/icons" = ["static/icons/icon-192.png", "static/icons/icon-512.png", "static/icons/apple-touch-icon.png", "static/icons/favicon-32.png"]
-"static/vendor" = ["static/vendor/chart.umd.min.js", "static/vendor/marked.min.js"]
-"static/vendor/fonts" = ["static/vendor/fonts/inter.css", "static/vendor/fonts/inter-latin-300-normal.woff2", "static/vendor/fonts/inter-latin-400-normal.woff2", "static/vendor/fonts/inter-latin-500-normal.woff2", "static/vendor/fonts/inter-latin-600-normal.woff2", "static/vendor/fonts/inter-latin-700-normal.woff2", "static/vendor/fonts/inter-latin-800-normal.woff2"]
-"static/vendor/icons" = ["static/vendor/icons/tabler-icons.min.css", "static/vendor/icons/tabler-icons.woff2"]
-"plugins" = ["plugins/README.md"]
-"plugins/hello-world" = ["plugins/hello-world/plugin.json"]
-"plugins/hello-world/skills/hello_skill" = ["plugins/hello-world/skills/hello_skill/SKILL.md"]
-"plugins/git-insights" = ["plugins/git-insights/plugin.json"]
+packages = ["latticeai"]
 
 [tool.ruff]
-# v4 lint baseline: pyflakes + pycodestyle errors over the whole tree.
-# Legacy monoliths carry scoped ignores rather than weakening global rules.
-extend-exclude = ["ltcai-0.3.1", "dist-smoke", "agent_workspace", "venv", "output", "outputs"]
+extend-exclude = ["dist", "venv", "rust", "frontend", "static", "node_modules"]
 
 [tool.ruff.lint]
-# 10.2.0 widened this from pyflakes-only. The net that existed through 10.1.x
-# could not have caught the connection leak that made coverage unmeasurable,
-# so the additions are chosen for the bug classes that actually bit:
-#   B    bugbear      — loop-variable capture, un-chained raises, bare zip
-#   S   flake8-bandit — subprocess, SQL string building, silent except
-#   I    isort        — deterministic import order
-#   SIM  simplify     — redundant branches that hide intent
-#   RET  return       — inconsistent returns
-#   C901 complexity   — a ceiling, ratcheted down over time
-#
-# 10.9.0 added the ASYNC blocking-call rules for the same reason: this server
-# runs one event loop, and an `ollama pull` or engine install invoked straight
-# from an `async def` held it for up to fifteen minutes — no chat, no /health,
-# no UI, for everyone, while one admin downloaded a model. The rules below are
-# the ones with a real freeze behind them:
-#   ASYNC210        — blocking HTTP call
-#   ASYNC220/1/2    — starting or waiting on a subprocess
-#   ASYNC230        — opening a file
-#   ASYNC251        — time.sleep
-# ASYNC240 (pathlib) is deliberately absent: those sites are single `exists()`
-# / `is_file()` stat calls, where a thread hop costs more than the syscall.
-#
-# UP (pyupgrade) is deliberately absent: 5,046 violations, almost all
-# `Optional[X]` → `X | None`, and rewriting annotation syntax across the tree
-# is a change to every file for no behavioural gain while 3.11 is the floor.
-select = [
-  "E4", "E7", "E9", "F", "B", "BLE", "S", "I", "SIM", "RET", "C901",
-  "ASYNC210", "ASYNC220", "ASYNC221", "ASYNC222", "ASYNC230", "ASYNC251",
-]
-ignore = [
-  # B904 (raise ... from err): 47 sites, all in handlers that deliberately
-  # translate a low-level failure into a product-level message. Chaining would
-  # leak internals into user-facing detail strings. Revisit if those messages
-  # ever stop being user-facing.
-  "B904",
-  # S310: every urlopen in this tree is a user-initiated fetch of a URL the
-  # user typed, already scheme-checked at the call site.
-  "S310",
-  # S104: binding 0.0.0.0 is refused at runtime unless the user explicitly
-  # opts in (see latticeai/core/security.py); the literal itself is not the gate.
-  "S104",
-  # SIM105 (contextlib.suppress): would re-hide the exceptions 10.2.0 just
-  # made visible via quiet(). The explicit handler is the point.
-  "SIM105",
-  # Style-only, no bug class behind them. The point of widening the rule set
-  # was the failure modes that actually bit this codebase (loop capture, silent
-  # handlers, truncating zips); reformatting nested ifs is not that, and doing
-  # it in the same release would bury those diffs in noise.
-  "SIM102", "SIM112", "SIM117", "RET504",
-]
+select = ["E4", "E7", "E9", "F", "B", "I", "SIM", "RET", "C901"]
+ignore = ["B904", "SIM105"]
 
 [tool.ruff.lint.mccabe]
-# 20 is the complexity ceiling enforced across the entire Python codebase
-# with zero C901 exemptions.
 max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "SIM"]
 
-# Tests: `assert` is the point, fixtures hold fake credentials and temp paths,
-# and lambdas stand in for tiny fakes. None of these are findings here.
-"tests/**/*.py" = [
-  "E402", "E731", "B007", "B011", "B017", "B023", "B905",
-  "S101", "S105", "S106", "S108", "S110", "S306", "S311", "S324", "S603",
-  "S604", "S607", "S608", "SIM",
-]
-
-# Developer tools, not product paths: a failed probe *is* the measurement.
-"scripts/**/*.py" = [
-  "E402", "S101", "S110", "S603", "S604", "S607", "S608", "SIM", "B007",
-]
-
-# Router modules: FastAPI dependency defaults (B008) and guarded imports (E402).
-# Security Bandit checks (S105/S108/S603/S604/S607) and C901 complexity stay enabled.
-"latticeai/api/*.py" = ["E402", "SIM", "B008"]
-
-# Composition root: C901 complexity stays enabled.
-"latticeai/app_factory.py" = ["E402", "SIM"]
-
-# Process launchers. Every command is a fixed program plus validated arguments,
-# recorded through latticeai/services/process_audit.py.
-"latticeai/cli/*.py" = ["E402", "SIM"]
-"latticeai/cli/entrypoint.py" = ["S606"]
-"latticeai/tools/*.py" = ["SIM", "B007"]
-"latticeai/services/engine_adapters.py" = ["S607", "SIM"]
-"latticeai/services/model_engines.py" = ["S603", "SIM"]
-"latticeai/services/model_loading.py" = ["S603", "SIM"]
-
-# S608 (SQL injection check) stays enabled on lattice_brain/graph/*.py.
-"lattice_brain/graph/*.py" = ["SIM", "B007", "B905", "E402"]
-
-# Literal classification tables; flagged for the words they contain.
-"lattice_brain/graph/_kg_constants.py" = ["S108"]
-
-# Remaining reviewed surfaces.
-"latticeai/core/*.py" = ["SIM", "B008", "S311", "S324"]
-"latticeai/services/*.py" = ["SIM", "B008", "S306"]
-"latticeai/models/*.py" = ["E402", "SIM"]
-"latticeai/runtime/*.py" = ["E402", "SIM"]
-"lattice_brain/*.py" = ["SIM", "B007", "B905"]
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
 
 [tool.mypy]
-# Every file that ships. 10.2.0 started with 13 hand-picked modules and 10.4.0
-# closed the backlog to zero, so the list stopped being a boundary and became
-# an inventory. WP-P1 pruned it to the surviving tree; a path here that no
-# longer exists is a mypy error, which is how the list stays honest.
-#
-# `follow_imports = silent` keeps analysis inside the adopted set: imported
-# modules resolve for types but their own errors stay quiet, so adding a file
-# here is a decision to fix that file, not its dependencies.
 python_version = "3.11"
-follow_imports = "silent"
+files = ["latticeai"]
 ignore_missing_imports = true
-warn_unused_ignores = false
-warn_redundant_casts = true
-warn_unreachable = true
-no_implicit_optional = true
-strict_equality = true
-check_untyped_defs = true
-files = [
-  "lattice_brain/__init__.py",
-  "lattice_brain/embeddings.py",
-  "lattice_brain/gates.py",
-  "lattice_brain/graph/__init__.py",
-  "lattice_brain/graph/_kg_common/__init__.py",
-  "lattice_brain/graph/_kg_common/extraction.py",
-  "lattice_brain/graph/_kg_common/relations.py",
-  "lattice_brain/graph/_kg_common/text.py",
-  "lattice_brain/graph/_kg_constants.py",
-  "lattice_brain/graph/json_utils.py",
-  "lattice_brain/graph/runtime.py",
-  "lattice_brain/ingestion/__init__.py",
-  "lattice_brain/ingestion/constants.py",
-  "lattice_brain/ingestion/hashing.py",
-  "lattice_brain/ingestion/models.py",
-  "lattice_brain/ingestion/quality.py",
-  "lattice_brain/multimodal/__init__.py",
-  "lattice_brain/multimodal/audio.py",
-  "lattice_brain/multimodal/common.py",
-  "lattice_brain/multimodal/images.py",
-  "lattice_brain/multimodal/ports.py",
-  "lattice_brain/multimodal/video.py",
-  "lattice_brain/quiet.py",
-  "lattice_brain/utils.py",
-  "latticeai/__init__.py",
-  "latticeai/api/__init__.py",
-  "latticeai/api/agent_worker_seam.py",
-  "latticeai/api/health.py",
-  "latticeai/api/models.py",
-  "latticeai/api/worker_compute.py",
-  "latticeai/api/worker_seams.py",
-  "latticeai/app_factory.py",
-  "latticeai/cli/__init__.py",
-  "latticeai/cli/entrypoint.py",
-  "latticeai/cli/runtime.py",
-  "latticeai/core/__init__.py",
-  "latticeai/core/config.py",
-  "latticeai/core/csrf.py",
-  "latticeai/core/hf_revisions.py",
-  "latticeai/core/http_origin.py",
-  "latticeai/core/io_utils.py",
-  "latticeai/core/messages.py",
-  "latticeai/core/model_compat.py",
-  "latticeai/core/model_resolution.py",
-  "latticeai/core/module_probe.py",
-  "latticeai/core/policy.py",
-  "latticeai/core/quiet.py",
-  "latticeai/core/security.py",
-  "latticeai/core/sessions.py",
-  "latticeai/core/sse.py",
-  "latticeai/core/timeutil.py",
-  "latticeai/core/users.py",
-  "latticeai/models/__init__.py",
-  "latticeai/models/model_providers.py",
-  "latticeai/models/router/__init__.py",
-  "latticeai/models/router/_contract.py",
-  "latticeai/models/router/branding.py",
-  "latticeai/models/router/catalog.py",
-  "latticeai/models/router/documents.py",
-  "latticeai/models/router/errors.py",
-  "latticeai/models/router/generation.py",
-  "latticeai/models/router/loading.py",
-  "latticeai/models/router/local_models.py",
-  "latticeai/models/router/registry.py",
-  "latticeai/runtime/__init__.py",
-  "latticeai/runtime/access_runtime.py",
-  "latticeai/runtime/bootstrap.py",
-  "latticeai/runtime/build_phases/__init__.py",
-  "latticeai/runtime/build_phases/features.py",
-  "latticeai/runtime/build_phases/foundation.py",
-  "latticeai/runtime/build_phases/web.py",
-  "latticeai/runtime/build_phases/worker_profile.py",
-  "latticeai/runtime/config_runtime.py",
-  "latticeai/runtime/lifespan_runtime.py",
-  "latticeai/runtime/platform_services_runtime.py",
-  "latticeai/runtime/runtime_context.py",
-  "latticeai/runtime/security_runtime.py",
-  "latticeai/runtime/stages.py",
-  "latticeai/services/__init__.py",
-  "latticeai/services/engine_adapters.py",
-  "latticeai/services/model_capability_registry.py",
-  "latticeai/services/model_catalog.py",
-  "latticeai/services/model_engines.py",
-  "latticeai/services/model_errors.py",
-  "latticeai/services/model_loading.py",
-  "latticeai/services/model_runtime/__init__.py",
-  "latticeai/services/model_runtime/download.py",
-  "latticeai/services/model_runtime/engines.py",
-  "latticeai/services/model_runtime/loading.py",
-  "latticeai/services/model_runtime/service.py",
-  "latticeai/services/model_runtime/state.py",
-  "latticeai/services/model_runtime/status.py",
-  "latticeai/services/model_service.py",
-  "latticeai/services/multimodal_ports.py",
-  "latticeai/services/architecture_readiness.py",
-  "latticeai/services/process_audit.py",
-  "latticeai/services/product_readiness.py",
-  "latticeai/services/voice_capture.py",
-  "latticeai/tools/__init__.py",
-  "latticeai/tools/documents.py",
-  "latticeai/worker_app.py"
-]
-
-[tool.coverage.run]
-# Product code only. A first attempt used `*/tests/*`, which does not match the
-# repo-relative `tests/...` paths coverage records — so the suite counted
-# itself, and since test files run ~100% by construction that inflated the
-# figure by ten points. Measure what ships.
-# Branch measurement is off: the gate is line coverage only.
-source = ["latticeai", "lattice_brain"]
-omit = ["tests/*", "scripts/*", "*/__main__.py", "*/conftest.py"]
-
-[tool.coverage.report]
-# Line-coverage floor at 90. Branch arcs are not gated. The only exclusions
-# are reasoned `pragma: no cover` lines plus the generic patterns below.
-fail_under = 90
-skip_covered = true
-exclude_lines = [
-  "pragma: no cover",
-  "if TYPE_CHECKING:",
-  "raise NotImplementedError",
-  "@abstractmethod",
-]

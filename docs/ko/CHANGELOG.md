@@ -5,6 +5,15 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.3.0] - 2026-12-02 — Native Runtime, Living Studio
+
+- 완전 Rust 네이티브 런타임 마이그레이션을 완료했습니다: `lattice-host`(`gateway::runtime_api`)가 `/health`, `/models`, `/models/load`, `/models/unload/*model_id`, `/engines/prepare-model*`, `/agent/llm`, `/worker/llm/stream`, `/worker/sysinfo`, `/worker/asr`(`whisper-rs` + `symphonia`), `/worker/extract`, `/worker/parse`(`pdfium-render` + `pdfplumber` 동등성 검증 표 복원)를 직접 처리합니다.
+- `lattice_brain/`, `scripts/*.py`, 이전 완료된 Python 테스트 및 비-MLX Python 모듈을 모두 삭제하고 `latticeai/`와 `rust/fixtures/worker_allowlist.json`을 유휴 자동 종료 없는 명시적 On/Off 전용 6개 MLX 경로로 축소했습니다.
+- `mlx`, `llama_cpp`, `ort`, `whisper`, `pdfium` 5개 엔진의 상주 메모리 점유량과 명시적 On/Off를 제어하는 전역 하네스 `EngineController`(`GET /harness/engines`, `POST /harness/engines/{engine}/{on|off}`)와 `BrainVitalPill.tsx`, `System.tsx`, `HarnessPanel.tsx` 토글 UI를 구현했습니다.
+- `rust/lattice-sandbox`에 Linux `bwrap`(`LinuxBwrapExecutor`) 및 Windows Job Object/AppContainer(`WindowsJobExecutor`) 실행기를 추가하고 정적·버전·릴리스 검사를 `rust/xtask`(`cargo xtask`)로 통합했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.3.0.md).
+
 ## [15.2.1] - 2026-12-01 — Native Runtime, Living Studio
 
 - `.github/workflows/release.yml`에 `windows-installer` 작업(`windows-latest`, `src-tauri/tauri.windows.conf.json`)을 추가해 macOS DMG, VSIX, PyPI 휠/sdist, npm 패키지와 함께 Windows NSIS(`.exe`) 및 MSI(`.msi`) Tauri 데스크톱 설치 관리자를 자동 빌드·첨부합니다.

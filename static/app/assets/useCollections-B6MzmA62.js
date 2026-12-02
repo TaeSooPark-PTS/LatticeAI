@@ -1,0 +1,1 @@
+import{bt as e,ht as t}from"./index-DNQXbAEs.js";import{n}from"./collections-4-Wl3FM9.js";function r(r){let i=t(e=>e.workspaceId);return e({queryKey:[`collections`,i],queryFn:n.list,enabled:r})}export{r as t};

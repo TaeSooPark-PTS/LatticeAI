@@ -1,0 +1,47 @@
+{
+  "producer": "pdfplumber 0.11.11",
+  "metadata": {
+    "Author": "Lattice Fixtures",
+    "Subject": "table parity",
+    "Title": "Quarterly Revenue"
+  },
+  "pages": [
+    {
+      "text": "Quarterly Revenue Report\nThis report summarises revenue by region for the last quarter.\nRegion Q1 Q2 Q3\nNorth 120 135 150\nSouth 98 101 110\nEast 143 150 161\nWest 87 92 99\nAll figures are in thousands of dollars.",
+      "tables": [
+        [
+          [
+            "Region",
+            "Q1",
+            "Q2",
+            "Q3"
+          ],
+          [
+            "North",
+            "120",
+            "135",
+            "150"
+          ],
+          [
+            "South",
+            "98",
+            "101",
+            "110"
+          ],
+          [
+            "East",
+            "143",
+            "150",
+            "161"
+          ],
+          [
+            "West",
+            "87",
+            "92",
+            "99"
+          ]
+        ]
+      ]
+    }
+  ]
+}

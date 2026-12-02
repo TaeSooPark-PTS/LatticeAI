@@ -8,6 +8,7 @@ import { navigateHash } from "@/features/brain/navigation";
 import { AccountPanel, WorkspacePanel } from "@/features/system/SystemAccountPanels";
 import { ActivityPanel, AdminPanel, NetworkPanel, SnapshotsPanel } from "@/features/system/SystemOperationsPanels";
 import { SettingsPanel } from "@/features/system/SettingsPanel";
+import { EngineTogglesCard } from "@/features/harness/EngineTogglesCard";
 
 type SystemTab = "account" | "workspaces" | "snapshots" | "activity" | "network" | "settings" | "admin";
 
@@ -81,7 +82,12 @@ export function SystemPage({ initialTab }: { initialTab?: string }) {
       </div>
       {tab === "account" ? <AccountPanel /> : null}
       {tab === "workspaces" ? <WorkspacePanel /> : null}
-      {tab === "settings" ? <SettingsPanel /> : null}
+      {tab === "settings" ? (
+        <div className="space-y-4">
+          <EngineTogglesCard />
+          <SettingsPanel />
+        </div>
+      ) : null}
       {tab === "snapshots" ? <SnapshotsPanel /> : null}
       {tab === "activity" ? <ActivityPanel /> : null}
       {tab === "network" ? <NetworkPanel /> : null}

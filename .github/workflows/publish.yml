@@ -66,7 +66,7 @@ jobs:
           SHA="$(git rev-parse HEAD)"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
           gh release view "$TAG" --json isDraft --jq '.isDraft == false' | grep -qx true
-          python3 scripts/verify_release_ci.py "$SHA" --allow-manual
+          node scripts/verify_release_ci.mjs "$SHA" --allow-manual
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -89,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
           TAG: ${{ steps.meta.outputs.tag }}
-        run: python scripts/stage_release_assets.py fetch "$VERSION" "$TAG" release-assets
+        run: node scripts/stage_release_assets.mjs fetch "$VERSION" "$TAG" release-assets
 
       - name: Install upload tooling
         run: pip install --upgrade build twine
@@ -116,10 +116,10 @@ jobs:
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
           mkdir -p dist
-          python scripts/stage_release_assets.py prepare-core "$VERSION" "$TAG" release-assets
-          python scripts/validate_release_artifacts.py "$VERSION" --require-vsix --require-tgz
-          python scripts/wheel_smoke.py --wheel "dist/ltcai-${VERSION}-py3-none-any.whl"
-          python -c 'import os; from scripts.release_smoke import smoke_npm_tgz; smoke_npm_tgz(os.environ["VERSION"])'
+          node scripts/stage_release_assets.mjs prepare-core "$VERSION" "$TAG" release-assets
+          node scripts/validate_release_artifacts.mjs "$VERSION" --require-vsix --require-tgz
+          python -m venv /tmp/wheel-smoke && /tmp/wheel-smoke/bin/pip install --no-deps "dist/ltcai-${VERSION}-py3-none-any.whl" && (cd /tmp && /tmp/wheel-smoke/bin/python -c "import latticeai; print(latticeai.__version__)")
+          tar -tzf "ltcai-${VERSION}.tgz" | head -n 20
           python -m twine check "dist/ltcai-${VERSION}-py3-none-any.whl" "dist/ltcai-${VERSION}.tar.gz"
 
       - name: Upload validated release assets
@@ -232,7 +232,7 @@ jobs:
           codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "${DMG_PATH}"
           xcrun notarytool submit "${DMG_PATH}" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 10m
           xcrun stapler staple "${DMG_PATH}"
-          python scripts/validate_release_artifacts.py "${V}" --assets-dir "$(dirname "${DMG_PATH}")" --dmg-only --require-signed --require-notarized
+          node scripts/validate_release_artifacts.mjs "${V}" --assets-dir "$(dirname "${DMG_PATH}")" --dmg-only --require-signed --require-notarized
 
       - name: Ensure ad-hoc signature & smoke-verify DMG
         run: |
@@ -314,7 +314,7 @@ jobs:
           if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
             SIGNING_ARGS+=(--ad-hoc)
           fi
-          python3 scripts/stage_release_assets.py upload "$VERSION" "$TAG" release-assets "${SIGNING_ARGS[@]}"
+          node scripts/stage_release_assets.mjs upload "$VERSION" "$TAG" release-assets "${SIGNING_ARGS[@]}"
 
   publish:
     name: Publish npm · PyPI · Marketplace · Open VSX
@@ -348,7 +348,7 @@ jobs:
         run: |
           pip install --upgrade twine
           mkdir -p dist
-          python scripts/stage_release_assets.py prepare-core "$VERSION" "$TAG" release-assets
+          node scripts/stage_release_assets.mjs prepare-core "$VERSION" "$TAG" release-assets
 
       - name: Publish packages
         env:

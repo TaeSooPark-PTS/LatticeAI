@@ -77,7 +77,7 @@
         "type": "object"
       },
       "AgentLLMRequest": {
-        "description": "One completion, with the model chosen per call.\n\n``model_id`` omitted means the router's current default; a model that is\nnot cached makes ``generate_as`` answer ``\"No model.\"``, which is returned\nverbatim rather than dressed up as an error \u2014 the loop records it as the\nstep's text and re-plans, exactly as the Python loop does.",
+        "description": "One completion, with the model chosen per call.\n\n``model_id`` omitted means the router's current default; a model that is\nnot cached makes ``generate_as`` answer ``\"No model.\"``, which is returned\nverbatim rather than dressed up as an error — the loop records it as the\nstep's text and re-plans, exactly as the Python loop does.",
         "properties": {
           "context": {
             "anyOf": [
@@ -2474,6 +2474,170 @@
         "title": "HarnessCaptionResult",
         "type": "object"
       },
+      "HarnessEngineCommandRequest": {
+        "properties": {
+          "command": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "HarnessEngineCommandResponse": {
+        "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineStatus"
+          },
+          "report": {
+            "$ref": "#/components/schemas/HarnessEnginesReport"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "engine",
+          "report"
+        ],
+        "type": "object"
+      },
+      "HarnessEngineHosting": {
+        "enum": [
+          "external_process",
+          "embedded"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineId": {
+        "enum": [
+          "mlx",
+          "llama_cpp",
+          "ort",
+          "whisper",
+          "pdfium"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineMemory": {
+        "properties": {
+          "bytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bytes",
+          "estimated"
+        ],
+        "type": "object"
+      },
+      "HarnessEngineState": {
+        "enum": [
+          "unloaded",
+          "starting",
+          "loaded",
+          "stopping",
+          "failed",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineStatus": {
+        "properties": {
+          "controllable": {
+            "type": "boolean"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineId"
+          },
+          "hosting": {
+            "$ref": "#/components/schemas/HarnessEngineHosting"
+          },
+          "idle_shutdown": {
+            "type": "boolean"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HarnessEngineMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/HarnessEngineState"
+          }
+        },
+        "required": [
+          "engine",
+          "hosting",
+          "state",
+          "idle_shutdown",
+          "controllable"
+        ],
+        "type": "object"
+      },
+      "HarnessEnginesReport": {
+        "properties": {
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessEngineStatus"
+            },
+            "type": "array"
+          },
+          "resident_bytes": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engines",
+          "resident_bytes"
+        ],
+        "type": "object"
+      },
       "HarnessGenerateRequest": {
         "properties": {
           "height": {
@@ -4243,7 +4407,7 @@
         "type": "object"
       },
       "InteropIngestRequest": {
-        "description": "Read one local interop source through the one ingestion gate (v11.2.0).\n\n``source`` picks the bridge \u2014 ``notion`` (an export directory or ``.zip``),\n``git`` (a local repository), ``mail`` (``.eml``/``.ics`` files or a folder\nof them). Every one of them reads a path the user approves through the same\nlocal-read dance as ``/api/ingestion/folder``, and ``dry_run`` reports what\na real run would touch without writing anything.",
+        "description": "Read one local interop source through the one ingestion gate (v11.2.0).\n\n``source`` picks the bridge — ``notion`` (an export directory or ``.zip``),\n``git`` (a local repository), ``mail`` (``.eml``/``.ics`` files or a folder\nof them). Every one of them reads a path the user approves through the same\nlocal-read dance as ``/api/ingestion/folder``, and ``dry_run`` reports what\na real run would touch without writing anything.",
         "properties": {
           "approval_token": {
             "anyOf": [
@@ -4839,7 +5003,7 @@
             "type": "array"
           },
           "icon": {
-            "default": "\ud83d\udd0c",
+            "default": "🔌",
             "title": "Icon",
             "type": "string"
           },
@@ -5469,7 +5633,7 @@
         "type": "object"
       },
       "RejectProposalRequest": {
-        "description": "Optional rejection context \u2014 kept in the item's provenance.",
+        "description": "Optional rejection context — kept in the item's provenance.",
         "properties": {
           "reason": {
             "default": "",
@@ -5507,7 +5671,7 @@
         "type": "object"
       },
       "ResolveContradictionRequest": {
-        "description": "Settle one contradiction proposal (v11.1.0).\n\n``item_id`` is a Review Center item raised by synthesis; ``resolution`` is\none of ``keep_old`` / ``replace`` / ``keep_both_temporal``. Approval and\nthe temporal stamping happen together \u2014 there is no way to stamp the graph\nwithout approving the proposal first.",
+        "description": "Settle one contradiction proposal (v11.1.0).\n\n``item_id`` is a Review Center item raised by synthesis; ``resolution`` is\none of ``keep_old`` / ``replace`` / ``keep_both_temporal``. Approval and\nthe temporal stamping happen together — there is no way to stamp the graph\nwithout approving the proposal first.",
         "properties": {
           "item_id": {
             "title": "Item Id",
@@ -6281,7 +6445,7 @@
         "type": "object"
       },
       "SubgraphArchiveRequest": {
-        "description": "Exactly one recipient mechanism \u2014 a passphrase, or a public key.\n\nBoth optional at the schema level and validated in the service, so the\nerror a caller gets names the rule (\"choose one\") instead of a field.",
+        "description": "Exactly one recipient mechanism — a passphrase, or a public key.\n\nBoth optional at the schema level and validated in the service, so the\nerror a caller gets names the rule (\"choose one\") instead of a field.",
         "properties": {
           "include_legacy_global": {
             "default": false,
@@ -7215,7 +7379,7 @@
             "type": "integer"
           },
           "min_score": {
-            "default": 0.0,
+            "default": 0,
             "title": "Min Score",
             "type": "number"
           },
@@ -8258,13 +8422,13 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.2.1"
+    "version": "15.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
     "/": {
       "get": {
-        "description": "\ub85c\uadf8\uc778/\ud68c\uc6d0\uac00\uc785 \ud398\uc774\uc9c0. \ucd08\ub300 \uac8c\uc774\ud2b8 \ud65c\uc131\ud654 \uc2dc \ucf54\ub4dc \uac80\uc99d \ud6c4 \uc9c4\uc785.",
+        "description": "로그인/회원가입 페이지. 초대 게이트 활성화 시 코드 검증 후 진입.",
         "operationId": "root__get",
         "parameters": [
           {
@@ -8655,7 +8819,7 @@
     },
     "/admin/health-summary": {
       "get": {
-        "description": "One-line admin health for the calm console header (layout rebuild).\n\nAggregates existing admin surfaces \u2014 no new persistence. ``status`` is\n``attention`` when any issue is present, else ``ok``.",
+        "description": "One-line admin health for the calm console header (layout rebuild).\n\nAggregates existing admin surfaces — no new persistence. ``status`` is\n``attention`` when any issue is present, else ``ok``.",
         "operationId": "admin_health_summary_admin_health_summary_get",
         "responses": {
           "200": {
@@ -9499,7 +9663,7 @@
     },
     "/agent/llm": {
       "post": {
-        "description": "Generate once. Writes nothing, remembers nothing.\n\nNot gated by ``LATTICEAI_AGENT_TOOL_SEAM``: a completion has no side\neffect to gate, and the Rust loop is not the only caller that wants one\n(``/rust/context/document`` composes a prompt the same way). Auth and\nthe per-step rate limit are the whole ceremony.\n\nStructural problems in the body \u2014 a missing ``message``, a string where\na number belongs \u2014 answer with FastAPI's own 422, uniform with every\nother router. Semantic ones answer in the caller's language.",
+        "description": "Generate once. Writes nothing, remembers nothing.\n\nNot gated by ``LATTICEAI_AGENT_TOOL_SEAM``: a completion has no side\neffect to gate, and the Rust loop is not the only caller that wants one\n(``/rust/context/document`` composes a prompt the same way). Auth and\nthe per-step rate limit are the whole ceremony.\n\nStructural problems in the body — a missing ``message``, a string where\na number belongs — answer with FastAPI's own 422, uniform with every\nother router. Semantic ones answer in the caller's language.",
         "operationId": "agent_llm_agent_llm_post",
         "requestBody": {
           "content": {
@@ -10623,7 +10787,7 @@
     },
     "/api/automation/run-now": {
       "post": {
-        "description": "Run an installed automation once \u2014 dry-run by default.\n\n* ``dry_run=true``: deterministic report of what WOULD happen; no\n  runner executes and nothing but the ``last_execution`` stamp moves.\n* ``dry_run=false``: one real execution through the async run\n  executor; the request waits briefly for completion, stamps the\n  result, and enqueues failed executions into the review inbox.",
+        "description": "Run an installed automation once — dry-run by default.\n\n* ``dry_run=true``: deterministic report of what WOULD happen; no\n  runner executes and nothing but the ``last_execution`` stamp moves.\n* ``dry_run=false``: one real execution through the async run\n  executor; the request waits briefly for completion, stamps the\n  result, and enqueues failed executions into the review inbox.",
         "operationId": "automation_run_now_api_automation_run_now_post",
         "requestBody": {
           "content": {
@@ -11399,7 +11563,7 @@
     },
     "/api/brain/proactive-brief": {
       "get": {
-        "description": "Brain Brief proactive section (v11.1.0): what the Brain noticed.\n\nRead-only \u2014 it reports the proposals already waiting in the Review\nCenter and never raises new ones.",
+        "description": "Brain Brief proactive section (v11.1.0): what the Brain noticed.\n\nRead-only — it reports the proposals already waiting in the Review\nCenter and never raises new ones.",
         "operationId": "brain_proactive_brief_api_brain_proactive_brief_get",
         "responses": {
           "200": {
@@ -12946,7 +13110,7 @@
     },
     "/api/hooks/run": {
       "post": {
-        "description": "Execute hooks now \u2014 by ``kind`` (all enabled hooks of that kind) or a\nsingle ``hook_id``. Returns the dispatch record so callers can see what\nran, in what order, and whether the action was blocked.",
+        "description": "Execute hooks now — by ``kind`` (all enabled hooks of that kind) or a\nsingle ``hook_id``. Returns the dispatch record so callers can see what\nran, in what order, and whether the action was blocked.",
         "operationId": "run_hooks_api_hooks_run_post",
         "requestBody": {
           "content": {
@@ -14205,7 +14369,7 @@
     },
     "/api/knowledge-graph/share/recipient-key": {
       "get": {
-        "description": "This Brain's X25519 receiving key, for a sender to seal a bundle to.\n\nPublic by construction \u2014 a public key encrypts, it does not decrypt \u2014\nso handing it out is the whole point. Still admin-gated and still\nbehind the share flag, because minting the key is a decision to\nparticipate in sharing at all.",
+        "description": "This Brain's X25519 receiving key, for a sender to seal a bundle to.\n\nPublic by construction — a public key encrypts, it does not decrypt —\nso handing it out is the whole point. Still admin-gated and still\nbehind the share flag, because minting the key is a decision to\nparticipate in sharing at all.",
         "operationId": "share_recipient_key_api_knowledge_graph_share_recipient_key_get",
         "responses": {
           "200": {
@@ -14222,7 +14386,7 @@
     },
     "/api/local-agent/status": {
       "get": {
-        "description": "Real on-device runtime status \u2014 the 'Local Agent' is the Lattice\nserver running on this machine. Every field below is *probed*, not\nhardcoded: filesystem access is a real write/read/delete; the graph and\nwatcher are reached live; the mode/handshake are derived from those\nprobes. A failing subsystem yields ``degraded``/``error`` honestly.\n\nAllowed modes: offline \u00b7 starting \u00b7 online \u00b7 degraded \u00b7 error.",
+        "description": "Real on-device runtime status — the 'Local Agent' is the Lattice\nserver running on this machine. Every field below is *probed*, not\nhardcoded: filesystem access is a real write/read/delete; the graph and\nwatcher are reached live; the mode/handshake are derived from those\nprobes. A failing subsystem yields ``degraded``/``error`` honestly.\n\nAllowed modes: offline · starting · online · degraded · error.",
         "operationId": "local_agent_status_api_local_agent_status_get",
         "responses": {
           "200": {
@@ -14589,7 +14753,7 @@
         "summary": "Self Model Profile"
       },
       "post": {
-        "description": "Add or correct one fact directly \u2014 the user owns their profile.",
+        "description": "Add or correct one fact directly — the user owns their profile.",
         "operationId": "self_model_upsert_api_memory_self_model_post",
         "requestBody": {
           "content": {
@@ -14868,7 +15032,7 @@
     },
     "/api/network-boundary/node-sensitivity": {
       "post": {
-        "description": "Mark one memory as never-leaving (or clear the mark).\n\nThe cloud filter has always looked for this flag. Until 10.2.0 nothing\nin the product could set it, so the guard could not fire. Ingestion\nstamps secret-bearing paths automatically; this covers what a path\ncannot tell you \u2014 a note whose *content* is private.",
+        "description": "Mark one memory as never-leaving (or clear the mark).\n\nThe cloud filter has always looked for this flag. Until 10.2.0 nothing\nin the product could set it, so the guard could not fire. Ingestion\nstamps secret-bearing paths automatically; this covers what a path\ncannot tell you — a note whose *content* is private.",
         "operationId": "set_node_sensitivity_api_network_boundary_node_sensitivity_post",
         "requestBody": {
           "content": {
@@ -15781,7 +15945,7 @@
     },
     "/api/search/graph": {
       "post": {
-        "description": "Relationship-aware search: direct matches plus what they connect to.\n\nThe third retrieval channel. It was in ``_ScopedSearchService._SCOPED``\nfrom the start \u2014 so the workspace guard was ready for it \u2014 but no\nhandler ever called it, which made the allow-list entry the only\nevidence the channel was supposed to be reachable at all.",
+        "description": "Relationship-aware search: direct matches plus what they connect to.\n\nThe third retrieval channel. It was in ``_ScopedSearchService._SCOPED``\nfrom the start — so the workspace guard was ready for it — but no\nhandler ever called it, which made the allow-list entry the only\nevidence the channel was supposed to be reachable at all.",
         "operationId": "graph_search_api_search_graph_post",
         "requestBody": {
           "content": {
@@ -16183,7 +16347,7 @@
             "name": "min_score",
             "required": false,
             "schema": {
-              "default": 0.0,
+              "default": 0,
               "title": "Min Score",
               "type": "number"
             }
@@ -17588,7 +17752,7 @@
     },
     "/garden": {
       "post": {
-        "description": "Raw \ub370\uc774\ud130\ub97c P-Reinforce \uad6c\uc870\ub85c \uc790\ub3d9 \ubd84\ub958\u00b7\uc800\uc7a5",
+        "description": "Raw 데이터를 P-Reinforce 구조로 자동 분류·저장",
         "operationId": "garden_garden_post",
         "requestBody": {
           "content": {
@@ -17625,7 +17789,7 @@
     },
     "/garden/tree": {
       "get": {
-        "description": "\uc9c0\uc2dd \uc815\uc6d0 \ud30c\uc77c\ud2b8\ub9ac \ubc18\ud658",
+        "description": "지식 정원 파일트리 반환",
         "operationId": "garden_tree_garden_tree_get",
         "responses": {
           "200": {
@@ -17655,6 +17819,130 @@
           }
         },
         "summary": "Knowledge Graph Page"
+      }
+    },
+    "/harness/engines": {
+      "get": {
+        "operationId": "harness_engines_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEnginesReport"
+                }
+              }
+            },
+            "description": "Current engine statuses and total resident memory bytes"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "List managed inference and perception engines and resident memory"
+      }
+    },
+    "/harness/engines/{engine}": {
+      "post": {
+        "operationId": "harness_engine_command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessEngineCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine on or off"
+      }
+    },
+    "/harness/engines/{engine}/off": {
+      "post": {
+        "operationId": "harness_engine_off",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine off"
+      }
+    },
+    "/harness/engines/{engine}/on": {
+      "post": {
+        "operationId": "harness_engine_on",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine on"
       }
     },
     "/harness/images/caption": {
@@ -18544,7 +18832,7 @@
         "summary": "Delete History"
       },
       "get": {
-        "description": "\uc6f9 \ud654\uba74\uc5d0\uc11c \uc774\uc804 \ub300\ud654\ub97c \ubd88\ub7ec\uc62c \uc218 \uc788\ub3c4\ub85d \ud788\uc2a4\ud1a0\ub9ac\ub97c \ubc18\ud658\ud569\ub2c8\ub2e4.",
+        "description": "웹 화면에서 이전 대화를 불러올 수 있도록 히스토리를 반환합니다.",
         "operationId": "fetch_history_history_get",
         "responses": {
           "200": {
@@ -18561,7 +18849,7 @@
     },
     "/history/conversations": {
       "get": {
-        "description": "\uc800\uc7a5\ub41c \ud788\uc2a4\ud1a0\ub9ac\ub97c \ub300\ud654 \ub2e8\uc704\ub85c \ubb36\uc5b4 \ubc18\ud658\ud569\ub2c8\ub2e4.",
+        "description": "저장된 히스토리를 대화 단위로 묶어 반환합니다.",
         "operationId": "fetch_history_conversations_history_conversations_get",
         "responses": {
           "200": {
@@ -18578,7 +18866,7 @@
     },
     "/history/conversations/{conversation_id}": {
       "delete": {
-        "description": "\uc120\ud0dd\ud55c \ub300\ud654\ubc29\uc758 \uba54\uc2dc\uc9c0\ub9cc \uc0ad\uc81c\ud569\ub2c8\ub2e4.",
+        "description": "선택한 대화방의 메시지만 삭제합니다.",
         "operationId": "delete_history_conversation_history_conversations__conversation_id__delete",
         "parameters": [
           {
@@ -18614,7 +18902,7 @@
         "summary": "Delete History Conversation"
       },
       "get": {
-        "description": "\uc120\ud0dd\ud55c \ub300\ud654\uc758 \uba54\uc2dc\uc9c0\ub97c \ubc18\ud658\ud569\ub2c8\ub2e4.",
+        "description": "선택한 대화의 메시지를 반환합니다.",
         "operationId": "fetch_history_conversation_history_conversations__conversation_id__get",
         "parameters": [
           {
@@ -18652,7 +18940,7 @@
     },
     "/history/search": {
       "get": {
-        "description": "\ud0a4\uc6cc\ub4dc\ub85c \ucc44\ud305 \ud788\uc2a4\ud1a0\ub9ac\ub97c \uac80\uc0c9\ud569\ub2c8\ub2e4.",
+        "description": "키워드로 채팅 히스토리를 검색합니다.",
         "operationId": "search_history_history_search_get",
         "parameters": [
           {
@@ -18926,7 +19214,7 @@
     },
     "/knowledge-graph/documents": {
       "get": {
-        "description": "Ingested documents (uploads + indexed local docs) with index state.\n\nBacks the Files view so uploaded content is visible end-to-end:\nupload \u2192 Files \u2192 Knowledge Graph \u2192 Hybrid Search \u2192 Chat.",
+        "description": "Ingested documents (uploads + indexed local docs) with index state.\n\nBacks the Files view so uploaded content is visible end-to-end:\nupload → Files → Knowledge Graph → Hybrid Search → Chat.",
         "operationId": "knowledge_graph_documents_knowledge_graph_documents_get",
         "parameters": [
           {
@@ -19148,7 +19436,7 @@
     },
     "/knowledge-graph/local/health": {
       "get": {
-        "description": "Per-folder memory state (v9.9.7): indexing coverage, failures with\ntheir stored reasons, and watch state.\n\nVector freshness rides along as an explicitly **global** figure \u2014 the\nvector index is not per-folder, and claiming otherwise would invent a\nnumber.",
+        "description": "Per-folder memory state (v9.9.7): indexing coverage, failures with\ntheir stored reasons, and watch state.\n\nVector freshness rides along as an explicitly **global** figure — the\nvector index is not per-folder, and claiming otherwise would invent a\nnumber.",
         "operationId": "knowledge_graph_local_health_knowledge_graph_local_health_get",
         "parameters": [
           {
@@ -19380,7 +19668,7 @@
     },
     "/knowledge-graph/pipeline/status": {
       "get": {
-        "description": "Per-stage counts + status for the Capture 3-step journey ribbon.\n\nAggregates existing store data only \u2014 no schema change. Top-level\n``received`` / ``extracted`` / ``connected`` stay for simple clients;\n``stages`` is the single source of truth for count, pending, and\nstatus (``done`` / ``working`` / ``waiting``). Keys are omitted when\na value cannot be computed (never faked as 0 when the underlying\nsource is unavailable).",
+        "description": "Per-stage counts + status for the Capture 3-step journey ribbon.\n\nAggregates existing store data only — no schema change. Top-level\n``received`` / ``extracted`` / ``connected`` stay for simple clients;\n``stages`` is the single source of truth for count, pending, and\nstatus (``done`` / ``working`` / ``waiting``). Keys are omitted when\na value cannot be computed (never faked as 0 when the underlying\nsource is unavailable).",
         "operationId": "knowledge_graph_pipeline_status_knowledge_graph_pipeline_status_get",
         "responses": {
           "200": {
@@ -19743,7 +20031,7 @@
     },
     "/local/sysinfo": {
       "get": {
-        "description": "CPU / RAM / GPU(MLX) usage plus a plain-language readiness bucket.\n\n``readiness`` is ``roomy`` | ``tight`` | ``low`` so basic System copy\ndoes not re-interpret raw percents on the client.\n\nThe probe itself is three subprocesses \u2014 ``top -l 1`` alone samples for\nabout a second \u2014 so it runs on a worker thread. Run inline it held the\nevent loop for the whole sample, and this route is hit on the System\nscreen *and* during first-run analysis, i.e. exactly while an answer is\nstreaming: one status poll used to stall every open stream.",
+        "description": "CPU / RAM / GPU(MLX) usage plus a plain-language readiness bucket.\n\n``readiness`` is ``roomy`` | ``tight`` | ``low`` so basic System copy\ndoes not re-interpret raw percents on the client.\n\nThe probe itself is three subprocesses — ``top -l 1`` alone samples for\nabout a second — so it runs on a worker thread. Run inline it held the\nevent loop for the whole sample, and this route is hit on the System\nscreen *and* during first-run analysis, i.e. exactly while an answer is\nstreaming: one status poll used to stall every open stream.",
         "operationId": "local_sysinfo_local_sysinfo_get",
         "responses": {
           "200": {
@@ -21763,7 +22051,7 @@
     },
     "/setup/auto": {
       "get": {
-        "description": "PPT-aligned zero-config setup pipeline: probe \u2192 recommend \u2192 plan \u2192 verify \u2192 preset.",
+        "description": "PPT-aligned zero-config setup pipeline: probe → recommend → plan → verify → preset.",
         "operationId": "setup_auto_setup_auto_get",
         "responses": {
           "200": {
@@ -21780,7 +22068,7 @@
     },
     "/setup/install": {
       "post": {
-        "description": "\uc120\ud0dd\ub41c \ud56d\ubaa9\uc744 \uc21c\uc11c\ub300\ub85c \uc124\uce58 \u00b7 \ub85c\ub4dc\ud558\ub294 SSE \uc2a4\ud2b8\ub9bc.",
+        "description": "선택된 항목을 순서대로 설치 · 로드하는 SSE 스트림.",
         "operationId": "setup_install_setup_install_post",
         "requestBody": {
           "content": {
@@ -21854,7 +22142,7 @@
     },
     "/setup/scan": {
       "get": {
-        "description": "\ud658\uacbd \uac10\uc9c0 \ubc0f \ub9de\ucda4 \ucd94\ucc9c \ubc18\ud658.",
+        "description": "환경 감지 및 맞춤 추천 반환.",
         "operationId": "setup_scan_setup_scan_get",
         "responses": {
           "200": {
@@ -22035,7 +22323,7 @@
     },
     "/status": {
       "get": {
-        "description": "\uc11c\ubc84 \uc0c1\ud0dc \ubc0f \ud604\uc7ac \ub85c\ub4dc\ub41c \ubaa8\ub378 \uc815\ubcf4\ub97c \ubc18\ud658\ud569\ub2c8\ub2e4.",
+        "description": "서버 상태 및 현재 로드된 모델 정보를 반환합니다.",
         "operationId": "status_status_get",
         "responses": {
           "200": {
@@ -22390,7 +22678,7 @@
     },
     "/tools/download_zip": {
       "get": {
-        "description": "Serve a generated project directory from the agent workspace as a zip.\n\nThe multi-file artifact loop writes bundles like ``todo-app/`` \u2014\nthis is their one-click download. Path confinement mirrors\n``/tools/download``: anything outside the workspace is refused.",
+        "description": "Serve a generated project directory from the agent workspace as a zip.\n\nThe multi-file artifact loop writes bundles like ``todo-app/`` —\nthis is their one-click download. Path confinement mirrors\n``/tools/download``: anything outside the workspace is refused.",
         "operationId": "tools_download_zip_tools_download_zip_get",
         "parameters": [
           {

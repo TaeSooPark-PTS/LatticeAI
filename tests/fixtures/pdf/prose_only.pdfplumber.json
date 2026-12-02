@@ -1,0 +1,14 @@
+{
+  "producer": "pdfplumber 0.11.11",
+  "metadata": {
+    "Author": "Lattice Fixtures",
+    "Subject": "table parity",
+    "Title": "Meeting Notes"
+  },
+  "pages": [
+    {
+      "text": "Meeting Notes\nAttendees discussed the roadmap, the hiring plan, and the migration of the ingestion pipeline to\nRust.\nAction items: finalize the PDF parser, verify table parity, and publish the release notes.",
+      "tables": []
+    }
+  ]
+}

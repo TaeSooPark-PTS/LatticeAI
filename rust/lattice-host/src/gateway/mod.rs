@@ -13,6 +13,7 @@ pub mod posture;
 pub mod product;
 pub mod proxy;
 pub mod routes;
+pub mod runtime_api;
 pub mod scopes;
 pub mod search;
 pub mod sinks;
@@ -71,6 +72,7 @@ pub struct GatewayState {
     allowlist: Option<Arc<allowlist::Allowlist>>,
     harness_enabled: bool,
     harness: Option<Arc<harness::HarnessRuntime>>,
+    supervisor: Option<Supervisor>,
 }
 
 impl GatewayState {
@@ -102,7 +104,13 @@ impl GatewayState {
             allowlist: None,
             harness_enabled: harness::flag_from_env(),
             harness: None,
+            supervisor: None,
         })
+    }
+
+    pub fn with_supervisor(mut self, supervisor: Supervisor) -> Self {
+        self.supervisor = Some(supervisor);
+        self
     }
 
     pub fn with_harness(mut self, runtime: Option<Arc<harness::HarnessRuntime>>) -> Self {
@@ -120,11 +128,14 @@ impl GatewayState {
             return;
         }
         if let Some(product) = &self.product {
-            self.harness = Some(Arc::new(harness::HarnessRuntime::from_product(
-                product,
-                &self.worker_origin(),
-                self.client.clone(),
-            )));
+            self.harness = Some(Arc::new(
+                harness::HarnessRuntime::from_product_with_supervisor(
+                    product,
+                    &self.worker_origin(),
+                    self.client.clone(),
+                    self.supervisor.clone(),
+                ),
+            ));
         }
     }
 
@@ -141,13 +152,27 @@ impl GatewayState {
     }
 
     pub fn open_product(mut self) -> Result<Self, GatewayError> {
+        let provider_origin = Arc::clone(&self.provider);
+        let provider_ready = Arc::clone(&self.provider);
         let product = onedoor::OneDoorState::open(
             &self.worker_origin(),
             self.client.clone(),
             &self.agent_root.clone(),
             self.agent_loop_config(),
         )?;
-        self.product = Some(Arc::new(product));
+        let native_runtime = Arc::new(runtime_api::NativeRuntime::new(
+            Arc::clone(&product.auth),
+            product.data_dir.clone(),
+            self.client.clone(),
+            Arc::new(move || {
+                provider_origin
+                    .status()
+                    .healthy
+                    .then(|| provider_origin.worker_origin())
+            }),
+            Arc::new(move || provider_ready.status().healthy),
+        ));
+        self.product = Some(Arc::new(product.with_native_runtime(native_runtime)));
         self.attach_harness();
         Ok(self)
     }

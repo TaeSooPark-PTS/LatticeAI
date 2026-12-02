@@ -2,7 +2,7 @@
 
 # Why Lattice AI Exists
 
-Current release: **15.2.1 — Native Runtime, Living Studio**.
+Current release: **15.3.0 — Native Runtime, Living Studio**.
 
 **Lattice AI is a local-first Digital Brain that keeps your knowledge durable
 across any AI model.**

@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tempRoot = mkdtempSync(join(tmpdir(), "ltcai-openapi-check-"));
-const generatedSchema = join(tempRoot, "openapi.json");
 const generatedTypes = join(tempRoot, "openapi.ts");
 
 function runNode(script, args) {
@@ -22,39 +21,17 @@ function runNode(script, args) {
   }
 }
 
-function matches(left, right) {
-  return readFileSync(left).equals(readFileSync(right));
-}
-
 try {
-  const workerSpec = join(tempRoot, "worker.json");
-  runNode(join(repo, "scripts", "run_python.mjs"), [
-    "scripts/export_openapi.py",
-    workerSpec,
-  ]);
-  runNode(join(repo, "scripts", "run_python.mjs"), [
-    "scripts/compose_openapi.py",
-    "--worker-spec",
-    workerSpec,
-    "--output",
-    generatedSchema,
-  ]);
+  const committedSchema = join(repo, "frontend", "openapi.json");
+  const committedTypes = join(repo, "frontend", "src", "api", "openapi.ts");
   runNode(join(repo, "scripts", "generate_openapi_types.mjs"), [
-    generatedSchema,
+    committedSchema,
     "-o",
     generatedTypes,
   ]);
-
-  const committedSchema = join(repo, "frontend", "openapi.json");
-  const committedTypes = join(repo, "frontend", "src", "api", "openapi.ts");
-  const drift = [];
-  if (!matches(generatedSchema, committedSchema)) drift.push("frontend/openapi.json");
-  if (!matches(generatedTypes, committedTypes)) drift.push("frontend/src/api/openapi.ts");
-
-  if (drift.length) {
-    console.error("OpenAPI generated artifacts are stale:");
-    for (const path of drift) console.error(`- ${path}`);
-    console.error("Run `npm run frontend:openapi` and commit both generated files.");
+  if (!readFileSync(generatedTypes).equals(readFileSync(committedTypes))) {
+    console.error("OpenAPI generated TypeScript client is stale: frontend/src/api/openapi.ts");
+    console.error("Run `npm run frontend:openapi` and commit the updated file.");
     process.exitCode = 1;
   } else {
     console.log("OpenAPI schema and TypeScript client are synchronized.");

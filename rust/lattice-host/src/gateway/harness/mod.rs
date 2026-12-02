@@ -1,5 +1,6 @@
 pub mod actionable;
 pub mod control;
+pub mod engines;
 pub mod images;
 pub mod media;
 pub mod media_runtime;
@@ -112,6 +113,7 @@ pub struct HarnessRuntime {
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
     setup_jobs: Arc<SetupJobs>,
+    engines: lattice_harness::engines::EngineController,
 }
 
 pub const SYSTEM_RESERVE_MB: u64 = 4_096;
@@ -223,10 +225,17 @@ impl HarnessRuntime {
             Arc::clone(&slots),
             generation_enabled(&env),
         ));
+        let engines = lattice_harness::engines::EngineController::builder()
+            .register(Arc::new(engines::OrtEngine::new(
+                Arc::clone(&retrieval),
+                Arc::clone(&media),
+            )))
+            .build();
         Self {
             slots,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
+            engines,
             code_graph,
             retrieval,
             settings,
@@ -252,7 +261,16 @@ impl HarnessRuntime {
         worker_origin: &str,
         client: reqwest::Client,
     ) -> Self {
-        Self::assemble(
+        Self::from_product_with_supervisor(product, worker_origin, client, None)
+    }
+
+    pub fn from_product_with_supervisor(
+        product: &OneDoorState,
+        worker_origin: &str,
+        client: reqwest::Client,
+        supervisor: Option<crate::supervisor::Supervisor>,
+    ) -> Self {
+        let mut runtime = Self::assemble(
             HarnessSettings::new(&product.data_dir, &product.agent_root)
                 .with_brain_dir(&product.brain_dir),
             Arc::clone(&product.auth),
@@ -260,7 +278,23 @@ impl HarnessRuntime {
             WorkerClient::with_client(worker_origin, client),
             product.pointer.kill_switch().clone(),
             Arc::clone(&product.retrieval_models),
-        )
+        );
+        runtime.engines = engines::build_controller(
+            supervisor,
+            &product.native_runtime,
+            Arc::clone(&product.retrieval_models),
+            Arc::clone(&runtime.media),
+        );
+        runtime
+    }
+
+    pub fn engines(&self) -> &lattice_harness::engines::EngineController {
+        &self.engines
+    }
+
+    pub fn with_engines(mut self, engines: lattice_harness::engines::EngineController) -> Self {
+        self.engines = engines;
+        self
     }
 
     pub fn with_router(mut self, router: Arc<dyn ModelRouter>) -> Self {
@@ -462,6 +496,10 @@ pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
     Router::new()
         .route("/harness/run", post(run::run))
         .route("/harness/status", get(control::status))
+        .route("/harness/engines", get(engines::list_engines))
+        .route("/harness/engines/{engine}", post(engines::command_engine))
+        .route("/harness/engines/{engine}/on", post(engines::turn_on))
+        .route("/harness/engines/{engine}/off", post(engines::turn_off))
         .route("/harness/kill", post(control::kill))
         .route("/harness/secrets/migrate", post(control::migrate_secrets))
         .route("/harness/secrets/restore", post(control::restore_secrets))
@@ -499,6 +537,10 @@ pub fn router(runtime: Arc<HarnessRuntime>) -> Router {
 pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/harness/run"),
     ("GET", "/harness/status"),
+    ("GET", "/harness/engines"),
+    ("POST", "/harness/engines/:engine"),
+    ("POST", "/harness/engines/:engine/on"),
+    ("POST", "/harness/engines/:engine/off"),
     ("POST", "/harness/kill"),
     ("POST", "/harness/secrets/migrate"),
     ("POST", "/harness/secrets/restore"),

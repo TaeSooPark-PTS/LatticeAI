@@ -1,0 +1,258 @@
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use super::providers::Endpoint;
+use crate::http::{sse_data, LineBuffer};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatTurn {
+    pub system: String,
+    pub message: String,
+    pub prefix: Option<String>,
+    pub max_tokens: u32,
+    pub temperature: f64,
+    pub stop: Vec<String>,
+}
+
+pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
+    let mut messages = vec![
+        json!({"role": "system", "content": turn.system}),
+        json!({"role": "user", "content": turn.message}),
+    ];
+    if let Some(prefix) = turn.prefix.as_ref().filter(|prefix| !prefix.is_empty()) {
+        messages.push(json!({"role": "assistant", "content": prefix}));
+    }
+    let mut body = json!({
+        "model": model,
+        "messages": messages,
+        "max_tokens": turn.max_tokens,
+        "temperature": turn.temperature,
+    });
+    let stops: Vec<&String> = turn.stop.iter().filter(|stop| !stop.is_empty()).collect();
+    if !stops.is_empty() {
+        body["stop"] = json!(stops);
+    }
+    if stream {
+        body["stream"] = json!(true);
+    }
+    body
+}
+
+pub fn error_hint(endpoint: &Endpoint, raw: &str) -> String {
+    if endpoint.provider != "lmstudio" {
+        return raw.to_string();
+    }
+    format!(
+        "LM Studio 연결 실패: {raw}\n\n- LM Studio의 Developer/Local Server를 켜고 모델을 로드했는지 확인하세요.\n- Lattice가 보는 주소는 {} 입니다. 포트가 다르면 LMSTUDIO_BASE_URL을 맞춰주세요.\n- 모델 선택창에는 LM Studio /v1/models에서 감지된 모델만 표시됩니다.",
+        endpoint.base_url
+    )
+}
+
+fn request(client: &reqwest::Client, endpoint: &Endpoint, body: &Value) -> reqwest::RequestBuilder {
+    let mut request = client
+        .post(format!(
+            "{}/chat/completions",
+            endpoint.base_url.trim_end_matches('/')
+        ))
+        .timeout(Duration::from_secs(600))
+        .json(body);
+    if let Some(key) = endpoint.api_key.as_ref().filter(|key| !key.is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    request
+}
+
+async fn send(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+    body: &Value,
+) -> Result<reqwest::Response, String> {
+    let response = request(client, endpoint, body)
+        .send()
+        .await
+        .map_err(|error| error_hint(endpoint, &error.to_string()))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    let text = response.text().await.unwrap_or_default();
+    let detail = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|value| {
+            value
+                .pointer("/error/message")
+                .or_else(|| value.get("detail"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| text.chars().take(600).collect());
+    Err(error_hint(
+        endpoint,
+        &format!("Error code: {} - {detail}", status.as_u16()),
+    ))
+}
+
+pub async fn complete(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+    model: &str,
+    turn: &ChatTurn,
+) -> Result<String, String> {
+    let response = send(client, endpoint, &chat_body(model, turn, false)).await?;
+    let value: Value = response
+        .json()
+        .await
+        .map_err(|error| error_hint(endpoint, &error.to_string()))?;
+    Ok(value
+        .pointer("/choices/0/message/content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string())
+}
+
+pub fn delta_text(line: &str) -> Option<Option<String>> {
+    let data = sse_data(line)?;
+    if data == "[DONE]" {
+        return Some(None);
+    }
+    let value: Value = serde_json::from_str(data).ok()?;
+    let delta = value
+        .pointer("/choices/0/delta/content")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())?;
+    Some(Some(delta.to_string()))
+}
+
+pub async fn stream(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+    model: &str,
+    turn: &ChatTurn,
+    mut on_delta: impl FnMut(String) -> bool,
+) -> Result<(), String> {
+    let mut response = send(client, endpoint, &chat_body(model, turn, true)).await?;
+    let mut buffer = LineBuffer::new();
+    loop {
+        let chunk = response
+            .chunk()
+            .await
+            .map_err(|error| error_hint(endpoint, &error.to_string()))?;
+        let Some(chunk) = chunk else {
+            break;
+        };
+        for line in buffer.push(&chunk) {
+            match delta_text(&line) {
+                Some(None) => return Ok(()),
+                Some(Some(text)) => {
+                    if !on_delta(text) {
+                        return Ok(());
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+    if let Some(Some(text)) = buffer.finish().as_deref().and_then(delta_text) {
+        on_delta(text);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn turn() -> ChatTurn {
+        ChatTurn {
+            system: "sys".into(),
+            message: "hi".into(),
+            prefix: Some("{".into()),
+            max_tokens: 64,
+            temperature: 0.2,
+            stop: vec!["</s>".into(), String::new()],
+        }
+    }
+
+    #[test]
+    fn bodies_carry_prefix_and_non_empty_stops() {
+        let body = chat_body("m", &turn(), true);
+        assert_eq!(body["messages"][2]["role"], "assistant");
+        assert_eq!(body["stop"], json!(["</s>"]));
+        assert_eq!(body["stream"], true);
+        let mut plain = turn();
+        plain.prefix = None;
+        plain.stop.clear();
+        let body = chat_body("m", &plain, false);
+        assert_eq!(body["messages"].as_array().map(Vec::len), Some(2));
+        assert!(body.get("stop").is_none());
+    }
+
+    #[test]
+    fn stream_lines_parse_deltas_and_done() {
+        assert_eq!(
+            delta_text(r#"data: {"choices":[{"delta":{"content":"he"}}]}"#),
+            Some(Some("he".into()))
+        );
+        assert_eq!(delta_text("data: [DONE]"), Some(None));
+        assert_eq!(delta_text(r#"data: {"choices":[]}"#), None);
+        assert_eq!(delta_text(": keepalive"), None);
+    }
+
+    #[tokio::test]
+    async fn completes_and_streams_against_an_openai_compatible_server() {
+        use axum::routing::post;
+        let app = axum::Router::new().route(
+            "/v1/chat/completions",
+            post(|axum::Json(body): axum::Json<Value>| async move {
+                if body.get("stream").is_some() {
+                    let frames = "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n";
+                    axum::response::Response::builder()
+                        .header("content-type", "text/event-stream")
+                        .body(axum::body::Body::from(frames))
+                        .unwrap_or_default()
+                } else {
+                    axum::response::IntoResponse::into_response(axum::Json(
+                        json!({"choices": [{"message": {"content": format!("echo:{}", body["model"].as_str().unwrap_or_default())}}]}),
+                    ))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let endpoint = Endpoint {
+            provider: "lmstudio".into(),
+            base_url: format!("http://{addr}/v1"),
+            api_key: Some("k".into()),
+            local_server: true,
+        };
+        let client = reqwest::Client::new();
+        assert_eq!(
+            complete(&client, &endpoint, "m1", &turn())
+                .await
+                .expect("complete"),
+            "echo:m1"
+        );
+        let mut text = String::new();
+        stream(&client, &endpoint, "m1", &turn(), |delta| {
+            text.push_str(&delta);
+            true
+        })
+        .await
+        .expect("stream");
+        assert_eq!(text, "Hello");
+        let offline = Endpoint {
+            base_url: "http://127.0.0.1:9/v1".into(),
+            ..endpoint
+        };
+        let error = complete(&client, &offline, "m", &turn())
+            .await
+            .expect_err("offline");
+        assert!(error.starts_with("LM Studio 연결 실패"));
+    }
+}

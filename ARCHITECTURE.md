@@ -46,7 +46,7 @@ flowchart LR
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
 | Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) |
 | Authentication or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
-| Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](latticeai/services/) |
+| Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](rust/lattice-backends/src/runtime/) |
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 
 [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
