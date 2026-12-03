@@ -6,6 +6,7 @@ pub mod engine;
 pub mod error;
 pub mod eval;
 pub mod ids;
+pub mod measurement;
 pub mod memory;
 pub mod modality;
 pub mod model;

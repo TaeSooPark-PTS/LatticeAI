@@ -456,3 +456,65 @@ async fn llamacpp_prewarm_health_and_unload_use_the_server_endpoints() {
     assert_eq!(stub.last().method, "POST");
     assert!(backend.slots().assigned().is_empty());
 }
+
+struct CountingRelease {
+    calls: std::sync::atomic::AtomicU32,
+    owned: bool,
+}
+
+impl lattice_backends::llamacpp::ServerRelease for CountingRelease {
+    fn release(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, lattice_harness_api::HarnessResult<bool>> {
+        self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let owned = self.owned;
+        Box::pin(async move { Ok(owned) })
+    }
+}
+
+#[tokio::test]
+async fn llamacpp_unload_releases_the_server_process_not_just_kv_slots() {
+    let stub = Stub::with_handler(|captured| match captured.path.as_str() {
+        "/v1/chat/completions" => llama_chat("."),
+        _ => Reply::status(503, json!({"error": "server going away"})),
+    })
+    .await;
+    let release = std::sync::Arc::new(CountingRelease {
+        calls: std::sync::atomic::AtomicU32::new(0),
+        owned: true,
+    });
+    let backend = LlamaCppBackend::new(HttpBackendConfig::new(&stub.base, llama_profile()), 1)
+        .expect("backend")
+        .with_server_release(release.clone());
+    backend
+        .prewarm(
+            vec![ChatMessage::text(Role::System, "stable")],
+            "k".to_string(),
+        )
+        .await
+        .expect("prewarm");
+    backend
+        .unload()
+        .await
+        .expect("unload releases even when slots fail");
+    assert_eq!(release.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(backend.process_released());
+    assert!(backend.slots().assigned().is_empty());
+
+    let foreign = std::sync::Arc::new(CountingRelease {
+        calls: std::sync::atomic::AtomicU32::new(0),
+        owned: false,
+    });
+    let external = LlamaCppBackend::new(HttpBackendConfig::new(&stub.base, llama_profile()), 1)
+        .expect("backend")
+        .with_server_release(foreign);
+    external
+        .prewarm(
+            vec![ChatMessage::text(Role::System, "stable")],
+            "k".to_string(),
+        )
+        .await
+        .expect("prewarm");
+    assert!(external.unload().await.is_err());
+    assert!(!external.process_released());
+}

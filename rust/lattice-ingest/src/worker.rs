@@ -255,8 +255,11 @@ impl NoteIngestor {
                 &outline_chunks,
                 &outcome.chunk_ids,
                 &outcome.node_id,
-                request.owner.as_deref(),
-                request.workspace_id.as_deref(),
+                crate::sections::OverlayScope::new(
+                    request.owner.as_deref(),
+                    request.workspace_id.as_deref(),
+                )
+                .with_visibility(request.visibility.as_deref()),
             );
             let sections = if overlay.is_empty() {
                 0

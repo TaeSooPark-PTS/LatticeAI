@@ -17,6 +17,7 @@ pub enum CorrectionTargetKind {
     Fact,
     Relationship,
     Citation,
+    TaskSpec,
 }
 
 impl CorrectionTargetKind {
@@ -26,6 +27,7 @@ impl CorrectionTargetKind {
             Self::Fact => "fact",
             Self::Relationship => "relationship",
             Self::Citation => "citation",
+            Self::TaskSpec => "task_spec",
         }
     }
 
@@ -35,6 +37,7 @@ impl CorrectionTargetKind {
             "fact" => Ok(Self::Fact),
             "relationship" => Ok(Self::Relationship),
             "citation" => Ok(Self::Citation),
+            "task_spec" => Ok(Self::TaskSpec),
             other => Err(CoreError::InvalidRequest(format!(
                 "unsupported correction target kind: {other}"
             ))),
@@ -205,6 +208,25 @@ pub fn verify_correction_target_workspace(
                 )));
             }
             Ok(())
+        }
+        CorrectionTargetKind::TaskSpec => {
+            crate::task_spec::store::ensure_schema(conn)?;
+            let owner_ws: Option<String> = conn
+                .query_row(
+                    "SELECT workspace_id FROM task_specs WHERE spec_id = ?1",
+                    params![tid],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match owner_ws {
+                Some(owner_ws) if owner_ws == ws => Ok(()),
+                Some(_) => Err(CoreError::InvalidRequest(format!(
+                    "cross-workspace mutation forbidden: task spec '{tid}' does not belong to workspace '{ws}'"
+                ))),
+                None => Err(CoreError::InvalidRequest(format!(
+                    "task spec '{tid}' not found in workspace '{ws}'"
+                ))),
+            }
         }
         CorrectionTargetKind::Relationship => {
             let endpoints: Option<(String, String)> = conn
@@ -384,7 +406,7 @@ fn apply_confirmed_correction_and_selective_reindex(
             )?;
             Ok(updated > 0)
         }
-        CorrectionTargetKind::Citation => Ok(false),
+        CorrectionTargetKind::Citation | CorrectionTargetKind::TaskSpec => Ok(false),
     }
 }
 

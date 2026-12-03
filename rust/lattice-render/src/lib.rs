@@ -119,6 +119,7 @@ pub enum Cell {
     Number(f64),
     Text(String),
     Empty,
+    Fixed { fixed: String },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,10 +131,14 @@ pub struct Slide {
 mod office;
 mod pdf;
 mod presentation;
+mod xlsx;
 
-pub use office::{render_docx, render_xlsx};
+pub use office::render_docx;
 pub use pdf::render_pdf;
 pub use presentation::render_pptx;
+pub use xlsx::{
+    evidence_sheet, fixed_places, render_workbook, render_xlsx, EvidenceRow, Sheet, EVIDENCE_SHEET,
+};
 
 #[cfg(test)]
 mod tests {

@@ -156,3 +156,147 @@ fn native_pdf_throughput_compared_to_pdfplumber() {
     );
     assert!(speedup >= 5.0);
 }
+
+fn form_fixture(with_image: bool, garbled: bool) -> Vec<u8> {
+    let mut doc = Document::with_version("1.5");
+    let root = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+    });
+    let cmap = doc.add_object(Stream::new(
+        dictionary! {},
+        b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n1 beginbfrange\n<01> <04> <E001>\nendbfrange\nendcmap\nend\nend\n".to_vec(),
+    ));
+    let legacy = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "LegacyErp", "ToUnicode" => cmap,
+    });
+    let form_ops = vec![
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["F1".into(), 10.into()]),
+        Operation::new(
+            "Tm",
+            vec![
+                1.into(),
+                0.into(),
+                0.into(),
+                1.into(),
+                50.into(),
+                700.into(),
+            ],
+        ),
+        Operation::new(
+            "Tj",
+            vec![Object::string_literal("Invoice total 1,200,000")],
+        ),
+        Operation::new("ET", vec![]),
+    ];
+    let inner = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        },
+        Content {
+            operations: form_ops,
+        }
+        .encode()
+        .unwrap(),
+    ));
+    let outer = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! { "Inner" => inner } },
+        },
+        Content {
+            operations: vec![Operation::new("Do", vec!["Inner".into()])],
+        }
+        .encode()
+        .unwrap(),
+    ));
+    let image = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+        },
+        vec![0u8],
+    ));
+    let mut page_ops = vec![Operation::new("Do", vec!["Outer".into()])];
+    if garbled {
+        page_ops = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F2".into(), 10.into()]),
+            Operation::new(
+                "Tj",
+                vec![Object::String(
+                    vec![1, 2, 3, 4],
+                    lopdf::StringFormat::Hexadecimal,
+                )],
+            ),
+            Operation::new("ET", vec![]),
+        ];
+    }
+    if with_image {
+        page_ops.push(Operation::new("Do", vec!["Img".into()]));
+    }
+    let content = doc.add_object(Stream::new(
+        dictionary! {},
+        Content {
+            operations: page_ops,
+        }
+        .encode()
+        .unwrap(),
+    ));
+    let resources = doc.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => font, "F2" => legacy },
+        "XObject" => dictionary! { "Outer" => outer, "Img" => image },
+    });
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => root, "Contents" => content, "Resources" => resources,
+    });
+    doc.objects.insert(
+        root,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![Object::Reference(page)], "Count" => 1,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        }),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => root });
+    doc.trailer.set("Root", catalog);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn nested_form_xobjects_contribute_their_text() {
+    let parsed = pdf::parse(&form_fixture(false, false)).unwrap();
+    assert_eq!(parsed.pages[0].text, "Invoice total 1,200,000");
+    assert_eq!(parsed.pages[0].forms, 2);
+    assert_eq!(parsed.layer, pdf::PdfLayer::Text);
+    assert!(!parsed.needs_ocr_fallback);
+    let document = native_parse_bytes("forms.pdf", &form_fixture(false, false))
+        .unwrap()
+        .unwrap();
+    assert_eq!(document["pdf_layer"], "text");
+    assert_eq!(document["pages"][0]["layer"], "text");
+}
+
+#[test]
+fn image_regions_and_garbled_glyphs_route_to_ocr_classes() {
+    let mixed = pdf::parse(&form_fixture(true, false)).unwrap();
+    assert_eq!(mixed.pages[0].images, 1);
+    assert_eq!(mixed.layer, pdf::PdfLayer::Mixed);
+    assert!(!mixed.needs_ocr_fallback);
+    let garbled = pdf::parse(&form_fixture(true, true)).unwrap();
+    assert!(garbled.pages[0].broken_glyph_ratio() > pdf::BROKEN_GLYPH_LIMIT);
+    assert_eq!(garbled.layer, pdf::PdfLayer::Scanned);
+    assert!(garbled.needs_ocr_fallback);
+    assert_eq!(pdf::classify_page(100, 50, 0), pdf::PdfLayer::Scanned);
+    assert_eq!(pdf::classify_page(100, 10, 0), pdf::PdfLayer::Text);
+    assert_eq!(pdf::classify_page(0, 0, 0), pdf::PdfLayer::Empty);
+    assert_eq!(pdf::classify_page(0, 0, 2), pdf::PdfLayer::Scanned);
+    assert!(lattice_ingest::parse::pdf_walk::is_broken_glyph('\u{E001}'));
+    assert!(lattice_ingest::parse::pdf_walk::is_broken_glyph('\u{FFFD}'));
+    assert!(!lattice_ingest::parse::pdf_walk::is_broken_glyph('가'));
+}

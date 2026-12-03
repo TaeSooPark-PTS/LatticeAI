@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
+현재 릴리스: **15.4.0 — Teach by Example**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -149,6 +149,7 @@ Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgr
 - 읽기 호환성 보존
 - 마이그레이션 안전성 보존
 - 단일 작성자 `GraphWriter` 보장 유지(`rust/lattice-core/src/graph_write/`)
+- 새 장부(`task_specs`, `task_spec_revisions`, `task_spec_events`, `whatif_scenarios`, `collection_runs`, `memory_reviews`)는 추가형·로컬 전용으로 유지하고, 이 장부와 내구 워크플로·하네스 기억 사이드카 데이터베이스를 `.latticebrain` 백업에 계속 포함
 
 ---
 
@@ -164,6 +165,9 @@ Rust 단일 에이전트 루프(`rust/lattice-agent/src/kernel/agentloop/`)와 �
 - 12.0.0부터 가장 큰 두 크레이트는 목적별로 그룹화되었으며, 모든 변경은 해당 주제를 나타내는 그룹에 속해야 합니다. `lattice-agent`는 `kernel` / `parse` / `content` / `tools` / `surface` / `prompts`로, `lattice-platform`은 `workspaceos` / `toolsurface` / `governance` / `adminops` / `knowledge` / `modelops` / `shell`로 구성됩니다. 파일을 추가하기 전에 해당 그룹의 `mod.rs`를 읽어 무엇이 속하고 무엇이 절대 들어오면 안 되는지 확인하십시오. 크레이트 맵은 [`rust/lattice-agent/ARCHITECTURE.md`](./crates/lattice-agent-ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](./crates/lattice-platform-ARCHITECTURE.md)에 있으며, 기여자 가이드는 [`docs/DEVELOPMENT.md`](./DEVELOPMENT.md), 미해결 과제는 [`docs/ROADMAP.md`](./ROADMAP.md)에 있습니다.
 - 에이전트 프로필(`standard` / `compact` / `guided`)은 모델 이름에서 추론하지 않고 `kernel/probe.rs`를 통해 **실측**합니다. 루프 어디에도 모델별 분기(per-model branch)를 추가하지 마십시오. 새로운 허용 오차는 동일하게 동작하는 모든 모델에서 작동해야 하며, 프로필 선택 다이얼은 루프 자체 파서가 실제 완성 결과를 채점하여 결정해야 합니다.
 - 변경 거버넌스는 제안 우선(proposal-first, `lattice-agent` 커널 + `lattice-platform` 변경 제안)입니다. 추가적인 생성(additive create)은 최소한의 마찰로 실행되지만, 기존 파일의 수정/삭제는 검토 제안(출처 `change_proposal`)으로 스테이징되어 승인 시에만 검토된 내용 그대로 적용됩니다. 자율 실행 경로가 기존 사용자 콘텐츠를 직접 수정하거나 삭제하게 두지 마십시오.
+- 가르친 업무 명세(`rust/lattice-core/src/task_spec/`)도 같은 규칙을 따릅니다. 명세는 소유자만 편집하고, 모델은 규칙을 *제안*만 할 수 있으며, 리비전은 시험 사례를 통과해야만 활성화되고, 모든 실행은 사용한 리비전을 고정하며, 롤백은 이전 활성 리비전을 되살리고 `data_dir/task_skills`의 `skill.*` 패키지를 다시 투영합니다. 필드 판정은 일치하는 원문 문장이 없는 값을 거부해(미정으로 보고) 하고, 문서 안에 적힌 지시를 규칙으로 채택하지 않아야 합니다. 모든 표면(에이전트 카탈로그, 하네스 레지스트리, MCP)에서 이름이 겹치면 설치 스킬이 가르친 스킬보다 항상 우선합니다.
+- 하네스 기억 통합(`rust/lattice-memory/src/review.rs`)은 스스로 승격하거나 대체하지 않습니다. 둘 다 `memory_reviews`에 대기시키고 `approve_review`로만 적용하며, 거절된 검토는 다시 상정하지 않습니다.
+- 모델 교대(`kernel/workflow/handoff.rs`)는 체크섬으로 결속됩니다(`lattice.workflow.handoff.v1`). 받는 쪽은 반드시 `verify_handoff` / `DurableWorkflowStore::accept_handoff`를 호출해야 하며, 이 함수는 변조된 본문, 다른 워크플로·워크스페이스, 그리고 체크포인트가 완료라고 보고한 단계가 더 이상 장부에 없는 실행을 거부합니다.
 
 ---
 

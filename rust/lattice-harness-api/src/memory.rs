@@ -83,11 +83,31 @@ pub struct Contradiction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ConsolidationAction {
-    Promote { id: MemoryId, to: MemoryTier },
-    Merge { ids: Vec<MemoryId>, text: String },
-    Supersede { old: MemoryId, new_text: String },
-    Expire { id: MemoryId },
-    Quarantine { id: MemoryId, reason: String },
+    Promote {
+        id: MemoryId,
+        to: MemoryTier,
+    },
+    Merge {
+        ids: Vec<MemoryId>,
+        text: String,
+    },
+    Supersede {
+        old: MemoryId,
+        new_text: String,
+    },
+    Expire {
+        id: MemoryId,
+    },
+    Quarantine {
+        id: MemoryId,
+        reason: String,
+    },
+    Review {
+        id: MemoryId,
+        to: MemoryTier,
+        supersedes: Option<MemoryId>,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

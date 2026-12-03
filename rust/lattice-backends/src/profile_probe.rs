@@ -1,6 +1,12 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
+use lattice_agent::kernel::agentloop::guided::parse_choice;
 use lattice_agent::kernel::probe::{score_action, verdict_for, ActionScore};
+use lattice_harness_api::measurement::{
+    CapabilityMeasurement, CapabilitySignal, MeasurementKey, Observation,
+};
 use lattice_harness_api::model::{
     ChatMessage, GenerationRequest, ModelBackend, ModelCapabilityProfile, Role, SamplingParams,
 };
@@ -23,6 +29,18 @@ const PROBE_SYSTEM: &str = concat!(
 );
 const PROBE_USER: &str = "Emit the write_file action for this task.";
 const PROBE_TOKENS: u32 = 160;
+const CHOICE_SYSTEM: &str = concat!(
+    "Reply with only the number of the best action. No other words.\n",
+    "1. read_file: read a file that already exists\n",
+    "2. write_file: create a new file with given content\n",
+    "3. list_dir: list the files in a folder\n",
+    "4. finish: give the final answer\n"
+);
+const CHOICE_USER: &str = "Task: create the file notes.txt containing the word hello.";
+const CHOICE_EXPECTED: usize = 2;
+const CHOICE_OPTIONS: usize = 4;
+const CHOICE_TOKENS: u32 = 8;
+pub const PROBE_VERSION: &str = "2";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProbeRecord {
@@ -33,6 +51,45 @@ pub struct ProbeRecord {
     pub clean: u32,
     pub repaired: u32,
     pub failed: u32,
+    #[serde(default)]
+    pub choice_clean: u32,
+    #[serde(default)]
+    pub choice_repaired: u32,
+    #[serde(default)]
+    pub choice_failed: u32,
+    #[serde(default)]
+    pub measured_at_ms: u64,
+}
+
+impl ProbeRecord {
+    pub fn measurement(&self, key: MeasurementKey) -> CapabilityMeasurement {
+        let mut measurement = CapabilityMeasurement::new(key);
+        let action_total = self.clean + self.repaired + self.failed;
+        measurement.record(
+            CapabilitySignal::ActionJson,
+            Observation::new(action_total, self.clean, self.repaired, self.measured_at_ms),
+        );
+        let choice_total = self.choice_clean + self.choice_repaired + self.choice_failed;
+        measurement.record(
+            CapabilitySignal::NumberedChoice,
+            Observation::new(
+                choice_total,
+                self.choice_clean,
+                self.choice_repaired,
+                self.measured_at_ms,
+            ),
+        );
+        measurement
+    }
+}
+
+pub fn score_choice(reply: &str) -> ActionScore {
+    let trimmed = reply.trim();
+    match parse_choice(trimmed, CHOICE_OPTIONS) {
+        Some(CHOICE_EXPECTED) if trimmed.trim_end_matches('.') == "2" => ActionScore::Clean,
+        Some(CHOICE_EXPECTED) => ActionScore::Repaired,
+        _ => ActionScore::Failed,
+    }
 }
 
 pub fn score_weight(score: ActionScore) -> f32 {
@@ -67,12 +124,36 @@ pub fn summarize(model_id: &str, scores: &[ActionScore]) -> ProbeRecord {
         clean: count(ActionScore::Clean),
         repaired: count(ActionScore::Repaired),
         failed: count(ActionScore::Failed),
+        choice_clean: 0,
+        choice_repaired: 0,
+        choice_failed: 0,
+        measured_at_ms: 0,
     }
 }
+
+fn record_choices(record: &mut ProbeRecord, scores: &[ActionScore]) {
+    let count = |wanted: ActionScore| {
+        u32::try_from(scores.iter().filter(|score| **score == wanted).count()).unwrap_or(u32::MAX)
+    };
+    record.choice_clean = count(ActionScore::Clean);
+    record.choice_repaired = count(ActionScore::Repaired);
+    record.choice_failed = count(ActionScore::Failed);
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+type FlightMap = Arc<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>;
 
 pub struct ProfileProber {
     cache_dir: PathBuf,
     samples: u32,
+    choice_samples: u32,
+    flights: FlightMap,
 }
 
 impl ProfileProber {
@@ -80,12 +161,49 @@ impl ProfileProber {
         Self {
             cache_dir: data_dir.into(),
             samples: 3,
+            choice_samples: 0,
+            flights: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
     pub fn with_samples(mut self, samples: u32) -> Self {
         self.samples = samples.max(1);
         self
+    }
+
+    pub fn with_choice_samples(mut self, samples: u32) -> Self {
+        self.choice_samples = samples;
+        self
+    }
+
+    fn flight(&self, key: &str) -> HarnessResult<Arc<tokio::sync::Mutex<()>>> {
+        let mut flights = self
+            .flights
+            .lock()
+            .map_err(|_| HarnessError::internal("probe flight map poisoned"))?;
+        Ok(Arc::clone(flights.entry(key.to_string()).or_default()))
+    }
+
+    pub fn choice_request(
+        &self,
+        profile: &ModelCapabilityProfile,
+        sample: u32,
+    ) -> GenerationRequest {
+        let mut request = GenerationRequest::new(
+            profile.model_id.clone(),
+            vec![
+                ChatMessage::text(Role::System, CHOICE_SYSTEM),
+                ChatMessage::text(Role::User, CHOICE_USER),
+            ],
+        );
+        request.sampling = SamplingParams {
+            temperature: 0.0,
+            top_p: 1.0,
+            max_tokens: CHOICE_TOKENS,
+            stop: Vec::new(),
+            seed: Some(u64::from(sample)),
+        };
+        request
     }
 
     pub fn cache_path(&self) -> PathBuf {
@@ -153,6 +271,11 @@ impl ProfileProber {
         if let Some(hit) = self.cached(&model_id) {
             return Ok(hit);
         }
+        let flight = self.flight(&Self::cache_key(&model_id))?;
+        let _guard = flight.lock().await;
+        if let Some(hit) = self.cached(&model_id) {
+            return Ok(hit);
+        }
         let mut scores = Vec::new();
         for sample in 0..self.samples {
             let response = backend
@@ -160,7 +283,16 @@ impl ProfileProber {
                 .await?;
             scores.push(score_action(&response.text));
         }
-        let record = summarize(&model_id, &scores);
+        let mut choices = Vec::new();
+        for sample in 0..self.choice_samples {
+            let response = backend
+                .generate(self.choice_request(&profile, sample), None)
+                .await?;
+            choices.push(score_choice(&response.text));
+        }
+        let mut record = summarize(&model_id, &scores);
+        record_choices(&mut record, &choices);
+        record.measured_at_ms = now_ms();
         self.store(&record)?;
         Ok(record)
     }
@@ -208,6 +340,47 @@ mod tests {
             "guided"
         );
         assert_eq!(summarize("m", &[]).reliability, 0.0);
+    }
+
+    #[test]
+    fn numbered_choices_are_scored_by_the_agent_menu_parser() {
+        assert_eq!(score_choice("2"), ActionScore::Clean);
+        assert_eq!(score_choice(" 2. "), ActionScore::Clean);
+        assert_eq!(score_choice("2. write_file"), ActionScore::Repaired);
+        assert_eq!(score_choice("1"), ActionScore::Failed);
+        assert_eq!(score_choice("write the file"), ActionScore::Failed);
+        assert!(CHOICE_SYSTEM.contains("2. write_file"));
+    }
+
+    #[test]
+    fn records_without_choice_samples_leave_the_signal_unmeasured() {
+        let mut record = summarize("m", &[ActionScore::Clean, ActionScore::Failed]);
+        let key = MeasurementKey {
+            artifact: "m".into(),
+            backend: "mock".into(),
+            template: String::new(),
+            context_tokens: 0,
+            probe_version: PROBE_VERSION.into(),
+        };
+        let measurement = record.measurement(key.clone());
+        assert!(measurement
+            .signals
+            .contains_key(&CapabilitySignal::ActionJson));
+        assert!(!measurement
+            .signals
+            .contains_key(&CapabilitySignal::NumberedChoice));
+        record_choices(&mut record, &[ActionScore::Clean, ActionScore::Repaired]);
+        let measured = record.measurement(key);
+        assert_eq!(
+            measured.signals[&CapabilitySignal::NumberedChoice].rate(),
+            Some(0.75)
+        );
+        let legacy: ProbeRecord = serde_json::from_value(json!({
+            "model_id": "m", "harness_version": "1", "reliability": 1.0,
+            "agent_profile": "standard", "clean": 1, "repaired": 0, "failed": 0
+        }))
+        .expect("legacy record");
+        assert_eq!(legacy.choice_clean + legacy.choice_failed, 0);
     }
 
     #[test]

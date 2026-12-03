@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 from fastapi.testclient import TestClient
 
 from latticeai.worker_app import (
     WORKER_TOKEN_HEADER,
     GenerateRequest,
+    LoadedHandle,
     MlxRuntime,
+    apply_stops,
     create_worker_app,
 )
 
@@ -32,7 +34,9 @@ class FakeMlxRuntime(MlxRuntime):
             raise KeyError(f"model not loaded: {req.model_id}")
         return f"{req.system}|{req.message}"
 
-    def stream(self, req: GenerateRequest) -> Iterator[str]:
+    def stream(
+        self, req: GenerateRequest, cancelled: Optional[Callable[[], bool]] = None
+    ) -> Iterator[str]:
         if req.model_id not in self.models:
             raise KeyError(f"model not loaded: {req.model_id}")
         yield "hel"
@@ -107,3 +111,35 @@ def test_mlx_worker_sysinfo() -> None:
     payload = info.json()
     assert "mlx_available" in payload
     assert "gpu_mem_gb" in payload
+
+
+def test_stop_sequences_cut_across_piece_boundaries() -> None:
+    assert "".join(apply_stops(["Hel", "lo</s", ">tail"], ["</s>"])) == "Hello"
+    assert "".join(apply_stops(["abc"], [])) == "abc"
+    assert "".join(apply_stops(["ab", "cd"], ["zz"])) == "abcd"
+    assert list(apply_stops(["STOP"], ["STOP"])) == []
+
+
+class RecordingRuntime(MlxRuntime):
+    def __init__(self) -> None:
+        super().__init__()
+        self.prompts: list[object] = []
+
+    def _raw_pieces(self, handle, req):
+        self.prompts.append(self._messages(req))
+        yield "one "
+        yield "two<end> three"
+
+
+def test_runtime_generate_applies_stops_and_keeps_the_system_prompt() -> None:
+    runtime = RecordingRuntime()
+    runtime._loaded["m"] = LoadedHandle("mlx_lm", None, None)
+    text = runtime.generate(
+        GenerateRequest(model_id="m", system="be brief", message="hi", stop=["<end>"])
+    )
+    assert text == "one two"
+    assert runtime.prompts[0] == [
+        {"role": "system", "content": "be brief"},
+        {"role": "user", "content": "hi"},
+    ]
+    assert not runtime.metal.locked()

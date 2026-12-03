@@ -82,6 +82,19 @@ impl HarnessRegistry {
                 )) as Arc<dyn Tool>
             })
             .collect();
+        let registered: BTreeSet<String> =
+            tools.iter().map(|tool| tool.descriptor().name).collect();
+        let catalog: Arc<dyn lattice_agent::tools::catalog::ToolCatalog> = Arc::new(
+            crate::gateway::agent_catalog::PlatformCatalog::new(runtime.skills_dir())
+                .with_extra_dir(lattice_core::task_spec::skill::task_skills_dir(
+                    runtime.data_dir(),
+                )),
+        );
+        tools.extend(super::catalog_tools::catalog_tools(
+            catalog,
+            &context.scope,
+            &registered,
+        ));
         let root = settings.workspace_root.to_string_lossy().into_owned();
         for (kind, client) in [
             (RoleToolKind::SandboxExec, runtime.sandbox_client()),

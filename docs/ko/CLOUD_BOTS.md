@@ -2,6 +2,8 @@
 
 # 클라우드 텔레그램 봇 (Cloud Telegram Bots)
 
+> **Status: historical** — Telegram 봇 어댑터와 스크립트는 이 저장소에서 제거되었습니다. 아래 내용은 15.4.0에 포함되지 않으며, 호스트는 기본 꺼짐 준비 점검 플래그 `LATTICEAI_ENABLE_TELEGRAM`만 남깁니다. 현재 클라이언트 표면은 [표면 패리티](SURFACE_PARITY.md)를 참고하세요.
+
 이 프로젝트는 두 개의 분리된 Telegram 봇을 사용합니다.
 
 ## 1. 로컬 Lattice AI 봇

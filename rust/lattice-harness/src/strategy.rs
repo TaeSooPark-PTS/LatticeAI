@@ -1,4 +1,5 @@
 use lattice_harness_api::ids::ToolCallId;
+use lattice_harness_api::measurement::{CapabilityMeasurement, CapabilitySignal, RELIABLE_RATE};
 use lattice_harness_api::model::{
     Constraint, GenerationRequest, GenerationResponse, GrammarKind, ModelCapabilityProfile,
     ToolCall, ToolCallingMode, ToolSpec,
@@ -6,17 +7,19 @@ use lattice_harness_api::model::{
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde_json::{json, Map, Value};
 
+use crate::guided::{menu_text, parse_guided, GuidedTurn};
 use crate::repair::{extract_json_object, strip_think_blocks};
 use crate::runtime::canonical_json;
 
 pub const JSON_PREFILL: &str = "{\"thoughts\": \"";
 pub const REACT_STOP: &str = "\nObservation:";
 
-const MODE_ORDER: [ToolCallingMode; 4] = [
+const MODE_ORDER: [ToolCallingMode; 5] = [
     ToolCallingMode::NativeTools,
     ToolCallingMode::ConstrainedDecoding,
     ToolCallingMode::JsonRepair,
     ToolCallingMode::ReAct,
+    ToolCallingMode::Guided,
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,7 +42,7 @@ pub fn mode_supported(profile: &ModelCapabilityProfile, mode: ToolCallingMode) -
             profile.supports_grammar(GrammarKind::JsonSchema)
                 || profile.supports_grammar(GrammarKind::Gbnf)
         }
-        ToolCallingMode::JsonRepair | ToolCallingMode::ReAct => true,
+        ToolCallingMode::JsonRepair | ToolCallingMode::ReAct | ToolCallingMode::Guided => true,
     }
 }
 
@@ -52,6 +55,36 @@ pub fn select_mode(profile: &ModelCapabilityProfile) -> ToolCallingMode {
         ToolCallingMode::JsonRepair
     } else {
         ToolCallingMode::ReAct
+    }
+}
+
+pub fn select_mode_measured(
+    profile: &ModelCapabilityProfile,
+    measurement: Option<&CapabilityMeasurement>,
+    now_ms: u64,
+) -> ToolCallingMode {
+    let structured = select_mode(profile);
+    let Some(measurement) = measurement else {
+        return structured;
+    };
+    if matches!(
+        structured,
+        ToolCallingMode::NativeTools | ToolCallingMode::ConstrainedDecoding
+    ) {
+        return structured;
+    }
+    let json = measurement
+        .measured(CapabilitySignal::ActionJson, now_ms)
+        .usable_rate();
+    let choice = measurement
+        .measured(CapabilitySignal::NumberedChoice, now_ms)
+        .usable_rate();
+    match (json, choice) {
+        (Some(json), _) if json >= RELIABLE_RATE => ToolCallingMode::JsonRepair,
+        (Some(json), Some(choice)) if choice >= RELIABLE_RATE && choice > json => {
+            ToolCallingMode::Guided
+        }
+        _ => structured,
     }
 }
 
@@ -109,6 +142,7 @@ pub fn protocol_text(mode: ToolCallingMode, tools: &[ToolSpec]) -> String {
              Available tools:\n{}",
             tool_listing(tools)
         ),
+        ToolCallingMode::Guided => menu_text(&sorted_tools(tools)),
     }
 }
 
@@ -213,6 +247,7 @@ pub fn prepare(
                 request.sampling.stop.push(REACT_STOP.to_string());
             }
         }
+        ToolCallingMode::Guided => {}
     }
     request
 }
@@ -327,13 +362,12 @@ pub fn parse_react(text: &str) -> HarnessResult<ParsedTurn> {
         (None, _) => false,
     };
     if !use_action {
-        let answer = match final_at {
-            Some(position) => clean[position + FINAL.len()..].trim().to_string(),
-            None => {
-                repairs.push("react_unlabelled_final".to_string());
-                clean.trim().to_string()
-            }
+        let Some(position) = final_at else {
+            return Err(model_output(
+                "the reply has neither an Action line nor a Final Answer line",
+            ));
         };
+        let answer = clean[position + FINAL.len()..].trim().to_string();
         if answer.is_empty() {
             return Err(model_output("the reply is empty"));
         }
@@ -385,7 +419,11 @@ pub fn parse_react(text: &str) -> HarnessResult<ParsedTurn> {
     })
 }
 
-pub fn parse(mode: ToolCallingMode, response: &GenerationResponse) -> HarnessResult<ParsedTurn> {
+pub fn parse(
+    mode: ToolCallingMode,
+    response: &GenerationResponse,
+    tools: &[ToolSpec],
+) -> HarnessResult<ParsedTurn> {
     match mode {
         ToolCallingMode::NativeTools => {
             if !response.tool_calls.is_empty() {
@@ -424,6 +462,18 @@ pub fn parse(mode: ToolCallingMode, response: &GenerationResponse) -> HarnessRes
             parse_json_turn(&response.text)
         }
         ToolCallingMode::ReAct => parse_react(&response.text),
+        ToolCallingMode::Guided => match parse_guided(&response.text, &sorted_tools(tools))? {
+            GuidedTurn::Call { call, repairs } => Ok(ParsedTurn {
+                action: ModelAction::ToolCalls(vec![call]),
+                thoughts: String::new(),
+                repairs,
+            }),
+            GuidedTurn::Final { answer, repairs } => Ok(ParsedTurn {
+                action: ModelAction::Final(answer),
+                thoughts: String::new(),
+                repairs,
+            }),
+        },
     }
 }
 
@@ -486,7 +536,11 @@ mod tests {
             next_mode(&profile, ToolCallingMode::JsonRepair),
             Some(ToolCallingMode::ReAct)
         );
-        assert_eq!(next_mode(&profile, ToolCallingMode::ReAct), None);
+        assert_eq!(
+            next_mode(&profile, ToolCallingMode::ReAct),
+            Some(ToolCallingMode::Guided)
+        );
+        assert_eq!(next_mode(&profile, ToolCallingMode::Guided), None);
     }
 
     #[test]
@@ -524,6 +578,7 @@ mod tests {
         let turn = parse(
             ToolCallingMode::JsonRepair,
             &response("{\"thoughts\": \"look\", \"calls\": [{\"name\": \"read_file\", \"arguments\": {\"path\": \"a\"}}], \"final\": \"\"}"),
+            &tools(),
         )
         .expect("calls");
         match turn.action {
@@ -565,9 +620,85 @@ mod tests {
         let turn = parse(
             ToolCallingMode::NativeTools,
             &response("{\"calls\": [{\"name\": \"read_file\", \"arguments\": {}}]}"),
+            &tools(),
         )
         .expect("fallback");
         assert_eq!(turn.repairs, vec!["native_text_fallback"]);
-        assert!(parse(ToolCallingMode::NativeTools, &response("   ")).is_err());
+        assert!(parse(ToolCallingMode::NativeTools, &response("   "), &tools()).is_err());
+    }
+
+    #[test]
+    fn react_chatter_without_a_label_is_a_format_error_not_a_final_answer() {
+        let error = parse_react("Sure! The owner is probably Kim.").expect_err("unlabelled");
+        assert!(error.to_string().contains("Final Answer"), "{error}");
+        assert!(parse(
+            ToolCallingMode::ReAct,
+            &response("I will look at the file now."),
+            &tools()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn guided_turns_use_the_sorted_menu_numbers() {
+        let protocol = protocol_text(ToolCallingMode::Guided, &tools());
+        assert!(protocol.contains("1. read_file"), "{protocol}");
+        assert!(protocol.contains("2. write_file"), "{protocol}");
+        let turn = parse(ToolCallingMode::Guided, &response("1"), &tools()).expect("read");
+        match turn.action {
+            ModelAction::ToolCalls(calls) => assert_eq!(calls[0].name, "read_file"),
+            other => panic!("unexpected action {other:?}"),
+        }
+        let done = parse(
+            ToolCallingMode::Guided,
+            &response("0\nanswer: 미정"),
+            &tools(),
+        )
+        .expect("final");
+        assert_eq!(done.action, ModelAction::Final("미정".into()));
+    }
+
+    #[test]
+    fn measured_choice_reliability_selects_guided_only_when_json_is_weak() {
+        use lattice_harness_api::measurement::{MeasurementKey, Observation};
+        let mut profile = mock_profile("m", ModelTier::Slm);
+        profile.native_tool_calling = false;
+        profile.grammars.clear();
+        profile.measured_json_reliability = 0.2;
+        let key = MeasurementKey {
+            artifact: "sha256:x".into(),
+            backend: "mock".into(),
+            template: "t".into(),
+            context_tokens: 4096,
+            probe_version: "1".into(),
+        };
+        assert_eq!(
+            select_mode_measured(&profile, None, 0),
+            ToolCallingMode::ReAct
+        );
+        let mut measurement = CapabilityMeasurement::new(key);
+        assert_eq!(
+            select_mode_measured(&profile, Some(&measurement), 0),
+            ToolCallingMode::ReAct
+        );
+        measurement.record(CapabilitySignal::ActionJson, Observation::new(3, 0, 1, 0));
+        measurement.record(
+            CapabilitySignal::NumberedChoice,
+            Observation::new(3, 3, 0, 0),
+        );
+        assert_eq!(
+            select_mode_measured(&profile, Some(&measurement), 0),
+            ToolCallingMode::Guided
+        );
+        measurement.record(CapabilitySignal::ActionJson, Observation::new(3, 3, 0, 0));
+        assert_eq!(
+            select_mode_measured(&profile, Some(&measurement), 0),
+            ToolCallingMode::JsonRepair
+        );
+        profile.native_tool_calling = true;
+        assert_eq!(
+            select_mode_measured(&profile, Some(&measurement), 0),
+            ToolCallingMode::NativeTools
+        );
     }
 }

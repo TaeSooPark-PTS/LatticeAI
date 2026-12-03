@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.3.1)
+# Lattice AI — Operations Guide (v15.4.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -220,6 +220,27 @@ pip install --upgrade ltcai
 - `NetworkPolicy::Allowlist` is refused on Linux and Windows because neither
   backend can enforce host allowlists.
 - Details: [Code Sandbox](SANDBOX.md).
+
+### 6.7 Upgrading to 15.4.0
+- Schema changes are additive: `task_specs`, `task_spec_revisions`,
+  `task_spec_events`, `whatif_scenarios`, `collection_runs`, `memory_reviews`,
+  and the `ingestion_jobs` columns `plan_json`, `cursor`, and `cursor_path` are
+  created on first use. No existing row is rewritten.
+- Folder imports now checkpoint every 16 files. After a crash or restart,
+  call `POST /api/ingestion/jobs/{job_id}/resume` to continue from the last
+  completed path.
+  Jobs created before 15.4.0 report `not_resumable`.
+- `.latticebrain` backups include `durable_workflows.sqlite` and
+  `harness_memory.sqlite`. A replace restore saves the live copies under
+  `<data dir>/sidecar_backups/<name>.pre-restore-<stamp>` before swapping them
+  in. Remove old snapshots there manually when you no longer need them.
+- `ltcai` creates the Python MLX environment only on Apple Silicon with
+  `LATTICEAI_ENABLE_MLX=1`. On other machines it sets
+  `LATTICEAI_WORKER_MODE=disabled` unless you pinned a worker yourself.
+- Unloading the last llama.cpp or vLLM model now stops the server process the
+  host started; the next load starts it again.
+- Harness memory promotions wait in the review queue. Pending items do not
+  change recall until they are approved.
 
 ## 7. Public Server Checklist
 

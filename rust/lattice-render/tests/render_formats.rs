@@ -93,3 +93,78 @@ fn pdf_round_trips_multipage_text_and_has_optional_unicode_mapping() {
         assert_eq!(parsed.text, "??\n\n?? ??");
     }
 }
+
+fn zip_part(bytes: &[u8], name: &str) -> String {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut file = archive.by_name(name).unwrap();
+    let mut out = String::new();
+    file.read_to_string(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn workbook_keeps_scenario_and_evidence_sheets_with_exact_fixed_point_values() {
+    use lattice_render::{evidence_sheet, render_workbook, EvidenceRow, Sheet};
+    let scenario = Sheet::new(
+        "Scenario",
+        vec![
+            vec![
+                Cell::Text("Vendor".into()),
+                Cell::Text("Cost at 100".into()),
+            ],
+            vec![
+                Cell::Text("A".into()),
+                Cell::Fixed {
+                    fixed: "200000.10".into(),
+                },
+            ],
+            vec![
+                Cell::Text("B".into()),
+                Cell::Fixed {
+                    fixed: "-0.333".into(),
+                },
+            ],
+        ],
+    );
+    let duplicate = Sheet::new("scenario", vec![vec![Cell::Number(1.0)]]);
+    let evidence = evidence_sheet(&[EvidenceRow {
+        cell: "Scenario!B2".into(),
+        source: "quote.xlsx#Sheet1!C4".into(),
+        quote: "단가 1,000원".into(),
+        formula: "100000 + 1000 × 100".into(),
+    }]);
+    let bytes = render_workbook(&[scenario, duplicate, evidence]).unwrap();
+    let workbook = zip_part(&bytes, "xl/workbook.xml");
+    for name in [
+        r#"name="Scenario""#,
+        r#"name="scenario (2)""#,
+        r#"name="Evidence""#,
+    ] {
+        assert!(workbook.contains(name), "{workbook}");
+    }
+    let first = zip_part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(first.contains(r#"<v>200000.10</v>"#), "{first}");
+    assert!(first.contains(r#"s="3""#), "{first}");
+    assert!(first.contains(r#"<v>-0.333</v>"#), "{first}");
+    let styles = zip_part(&bytes, "xl/styles.xml");
+    assert!(styles.contains(r##"formatCode="#,##0.00""##), "{styles}");
+    let parsed = native_parse_bytes("book.xlsx", &bytes).unwrap().unwrap();
+    assert_eq!(parsed["sheets"], 3);
+    let text = parsed["content"].as_str().unwrap();
+    for expected in ["단가 1,000원", "quote.xlsx#Sheet1!C4", "Scenario!B2"] {
+        assert!(text.contains(expected), "{text}");
+    }
+    for bad in ["1e5", "12.", ".5", "1,000", "NaN", "0.12345678901"] {
+        let sheet = Sheet::new("x", vec![vec![Cell::Fixed { fixed: bad.into() }]]);
+        assert!(render_workbook(&[sheet]).is_err(), "{bad}");
+    }
+    assert!(render_workbook(&[]).is_err());
+    let decoded: Vec<Cell> = serde_json::from_str(r#"[{"fixed": "1.50"}, 2, "t", null]"#).unwrap();
+    assert_eq!(
+        decoded[0],
+        Cell::Fixed {
+            fixed: "1.50".into()
+        }
+    );
+}

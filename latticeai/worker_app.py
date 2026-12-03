@@ -4,10 +4,12 @@ import asyncio
 import gc
 import hmac
 import importlib.util
+import inspect
 import json
 import os
+import threading
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -94,26 +96,30 @@ def _probe_mlx_memory() -> Dict[str, Any]:
 class MlxRuntime:
     def __init__(self) -> None:
         self._loaded: Dict[str, LoadedHandle] = {}
+        self.metal = threading.Lock()
 
     def loaded_ids(self) -> List[str]:
         return list(self._loaded.keys())
 
     def load(self, model_id: str, path: str, draft_path: Optional[str] = None) -> str:
-        if model_id in self._loaded:
-            return self._loaded[model_id].loader_kind
-        handle = self._load_weights(path, draft_path)
-        self._loaded[model_id] = handle
-        return handle.loader_kind
+        with self.metal:
+            if model_id in self._loaded:
+                return self._loaded[model_id].loader_kind
+            handle = self._load_weights(path, draft_path)
+            self._loaded[model_id] = handle
+            return handle.loader_kind
 
     def unload(self, model_id: str) -> bool:
-        removed = self._loaded.pop(model_id, None) is not None
-        if removed:
-            _clear_mlx_cache()
-        return removed
+        with self.metal:
+            removed = self._loaded.pop(model_id, None) is not None
+            if removed:
+                _clear_mlx_cache()
+            return removed
 
     def unload_all(self) -> None:
-        self._loaded.clear()
-        _clear_mlx_cache()
+        with self.metal:
+            self._loaded.clear()
+            _clear_mlx_cache()
 
     def _load_weights(self, path: str, draft_path: Optional[str]) -> LoadedHandle:
         vlm_error: Optional[Exception] = None
@@ -139,17 +145,21 @@ class MlxRuntime:
                 f"mlx_vlm failed ({vlm_error}); mlx_lm failed ({lm_exc})"
             ) from lm_exc
 
-    def _build_prompt(self, handle: LoadedHandle, req: GenerateRequest) -> str:
+    def _messages(self, req: GenerateRequest) -> List[Dict[str, str]]:
         messages = []
         if req.system:
             messages.append({"role": "system", "content": req.system})
         messages.append({"role": "user", "content": req.message})
+        return messages
+
+    def _build_prompt(self, handle: LoadedHandle, req: GenerateRequest) -> str:
+        messages = self._messages(req)
         if handle.loader_kind == "mlx_vlm":
             from mlx_vlm.prompt_utils import apply_chat_template
 
             images = [req.image_path] if req.image_path else []
             prompt = apply_chat_template(
-                handle.processor, handle.config, req.message, num_images=len(images)
+                handle.processor, handle.config, messages, num_images=len(images)
             )
         else:
             tokenizer = handle.processor
@@ -163,61 +173,87 @@ class MlxRuntime:
             prompt = f"{prompt}{req.prefix}"
         return str(prompt)
 
-    def generate(self, req: GenerateRequest) -> str:
-        handle = self._loaded.get(req.model_id)
-        if handle is None:
-            raise KeyError(f"model not loaded: {req.model_id}")
-        prompt = self._build_prompt(handle, req)
-        if handle.loader_kind == "mlx_vlm":
-            from mlx_vlm import generate as vlm_generate
-
-            result = vlm_generate(
-                handle.model,
-                handle.processor,
-                prompt,
-                image=req.image_path,
-                max_tokens=req.max_tokens,
-                temp=req.temperature,
-            )
-            return str(getattr(result, "text", result))
-        from mlx_lm import generate as lm_generate
-
-        kwargs: Dict[str, Any] = {
-            "prompt": prompt,
-            "max_tokens": req.max_tokens,
-        }
-        if handle.draft_model is not None:
-            kwargs["draft_model"] = handle.draft_model
-        return str(lm_generate(handle.model, handle.processor, **kwargs))
-
-    def stream(self, req: GenerateRequest):
-        handle = self._loaded.get(req.model_id)
-        if handle is None:
-            raise KeyError(f"model not loaded: {req.model_id}")
+    def _raw_pieces(self, handle: LoadedHandle, req: GenerateRequest) -> Iterator[str]:
         prompt = self._build_prompt(handle, req)
         if handle.loader_kind == "mlx_vlm":
             from mlx_vlm import stream_generate as vlm_stream
 
-            for piece in vlm_stream(
+            pieces: Iterable[Any] = vlm_stream(
                 handle.model,
                 handle.processor,
                 prompt,
                 image=req.image_path,
                 max_tokens=req.max_tokens,
-                temp=req.temperature,
-            ):
-                text = getattr(piece, "text", piece)
-                if text:
-                    yield str(text)
-            return
-        from mlx_lm import stream_generate as lm_stream
+                **_temperature_kwargs(vlm_stream, req.temperature),
+            )
+        else:
+            from mlx_lm import stream_generate as lm_stream
 
-        for piece in lm_stream(
-            handle.model, handle.processor, prompt=prompt, max_tokens=req.max_tokens
-        ):
+            kwargs: Dict[str, Any] = {"prompt": prompt, "max_tokens": req.max_tokens}
+            kwargs.update(_lm_sampler_kwargs(req.temperature))
+            if handle.draft_model is not None:
+                kwargs["draft_model"] = handle.draft_model
+            pieces = lm_stream(handle.model, handle.processor, **kwargs)
+        for piece in pieces:
             text = getattr(piece, "text", piece)
             if text:
                 yield str(text)
+
+    def stream(
+        self, req: GenerateRequest, cancelled: Optional[Callable[[], bool]] = None
+    ) -> Iterator[str]:
+        with self.metal:
+            handle = self._loaded.get(req.model_id)
+            if handle is None:
+                raise KeyError(f"model not loaded: {req.model_id}")
+            for text in apply_stops(self._raw_pieces(handle, req), req.stop):
+                if cancelled is not None and cancelled():
+                    return
+                yield text
+
+    def generate(self, req: GenerateRequest) -> str:
+        return "".join(self.stream(req))
+
+
+def _temperature_kwargs(function: Any, temperature: float) -> Dict[str, Any]:
+    try:
+        names = set(inspect.signature(function).parameters)
+    except (TypeError, ValueError):
+        names = set()
+    if "temperature" in names:
+        return {"temperature": temperature}
+    return {"temp": temperature}
+
+
+def _lm_sampler_kwargs(temperature: float) -> Dict[str, Any]:
+    try:
+        from mlx_lm.sample_utils import make_sampler
+    except ImportError:
+        return {}
+    return {"sampler": make_sampler(temp=max(temperature, 0.0))}
+
+
+def apply_stops(pieces: Iterable[str], stops: List[str]) -> Iterator[str]:
+    active = [stop for stop in stops if stop]
+    if not active:
+        yield from pieces
+        return
+    holdback = max(len(stop) for stop in active) - 1
+    buffer = ""
+    for piece in pieces:
+        buffer += piece
+        hits = [buffer.find(stop) for stop in active if stop in buffer]
+        if hits:
+            cut = min(hits)
+            if cut:
+                yield buffer[:cut]
+            return
+        if len(buffer) > holdback:
+            ready = len(buffer) - holdback
+            yield buffer[:ready]
+            buffer = buffer[ready:]
+    if buffer:
+        yield buffer
 
 
 def _check_token(request: Request, expected: str) -> None:
@@ -283,15 +319,36 @@ def create_worker_app(
     @app.post("/mlx/stream")
     async def mlx_stream(req: GenerateRequest, request: Request) -> StreamingResponse:
         _check_token(request, expected_token)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        done = object()
+        stop = threading.Event()
+
+        def _produce() -> None:
+            try:
+                for piece in mlx.stream(req, stop.is_set):
+                    loop.call_soon_threadsafe(queue.put_nowait, piece)
+            except Exception as exc:
+                loop.call_soon_threadsafe(queue.put_nowait, exc)
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, done)
 
         async def _frames():
+            producer = loop.run_in_executor(None, _produce)
             try:
-                chunks = await asyncio.to_thread(lambda: list(mlx.stream(req)))
-                for piece in chunks:
-                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
-            except Exception as exc:
-                yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
-            yield "data: [DONE]\n\n"
+                while True:
+                    item = await queue.get()
+                    if item is done:
+                        break
+                    if isinstance(item, Exception):
+                        payload = {"error": str(item)}
+                    else:
+                        payload = {"text": item}
+                    yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                yield "data: [DONE]\n\n"
+            finally:
+                stop.set()
+                await producer
 
         return StreamingResponse(_frames(), media_type="text/event-stream")
 
@@ -306,7 +363,7 @@ def main() -> None:
     uvicorn.run(create_worker_app(), host=host, port=port, log_level="info")
 
 
-__all__ = ["MlxRuntime", "create_worker_app", "main"]
+__all__ = ["MlxRuntime", "apply_stops", "create_worker_app", "main"]
 
 
 if __name__ == "__main__":

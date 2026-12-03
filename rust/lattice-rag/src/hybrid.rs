@@ -17,6 +17,32 @@ use crate::store::GraphSource;
 
 const SYMBOL_TERMS: usize = 8;
 
+pub fn query_scope(query: &RetrievalQuery) -> Scope {
+    let workspace = query
+        .workspace_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty());
+    let viewer = query
+        .viewer
+        .as_deref()
+        .and_then(lattice_core::viewer_scope::normalize_viewer);
+    match (workspace, viewer) {
+        (Some(id), viewer) => Scope {
+            allowed_workspaces: lattice_core::workspace_scope(Some(id), viewer.as_deref()),
+            include_legacy_global: false,
+        },
+        (None, Some(viewer)) => Scope {
+            allowed_workspaces: Some(lattice_core::with_viewer(
+                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+                Some(&viewer),
+            )),
+            include_legacy_global: true,
+        },
+        (None, None) => Scope::default(),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HybridConfig {
     pub default_top_k: usize,
@@ -199,10 +225,7 @@ impl Retriever for HybridRetriever {
                     }
                 }
             }
-            let scope = match &query.workspace_id {
-                Some(workspace) => Scope::for_workspace(workspace.clone()),
-                None => Scope::default(),
-            };
+            let scope = query_scope(&query);
             let plan = SearchPlan {
                 text: text.clone(),
                 scope,

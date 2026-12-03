@@ -161,9 +161,10 @@ impl OneDoorState {
         let hooks = HooksStore::open(&data_dir);
         let loop_config =
             loop_config.with_hooks(Arc::new(NativeHookSink::new(hooks.clone(), "agent")));
-        let loop_config = loop_config.with_catalog(Arc::new(PlatformCatalog::new(
-            agent_catalog::skills_dir_for(Arc::clone(&auth), &data_dir),
-        )));
+        let loop_config = loop_config.with_catalog(Arc::new(
+            PlatformCatalog::new(agent_catalog::skills_dir_for(Arc::clone(&auth), &data_dir))
+                .with_extra_dir(lattice_core::task_spec::skill::task_skills_dir(&data_dir)),
+        ));
         let pointer = Arc::new(NativePointer::new(&data_dir, agent_root));
         let loop_config = loop_config.with_pointer(pointer.clone());
         let retrieval_models = Arc::new(RetrievalModels::new(&data_dir));

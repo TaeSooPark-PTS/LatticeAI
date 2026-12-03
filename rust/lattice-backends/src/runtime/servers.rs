@@ -556,7 +556,12 @@ impl ServerManager {
             .collect()
     }
 
-    async fn spawn(&self, label: &str, program: &Path, args: &[String]) -> Result<(), ServerError> {
+    pub(crate) async fn spawn(
+        &self,
+        label: &str,
+        program: &Path,
+        args: &[String],
+    ) -> Result<(), ServerError> {
         let child = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
@@ -596,6 +601,10 @@ impl ServerManager {
                 None
             }
         }
+    }
+
+    pub async fn release(&self, label: &str) -> Result<bool, ServerError> {
+        self.reap(label).await
     }
 
     pub async fn stop(&self, label: &str) {

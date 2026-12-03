@@ -154,7 +154,13 @@ fn tools_list(state: &McpState) -> Value {
             "inputSchema": tool.input_schema_value(),
         }));
     }
-    for skill in skills::scan_installed_skills(&state.skills_dir) {
+    let mut seen = std::collections::BTreeSet::new();
+    let installed = state
+        .skill_dirs()
+        .into_iter()
+        .flat_map(skills::scan_installed_skills)
+        .filter(|skill| seen.insert(skill.name.clone()));
+    for skill in installed {
         let input_schema = skill
             .input_schema
             .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
@@ -188,9 +194,12 @@ fn tools_call(
             "Authentication is required to call tools".into(),
         )
     })?;
+    let skills_dir = parse_skill_name(name)
+        .map(|skill| state.skill_home(skill))
+        .unwrap_or(&state.skills_dir);
     match dispatch(
         state.tools.as_ref(),
-        &state.skills_dir,
+        skills_dir,
         &identity,
         headers,
         name,

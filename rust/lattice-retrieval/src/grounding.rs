@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+pub use lattice_core::numeric::ComputedReceipt;
 use lattice_core::LocalEmbeddingModel;
 use serde::{Deserialize, Serialize};
 
@@ -136,26 +137,53 @@ pub fn content_tokens(text: &str) -> Vec<String> {
 }
 
 fn extract_numbers(text: &str) -> BTreeSet<String> {
-    let mut nums = BTreeSet::new();
-    let mut cur = String::new();
-    for ch in text.chars() {
-        if ch.is_ascii_digit() || (ch == '.' && !cur.is_empty()) {
-            cur.push(ch);
-        } else if !cur.is_empty() {
-            let trimmed = cur.trim_end_matches('.').to_string();
-            if !trimmed.is_empty() {
-                nums.insert(trimmed);
-            }
-            cur.clear();
-        }
+    lattice_core::numeric::canonical_numbers(text)
+        .into_iter()
+        .collect()
+}
+
+pub fn receipt_passages(
+    passages: &[EvidencePassage],
+    receipts: &[ComputedReceipt],
+) -> Vec<EvidencePassage> {
+    let active: BTreeSet<&str> = passages
+        .iter()
+        .filter(|passage| !passage.is_superseded)
+        .map(|passage| passage.id.as_str())
+        .collect();
+    receipts
+        .iter()
+        .filter(|receipt| {
+            !receipt.inputs.is_empty()
+                && receipt
+                    .inputs
+                    .iter()
+                    .all(|input| active.contains(input.as_str()))
+        })
+        .map(|receipt| EvidencePassage {
+            id: receipt.id.clone(),
+            title: receipt.label.clone(),
+            text: receipt.statement(),
+            is_superseded: false,
+            confidence: 1.0,
+        })
+        .collect()
+}
+
+pub fn verify_grounding_with_receipts(
+    query: &str,
+    passages: &[EvidencePassage],
+    candidate_answer: Option<&str>,
+    cited_ids: &[String],
+    receipts: &[ComputedReceipt],
+) -> GroundingVerdict {
+    let admitted = receipt_passages(passages, receipts);
+    if admitted.is_empty() {
+        return verify_grounding_and_abstention(query, passages, candidate_answer, cited_ids);
     }
-    if !cur.is_empty() {
-        let trimmed = cur.trim_end_matches('.').to_string();
-        if !trimmed.is_empty() {
-            nums.insert(trimmed);
-        }
-    }
-    nums
+    let mut augmented = passages.to_vec();
+    augmented.extend(admitted);
+    verify_grounding_and_abstention(query, &augmented, candidate_answer, cited_ids)
 }
 
 fn has_negation(text: &str) -> bool {
@@ -607,3 +635,6 @@ mod tests {
         assert!(inverted_polarity.claim_verdicts[0].polarity_mismatch);
     }
 }
+
+#[cfg(test)]
+mod numeric_tests;

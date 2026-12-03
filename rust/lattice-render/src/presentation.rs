@@ -1,5 +1,3 @@
-use std::fmt::Write;
-
 use crate::office::{package, relationships, xml_text};
 use crate::{Result, Slide};
 
@@ -23,12 +21,10 @@ fn textbox(
     };
     let mut body = String::new();
     for line in lines {
-        write!(
-            body,
+        body.push_str(&format!(
             r#"<a:p>{properties}<a:r><a:rPr sz="{size}"/><a:t>{}</a:t></a:r></a:p>"#,
             xml_text(line.as_ref())
-        )
-        .unwrap();
+        ));
     }
     if body.is_empty() {
         body.push_str("<a:p/>");
@@ -54,7 +50,9 @@ fn theme() -> String {
         ("hlink", "2563EB"),
         ("folHlink", "7C3AED"),
     ] {
-        write!(colors, r#"<a:{name}><a:srgbClr val="{value}"/></a:{name}>"#).unwrap();
+        colors.push_str(&format!(
+            r#"<a:{name}><a:srgbClr val="{value}"/></a:{name}>"#
+        ));
     }
     let fill = r#"<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>"#;
     let line = format!(r#"<a:ln w="9525">{fill}</a:ln>"#);
@@ -83,7 +81,7 @@ pub fn render_pptx(title: &str, slides: &[Slide]) -> Result<Vec<u8>> {
         let n = index + 1;
         let relationship = n + 1;
         let id = 255 + n;
-        write!(ids, r#"<p:sldId id="{id}" r:id="rId{relationship}"/>"#).unwrap();
+        ids.push_str(&format!(r#"<p:sldId id="{id}" r:id="rId{relationship}"/>"#));
         targets.push(format!("slides/slide{n}.xml"));
         let title = textbox(
             2,

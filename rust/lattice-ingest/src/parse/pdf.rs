@@ -1,9 +1,34 @@
-use std::collections::BTreeMap;
-
-use lopdf::{content::Content, Document, Encoding, LoadOptions, Object, ObjectId};
+use lopdf::{Document, LoadOptions};
 use serde::Serialize;
 
+use super::pdf_walk::{page_resources, Scope, VisualRow, Walker};
 use super::ParseError;
+
+pub const BROKEN_GLYPH_LIMIT: f64 = 0.3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PdfLayer {
+    Text,
+    Scanned,
+    Mixed,
+    Empty,
+}
+
+impl PdfLayer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PdfLayer::Text => "text",
+            PdfLayer::Scanned => "scanned",
+            PdfLayer::Mixed => "mixed",
+            PdfLayer::Empty => "empty",
+        }
+    }
+
+    pub fn needs_ocr(self) -> bool {
+        matches!(self, PdfLayer::Scanned | PdfLayer::Empty)
+    }
+}
 
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_PAGES: usize = 2_000;
@@ -13,6 +38,50 @@ pub struct PdfPage {
     pub page: u32,
     pub chars: usize,
     pub text: String,
+    pub glyphs: usize,
+    pub broken_glyphs: usize,
+    pub images: usize,
+    pub forms: usize,
+    pub layer: PdfLayer,
+}
+
+impl PdfPage {
+    pub fn broken_glyph_ratio(&self) -> f64 {
+        if self.glyphs == 0 {
+            0.0
+        } else {
+            self.broken_glyphs as f64 / self.glyphs as f64
+        }
+    }
+}
+
+pub fn classify_page(glyphs: usize, broken_glyphs: usize, images: usize) -> PdfLayer {
+    let readable = glyphs.saturating_sub(broken_glyphs);
+    let garbled = glyphs > 0 && broken_glyphs as f64 / glyphs as f64 > BROKEN_GLYPH_LIMIT;
+    match (readable > 0 && !garbled, images > 0) {
+        (true, false) => PdfLayer::Text,
+        (true, true) => PdfLayer::Mixed,
+        (false, _) if images > 0 || glyphs > 0 => PdfLayer::Scanned,
+        (false, _) => PdfLayer::Empty,
+    }
+}
+
+pub fn classify_document(pages: &[PdfPage]) -> PdfLayer {
+    if pages.is_empty() {
+        return PdfLayer::Empty;
+    }
+    let first = pages[0].layer;
+    if pages.iter().all(|page| page.layer == first) {
+        return first;
+    }
+    if pages
+        .iter()
+        .all(|page| matches!(page.layer, PdfLayer::Scanned | PdfLayer::Empty))
+    {
+        PdfLayer::Scanned
+    } else {
+        PdfLayer::Mixed
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -27,141 +96,19 @@ pub struct ParseOutcome {
     pub pages: Vec<PdfPage>,
     pub tables: Vec<PdfTable>,
     pub needs_ocr_fallback: bool,
+    pub layer: PdfLayer,
 }
 
-#[derive(Default)]
-struct TextPosition {
-    x: f32,
-    y: f32,
-    leading: f32,
-}
-
-#[derive(Default)]
-struct VisualRow {
-    y: f32,
-    cells: Vec<(f32, String)>,
-}
-
-fn number(operands: &[Object], index: usize) -> f32 {
-    operands
-        .get(index)
-        .and_then(|obj| obj.as_float().ok())
-        .unwrap_or(0.0)
-}
-
-fn decode_text(operands: &[Object], encoding: &Encoding<'_>, output: &mut String) {
-    for operand in operands {
-        match operand {
-            Object::String(bytes, _) => {
-                if let Ok(text) = Document::decode_text(encoding, bytes) {
-                    output.push_str(&text);
-                }
-            }
-            Object::Array(items) => {
-                for item in items {
-                    if !matches!(item, Object::Array(_)) {
-                        decode_text(std::slice::from_ref(item), encoding, output);
-                    }
-                }
-            }
-            Object::Integer(gap) if *gap < -150 => output.push(' '),
-            Object::Real(gap) if *gap < -150.0 => output.push(' '),
-            _ => {}
+impl ParseOutcome {
+    pub fn unreadable() -> Self {
+        Self {
+            text: String::new(),
+            pages: Vec::new(),
+            tables: Vec::new(),
+            needs_ocr_fallback: true,
+            layer: PdfLayer::Empty,
         }
     }
-}
-
-fn text_rows(doc: &Document, id: ObjectId, bytes: &[u8]) -> Result<Vec<VisualRow>, lopdf::Error> {
-    let content = Content::decode(bytes)?;
-    let fonts = doc.get_page_fonts(id)?;
-    let encodings: BTreeMap<_, _> = fonts
-        .iter()
-        .filter_map(|(name, font)| {
-            font.get_font_encoding_with_limit(doc, MAX_BYTES)
-                .ok()
-                .map(|encoding| (name.as_slice(), encoding))
-        })
-        .collect();
-    let mut rows: Vec<VisualRow> = Vec::new();
-    let mut position = TextPosition::default();
-    let mut encoding = None;
-    let mut moved = true;
-    let mut new_object = false;
-    for operation in content.operations {
-        let operands = &operation.operands;
-        let operator = operation.operator.as_str();
-        match operator {
-            "BT" => {
-                position.x = 0.0;
-                position.y = 0.0;
-                moved = true;
-                new_object = true;
-            }
-            "Tf" => {
-                encoding = operands
-                    .first()
-                    .and_then(|value| value.as_name().ok())
-                    .and_then(|name| encodings.get(name))
-            }
-            "Tm" => {
-                position.x = number(operands, 4);
-                position.y = number(operands, 5);
-                moved = true;
-            }
-            "Td" | "TD" => {
-                position.x += number(operands, 0);
-                let dy = number(operands, 1);
-                position.y += dy;
-                if operator == "TD" {
-                    position.leading = -dy;
-                }
-                moved = true;
-            }
-            "TL" => position.leading = number(operands, 0),
-            "T*" | "'" | "\"" => {
-                position.y -= position.leading;
-                moved = true;
-            }
-            _ => {}
-        }
-        if !matches!(operator, "Tj" | "TJ" | "'" | "\"") {
-            continue;
-        }
-        let Some(encoding) = encoding else { continue };
-        let mut text = String::new();
-        let text_operands = if operator == "\"" {
-            operands.get(2..).unwrap_or_default()
-        } else {
-            operands
-        };
-        decode_text(text_operands, encoding, &mut text);
-        if rows
-            .last()
-            .is_none_or(|row| (position.y - row.y).abs() > 2.0)
-            || (new_object && position.x == 0.0 && position.y == 0.0)
-        {
-            rows.push(VisualRow {
-                y: position.y,
-                cells: Vec::new(),
-            });
-        }
-        let row = rows.last_mut().expect("row for text");
-        if let Some((_, previous)) = row
-            .cells
-            .last_mut()
-            .filter(|(x, _)| !moved || (position.x - *x).abs() < 12.0)
-        {
-            previous.push_str(&text);
-        } else {
-            row.cells.push((position.x, text));
-        }
-        moved = false;
-        new_object = false;
-    }
-    for row in &mut rows {
-        row.cells.sort_by(|a, b| a.0.total_cmp(&b.0));
-    }
-    Ok(rows)
 }
 
 fn tables(page: u32, rows: &[VisualRow]) -> Vec<PdfTable> {
@@ -229,7 +176,17 @@ pub fn parse(bytes: &[u8]) -> Result<ParseOutcome, ParseError> {
         remaining = remaining
             .checked_sub(content.len())
             .ok_or(ParseError::Limit)?;
-        let rows = text_rows(&doc, id, &content).map_err(pdf_error)?;
+        let (encodings, xobjects) = page_resources(&doc, id, MAX_BYTES).map_err(pdf_error)?;
+        let scope = Scope {
+            encodings: &encodings,
+            xobjects: &xobjects,
+            parent: None,
+        };
+        let mut walker = Walker::new(&doc, remaining, MAX_BYTES);
+        walker.walk(&content, &scope, 0).map_err(pdf_error)?;
+        remaining = walker.remaining();
+        let scan = walker.finish();
+        let rows = scan.rows;
         let text = rows
             .iter()
             .map(|row| {
@@ -243,13 +200,23 @@ pub fn parse(bytes: &[u8]) -> Result<ParseOutcome, ParseError> {
             .join("\n");
         let text = text.trim().to_owned();
         grids.extend(tables(page, &rows));
+        let layer = classify_page(scan.glyphs, scan.broken_glyphs, scan.images);
         pages.push(PdfPage {
             page,
             chars: text.chars().count(),
             text,
+            glyphs: scan.glyphs,
+            broken_glyphs: scan.broken_glyphs,
+            images: scan.images,
+            forms: scan.forms,
+            layer,
         });
     }
-    let needs_ocr_fallback = pages.is_empty() || pages.iter().any(|page| page.text.is_empty());
+    let layer = classify_document(&pages);
+    let needs_ocr_fallback = pages.is_empty()
+        || pages
+            .iter()
+            .any(|page| page.text.is_empty() || page.layer.needs_ocr());
     let text = pages
         .iter()
         .map(|page| page.text.as_str())
@@ -260,6 +227,7 @@ pub fn parse(bytes: &[u8]) -> Result<ParseOutcome, ParseError> {
         pages,
         tables: grids,
         needs_ocr_fallback,
+        layer,
     })
 }
 

@@ -14,7 +14,7 @@ pub mod text_models;
 
 pub use code_graph::TreeSitterCodeGraph;
 pub use embed::{HashEmbedder, HttpEmbedding, IndexedEmbedder};
-pub use hybrid::{HybridConfig, HybridRetriever};
+pub use hybrid::{query_scope, HybridConfig, HybridRetriever};
 pub use image_index::{ImageEntry, ImageHit, ImageIndex};
 pub use lattice_harness_api::API_VERSION;
 pub use onnx::{OrtEmbedder, OrtReranker, OrtVisionEncoder, ProviderPreference, VisionEncoder};

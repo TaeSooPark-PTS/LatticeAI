@@ -16,6 +16,7 @@ kernel/    the agent loop, and every decision that can refuse
    │                   fallback · gates · recovery · harness)
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
+   │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── parse/    untrusted model text in, typed values out
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
    ├── content/  the bytes a run is about to write
@@ -187,6 +188,16 @@ under `rust/fixtures/agent/`, and reordering them is a behaviour change.
 
 **…a new route?** `surface/`, with its body in `runbody.rs` and its 400 through
 `surface::bad_request`. The route translates, calls the kernel, translates back.
+
+**…a model handoff?** `kernel/workflow/handoff.rs` (15.4.0). `build_handoff`
+turns a durable run into a `lattice.workflow.handoff.v1` checkpoint: completed
+steps with their idempotency keys and artifacts, remaining steps, open
+questions (failures and pending approvals), evidence node ids, and receipts for
+approved steps, bound by SHA-256. The receiving model's side calls
+`DurableWorkflowStore::accept_handoff`, which goes through `load_scoped` and
+refuses a tampered body, another workflow or workspace, or a ledger that no
+longer holds a step the checkpoint calls completed. Only the returned remaining
+steps may run next.
 
 ## Public API Surface (14.1.1)
 

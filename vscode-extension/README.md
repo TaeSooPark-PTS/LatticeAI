@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.3.1 — Native Runtime, Living Studio** follows the Rust host. On the host, sandboxed code execution now runs on every platform through one governed harness boundary (Seatbelt on macOS, bubblewrap plus seccomp-bpf on Linux, Job Object plus AppContainer on Windows), and engine loads can be cancelled cleanly. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.3.1 release notes](../docs/releases/RELEASE_NOTES_v15.3.1.md).
+**15.4.0 — Teach by Example** follows the Rust host. On the host, sandboxed code execution now runs on every platform through one governed harness boundary (Seatbelt on macOS, bubblewrap plus seccomp-bpf on Linux, Job Object plus AppContainer on Windows), and engine loads can be cancelled cleanly. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.3.1 release notes](../docs/releases/RELEASE_NOTES_v15.4.0.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

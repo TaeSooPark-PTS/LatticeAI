@@ -125,6 +125,8 @@ pub struct ModelRuntime {
     mlx: MlxClient,
 }
 
+pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
+
 impl ModelRuntime {
     pub fn new(config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
@@ -178,17 +180,49 @@ impl ModelRuntime {
 
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
-        if let Some(LoadedModel::Mlx { model_id: id, .. }) = self.registry.remove(model_id) {
-            let _ = self.mlx.unload(&id).await;
+        let mut process_released = false;
+        match self.registry.remove(model_id) {
+            Some(LoadedModel::Mlx { model_id: id, .. }) => {
+                let _ = self.mlx.unload(&id).await;
+            }
+            Some(LoadedModel::Remote { provider, .. }) => {
+                process_released = self.release_single_model_server(&provider).await;
+            }
+            None => {}
         }
-        json!({"status": "ok", "unloaded": model_id})
+        json!({"status": "ok", "unloaded": model_id, "process_released": process_released})
+    }
+
+    async fn release_single_model_server(&self, provider: &str) -> bool {
+        if !SINGLE_MODEL_SERVERS.contains(&provider) {
+            return false;
+        }
+        let prefix = format!("{provider}:");
+        let still_used = self
+            .registry
+            .loaded_ids()
+            .iter()
+            .any(|id| id.starts_with(&prefix));
+        if still_used {
+            return false;
+        }
+        self.servers.release(provider).await.unwrap_or(false)
     }
 
     pub async fn unload_all(&self) {
+        let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
-            if let LoadedModel::Mlx { model_id, .. } = model {
-                let _ = self.mlx.unload(&model_id).await;
+            match model {
+                LoadedModel::Mlx { model_id, .. } => {
+                    let _ = self.mlx.unload(&model_id).await;
+                }
+                LoadedModel::Remote { provider, .. } => providers.push(provider),
             }
+        }
+        providers.sort();
+        providers.dedup();
+        for provider in providers {
+            self.release_single_model_server(&provider).await;
         }
     }
 

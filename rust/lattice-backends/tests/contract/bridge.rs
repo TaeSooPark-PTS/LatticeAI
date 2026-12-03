@@ -225,6 +225,23 @@ async fn profile_probe_scores_with_the_agent_kernel_and_caches_per_version() {
 }
 
 #[tokio::test]
+async fn concurrent_first_loads_measure_once_and_record_numbered_choice() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let ideal = r#"{"thoughts": "w", "action": "write_file", "args": {"path": "probe.txt", "content": "hello\nshe said \"hi\""}}"#;
+    let backend = ScriptedBackend::new(mock_profile("choice-model", ModelTier::Slm));
+    backend.push_text(ideal).push_text("2");
+    let prober = ProfileProber::new(dir.path())
+        .with_samples(1)
+        .with_choice_samples(1);
+    let (left, right) = tokio::join!(prober.measure(&backend), prober.measure(&backend));
+    let (left, right) = (left.expect("left"), right.expect("right"));
+    assert_eq!(left, right);
+    assert_eq!(backend.requests().len(), 2);
+    assert_eq!(left.choice_clean, 1);
+    assert!(left.measured_at_ms > 0);
+}
+
+#[tokio::test]
 async fn catalog_lists_sources_and_reports_dead_ones_as_degraded() {
     let stub = Stub::with_handler(|captured| match captured.path.as_str() {
         "/api/tags" => Reply::json(json!({"models": [{"name": "qwen:7b", "size": 42, "details": {"family": "qwen", "quantization_level": "Q4_K_M"}}]})),

@@ -2,10 +2,10 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
+현재 릴리스: **15.4.0 — Teach by Example**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
-구현: `lattice_brain/graph/schema.py`
+구현: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
 
 ---
 
@@ -184,10 +184,9 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 
 구현: 단일 진입점은 v11.6.0부터 Rust의 네이티브 ingest 문
 (`lattice-ingest` → `lattice_core::graph_write`)이며, 파일/로컬폴더/URL/
-브라우저 탭/텍스트를 모두 이 형태로 정규화한다. `lattice_brain/ingestion/`은
-양쪽이 공유하는 어휘 — 라우팅 상수, DTO, 콘텐츠 해시, 추출 품질 점수 — 만
-남았고, v11.8.0이 마지막 잔재였던 `IngestionPipeline` 능력 프로브 클래스를
-그 유일한 호출 라우트와 함께 삭제했다.
+브라우저 탭/텍스트를 모두 이 형태로 정규화한다. 라우팅 상수, 콘텐츠 해시,
+추출 품질 점수는 `lattice-ingest`에 있으며, Python `lattice_brain/` 패키지는
+15.3.0에서 제거되었다.
 
 ---
 
@@ -223,8 +222,8 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 
 ## 마이그레이션 (legacy → v2)
 
-기존 `lattice_brain/graph/store.py`(구 `knowledge_graph.py`) 가 만든 `nodes` / `edges` 테이블은 자유 문자열 타입을
-사용해 왔다. `lattice_brain/graph/schema.py` 는 매핑 표를 가지고 있어 정식 enum 으로 변환한다.
+v2 이전 릴리스가 만든 `nodes` / `edges` 테이블은 자유 문자열 타입을 사용해 왔다.
+`rust/lattice-core/src/graph_write/taxonomy.rs`의 `LEGACY_EDGE_MAP`·`LEGACY_NODE_MAP`이 이를 정식 enum으로 변환한다.
 
 | legacy 타입 (한글 동사) | → v2 `EdgeType` |
 |------------------------|------------------|
@@ -251,11 +250,11 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 
 ### 실행
 
-마이그레이션은 별도 CLI 없이 **서버 기동 시 자동으로** 일어난다:
-`knowledge_graph.KnowledgeGraphStore` 가 열릴 때 v2 스키마를 생성/치유하고
-(`lattice_brain.graph.schema.KGStoreV2.init_schema` — 추가 컬럼은 `ALTER` 로 in-place 치유,
-edges_v2 식별자 변경은 create→copy→swap 으로 재구축), legacy 데이터를
-v2 로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는다. v4 에서는
+마이그레이션은 별도 CLI 없이 **호스트 기동 시 자동으로** 일어난다:
+`GraphWriter::bootstrap`이 실행되면 `graph_write::schema::bootstrap`이 v2 스키마를
+생성/치유하고(추가 컬럼은 `ALTER`로 in-place 치유, edges_v2 식별자 변경은
+create→copy→swap으로 재구축, 오래된 투영 버전은 legacy 테이블에서 재투영),
+legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는다. v4 에서는
 `nodes_v2` / `edges_v2` 가 쓰기 마스터이며, legacy 테이블은 이전 import/API
 소비자를 위한 compatibility projection 으로 같은 트랜잭션에서 갱신된다.
 기존 그래프 데이터가 있는 DB는 전환 전 `backups/*.pre-v2-write-master.*.sqlite`
@@ -275,7 +274,7 @@ v2 로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는�
 ## 임베딩
 
 - 차원: 활성 임베더가 결정(설치된 ONNX 텍스트 모델의 차원, 해시 대체는 384). `LATTICEAI_VECTOR_DIM`으로 재지정
-- 저장: SQLite `BLOB` 컬럼, `struct.pack('<{n}f', …)` 직렬화
+- 저장: SQLite `BLOB` 컬럼, 리틀 엔디언 `f32` 값 직렬화(`lattice-core::embeddings`)
 - 검색: 기본은 정확한 코사인 재채점을 수행하는 네이티브 HNSW(`hnsw+rescore`)입니다.
   워크스페이스와 수명 주기 필터는 재채점 질의에도 적용됩니다.
   후보가 부족하거나 인덱스를 사용할 수 없으면 정밀 스캔을 사용합니다.
@@ -295,29 +294,36 @@ v2 로 백필한다. 기존 `nodes` / `edges` 테이블은 삭제하지 않는�
 
 ---
 
-## 사용 (Python)
+## 사용 (Rust)
 
-`KGStoreV2` 는 **스키마/초기화/통계 전용**이다 — 과거 문서에 있던
-`Node`/`Edge` dataclass, `upsert_node`/`upsert_edge`/`neighbors`/
-`search_similar` native API 는 제거되었고 존재하지 않는다. 데이터
-read/write 는 `knowledge_graph.KnowledgeGraphStore` 가 담당한다:
+모든 그래프 쓰기는 단일 작성자 `GraphWriter`(`lattice_core::graph_write`)를
+거친다. 수집·대화·큐레이션·가져오기는 타입이 있는 메서드(`upsert_nodes`,
+`upsert_edges`, `upsert_graph_overlay`)를 호출하며, 엣지 타입은 정식
+`EdgeType`으로 정규화되고 자유 문자열은 거부된다. 읽기는 `lattice_core::read`와
+검색 크레이트가 담당한다. 셸에서는 호스트를 통해 같은 경로를 쓸 수 있다:
 
-```python
-from lattice_brain.graph.schema import KGStoreV2, NodeType, EdgeType
-from knowledge_graph import KnowledgeGraphStore
-
-store = KnowledgeGraphStore(db_path, blob_dir)
-
-# 쓰기: 모든 ingest 경로가 내부적으로 _upsert_node/_upsert_edge 를 통과하며,
-# 엣지 타입은 canonical EdgeType 으로 정규화된다 (자유 문자열 차단).
-store.ingest_message("user", "프로젝트 일정 공유", user_email="me@example.com")
-
-# 읽기: search (FTS5/LIKE), vector_search, graph, traverse
-matches = store.search("프로젝트")["matches"]
-
-# v2 통계 (정규화된 타입 분포)
-print(KGStoreV2(store.db_path).stats())
+```bash
+lattice-host ingest --port 14825 ./meeting-notes.md
+lattice-host search --port 14825 --mode keyword Aurora
 ```
+
+`graph_write::schema::schema_versions()`가 투영·DB 포맷 버전을, `GET /api/index/status`가
+색인과 FTS 준비 상태를 보고한다.
+
+## 사실 그래프 밖의 장부 (15.4.0)
+
+다음 추가형·로컬 전용 테이블은 같은 SQLite 파일에 있지만 그래프 노드로 투영되지
+않으므로, 시나리오나 규칙이 사실로 검색되는 일은 없다:
+
+- `task_specs`, `task_spec_revisions`, `task_spec_events`: 가르친 업무 명세,
+  변경 불가 리비전, 활성화 이력(`lattice-core::task_spec`). 규칙을 만든 정정은
+  `knowledge_corrections`에 대상 종류 `task_spec`으로 기록된다.
+- `whatif_scenarios`: 입력과 계산 영수증을 포함한 ‘만약에’ 계산
+  (`lattice-core::scenario_store`).
+- `collection_runs`: 결과 ID 해시와 기준 시점이 담긴 소유자별 컬렉션 실행 기록
+  (소유자당 128건).
+
+`.latticebrain` 아카이브는 이 장부들의 행 수를 매니페스트 `ledgers`에 기록한다.
 
 ### v4 컬럼 (T3b/T3c)
 

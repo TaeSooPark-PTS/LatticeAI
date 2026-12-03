@@ -55,10 +55,11 @@ as its single authoritative runtime store:
 - Setting `LATTICEAI_STORAGE_ENGINE=postgres` on `lattice-host` fails closed at
   startup instead of silently writing to SQLite while claiming Postgres is active.
 - `POST /api/brain/storage/migrate-postgres` and `POST /api/brain/storage/postgres/docker`
-  prepare schema/row assessments and Compose manifests cleanly in Community;
-  live SQLite-to-PostgreSQL/pgvector snapshot export is provided by the Python
-  `lattice_brain.storage.postgres_migration` utility for analytics and read-replica
-  pipelines.
+  prepare schema/row assessments and Compose manifests cleanly in Community.
+  No live SQLite-to-PostgreSQL/pgvector export ships: the Python
+  `lattice_brain.storage.postgres_migration` utility was removed with
+  `lattice_brain/` in 15.3.0. Use an encrypted `.latticebrain` archive for a
+  full portable snapshot.
 
 ## Enterprise capability roadmap
 

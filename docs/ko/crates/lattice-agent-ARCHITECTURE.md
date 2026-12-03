@@ -13,6 +13,7 @@ kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결
    │                   fallback · gates · recovery · harness)
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
+   │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── parse/    신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
    ├── content/  실행이 기록하려는 바이트 데이터 정제 및 검증
@@ -68,6 +69,8 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 **…새로운 게이트 또는 판정(verdict)?** `kernel/`에 추가하며 반드시 **실패 시 닫히는(fail-closed)** 방식이어야 합니다. 알 수 없는 경우는 거부(refusal)이고, 도달할 수 없는 검증기는 `NEEDS_REVIEW`이며, 정책이 없는 도구는 가장 위험한 등급으로 분류됩니다. 순서 자체가 계약입니다. `kernel/agentloop/gates.rs`의 게이트 체인과 `kernel::permission::block_reason_for_tool`의 우선순위 체인은 `rust/fixtures/agent/` 아래의 고정된 골든 픽스처로 고정되어 있으므로 순서를 바꾸는 것은 곧 동작 변경입니다.
 
 **…새로운 라우트?** `surface/`에 추가하며 요청 본문은 `runbody.rs`에 두고 400 응답은 `surface::bad_request`를 통해 반환합니다. 라우트는 요청을 변환하고, 커널을 호출하고, 결과를 다시 변환할 뿐입니다.
+
+**…모델 교대?** `kernel/workflow/handoff.rs`(15.4.0). `build_handoff`는 내구 실행을 `lattice.workflow.handoff.v1` 체크포인트로 만듭니다. 멱등 키·산출물이 붙은 완료 단계, 남은 단계, 열린 질문(실패와 승인 대기), 근거 노드 ID, 승인된 단계의 영수증을 SHA-256으로 결속합니다. 받는 모델 쪽은 `DurableWorkflowStore::accept_handoff`를 호출하며, 이 함수는 `load_scoped`를 거쳐 변조된 본문, 다른 워크플로·워크스페이스, 체크포인트가 완료라고 한 단계가 장부에 더 이상 없는 경우를 거부합니다. 다음에 실행할 수 있는 것은 돌려받은 남은 단계뿐입니다.
 
 ## 공개 API 표면 (14.1.1)
 

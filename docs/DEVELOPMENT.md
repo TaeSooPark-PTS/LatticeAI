@@ -53,7 +53,7 @@ npm run release:validate
 
 ### `npm run lint` — ten members, in this order
 
-1. `lint:python` — `ruff format --check .` and `ruff check .` (with `"BLE"` blind-except detection, global McCabe `max-complexity <= 20` with zero `C901` exemptions, production `S608`, and minimal Bandit per-file ignores) then `mypy`. Fix formatting with `ruff format .` and lint locally (`ruff check --fix`) before arguing with the rule; mypy errors name the module under `latticeai/` or `lattice_brain/`.
+1. `lint:python` — `ruff format --check .` and `ruff check .` (with `"BLE"` blind-except detection, global McCabe `max-complexity <= 20` with zero `C901` exemptions, production `S608`, and minimal Bandit per-file ignores) then `mypy`. Fix formatting with `ruff format .` and lint locally (`ruff check --fix`) before arguing with the rule; mypy errors name the module under `latticeai/`.
 2. `lint:visual` — `node --check` on every `tests/visual/*.js`, `*.cjs`, and `tests/visual/mock_server/*.cjs`. A syntax error in a screenshot spec fails here, not in Playwright.
 3. `lint:frontend` — `scripts/lint_frontend.mjs`: `tsc --noEmit` (TypeScript 7.0.2 with `"noUncheckedIndexedAccess": true`) plus static checks over `frontend/` and `static/app`.
 4. `frontend:openapi:check` — `frontend/openapi.json` and `frontend/src/api/openapi.ts` must match a fresh isolated export. Fix: `npm run frontend:openapi` and commit both artifacts.
@@ -76,7 +76,7 @@ The floors are not symmetrical, and that is deliberate. Python
 (`[tool.coverage.report] fail_under = 90` in `pyproject.toml`) is a
 **line-coverage** floor; branch measurement is off. Run
 `npm run test:coverage`. A red report is uncovered product lines in
-`latticeai/` or `lattice_brain/` — add a unit test, do not lower the floor
+`latticeai/` — add a unit test, do not lower the floor
 and do not hide the line with `pragma: no cover` unless the exclusion is
 reasoned. The frontend (`vitest.config.mts`) pins **100% on statements,
 branches, functions, and lines** with `all: true`, so an untested new module

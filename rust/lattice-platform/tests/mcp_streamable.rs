@@ -411,3 +411,65 @@ async fn mcp_install_is_honest_about_remote_and_enables_skills() {
         "ok"
     );
 }
+
+#[tokio::test]
+async fn taught_task_skills_are_listed_and_callable_without_shadowing_installed_ones() {
+    let install = Install::start().await;
+    write_review_skill(&install.skills_dir);
+    let taught_root = install.data_dir.join("task_skills");
+    for (name, text) in [
+        (
+            "task_minutes_abc123",
+            "Extract owners and deadlines from minutes.",
+        ),
+        (
+            "code_review",
+            "A taught copy that must not shadow the installed skill.",
+        ),
+    ] {
+        let dir = taught_root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("SKILL.md"),
+            format!("# Skill: {name}\n\ndescription: {text}\n\n## Rules\n\n- quote the source\n"),
+        )
+        .unwrap();
+    }
+    let listed = install
+        .issue(
+            "POST",
+            "/mcp",
+            Some("session:owner"),
+            Some(rpc("tools/list", 1, json!({}))),
+        )
+        .await;
+    let body: Value = serde_json::from_str(&listed.body).unwrap();
+    let tools = body["result"]["tools"].as_array().unwrap();
+    let review: Vec<&Value> = tools
+        .iter()
+        .filter(|tool| tool["name"] == "skill.code_review")
+        .collect();
+    assert_eq!(review.len(), 1);
+    assert_eq!(review[0]["description"], "Review a file or snippet.");
+    assert!(tools
+        .iter()
+        .any(|tool| tool["name"] == "skill.task_minutes_abc123"));
+    let called = install
+        .issue(
+            "POST",
+            "/mcp",
+            Some("session:owner"),
+            Some(rpc(
+                "tools/call",
+                2,
+                json!({"name": "skill.task_minutes_abc123", "arguments": {"source": "minutes"}}),
+            )),
+        )
+        .await;
+    assert_eq!(called.status, 200, "{}", called.body);
+    let called_body: Value = serde_json::from_str(&called.body).unwrap();
+    let text = called_body["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(text.contains("quote the source"), "{text}");
+}

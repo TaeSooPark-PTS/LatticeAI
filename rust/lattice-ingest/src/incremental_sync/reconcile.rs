@@ -127,8 +127,8 @@ pub fn commit_incremental_sync(
         chunks,
         &outcome.chunk_ids,
         &outcome.node_id,
-        req.owner.as_deref(),
-        req.workspace_id.as_deref(),
+        sections::OverlayScope::new(req.owner.as_deref(), req.workspace_id.as_deref())
+            .with_visibility(ingest_req.visibility.as_deref()),
     );
     if !overlay.is_empty() {
         writer.upsert_nodes(&overlay.nodes)?;

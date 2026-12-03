@@ -31,7 +31,7 @@ Community는 또한 `GET /admin/enterprise` 및 `GET /admin/enterprise/siem-expo
 `lattice-host`는 로컬 **SQLite**(`knowledge_graph.sqlite`, WAL 모드 + FTS5)를 단일 정본 런타임 저장소로 사용합니다.
 
 - `lattice-host`에서 `LATTICEAI_STORAGE_ENGINE=postgres`를 설정하면 Postgres가 활성화된 척하면서 조용히 SQLite에 기록하는 대신 시작 시점에 fail-closed로 중단합니다.
-- `POST /api/brain/storage/migrate-postgres`와 `POST /api/brain/storage/postgres/docker`는 Community에서도 스키마/행 진단과 Compose 매니페스트를 깔끔하게 준비합니다. 분석 및 읽기 복제본 파이프라인을 위한 실시간 SQLite-to-PostgreSQL/pgvector 스냅샷 내보내기는 Python 유틸리티 `lattice_brain.storage.postgres_migration`이 제공합니다.
+- `POST /api/brain/storage/migrate-postgres`와 `POST /api/brain/storage/postgres/docker`는 Community에서도 스키마/행 진단과 Compose 매니페스트를 깔끔하게 준비합니다. 실시간 SQLite-to-PostgreSQL/pgvector 내보내기는 제공하지 않습니다. Python 유틸리티 `lattice_brain.storage.postgres_migration`은 15.3.0에서 `lattice_brain/`과 함께 제거되었습니다. 전체 이식용 스냅샷은 암호화된 `.latticebrain` 아카이브를 쓰세요.
 
 ## Enterprise 기능 로드맵
 

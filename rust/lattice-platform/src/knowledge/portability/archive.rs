@@ -369,6 +369,7 @@ fn capture_archive_payload(
     let mut budget = ArchiveBudget::default();
     let mut db_sha = String::new();
     let blob_count;
+    let sidecars;
     {
         let mut inner_zip = zip::ZipWriter::new(&mut inner_buf);
         let options = zip::write::SimpleFileOptions::default()
@@ -392,6 +393,13 @@ fn capture_archive_payload(
         inner_zip
             .write_all(&export_bytes)
             .map_err(|err| err.to_string())?;
+        sidecars = super::archive_sidecars::capture(
+            state.config.data_dir(),
+            stage.path(),
+            &mut inner_zip,
+            options,
+            &mut budget,
+        )?;
         let blobs = blobs_dir(state);
         blob_count = if blobs.is_dir() {
             add_dir_to_zip(
@@ -411,6 +419,11 @@ fn capture_archive_payload(
     let mut manifest = schema_versions();
     manifest.insert("has_sqlite_snapshot", json!(snapshot_written));
     manifest.insert("has_blobs", json!(blob_count > 0));
+    manifest.insert("sidecars", sidecars);
+    manifest.insert(
+        "ledgers",
+        super::archive_sidecars::ledger_counts(&snapshot_path),
+    );
     manifest.insert("counts", counts.clone());
     manifest.insert(
         "checksums",
@@ -646,8 +659,25 @@ fn execute_archive_restore(
         return Err("Expected a full Knowledge Graph archive.".into());
     }
     let names = validate_zip_entries(&mut archive)?;
+    let sidecar_stage =
+        tempfile::tempdir_in(state.config.data_dir()).map_err(|err| err.to_string())?;
+    let sidecars = if mode == ArchiveMode::Replace {
+        super::archive_sidecars::stage(
+            &mut archive,
+            &names,
+            &decrypted.manifest,
+            sidecar_stage.path(),
+        )?
+    } else {
+        Vec::new()
+    };
     let prepared = PreparedRestore::new(state, &mut archive, &names, mode)?;
     let result = prepared.run(state, &decrypted.manifest, mode, dry_run)?;
+    let sidecars_restored = if dry_run {
+        Vec::new()
+    } else {
+        super::archive_sidecars::apply(state.config.data_dir(), &sidecars, &unique_stamp())?
+    };
     let mut map = OrderedMap::new();
     map.insert("verified", json!(true));
     map.insert("mode", json!(mode.as_str()));
@@ -688,6 +718,7 @@ fn execute_archive_restore(
             json!(result.resulting.knowledge_sources),
         );
         map.insert("blobs", json!(result.blobs));
+        map.insert("sidecars_restored", json!(sidecars_restored));
         if mode == ArchiveMode::Merge {
             map.insert("merge", json!(result.merge));
         }

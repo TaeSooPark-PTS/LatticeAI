@@ -6,6 +6,7 @@ use lattice_core::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 use super::ingest::{next_job_id, now_stamp, write_job};
+use super::jobs_checkpoint::{self, ActiveJob, Checkpoint, Cursor, JobPlan};
 use super::{enrich, LocalFilesState};
 use crate::fingerprint::{self, SkipDecision};
 use crate::watch::{walk_folder, ScannedFile, WatchConfig};
@@ -55,6 +56,18 @@ pub(super) async fn ingest_folder_native(
         &now,
     )
     .await?;
+    let plan = JobPlan {
+        root: path.to_string(),
+        recursive,
+        owner: owner.map(str::to_string),
+        workspace_id: workspace_id.map(str::to_string),
+    };
+    let plan_job = job_id.clone();
+    with_store(&store, move |conn| {
+        jobs_checkpoint::save_plan(conn, &plan_job, &plan)
+    })
+    .await?;
+    let claim = state.active_jobs().claim(&job_id);
 
     if background {
         let matched = files.len();
@@ -65,6 +78,7 @@ pub(super) async fn ingest_folder_native(
         let job_id_task = job_id.clone();
         let walk_root = root.to_path_buf();
         tokio::spawn(async move {
+            let _claim = claim;
             let _ = run_folder_items(
                 &state,
                 graph,
@@ -73,6 +87,7 @@ pub(super) async fn ingest_folder_native(
                 &walk_root,
                 owner.as_deref(),
                 workspace_id.as_deref(),
+                Resume::default(),
             )
             .await;
         });
@@ -93,8 +108,19 @@ pub(super) async fn ingest_folder_native(
         ));
     }
 
-    let outcome =
-        run_folder_items(state, graph, &files, &job_id, root, owner, workspace_id).await?;
+    let outcome = run_folder_items(
+        state,
+        graph,
+        &files,
+        &job_id,
+        root,
+        owner,
+        workspace_id,
+        Resume::default(),
+    )
+    .await;
+    drop(claim);
+    let outcome = outcome?;
     Ok(folder_payload(
         path,
         recursive,
@@ -112,6 +138,24 @@ pub(super) async fn ingest_folder_native(
     ))
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Resume {
+    pub start: usize,
+    pub base_processed: i64,
+}
+
+pub(super) async fn with_store<T: Send + 'static>(
+    store: &Arc<lattice_core::db::Store>,
+    work: impl FnOnce(&rusqlite::Connection) -> Result<T, lattice_core::CoreError> + Send + 'static,
+) -> Result<T, String> {
+    let store = Arc::clone(store);
+    tokio::task::spawn_blocking(move || store.with_write_conn(|conn| work(conn)))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn run_folder_items(
     state: &Arc<LocalFilesState>,
     graph: GraphWriter,
@@ -120,6 +164,7 @@ async fn run_folder_items(
     root: &Path,
     owner: Option<&str>,
     workspace_id: Option<&str>,
+    resume: Resume,
 ) -> Result<FolderOutcome, String> {
     let store = state
         .store
@@ -139,16 +184,29 @@ async fn run_folder_items(
     let owner = owner.map(str::to_string);
     let workspace_id = workspace_id.map(str::to_string);
     let seam = state.seam().cloned();
+    let mut cursor = Cursor::starting_at(resume.start);
     for file in files {
         present.insert(file.path.display().to_string());
+    }
+    for (index, file) in files.iter().enumerate().skip(resume.start) {
         while in_flight.len() >= crate::worker::INGEST_INFLIGHT {
-            collect_folder_join(
+            let finished = collect_folder_join(
                 &mut in_flight,
                 &mut ingested,
                 &mut duplicate,
                 &mut failed,
                 &mut skipped_unchanged,
                 &mut errors,
+            )
+            .await;
+            checkpoint(
+                state,
+                &store,
+                job_id,
+                files,
+                &mut cursor,
+                finished,
+                resume.base_processed + ingested as i64,
             )
             .await;
         }
@@ -169,17 +227,27 @@ async fn run_folder_items(
                 workspace_id.as_deref(),
             )
             .await;
-            (relative, result)
+            (index, relative, result)
         });
     }
     while !in_flight.is_empty() {
-        collect_folder_join(
+        let finished = collect_folder_join(
             &mut in_flight,
             &mut ingested,
             &mut duplicate,
             &mut failed,
             &mut skipped_unchanged,
             &mut errors,
+        )
+        .await;
+        checkpoint(
+            state,
+            &store,
+            job_id,
+            files,
+            &mut cursor,
+            finished,
+            resume.base_processed + ingested as i64,
         )
         .await;
     }
@@ -197,7 +265,7 @@ async fn run_folder_items(
         job_id,
         status,
         files.len() as i64,
-        ingested as i64,
+        resume.base_processed + ingested as i64,
         failed as i64,
         &Value::Array(errors.clone()),
         &folder_report(files.len(), skipped_unchanged, ingested, &deleted),
@@ -221,26 +289,62 @@ enum FileResult {
     Ingested { duplicate: bool },
 }
 
+type FolderJoin = (usize, String, Result<FileResult, String>);
+
+async fn checkpoint(
+    state: &Arc<LocalFilesState>,
+    store: &Arc<lattice_core::db::Store>,
+    job_id: &str,
+    files: &[ScannedFile],
+    cursor: &mut Cursor,
+    finished: Option<usize>,
+    processed: i64,
+) {
+    let Some(index) = finished else {
+        return;
+    };
+    if !cursor.complete(index) {
+        return;
+    }
+    let position = cursor.position();
+    let cursor_path = position
+        .checked_sub(1)
+        .and_then(|last| files.get(last))
+        .map(|file| file.relative_path.clone());
+    let job_id = job_id.to_string();
+    let now = now_stamp(state);
+    let _ = with_store(store, move |conn| {
+        jobs_checkpoint::save_cursor(
+            conn,
+            &job_id,
+            position,
+            cursor_path.as_deref(),
+            processed,
+            &now,
+        )
+    })
+    .await;
+}
+
 async fn collect_folder_join(
-    in_flight: &mut tokio::task::JoinSet<(String, Result<FileResult, String>)>,
+    in_flight: &mut tokio::task::JoinSet<FolderJoin>,
     ingested: &mut usize,
     duplicate: &mut usize,
     failed: &mut usize,
     skipped_unchanged: &mut usize,
     errors: &mut Vec<Value>,
-) {
-    let Some(joined) = in_flight.join_next().await else {
-        return;
-    };
+) -> Option<usize> {
+    let joined = in_flight.join_next().await?;
+    let index = joined.as_ref().ok().map(|(index, _, _)| *index);
     match joined {
-        Ok((_, Ok(FileResult::Skipped))) => *skipped_unchanged += 1,
-        Ok((_, Ok(FileResult::Ingested { duplicate: is_dup }))) => {
+        Ok((_, _, Ok(FileResult::Skipped))) => *skipped_unchanged += 1,
+        Ok((_, _, Ok(FileResult::Ingested { duplicate: is_dup }))) => {
             *ingested += 1;
             if is_dup {
                 *duplicate += 1;
             }
         }
-        Ok((relative, Err(detail))) => {
+        Ok((_, relative, Err(detail))) => {
             *failed += 1;
             errors.push(json!({"path": relative, "detail": detail}));
         }
@@ -249,6 +353,65 @@ async fn collect_folder_join(
             errors.push(json!({"path": "", "detail": error.to_string()}));
         }
     }
+    index
+}
+
+pub(super) async fn resume_folder_job(
+    state: &Arc<LocalFilesState>,
+    graph: GraphWriter,
+    job_id: &str,
+    checkpoint: Checkpoint,
+    claim: ActiveJob,
+) -> Result<Value, String> {
+    let root = std::path::PathBuf::from(&checkpoint.plan.root);
+    let config = WatchConfig {
+        recursive: checkpoint.plan.recursive,
+        ..WatchConfig::default()
+    };
+    let files = walk_folder(&root, &config).map_err(|error| error.to_string())?;
+    let relative: Vec<&str> = files
+        .iter()
+        .map(|file| file.relative_path.as_str())
+        .collect();
+    let start = jobs_checkpoint::resume_index(&relative, &checkpoint);
+    let store = state
+        .store
+        .clone()
+        .ok_or_else(|| "the Brain is not wired".to_string())?;
+    let marked = job_id.to_string();
+    let now = now_stamp(state);
+    with_store(&store, move |conn| {
+        jobs_checkpoint::mark_running(conn, &marked, &now)
+    })
+    .await?;
+    let remaining = files.len().saturating_sub(start);
+    let resume = Resume {
+        start,
+        base_processed: checkpoint.processed,
+    };
+    let state = Arc::clone(state);
+    let job = job_id.to_string();
+    let plan = checkpoint.plan;
+    tokio::spawn(async move {
+        let _claim = claim;
+        let _ = run_folder_items(
+            &state,
+            graph,
+            &files,
+            &job,
+            &root,
+            plan.owner.as_deref(),
+            plan.workspace_id.as_deref(),
+            resume,
+        )
+        .await;
+    });
+    Ok(json!({
+        "status": "resumed",
+        "job_id": job_id,
+        "resumed_from": start,
+        "remaining": remaining,
+    }))
 }
 
 async fn ingest_one_folder_file(

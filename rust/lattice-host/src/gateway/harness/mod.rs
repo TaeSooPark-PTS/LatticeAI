@@ -1,4 +1,5 @@
 pub mod actionable;
+pub mod catalog_tools;
 pub mod control;
 pub mod engines;
 pub mod images;
@@ -114,6 +115,7 @@ pub struct HarnessRuntime {
     media: Arc<MediaRuntime>,
     setup_jobs: Arc<SetupJobs>,
     engines: lattice_harness::engines::EngineController,
+    resolver: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
 }
 
 pub const SYSTEM_RESERVE_MB: u64 = 4_096;
@@ -253,6 +255,7 @@ impl HarnessRuntime {
             memory: OnceLock::new(),
             trajectories: OnceLock::new(),
             images: OnceLock::new(),
+            resolver: None,
         }
     }
 
@@ -279,6 +282,8 @@ impl HarnessRuntime {
             product.pointer.kill_switch().clone(),
             Arc::clone(&product.retrieval_models),
         );
+        runtime.resolver =
+            Some(Arc::clone(&product.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>);
         runtime.engines = engines::build_controller(
             supervisor,
             &product.native_runtime,
@@ -351,6 +356,19 @@ impl HarnessRuntime {
     pub fn with_orchestrator_config(mut self, config: OrchestratorConfig) -> Self {
         self.config = config;
         self
+    }
+
+    pub fn with_resolver(mut self, resolver: Arc<dyn lattice_auth::WorkspaceResolver>) -> Self {
+        self.resolver = Some(resolver);
+        self
+    }
+
+    pub fn resolver(&self) -> Option<&dyn lattice_auth::WorkspaceResolver> {
+        self.resolver.as_deref()
+    }
+
+    pub fn skills_dir(&self) -> std::path::PathBuf {
+        crate::gateway::agent_catalog::skills_dir_for(Arc::clone(&self.auth), self.data_dir())
     }
 
     pub fn settings(&self) -> &HarnessSettings {

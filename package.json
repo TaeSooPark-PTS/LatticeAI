@@ -51,7 +51,6 @@
     "LICENSE",
     "requirements.txt",
     "latticeai/**/*.py",
-    "lattice_brain/**/*.py",
     "skills/",
     "static/favicon.ico",
     "static/manifest.json",
@@ -126,7 +125,7 @@
     "desktop:tauri": "tauri dev",
     "desktop:tauri:build": "tauri build",
     "desktop:tauri:check": "cd src-tauri && cargo check",
-    "dev": "node scripts/run_python.mjs -m latticeai.cli.entrypoint --reload",
+    "dev": "node bin/ltcai.js serve",
     "docs:check-current": "node scripts/check_current_release_docs.mjs",
     "docs:check-languages": "node scripts/check_doc_languages.mjs",
     "docs:check-links": "node scripts/check_markdown_links.mjs && node scripts/check_doc_status.mjs",
@@ -156,7 +155,7 @@
     "start": "LTCAI",
     "test": "node scripts/run_python.mjs -m pytest tests/ -v",
     "test:browser-extension": "node --check browser-extension/popup.js && node --check browser-extension/capture-page.js && node --test tests/browser-extension.test.cjs",
-    "test:cli": "node --test tests/ltcai-search.test.cjs",
+    "test:cli": "node --test tests/ltcai-launcher.test.cjs tests/ltcai-search.test.cjs",
     "test:coverage": "node scripts/run_python.mjs -m pytest tests/ -q --cov --cov-report=term:skip-covered",
     "test:e2e:sidecar": "node scripts/run_sidecar_e2e.mjs",
     "test:frontend": "vitest run",
@@ -171,5 +170,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "15.3.1"
+  "version": "15.4.0"
 }

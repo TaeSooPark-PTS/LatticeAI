@@ -1,6 +1,6 @@
 use lattice_core::db::CoreError;
 use lattice_core::graph_write::pyaux::sha256_text;
-use lattice_core::graph_write::types::{ChunkPiece, EdgeSpec, NodeSpec, StructureChild};
+use lattice_core::graph_write::types::{ChunkPiece, EdgeSpec, StructureChild};
 use lattice_core::graph_write::GraphWriter;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -78,7 +78,8 @@ pub fn extract_document_structure(
             });
             page_count += 1;
 
-            if preview.is_empty() {
+            let garbled = page.get("layer").and_then(Value::as_str) == Some("scanned");
+            if preview.is_empty() || garbled {
                 if let Some(provider) = ocr_provider {
                     let mut img_req = Map::new();
                     img_req.insert("page".into(), json!(page_num));
@@ -348,13 +349,12 @@ pub fn persist_structure_and_multimodal_overlay(
     chunks: &[ChunkPiece],
     chunk_ids: &[String],
     plan: &DocumentStructurePlan,
-    owner: Option<&str>,
-    workspace_id: Option<&str>,
+    scope: sections::OverlayScope<'_>,
 ) -> Result<usize, CoreError> {
     let mut written_nodes = 0usize;
+    let workspace_id = scope.workspace_id;
 
-    let section_overlay =
-        sections::build_overlay(chunks, chunk_ids, document_id, owner, workspace_id);
+    let section_overlay = sections::build_overlay(chunks, chunk_ids, document_id, scope);
     if !section_overlay.is_empty() {
         written_nodes += section_overlay.nodes.len();
         writer.upsert_nodes(&section_overlay.nodes)?;
@@ -368,17 +368,13 @@ pub fn persist_structure_and_multimodal_overlay(
             meta.insert("source_node".into(), json!(document_id));
             meta.insert("heading_path".into(), json!(heading));
             meta.insert("order".into(), json!(idx));
-            sec_nodes.push(NodeSpec {
-                id: sid.clone(),
-                node_type: "Section".into(),
-                title: heading.clone(),
-                summary: heading.clone(),
-                metadata: meta,
-                raw: Map::new(),
-                owner: owner.map(str::to_string),
-                workspace_id: workspace_id.map(str::to_string),
-                visibility: None,
-            });
+            sec_nodes.push(scope.node(
+                sid.clone(),
+                "Section",
+                heading.clone(),
+                heading.clone(),
+                meta,
+            ));
             sec_edges.push(EdgeSpec {
                 from_node: sid,
                 to_node: document_id.to_string(),
@@ -396,7 +392,7 @@ pub fn persist_structure_and_multimodal_overlay(
     if !plan.multimodal_observations.is_empty() {
         let mut mm_nodes = Vec::new();
         let mut mm_edges = Vec::new();
-        let scope = workspace_id
+        let id_scope = workspace_id
             .filter(|w| !w.is_empty())
             .unwrap_or("legacy-global");
 
@@ -406,7 +402,7 @@ pub fn persist_structure_and_multimodal_overlay(
             }
             let node_id = format!(
                 "imagetext:{}",
-                &sha256_text(&format!("{scope}|{document_id}|{}", obs.image_key))[..24]
+                &sha256_text(&format!("{id_scope}|{document_id}|{}", obs.image_key))[..24]
             );
             let title = obs
                 .caption
@@ -428,17 +424,13 @@ pub fn persist_structure_and_multimodal_overlay(
             if let Some(cap) = &obs.caption {
                 meta.insert("caption".into(), json!(cap));
             }
-            mm_nodes.push(NodeSpec {
-                id: node_id.clone(),
-                node_type: "ImageText".into(),
+            mm_nodes.push(scope.node(
+                node_id.clone(),
+                "ImageText",
                 title,
-                summary: obs.extracted_text.clone(),
-                metadata: meta,
-                raw: Map::new(),
-                owner: owner.map(str::to_string),
-                workspace_id: workspace_id.map(str::to_string),
-                visibility: None,
-            });
+                obs.extracted_text.clone(),
+                meta,
+            ));
             mm_edges.push(EdgeSpec {
                 from_node: node_id,
                 to_node: document_id.to_string(),
@@ -524,6 +516,21 @@ Figure 1: ![로컬 루프백 게이트웨이 토폴로지](diagrams/onedoor.png)
             Some(&ocr),
         );
 
+        let mut garbled = extracted.clone();
+        garbled.insert(
+            "pages".into(),
+            json!([{"page": 3, "text": "\u{e001}\u{e002} legacy", "layer": "scanned"}]),
+        );
+        let reread = extract_document_structure(
+            "legacy_erp.pdf",
+            "application/pdf",
+            "legacy",
+            &garbled,
+            Some(&ocr),
+        );
+        assert_eq!(reread.multimodal_observations.len(), 1);
+        assert_eq!(reread.multimodal_observations[0].page_number, Some(3));
+
         assert_eq!(plan.structure["page_count"], json!(2));
         assert_eq!(plan.structure["table_count"], json!(1));
         assert_eq!(plan.structure["image_count"], json!(1));
@@ -571,8 +578,7 @@ Figure 1: ![로컬 루프백 게이트웨이 토폴로지](diagrams/onedoor.png)
             &chunks,
             &outcome.chunk_ids,
             &plan,
-            None,
-            Some("personal"),
+            sections::OverlayScope::new(None, Some("personal")),
         )
         .expect("persist multimodal overlay");
         assert!(
@@ -597,5 +603,69 @@ Figure 1: ![로컬 루프백 게이트웨이 토폴로지](diagrams/onedoor.png)
             .expect("counts");
         assert_eq!(page_nodes, 2);
         assert_eq!(imagetext_nodes, 2);
+    }
+
+    #[test]
+    fn private_uploads_keep_their_overlay_nodes_private() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let store = std::sync::Arc::new(
+            lattice_core::db::Store::open(&dir.path().join("knowledge_graph.sqlite"))
+                .expect("store"),
+        );
+        let writer = GraphWriter::open(store, dir.path().join("blobs")).expect("writer");
+        let plan = DocumentStructurePlan {
+            headings: vec!["Quote".into()],
+            multimodal_observations: vec![OcrVisionObservation {
+                image_key: "img-1".into(),
+                page_number: Some(1),
+                caption: None,
+                extracted_text: "Unit price 1,200,000".into(),
+                confidence: 0.9,
+                model_or_engine: "stub".into(),
+            }],
+            ..Default::default()
+        };
+        writer
+            .upsert_nodes(&[sections::OverlayScope::new(Some("alice@x"), Some("team"))
+                .with_visibility(Some("private"))
+                .node(
+                    "doc:private".into(),
+                    "Document",
+                    "quote.pdf".into(),
+                    "quote".into(),
+                    Map::new(),
+                )])
+            .expect("document");
+        let written = persist_structure_and_multimodal_overlay(
+            &writer,
+            "doc:private",
+            &[],
+            &[],
+            &plan,
+            sections::OverlayScope::new(Some("alice@x"), Some("team"))
+                .with_visibility(Some("private")),
+        )
+        .expect("persist");
+        assert_eq!(written, 2);
+        let rows: Vec<(String, String, String)> = writer
+            .store()
+            .with_read_conn(|conn| {
+                let mut stmt = conn.prepare(
+                    "SELECT COALESCE(NULLIF(legacy_type, ''), type), visibility, attrs \
+                     FROM nodes_v2 WHERE type IN ('Section', 'ImageText') \
+                     OR legacy_type IN ('Section', 'ImageText') ORDER BY 1",
+                )?;
+                let rows = stmt
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .expect("rows");
+        assert_eq!(rows.len(), 2);
+        for (kind, visibility, attrs) in rows {
+            assert_eq!(visibility, "private", "{kind} lost its private visibility");
+            let attrs: Value = serde_json::from_str(&attrs).expect("attrs json");
+            assert_eq!(attrs["visibility"], json!("private"), "{kind}");
+        }
     }
 }

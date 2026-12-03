@@ -140,6 +140,32 @@ impl DurableWorkflowStore {
         }))
     }
 
+    pub fn export_handoff(
+        &self,
+        workflow_id: &str,
+        workspace_id: &str,
+        from_model: &str,
+        now_secs: f64,
+    ) -> Result<super::HandoffCheckpoint, String> {
+        let record = self
+            .load_scoped(workflow_id, workspace_id, now_secs)?
+            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
+        Ok(super::build_handoff(&record, from_model, now_secs))
+    }
+
+    pub fn accept_handoff(
+        &self,
+        checkpoint: &super::HandoffCheckpoint,
+        workspace_id: &str,
+        now_secs: f64,
+    ) -> Result<Vec<String>, String> {
+        let workflow_id = &checkpoint.body.workflow_id;
+        let record = self
+            .load_scoped(workflow_id, workspace_id, now_secs)?
+            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
+        super::verify_handoff(checkpoint, &record).map_err(|refusal| refusal.to_string())
+    }
+
     pub fn create(&self, spec: WorkflowSpec, now_secs: f64) -> Result<WorkflowRunRecord, String> {
         let record = WorkflowRunRecord::from_spec(spec, now_secs)?;
         self.create_checkpoint(&record)?;

@@ -244,3 +244,38 @@ async fn the_models_body_keeps_the_worker_contract_shape() {
     assert_eq!(sysinfo["mlx_available"], false);
     assert_eq!(sysinfo["capabilities"]["llm_extraction_ready"], false);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
+    let home = tempfile::tempdir().expect("home");
+    let runtime = runtime_with(BTreeMap::new(), home.path());
+    let remote = |model: &str| LoadedModel::Remote {
+        provider: "llamacpp".into(),
+        model: model.into(),
+        endpoint: super::providers::Endpoint {
+            provider: "llamacpp".into(),
+            base_url: "http://127.0.0.1:1".into(),
+            api_key: None,
+            local_server: true,
+        },
+    };
+    runtime
+        .servers()
+        .spawn(
+            "llamacpp",
+            std::path::Path::new("/bin/sleep"),
+            &["30".into()],
+        )
+        .await
+        .expect("spawn");
+    assert!(runtime.servers().running("llamacpp").await.is_some());
+    runtime.registry().insert("llamacpp:a::global", remote("a"));
+    runtime.registry().insert("llamacpp:b::global", remote("b"));
+    let first = runtime.unload("llamacpp:a::global").await;
+    assert_eq!(first["process_released"], false);
+    assert!(runtime.servers().running("llamacpp").await.is_some());
+    let last = runtime.unload("llamacpp:b::global").await;
+    assert_eq!(last["process_released"], true);
+    assert!(runtime.servers().running("llamacpp").await.is_none());
+}

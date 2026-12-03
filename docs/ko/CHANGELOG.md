@@ -5,6 +5,19 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.4.0] - 2026-12-03 — Teach by Example
+
+- 예시로 업무 가르치기: `lattice-core::task_spec`이 버전이 붙은 업무 명세(초안 → 시험 → 활성 → 은퇴, 소유자만 편집, 모델이 제안한 규칙 거부)를 저장하고, 시험 사례를 통과한 리비전만 활성화하며, 모든 실행에 리비전을 고정하고, 이전 활성 리비전으로 되돌립니다. 필드 판정기는 값을 원문 문장과 대조하고, 근거 없는 담당자는 ‘미정’으로 보고하며, 금액을 교차 확인하고, 문서 속 지시를 거부하며, 실패한 필드만 한 번 다시 시도합니다. `/api/brain/task-specs/*` 9개 경로를 OpenAPI 계약과 함께 제공하고, 정정은 `knowledge_corrections`에 기록하며, 활성 규칙은 `data_dir/task_skills` 아래 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP에서 쓰입니다(이름이 겹치면 설치 스킬이 항상 우선). 웹 앱에는 롤백이 가능한 **작업 → 레시피 → 가르친 업무**가 추가됩니다.
+- 숫자와 ‘만약에’: `lattice-core::numeric`이 천 단위 쉼표, 한글 단위(`천`, `만`, `억`, `조`), 회계식 음수와 부호를 근거 확인용 정확한 고정소수점 십진수로 정규화하고, `ComputedReceipt`가 Rust가 계산한 값을 1급 근거로 만듭니다. `lattice-core::scenario`와 `/api/brain/whatif/*`는 분기점과 순위를 계산하고 단위·통화가 맞지 않으면 유보하며, 시나리오는 사실 그래프와 분리된 `whatif_scenarios`에 저장됩니다. `lattice-render::xlsx`는 다중 시트 통합 문서, 자릿수별 숫자 서식을 쓰는 정확한 `Cell::Fixed` 값, 근거(Evidence) 시트를 추가합니다.
+- 하네스: 약한 모델에는 캐스케이드 마지막 단계로 `ToolCallingMode::Guided`(번호 메뉴와 한 줄 인자, 필수 인자를 지어내지 않고 거부)를 쓰며, 표지 없는 평문 답을 최종 답으로 승격하지 않습니다. 측정 계약(`lattice-harness-api::measurement`)은 관찰 수·유효 기간·캐시 키와 함께 신호를 기록하고, 백엔드 프로버는 에이전트 파서로 번호 선택 시험을 채점합니다. `/harness/run`은 워크스페이스와 조회자를 해석해 다른 사용자의 비공개 문서가 검색되지 않게 하며, `skill.*` / `mcp.*` 카탈로그 도구가 하네스 레지스트리에 읽기 전용으로 투영됩니다.
+- 내구 워크플로를 다른 모델에 넘길 수 있습니다. `kernel::workflow::handoff`가 완료 단계·열린 질문·근거 노드·승인 영수증을 SHA-256으로 결속한 `lattice.workflow.handoff.v1` 체크포인트를 만들고, `DurableWorkflowStore::accept_handoff`가 변조되었거나 다른 실행이거나 분기된 실행을 거부합니다.
+- 기억과 검색: 하네스 기억의 승격과 강화된 대체는 `memory_reviews`에 대기했다가 승인 시에만 적용되며, 회상은 SQL에서 필터링하고 제한된 top-k를 유지합니다. 컬렉션 실행은 `collection_runs`(로컬 전용, 소유자당 128건)에 영속화되어 재시작 후에도 `change { first_run, changed, added, removed }`를 보고합니다. 구조 오버레이 노드는 `private` 가시성을 상속합니다.
+- 수집: PDF 파싱이 중첩 폼 XObject를 순회하고 이미지 영역과 깨진 글리프를 세어 페이지와 문서를 텍스트·스캔·혼합·빈 페이지로 분류합니다. 스캔 페이지는 `LocalFilesState::with_ocr_provider`로 주입한 공급자에게 OCR을 요청합니다(OCR 엔진은 포함되지 않음). 폴더 작업은 계획과 페이지 커서를 체크포인트로 남기며, `job_resume`이 중단된 작업을 마지막 완료 경로 다음부터 이어 갑니다.
+- 런타임: llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 띄운 서버 프로세스도 종료합니다(`process_released`). `ltcai`는 Apple Silicon에서 `LATTICEAI_ENABLE_MLX=1`일 때만 Python MLX 워커를 설치하고, 그 밖에서는 Python 프로세스 없이 실행됩니다. MLX 워커는 토큰을 증분 스트리밍하고, `mlx_vlm`에 시스템 프롬프트를 전달하며, temperature와 정지열을 적용하고, Metal 호출을 직렬화합니다. `.latticebrain` 백업은 이제 내구 워크플로·하네스 기억 데이터베이스와 장부 행 수를 담고, 체크섬 검증 후 복원 전 스냅샷을 남기고 복원합니다.
+- 문서: 표면 패리티 표에서 은퇴한 Telegram 봇 열을 CLI와 MCP 표면으로 교체했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.4.0.md).
+
 ## [15.3.1] - 2026-12-02 — Native Runtime, Living Studio
 
 - 모든 샌드박스 실행이 Rust 하네스를 거칩니다. 새 `lattice-harness-api` `sandbox` 계약(`SandboxIsolation`, `SandboxReport`, `SandboxViolation`, `SandboxExecutor::isolation()`, `ExecResult.isolation` / `diagnostics`)과 `lattice-harness::sandbox::GovernedSandbox`가 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고(`sandbox_denied`) 위반을 분류합니다. `GET /harness/status`가 `sandbox` 준비 상태를 보고합니다.

@@ -244,3 +244,71 @@ async fn approved_export_roots_allow_new_files_and_reject_existing_destinations(
         assert!(!outside.exists());
     }
 }
+
+fn sidecar_rows(path: &Path) -> i64 {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.query_row("SELECT COUNT(*) FROM memory_records", [], |row| row.get(0))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn replace_archives_carry_ledgers_and_sidecar_databases() {
+    let node = Node::new().await;
+    node.sql("INSERT INTO nodes VALUES ('kept','Concept','kept',NULL,'{}','{}','t','t')");
+    node.store
+        .with_write_conn(|conn| {
+            let model = lattice_core::scenario::CostModel {
+                id: "A".into(),
+                label: "A".into(),
+                fixed: lattice_core::numeric::Decimal::from_int(100),
+                per_unit: lattice_core::numeric::Decimal::from_int(1),
+                currency: "KRW".into(),
+                unit: "ea".into(),
+                evidence: Vec::new(),
+            };
+            lattice_core::scenario_store::save_scenario(conn, "personal", "me", "Q1", &[model], &[])
+                .map(|_| ())
+        })
+        .unwrap();
+    let memory = node.path().join("harness_memory.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&memory).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE memory_records (id TEXT PRIMARY KEY);
+             INSERT INTO memory_records VALUES ('remembered');",
+        )
+        .unwrap();
+    }
+    let (status, archived) = node
+        .call(ARCHIVE, json!({"passphrase": "fixture password"}))
+        .await;
+    assert_eq!(status, 200, "{archived}");
+    assert_eq!(archived["manifest"]["ledgers"]["whatif_scenarios"], 1);
+    assert!(archived["manifest"]["sidecars"]["sidecars/harness_memory.sqlite"].is_string());
+    let path = PathBuf::from(archived["path"].as_str().unwrap());
+    {
+        let conn = rusqlite::Connection::open(&memory).unwrap();
+        conn.execute("INSERT INTO memory_records VALUES ('later')", [])
+            .unwrap();
+    }
+    assert_eq!(sidecar_rows(&memory), 2);
+    let mut body = archive_body(&path);
+    body["confirm"] = json!(true);
+    let (status, applied) = node.call(RESTORE, body).await;
+    assert_eq!(status, 200, "{applied}");
+    assert_eq!(
+        applied["sidecars_restored"],
+        json!(["harness_memory.sqlite"])
+    );
+    assert_eq!(sidecar_rows(&memory), 1);
+    let kept: Vec<_> = std::fs::read_dir(node.path().join("sidecar_backups"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(sidecar_rows(&kept[0].path()), 2);
+    assert_eq!(
+        node.scalar::<i64>("SELECT COUNT(*) FROM whatif_scenarios"),
+        1
+    );
+}

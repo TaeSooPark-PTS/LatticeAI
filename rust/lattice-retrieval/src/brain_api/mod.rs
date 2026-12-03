@@ -10,6 +10,8 @@ pub mod pyutil;
 pub mod quality;
 pub mod routes;
 pub mod sampling;
+pub mod task_specs;
+pub mod whatif;
 
 pub use routes::{router, MOUNTED};
 

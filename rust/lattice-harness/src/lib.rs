@@ -5,6 +5,7 @@ pub mod computer;
 pub mod context;
 pub mod engines;
 pub mod gates;
+pub mod guided;
 pub mod ipc;
 pub mod mock;
 pub mod orchestrator;

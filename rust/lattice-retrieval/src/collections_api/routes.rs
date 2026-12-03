@@ -10,6 +10,7 @@ use lattice_core::viewer_scope::{normalize_viewer, workspace_entries};
 use serde_json::json;
 
 use super::run::{self, Acknowledgement, CompletedRun};
+use super::runs_store;
 use super::store::{self, Change, Create, Owner, Update};
 use crate::search_api::{detail, engine_error, RetrievalApiState};
 use crate::service::Scope;
@@ -190,15 +191,23 @@ async fn execute(
         return Err(run::stale());
     }
     let run_id = lattice_auth::sessions::new_token();
-    state.collection_runs.record(CompletedRun {
+    let run = CompletedRun {
         id: run_id.clone(),
         owner,
         collection: id,
         revision,
         generation,
         watermark,
-    });
+    };
+    let ids = runs_store::result_ids(&results);
+    let new_count = results["new_count"].as_i64().unwrap_or(0);
+    let boot = state.collection_runs.boot().to_string();
+    let change = db
+        .write(move |txn| runs_store::record(txn, &run, &boot, &ids, new_count, watermark))
+        .await
+        .map_err(engine_error)?;
     results["run_id"] = json!(run_id);
+    results["change"] = change;
     results["revision"] = json!(revision);
     Ok(response(results))
 }
@@ -212,16 +221,17 @@ async fn seen(
     let (_, _, owner) = context(&state, &headers)?;
     let db = Arc::clone(state.require_graph()?);
     let generation = db.generation();
-    let watermark = state
-        .collection_runs
-        .watermark(&owner, &id, &ack, generation)
-        .ok_or_else(run::stale)?;
+    let boot = state.collection_runs.boot().to_string();
     let current_db = db.clone();
     let advanced = db
         .write(move |txn| {
             if current_db.generation() != generation {
                 return Ok(false);
             }
+            let Some(watermark) = runs_store::watermark(txn, &owner, &id, &ack, generation, &boot)?
+            else {
+                return Ok(false);
+            };
             store::seen(txn, &owner, &id, ack.revision, watermark)
         })
         .await

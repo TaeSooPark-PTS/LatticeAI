@@ -1531,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1553,7 +1553,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-auth"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1572,7 +1572,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-backends"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1599,7 +1599,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-chat"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1625,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-computer"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "block2",
  "core-foundation",
@@ -1644,7 +1644,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "blake2",
@@ -1664,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "lattice-harness-api",
  "serde",
@@ -1675,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-api"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1683,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-host"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "flate2",
@@ -1751,7 +1751,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ipc"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "lattice-agent",
  "lattice-harness",
@@ -1767,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-jobs"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-memory"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "lattice-harness",
  "lattice-harness-api",
@@ -1797,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-rag"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "fs4",
@@ -1856,7 +1856,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-render"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "flate2",
  "lattice-ingest",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-sandbox"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "lattice-agent",
  "lattice-core",
@@ -4507,7 +4507,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "15.3.1"
+version = "15.4.0"
 dependencies = [
  "serde_json",
 ]
