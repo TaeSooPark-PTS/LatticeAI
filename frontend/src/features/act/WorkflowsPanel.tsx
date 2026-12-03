@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AutomationSuggestions } from "@/features/act/AutomationSuggestions";
 import { BrainEventTriggerForm } from "@/features/act/BrainEventTriggerForm";
 import { InstalledAutomations } from "@/features/act/InstalledAutomations";
+import { TaughtTasks } from "@/features/act/TaughtTasks";
 import { StepInspectorDrawer } from "@/features/act/StepInspectorDrawer";
 import { downloadJson, firstString } from "@/features/act/actHelpers";
 import {
@@ -173,6 +174,7 @@ export function WorkflowsPanel() {
     <div className="flex flex-col gap-4">
       <AutomationSuggestions language={language} />
       <InstalledAutomations language={language} />
+      <TaughtTasks language={language} />
       <DataPanel title={t(language, "act.automation.title")} result={recipes.data}>
         {(data) => {
           const items = asArray<Record<string, unknown>>((data as Record<string, unknown>).recipes);

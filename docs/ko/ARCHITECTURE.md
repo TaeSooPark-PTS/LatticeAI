@@ -2,7 +2,7 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
+현재 릴리스: **15.4.0 — Teach by Example**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
 
@@ -53,9 +53,10 @@ flowchart LR
 
 ## 실행과 데이터 경계
 
-- **네이티브 런타임.** 마크다운 수집과 키워드 검색은 Python 워커를 끈 상태에서도 동작합니다. PDF 텍스트 추출, DOCX, XLSX, PPTX, PDF 생성, 그리고 ONNX Runtime 기반 텍스트·이미지 임베딩과 텍스트 재랭킹도 Rust에서 처리합니다. 워커는 모델 로딩, 음성 전사, 일부 문서 형식의 파싱을 맡습니다. 호스트가 워커에 전달할 수 있는 경로는 [워커 허용 목록](../../rust/fixtures/worker_allowlist.json)에 있습니다.
+- **네이티브 런타임.** 마크다운 수집과 키워드 검색은 Python 워커를 끈 상태에서도 동작합니다. PDF 텍스트 추출, DOCX, XLSX, PPTX, PDF 생성, 그리고 ONNX Runtime 기반 텍스트·이미지 임베딩과 텍스트 재랭킹도 Rust에서 처리합니다. 음성 전사와 PDF 파싱도 네이티브입니다. Python 워커는 Apple Silicon의 MLX 추론만 맡으며, 실행기는 `LATTICEAI_ENABLE_MLX=1`일 때만 설치합니다. 호스트가 워커에 전달할 수 있는 여섯 경로는 [워커 허용 목록](../../rust/fixtures/worker_allowlist.json)에 있습니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 띄운 서버 프로세스도 종료합니다.
 - **승인.** 호스트가 인증과 워크스페이스 범위를 검사합니다. 기존 사용자 파일 변경에 승인이 필요하면 검토 센터를 거칩니다. 워크플로우 실행 상태를 저장하므로 재시작 후에도 승인 대기 단계를 포함해 이어갈 수 있습니다.
-- **저장과 네트워크.** 실행 중인 그래프는 SQLite에 저장합니다. 기본 네트워크 정책은 로컬 전용입니다. 클라우드 모델을 쓰려면 직접 활성화해야 하며 외부 전송 제어가 적용됩니다. 암호화된 `.latticebrain` 파일로 백업과 복원을 할 수 있습니다.
+- **업무 가르치기.** `lattice-core::task_spec`이 소유자 전용·버전 관리 업무 명세를 저장하며, 리비전은 시험 사례를 통과해야만 활성화됩니다. `lattice-retrieval`이 `/api/brain/task-specs/*`와 `/api/brain/whatif/*`를 제공하고, 필드를 원문 문장과 대조하며, 숫자를 정확한 십진수로 확인합니다(`lattice-core::numeric`, `ComputedReceipt`). 활성 규칙은 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP가 읽되 설치 스킬을 가리지 못합니다. `lattice-render::xlsx`는 정확한 고정소수점 셀과 근거 시트를 담은 다중 시트 통합 문서를 씁니다.
+- **저장과 네트워크.** 실행 중인 그래프는 SQLite에 저장합니다. 기본 네트워크 정책은 로컬 전용입니다. 클라우드 모델을 쓰려면 직접 활성화해야 하며 외부 전송 제어가 적용됩니다. 암호화된 `.latticebrain` 파일로 내구 워크플로·하네스 기억 사이드카 데이터베이스까지 포함해 백업과 복원을 할 수 있습니다.
 
 [그래프 스키마](kg-schema.md) · [신뢰 모델](TRUST_MODEL.md) · [모델 설정](MODEL_POLICY.md) · [워크플로우 스튜디오](WORKFLOW_DESIGNER.md)
 

@@ -24,21 +24,32 @@ pub const MCP_TOOLS: &[(&str, &str, &str)] = &[
 #[derive(Debug, Clone)]
 pub struct PlatformCatalog {
     skills_dir: PathBuf,
+    extra_dirs: Vec<PathBuf>,
 }
 
 impl PlatformCatalog {
     pub fn new(skills_dir: impl Into<PathBuf>) -> Self {
         Self {
             skills_dir: skills_dir.into(),
+            extra_dirs: Vec::new(),
         }
+    }
+
+    pub fn with_extra_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.extra_dirs.push(dir.into());
+        self
     }
 
     pub fn skills_dir(&self) -> &Path {
         &self.skills_dir
     }
 
+    fn installed(&self) -> Vec<lattice_platform::workspaceos::workspace::skills::InstalledSkill> {
+        scan_all(&self.skills_dir, &self.extra_dirs)
+    }
+
     fn skill_entries(&self) -> Vec<CatalogEntry> {
-        scan_installed_skills(&self.skills_dir)
+        self.installed()
             .into_iter()
             .map(|skill| CatalogEntry {
                 name: format!(
@@ -52,6 +63,21 @@ impl PlatformCatalog {
             })
             .collect()
     }
+}
+
+fn scan_all(
+    primary: &Path,
+    extra: &[PathBuf],
+) -> Vec<lattice_platform::workspaceos::workspace::skills::InstalledSkill> {
+    let mut found = scan_installed_skills(primary);
+    for dir in extra {
+        for skill in scan_installed_skills(dir) {
+            if !found.iter().any(|known| known.name == skill.name) {
+                found.push(skill);
+            }
+        }
+    }
+    found
 }
 
 fn identity_from_scope(scope: &CallScope) -> lattice_auth::Identity {
@@ -114,9 +140,10 @@ impl ToolCatalog for PlatformCatalog {
                 };
             };
             let dir = self.skills_dir.clone();
+            let extra = self.extra_dirs.clone();
             let wanted = skill_name.to_string();
             let found = tokio::task::spawn_blocking(move || {
-                scan_installed_skills(&dir)
+                scan_all(&dir, &extra)
                     .into_iter()
                     .find(|skill| skill.name == wanted)
             })
@@ -151,6 +178,40 @@ mod tests {
 
     fn scope() -> CallScope {
         CallScope::default()
+    }
+
+    #[test]
+    fn taught_task_skills_join_the_catalog_without_shadowing_installed_ones() {
+        let installed = tempfile::tempdir().expect("installed");
+        let taught = tempfile::tempdir().expect("taught");
+        for (root, name, description) in [
+            (installed.path(), "code_review", "Review code."),
+            (
+                taught.path(),
+                "task_handoff_abc123",
+                "Handoff (taught task).",
+            ),
+            (taught.path(), "code_review", "Shadow attempt."),
+        ] {
+            let path = root.join(name);
+            std::fs::create_dir_all(&path).expect("dir");
+            std::fs::write(
+                path.join("SKILL.md"),
+                format!("name: {name}\ndescription: {description}\n\nBody.\n"),
+            )
+            .expect("skill");
+        }
+        let catalog = PlatformCatalog::new(installed.path()).with_extra_dir(taught.path());
+        let entries = catalog.entries();
+        let review: Vec<&CatalogEntry> = entries
+            .iter()
+            .filter(|entry| entry.name == "skill.code_review")
+            .collect();
+        assert_eq!(review.len(), 1);
+        assert_eq!(review[0].summary, "Review code.");
+        assert!(entries
+            .iter()
+            .any(|entry| entry.name == "skill.task_handoff_abc123"));
     }
 
     #[test]

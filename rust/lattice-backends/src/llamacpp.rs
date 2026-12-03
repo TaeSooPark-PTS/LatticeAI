@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -87,11 +87,42 @@ impl KvSlots {
     }
 }
 
+pub trait ServerRelease: Send + Sync {
+    fn release(&self) -> BoxFuture<'_, HarnessResult<bool>>;
+}
+
+pub struct ManagedServerRelease {
+    servers: crate::runtime::servers::ServerManager,
+    label: String,
+}
+
+impl ManagedServerRelease {
+    pub fn new(servers: crate::runtime::servers::ServerManager, label: impl Into<String>) -> Self {
+        Self {
+            servers,
+            label: label.into(),
+        }
+    }
+}
+
+impl ServerRelease for ManagedServerRelease {
+    fn release(&self) -> BoxFuture<'_, HarnessResult<bool>> {
+        Box::pin(async move {
+            self.servers
+                .release(&self.label)
+                .await
+                .map_err(|error| HarnessError::backend(BACKEND, error.detail, true))
+        })
+    }
+}
+
 pub struct LlamaCppBackend {
     config: HttpBackendConfig,
     core: HttpCore,
     slots: KvSlots,
     in_flight: AtomicU32,
+    release: Option<Arc<dyn ServerRelease>>,
+    released: AtomicBool,
 }
 
 impl LlamaCppBackend {
@@ -102,7 +133,18 @@ impl LlamaCppBackend {
             core,
             slots: KvSlots::new(slot_count),
             in_flight: AtomicU32::new(0),
+            release: None,
+            released: AtomicBool::new(false),
         })
+    }
+
+    pub fn with_server_release(mut self, release: Arc<dyn ServerRelease>) -> Self {
+        self.release = Some(release);
+        self
+    }
+
+    pub fn process_released(&self) -> bool {
+        self.released.load(Ordering::SeqCst)
     }
 
     pub fn slots(&self) -> &KvSlots {
@@ -218,7 +260,7 @@ impl LlamaCppBackend {
         })
     }
 
-    async fn unload_inner(&self) -> HarnessResult<()> {
+    async fn erase_slots(&self) -> HarnessResult<()> {
         for (slot, _) in self.slots.assigned() {
             let url = self.core.url(&format!("/slots/{slot}?action=erase"));
             self.core
@@ -235,7 +277,22 @@ impl LlamaCppBackend {
                     other => other,
                 })?;
         }
+        Ok(())
+    }
+
+    async fn unload_inner(&self) -> HarnessResult<()> {
+        let erased = self.erase_slots().await;
+        let Some(release) = &self.release else {
+            erased?;
+            self.slots.clear();
+            return Ok(());
+        };
+        let released = release.release().await?;
+        if !released {
+            erased?;
+        }
         self.slots.clear();
+        self.released.store(released, Ordering::SeqCst);
         Ok(())
     }
 }

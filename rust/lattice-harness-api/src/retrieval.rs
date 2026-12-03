@@ -23,6 +23,8 @@ pub struct RetrievalQuery {
     pub top_k: usize,
     pub channels: Vec<RetrievalChannel>,
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub viewer: Option<String>,
     pub filters: BTreeMap<String, String>,
     pub expand_parents: bool,
     pub rerank: bool,
@@ -36,11 +38,24 @@ impl RetrievalQuery {
             top_k,
             channels: vec![RetrievalChannel::Bm25, RetrievalChannel::Dense],
             workspace_id: None,
+            viewer: None,
             filters: BTreeMap::new(),
             expand_parents: true,
             rerank: true,
             token_budget: 0,
         }
+    }
+
+    pub fn scoped(mut self, workspace_id: Option<&str>, viewer: Option<&str>) -> Self {
+        self.workspace_id = workspace_id
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string);
+        self.viewer = viewer
+            .map(str::trim)
+            .filter(|who| !who.is_empty())
+            .map(str::to_lowercase);
+        self
     }
 }
 

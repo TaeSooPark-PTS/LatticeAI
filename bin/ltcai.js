@@ -69,17 +69,46 @@ function ensureManagedPython() {
   return managedPython;
 }
 
-function resolveWorkerPython() {
+function workerCandidates() {
   const localPython = process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"];
-  const candidates = [
+  return [
     process.env.LATTICEAI_WORKER_PYTHON, process.env.LTCAI_PYTHON, managedPython,
     path.join(root, ".venv", ...localPython), path.join(root, "venv", ...localPython),
     process.env.PYTHON, "python3", "python",
   ].filter(Boolean);
-  for (const python of candidates) {
+}
+
+function existingWorkerPython() {
+  for (const python of workerCandidates()) {
     if (canImport(python, WORKER_MODULE)) return python;
   }
-  return ensureManagedPython() || candidates[0];
+  return null;
+}
+
+function mlxRequested(env) {
+  return ["LATTICEAI_ENABLE_MLX", "LTCAI_ENABLE_MLX"].some((key) => ["1", "true", "yes"].includes(String(env[key] || "").trim().toLowerCase()));
+}
+
+function workerPlan(env, platform = process.platform, arch = process.arch) {
+  if (env.LATTICEAI_WORKER_PYTHON) return "pinned";
+  if (platform !== "darwin" || arch !== "arm64") return "native-only";
+  return mlxRequested(env) ? "install" : "reuse";
+}
+
+function prepareWorker(env) {
+  const plan = workerPlan(env);
+  if (plan === "pinned") return;
+  if (plan === "native-only") {
+    env.LATTICEAI_WORKER_MODE ||= "disabled";
+    return;
+  }
+  const found = existingWorkerPython() || (plan === "install" ? ensureManagedPython() : null);
+  if (found) {
+    env.PYTHONPATH = [root, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+    env.LATTICEAI_WORKER_PYTHON = absoluteInterpreter(found);
+  } else {
+    env.LATTICEAI_WORKER_MODE ||= "disabled";
+  }
 }
 
 function whichHost() {
@@ -157,10 +186,7 @@ function needsWorker(args, env) {
 
 function launchHost(args) {
   const bin = ensureHostBinary();
-  if (needsWorker(args, process.env)) {
-    process.env.PYTHONPATH = [root, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
-    process.env.LATTICEAI_WORKER_PYTHON ||= absoluteInterpreter(resolveWorkerPython());
-  }
+  if (needsWorker(args, process.env)) prepareWorker(process.env);
   const child = spawn(bin, args, { stdio: "inherit" });
   const signals = ["SIGINT", "SIGTERM"];
   const handlers = signals.map((signal) => () => child.kill(signal));
@@ -190,4 +216,4 @@ if (require.main === module) {
   run(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }
 
-module.exports = { run };
+module.exports = { run, workerPlan, needsWorker };

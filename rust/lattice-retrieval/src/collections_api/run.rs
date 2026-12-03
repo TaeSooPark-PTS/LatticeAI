@@ -1,6 +1,3 @@
-use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
-
 use axum::response::Response;
 use lattice_core::viewer_scope::{
     conversation_derived_sql, private_visibility_sql, NODES_V2_OWNER_COLUMNS,
@@ -32,42 +29,21 @@ pub(super) struct CompletedRun {
     pub watermark: f64,
 }
 
-#[derive(Default)]
-pub(crate) struct CompletedRuns(Mutex<HashMap<Owner, VecDeque<CompletedRun>>>);
+pub(crate) struct CompletedRuns {
+    boot: String,
+}
+
+impl Default for CompletedRuns {
+    fn default() -> Self {
+        Self {
+            boot: lattice_auth::sessions::new_token(),
+        }
+    }
+}
 
 impl CompletedRuns {
-    pub(super) fn record(&self, run: CompletedRun) {
-        let mut by_owner = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if !by_owner.contains_key(&run.owner) && by_owner.len() >= 256 {
-            if let Some(evict) = by_owner.keys().next().cloned() {
-                by_owner.remove(&evict);
-            }
-        }
-        let runs = by_owner.entry(run.owner.clone()).or_default();
-        if runs.len() >= 128 {
-            runs.pop_front();
-        }
-        runs.push_back(run);
-    }
-
-    pub(super) fn watermark(
-        &self,
-        owner: &Owner,
-        collection: &str,
-        ack: &Acknowledgement,
-        generation: u64,
-    ) -> Option<f64> {
-        let by_owner = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        let runs = by_owner.get(owner)?;
-        runs.iter()
-            .find(|run| {
-                run.owner == *owner
-                    && run.collection == collection
-                    && run.id == ack.run_id
-                    && run.revision == ack.revision
-                    && run.generation == generation
-            })
-            .map(|run| run.watermark)
+    pub(super) fn boot(&self) -> &str {
+        &self.boot
     }
 }
 

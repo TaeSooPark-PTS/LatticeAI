@@ -132,6 +132,7 @@ pub struct McpState {
     pub auth: Arc<AuthState>,
     pub data_dir: PathBuf,
     pub skills_dir: PathBuf,
+    pub task_skills_dir: PathBuf,
     pub remote_mcps: Arc<Mutex<Vec<Value>>>,
     pub skills_market: Arc<Mutex<Vec<Value>>>,
     pub plugin_directory: Arc<Mutex<Vec<Value>>>,
@@ -144,6 +145,7 @@ impl McpState {
         Self {
             auth,
             skills_dir: resolve_skills_dir(&data_dir),
+            task_skills_dir: lattice_core::task_spec::skill::task_skills_dir(&data_dir),
             data_dir,
             remote_mcps: Arc::new(Mutex::new(parse_arr(CANNED_REMOTE_MCPS))),
             skills_market: Arc::new(Mutex::new(parse_arr(CANNED_SKILLS))),
@@ -160,6 +162,24 @@ impl McpState {
     pub fn with_skills_dir(mut self, dir: impl AsRef<Path>) -> Self {
         self.skills_dir = dir.as_ref().to_path_buf();
         self
+    }
+
+    pub fn skill_dirs(&self) -> [&Path; 2] {
+        [&self.skills_dir, &self.task_skills_dir]
+    }
+
+    pub fn skill_home(&self, name: &str) -> &Path {
+        let taught = crate::workspaceos::workspace::skills::scan_installed_skills(&self.skills_dir)
+            .iter()
+            .all(|skill| skill.name != name)
+            && crate::workspaceos::workspace::skills::scan_installed_skills(&self.task_skills_dir)
+                .iter()
+                .any(|skill| skill.name == name);
+        if taught {
+            &self.task_skills_dir
+        } else {
+            &self.skills_dir
+        }
     }
 
     fn custom_path(&self) -> PathBuf {

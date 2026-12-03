@@ -1,1 +1,0 @@
-import{bt as e,ht as t}from"./index-CCGqY9PY.js";import{n}from"./collections-AVrTsYWJ.js";function r(r){let i=t(e=>e.workspaceId);return e({queryKey:[`collections`,i],queryFn:n.list,enabled:r})}export{r as t};

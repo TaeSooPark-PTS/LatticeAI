@@ -12,6 +12,66 @@ pub struct SectionOverlay {
     pub edges: Vec<EdgeSpec>,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OverlayScope<'a> {
+    pub owner: Option<&'a str>,
+    pub workspace_id: Option<&'a str>,
+    pub visibility: Option<&'a str>,
+}
+
+impl<'a> OverlayScope<'a> {
+    pub fn new(owner: Option<&'a str>, workspace_id: Option<&'a str>) -> Self {
+        Self {
+            owner,
+            workspace_id,
+            visibility: None,
+        }
+    }
+
+    pub fn with_visibility(mut self, visibility: Option<&'a str>) -> Self {
+        self.visibility = visibility;
+        self
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.visibility
+            .map(str::trim)
+            .is_some_and(|value| value.eq_ignore_ascii_case("private"))
+    }
+
+    pub fn node_visibility(&self) -> Option<String> {
+        self.is_private().then(|| "private".to_string())
+    }
+
+    pub fn stamp(&self, metadata: &mut Map<String, Value>) {
+        if self.is_private() {
+            metadata.insert("visibility".into(), json!("private"));
+        }
+    }
+
+    pub fn node(
+        &self,
+        id: String,
+        node_type: &str,
+        title: String,
+        summary: String,
+        mut metadata: Map<String, Value>,
+    ) -> NodeSpec {
+        self.stamp(&mut metadata);
+        NodeSpec {
+            id,
+            node_type: node_type.into(),
+            title,
+            summary,
+            metadata,
+            raw: Map::new(),
+            owner: self.owner.map(str::to_string),
+            workspace_id: self.workspace_id.map(str::to_string),
+            visibility: self.node_visibility(),
+        }
+    }
+}
+
 impl SectionOverlay {
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty() && self.edges.is_empty()
@@ -49,9 +109,9 @@ pub fn build_overlay(
     chunks: &[ChunkPiece],
     chunk_ids: &[String],
     document_id: &str,
-    owner: Option<&str>,
-    workspace_id: Option<&str>,
+    scope: OverlayScope<'_>,
 ) -> SectionOverlay {
+    let workspace_id = scope.workspace_id;
     let mut overlay = SectionOverlay::default();
     if document_id.is_empty() {
         return overlay;
@@ -112,17 +172,13 @@ pub fn build_overlay(
         metadata.insert("source_node".into(), json!(document_id));
         metadata.insert("auto_extracted".into(), json!(true));
         metadata.insert("workspace_id".into(), json!(workspace_id));
-        overlay.nodes.push(NodeSpec {
-            id: section_id(document_id, path, workspace_id),
-            node_type: "Section".into(),
-            title: leaf(path).to_string(),
-            summary: path.clone(),
+        overlay.nodes.push(scope.node(
+            section_id(document_id, path, workspace_id),
+            "Section",
+            leaf(path).to_string(),
+            path.clone(),
             metadata,
-            raw: Map::new(),
-            owner: owner.map(str::to_string),
-            workspace_id: workspace_id.map(str::to_string),
-            visibility: None,
-        });
+        ));
 
         let parent = parent_path(path)
             .map(|ancestor| section_id(document_id, ancestor, workspace_id))
@@ -166,10 +222,10 @@ mod tests {
     #[test]
     fn a_document_with_no_headings_contributes_nothing() {
         let chunks = vec![piece("plain text", None), piece("more", None)];
-        let overlay = build_overlay(&chunks, &ids(2), "doc:1", None, None);
+        let overlay = build_overlay(&chunks, &ids(2), "doc:1", OverlayScope::default());
         assert!(overlay.is_empty());
         let headed = vec![piece("x", Some("A"))];
-        assert!(build_overlay(&headed, &ids(1), "", None, None).is_empty());
+        assert!(build_overlay(&headed, &ids(1), "", OverlayScope::default()).is_empty());
     }
 
     #[test]
@@ -179,7 +235,12 @@ mod tests {
             piece("store one", Some("아키텍처 > 저장소")),
             piece("store two", Some("아키텍처 > 저장소")),
         ];
-        let overlay = build_overlay(&chunks, &ids(3), "doc:1", Some("me@x"), Some("alpha"));
+        let overlay = build_overlay(
+            &chunks,
+            &ids(3),
+            "doc:1",
+            OverlayScope::new(Some("me@x"), Some("alpha")),
+        );
 
         let titles: Vec<&str> = overlay.nodes.iter().map(|n| n.title.as_str()).collect();
         assert_eq!(titles, ["아키텍처", "저장소"]);
@@ -223,7 +284,7 @@ mod tests {
     #[test]
     fn a_heading_whose_only_content_is_its_subsections_still_exists() {
         let chunks = vec![piece("deep", Some("A > B > C"))];
-        let overlay = build_overlay(&chunks, &ids(1), "doc:1", None, None);
+        let overlay = build_overlay(&chunks, &ids(1), "doc:1", OverlayScope::default());
         let titles: Vec<&str> = overlay.nodes.iter().map(|n| n.title.as_str()).collect();
         assert_eq!(titles, ["C", "B", "A"], "ancestors are filled in");
         let empty = overlay
@@ -248,7 +309,7 @@ mod tests {
     #[test]
     fn a_door_that_did_not_collect_chunk_ids_still_gets_its_outline() {
         let chunks = vec![piece("intro", Some("A")), piece("more", Some("A"))];
-        let overlay = build_overlay(&chunks, &[], "doc:1", None, None);
+        let overlay = build_overlay(&chunks, &[], "doc:1", OverlayScope::default());
         assert_eq!(overlay.nodes.len(), 1);
         assert!(overlay
             .edges
@@ -260,6 +321,6 @@ mod tests {
     #[test]
     fn a_blank_heading_is_no_heading() {
         let chunks = vec![piece("x", Some("   ")), piece("y", Some(""))];
-        assert!(build_overlay(&chunks, &ids(2), "doc:1", None, None).is_empty());
+        assert!(build_overlay(&chunks, &ids(2), "doc:1", OverlayScope::default()).is_empty());
     }
 }

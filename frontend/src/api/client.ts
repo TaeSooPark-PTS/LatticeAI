@@ -395,6 +395,8 @@ export const latticeApi = {
     post("/api/automation/install", { suggestion_id: suggestionId, enabled }, {}),
   runAutomationNow: (workflowId: string, dryRun = true) =>
     post("/api/automation/run-now", { workflow_id: workflowId, dry_run: dryRun }, {}),
+  taskSpecs: () => get("/api/brain/task-specs", { workspace_id: "", task_specs: [] }),
+  rollbackTaskSpec: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/rollback`, {}, {}),
   commandBriefing: () => get("/api/command/briefing", { sections: {}, quick_actions: [] }),
   permissionMode: () => get<PermissionModeState>("/api/permission-mode", {
     mode: "strict", label: "Strict", label_ko: "엄격", risk: "low",

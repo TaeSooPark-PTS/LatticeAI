@@ -7,6 +7,7 @@ use lattice_harness_api::memory::{
 use lattice_harness_api::{BoxFuture, HarnessResult};
 use rusqlite::{params, Connection};
 
+use crate::review;
 use crate::schema::{
     delete_row, ids_json, is_long_term, query_rows, redirect_references, row_by_id, storage_error,
     tags_json, tier_str, to_i64, StoredRow,
@@ -45,6 +46,7 @@ fn expire(
             params![row.record.id.as_str()],
         )
         .map_err(storage_error)?;
+        crate::review::clear_target(conn, &row.record.id)?;
         actions.push(ConsolidationAction::Expire { id: row.record.id });
     }
     Ok(())
@@ -126,7 +128,7 @@ fn merge(
     Ok(())
 }
 
-fn supersede(conn: &Connection, old: &MemoryId, new: &MemoryId) -> HarnessResult<()> {
+pub(crate) fn supersede(conn: &Connection, old: &MemoryId, new: &MemoryId) -> HarnessResult<()> {
     conn.execute(
         "UPDATE memory_records SET superseded_by = ?2, verified = 0 WHERE id = ?1",
         params![old.as_str(), new.as_str()],
@@ -145,6 +147,7 @@ fn quarantine(
     conn: &Connection,
     config: &MemoryConfig,
     since_ms: u64,
+    now_ms: u64,
     actions: &mut Vec<ConsolidationAction>,
 ) -> HarnessResult<()> {
     for row in window(conn, since_ms, "AND quarantined = 1")? {
@@ -167,12 +170,14 @@ fn quarantine(
         let reinforced = row.record.uses >= config.supersede_min_uses;
         if let [old] = live_conflicts.as_slice() {
             if reinforced && row.record.created_ms > old.record.created_ms {
-                supersede(conn, &old.record.id, &row.record.id)?;
-                actions.push(ConsolidationAction::Supersede {
-                    old: old.record.id.clone(),
-                    new_text: row.record.text.clone(),
-                });
-                continue;
+                review::stage(
+                    conn,
+                    &row,
+                    Some(&old.record.id),
+                    "reinforced contradiction would replace an existing memory",
+                    now_ms,
+                    actions,
+                )?;
             }
         }
         let conflict_ids: Vec<MemoryId> = live_conflicts
@@ -209,6 +214,7 @@ fn promote(
     conn: &Connection,
     config: &MemoryConfig,
     since_ms: u64,
+    now_ms: u64,
     actions: &mut Vec<ConsolidationAction>,
 ) -> HarnessResult<()> {
     for row in window(conn, since_ms, "AND quarantined = 0 AND verified = 0")? {
@@ -222,34 +228,24 @@ fn promote(
             continue;
         }
         let target = match &row.pending_supersedes {
-            Some(old) => row_by_id(conn, old)?.filter(StoredRow::is_live),
+            Some(old) => row_by_id(conn, old)?
+                .filter(StoredRow::is_live)
+                .filter(|old| old.record.id != record.id),
             None => None,
         };
-        match target {
-            Some(old) if old.record.id != record.id => {
-                supersede(conn, &old.record.id, &record.id)?;
-                actions.push(ConsolidationAction::Promote {
-                    id: record.id.clone(),
-                    to: record.tier,
-                });
-                actions.push(ConsolidationAction::Supersede {
-                    old: old.record.id,
-                    new_text: record.text.clone(),
-                });
-            }
-            _ => {
-                conn.execute(
-                    "UPDATE memory_records SET verified = 1, pending_supersedes = NULL \
-                     WHERE id = ?1",
-                    params![record.id.as_str()],
-                )
-                .map_err(storage_error)?;
-                actions.push(ConsolidationAction::Promote {
-                    id: record.id.clone(),
-                    to: record.tier,
-                });
-            }
-        }
+        let reason = match (&target, record.tier) {
+            (Some(_), _) => "would replace an existing memory",
+            (None, MemoryTier::Procedural) => "procedural memory awaiting confirmation",
+            (None, _) => "repeated or confident memory awaiting confirmation",
+        };
+        review::stage(
+            conn,
+            &row,
+            target.as_ref().map(|old| &old.record.id),
+            reason,
+            now_ms,
+            actions,
+        )?;
     }
     Ok(())
 }
@@ -265,8 +261,9 @@ impl SqliteMemoryStore {
         let mut actions = Vec::new();
         expire(&tx, self.config(), since_ms, &mut actions)?;
         merge(&tx, since_ms, &mut actions)?;
-        quarantine(&tx, self.config(), since_ms, &mut actions)?;
-        promote(&tx, self.config(), since_ms, &mut actions)?;
+        let now = (self.clock())();
+        quarantine(&tx, self.config(), since_ms, now, &mut actions)?;
+        promote(&tx, self.config(), since_ms, now, &mut actions)?;
         tx.commit().map_err(storage_error)?;
         Ok(ConsolidationReport { examined, actions })
     }

@@ -14,12 +14,112 @@ use sha2::{Digest, Sha256};
 
 use crate::contradiction::LexicalContradictionDetector;
 use crate::schema::{
-    delete_row, insert_row, is_long_term, open, query_rows, row_by_id, storage_error, tags_json,
-    tier_str, to_i64, StoredRow, DB_FILE_NAME,
+    delete_row, insert_row, is_long_term, open, query_rows, row_by_id, scan_rows, storage_error,
+    tags_json, tier_str, to_i64, StoredRow, DB_FILE_NAME,
 };
 use crate::text::{normalize, overlap, redact_secrets, reject_unstorable, token_key, token_set};
 
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+fn recall_clause(
+    query: &MemoryQuery,
+    min_confidence: f64,
+) -> (String, Vec<rusqlite::types::Value>) {
+    use rusqlite::types::Value;
+    let mut values = vec![Value::Real(min_confidence)];
+    let mut clause =
+        String::from("WHERE superseded_by IS NULL AND quarantined = 0 AND confidence >= ?1");
+    if query.verified_only {
+        clause.push_str(" AND verified = 1");
+    }
+    if !query.tiers.is_empty() {
+        let mut tiers: Vec<&str> = query.tiers.iter().map(|tier| tier_str(*tier)).collect();
+        tiers.sort_unstable();
+        tiers.dedup();
+        let mut slots = Vec::new();
+        for tier in tiers {
+            values.push(Value::Text(tier.to_string()));
+            slots.push(format!("?{}", values.len()));
+        }
+        clause.push_str(&format!(" AND tier IN ({})", slots.join(", ")));
+    }
+    match &query.session {
+        Some(session) => {
+            values.push(Value::Text(session.as_str().to_string()));
+            clause.push_str(&format!(
+                " AND (tier != 'working' OR session = ?{})",
+                values.len()
+            ));
+        }
+        None => clause.push_str(" AND tier != 'working'"),
+    }
+    (clause, values)
+}
+
+struct Ranked {
+    score: f64,
+    record: MemoryRecord,
+}
+
+impl Ranked {
+    fn rank(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .score
+            .total_cmp(&self.score)
+            .then_with(|| other.record.last_used_ms.cmp(&self.record.last_used_ms))
+            .then_with(|| other.record.created_ms.cmp(&self.record.created_ms))
+            .then_with(|| self.record.id.cmp(&other.record.id))
+    }
+}
+
+impl PartialEq for Ranked {
+    fn eq(&self, other: &Self) -> bool {
+        self.rank(other).is_eq()
+    }
+}
+
+impl Eq for Ranked {}
+
+impl PartialOrd for Ranked {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ranked {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.rank(other)
+    }
+}
+
+struct TopK {
+    limit: usize,
+    heap: std::collections::BinaryHeap<Ranked>,
+}
+
+impl TopK {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            heap: std::collections::BinaryHeap::with_capacity(limit.min(1024).saturating_add(1)),
+        }
+    }
+
+    fn offer(&mut self, score: f64, record: MemoryRecord) {
+        self.heap.push(Ranked { score, record });
+        if self.heap.len() > self.limit {
+            self.heap.pop();
+        }
+    }
+
+    fn into_sorted(self) -> Vec<MemoryRecord> {
+        self.heap
+            .into_sorted_vec()
+            .into_iter()
+            .map(|ranked| ranked.record)
+            .collect()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemoryConfig {
@@ -132,6 +232,10 @@ impl SqliteMemoryStore {
 
     pub fn config(&self) -> &MemoryConfig {
         &self.config
+    }
+
+    pub(crate) fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -447,37 +551,20 @@ impl SqliteMemoryStore {
         } else {
             0.0
         };
-        let mut clause =
-            String::from("WHERE superseded_by IS NULL AND quarantined = 0 AND confidence >= ?1");
-        if query.verified_only {
-            clause.push_str(" AND verified = 1");
-        }
-        let rows = query_rows(&self.conn(), &clause, params![min_confidence])?;
+        let (clause, values) = recall_clause(&query, min_confidence);
         let wanted = token_set(&query.text);
-        let mut scored: Vec<(f64, MemoryRecord)> = rows
-            .into_iter()
-            .map(|row| row.record)
-            .filter(|record| !query.verified_only || record.verified)
-            .filter(|record| query.tiers.is_empty() || query.tiers.contains(&record.tier))
-            .filter(|record| {
-                record.tier != MemoryTier::Working
-                    || (query.session.is_some() && record.session == query.session)
-            })
-            .filter_map(|record| lexical_score(&wanted, &record).map(|score| (score, record)))
-            .collect();
-        scored.sort_by(|left, right| {
-            right
-                .0
-                .total_cmp(&left.0)
-                .then_with(|| right.1.last_used_ms.cmp(&left.1.last_used_ms))
-                .then_with(|| right.1.created_ms.cmp(&left.1.created_ms))
-                .then_with(|| left.1.id.cmp(&right.1.id))
-        });
-        Ok(scored
-            .into_iter()
-            .take(query.top_k)
-            .map(|(_, record)| record)
-            .collect())
+        let mut best = TopK::new(query.top_k);
+        scan_rows(
+            &self.conn(),
+            &clause,
+            rusqlite::params_from_iter(values.iter()),
+            |row| {
+                if let Some(score) = lexical_score(&wanted, &row.record) {
+                    best.offer(score, row.record);
+                }
+            },
+        )?;
+        Ok(best.into_sorted())
     }
 
     fn touch_now(&self, ids: Vec<MemoryId>) -> HarnessResult<()> {
@@ -522,6 +609,7 @@ impl SqliteMemoryStore {
             params![id.as_str()],
         )
         .map_err(storage_error)?;
+        crate::review::clear_target(&tx, id)?;
         tx.commit().map_err(storage_error)?;
         if removed == 0 {
             return Err(HarnessError::not_found(format!("memory record {id}")));

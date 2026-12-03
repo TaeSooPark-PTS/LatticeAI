@@ -85,6 +85,7 @@ mod archive;
 mod archive_blobs;
 mod archive_merge;
 mod archive_restore;
+mod archive_sidecars;
 mod archive_tables;
 mod bounded_io;
 mod crypto;

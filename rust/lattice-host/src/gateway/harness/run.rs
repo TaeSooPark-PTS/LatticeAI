@@ -55,6 +55,16 @@ pub struct RunBody {
     pub session: Option<String>,
     #[serde(default)]
     pub task_kind: Option<TaskKind>,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunCaller {
+    pub email: String,
+    pub role: String,
+    pub workspace_id: Option<String>,
+    pub viewer: Option<String>,
 }
 
 pub fn refuse(status: StatusCode, error: &str, detail: impl Into<String>) -> Response {
@@ -115,13 +125,14 @@ fn run_policy(runtime: &HarnessRuntime, allow_cloud: bool) -> Arc<dyn PolicyEngi
 pub fn plan_run(
     runtime: &HarnessRuntime,
     router: Arc<dyn ModelRouter>,
-    email: &str,
-    role: &str,
+    caller: &RunCaller,
     body: &RunBody,
     autonomy: AutonomyMode,
     sink: Arc<dyn TrajectorySink>,
 ) -> HarnessResult<RunPlan> {
     let settings = runtime.settings();
+    let email = caller.email.as_str();
+    let role = caller.role.as_str();
     let mut broker = ProposalApprovalBroker::new(runtime.proposals());
     if !email.is_empty() {
         broker = broker.with_user_email(email);
@@ -132,7 +143,7 @@ pub fn plan_run(
         RegistryContext {
             scope: CallScope {
                 user_email: (!email.is_empty()).then(|| email.to_string()),
-                workspace_id: None,
+                workspace_id: caller.workspace_id.clone(),
             },
             role: (!role.is_empty()).then(|| role.to_string()),
             approvals: Some(Arc::clone(&approvals)),
@@ -183,6 +194,8 @@ pub fn plan_run(
         .map(SessionId::new);
     request.task_kind = body.task_kind.unwrap_or(TaskKind::Execute);
     request.workspace_root = Some(settings.workspace_root.to_string_lossy().into_owned());
+    request.workspace_id = caller.workspace_id.clone();
+    request.viewer = caller.viewer.clone();
     request.focus_files = body.focus_files.clone();
     request.sensitive = body.sensitive;
     Ok(RunPlan {
@@ -313,15 +326,25 @@ pub async fn run(
     runtime.retrieval_models().current().await;
     let (record_tx, record_rx) = mpsc::unbounded_channel();
     let sink: Arc<dyn TrajectorySink> = Arc::new(ChannelSink { sender: record_tx });
-    let plan = match plan_run(
-        &runtime,
-        router,
+    let workspace_id = match lattice_auth::resolve_workspace_scope(
+        &headers,
+        None,
+        body.workspace_id.as_deref(),
         &identity.email,
-        &identity.role,
-        &body,
-        autonomy,
-        sink,
+        runtime.resolver(),
+        lattice_auth::ScopeMode::Read,
+        false,
     ) {
+        Ok(workspace) => workspace,
+        Err(response) => return response,
+    };
+    let caller = RunCaller {
+        email: identity.email.clone(),
+        role: identity.role.clone(),
+        workspace_id,
+        viewer: runtime.auth().graph_viewer(&identity.email),
+    };
+    let plan = match plan_run(&runtime, router, &caller, &body, autonomy, sink) {
         Ok(plan) => plan,
         Err(error) => {
             return refuse(

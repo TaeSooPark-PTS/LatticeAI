@@ -2,7 +2,7 @@
 
 # Lattice AI 코드 샌드박스
 
-현재 릴리스: **15.3.1 — Native Runtime, Living Studio**.
+현재 릴리스: **15.4.0 — Teach by Example**.
 
 이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
 

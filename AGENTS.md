@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.3.1 — Native Runtime, Living Studio**.
+Current release: **15.4.0 — Teach by Example**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -159,6 +159,7 @@ Knowledge Graph changes must:
 - Preserve read compatibility
 - Preserve migration safety
 - Preserve single-writer `GraphWriter` guarantees (`rust/lattice-core/src/graph_write/`)
+- Keep new ledgers additive and local-only (`task_specs`, `task_spec_revisions`, `task_spec_events`, `whatif_scenarios`, `collection_runs`, `memory_reviews`), and keep them and the durable-workflow and harness-memory sidecar databases inside `.latticebrain` backups
 
 ---
 
@@ -214,6 +215,23 @@ evaluated; changes to them must keep these invariants:
   review proposals (source `change_proposal`) and applied exactly as
   reviewed, only on approval. Never let an autonomous path mutate or delete
   existing user content directly.
+- Taught task specs (`rust/lattice-core/src/task_spec/`) follow the same
+  rule: only the owner edits a spec, a model may only *propose* a rule, a
+  revision activates only after its trial cases pass, every run pins the
+  revision it used, and rollback restores the previous active revision and
+  re-projects the `skill.*` package under `data_dir/task_skills`. Field
+  adjudication must refuse a value with no matching source sentence
+  (report it as undecided) and must refuse instructions found inside a
+  document as rules. Installed skills always win a name collision with a
+  taught skill on every surface (agent catalog, harness registry, MCP).
+- Harness memory consolidation (`rust/lattice-memory/src/review.rs`) never
+  promotes or supersedes on its own: both are staged in `memory_reviews` and
+  applied only by `approve_review`; a rejected review is never restaged.
+- Model handoff (`kernel/workflow/handoff.rs`) is checksummed
+  (`lattice.workflow.handoff.v1`). The receiving side must call
+  `verify_handoff` / `DurableWorkflowStore::accept_handoff`, which refuse a
+  tampered body, another workflow or workspace, and a run whose ledger no
+  longer holds a step the handoff reports as completed.
 
 ---
 

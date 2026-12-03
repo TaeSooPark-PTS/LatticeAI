@@ -58,6 +58,7 @@ pub enum ToolCallingMode {
     ConstrainedDecoding,
     JsonRepair,
     ReAct,
+    Guided,
 }
 
 impl ToolCallingMode {
@@ -67,6 +68,7 @@ impl ToolCallingMode {
             ToolCallingMode::ConstrainedDecoding => "constrained_decoding",
             ToolCallingMode::JsonRepair => "json_repair",
             ToolCallingMode::ReAct => "react",
+            ToolCallingMode::Guided => "guided",
         }
     }
 }

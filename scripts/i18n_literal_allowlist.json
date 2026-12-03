@@ -5,6 +5,12 @@
     ],
     "reason": "Product brand name"
   },
+  "frontend/src/features/act/TaughtTasks.tsx": {
+    "findings": [
+      "JSX expression: skill."
+    ],
+    "reason": "Tool namespace identifier shared by agents, the harness, and MCP"
+  },
   "frontend/src/features/brain/MessageMarkdown.tsx": {
     "findings": [
       "JSX expression: text"

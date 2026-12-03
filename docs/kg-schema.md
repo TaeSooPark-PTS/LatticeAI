@@ -2,10 +2,10 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.3.1 — Native Runtime, Living Studio**.
+Current release: **15.4.0 — Teach by Example**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
-Implementation: `lattice_brain/graph/schema.py`
+Implementation: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
 
 ---
 
@@ -191,10 +191,8 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 Implementation: since v11.6.0 the single entry point is Rust's native ingest
 door (`lattice-ingest` → `lattice_core::graph_write`), which normalizes files,
 local folders, URLs, browser tabs, and text into this shape.
-`lattice_brain/ingestion/` now holds only the shared vocabulary (routing
-constants, DTOs, content hashing, and extraction quality scoring); v11.8.0
-removed the last leftover `IngestionPipeline` capability-probe class together
-with its sole route.
+Routing constants, content hashing, and extraction quality scoring live in
+`lattice-ingest`; the Python `lattice_brain/` package was removed in 15.3.0.
 
 ---
 
@@ -230,12 +228,12 @@ with its sole route.
 
 ## Migration (Legacy → v2)
 
-Legacy `nodes` / `edges` tables created by `lattice_brain/graph/store.py`
-(formerly `knowledge_graph.py`) used free-form string types (including Korean
-verb strings). `lattice_brain/graph/schema.py` carries `_LEGACY_EDGE_MAP` and
-`_LEGACY_NODE_MAP` to normalize them into canonical enums (see the
-[Korean mirror](./ko/kg-schema.md) or `lattice_brain/graph/schema.py` for the
-exact legacy Korean verb literals):
+Legacy `nodes` / `edges` tables written by pre-v2 releases used free-form
+string types (including Korean verb strings).
+`rust/lattice-core/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
+`LEGACY_NODE_MAP` to normalize them into canonical enums (see the
+[Korean mirror](./ko/kg-schema.md) or `taxonomy.rs` for the exact legacy
+Korean verb literals):
 
 | Legacy Edge Family (Korean / Free-Form Verbs) | → v2 `EdgeType` |
 |-----------------------------------------------|-----------------|
@@ -262,11 +260,11 @@ exact legacy Korean verb literals):
 
 ### Execution
 
-Migration runs **automatically on server startup** without a separate CLI: when
-`knowledge_graph.KnowledgeGraphStore` opens, it creates/heals the v2 schema
-(`lattice_brain.graph.schema.KGStoreV2.init_schema` — additive columns healed
-in-place via `ALTER`, `edges_v2` key changes rebuilt via create → copy → swap)
-and backfills legacy data into v2. Existing `nodes` / `edges` tables are not
+Migration runs **automatically on host startup** without a separate CLI: when
+`GraphWriter::bootstrap` runs, `graph_write::schema::bootstrap` creates or heals
+the v2 schema (additive columns healed in place via `ALTER`, `edges_v2` key
+changes rebuilt via create → copy → swap, and a stale projection version
+re-projected from the legacy tables) and backfills legacy data into v2. Existing `nodes` / `edges` tables are not
 dropped. In format v4, `nodes_v2` / `edges_v2` are the write master while
 legacy tables are updated inside the same transaction as a compatibility
 projection for older import/API consumers. Databases with pre-existing graph
@@ -294,7 +292,7 @@ switching and record `PRAGMA user_version=4` and
 
 - Dimension: set by the active embedder (the installed ONNX text model's
   dimension, 384 for the hash fallback); `LATTICEAI_VECTOR_DIM` overrides it
-- Storage: SQLite `BLOB` column packed via `struct.pack('<{n}f', …)`
+- Storage: SQLite `BLOB` column of little-endian `f32` values (`lattice-core::embeddings`)
 - Search: defaults to native HNSW with exact cosine rescoring
   (`hnsw+rescore`). Workspace and lifecycle filters constrain the rescoring
   queries. Search falls back to the exact scan when there are too few eligible
@@ -315,29 +313,40 @@ switching and record `PRAGMA user_version=4` and
 
 ---
 
-## Usage (Python)
+## Usage (Rust)
 
-`KGStoreV2` is **schema, initialization, and statistics only** — older
-documented native APIs (`Node`/`Edge` dataclasses, `upsert_node`,
-`upsert_edge`, `neighbors`, `search_similar`) were removed and do not exist.
-All data reads and writes go through `knowledge_graph.KnowledgeGraphStore`:
+All graph writes go through the single-writer `GraphWriter`
+(`lattice_core::graph_write`). Ingestion, conversations, curation, and imports
+call its typed methods (`upsert_nodes`, `upsert_edges`,
+`upsert_graph_overlay`), which normalize edge types to canonical `EdgeType`
+values and refuse free strings. Reads go through `lattice_core::read` and the
+retrieval crate. From a shell, the same paths are reachable through the host:
 
-```python
-from lattice_brain.graph.schema import KGStoreV2, NodeType, EdgeType
-from knowledge_graph import KnowledgeGraphStore
-
-store = KnowledgeGraphStore(db_path, blob_dir)
-
-# Write: every ingest path goes through _upsert_node/_upsert_edge,
-# normalizing edge types to canonical EdgeType values (free strings blocked).
-store.ingest_message("user", "Share project schedule", user_email="me@example.com")
-
-# Read: search (FTS5/LIKE), vector_search, graph, traverse
-matches = store.search("project")["matches"]
-
-# v2 statistics (normalized type distribution)
-print(KGStoreV2(store.db_path).stats())
+```bash
+lattice-host ingest --port 14825 ./meeting-notes.md
+lattice-host search --port 14825 --mode keyword Aurora
 ```
+
+`graph_write::schema::schema_versions()` reports the projection and DB format
+versions, and `GET /api/index/status` reports index and FTS readiness.
+
+## Ledgers Outside the Fact Graph (15.4.0)
+
+These additive, local-only tables live in the same SQLite file but are never
+projected as graph nodes, so a scenario or a rule can never be retrieved as a
+fact:
+
+- `task_specs`, `task_spec_revisions`, `task_spec_events`: taught task specs,
+  their immutable revisions, and activation history (`lattice-core::task_spec`).
+  Corrections that produced a rule are recorded in `knowledge_corrections`
+  with target kind `task_spec`.
+- `whatif_scenarios`: saved what-if calculations with their inputs and
+  computed receipts (`lattice-core::scenario_store`).
+- `collection_runs`: per-owner collection run history with result-id hashes
+  and watermarks (128 runs per owner).
+
+`.latticebrain` archives record row counts for these ledgers in the manifest
+`ledgers` map.
 
 ### v4 Columns (T3b/T3c)
 

@@ -19,6 +19,7 @@ mod folder;
 pub mod http;
 pub(crate) mod ingest;
 mod interop;
+mod jobs_checkpoint;
 mod jobs_store;
 mod knowledge;
 mod local;
@@ -283,6 +284,8 @@ pub struct LocalFilesState {
     version: String,
     watch_scan: Arc<tokio::sync::Mutex<()>>,
     workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
+    active_jobs: jobs_checkpoint::ActiveJobs,
+    ocr_provider: Option<Arc<dyn crate::document_structure::OcrVisionProvider>>,
 }
 
 impl std::fmt::Debug for LocalFilesState {
@@ -311,7 +314,21 @@ impl LocalFilesState {
             version: env!("CARGO_PKG_VERSION").to_string(),
             watch_scan: Arc::new(tokio::sync::Mutex::new(())),
             workspaces: None,
+            active_jobs: jobs_checkpoint::ActiveJobs::default(),
+            ocr_provider: None,
         }
+    }
+
+    pub fn with_ocr_provider(
+        mut self,
+        provider: Arc<dyn crate::document_structure::OcrVisionProvider>,
+    ) -> Self {
+        self.ocr_provider = Some(provider);
+        self
+    }
+
+    pub fn ocr_provider(&self) -> Option<&dyn crate::document_structure::OcrVisionProvider> {
+        self.ocr_provider.as_deref()
     }
 
     pub fn with_workspaces(mut self, workspaces: Arc<dyn lattice_auth::WorkspaceResolver>) -> Self {
@@ -342,6 +359,10 @@ impl LocalFilesState {
     pub fn with_seam(mut self, seam: WorkerSeamClient) -> Self {
         self.seam = Some(seam);
         self
+    }
+
+    fn active_jobs(&self) -> &jobs_checkpoint::ActiveJobs {
+        &self.active_jobs
     }
 
     pub fn graph(&self) -> Option<&GraphWriter> {

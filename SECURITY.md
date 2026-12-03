@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.3.1 — Native Runtime, Living Studio**.
+Current release: **15.4.0 — Teach by Example**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.3.1** (the
+The public Git tree keeps release history from **13.0.0 through 15.4.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.3.x (latest) | Supported |
+| 15.4.x (latest) | Supported |
+| 15.3.x | Supported |
 | 15.1.x | Supported |
 | 14.9.x | Supported |
 | 14.8.x | Supported |
@@ -183,6 +184,18 @@ responsibilities map to explicit domain addresses:
 - Secret-like values and PII are centrally redacted (`lattice-core::redact`)
   before logs, audit payloads, `LoopTrace`, cloud egress, and posture-gated
   `GET /host/diagnostics`.
+- Taught task specs (15.4.0) are owner-only. A model can only propose a rule;
+  activation requires passing trial cases, and runs pin a revision. The field
+  adjudicator refuses instructions found inside source documents as rules
+  (indirect prompt injection) and reports values without a matching source
+  sentence as undecided. Taught `skill.*` packages can never shadow an
+  installed skill in the agent catalog, the harness registry, or MCP.
+- `/harness/run` resolves the caller's workspace and viewer before retrieval,
+  and structure overlay nodes inherit `private`, so a private upload never
+  reaches another user's harness context. Harness catalog projections of
+  `skill.*` and `mcp.*` tools are read-only.
+- Model handoff checkpoints are SHA-256 bound and are accepted only for the
+  same workflow and workspace, through `load_scoped` isolation.
 
 ### External Communication
 
@@ -222,6 +235,12 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 - Documents and uploads are scoped by workspace only; there is no per-user
   privacy for them inside a workspace.
 - Administrator export, backup, and share routes are not viewer-filtered.
+- Since 15.4.0, `.latticebrain` archives also carry the durable-workflow and
+  harness-memory databases. Treat an archive as containing every workflow and
+  harness memory on the host. Restores verify each sidecar's SHA-256 and SQLite
+  integrity and keep the replaced file under `sidecar_backups/`.
+- Collection run history (`collection_runs`) and what-if scenarios are
+  local-only and scoped to their owner.
 
 ## Public Deployment Guidance
 

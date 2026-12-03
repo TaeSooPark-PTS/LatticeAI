@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.3.1)
+# Lattice AI — 운영 가이드 (v15.4.0)
 
-> **상태: 정본 (15.3.1)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.4.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -176,6 +176,26 @@ pip install --upgrade ltcai
 - Linux와 Windows 백엔드는 호스트 허용 목록을 강제할 수 없으므로
   `NetworkPolicy::Allowlist`는 거부합니다.
 - 자세한 내용: [코드 샌드박스](SANDBOX.md).
+
+### 6.7 15.4.0으로 업그레이드
+- 스키마 변경은 모두 추가형입니다. `task_specs`, `task_spec_revisions`,
+  `task_spec_events`, `whatif_scenarios`, `collection_runs`, `memory_reviews`와
+  `ingestion_jobs`의 `plan_json`, `cursor`, `cursor_path` 열은 처음 사용할 때
+  만들어지며 기존 행은 다시 쓰지 않습니다.
+- 폴더 가져오기는 이제 16개 파일마다 체크포인트를 남깁니다. 충돌이나 재시작 뒤에는
+  `POST /api/ingestion/jobs/{job_id}/resume`으로 마지막 완료 경로부터 이어 가세요. 15.4.0 이전에
+  만든 작업은 `not_resumable`로 보고됩니다.
+- `.latticebrain` 백업에 `durable_workflows.sqlite`와 `harness_memory.sqlite`가
+  포함됩니다. 교체 복원은 바꾸기 전에 라이브 사본을
+  `<데이터 디렉터리>/sidecar_backups/<이름>.pre-restore-<시각>`에 저장합니다. 필요 없어진
+  스냅샷은 직접 지우세요.
+- `ltcai`는 Apple Silicon에서 `LATTICEAI_ENABLE_MLX=1`일 때만 Python MLX 환경을
+  만듭니다. 다른 기기에서는 워커를 직접 고정하지 않았다면
+  `LATTICEAI_WORKER_MODE=disabled`로 설정합니다.
+- llama.cpp나 vLLM의 마지막 모델을 내리면 이제 호스트가 띄운 서버 프로세스도
+  종료되며, 다음 로드 때 다시 시작됩니다.
+- 하네스 기억 승격은 검토 대기열에서 기다립니다. 대기 중인 항목은 승인되기 전까지
+  회상 결과를 바꾸지 않습니다.
 
 ## 7. 공개 서버 체크리스트
 

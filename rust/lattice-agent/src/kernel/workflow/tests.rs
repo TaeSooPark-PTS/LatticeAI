@@ -340,3 +340,48 @@ fn a_step_challenge_expires_and_cannot_be_used_for_a_different_step() {
         .consume_step_approval("first", &current, Some("owner"), expiry)
         .is_err());
 }
+
+#[test]
+fn a_stored_run_exports_a_handoff_that_only_its_workspace_can_accept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = DurableWorkflowStore::new(dir.path());
+    let spec = WorkflowSpec {
+        workflow_id: "wf_store_handoff".into(),
+        goal: "handoff".into(),
+        user_email: None,
+        workspace_id: Some("team".into()),
+        rollback_on_failure: true,
+        steps: vec![WorkflowStepSpec {
+            step_id: "only".into(),
+            title: "Only".into(),
+            action: "read".into(),
+            args: json!({}),
+            depends_on: vec![],
+            mutating: false,
+            requires_approval: false,
+            max_retries: 0,
+            rollback_path: None,
+            consulted_node_ids: vec!["node".into()],
+        }],
+    };
+    store.create(spec, 1.0).expect("create");
+    let checkpoint = store
+        .export_handoff("wf_store_handoff", "team", "cloud:large", 2.0)
+        .expect("export");
+    assert_eq!(checkpoint.body.remaining, ["only"]);
+    assert_eq!(checkpoint.body.evidence_node_ids, ["node"]);
+    assert_eq!(
+        store
+            .accept_handoff(&checkpoint, "team", 3.0)
+            .expect("accept"),
+        ["only"]
+    );
+    assert!(store
+        .accept_handoff(&checkpoint, "personal", 3.0)
+        .unwrap_err()
+        .contains("workspace isolation"));
+    assert!(store
+        .export_handoff("missing", "team", "m", 2.0)
+        .unwrap_err()
+        .contains("not found"));
+}

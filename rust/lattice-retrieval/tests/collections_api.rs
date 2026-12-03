@@ -248,6 +248,7 @@ async fn every_run_checks_current_membership_and_the_acknowledgement_checks_revi
     assert!(ids.contains(own_private.as_str()), "{initial}");
     assert!(!ids.contains(foreign.as_str()), "{initial}");
     assert_eq!(initial["new_count"], ids.len());
+    assert_eq!(initial["change"]["first_run"], true, "{initial}");
     let graph_path = "/knowledge-graph/graph?layout=precomputed&limit=500";
     let (_, graph) = install
         .call(Method::GET, graph_path, "team", &install.token, json!({}))
@@ -315,6 +316,21 @@ async fn every_run_checks_current_membership_and_the_acknowledgement_checks_revi
     }).unwrap();
     let (_, next) = install.collection(Method::POST, &run, json!({})).await;
     assert_eq!(next["new_count"], 1, "{next}");
+    assert_eq!(next["change"]["changed"], true, "{next}");
+    assert_eq!(next["change"]["previous_run"], initial["run_id"]);
+    assert!(next["change"]["added"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|id| *id == late));
+    let persisted: i64 = install
+        .graph
+        .store()
+        .with_read_conn(|conn| {
+            Ok(conn.query_row("SELECT COUNT(*) FROM collection_runs", [], |row| row.get(0))?)
+        })
+        .unwrap();
+    assert_eq!(persisted, 2);
     assert!(next["matches"]
         .as_array()
         .unwrap()

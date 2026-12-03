@@ -2,6 +2,7 @@ mod docx;
 mod html;
 mod ooxml;
 pub mod pdf;
+pub mod pdf_walk;
 mod pptx;
 mod xlsx;
 
@@ -113,12 +114,9 @@ fn parse_bytes(
 ) -> Result<Map<String, Value>, ParseError> {
     if matches!(format, Format::Pdf) {
         let parsed = match pdf::parse(bytes) {
-            Err(ParseError::Pdf(_)) if bytes.starts_with(b"%PDF-") => pdf::ParseOutcome {
-                text: String::new(),
-                pages: Vec::new(),
-                tables: Vec::new(),
-                needs_ocr_fallback: true,
-            },
+            Err(ParseError::Pdf(_)) if bytes.starts_with(b"%PDF-") => {
+                pdf::ParseOutcome::unreadable()
+            }
             result => result?,
         };
         let mut output = TextOutput::default();
@@ -145,6 +143,10 @@ fn parse_bytes(
                         "page": page.page,
                         "chars": page.chars,
                         "preview": page.text.chars().take(PREVIEW_CHARS).collect::<String>(),
+                        "layer": page.layer.as_str(),
+                        "glyphs": page.glyphs,
+                        "broken_glyphs": page.broken_glyphs,
+                        "images": page.images,
                     }))
                     .collect::<Vec<_>>()),
             ),
@@ -153,6 +155,7 @@ fn parse_bytes(
                 "needs_ocr_fallback".into(),
                 json!(parsed.needs_ocr_fallback),
             ),
+            ("pdf_layer".into(), json!(parsed.layer.as_str())),
         ]));
     }
     let mut output = TextOutput::default();

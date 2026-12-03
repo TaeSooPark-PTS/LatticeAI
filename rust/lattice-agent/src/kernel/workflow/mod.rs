@@ -1,6 +1,7 @@
 mod cancel;
 mod dag;
 mod executor;
+mod handoff;
 mod provenance;
 mod recovery;
 mod sqlite_store;
@@ -15,6 +16,10 @@ pub use dag::{
 };
 pub use executor::{
     event_payload, StepExecOutput, WorkflowAdvanceOutcome, WorkflowRunEvent, MAX_PARALLEL_STEPS,
+};
+pub use handoff::{
+    build_handoff, handoff_value, verify_handoff, HandoffBody, HandoffCheckpoint, HandoffQuestion,
+    HandoffRefusal, HandoffStep, HANDOFF_SCHEMA,
 };
 pub use provenance::compute_idempotency_key;
 pub use recovery::{StepReceipt, WorkflowRunRecord, WorkflowStepState};

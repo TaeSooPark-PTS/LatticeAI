@@ -214,7 +214,8 @@ impl Orchestrator {
             }
         }
         if let Some(retriever) = &self.deps.retriever {
-            let query = RetrievalQuery::hybrid(request.task.clone(), self.config.retrieval_top_k);
+            let query = RetrievalQuery::hybrid(request.task.clone(), self.config.retrieval_top_k)
+                .scoped(request.workspace_id.as_deref(), request.viewer.as_deref());
             if let Ok(result) = retriever.retrieve(query).await {
                 for chunk in result.chunks {
                     let source = format!("{}#{}", chunk.source, chunk.chunk_id);
@@ -522,7 +523,7 @@ impl Orchestrator {
         state.usage.add(response.usage);
         state.cost_usd += lane.profile.cost_usd(&response.usage);
 
-        let parsed = parse(lane.mode, &response);
+        let parsed = parse(lane.mode, &response, &specs);
         context.recorder.emit(TrajectoryEvent::ModelCall {
             model: model.clone(),
             mode: lane.mode,

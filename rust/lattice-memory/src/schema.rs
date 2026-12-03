@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS memory_episodes (
     duration_ms INTEGER NOT NULL,
     recorded_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS memory_reviews (
+    memory_id TEXT PRIMARY KEY,
+    target TEXT,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    staged_ms INTEGER NOT NULL,
+    decided_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS memory_reviews_status ON memory_reviews(status, staged_ms);
 ";
 
 pub const COLUMNS: &str = "id, tier, kind, text, tags, confidence, verified, created_ms, \
@@ -247,6 +256,23 @@ pub fn query_rows<P: Params>(
     rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
 }
 
+pub fn scan_rows<P: Params>(
+    conn: &Connection,
+    clause: &str,
+    params: P,
+    mut visit: impl FnMut(StoredRow),
+) -> HarnessResult<()> {
+    let sql = format!("SELECT {COLUMNS} FROM memory_records {clause}");
+    let mut statement = conn.prepare(&sql).map_err(storage_error)?;
+    let rows = statement
+        .query_map(params, read_row)
+        .map_err(storage_error)?;
+    for row in rows {
+        visit(row.map_err(storage_error)?);
+    }
+    Ok(())
+}
+
 pub fn row_by_id(conn: &Connection, id: &MemoryId) -> HarnessResult<Option<StoredRow>> {
     Ok(query_rows(conn, "WHERE id = ?1", params![id.as_str()])?
         .into_iter()
@@ -291,6 +317,11 @@ pub fn insert_row(conn: &Connection, row: &StoredRow, norm_text: &str) -> Harnes
 
 pub fn delete_row(conn: &Connection, id: &MemoryId) -> HarnessResult<usize> {
     conn.execute(
+        "DELETE FROM memory_reviews WHERE memory_id = ?1 AND status = 'pending'",
+        params![id.as_str()],
+    )
+    .map_err(storage_error)?;
+    conn.execute(
         "DELETE FROM memory_records WHERE id = ?1",
         params![id.as_str()],
     )
@@ -305,6 +336,11 @@ pub fn redirect_references(conn: &Connection, from: &MemoryId, to: &MemoryId) ->
     .map_err(storage_error)?;
     conn.execute(
         "UPDATE memory_records SET pending_supersedes = ?2 WHERE pending_supersedes = ?1",
+        params![from.as_str(), to.as_str()],
+    )
+    .map_err(storage_error)?;
+    conn.execute(
+        "UPDATE memory_reviews SET target = ?2 WHERE target = ?1 AND status = 'pending'",
         params![from.as_str(), to.as_str()],
     )
     .map_err(storage_error)?;

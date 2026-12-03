@@ -116,43 +116,72 @@ pub(super) async fn job_resume(
     headers: HeaderMap,
     AxumPath(job_id): AxumPath<String>,
 ) -> Response {
-    if let Err(refusal) = state.require_user(&headers) {
-        return refusal;
-    }
+    let user = match state.require_user(&headers) {
+        Ok(user) => user,
+        Err(refusal) => return refusal,
+    };
     let lang = language(&headers);
     let store = match state.require_graph(lang) {
         Ok(store) => store.clone(),
         Err(refusal) => return refusal,
     };
     let id = job_id.clone();
-    let job = match store.read(move |conn| load_job(conn, &id)).await {
-        Ok(Some(job)) => job,
-        Ok(None) | Err(_) => return http_error(404, "ingestion.job_not_found", lang),
+    let loaded = store
+        .read(move |conn| {
+            let job = load_job(conn, &id)?;
+            let checkpoint = match job {
+                Some(_) => super::jobs_checkpoint::load_checkpoint(conn, &id).unwrap_or(None),
+                None => None,
+            };
+            Ok((job, checkpoint))
+        })
+        .await;
+    let (job, checkpoint) = match loaded {
+        Ok((Some(job), checkpoint)) => (job, checkpoint),
+        Ok((None, _)) | Err(_) => return http_error(404, "ingestion.job_not_found", lang),
     };
-    if job.get("status").and_then(Value::as_str) == Some("running") {
+    let reply = |status: &str, extra: &[(&'static str, Value)], job: Value| {
         let mut payload = OrderedMap::new();
-        payload.insert("status", json!("already_running"));
+        payload.insert("status", json!(status));
         payload.insert("job_id", json!(job_id));
+        for (key, value) in extra {
+            payload.insert(*key, value.clone());
+        }
         payload.insert("job", job);
-        return ok(&serde_json::to_value(payload).unwrap_or(Value::Null));
+        ok(&serde_json::to_value(payload).unwrap_or(Value::Null))
+    };
+    let status = job.get("status").and_then(Value::as_str).unwrap_or("");
+    if status == "running" && state.active_jobs().contains(&job_id) {
+        return reply("already_running", &[], job);
     }
     let remaining = remaining_of(&job);
-    if remaining == 0 && job.get("status").and_then(Value::as_str) == Some("completed") {
-        let mut payload = OrderedMap::new();
-        payload.insert("status", json!("nothing_to_resume"));
-        payload.insert("job_id", json!(job_id));
-        payload.insert("job", job);
-        return ok(&serde_json::to_value(payload).unwrap_or(Value::Null));
+    if status == "completed" {
+        return reply("nothing_to_resume", &[("remaining", json!(remaining))], job);
     }
-    let Some(_graph) = state.graph() else {
+    let Some(checkpoint) = checkpoint else {
+        return reply(
+            "not_resumable",
+            &[
+                ("remaining", json!(remaining)),
+                ("reason", json!("the job has no page checkpoint")),
+            ],
+            job,
+        );
+    };
+    let caller = if user.is_empty() { None } else { Some(user) };
+    if checkpoint.plan.owner != caller {
+        return http_error(404, "ingestion.job_not_found", lang);
+    }
+    let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
     };
-    let mut payload = OrderedMap::new();
-    payload.insert("status", json!("nothing_to_resume"));
-    payload.insert("job_id", json!(job_id));
-    payload.insert("remaining", json!(remaining));
-    payload.insert("job", job);
-    ok(&serde_json::to_value(payload).unwrap_or(Value::Null))
+    let Some(claim) = state.active_jobs().claim(&job_id) else {
+        return reply("already_running", &[], job);
+    };
+    match super::folder::resume_folder_job(&state, graph, &job_id, checkpoint, claim).await {
+        Ok(value) => ok(&value),
+        Err(message) => detail(400, &message),
+    }
 }
 
 pub(super) async fn folder(
@@ -583,7 +612,7 @@ pub(super) async fn upload_document(
         mime.as_deref().unwrap_or(""),
         &text,
         &extracted_map,
-        None,
+        state.ocr_provider(),
     );
     let chunk_set = crate::chunk_pieces::chunk_set_for(
         &text,
@@ -633,6 +662,7 @@ pub(super) async fn upload_document(
         .cloned();
     let chunks_for_overlay = chunks.clone();
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
+    let overlay_visibility = upload_visibility.clone();
     let request = lattice_core::graph_write::types::IngestFileRequest {
         path: tmp.clone(),
         source_uri: Some(lattice_core::graph_write::identity::upload_source_uri(
@@ -669,8 +699,11 @@ pub(super) async fn upload_document(
                     &chunks_for_overlay,
                     &outcome.chunk_ids,
                     &structure_plan,
-                    overlay_owner.as_deref(),
-                    overlay_workspace.as_deref(),
+                    crate::sections::OverlayScope::new(
+                        overlay_owner.as_deref(),
+                        overlay_workspace.as_deref(),
+                    )
+                    .with_visibility(overlay_visibility.as_deref()),
                 ) {
                     Ok(_) => None,
                     Err(err) => {

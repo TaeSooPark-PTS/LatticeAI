@@ -10,7 +10,7 @@ const root =
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
-const releaseTheme = "Native Runtime, Living Studio";
+const releaseTheme = "Teach by Example";
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [

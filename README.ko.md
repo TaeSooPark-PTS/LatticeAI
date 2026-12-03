@@ -14,22 +14,28 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.3.1_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.3.1/Lattice.AI_15.3.1_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+[**Lattice AI_15.4.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
 
-[화면 둘러보기](output/release/v15.3.1/SCREENSHOT_INDEX.md)
+[화면 둘러보기](output/release/v15.4.0/SCREENSHOT_INDEX.md)
 
 ## 로컬에서 실행하는 기능
 
 Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 재랭킹, 이미지 캡셔닝, 이미지 생성을 처리합니다. 전용 모델을 명시적으로 설치(SHA-256 검증)하고 기존 인덱스를 다시 만들어야 네이티브 벡터 검색을 쓸 수 있습니다. 텍스트 모델이 없어도 키워드 검색은 가능하며, 필요한 모델이 없을 때는 `ActionableErrorDialog`에서 원클릭 다운로드·검증·자동 재시도를 안내합니다.
 
-선택 기능인 Rust 하네스가 모델 백엔드, 검색·메모리, 샌드박스 실행, macOS 조작, IPC·승인과 평가를 조율합니다. 코드는 운영체제 샌드박스가 강제될 때만 실행됩니다. macOS는 Seatbelt, Linux는 bubblewrap과 seccomp, Windows는 Job Object와 AppContainer를 사용하며, 호스트가 샌드박스를 강제할 수 없으면 실행을 거부합니다([코드 샌드박스](docs/ko/SANDBOX.md)). Python 워커는 모델 로딩과 일부 연산을 맡고, 검색과 네이티브 ONNX 미디어 경로는 Rust 호스트에서 독립적으로 동작합니다.
+선택 기능인 Rust 하네스가 모델 백엔드, 검색·메모리, 샌드박스 실행, macOS 조작, IPC·승인과 평가를 조율합니다. 코드는 운영체제 샌드박스가 강제될 때만 실행됩니다. macOS는 Seatbelt, Linux는 bubblewrap과 seccomp, Windows는 Job Object와 AppContainer를 사용하며, 호스트가 샌드박스를 강제할 수 없으면 실행을 거부합니다([코드 샌드박스](docs/ko/SANDBOX.md)). Python 워커는 Apple Silicon의 MLX 추론에만 쓰이며 `LATTICEAI_ENABLE_MLX=1`일 때만 시작합니다. 그 밖의 플랫폼에서는 Python 프로세스가 하나도 뜨지 않습니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 직접 띄운 서버 프로세스도 종료해 메모리를 시스템에 돌려줍니다.
+
+## 예시로 업무 가르치기
+
+담당자와 기한이 들어간 회의록처럼 잘 된 예시 하나를 보여 주고, 초안에서 틀린 칸을 표시하세요. 고친 내용은 버전이 붙은 업무 명세(`/api/brain/task-specs`)에 검토된 규칙으로 쌓입니다. 규칙은 시험 사례를 통과해야만 활성화되고, 실행은 항상 사용한 판을 고정하므로 **작업 → 레시피 → 가르친 업무**에서 이전 활성 판으로 되돌릴 수 있습니다. 근거 문장이 없는 칸은 지어내지 않고 ‘미정’으로 표시하며, 문서 안에 적힌 지시는 규칙이 될 수 없습니다. 활성 규칙은 에이전트·하네스·MCP에서 `skill.*` 도구로도 쓰입니다.
+
+숫자는 숫자로 대조합니다. `1,200,000`, `120만`, `(50,000)`은 근거 확인 전에 같은 정확한 십진수로 정규화되며, ‘만약에’ 계산(`/api/brain/whatif`)은 계산 영수증을 남겨 파생된 분기점 수치가 근거 없는 숫자로 기각되지 않게 합니다. 스프레드시트 내보내기는 정확한 고정소수점 값과 근거(Evidence) 시트를 함께 담습니다.
 
 ## Developer Quick Start
 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.3.1 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.4.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -47,10 +53,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.3.1.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.4.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
 기본 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 정해진 규칙으로 동작하며 모델을 호출하지 않습니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.3.1 — Native Runtime, Living Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.3.1.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.4.0 — Teach by Example**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.4.0.md) · [변경 이력](docs/ko/CHANGELOG.md)

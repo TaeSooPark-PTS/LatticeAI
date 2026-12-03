@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.3.1 — Native Runtime, Living Studio**.
+Current release: **15.4.0 — Teach by Example**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

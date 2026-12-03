@@ -6743,6 +6743,143 @@
         "title": "SuggestionInstallRequest",
         "type": "object"
       },
+      "TaskSpecAdjudicateRequest": {
+        "type": "object",
+        "title": "TaskSpecAdjudicateRequest",
+        "required": [
+          "source",
+          "proposed"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "proposed": {
+            "type": "array",
+            "title": "Proposed",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "first": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          }
+        }
+      },
+      "TaskSpecCorrectionRequest": {
+        "type": "object",
+        "title": "TaskSpecCorrectionRequest",
+        "required": [
+          "correction"
+        ],
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "correction": {
+            "type": "object",
+            "title": "Correction",
+            "additionalProperties": true
+          }
+        }
+      },
+      "TaskSpecCreateRequest": {
+        "type": "object",
+        "title": "TaskSpecCreateRequest",
+        "required": [
+          "title",
+          "spec"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "spec": {
+            "type": "object",
+            "title": "Spec",
+            "additionalProperties": true
+          }
+        }
+      },
+      "TaskSpecReviseRequest": {
+        "type": "object",
+        "title": "TaskSpecReviseRequest",
+        "required": [
+          "spec"
+        ],
+        "properties": {
+          "spec": {
+            "type": "object",
+            "title": "Spec",
+            "additionalProperties": true
+          }
+        }
+      },
+      "TaskSpecRevisionRequest": {
+        "type": "object",
+        "title": "TaskSpecRevisionRequest",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        }
+      },
+      "TaskSpecTrialRequest": {
+        "type": "object",
+        "title": "TaskSpecTrialRequest",
+        "required": [
+          "cases"
+        ],
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "cases": {
+            "type": "array",
+            "title": "Cases",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
       "TemplateCloneRequest": {
         "properties": {
           "name": {
@@ -7629,6 +7766,59 @@
         "title": "VpcConfigUpdate",
         "type": "object"
       },
+      "WhatIfComputeRequest": {
+        "type": "object",
+        "title": "WhatIfComputeRequest",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "title": "Models",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "quantities": {
+            "type": "array",
+            "title": "Quantities",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WhatIfScenarioRequest": {
+        "type": "object",
+        "title": "WhatIfScenarioRequest",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "models": {
+            "type": "array",
+            "title": "Models",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "assumptions": {
+            "type": "array",
+            "title": "Assumptions",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
       "WorkflowApprovalChallenge": {
         "properties": {
           "approval_token": {
@@ -8499,7 +8689,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.3.1"
+    "version": "15.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -11794,6 +11984,374 @@
         "summary": "Brain Synthesize"
       }
     },
+    "/api/brain/task-specs": {
+      "get": {
+        "description": "List taught task specs in the authorized workspace.",
+        "operationId": "brain_task_specs_api_brain_task_specs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Brain Task Specs"
+      },
+      "post": {
+        "description": "Create a draft task spec from an owner-authored goal, output fields and examples.",
+        "operationId": "brain_task_specs_api_brain_task_specs_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecCreateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/task-specs/{spec_id}": {
+      "get": {
+        "description": "Read a task spec with its latest and active revisions and its activation history.",
+        "operationId": "brain_task_specs_spec_id_api_brain_task_specs_spec_id_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/activate": {
+      "post": {
+        "description": "Activate a revision that passed its counterexample trial and project it as a declarative skill.",
+        "operationId": "brain_task_specs_spec_id_activate_api_brain_task_specs_spec_id_activate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Activate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecRevisionRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/adjudicate": {
+      "post": {
+        "description": "Judge a model's field values against the active revision: evidence, units, assignment cues and one retry.",
+        "operationId": "brain_task_specs_spec_id_adjudicate_api_brain_task_specs_spec_id_adjudicate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Adjudicate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecAdjudicateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/corrections": {
+      "post": {
+        "description": "Turn an owner's field correction into a reviewable rule, a local-only ledger entry and a new draft revision.",
+        "operationId": "brain_task_specs_spec_id_corrections_api_brain_task_specs_spec_id_corrections_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Corrections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecCorrectionRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/revisions": {
+      "post": {
+        "description": "Save an owner edit as a new draft revision.",
+        "operationId": "brain_task_specs_spec_id_revisions_api_brain_task_specs_spec_id_revisions_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Revisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecReviseRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/rollback": {
+      "post": {
+        "description": "Restore the previously active revision.",
+        "operationId": "brain_task_specs_spec_id_rollback_api_brain_task_specs_spec_id_rollback_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Rollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/brain/task-specs/{spec_id}/trial": {
+      "post": {
+        "description": "Run counterexample cases against a revision and record the trial report.",
+        "operationId": "brain_task_specs_spec_id_trial_api_brain_task_specs_spec_id_trial_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Task Specs Spec Id Trial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "spec_id",
+            "required": true,
+            "schema": {
+              "title": "Spec Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSpecTrialRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/brain/vector-freshness": {
       "get": {
         "description": "Vector index freshness summary (read-only, never raises).\n\nFixed contract consumed by the frontend:\n``{\"status\": \"ready\"|\"pending\"|\"unavailable\", \"pending_items\": int,\n\"total_items\": int, \"detail\": str}``.\n\nAdditive since v11.2.0: ``breakdown`` splits the backlog into\n``embedded``/``missing``/``stale``/``queued`` when the store can. The\nfour keys above are unchanged, so existing readers see no difference.",
@@ -11809,6 +12367,133 @@
           }
         },
         "summary": "Brain Vector Freshness"
+      }
+    },
+    "/api/brain/whatif/compute": {
+      "post": {
+        "description": "Compute exact breakpoints and rankings for reviewed cost models; mismatched units are withheld.",
+        "operationId": "brain_whatif_compute_api_brain_whatif_compute_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Whatif Compute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfComputeRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/whatif/scenarios": {
+      "get": {
+        "description": "List saved what-if scenarios for the caller.",
+        "operationId": "brain_whatif_scenarios_api_brain_whatif_scenarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Brain Whatif Scenarios"
+      },
+      "post": {
+        "description": "Save a what-if scenario apart from the fact graph.",
+        "operationId": "brain_whatif_scenarios_api_brain_whatif_scenarios_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Whatif Scenarios",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfScenarioRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/brain/whatif/scenarios/{scenario_id}": {
+      "get": {
+        "description": "Restore a saved scenario and recompute it.",
+        "operationId": "brain_whatif_scenarios_scenario_id_api_brain_whatif_scenarios_scenario_id_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Brain Whatif Scenarios Scenario Id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/browser/ingest-current-tab": {
