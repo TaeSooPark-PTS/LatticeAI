@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use crate::parse::patterns::{Pattern, PatternCell};
 
 use fancy_regex::Regex;
 use serde_json::{Map, Number, Value};
@@ -9,47 +9,47 @@ use super::{
     usable_labeled,
 };
 
-fn qwen_function_open() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn qwen_function_open() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         r#"(?is)<function\s*(?:=\s*["']?([A-Za-z_][A-Za-z0-9_.]*)["']?|name\s*=\s*["']([A-Za-z_][A-Za-z0-9_.]*)["'])"#,
     )
 }
 
-fn qwen_parameter() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn qwen_parameter() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         r#"(?is)<parameter\s*=\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?>(.*?)</parameter>"#,
     )
 }
 
-fn xml_arg_tag() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn xml_arg_tag() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         r"(?is)<(path|pattern|query|content|command|url|title|message|x|y|x1|y1|x2|y2|text|key|app|button|direction|clicks|element_id|max_results|old_string|new_string)>(.*?)</\1>",
     )
 }
 
-pub(super) fn react_action_input_line() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+pub(super) fn react_action_input_line() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?im)^\s*Action\s+Input:[ \t]*")
 }
 
-fn react_tool_line() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn react_tool_line() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?im)^\s*Tool:\s*`?([A-Za-z_][A-Za-z0-9_.]*)`?")
 }
 
-fn react_tool_input_line() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn react_tool_input_line() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?im)^\s*Input:[ \t]*")
 }
 
-fn python_call_open() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn python_call_open() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)\(")
 }
 
@@ -329,10 +329,11 @@ fn scalar_from_unquoted(token: &str) -> Value {
         _ => {
             if let Ok(n) = token.parse::<i64>() {
                 Value::Number(Number::from(n))
-            } else if (token.contains('.') || token.contains('e') || token.contains('E'))
-                && token.parse::<f64>().is_ok()
-            {
-                Number::from_f64(token.parse::<f64>().expect("checked"))
+            } else if token.contains(['.', 'e', 'E']) {
+                token
+                    .parse::<f64>()
+                    .ok()
+                    .and_then(Number::from_f64)
                     .map(Value::Number)
                     .unwrap_or_else(|| Value::String(token.to_string()))
             } else {
@@ -418,7 +419,7 @@ fn parse_json_object_tolerant(text: &str) -> Option<Map<String, Value>> {
     let value = pyjson::loads(span)
         .ok()
         .or_else(|| {
-            let no_comma = trailing_comma().replace_all(span, "$1");
+            let no_comma = trailing_comma().ok()?.replace_all(span, "$1");
             pyjson::loads(&no_comma).ok()
         })
         .or_else(|| {
@@ -442,6 +443,7 @@ fn parse_react_input_args(tail: &str) -> Option<Map<String, Value>> {
     if first_line.is_empty() {
         let rest = tail.trim_start();
         if let Some(fenced) = fenced_content_block()
+            .ok()?
             .captures(rest)
             .ok()
             .flatten()
@@ -467,6 +469,7 @@ fn parse_react_input_args(tail: &str) -> Option<Map<String, Value>> {
     };
     if unwrapped.starts_with("```") {
         if let Some(fenced) = fenced_content_block()
+            .ok()?
             .captures(tail.trim_start())
             .ok()
             .flatten()
@@ -507,15 +510,18 @@ fn match_react_pair<'a>(
 }
 
 pub(super) fn salvage_react_format(text: &str) -> Option<Map<String, Value>> {
-    let (action, tail) =
-        match_react_pair(text, labeled_action_line(), react_action_input_line())
-            .or_else(|| match_react_pair(text, react_tool_line(), react_tool_input_line()))?;
+    let (action, tail) = match_react_pair(
+        text,
+        labeled_action_line().ok()?,
+        react_action_input_line().ok()?,
+    )
+    .or_else(|| match_react_pair(text, react_tool_line().ok()?, react_tool_input_line().ok()?))?;
     let args = parse_react_input_args(tail)?;
     usable_labeled(&action, args)
 }
 
 pub(super) fn salvage_python_call(text: &str) -> Option<Map<String, Value>> {
-    for captures in python_call_open().captures_iter(text).flatten() {
+    for captures in python_call_open().ok()?.captures_iter(text).flatten() {
         let Some(whole) = captures.get(0) else {
             continue;
         };
@@ -585,8 +591,8 @@ fn collect_xml_args(pattern: &Regex, text: &str) -> Map<String, Value> {
     args
 }
 
-fn xml_name_tag() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn xml_name_tag() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         r"(?is)<(name|tool|action)>\s*([A-Za-z_][A-Za-z0-9_.]*)\s*</\1>",
@@ -594,23 +600,23 @@ fn xml_name_tag() -> &'static Regex {
 }
 
 pub(super) fn salvage_xml_call(text: &str) -> Option<Map<String, Value>> {
-    if let Some(captures) = qwen_function_open().captures(text).ok().flatten() {
+    if let Some(captures) = qwen_function_open().ok()?.captures(text).ok().flatten() {
         let name = captures
             .get(1)
             .or_else(|| captures.get(2))
             .map(|found| found.as_str())
             .unwrap_or("");
         if let Some(action) = accepted_action(name) {
-            let args = collect_xml_args(qwen_parameter(), text);
+            let args = collect_xml_args(qwen_parameter().ok()?, text);
             return usable_labeled(&action, args);
         }
     }
     let first = text.lines().next()?.trim();
     let action = accepted_action(first).or_else(|| {
-        let captures = xml_name_tag().captures(text).ok().flatten()?;
+        let captures = xml_name_tag().ok()?.captures(text).ok().flatten()?;
         accepted_action(captures.get(2)?.as_str())
     })?;
-    let args = collect_xml_args(xml_arg_tag(), text);
+    let args = collect_xml_args(xml_arg_tag().ok()?, text);
     if args.is_empty() && !action.starts_with("skill.") {
         return None;
     }

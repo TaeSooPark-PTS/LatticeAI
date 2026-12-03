@@ -1,23 +1,19 @@
-use std::sync::OnceLock;
+use crate::parse::patterns::{compiled, Pattern, PatternCell};
 
 use fancy_regex::Regex;
 
-fn compiled(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    cell.get_or_init(|| Regex::new(pattern).expect("channel pattern must compile"))
-}
-
-fn message_tag() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn message_tag() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"<\|message\|?>")
 }
 
-fn channel_header() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn channel_header() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"<\|channel\|?>[^\n<]*")
 }
 
-fn special_token() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn special_token() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?:<\|[A-Za-z][A-Za-z0-9_]*\|?>|<channel\|>)[^\n<]*")
 }
 
@@ -32,14 +28,18 @@ pub fn channel_payload(text: &str) -> Option<String> {
     if !looks_like_channel_frame(text) {
         return None;
     }
-    let (after, framed) = if let Some(end) = last_match_end(text, message_tag()) {
+    let (after, framed) = if let Some(end) = last_match_end(text, message_tag().ok()?) {
         (&text[end..], true)
-    } else if let Some(end) = last_match_end(text, channel_header()) {
+    } else if let Some(end) = last_match_end(text, channel_header().ok()?) {
         (&text[end..], true)
     } else {
         (text, false)
     };
-    let cleaned = special_token().replace_all(after, "").trim().to_string();
+    let cleaned = special_token()
+        .ok()?
+        .replace_all(after, "")
+        .trim()
+        .to_string();
     if !framed && cleaned == text.trim() {
         return None;
     }

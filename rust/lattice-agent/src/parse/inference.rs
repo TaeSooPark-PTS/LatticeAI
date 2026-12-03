@@ -1,19 +1,16 @@
+use crate::parse::patterns::{compiled, Pattern, PatternCell};
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
 use serde_json::{json, Value};
 
-fn compile(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))
+fn hit(pattern: Pattern, text: &str) -> bool {
+    pattern.is_ok_and(|regex| regex.is_match(text).unwrap_or(false))
 }
 
-fn hit(regex: &Regex, text: &str) -> bool {
-    regex.is_match(text).unwrap_or(false)
-}
-
-fn create_verb() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn create_verb() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?i)(만들|생성|작성|써\s*줘|저장|create|make|write|generate|build|save)",
     )
@@ -39,19 +36,18 @@ const TYPE_KEYWORDS: [(&str, &str); 11] = [
     (r"텍스트\s*파일|\btext\s*file\b|\btxt\b", "notes.txt"),
 ];
 
-fn type_keywords() -> &'static Vec<(Regex, &'static str)> {
-    static SET: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
+type TypeKeywords = Vec<(Regex, &'static str)>;
+
+fn type_keywords() -> Option<&'static TypeKeywords> {
+    static SET: OnceLock<Result<TypeKeywords, fancy_regex::Error>> = OnceLock::new();
     SET.get_or_init(|| {
         TYPE_KEYWORDS
             .iter()
-            .map(|(pattern, name)| {
-                (
-                    Regex::new(pattern).expect("ported pattern must compile"),
-                    *name,
-                )
-            })
+            .map(|(pattern, name)| Regex::new(pattern).map(|regex| (regex, *name)))
             .collect()
     })
+    .as_ref()
+    .ok()
 }
 
 pub fn infer_file_target(message: &str) -> Option<String> {
@@ -60,63 +56,63 @@ pub fn infer_file_target(message: &str) -> Option<String> {
         return None;
     }
     let lower = text.to_lowercase();
-    type_keywords()
+    type_keywords()?
         .iter()
-        .find(|(pattern, _)| hit(pattern, &lower))
+        .find(|(pattern, _)| pattern.is_match(&lower).unwrap_or(false))
         .map(|(_, filename)| (*filename).to_string())
 }
 
-fn html_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn html_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?<![a-z0-9])html(?![a-z0-9])|웹\s*페이지|웹페이지|홈페이지|웹\s*사이트|웹사이트|website|web\s*page|landing\s*page",
     )
 }
 
-fn css_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn css_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?<![a-z0-9])css(?![a-z0-9])|스타일\s*시트|stylesheet",
     )
 }
 
-fn js_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn js_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?<![a-z0-9])js(?![a-z0-9])|javascript|자바스크립트|자바\s*스크립트",
     )
 }
 
-fn explicit_filename() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn explicit_filename() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?i)[\w-]+\.(?:html?|css|js|jsx|ts|tsx|py|json|md|txt|csv|vue|svelte)\b",
     )
 }
 
-fn output_path_token() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn output_path_token() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?i)(?:[A-Za-z0-9_.-]+/)*[\w-]+\.(?:html?|css|js|jsx|ts|tsx|py|json|md|txt|csv|vue|svelte)(?![A-Za-z0-9_])",
     )
 }
 
-fn korean_destination() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn korean_destination() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"^\s*(?:파일|문서|노트|경로)?\s*(?:으로|로|에다가|에다|에)(?![가-힣])",
     )
 }
 
-fn english_destination() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"(?i)(?:^|[^A-Za-z0-9])(?:to|into|as|in)\s+$")
+fn english_destination() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"(?i)(?:^|[^A-Za-z0-9])(?:to|into|as|in)\s+$")
 }
 
 pub fn requested_output_paths(message: &str) -> Vec<String> {
@@ -125,7 +121,10 @@ pub fn requested_output_paths(message: &str) -> Vec<String> {
         return Vec::new();
     }
     let mut found: Vec<String> = Vec::new();
-    for matched in output_path_token().find_iter(text).flatten() {
+    let Ok(pattern) = output_path_token() else {
+        return found;
+    };
+    for matched in pattern.find_iter(text).flatten() {
         let before = &text[..matched.start()];
         let after = &text[matched.end()..];
         if !hit(korean_destination(), after) && !hit(english_destination(), before) {
@@ -139,40 +138,41 @@ pub fn requested_output_paths(message: &str) -> Vec<String> {
     found
 }
 
-fn project_name() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"(?i)([A-Za-z][A-Za-z0-9_-]{1,30})\s*(?:앱|app\b)")
+fn project_name() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"(?i)([A-Za-z][A-Za-z0-9_-]{1,30})\s*(?:앱|app\b)")
 }
 
-fn react_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"(?<![a-z0-9])react(?![a-z0-9])|리액트")
+fn react_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"(?<![a-z0-9])react(?![a-z0-9])|리액트")
 }
 
-fn vite_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"(?<![a-z0-9])vite(?![a-z0-9])")
+fn vite_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"(?<![a-z0-9])vite(?![a-z0-9])")
 }
 
-fn python_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"(?<![a-z0-9])python(?![a-z0-9])|파이썬")
+fn python_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"(?<![a-z0-9])python(?![a-z0-9])|파이썬")
 }
 
-fn package_hint() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(&RE, r"패키지|(?<![a-z0-9])package(?![a-z0-9])")
+fn package_hint() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(&RE, r"패키지|(?<![a-z0-9])package(?![a-z0-9])")
 }
 
-fn package_name() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    compile(
+fn package_name() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
+    compiled(
         &RE,
         r"(?i)([A-Za-z][A-Za-z0-9_-]{1,30})\s*(?:패키지|package\b)",
     )
 }
 
-fn first_group(regex: &Regex, text: &str) -> Option<String> {
+fn first_group(pattern: Pattern, text: &str) -> Option<String> {
+    let regex = pattern.ok()?;
     regex
         .captures(text)
         .ok()

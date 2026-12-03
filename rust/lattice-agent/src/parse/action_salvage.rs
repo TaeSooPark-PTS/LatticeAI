@@ -1,6 +1,5 @@
-use std::sync::OnceLock;
+use crate::parse::patterns::{Pattern, PatternCell};
 
-use fancy_regex::Regex;
 use serde_json::{Map, Value};
 
 use super::{
@@ -9,8 +8,8 @@ use super::{
 };
 use crate::parse::pyjson;
 
-pub(super) fn fenced_content_block() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+pub(super) fn fenced_content_block() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?s)```[A-Za-z0-9_-]*\r?\n(.*?)```")
 }
 
@@ -60,33 +59,33 @@ fn known_action(name: &str) -> Option<&'static str> {
         .map(|index| KNOWN_ACTIONS[index])
 }
 
-pub(super) fn labeled_action_line() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+pub(super) fn labeled_action_line() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?im)^\s*Action:\s*`?([A-Za-z_][A-Za-z0-9_.]*)`?")
 }
 
-fn labeled_args_line() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn labeled_args_line() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?im)^\s*Args:\s*`?(.+?)`?\s*$")
 }
 
-fn backtick_tool_for_path() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn backtick_tool_for_path() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"`([A-Za-z_][A-Za-z0-9_.]*)`\s+for\s+`([^`]+)`")
 }
 
-fn first_step_tool() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn first_step_tool() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?i)first step\s*[:(]\s*`([A-Za-z_][A-Za-z0-9_.]*)`")
 }
 
-fn backtick_path() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn backtick_path() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"`([^`]+)`")
 }
 
-fn kv_pairs() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn kv_pairs() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         r#"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:"([^"]*)"|`([^`]+)`|([^\s,`]+))"#,
@@ -95,7 +94,8 @@ fn kv_pairs() -> &'static Regex {
 
 fn parse_kv_pairs(text: &str) -> Map<String, Value> {
     let mut args = Map::new();
-    for captures in kv_pairs().captures_iter(text).flatten() {
+    let Ok(pattern) = kv_pairs() else { return args };
+    for captures in pattern.captures_iter(text).flatten() {
         let Some(key) = captures.get(1).map(|found| found.as_str()) else {
             continue;
         };
@@ -147,7 +147,7 @@ fn object_from_args_value(value: &Value) -> Option<(Map<String, Value>, &'static
             if let Ok(Value::Object(inner)) = pyjson::loads(text) {
                 return Some((inner, "args_string"));
             }
-            let comma_repaired = trailing_comma().replace_all(text, "$1");
+            let comma_repaired = trailing_comma().ok()?.replace_all(text, "$1");
             if let Ok(Value::Object(inner)) = pyjson::loads(&comma_repaired) {
                 return Some((inner, "args_string"));
             }
@@ -249,7 +249,7 @@ mod text;
 use text::{react_action_input_line, salvage_python_call, salvage_react_format, salvage_xml_call};
 
 fn first_file_like_path(text: &str) -> Option<String> {
-    for captures in backtick_path().captures_iter(text).flatten() {
+    for captures in backtick_path().ok()?.captures_iter(text).flatten() {
         let Some(body) = captures.get(1).map(|found| found.as_str().trim()) else {
             continue;
         };
@@ -291,7 +291,7 @@ pub(super) fn usable_labeled(action: &str, args: Map<String, Value>) -> Option<M
 
 pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
     let mut repairs: Vec<String> = Vec::new();
-    let stripped = think_block().replace_all(raw, "");
+    let stripped = think_block().ok()?.replace_all(raw, "");
     if stripped.trim() != raw.trim() {
         repairs.push("think_strip".into());
     }
@@ -302,7 +302,11 @@ pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
         }
         None => stripped.trim().to_string(),
     };
-    let untagged = tag_wrapper().replace_all(&text, "").trim().to_string();
+    let untagged = tag_wrapper()
+        .ok()?
+        .replace_all(&text, "")
+        .trim()
+        .to_string();
     if untagged != text {
         repairs.push("tag_strip".into());
     }
@@ -311,12 +315,15 @@ pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
         return None;
     }
 
-    if let Some(captures) = labeled_action_line().captures(&text).ok().flatten() {
+    if let Some(captures) = labeled_action_line().ok()?.captures(&text).ok().flatten() {
         let name = captures.get(1).map(|found| found.as_str()).unwrap_or("");
         if let Some(action) = accepted_action(name) {
-            let args_capture = labeled_args_line().captures(&text).ok().flatten();
+            let args_capture = labeled_args_line().ok()?.captures(&text).ok().flatten();
             let is_react = args_capture.is_none()
-                && react_action_input_line().is_match(&text).unwrap_or(false);
+                && react_action_input_line()
+                    .ok()?
+                    .is_match(&text)
+                    .unwrap_or(false);
             if !is_react {
                 let mut args = args_capture
                     .map(|found| {
@@ -327,6 +334,7 @@ pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
                     && !args.contains_key("content")
                 {
                     if let Some(fenced) = fenced_content_block()
+                        .ok()?
                         .captures(&text)
                         .ok()
                         .flatten()
@@ -345,7 +353,11 @@ pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
     }
 
     let mut last_for: Option<(String, String)> = None;
-    for captures in backtick_tool_for_path().captures_iter(&text).flatten() {
+    for captures in backtick_tool_for_path()
+        .ok()?
+        .captures_iter(&text)
+        .flatten()
+    {
         let Some(name) = captures.get(1).map(|found| found.as_str()) else {
             continue;
         };
@@ -366,7 +378,7 @@ pub(super) fn salvage_labeled_action(raw: &str) -> Option<Parsed> {
         }
     }
 
-    if let Some(captures) = first_step_tool().captures(&text).ok().flatten() {
+    if let Some(captures) = first_step_tool().ok()?.captures(&text).ok().flatten() {
         let name = captures.get(1).map(|found| found.as_str()).unwrap_or("");
         if let Some(action) = accepted_action(name) {
             let mut args = Map::new();

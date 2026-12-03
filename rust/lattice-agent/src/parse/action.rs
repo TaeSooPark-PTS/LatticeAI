@@ -1,6 +1,6 @@
-use std::sync::OnceLock;
+use crate::parse::patterns::{compiled, Pattern, PatternCell};
 
-use fancy_regex::Regex;
+use fancy_regex::Error;
 use serde_json::{Map, Value};
 
 use crate::parse::pyjson;
@@ -20,24 +20,26 @@ impl std::fmt::Display for ActionError {
 
 impl std::error::Error for ActionError {}
 
-pub type Parsed = (Map<String, Value>, Vec<String>);
-
-fn compiled(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))
+impl From<&Error> for ActionError {
+    fn from(error: &Error) -> Self {
+        Self(format!("Invalid built-in action pattern: {error}"))
+    }
 }
 
-fn think_block() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+pub type Parsed = (Map<String, Value>, Vec<String>);
+
+fn think_block() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?is)<(think|thinking|reasoning)>.*?</\1>")
 }
 
-fn fenced_block() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn fenced_block() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r"(?s)```(?:json)?\s*(\{.*?\})\s*```")
 }
 
-fn trailing_comma() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn trailing_comma() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(&RE, r",\s*([}\]])")
 }
 
@@ -74,8 +76,8 @@ pub(super) fn escape_unescaped_newlines(text: &str) -> String {
     out
 }
 
-fn tag_wrapper() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
+fn tag_wrapper() -> Pattern {
+    static RE: PatternCell = PatternCell::new();
     compiled(
         &RE,
         concat!(
@@ -165,7 +167,10 @@ fn truncation_repairs(text: &str) -> Vec<String> {
     };
     let closed = close(text, in_string, &stack);
     let mut candidates = vec![closed.clone()];
-    let comma_repaired = trailing_comma().replace_all(&closed, "$1").to_string();
+    let Ok(comma) = trailing_comma() else {
+        return candidates;
+    };
+    let comma_repaired = comma.replace_all(&closed, "$1").to_string();
     if comma_repaired != closed {
         candidates.push(comma_repaired);
     }
@@ -202,7 +207,7 @@ fn truncation_repairs(text: &str) -> Vec<String> {
 
 pub fn extract_json_object(raw: &str) -> Result<(Value, Vec<String>), ActionError> {
     let mut repairs: Vec<String> = Vec::new();
-    let stripped = think_block().replace_all(raw, "");
+    let stripped = think_block()?.replace_all(raw, "");
     let mut text: String = stripped.trim().to_string();
     if text != raw.trim() {
         repairs.push("think_strip".into());
@@ -213,7 +218,7 @@ pub fn extract_json_object(raw: &str) -> Result<(Value, Vec<String>), ActionErro
         if let Some(payload) = crate::parse::channel::strip_channel_frames(&untagged) {
             untagged = payload;
         }
-        untagged = tag_wrapper().replace_all(&untagged, "").trim().to_string();
+        untagged = tag_wrapper()?.replace_all(&untagged, "").trim().to_string();
         if untagged != text {
             text = untagged;
             repairs.push("tag_strip".into());
@@ -221,7 +226,7 @@ pub fn extract_json_object(raw: &str) -> Result<(Value, Vec<String>), ActionErro
     }
 
     let fenced: Option<String> =
-        fenced_block()
+        fenced_block()?
             .captures(&text)
             .ok()
             .flatten()
@@ -253,7 +258,7 @@ pub fn extract_json_object(raw: &str) -> Result<(Value, Vec<String>), ActionErro
     let action = match pyjson::loads(&text) {
         Ok(value) => value,
         Err(_) => {
-            let repaired = trailing_comma().replace_all(&text, "$1");
+            let repaired = trailing_comma()?.replace_all(&text, "$1");
             match pyjson::loads(&repaired) {
                 Ok(value) => {
                     repairs.push("trailing_comma".into());
@@ -268,7 +273,7 @@ pub fn extract_json_object(raw: &str) -> Result<(Value, Vec<String>), ActionErro
                             repairs.push("unescaped_newline".into());
                             return Ok((value, repairs));
                         }
-                        let escaped_comma = trailing_comma().replace_all(&escaped_text, "$1");
+                        let escaped_comma = trailing_comma()?.replace_all(&escaped_text, "$1");
                         if escaped_comma != escaped_text {
                             if let Ok(value) = pyjson::loads(&escaped_comma) {
                                 repairs.push("trailing_comma".into());

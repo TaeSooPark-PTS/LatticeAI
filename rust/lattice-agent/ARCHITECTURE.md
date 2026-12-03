@@ -33,6 +33,8 @@ Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
 and `tools` never import `kernel`. If a change needs an arrow pointing back up,
 the argument list is wrong, not the layering.
 
+The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
+
 ## Kernel vs surface
 
 The kernel is what would still be worth having with no HTTP server attached: the
