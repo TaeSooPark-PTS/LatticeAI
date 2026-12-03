@@ -38,5 +38,4 @@ screenshots even when their mtimes look fresh.
 
 ## Motion Evidence
 
-- [v15.4.0-living-brain-walkthrough.webm](videos/v15.4.0-living-brain-walkthrough.webm)
-- [v15.4.0-living-brain-walkthrough.gif](gifs/v15.4.0-living-brain-walkthrough.gif)
+The walkthrough video and GIF are written to `videos/` and `gifs/` next to this index for local review. They are not committed; regenerate them with `npm run release:evidence` from the release tag.

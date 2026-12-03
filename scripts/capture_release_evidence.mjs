@@ -427,8 +427,7 @@ screenshots even when their mtimes look fresh.
 
 ## Motion Evidence
 
-- [v${version}-living-brain-walkthrough.webm](videos/v${version}-living-brain-walkthrough.webm)
-- [v${version}-living-brain-walkthrough.gif](gifs/v${version}-living-brain-walkthrough.gif)
+The walkthrough video and GIF are written to \`videos/\` and \`gifs/\` next to this index for local review. They are not committed; regenerate them with \`npm run release:evidence\` from the release tag.
 `;
   fs.writeFileSync(path.join(root, "SCREENSHOT_INDEX.md"), index);
 
