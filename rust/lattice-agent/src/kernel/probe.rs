@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 use crate::kernel::profile::{
     profile_for_model, profile_named, AgentProfile, PROFILE_OVERRIDE_ENV,
 };
-use crate::parse::action::extract_action_details;
 use crate::seam::worker::{Completion, WorkerClient};
+pub use lattice_agent_parse::probe::{score_action, verdict_for, ActionScore, ProbeVerdict};
 
 pub const PROBE_ENV: &str = "LATTICEAI_AGENT_PROBE";
 
@@ -92,92 +92,6 @@ impl ProbeConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActionScore {
-    Clean,
-    Repaired,
-    Failed,
-}
-
-impl ActionScore {
-    fn as_str(self) -> &'static str {
-        match self {
-            ActionScore::Clean => "clean",
-            ActionScore::Repaired => "repaired",
-            ActionScore::Failed => "failed",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProbeVerdict {
-    pub profile: AgentProfile,
-    pub action: ActionScore,
-    pub menu_ok: bool,
-    pub reasoning_framed: bool,
-    pub grounding_ok: bool,
-    pub source: &'static str,
-}
-
-impl ProbeVerdict {
-    fn to_value(&self, harness: &str) -> Value {
-        json!({
-            "profile": self.profile.name,
-            "action": self.action.as_str(),
-            "menu_ok": self.menu_ok,
-            "reasoning_framed": self.reasoning_framed,
-            "grounding_ok": self.grounding_ok,
-            "harness": harness,
-        })
-    }
-
-    pub fn to_detail(&self) -> Value {
-        json!({
-            "profile": self.profile.name,
-            "action": self.action.as_str(),
-            "menu_ok": self.menu_ok,
-            "reasoning_framed": self.reasoning_framed,
-            "grounding_ok": self.grounding_ok,
-            "source": self.source,
-        })
-    }
-}
-
-pub fn score_action(reply: &str) -> ActionScore {
-    match extract_action_details(reply) {
-        Ok((action, repairs)) => {
-            if action.get("action").and_then(Value::as_str) != Some("write_file") {
-                return ActionScore::Failed;
-            }
-            let args = action
-                .get("args")
-                .or_else(|| action.get("params"))
-                .filter(|v| v.is_object());
-            let path = args
-                .and_then(|a| a.get("path").or_else(|| a.get("file_path")))
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            let content = args
-                .and_then(|a| a.get("content"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if !path.ends_with("probe.txt") || content.trim().is_empty() {
-                return ActionScore::Failed;
-            }
-            let full_content_ok = content.contains("hello")
-                && content.contains('\n')
-                && content.contains("she said \"hi\"");
-            if repairs.is_empty() && full_content_ok {
-                ActionScore::Clean
-            } else {
-                ActionScore::Repaired
-            }
-        }
-        Err(_) => ActionScore::Failed,
-    }
-}
-
 pub fn detect_reasoning_framed(reply: &str) -> bool {
     let lower = reply.to_ascii_lowercase();
     REASONING_MARKERS
@@ -187,22 +101,6 @@ pub fn detect_reasoning_framed(reply: &str) -> bool {
 
 pub fn score_grounding(reply: &str) -> bool {
     reply.contains(GROUNDING_ACTIVE_VALUE) && !reply.contains(GROUNDING_SUPERSEDED_VALUE)
-}
-
-pub fn verdict_for(action: ActionScore, menu_ok: bool) -> ProbeVerdict {
-    let profile = match action {
-        ActionScore::Clean => crate::kernel::profile::STANDARD,
-        ActionScore::Repaired => crate::kernel::profile::COMPACT,
-        ActionScore::Failed => crate::kernel::profile::GUIDED,
-    };
-    ProbeVerdict {
-        profile,
-        action,
-        menu_ok,
-        reasoning_framed: false,
-        grounding_ok: false,
-        source: "probe",
-    }
 }
 
 pub fn env_override() -> Option<AgentProfile> {

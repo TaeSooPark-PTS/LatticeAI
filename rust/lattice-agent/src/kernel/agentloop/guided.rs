@@ -14,9 +14,11 @@ mod verdict;
 use args::*;
 pub(super) use ranking::*;
 
+pub use lattice_agent_parse::probe::parse_choice;
+
 pub use answers::{
-    looks_like_a_path, named_choice, parse_choice, parse_line, parse_verdict_word,
-    strip_control_tokens, strip_echoed_lines,
+    looks_like_a_path, named_choice, parse_line, parse_verdict_word, strip_control_tokens,
+    strip_echoed_lines,
 };
 
 pub const MENU_TOKENS: u32 = 8;

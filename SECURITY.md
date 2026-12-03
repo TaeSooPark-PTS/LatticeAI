@@ -68,7 +68,7 @@ responsibilities map to explicit domain addresses:
 - `rust/lattice-agent/src/kernel/` — permission gates, mode-invariant circuit
   breakers, fail-closed `NEEDS_REVIEW` verification, and durable workflow
   approvals.
-- `rust/lattice-agent/src/parse/` & `content/sanitize/` — untrusted model text
+- `rust/lattice-agent-parse/src/parse/` & `content/sanitize/` — untrusted model text
   parsing and pre-write byte sanitization.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS-level TOCTOU-safe workspace I/O
   (Unix `openat` + `O_NOFOLLOW` + `fstat` root pinning; Windows component-by-component

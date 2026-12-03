@@ -2,8 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use lattice_agent::kernel::agentloop::guided::parse_choice;
-use lattice_agent::kernel::probe::{score_action, verdict_for, ActionScore};
+use lattice_agent_parse::probe::{parse_choice, score_action, verdict_for, ActionScore};
 use lattice_harness_api::measurement::{
     CapabilityMeasurement, CapabilitySignal, MeasurementKey, Observation,
 };

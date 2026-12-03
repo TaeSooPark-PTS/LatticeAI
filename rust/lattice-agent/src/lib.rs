@@ -1,6 +1,6 @@
 pub mod content;
 pub mod kernel;
-pub mod parse;
+pub use lattice_agent_parse::parse;
 pub mod prompts;
 pub mod seam;
 pub mod surface;

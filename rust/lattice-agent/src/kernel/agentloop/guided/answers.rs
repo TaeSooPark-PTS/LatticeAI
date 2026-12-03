@@ -1,24 +1,6 @@
 use super::{ECHO_PREFIX_FLOOR, TRAILING_PUNCTUATION};
 use crate::tools::catalog::CatalogEntry;
 
-pub fn parse_choice(reply: &str, count: usize) -> Option<usize> {
-    if count == 0 {
-        return None;
-    }
-    let mut digits = String::new();
-    for character in reply.chars() {
-        if character.is_ascii_digit() {
-            digits.push(character);
-            continue;
-        }
-        if !digits.is_empty() {
-            break;
-        }
-    }
-    let chosen = digits.parse::<usize>().ok()?;
-    (1..=count).contains(&chosen).then_some(chosen)
-}
-
 pub fn parse_line(reply: &str) -> String {
     for raw in reply.lines() {
         let line = raw.trim();

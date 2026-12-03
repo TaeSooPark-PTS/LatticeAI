@@ -14,7 +14,7 @@ kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
-   ├── parse/    신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
+   ├── lattice-agent-parse   신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
    ├── content/  실행이 기록하려는 바이트 데이터 정제 및 검증
    │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff
@@ -27,6 +27,8 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 ```
 
 화살표는 오직 아래쪽으로만 향합니다. `kernel`은 절대 `surface`를 임포트하지 않으며, `parse`, `content`, `tools`는 절대 `kernel`을 임포트하지 않습니다. 변경 작업 중 위쪽을 향하는 화살표가 필요해졌다면 계층 구조가 아니라 인자 목록이 잘못된 것입니다.
+
+파서 구현은 `rust/lattice-agent-parse/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 기존 호출자는 `lattice_agent::parse`와 커널의 프로필 및 프로브 경로를 계속 사용할 수 있습니다.
 
 파서는 내장 정규식의 컴파일 결과를 캐시한다. 필수 정규식을 구성할 수 없으면 행동 디코딩은 오류를 반환하며 선택적 형식 복구는 일치를 거절할 수 있다. 호출자는 채택한 행동에 적용된 복구 목록을 계속 받는다.
 
@@ -64,7 +66,7 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 **…새로운 도구(tool)?** `tools/` 아래에서 해당 도구가 *다루는 대상*의 이름을 딴 파일에 추가합니다. 워크스페이스 파일은 `files`, 브레인/Obsidian 볼트는 `vault`, 서브프로세스는 `shell`, OS 제어는 `desktop`, 문서 생성기는 `render`, 프로젝트 템플릿은 `scaffold`, 워크스페이스 외부 경로는 `local`입니다. 그런 다음 `tools::host::MUTATING_TOOLS`(또는 `RENDER_TOOLS`)에 이름을 추가하고 `tools/host.rs`의 디스패처에 분기(arm)를 추가합니다. `is_native`는 해당 테이블들로부터 자동 도출됩니다. 모든 경로는 `tools::sandbox::Workspace::resolve`를 통해 확인되며 모든 쓰기는 `content::sanitize::sanitize_write_content`를 거칩니다. 여기에 별도의 권한 검사를 추가하지 **마십시오** — 커널이 이미 승인한 상태입니다.
 
-**…새로운 파싱 단계(parse rung)?** `parse/action.rs`(또는 새로운 모델 패밀리 프레임인 경우 `parse/channel.rs`)에 추가합니다. 비용이 가장 적고 가장 문자 그대로인 단계부터 순서대로 연결된 체인 끝에 추가하고, **반환되는 `repairs` 리스트에 반드시 해당 복구 이름을 기록하십시오.** 조용히 복구만 수행하는 단계는 버그입니다. 그 리스트가 보여주고자 하는 약한 모델의 회귀(regression)를 숨기기 때문입니다. 어떤 파싱 단계도 모델이 직접 쓰지 않은 도구 이름, 경로, 인자를 임의로 채워 넣어서는 안 됩니다.
+**…새로운 파싱 단계(parse rung)?** `lattice-agent-parse/src/parse/action.rs`(또는 새로운 모델 패밀리 프레임인 경우 `lattice-agent-parse/src/parse/channel.rs`)에 추가합니다. 비용이 가장 적고 가장 문자 그대로인 단계부터 순서대로 연결된 체인 끝에 추가하고, **반환되는 `repairs` 리스트에 반드시 해당 복구 이름을 기록하십시오.** 조용히 복구만 수행하는 단계는 버그입니다. 그 리스트가 보여주고자 하는 약한 모델의 회귀(regression)를 숨기기 때문입니다. 어떤 파싱 단계도 모델이 직접 쓰지 않은 도구 이름, 경로, 인자를 임의로 채워 넣어서는 안 됩니다.
 
 **…새로운 프롬프트?** `prompts/mod.rs`에 상수로 추가하고 실제 파서를 통과시키는 테스트를 함께 작성합니다. 호출자가 제공한 프롬프트가 항상 우선하며 내장 프롬프트는 빈칸만 채웁니다. 도구 이름은 항상 실행 정책 테이블에서 가져와야 하며 별도의 두 번째 목록을 만들지 마십시오.
 

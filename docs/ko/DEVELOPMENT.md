@@ -6,6 +6,10 @@
 
 [Developer Quick Start](../../README.ko.md#developer-quick-start)에서 파일 등록과 검색을 먼저 확인하세요. 앱을 이미 띄웠다면 [아키텍처의 코드 지도](ARCHITECTURE.md#수정할-코드-찾기)에서 수정하려는 기능이 어디에 있는지 찾을 수 있습니다.
 
+## 크레이트 이동 검증
+
+저장소 루트에서 `cargo xtask move-proof BASE -- OLD_PATH NEW_PATH`를 실행합니다. 메서드를 옮긴 원본 파일과 대상 크레이트를 모두 지정합니다. 기준 커밋과 미추적 Rust 파일을 포함한 현재 트리에서 함수 이름 및 토큰화한 본문의 SHA-256별 개수를 비교합니다. 메서드와 트레이트 기본 구현도 대상입니다. Rust 경로의 모듈 접두사가 바뀌면 `--map old::module=new::module`을 지정합니다. 본문을 의도적으로 변경한 경우 `--allow FILE`로 각 차이와 사유를 연결한 JSON 객체를 제공할 수 있습니다. 쓰이지 않은 예외도 검사 실패로 처리합니다.
+
 ## 소스에서 웹 스튜디오 실행
 
 macOS나 Linux의 저장소 루트에서 Python 3.11 이상, Node.js 22.12 이상(또는 지원되는 최신 Node 버전), CI와 동일한 Rust 1.100.0, Developer Quick Start에 나온 빌드 도구를 준비합니다. 각 명령을 순서대로 실행하세요.

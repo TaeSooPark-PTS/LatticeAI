@@ -17,7 +17,7 @@ kernel/    the agent loop, and every decision that can refuse
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
-   ├── parse/    untrusted model text in, typed values out
+   ├── lattice-agent-parse   untrusted model text in, typed values out
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
    ├── content/  the bytes a run is about to write
    │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff
@@ -32,6 +32,8 @@ prompts/   the words the model is given when the caller supplies none
 Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
 and `tools` never import `kernel`. If a change needs an arrow pointing back up,
 the argument list is wrong, not the layering.
+
+The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Existing callers can continue to import `lattice_agent::parse` and the kernel profile and probe paths.
 
 The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
 
@@ -170,7 +172,7 @@ through `tools::sandbox::Workspace::resolve`; every write passes
 `content::sanitize::sanitize_write_content`. Do **not** add a permission check —
 the kernel already said yes.
 
-**…a new parse rung?** `parse/action.rs` (or `parse/channel.rs` for a new
+**…a new parse rung?** `lattice-agent-parse/src/parse/action.rs` (or `lattice-agent-parse/src/parse/channel.rs` for a new
 model-family frame). Append it to the ordered chain — cheapest and most literal
 first — and **name it in the returned `repairs` list**. A rung that repairs
 silently is a bug: it hides exactly the weak-model regression the list exists to

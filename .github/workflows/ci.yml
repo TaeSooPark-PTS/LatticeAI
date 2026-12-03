@@ -261,8 +261,8 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
-          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
+          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
+          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
 
   rust-windows:
     name: Rust (Windows workspace tests)

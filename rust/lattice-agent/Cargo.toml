@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-agent-parse = { workspace = true }
 # `ROLE_CAPABILITIES` and its lookups live in `lattice_auth::policy` — the crate
 # named for the question — and `tools::authorize` reads them from there rather
 # than carrying a second transcription of the same table. The edge is safe:

@@ -184,7 +184,7 @@ evaluated; changes to them must keep these invariants:
   `rust/lattice-host/tests/roadmap_section16_suite.rs` locks Section 16.1–16.4
   end-to-end RAG, bi-temporal evolution, cloud secret-file boundary, and fault
   recovery invariants.
-- Weak-model tolerance lives in `extract_action_details`: think-block strip,
+- Weak-model tolerance lives in `lattice-agent-parse::parse::action::extract_action_details`: think-block strip,
   fence extraction, object slicing, trailing-comma repair, python-literal
   repair. New tolerances must be deterministic and reported in `repairs`.
 - The loop verifier fails closed: an outcome that cannot be verified resolves
@@ -197,13 +197,14 @@ evaluated; changes to them must keep these invariants:
   looked like one.
 - Since 12.0.0 the two largest crates are grouped by purpose, and a change
   belongs in the group that names its subject: `lattice-agent` is
-  `kernel` / `parse` / `content` / `tools` / `surface` / `prompts`, and
+  `kernel` / `content` / `tools` / `surface` / `prompts`, and
   `lattice-platform` is `workspaceos` / `toolsurface` / `governance` /
   `adminops` / `knowledge` / `modelops` / `shell`. Read the group's `mod.rs`
   before adding a file — it states what belongs there and what must never.
   The crate maps are `rust/lattice-agent/ARCHITECTURE.md` and
   `rust/lattice-platform/ARCHITECTURE.md`; the contributor path is
   `docs/DEVELOPMENT.md` and open gaps live in `docs/ROADMAP.md`.
+- The agent and backend probes share the decoder and score functions in `lattice-agent-parse`. The runtime re-exports its previous public paths. Keep transport, caching and execution in their owning crates.
 - The agent profile (`standard` / `compact` / `guided`) is **measured** by
   `kernel/probe.rs`, not inferred from a model name. Do not add a per-model
   branch anywhere in the loop: a new tolerance must work for any model that

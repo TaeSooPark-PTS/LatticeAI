@@ -1,3 +1,5 @@
+mod move_proof;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -299,6 +301,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
     let root = repo_root()?;
     match args.first().map(String::as_str) {
         Some("check") => run_checks(&root),
+        Some("move-proof") => move_proof::run(&root, &args[1..]),
         Some("bump-version") => match args.get(1).map(String::as_str) {
             Some("--check") => {
                 let version = check_versions(&root)?;
@@ -313,7 +316,7 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             None => Err("usage: cargo xtask bump-version (--check | X.Y.Z)".into()),
         },
         Some("release-check") => run_release_check(&root),
-        _ => Err("usage: cargo xtask <check|bump-version|release-check>".into()),
+        _ => Err("usage: cargo xtask <check|bump-version|release-check|move-proof>".into()),
     }
 }
 

@@ -56,7 +56,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
-- `rust/lattice-agent/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
+- `rust/lattice-agent-parse/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS 수준 TOCTOU 방지 워크스페이스 I/O(Unix `openat` + `O_NOFOLLOW` + `fstat` 루트 고정; Windows 컴포넌트별 핸들 고정 `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`).
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
 

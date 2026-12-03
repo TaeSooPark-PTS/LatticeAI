@@ -1538,6 +1538,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
+ "lattice-agent-parse",
  "lattice-auth",
  "lattice-core",
  "lattice-harness-api",
@@ -1549,6 +1550,14 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-agent-parse"
+version = "15.4.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "serde_json",
 ]
 
 [[package]]
@@ -1580,7 +1589,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "image",
- "lattice-agent",
+ "lattice-agent-parse",
  "lattice-core",
  "lattice-harness",
  "lattice-harness-api",
@@ -4509,7 +4518,10 @@ dependencies = [
 name = "xtask"
 version = "15.4.0"
 dependencies = [
+ "quote",
  "serde_json",
+ "sha2",
+ "syn 2.0.119",
 ]
 
 [[package]]
