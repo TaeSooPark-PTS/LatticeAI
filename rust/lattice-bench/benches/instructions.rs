@@ -48,6 +48,11 @@ fn chunk_markdown(text: &'static str) -> usize {
 #[library_benchmark]
 #[bench::samples_100(lattice_bench::action_samples())]
 fn parse_actions(samples: &'static [String]) -> usize {
+    black_box(count_valid_actions(samples))
+}
+
+#[inline(never)]
+fn count_valid_actions(samples: &[String]) -> usize {
     samples
         .iter()
         .filter(|raw| lattice_agent::parse::action::extract_action_details(black_box(raw)).is_ok())
@@ -57,6 +62,11 @@ fn parse_actions(samples: &'static [String]) -> usize {
 #[library_benchmark]
 #[bench::events_2k(lattice_bench::sse_stream())]
 fn parse_sse(stream: &'static str) -> usize {
+    black_box(count_json_frames(stream))
+}
+
+#[inline(never)]
+fn count_json_frames(stream: &str) -> usize {
     stream
         .lines()
         .filter_map(sse_data)

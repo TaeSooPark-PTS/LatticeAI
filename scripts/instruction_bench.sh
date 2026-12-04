@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMAGE="${LATTICE_BENCH_IMAGE:-ubuntu:24.04}"
+CHECKOUT_ID="$(printf %s "$ROOT" | git hash-object --stdin)"
 export TOOLCHAIN="1.100.0"
 export RUNNER="0.20.1"
 export MODE="${1:-check}"
@@ -13,7 +14,7 @@ docker run --rm \
   -v "$ROOT:/src" \
   -v lattice-bench-rustup:/root/.rustup \
   -v lattice-bench-cargo:/root/.cargo \
-  -v lattice-bench-target:/target \
+  -v "lattice-bench-target-${CHECKOUT_ID}:/target" \
   -e CARGO_TARGET_DIR=/target \
   -e TOOLCHAIN -e RUNNER -e MODE \
   -w /src \

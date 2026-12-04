@@ -183,7 +183,7 @@ ingest, 5× for DOCX and PPTX, and 10× for the large workbook.
 
 ## Build profiles
 
-The Rust workspace keeps Cargo's default `release` profile (ThinLocal LTO, 16 codegen units) for everyday release builds, benches and `perf_bench`. `cargo build --profile dist` adds fat LTO with one codegen unit. The desktop shell in `src-tauri` is a separate Cargo root, so it does not inherit workspace profiles. Its `release` profile uses fat LTO with one codegen unit, because `tauri build` produces the shipped installers from that profile. `panic = "abort"` is not used: tokio relies on unwinding to isolate a panicking task.
+The Rust workspace sets cross-crate ThinLTO and 16 codegen units in its `release` profile for everyday release builds, benches and `perf_bench`. `cargo build --profile dist` adds fat LTO with one codegen unit. The desktop shell in `src-tauri` is a separate Cargo root, so it does not inherit workspace profiles. Its `release` profile uses fat LTO with one codegen unit, because `tauri build` produces the shipped installers from that profile. `panic = "abort"` is not used: tokio relies on unwinding to isolate a panicking task.
 
 Measured on the M5 with 32 GiB, building `lattice-host` with Rust 1.100.0 into empty target directories:
 
@@ -193,7 +193,7 @@ Measured on the M5 with 32 GiB, building `lattice-host` with Rust 1.100.0 into e
 | Thin LTO | 112 s | 64 s | 85.0 MB | 0.154 ms | 840 ms | 5.59 ms |
 | Fat LTO, 1 unit | 241 s | 178 s | 69.6 MB | 0.131 ms | 721 ms | 5.62 ms |
 
-Timings are medians of three runs of `perf_native_paths`. Thin LTO cost more than twice the rebuild time and changed these paths by no more than 3%, so the workspace does not use it. Fat LTO made vector search and index builds 13–16% faster and the binary 17% smaller. That is worth its build time for shipped builds only.
+Timings are medians of three runs of `perf_native_paths`. In that experiment, ThinLTO more than doubled the rebuild time and changed these runtime measurements by at most 3%. Fat LTO made vector search and index builds 13–16% faster and the binary 17% smaller. That is worth its build time for shipped builds only.
 
 LTO first failed to link on macOS. ONNX Runtime's CoreML objects call `__isPlatformVersionAtLeast`. Without LTO, Rust's standard library supplies a weak definition. Under LTO, that definition was dropped, because only native code referred to it. `rust/lattice-rag/build.rs` now links Xcode's `libclang_rt.osx.a` on macOS, whose strong definition takes precedence over the weak one. The fat-LTO desktop shell builds for macOS arm64 and, through `cargo xwin`, for Windows x64.
 
@@ -207,6 +207,8 @@ scripts/instruction_bench.sh update
 ```
 
 `check` compares each benchmark's instruction count with `rust/lattice-bench/baselines/<host>.json` and fails beyond the recorded tolerance (1%). It refuses to compare across a different `rustc` version, because a compiler update changes instruction counts. `update` records a new baseline after an intended change or a toolchain bump. Run `cargo test -p lattice-bench` anywhere to check that the fixtures still exercise each path.
+
+The arm64 Linux reference was measured on the product tree at `17aa37c5`, before the ingestion crate split, with the checked-in benchmark wrappers and ThinLTO. Each checkout has its own Docker target volume so switching between a control tree and a candidate cannot reuse compiled workspace crates from the other checkout. Callgrind starts counting on entry to a Gungraun wrapper. The action and SSE loops run in separate non-inlined functions so nested iterator code cannot toggle counting inside that wrapper. With the previous wrappers, the same product build reported 151 instructions for 100 actions and 38 for 2,000 SSE frames. With the corrected wrappers the counts are 11,159,441 and 24,088,516. Prompt compilation in that product tree also computes the stable-prefix hashes and takes 84,558 instructions, compared with 5,542 in the earlier reference.
 
 ## Historical Reference Baselines (Retired Python Harnesses)
 

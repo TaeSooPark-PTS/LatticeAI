@@ -124,7 +124,7 @@ LLM 없이 영어, 한국어, 혼합 언어, 코드 픽스처로 만든 Markdown
 
 ## 빌드 프로필
 
-Rust 워크스페이스는 일상 릴리스 빌드, 벤치, `perf_bench`에 Cargo 기본 `release` 프로필(ThinLocal LTO, 코드 생성 단위 16개)을 그대로 쓴다. `cargo build --profile dist`는 여기에 Fat LTO와 코드 생성 단위 1개를 더한다. 데스크톱 셸 `src-tauri`는 별도 Cargo 루트라서 워크스페이스 프로필을 상속하지 않는다. 배포 설치 파일은 `tauri build`가 이 셸의 `release` 프로필로 만들기 때문에, 그 프로필에 Fat LTO와 코드 생성 단위 1개를 넣었다. tokio는 패닉한 태스크를 되감기로 격리하므로 `panic = "abort"`는 쓰지 않는다.
+Rust 워크스페이스는 일상 릴리스 빌드, 벤치, `perf_bench`에 크레이트 간 ThinLTO와 코드 생성 단위 16개를 지정한 `release` 프로필을 쓴다. `cargo build --profile dist`는 여기에 Fat LTO와 코드 생성 단위 1개를 더한다. 데스크톱 셸 `src-tauri`는 별도 Cargo 루트라서 워크스페이스 프로필을 상속하지 않는다. 배포 설치 파일은 `tauri build`가 이 셸의 `release` 프로필로 만들기 때문에, 그 프로필에 Fat LTO와 코드 생성 단위 1개를 넣었다. tokio는 패닉한 태스크를 되감기로 격리하므로 `panic = "abort"`는 쓰지 않는다.
 
 M5 32 GiB에서 Rust 1.100.0으로 빈 대상 디렉터리에 `lattice-host`를 빌드해 잰 값이다.
 
@@ -134,7 +134,7 @@ M5 32 GiB에서 Rust 1.100.0으로 빈 대상 디렉터리에 `lattice-host`를 
 | Thin LTO | 112초 | 64초 | 85.0 MB | 0.154 ms | 840 ms | 5.59 ms |
 | Fat LTO, 단위 1개 | 241초 | 178초 | 69.6 MB | 0.131 ms | 721 ms | 5.62 ms |
 
-시간은 `perf_native_paths`를 세 번 실행한 중앙값이다. Thin LTO는 재빌드 시간이 두 배 넘게 늘었지만 이 경로들의 변화는 3% 이내여서 워크스페이스에는 쓰지 않는다. Fat LTO는 벡터 검색과 색인 구축을 13~16% 빠르게 했고 실행 파일을 17% 줄였다. 이 정도면 배포 빌드에서만 빌드 시간을 치를 만하다.
+시간은 `perf_native_paths`를 세 번 실행한 중앙값이다. 이 실험에서 ThinLTO를 적용하자 재빌드 시간은 두 배 넘게 늘었고 런타임 측정값의 차이는 3% 이내였다. Fat LTO는 벡터 검색과 색인 구축을 13~16% 빠르게 했고 실행 파일을 17% 줄였다. 이 정도면 배포 빌드에서만 빌드 시간을 치를 만하다.
 
 처음에는 macOS에서 LTO 빌드가 링크에 실패했다. ONNX Runtime의 CoreML 객체가 `__isPlatformVersionAtLeast`를 호출한다. LTO가 없으면 Rust 표준 라이브러리의 약한 정의가 이를 채운다. LTO에서는 네이티브 코드만 이 정의를 참조하므로 정의가 제거되었다. 이제 `rust/lattice-rag/build.rs`가 macOS에서 Xcode의 `libclang_rt.osx.a`를 링크하며, 그 강한 정의가 약한 정의보다 우선한다. Fat LTO 데스크톱 셸은 macOS arm64와 `cargo xwin`을 통한 Windows x64에서 빌드된다.
 
@@ -148,6 +148,8 @@ scripts/instruction_bench.sh update
 ```
 
 `check`는 벤치별 명령어 수를 `rust/lattice-bench/baselines/<host>.json`과 비교하며, 기록한 허용 오차(1%)를 넘으면 실패한다. 컴파일러가 바뀌면 명령어 수도 바뀌므로 `rustc` 버전이 다르면 비교하지 않는다. `update`는 의도한 변경이나 도구 사슬 갱신 뒤에 기준선을 새로 기록한다. 픽스처가 각 경로를 여전히 실행하는지는 어디서든 `cargo test -p lattice-bench`로 확인한다.
+
+arm64 Linux 기준값은 수집 크레이트 분리 전 제품 커밋 `17aa37c5`에 현재 벤치 래퍼와 ThinLTO를 적용해 측정했다. 체크아웃마다 Docker 타깃 볼륨을 따로 사용하므로 대조군과 변경 트리가 상대편에서 빌드된 크레이트를 재사용할 수 없다. Callgrind는 Gungraun 래퍼에 진입하면 계수를 시작한다. 래퍼 안에서 반복자 코드가 계수를 다시 전환하지 않도록 행동·SSE 파싱 루프를 인라인되지 않는 함수로 옮겼다. 이전 래퍼는 같은 제품 빌드에서 행동 100건을 151개, SSE 2,000프레임을 38개 명령으로 기록했다. 계측 경계를 고친 뒤 각각 11,159,441개와 24,088,516개가 측정됐다. 이 제품 커밋의 프롬프트 컴파일은 안정 접두사 해시도 계산하므로 이전 기준 5,542개에서 84,558개 명령으로 늘었다.
 
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 
