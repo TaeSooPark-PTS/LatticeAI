@@ -16,7 +16,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_Threading"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_Power", "Win32_System_Threading"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

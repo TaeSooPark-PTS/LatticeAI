@@ -16,13 +16,28 @@ pub const CHAT_TURNS: [&str; 10] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplayCase {
+    Clean,
+    Retry,
+}
+
+impl ReplayCase {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Clean => "clean_done_trusted",
+            Self::Retry => "verify_retry_then_failed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkloadKind {
     MultiTurnChat,
     ChatLayout { turn: bool },
     KvRestore,
     Needle { tokens: u32 },
     GroundedAnswers,
-    Replay { stable: bool },
+    Replay { case: ReplayCase, stable: bool },
     Prefill { tokens: u32 },
 }
 
@@ -32,8 +47,22 @@ impl WorkloadKind {
             "w1" | "chat" | "multi-turn-chat" => Ok(Self::MultiTurnChat),
             "chat-legacy" => Ok(Self::ChatLayout { turn: false }),
             "chat-turn" => Ok(Self::ChatLayout { turn: true }),
-            "d1-legacy" => Ok(Self::Replay { stable: false }),
-            "d1-stable" => Ok(Self::Replay { stable: true }),
+            "d1-legacy" => Ok(Self::Replay {
+                case: ReplayCase::Clean,
+                stable: false,
+            }),
+            "d1-stable" => Ok(Self::Replay {
+                case: ReplayCase::Clean,
+                stable: true,
+            }),
+            "d1-retry-legacy" => Ok(Self::Replay {
+                case: ReplayCase::Retry,
+                stable: false,
+            }),
+            "d1-retry-stable" => Ok(Self::Replay {
+                case: ReplayCase::Retry,
+                stable: true,
+            }),
             "needle-16k" => Ok(Self::Needle { tokens: 16_384 }),
             "needle-32k" => Ok(Self::Needle { tokens: 32_768 }),
             "rag-answers" => Ok(Self::GroundedAnswers),
@@ -52,7 +81,14 @@ impl WorkloadKind {
             Self::Needle { tokens } => format!("needle-{tokens}"),
             Self::GroundedAnswers => "rag-answers".into(),
             Self::KvRestore => "kv-restore".into(),
-            Self::Replay { stable } => if stable { "d1-stable" } else { "d1-legacy" }.into(),
+            Self::Replay { case, stable } => {
+                let prefix = match case {
+                    ReplayCase::Clean => "d1",
+                    ReplayCase::Retry => "d1-retry",
+                };
+                let layout = if stable { "stable" } else { "legacy" };
+                format!("{prefix}-{layout}")
+            }
             Self::MultiTurnChat => "w1-multi-turn-chat".to_string(),
             Self::ChatLayout { turn } => if turn { "chat-turn" } else { "chat-legacy" }.into(),
             Self::Prefill { tokens } => format!("prefill-{tokens}"),
@@ -64,7 +100,7 @@ impl WorkloadKind {
             Self::Needle { .. } => "W4 archive code at rotating 10%, 50%, and 90% depths; measured input within 5% of target".into(),
             Self::GroundedAnswers => "W2 first fixture per RAG category, top eight scoped records, strict JSON claim and source checks".into(),
             Self::KvRestore => "Fresh versus restored next token on a dedicated local slot".into(),
-            Self::Replay {..} => "Recorded clean_done_trusted executor steps, with tool execution disabled during replay".into(),
+            Self::Replay {case, ..} => format!("Recorded {} executor calls, without tool execution", case.key()),
             Self::MultiTurnChat => "W1: 10-turn Korean/English chat; the full history is resent each turn so the engine can reuse the KV prefix".to_string(),
             Self::ChatLayout { turn: false } => "Product chat layout before 6.6: recent conversation and retrieved sources inside the system prompt".into(),
             Self::ChatLayout { turn: true } => "Product chat layout from 6.6: static system prompt, prior turns as messages, retrieved sources in the latest turn".into(),

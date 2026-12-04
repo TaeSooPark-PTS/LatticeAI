@@ -6,7 +6,9 @@ mod platform;
 mod process;
 pub mod qos;
 mod storage;
-pub use process::{process_footprint, ProcessFootprint};
+pub use process::{
+    current_process_memory, process_footprint, MemoryMetric, ProcessFootprint, ProcessMemorySample,
+};
 pub use qos::{set_current_thread_qos, trim_allocator_memory, ThreadQos};
 pub use storage::storage_id;
 

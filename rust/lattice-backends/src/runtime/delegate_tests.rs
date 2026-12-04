@@ -289,3 +289,29 @@ async fn routed_stream_stops_on_consumer_abort_and_loop_guard() {
         .unwrap();
     assert_eq!(aborted.len(), 1);
 }
+
+#[tokio::test]
+async fn streaming_and_generation_engage_cpu_governor_decode_guard() {
+    let (base, _) = sse_recording_server(vec!["chunk1 ".into(), "chunk2".into()]).await;
+    let home = tempfile::tempdir().unwrap();
+    let runtime = runtime(home.path(), &base);
+    let governor = Arc::new(lattice_resource::CpuGovernor::for_host());
+    assert!(runtime.install_cpu_governor(Arc::clone(&governor)));
+    assert!(!governor.is_decoding_interactive());
+    assert!(governor.prefetch_allowed());
+
+    let mut observed_during_stream = false;
+    let mut observed_prefetch = true;
+    runtime
+        .stream(&Generation::chat("throttle test"), |_| {
+            observed_during_stream = governor.is_decoding_interactive();
+            observed_prefetch = governor.prefetch_allowed();
+            true
+        })
+        .await
+        .unwrap();
+    assert!(observed_during_stream);
+    assert!(!observed_prefetch);
+    assert!(!governor.is_decoding_interactive());
+    assert!(governor.prefetch_allowed());
+}

@@ -1,31 +1,52 @@
 import argparse
+import hashlib
 import json
+import math
 import os
 import subprocess
 from collections import Counter
+from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 
 
 def cache_layout(cache, precision, mx):
-    from mlx_lm.models.cache import KVCache, QuantizedKVCache
+    from mlx_lm.models.cache import (
+        ArraysCache,
+        CacheList,
+        KVCache,
+        QuantizedKVCache,
+        RotatingKVCache,
+    )
 
     layout = Counter()
     matched = 0
-    for layer in cache:
+    pending = list(cache)
+    while pending:
+        layer = pending.pop()
+        if isinstance(layer, CacheList):
+            pending.extend(layer.caches)
+            continue
         if isinstance(layer, QuantizedKVCache):
             kind = f"q{layer.bits}"
-            if layer.group_size != 64 or layer.offset == 0:
+            if (
+                layer.group_size != 64
+                or layer.offset == 0
+                or any(tensor is None for tensor in (layer.keys, layer.values))
+            ):
                 raise ValueError("unexpected quantized cache shape")
-        elif isinstance(layer, KVCache):
+        elif isinstance(layer, (KVCache, RotatingKVCache)):
             if layer.offset == 0 or any(
-                tensor.dtype != mx.float16 for tensor in (layer.keys, layer.values)
+                tensor is None or tensor.dtype != mx.float16
+                for tensor in (layer.keys, layer.values)
             ):
                 raise ValueError("expected allocated float16 keys and values")
             kind = "f16"
-        else:
+        elif isinstance(layer, ArraysCache):
             layout[type(layer).__name__] += 1
             continue
+        else:
+            raise ValueError(f"unsupported cache class: {type(layer).__name__}")
         if kind != precision:
             raise ValueError(f"measured cache {kind}, requested {precision}")
         layout[kind] += 1
@@ -49,6 +70,7 @@ def measure_case(model, tokenizer, case, header, precision):
         enable_thinking=False,
     )
     cache = make_prompt_cache(model)
+    mx.reset_peak_memory()
     text = []
     last = None
     for last in stream_generate(
@@ -77,6 +99,9 @@ def measure_case(model, tokenizer, case, header, precision):
         "completion_tokens": last.generation_tokens,
         "finish": last.finish_reason,
         "cache_layers": cache_layout(cache, precision, mx),
+        "mlx_peak_bytes": mx.get_peak_memory(),
+        "prefill_tps": last.prompt_tps,
+        "decode_tps": last.generation_tps,
     }
     return reply, metrics
 
@@ -85,10 +110,68 @@ def record(stream, row):
     print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)
 
 
-def run(args, feed, report):
+def measure_cases(model_dir, precision):
     import mlx.core as mx
     from mlx_lm import load
 
+    model, tokenizer = load(
+        str(model_dir), tokenizer_config={"trust_remote_code": False}
+    )
+    model.set_dtype(mx.float16, predicate=lambda dtype: dtype == mx.bfloat16)
+    return lambda case, header: measure_case(model, tokenizer, case, header, precision)
+
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def previous_rows(path, header):
+    if path is None:
+        return [], None
+    content = path.read_bytes()
+    complete_lines = content.split(b"\n")[:-1]
+    if not complete_lines:
+        raise ValueError("missing checkpoint header")
+    saved = json.loads(complete_lines[0])
+    fields = (
+        "model_sha256",
+        "model_bytes",
+        "precision",
+        "mlx",
+        "mlx_lm",
+        "transformers",
+        "runner_sha256",
+        "feed_sha256",
+        "count",
+        "seed",
+        "max_tokens",
+    )
+    if any(saved.get(key) != header[key] for key in fields) or (
+        saved["hardware"]["fingerprint"] != header["hardware"]["fingerprint"]
+    ):
+        raise ValueError("checkpoint and run conditions differ")
+    rows = [json.loads(line) for line in complete_lines[1:]]
+    if len(rows) > header["count"] or any("score" not in row for row in rows):
+        raise ValueError("expected an unfinished quality report")
+    return rows, hashlib.sha256(content).hexdigest()
+
+
+def validate_metrics(row, precision):
+    for key in ("mlx_peak_bytes", "prompt_tokens", "completion_tokens"):
+        if type(row[key]) is not int or row[key] <= 0:
+            raise ValueError(f"invalid {key}")
+    for key in ("prefill_tps", "decode_tps"):
+        if not math.isfinite(row[key]) or row[key] <= 0:
+            raise ValueError(f"invalid {key}")
+    layers = row["cache_layers"]
+    if layers.get(precision, 0) <= 0 or any(
+        kind in layers and kind != precision for kind in ("f16", "q8", "q4")
+    ):
+        raise ValueError("invalid measured KV precision")
+
+
+def run(args, feed, report):
     def receive():
         line = feed.stdout.readline()
         if not line:
@@ -98,36 +181,60 @@ def run(args, feed, report):
     header = receive()
     if header["model_sha256"] != args.sha256:
         raise ValueError("unexpected snapshot digest")
-    record(
-        report,
-        dict(
-            header,
-            model=str(args.model),
-            precision=args.precision,
-            mlx=version("mlx"),
-            mlx_lm=version("mlx-lm"),
-        ),
+    header = dict(
+        header,
+        model=str(args.model),
+        precision=args.precision,
+        mlx=version("mlx"),
+        mlx_lm=version("mlx-lm"),
+        transformers=version("transformers"),
+        runner_sha256=file_digest(Path(__file__)),
+        feed_sha256=file_digest(args.perf_bench),
+        started_at=datetime.now(timezone.utc).isoformat(),
     )
-    model, tokenizer = load(
-        str(args.model), tokenizer_config={"trust_remote_code": False}
-    )
-    model.set_dtype(mx.float16, predicate=lambda dtype: dtype == mx.bfloat16)
-    for _ in range(header["count"]):
+    previous, source_hash = previous_rows(args.resume_from, header)
+    if source_hash:
+        header["resumed_from_sha256"] = source_hash
+    record(report, header)
+    measure = None
+    for index in range(header["count"]):
         case = receive()
-        reply, metrics = measure_case(model, tokenizer, case, header, args.precision)
+        case_hash = hashlib.sha256(
+            json.dumps(case, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        if index < len(previous):
+            row = previous[index]
+            if row["case_sha256"] != case_hash or (
+                row["workload"],
+                row["repetition"],
+                row["score"]["case_id"],
+            ) != (case["workload"], case["repetition"], case["case_id"]):
+                raise ValueError("checkpoint does not match quality fixture")
+            reply = dict(
+                case_id=case["case_id"],
+                text=row["score"]["reply"],
+                prompt_tokens=row["prompt_tokens"],
+                finish=row["finish"],
+            )
+        else:
+            if measure is None:
+                measure = measure_cases(args.model, args.precision)
+            reply, metrics = measure(case, header)
+            row = dict(
+                metrics,
+                case_sha256=case_hash,
+                workload=case["workload"],
+                repetition=case["repetition"],
+                measured_at=datetime.now(timezone.utc).isoformat(),
+            )
+        validate_metrics(row, args.precision)
         record(feed.stdin, reply)
         score = receive()["score"]
         if score["case_id"] != case["case_id"]:
             raise ValueError("out-of-sequence score")
-        record(
-            report,
-            dict(
-                metrics,
-                score=score,
-                workload=case["workload"],
-                repetition=case["repetition"],
-            ),
-        )
+        if index < len(previous) and row["score"] != score:
+            raise ValueError("checkpoint score differs from the current scorer")
+        record(report, dict(row, score=score))
     footer = receive()
     if footer.get("completed") != header["count"] or feed.wait() != 0:
         raise ValueError("incomplete quality run")
@@ -143,6 +250,7 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--precision", choices=["f16", "q8", "q4"], required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--resume-from", type=Path)
     args = parser.parse_args()
     os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     command = [

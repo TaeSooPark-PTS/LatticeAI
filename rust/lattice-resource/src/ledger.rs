@@ -134,6 +134,7 @@ pub struct MemoryLedger {
     reserved: Arc<[AtomicU64; CONSUMER_CLASSES]>,
     ladder: Arc<PressureLadder>,
     baseline_untracked: AtomicU64,
+    last_footprint: AtomicU64,
 }
 
 impl MemoryLedger {
@@ -144,6 +145,7 @@ impl MemoryLedger {
             reserved: Arc::new(std::array::from_fn(|_| AtomicU64::new(0))),
             ladder: Arc::new(PressureLadder::default()),
             baseline_untracked: AtomicU64::new(0),
+            last_footprint: AtomicU64::new(0),
         }
     }
 
@@ -188,6 +190,18 @@ impl MemoryLedger {
 
     pub fn pressure_level(&self) -> PressureLevel {
         self.ladder.level()
+    }
+
+    pub fn pressure_notice(&self) -> Option<crate::pressure::PressureNotice> {
+        self.ladder.level().user_notice()
+    }
+
+    pub fn reconcile_host(&self) -> LedgerSnapshot {
+        let footprint = lattice_sys::current_process_memory()
+            .map(|sample| sample.bytes)
+            .unwrap_or(0);
+        let os_pressure = lattice_sys::memory().pressure;
+        self.reconcile(footprint, os_pressure, Instant::now())
     }
 
     pub fn total_allowance(&self) -> u64 {
@@ -311,7 +325,15 @@ impl MemoryLedger {
                 .min(100),
         )
         .unwrap_or(100);
-        let level = self.ladder.evaluate(util_pct, os_pressure, true, now);
+        let previous_footprint = self
+            .last_footprint
+            .swap(actual_footprint_bytes, Ordering::AcqRel);
+        let reclaim_improved = previous_footprint == 0
+            || actual_footprint_bytes == 0
+            || actual_footprint_bytes < previous_footprint;
+        let level = self
+            .ladder
+            .evaluate(util_pct, os_pressure, reclaim_improved, now);
         if level >= PressureLevel::L1Caution {
             let target = match level {
                 PressureLevel::L1Caution => allowance / 10,
@@ -471,5 +493,46 @@ mod tests {
         assert!(!s1.leak_suspected);
         let s2 = ledger.reconcile(600 * 1024 * 1024, None, now);
         assert!(s2.leak_suspected);
+    }
+
+    #[test]
+    fn severe_pressure_escalates_only_when_the_measured_footprint_does_not_fall() {
+        let facts = MemoryFacts {
+            total: 8 * 1024 * 1024 * 1024,
+            available: Some(6 * 1024 * 1024 * 1024),
+            ..MemoryFacts::default()
+        };
+        let critical = Some(OsMemoryPressure::Critical);
+        let t0 = Instant::now();
+        let later = t0 + std::time::Duration::from_secs(6);
+
+        let recovering = MemoryLedger::new(MemoryBudgetPlan::compute(&facts, 0));
+        assert_eq!(
+            recovering.reconcile(900, critical, t0).pressure,
+            PressureLevel::L3Severe
+        );
+        assert_eq!(
+            recovering.reconcile(600, critical, later).pressure,
+            PressureLevel::L3Severe
+        );
+
+        let stalled = MemoryLedger::new(MemoryBudgetPlan::compute(&facts, 0));
+        assert_eq!(
+            stalled.reconcile(900, critical, t0).pressure,
+            PressureLevel::L3Severe
+        );
+        let snapshot = stalled.reconcile(900, critical, later);
+        assert_eq!(snapshot.pressure, PressureLevel::L4Critical);
+        assert!(stalled.pressure_notice().is_some());
+    }
+
+    #[test]
+    fn host_reconcile_measures_this_process() {
+        let ledger = MemoryLedger::for_host();
+        let snapshot = ledger.reconcile_host();
+        assert!(snapshot.budget_bytes > 0);
+        if lattice_sys::current_process_memory().is_some() {
+            assert!(ledger.last_footprint.load(Ordering::Acquire) > 0);
+        }
     }
 }

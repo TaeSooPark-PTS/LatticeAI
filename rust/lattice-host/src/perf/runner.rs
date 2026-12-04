@@ -125,8 +125,9 @@ async fn run_workload(
             repetition,
         };
     }
-    let replay = if let WorkloadKind::Replay { stable } = kind {
+    let replay = if let WorkloadKind::Replay { case, stable } = kind {
         match super::replay::requests(
+            case,
             stable,
             &format!("Session {nonce}-{repetition}-{}", u8::from(stable)),
         ) {

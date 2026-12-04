@@ -280,6 +280,7 @@ pub struct ModelRuntime {
     inference: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::InferencePort>>,
     inference_events: Arc<delegate::RecentInferenceEvents>,
     inference_runs: std::sync::atomic::AtomicU64,
+    cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -308,7 +309,16 @@ impl ModelRuntime {
             inference: std::sync::OnceLock::new(),
             inference_events: Arc::default(),
             inference_runs: std::sync::atomic::AtomicU64::new(0),
+            cpu_governor: std::sync::OnceLock::new(),
         }
+    }
+
+    pub fn install_cpu_governor(&self, governor: Arc<lattice_resource::CpuGovernor>) -> bool {
+        self.cpu_governor.set(governor).is_ok()
+    }
+
+    pub fn cpu_governor(&self) -> Option<&Arc<lattice_resource::CpuGovernor>> {
+        self.cpu_governor.get()
     }
 
     pub fn env(&self) -> &(dyn Fn(&str) -> Option<String> + Send + Sync) {
@@ -466,6 +476,10 @@ impl ModelRuntime {
             }
             .to_string());
         };
+        let _decode_guard = self
+            .cpu_governor
+            .get()
+            .map(|governor| governor.begin_interactive_decode());
         let stops = request.stops();
         let image_bound = matches!(model, LoadedModel::Mlx { .. })
             && !request.document
@@ -536,6 +550,10 @@ impl ModelRuntime {
             );
             return Ok(());
         };
+        let _decode_guard = self
+            .cpu_governor
+            .get()
+            .map(|governor| governor.begin_interactive_decode());
         let mut normalizer = BrandingNormalizer::new();
         let mut forward = |text: String| {
             let normalized = normalizer.push(&text);

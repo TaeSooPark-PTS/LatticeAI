@@ -217,6 +217,7 @@ pub struct Pool {
     free: Condvar,
     capacity: usize,
     access: Access,
+    tune: SqliteTuneOptions,
     path: PathBuf,
     generation: Arc<AtomicU64>,
 }
@@ -226,10 +227,42 @@ impl Pool {
         Self::open_with_generation(path, access, capacity, Arc::new(AtomicU64::new(0)))
     }
 
+    pub fn open_with_role(
+        path: &Path,
+        access: Access,
+        capacity: usize,
+        tune: SqliteTuneOptions,
+    ) -> Result<Self, CoreError> {
+        Self::open_configured(path, access, capacity, tune, Arc::new(AtomicU64::new(0)))
+    }
+
+    fn default_tune(access: Access) -> SqliteTuneOptions {
+        match access {
+            Access::Read => SqliteTuneOptions::for_role(SqliteRole::KnowledgeGraphRead),
+            Access::Write => SqliteTuneOptions::for_role(SqliteRole::KnowledgeGraphWrite),
+        }
+    }
+
     fn open_with_generation(
         path: &Path,
         access: Access,
         capacity: usize,
+        generation: Arc<AtomicU64>,
+    ) -> Result<Self, CoreError> {
+        Self::open_configured(
+            path,
+            access,
+            capacity,
+            Self::default_tune(access),
+            generation,
+        )
+    }
+
+    fn open_configured(
+        path: &Path,
+        access: Access,
+        capacity: usize,
+        tune: SqliteTuneOptions,
         generation: Arc<AtomicU64>,
     ) -> Result<Self, CoreError> {
         if capacity == 0 {
@@ -241,10 +274,7 @@ impl Pool {
         let mut slots = Vec::with_capacity(capacity);
         for _ in 0..capacity {
             slots.push(Slot {
-                conn: match access {
-                    Access::Read => open_read_only(path)?,
-                    Access::Write => open_read_write(path)?,
-                },
+                conn: open_with_role(path, access, tune)?,
                 generation: current,
             });
         }
@@ -256,6 +286,7 @@ impl Pool {
             free: Condvar::new(),
             capacity,
             access,
+            tune,
             path: path.to_path_buf(),
             generation,
         })
@@ -275,6 +306,15 @@ impl Pool {
         }
     }
 
+    pub fn cache_budget_bytes(&self) -> u64 {
+        let per_connection = u64::try_from(self.tune.cache_kib())
+            .unwrap_or(0)
+            .saturating_mul(1024);
+        u64::try_from(self.capacity)
+            .unwrap_or(u64::MAX)
+            .saturating_mul(per_connection)
+    }
+
     pub fn shrink_idle_memory(&self) -> usize {
         let Ok(inner) = self.inner.lock() else {
             return 0;
@@ -289,10 +329,7 @@ impl Pool {
     }
 
     fn open_fresh(&self) -> Result<Connection, CoreError> {
-        match self.access {
-            Access::Read => open_read_only(&self.path),
-            Access::Write => open_read_write(&self.path),
-        }
+        open_with_role(&self.path, self.access, self.tune)
     }
 
     fn take_fresh(&self, generation: u64) -> Result<PooledConnection<'_>, CoreError> {
@@ -423,6 +460,18 @@ impl Store {
     pub fn discard_idle_handles(&self) {
         self.readers.discard_idle();
         self.writers.discard_idle();
+    }
+
+    pub fn sqlite_cache_budget_bytes(&self) -> u64 {
+        self.readers
+            .cache_budget_bytes()
+            .saturating_add(self.writers.cache_budget_bytes())
+    }
+
+    pub fn shrink_idle_memory(&self) -> usize {
+        self.readers
+            .shrink_idle_memory()
+            .saturating_add(self.writers.shrink_idle_memory())
     }
 
     pub fn bump_generation(&self) -> u64 {

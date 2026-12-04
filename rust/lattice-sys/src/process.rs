@@ -1,3 +1,6 @@
+mod sample;
+pub use sample::{current_process_memory, MemoryMetric, ProcessMemorySample};
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

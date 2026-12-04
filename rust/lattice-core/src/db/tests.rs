@@ -318,6 +318,22 @@ fn sqlite_roles_enforce_ledger_durability_and_pool_memory_shrink() {
 
     let pool = Pool::open(&path, Access::Read, 2).expect("pool");
     assert_eq!(pool.shrink_idle_memory(), 2);
+
+    let store = Store::open_with_sizes(&path, 2, 1).expect("store");
+    let writer_sync: i64 = store
+        .with_write_conn(|conn| Ok(conn.query_row("PRAGMA synchronous", [], |row| row.get(0))?))
+        .expect("writer sync");
+    assert_eq!(writer_sync, 2);
+    let writer_cache: i64 = store
+        .with_write_conn(|conn| Ok(conn.query_row("PRAGMA cache_size", [], |row| row.get(0))?))
+        .expect("writer cache");
+    assert_eq!(writer_cache, -(32 * 1024));
+    assert_eq!(store.shrink_idle_memory(), 3);
+    assert_eq!(
+        store.sqlite_cache_budget_bytes(),
+        2 * 16 * 1024 * 1024 + 32 * 1024 * 1024
+    );
+    assert_eq!(pool.cache_budget_bytes(), 2 * 16 * 1024 * 1024);
 }
 
 #[test]

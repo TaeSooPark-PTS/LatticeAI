@@ -10,13 +10,34 @@ lattice-core = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-retrieval = { workspace = true }
 
+[features]
+allocator-mimalloc = ["dep:mimalloc"]
+allocator-jemalloc = ["dep:tikv-jemallocator"]
+
+[dependencies.mimalloc]
+version = "=0.1.52"
+optional = true
+
+[target.'cfg(not(windows))'.dependencies]
+tikv-jemallocator = { version = "=0.7.0", optional = true }
+
 [dev-dependencies]
+lattice-sys = { workspace = true }
+tempfile = { workspace = true }
 gungraun = "=0.20.1"
 lattice-agent = { workspace = true }
 lattice-backends = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-ingest = { workspace = true }
 serde_json = { workspace = true }
+
+[[example]]
+name = "allocator_mimalloc"
+required-features = ["allocator-mimalloc"]
+
+[[example]]
+name = "allocator_jemalloc"
+required-features = ["allocator-jemalloc"]
 
 [[bench]]
 name = "instructions"

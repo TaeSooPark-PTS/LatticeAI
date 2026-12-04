@@ -6,6 +6,7 @@ pub mod exec_router;
 pub mod images;
 pub mod media;
 pub mod media_runtime;
+pub mod memory;
 pub mod model_setup;
 pub mod models;
 pub mod native;
@@ -131,6 +132,8 @@ pub struct HarnessRuntime {
     ledger: Arc<lattice_resource::MemoryLedger>,
     cpu_governor: Arc<lattice_resource::CpuGovernor>,
     bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
+    sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
+    memory_monitor: Arc<memory::MemoryMonitor>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
@@ -224,6 +227,7 @@ impl HarnessRuntime {
         let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
         let budget_plan = lattice_resource::MemoryBudgetPlan::from_host();
         let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
+        let memory_monitor = memory::MemoryMonitor::new(Arc::clone(&ledger));
         let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
             Arc::new(lattice_retrieval::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
@@ -255,6 +259,8 @@ impl HarnessRuntime {
             ledger,
             cpu_governor,
             bm25_consumer,
+            sqlite_consumer: None,
+            memory_monitor,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
             engines,
@@ -304,6 +310,14 @@ impl HarnessRuntime {
         );
         runtime.resolver =
             Some(Arc::clone(&product.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>);
+        let _ = product
+            .native_runtime
+            .models
+            .install_cpu_governor(Arc::clone(&runtime.cpu_governor));
+        let sqlite_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
+            Arc::new(memory::SqliteStoreConsumer::new(Arc::clone(&product.store)));
+        runtime.ledger.register(&sqlite_consumer);
+        runtime.sqlite_consumer = Some(sqlite_consumer);
         runtime.engines = engines::build_controller(
             supervisor,
             &product.native_runtime,
@@ -455,6 +469,10 @@ impl HarnessRuntime {
         Arc::clone(&self.ledger)
     }
 
+    pub fn memory_monitor(&self) -> Arc<memory::MemoryMonitor> {
+        Arc::clone(&self.memory_monitor)
+    }
+
     pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {
         Arc::clone(&self.cpu_governor)
     }
@@ -508,10 +526,12 @@ impl HarnessRuntime {
     }
 
     pub async fn start_roles(&self) -> Vec<String> {
+        self.memory_monitor.start(memory::RECONCILE_INTERVAL);
         self.roles.start().await
     }
 
     pub async fn stop_roles(&self) {
+        self.memory_monitor.stop();
         self.roles.shutdown().await;
         if let Some(Some(sink)) = self.trajectories.get() {
             let _ = sink.flush();
