@@ -420,8 +420,10 @@ impl ModelRuntime {
                         .await
                         .map(|()| Value::Null)
                 };
-                let launch =
-                    outcome.map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                let launch = outcome.map_err(|error| match error.structured {
+                    Some(payload) => RuntimeError::structured(error.status, payload),
+                    None => RuntimeError::new(error.status, error.detail),
+                })?;
                 if !launch.is_null() {
                     download["launch"] = launch;
                 }

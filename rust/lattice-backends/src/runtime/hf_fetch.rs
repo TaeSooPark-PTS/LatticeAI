@@ -93,6 +93,14 @@ fn next_link(headers: &reqwest::header::HeaderMap) -> Option<String> {
 }
 
 pub fn select_files(files: Vec<RepoFile>, provider: &str) -> Result<Vec<RepoFile>, String> {
+    select_files_for_budget(files, provider, 0)
+}
+
+pub fn select_files_for_budget(
+    files: Vec<RepoFile>,
+    provider: &str,
+    budget_bytes: u64,
+) -> Result<Vec<RepoFile>, String> {
     if provider != "llamacpp" {
         return Ok(files);
     }
@@ -105,16 +113,30 @@ pub fn select_files(files: Vec<RepoFile>, provider: &str) -> Result<Vec<RepoFile
         .iter()
         .filter(|file| !hf::is_auxiliary_gguf(&file.path))
         .collect();
-    let chosen = GGUF_QUANT_PREFERENCE
-        .iter()
-        .find_map(|pref| {
-            primary
-                .iter()
-                .find(|file| file.path.to_ascii_lowercase().contains(pref))
-        })
-        .or_else(|| primary.first())
-        .map(|file| (*file).clone())
-        .ok_or_else(|| "GGUF 파일을 찾지 못했습니다.".to_string())?;
+    let chosen = if budget_bytes > 0 && primary.iter().any(|file| file.size > 0) {
+        let candidates: Vec<super::fit_planner::GgufCandidate> = primary
+            .iter()
+            .map(|file| super::fit_planner::GgufCandidate {
+                filename: file.path.clone(),
+                size_bytes: (file.size > 0).then_some(file.size),
+            })
+            .collect();
+        super::fit_planner::select_gguf_for_budget(&candidates, budget_bytes)
+            .and_then(|picked| primary.iter().find(|file| file.path == picked.filename))
+            .or_else(|| primary.first())
+            .map(|file| (*file).clone())
+    } else {
+        GGUF_QUANT_PREFERENCE
+            .iter()
+            .find_map(|pref| {
+                primary
+                    .iter()
+                    .find(|file| file.path.to_ascii_lowercase().contains(pref))
+            })
+            .or_else(|| primary.first())
+            .map(|file| (*file).clone())
+    }
+    .ok_or_else(|| "GGUF 파일을 찾지 못했습니다.".to_string())?;
     let base = |file: &RepoFile| {
         Path::new(&file.path)
             .file_name()
@@ -509,8 +531,13 @@ async fn download_one(
             }),
         );
     }
-    let files = select_files(fetcher.list_files(active, &revision).await?, provider)
-        .map_err(|detail| FetchError::new(500, detail))?;
+    let budget = lattice_resource::MemoryBudgetPlan::from_host().model_budget_bytes;
+    let files = select_files_for_budget(
+        fetcher.list_files(active, &revision).await?,
+        provider,
+        budget,
+    )
+    .map_err(|detail| FetchError::new(500, detail))?;
     let total: u64 = files.iter().map(|file| file.size).sum();
     let started = Instant::now();
     let mut done = 0u64;
@@ -761,5 +788,36 @@ mod tests {
         .await
         .expect("cached");
         assert_eq!(again["cached"], true);
+    }
+
+    #[test]
+    fn select_files_for_budget_prefers_highest_quality_that_fits() {
+        let gib = 1024u64 * 1024 * 1024;
+        let files = vec![
+            RepoFile {
+                path: "model-Q8_0.gguf".into(),
+                size: 10 * gib,
+                sha256: None,
+                blob_sha1: None,
+            },
+            RepoFile {
+                path: "model-Q4_K_M.gguf".into(),
+                size: 5 * gib,
+                sha256: None,
+                blob_sha1: None,
+            },
+            RepoFile {
+                path: "model-Q2_K.gguf".into(),
+                size: 3 * gib,
+                sha256: None,
+                blob_sha1: None,
+            },
+        ];
+        let large = select_files_for_budget(files.clone(), "llamacpp", 16 * gib).expect("large");
+        assert_eq!(large[0].path, "model-Q8_0.gguf");
+        let mid = select_files_for_budget(files.clone(), "llamacpp", 8 * gib).expect("mid");
+        assert_eq!(mid[0].path, "model-Q4_K_M.gguf");
+        let tight = select_files_for_budget(files, "llamacpp", 4 * gib).expect("tight");
+        assert_eq!(tight[0].path, "model-Q2_K.gguf");
     }
 }

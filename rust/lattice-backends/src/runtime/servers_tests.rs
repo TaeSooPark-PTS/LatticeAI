@@ -256,3 +256,125 @@ fn readiness_timeouts_accept_only_positive_seconds() {
     assert_ne!(random_key().expect("a"), random_key().expect("b"));
     assert_ne!(free_loopback_port().expect("port"), 0);
 }
+
+fn synthetic_gguf(layers: u32, tensor_elems: &[u64], dtype: u32) -> Vec<u8> {
+    let mut buf = Vec::new();
+    let push_str = |out: &mut Vec<u8>, s: &str| {
+        out.extend_from_slice(&(s.len() as u64).to_le_bytes());
+        out.extend_from_slice(s.as_bytes());
+    };
+    let push_kv_u32 = |out: &mut Vec<u8>, k: &str, v: u32| {
+        push_str(out, k);
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&v.to_le_bytes());
+    };
+    let push_kv_str = |out: &mut Vec<u8>, k: &str, v: &str| {
+        push_str(out, k);
+        out.extend_from_slice(&8u32.to_le_bytes());
+        push_str(out, v);
+    };
+    buf.extend_from_slice(b"GGUF");
+    buf.extend_from_slice(&3u32.to_le_bytes());
+    buf.extend_from_slice(&1u64.to_le_bytes());
+    buf.extend_from_slice(&6u64.to_le_bytes());
+    push_kv_str(&mut buf, "general.architecture", "qwen3");
+    push_kv_u32(&mut buf, "qwen3.block_count", layers);
+    push_kv_u32(&mut buf, "qwen3.context_length", 32_768);
+    push_kv_u32(&mut buf, "qwen3.embedding_length", 2048);
+    push_kv_u32(&mut buf, "qwen3.attention.head_count", 16);
+    push_kv_u32(&mut buf, "qwen3.attention.head_count_kv", 4);
+    push_str(&mut buf, "blk.0.ffn_up.weight");
+    buf.extend_from_slice(&(tensor_elems.len() as u32).to_le_bytes());
+    for dim in tensor_elems {
+        buf.extend_from_slice(&dim.to_le_bytes());
+    }
+    buf.extend_from_slice(&dtype.to_le_bytes());
+    buf.extend_from_slice(&0u64.to_le_bytes());
+    buf
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_launch_uses_manifest_and_fit_planner_for_valid_gguf() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), false);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    let gguf = synthetic_gguf(32, &[4096, 4096, 200], 12);
+    std::fs::write(models.join("qwen3-4b-Q4_K_M.gguf"), gguf).expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager =
+        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let published = manager.published();
+    let env = move |key: &str| match key {
+        "PATH" => Some(path.clone()),
+        "LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS" => Some("20".into()),
+        other => published.get(other),
+    };
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let report = manager
+        .ensure_llamacpp(&binaries, "qwen3-4b", &models, 16.0)
+        .await
+        .expect("fit launch");
+    assert!(report["fit_plan"].is_object());
+    assert!(!report["explanation"]["en"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(!report["explanation"]["ko"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(manager.release("llamacpp").await.expect("release"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), true);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    let oversized = synthetic_gguf(64, &[16_384, 16_384, 80], 1);
+    std::fs::write(models.join("giant-70b-F16.gguf"), oversized).expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager =
+        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let env = move |key: &str| (key == "PATH").then(|| path.clone());
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let err = manager
+        .ensure_llamacpp(&binaries, "giant-70b", &models, 8.0)
+        .await
+        .expect_err("refused");
+    assert_eq!(err.status, 422);
+    let structured = err.structured.expect("structured refusal");
+    assert_eq!(structured["error"]["code"], "model_too_large");
+    assert!(!structured["explanation"]["en"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(!structured["explanation"]["ko"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(structured["error"]["recommended_models"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty()));
+    assert!(manager.running("llamacpp").await.is_none());
+}

@@ -444,6 +444,13 @@ pub fn model_ready(home: &Path, repo_id: &str, provider: &str, env: EnvLookup<'_
 }
 
 pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    preferred_gguf_for_budget(dir, 0)
+}
+
+pub fn preferred_gguf_for_budget(
+    dir: &Path,
+    budget_bytes: u64,
+) -> Option<(PathBuf, Option<PathBuf>)> {
     let ggufs: Vec<PathBuf> = walk_files(dir)
         .into_iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "gguf"))
@@ -457,9 +464,23 @@ pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
         .iter()
         .filter(|path| !is_auxiliary_gguf(&name(path)))
         .collect();
-    let chosen = GGUF_QUANT_PREFERENCE
+    if primary.is_empty() {
+        return None;
+    }
+    let candidates: Vec<super::fit_planner::GgufCandidate> = primary
         .iter()
-        .find_map(|pref| primary.iter().find(|path| name(path).contains(pref)))
+        .map(|path| super::fit_planner::GgufCandidate {
+            filename: name(path),
+            size_bytes: std::fs::metadata(path)
+                .ok()
+                .map(|meta| meta.len())
+                .filter(|&len| len > 0),
+        })
+        .collect();
+    let chosen_name = super::fit_planner::select_gguf_for_budget(&candidates, budget_bytes)
+        .map(|candidate| candidate.filename.as_str());
+    let chosen = chosen_name
+        .and_then(|target| primary.iter().find(|path| name(path) == target))
         .or_else(|| primary.first())
         .map(|path| (*path).clone())?;
     let mmproj = ggufs

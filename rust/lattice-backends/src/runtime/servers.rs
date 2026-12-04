@@ -27,11 +27,13 @@ pub struct HostFacts {
 
 impl HostFacts {
     pub fn current(ram_bytes: Option<u64>) -> Self {
+        let memory = lattice_sys::memory();
+        let total = ram_bytes.or((memory.total > 0).then_some(memory.total));
         Self {
             os: std::env::consts::OS,
             arch: std::env::consts::ARCH,
-            ram_gb: ram_bytes.map_or(16.0, |bytes| bytes as f64 / 1024f64.powi(3)),
-            available_ram_gb: None,
+            ram_gb: total.map_or(16.0, |bytes| bytes as f64 / 1024f64.powi(3)),
+            available_ram_gb: memory.available.map(|bytes| bytes as f64 / 1024f64.powi(3)),
         }
     }
 
@@ -44,6 +46,7 @@ impl HostFacts {
 pub struct ServerError {
     pub status: u16,
     pub detail: String,
+    pub structured: Option<Value>,
 }
 
 impl ServerError {
@@ -51,6 +54,15 @@ impl ServerError {
         Self {
             status,
             detail: detail.into(),
+            structured: None,
+        }
+    }
+
+    pub fn structured(status: u16, detail: impl Into<String>, payload: Value) -> Self {
+        Self {
+            status,
+            detail: detail.into(),
+            structured: Some(payload),
         }
     }
 }
