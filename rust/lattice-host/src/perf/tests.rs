@@ -297,6 +297,8 @@ fn info(args: &[&str], digest: Option<&str>) -> (EngineInfo, ModelInfo) {
             kind: "llama-server".into(),
             base_url: "http://x".into(),
             build: None,
+            binary_sha256: None,
+            startup_log: None,
             args: args.iter().map(|a| a.to_string()).collect(),
             spawned: true,
         },
@@ -320,6 +322,27 @@ fn plan_hash_tracks_args_and_model() {
     assert_ne!(base, plan_hash(&engine, &other_model));
     let (joined, _) = info(&["-c4096"], None);
     assert_ne!(base, plan_hash(&joined, &model));
+    let mut pinned = engine.clone();
+    pinned.binary_sha256 = Some("ab".repeat(32));
+    assert_ne!(base, plan_hash(&pinned, &model));
+    pinned.startup_log = Some("llama-server-1-2.log".into());
+    assert_eq!(
+        plan_hash(&pinned, &model),
+        plan_hash(
+            &EngineInfo {
+                startup_log: None,
+                ..pinned.clone()
+            },
+            &model
+        )
+    );
+}
+
+#[test]
+fn startup_diagnostics_accept_only_full_verbosity() {
+    assert!(super::engine::validate_tuning_args(&args("--verbosity 4")).is_ok());
+    assert!(super::engine::validate_tuning_args(&args("--verbosity 2")).is_err());
+    assert!(super::engine::validate_tuning_args(&args("--verbosity")).is_err());
 }
 
 #[test]
@@ -599,7 +622,15 @@ fn rag_scores_separate_coverage_citations_and_answer_text() {
     assert_eq!(wrong_source.citations_correct, Some(false));
     assert!(!wrong_source.passed);
     turn.text = r#"{"answer":"4825","sources":["port-record"]}"#.into();
-    assert!(case.score(&turn).passed);
+    let scored = case.score(&turn);
+    assert!(scored.passed);
+    let digest = scored.prompt_sha256.expect("prompt digest");
+    assert_eq!(digest.len(), 64);
+    let asked = Case {
+        messages: vec![json!({"role": "user", "content": "port?"})],
+        ..case
+    };
+    assert_ne!(asked.score(&turn).prompt_sha256, Some(digest));
     let cases = super::quality::rag_cases().expect("retrieve from fixture");
     assert_eq!(cases.len(), 9);
 }

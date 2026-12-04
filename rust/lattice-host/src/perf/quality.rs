@@ -10,6 +10,7 @@ use lattice_retrieval::rag_eval_dataset::{
 use lattice_retrieval::service::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use super::client::ChatTurn;
 
@@ -35,6 +36,8 @@ pub struct Case {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QualityScore {
     pub case_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_sha256: Option<String>,
     pub reply: String,
     pub answer_correct: bool,
     pub complete: bool,
@@ -216,7 +219,14 @@ impl Case {
                 (correct, None, Some(grounded), Some(cited))
             }
         };
+        let mut digest = Sha256::new();
+        for message in &self.messages {
+            let bytes = message.to_string();
+            digest.update((bytes.len() as u64).to_le_bytes());
+            digest.update(bytes.as_bytes());
+        }
         QualityScore {
+            prompt_sha256: Some(lattice_backends::assets::hex(&digest.finalize())),
             case_id: self.id.clone(),
             reply: reply.to_owned(),
             answer_correct,

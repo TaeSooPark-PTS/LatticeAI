@@ -23,6 +23,10 @@ pub struct EngineInfo {
     pub kind: String,
     pub base_url: String,
     pub build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_log: Option<String>,
     pub args: Vec<String>,
     pub spawned: bool,
 }

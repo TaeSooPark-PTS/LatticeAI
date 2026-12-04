@@ -38,6 +38,11 @@ pub fn validate_tuning_args(args: &[String]) -> Result<(), String> {
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--cpu-moe" | "--no-warmup" => {}
+            "--verbosity" => {
+                if !args.next().is_some_and(|level| level == "4") {
+                    return Err("benchmark startup diagnostics require --verbosity 4".into());
+                }
+            }
             "--n-cpu-moe"
             | "--parallel"
             | "-np"
@@ -90,6 +95,7 @@ pub struct SpawnedEngine {
     child: Child,
     pub base_url: String,
     pub args: Vec<String>,
+    pub startup_log: PathBuf,
 }
 
 impl SpawnedEngine {
@@ -151,6 +157,7 @@ pub async fn spawn_llama_server(
         child,
         base_url: format!("http://127.0.0.1:{port}"),
         args,
+        startup_log: log_path.clone(),
     };
     wait_ready(&mut engine, spec.ready_timeout, &log_path).await?;
     Ok(engine)

@@ -50,6 +50,9 @@ pub fn plan_hash(engine: &EngineInfo, model: &ModelInfo) -> String {
         hasher.update(part.as_bytes());
     };
     field(&engine.kind);
+    if let Some(digest) = &engine.binary_sha256 {
+        field(digest);
+    }
     field(engine.build.as_deref().unwrap_or(""));
     let mut args = engine.args.iter();
     while let Some(arg) = args.next() {
@@ -281,11 +284,23 @@ async fn measure_and_save(
                 kind: kind.clone(),
                 base_url: base_url.clone(),
                 build: None,
+                binary_sha256: None,
+                startup_log: None,
                 args: Vec::new(),
                 spawned: false,
             },
         ),
         EngineChoice::LlamaServer(spec) => {
+            let binary_sha256 = if spec.binary.components().count() > 1 {
+                let file = spec.binary.clone();
+                tokio::task::spawn_blocking(move || {
+                    lattice_backends::assets::sha256_file(&file).ok()
+                })
+                .await
+                .map_err(|e| e.to_string())?
+            } else {
+                None
+            };
             let build = binary_version(&spec.binary).await;
             let mut secret = [0u8; 32];
             getrandom::fill(&mut secret).map_err(|e| format!("engine API key: {e}"))?;
@@ -297,6 +312,12 @@ async fn measure_and_save(
                 kind: "llama-server".to_string(),
                 base_url: spawned.base_url.clone(),
                 build,
+                binary_sha256,
+                startup_log: spawned
+                    .startup_log
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .map(str::to_owned),
                 args: spawned.args.clone(),
                 spawned: true,
             };

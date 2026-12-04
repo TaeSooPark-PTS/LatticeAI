@@ -24,6 +24,8 @@
       "required": ["kind", "base_url", "build", "args", "spawned"],
       "properties": {
         "kind": {"type": "string"},
+        "binary_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "startup_log": {"type": "string"},
         "base_url": {"type": "string"},
         "build": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "args": {"type": "array", "items": {"type": "string"}},
@@ -212,6 +214,7 @@
           "required": ["case_id", "reply", "complete", "answer_correct", "context_in_range", "evidence_retrieved", "citations_correct", "passed"],
           "properties": {
             "case_id": {"type": "string"},
+            "prompt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
             "reply": {"type": "string"},
             "complete": {"type": "boolean"},
             "answer_correct": {"type": "boolean"},
