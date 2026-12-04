@@ -2,9 +2,11 @@ use std::time::Duration;
 
 use lattice_core::llm_http::{Completion, LlmHttp, Provider};
 use lattice_core::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
+use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Map, Value};
 
 use crate::boundary::NetworkMode;
+use crate::inference::{ChatGate, ChatRoute};
 
 use super::{
     CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV, DEFAULT_CLOUD_BASE_URL,
@@ -213,6 +215,19 @@ impl OpenAiCompatibleAdapter {
         model: Option<&str>,
         on_piece: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<(), String> {
+        self.stream_gated(None, system, user, context, model, on_piece)
+            .await
+    }
+
+    pub async fn stream_gated(
+        &self,
+        gate: Option<ChatGate<'_>>,
+        system: &str,
+        user: &str,
+        context: &str,
+        model: Option<&str>,
+        on_piece: &mut (dyn FnMut(&str) -> bool + Send),
+    ) -> Result<(), String> {
         if !self.configured() {
             return Err(
                 "Cloud adapter is not configured. Set LATTICEAI_CLOUD_API_KEY \
@@ -229,17 +244,32 @@ impl OpenAiCompatibleAdapter {
         } else {
             format!("{system}\n\nLocal Knowledge Graph context (minimal related nodes only):\n{context}")
         };
+        let completion = Completion {
+            history: &[],
+            model: chosen,
+            system: &system,
+            user,
+            max_tokens: 0,
+            temperature: 0.2,
+            image_data: None,
+        };
+        if let Some(gate) = gate {
+            let task = if context.is_empty() {
+                TaskClass::Chat
+            } else {
+                TaskClass::GroundedAnswer
+            };
+            let route = ChatRoute::cloud(self.transport()?, self.protocol);
+            return gate
+                .inference
+                .open(route, completion, task, gate.caller)
+                .await?
+                .drain(on_piece)
+                .await;
+        }
         let mut stream = self
             .transport()?
-            .stream(Completion {
-                history: &[],
-                model: chosen,
-                system: &system,
-                user,
-                max_tokens: 0,
-                temperature: 0.2,
-                image_data: None,
-            })
+            .stream(completion)
             .await
             .map_err(|error| error.to_string())?;
         while let Some(piece) = stream

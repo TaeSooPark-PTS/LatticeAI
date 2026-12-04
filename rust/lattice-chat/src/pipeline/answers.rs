@@ -54,6 +54,7 @@ use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
 use crate::history::json_body;
+use crate::inference::{ChatCaller, ChatGate};
 use crate::intents::{persist_entry, HistoryMeta};
 use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
@@ -119,7 +120,9 @@ pub(crate) async fn document_response(
                 req.temperature
             };
             let (mut full, error) = collect_completion(
-                state.worker.as_ref(),
+                state
+                    .worker_for(email.as_deref(), workspace.as_deref())
+                    .as_ref(),
                 Some(&model_id),
                 &req.message,
                 &system,
@@ -216,7 +219,7 @@ pub(crate) async fn document_response(
         req.temperature
     };
     let (mut result, _) = collect_completion(
-        state.worker.as_ref(),
+        state.worker_for(effective_email, workspace_id).as_ref(),
         Some(model_id),
         &req.message,
         &system,
@@ -449,7 +452,13 @@ pub(crate) async fn hybrid_response(
         let (writer, mut reader) = super::pieces::piece_channel(256);
         let mut on_piece = move |piece: &str| writer.push(piece);
         let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
-        let call = provider.stream(
+        let caller = ChatCaller::new(email.as_deref(), workspace.as_deref());
+        let gate = state.inference.as_deref().map(|inference| ChatGate {
+            inference,
+            caller: &caller,
+        });
+        let call = provider.stream_gated(
+            gate,
             &system,
             &cloud_question,
             &minimal.compact_text,
@@ -645,8 +654,14 @@ async fn hybrid_json(
         reason,
     );
     let mut answer = String::new();
+    let caller = ChatCaller::new(email, workspace);
+    let gate = state.inference.as_deref().map(|inference| ChatGate {
+        inference,
+        caller: &caller,
+    });
     let result = provider
-        .stream(
+        .stream_gated(
+            gate,
             &crate::cloud::hybrid_system_prompt(&minimal.compact_text),
             question,
             &minimal.compact_text,

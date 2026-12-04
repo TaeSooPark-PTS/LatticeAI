@@ -409,7 +409,9 @@ pub(crate) async fn run_model_turn(
         None => ChatLayout::Legacy,
     };
     let (answer, stream_error) = collect_completion(
-        state.worker.as_ref(),
+        state
+            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+            .as_ref(),
         Some(&model_id),
         &req.message,
         &stream_context,
@@ -473,7 +475,10 @@ pub(crate) fn stream_model_turn(
     tokio::spawn(async move {
         let mut full = String::new();
         let mut stream_error = None;
-        if let Some(worker) = state.worker.as_ref() {
+        if let Some(worker) = state
+            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+            .as_ref()
+        {
             let connect = worker.llm_stream(
                 Some(&model_id),
                 &req.message,

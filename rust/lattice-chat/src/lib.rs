@@ -8,6 +8,7 @@ pub mod filegen;
 pub mod graph;
 pub mod helpers;
 pub mod history;
+pub mod inference;
 pub mod intents;
 pub mod pipeline;
 pub mod pyvalue;
@@ -21,6 +22,7 @@ pub mod worker;
 
 pub use cloud::{CloudProvider, CloudStatus, EgressAudit, OpenAiCompatibleAdapter, ReviewSink};
 pub use contracts::ChatRequest;
+pub use inference::{ChatCaller, ChatGate, ChatInference};
 pub use routes::{router, MOUNTED};
 pub use state::{AuditSink, ChatConfig, ChatState};
 pub use turn::{write_chat_turn, RecordedTurn};

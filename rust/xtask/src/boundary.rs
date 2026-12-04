@@ -176,7 +176,8 @@ pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
         ));
     }
     println!(
-        "harness-boundary: ok (0 blocking violations, {warnings} tracked legacy warnings across R1-R6)"
+        "harness-boundary: ok (0 blocking violations, {warnings} tracked legacy warnings across {} rules)",
+        rules.len()
     );
     Ok(())
 }

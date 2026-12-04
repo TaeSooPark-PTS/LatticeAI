@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -9,8 +10,8 @@ use crate::context::PromptSegment;
 use crate::ids::{ModelId, RunId};
 use crate::memory::MemoryStore;
 use crate::model::{
-    Constraint, DecisionCode, GenerationResponse, ReasoningControl, RepairKind, SamplingIntent,
-    StopReason, TaskClass, TokenSink, ToolSpec,
+    Constraint, DecisionCode, GenerationResponse, ModelBackend, ReasoningControl, RepairKind,
+    SamplingIntent, StopReason, TaskClass, TokenSink, ToolSpec,
 };
 use crate::retrieval::Retriever;
 use crate::security::IpcTransport;
@@ -239,6 +240,46 @@ impl TraceSink for InMemoryTraceSink {
     }
 }
 
+pub struct RecentTraceSink {
+    capacity: usize,
+    events: Mutex<VecDeque<InferenceEvent>>,
+}
+
+impl RecentTraceSink {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            events: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    pub fn snapshot(&self) -> Vec<InferenceEvent> {
+        self.events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+}
+
+impl TraceSink for RecentTraceSink {
+    fn record_inference(&self, event: InferenceEvent) {
+        let mut events = self
+            .events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while events.len() >= self.capacity {
+            events.pop_front();
+        }
+        events.push_back(event);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InferenceRequest {
     pub model: Option<ModelId>,
@@ -281,6 +322,10 @@ pub trait InferencePort: Send + Sync {
         request: InferenceRequest,
         sink: Option<Arc<dyn TokenSink>>,
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>>;
+}
+
+pub trait InferencePortFactory: Send + Sync {
+    fn port_for(&self, backend: Arc<dyn ModelBackend>) -> Arc<dyn InferencePort>;
 }
 
 pub struct ResourceReservation {
@@ -638,5 +683,45 @@ mod tests {
         assert!(cell.consume_tokens(50).is_err());
         assert_eq!(cell.consume_tool_call().expect("1st"), 0);
         assert!(cell.consume_tool_call().is_err());
+    }
+
+    fn event(call_id: &str) -> InferenceEvent {
+        InferenceEvent {
+            call_id: call_id.into(),
+            task: TaskClass::Chat,
+            model_digest: String::new(),
+            engine: "mock".into(),
+            engine_build: String::new(),
+            template_hash: String::new(),
+            plan_hash: String::new(),
+            prompt_tokens: 0,
+            cached_tokens: 0,
+            cached_tokens_estimated: false,
+            prefill_ms: 0,
+            ttft_ms: 0,
+            decode_tokens: 0,
+            decode_ms: 0,
+            think_tokens: 0,
+            repairs: Vec::new(),
+            stop: StopReason::EndTurn,
+            decisions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn recent_trace_sink_keeps_only_the_newest_events() {
+        let sink = RecentTraceSink::new(2);
+        assert_eq!(sink.capacity(), 2);
+        assert!(sink.snapshot().is_empty());
+        for id in ["a", "b", "c"] {
+            sink.record_inference(event(id));
+        }
+        let ids: Vec<String> = sink.snapshot().into_iter().map(|e| e.call_id).collect();
+        assert_eq!(ids, ["b", "c"]);
+        let floor = RecentTraceSink::new(0);
+        floor.record_inference(event("x"));
+        floor.record_inference(event("y"));
+        assert_eq!(floor.capacity(), 1);
+        assert_eq!(floor.snapshot().len(), 1);
     }
 }

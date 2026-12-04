@@ -109,6 +109,23 @@
       "warn_only_prefixes": [
         "rust/"
       ]
+    },
+    {
+      "id": "R7",
+      "name": "direct-llm-transport",
+      "patterns": [
+        ".stream(completion)",
+        ".complete(completion)"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-core/src/llm_http/",
+        "rust/lattice-chat/src/inference/",
+        "rust/lattice-agent/src/seam/gateway_wire.rs"
+      ],
+      "warn_only_prefixes": [
+        "rust/lattice-chat/src/worker.rs",
+        "rust/lattice-chat/src/cloud/adapter.rs"
+      ]
     }
   ]
 }

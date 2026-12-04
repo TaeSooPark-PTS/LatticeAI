@@ -1,9 +1,13 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_core::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
 use lattice_core::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
 use lattice_core::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
+use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Value};
+
+use crate::inference::{ChatCaller, ChatInference, ChatRoute, GatewayStream};
 
 pub const LLM_STREAM_PATH: &str = "/worker/llm/stream";
 pub const MODELS_PATH: &str = "/models";
@@ -24,11 +28,22 @@ struct NativePrompt<'a> {
     system: &'a str,
     history: &'a [HistoryMessage],
     user: &'a str,
+    max_tokens: i64,
+    temperature: f64,
+    image_data: Option<&'a str>,
 }
 
 #[derive(Debug, Clone)]
 pub struct ChatWorker {
     client: WorkerSeamClient,
+    inference: Option<Arc<ChatInference>>,
+    caller: ChatCaller,
+}
+
+struct LocalLlm {
+    transport: LlmHttp,
+    provider: String,
+    model: Option<String>,
 }
 
 fn text(value: Option<&Value>) -> Option<String> {
@@ -56,6 +71,11 @@ fn history_json(history: &[HistoryMessage]) -> Value {
 pub enum ChatUpstream {
     Worker(SseUpstream),
     Native(Box<LlmStream>),
+    Gateway(Box<GatewayStream>),
+}
+
+fn text_frame(piece: String) -> bytes::Bytes {
+    bytes::Bytes::from(format!("data: {}\n\n", json!({"text": piece})))
 }
 
 impl ChatUpstream {
@@ -65,12 +85,13 @@ impl ChatUpstream {
             Self::Native(native) => native
                 .next_text()
                 .await
-                .map(|piece| {
-                    piece.map(|piece| {
-                        bytes::Bytes::from(format!("data: {}\n\n", json!({"text": piece})))
-                    })
-                })
+                .map(|piece| piece.map(text_frame))
                 .map_err(native_error),
+            Self::Gateway(gateway) => gateway
+                .next_text()
+                .await
+                .map(|piece| piece.map(text_frame))
+                .map_err(WorkerSeamError::Client),
         }
     }
 }
@@ -79,9 +100,7 @@ fn native_error(error: TransportError) -> WorkerSeamError {
     WorkerSeamError::Client(error.to_string())
 }
 
-fn local_transport(
-    timeout: Duration,
-) -> Result<Option<(LlmHttp, Option<String>)>, WorkerSeamError> {
+fn local_transport(timeout: Duration) -> Result<Option<LocalLlm>, WorkerSeamError> {
     let read = |name: &str| {
         std::env::var(name)
             .ok()
@@ -128,20 +147,48 @@ fn local_transport(
     let transport = LlmHttp::new(Provider::OpenAi, endpoint.as_str(), key)
         .map_err(native_error)?
         .with_deadlines(timeout, timeout);
-    Ok(Some((transport, read("LATTICEAI_LLM_MODEL"))))
+    Ok(Some(LocalLlm {
+        transport,
+        provider: name,
+        model: read("LATTICEAI_LLM_MODEL"),
+    }))
 }
 
 impl ChatWorker {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
         Ok(Self {
             client: WorkerSeamClient::new(origin)?,
+            inference: None,
+            caller: ChatCaller::local(),
         })
     }
 
     pub fn with_client(client: reqwest::Client, origin: impl AsRef<str>) -> Self {
         Self {
             client: WorkerSeamClient::with_client(client, origin),
+            inference: None,
+            caller: ChatCaller::local(),
         }
+    }
+
+    pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
+        self.inference = Some(inference);
+        self
+    }
+
+    pub fn inference(&self) -> Option<&Arc<ChatInference>> {
+        self.inference.as_ref()
+    }
+
+    pub fn for_caller(&self, caller: ChatCaller) -> Self {
+        Self {
+            caller,
+            ..self.clone()
+        }
+    }
+
+    pub fn caller(&self) -> &ChatCaller {
+        &self.caller
     }
 
     pub fn client(&self) -> &WorkerSeamClient {
@@ -158,7 +205,10 @@ impl ChatWorker {
     }
 
     pub async fn models(&self) -> Result<ModelSnapshot, WorkerSeamError> {
-        if let Some((transport, model)) = local_transport(self.client.timeout())? {
+        if let Some(LocalLlm {
+            transport, model, ..
+        }) = local_transport(self.client.timeout())?
+        {
             let mut loaded = transport.models().await.map_err(native_error)?;
             if let Some(model) = model.as_ref() {
                 if !loaded.contains(model) {
@@ -196,38 +246,46 @@ impl ChatWorker {
         image_data: Option<&str>,
         layout: ChatLayout<'_>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
-        if let Some((transport, default_model)) = local_transport(self.client.timeout())? {
+        if let Some(local) = local_transport(self.client.timeout())? {
+            let default_model = local.model.clone();
             let model = model_id.or(default_model.as_deref());
+            let task = if context.is_empty() {
+                TaskClass::Chat
+            } else {
+                TaskClass::GroundedAnswer
+            };
             return match layout {
                 ChatLayout::Legacy => {
-                    Self::native_stream(
-                        transport,
+                    self.native_stream(
+                        local,
+                        task,
                         model,
                         NativePrompt {
                             system: context,
                             history: &[],
                             user: message,
+                            max_tokens,
+                            temperature,
+                            image_data,
                         },
-                        max_tokens,
-                        temperature,
-                        image_data,
                     )
                     .await
                 }
                 ChatLayout::TurnContext(history) => {
                     let system = turn_system(true);
                     let user = compose_turn(context, message);
-                    Self::native_stream(
-                        transport,
+                    self.native_stream(
+                        local,
+                        task,
                         model,
                         NativePrompt {
                             system: &system,
                             history,
                             user: &user,
+                            max_tokens,
+                            temperature,
+                            image_data,
                         },
-                        max_tokens,
-                        temperature,
-                        image_data,
                     )
                     .await
                 }
@@ -261,20 +319,23 @@ impl ChatWorker {
         max_tokens: i64,
         temperature: f64,
     ) -> Result<ChatUpstream, WorkerSeamError> {
-        if let Some((transport, default_model)) = local_transport(self.client.timeout())? {
-            return Self::native_stream(
-                transport,
-                model_id.or(default_model.as_deref()),
-                NativePrompt {
-                    system: system_prompt,
-                    history: &[],
-                    user: message,
-                },
-                max_tokens,
-                temperature,
-                None,
-            )
-            .await;
+        if let Some(local) = local_transport(self.client.timeout())? {
+            let default_model = local.model.clone();
+            return self
+                .native_stream(
+                    local,
+                    TaskClass::Chat,
+                    model_id.or(default_model.as_deref()),
+                    NativePrompt {
+                        system: system_prompt,
+                        history: &[],
+                        user: message,
+                        max_tokens,
+                        temperature,
+                        image_data: None,
+                    },
+                )
+                .await;
         }
         let body = json!({
             "model_id": model_id,
@@ -290,24 +351,34 @@ impl ChatWorker {
             .await
             .map(ChatUpstream::Worker)
     }
+
     async fn native_stream(
-        transport: LlmHttp,
+        &self,
+        local: LocalLlm,
+        task: TaskClass,
         model: Option<&str>,
         prompt: NativePrompt<'_>,
-        max_tokens: i64,
-        temperature: f64,
-        image_data: Option<&str>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
-        let stream = transport
-            .stream(Completion {
-                model: model.ok_or_else(|| native_error(TransportError::Model))?,
-                user: prompt.user,
-                system: prompt.system,
-                history: prompt.history,
-                max_tokens,
-                temperature,
-                image_data,
-            })
+        let completion = Completion {
+            model: model.ok_or_else(|| native_error(TransportError::Model))?,
+            user: prompt.user,
+            system: prompt.system,
+            history: prompt.history,
+            max_tokens: prompt.max_tokens,
+            temperature: prompt.temperature,
+            image_data: prompt.image_data,
+        };
+        if let Some(inference) = self.inference.as_ref() {
+            let route = ChatRoute::local(local.transport, &local.provider);
+            return inference
+                .open(route, completion, task, &self.caller)
+                .await
+                .map(|stream| ChatUpstream::Gateway(Box::new(stream)))
+                .map_err(WorkerSeamError::Client);
+        }
+        let stream = local
+            .transport
+            .stream(completion)
             .await
             .map_err(native_error)?;
         Ok(ChatUpstream::Native(Box::new(stream)))
@@ -471,5 +542,69 @@ mod tests {
         let worker = worker.with_timeout(Duration::from_secs(3));
         assert_eq!(worker.client().timeout(), Duration::from_secs(3));
         assert!(format!("{worker:?}").contains("ChatWorker"));
+    }
+
+    #[tokio::test]
+    async fn a_gated_native_turn_yields_the_same_frames_as_the_direct_one() {
+        use axum::response::IntoResponse;
+        let app = axum::Router::new().fallback(|| async {
+            let body = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\ndata: [DONE]\n\n";
+            ([("content-type", "text/event-stream")], body).into_response()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let local = || LocalLlm {
+            transport: LlmHttp::new(Provider::OpenAi, &base, "").unwrap(),
+            provider: "llamacpp".into(),
+            model: None,
+        };
+        let prompt = || NativePrompt {
+            system: "ctx",
+            history: &[],
+            user: "q",
+            max_tokens: 16,
+            temperature: 0.2,
+            image_data: None,
+        };
+        let gate = Arc::new(ChatInference::new(Arc::new(
+            lattice_harness::gateway_factory::GatewayFactory::new(),
+        )));
+        let direct = ChatWorker::new("http://127.0.0.1:9").unwrap();
+        let gated = direct
+            .clone()
+            .with_inference(Arc::clone(&gate))
+            .for_caller(ChatCaller::new(Some("a@example.com"), Some("ws")));
+        assert_eq!(
+            gated.caller(),
+            &ChatCaller::new(Some("a@example.com"), Some("ws"))
+        );
+        assert!(gated.inference().is_some() && direct.inference().is_none());
+        let mut frames = Vec::new();
+        for worker in [&direct, &gated] {
+            let mut upstream = worker
+                .native_stream(local(), TaskClass::Chat, Some("m"), prompt())
+                .await
+                .unwrap();
+            let mut seen = Vec::new();
+            while let Some(chunk) = upstream.chunk().await.unwrap() {
+                seen.push(chunk);
+            }
+            frames.push(seen);
+        }
+        assert_eq!(frames[0], frames[1]);
+        assert_eq!(frames[0].len(), 2);
+        assert_eq!(gate.events().len(), 1);
+        let missing = gated
+            .native_stream(local(), TaskClass::Chat, None, prompt())
+            .await
+            .map(|_| ())
+            .unwrap_err();
+        assert_eq!(
+            missing.to_string(),
+            native_error(TransportError::Model).to_string()
+        );
     }
 }

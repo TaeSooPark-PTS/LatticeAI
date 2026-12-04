@@ -432,6 +432,10 @@ fn knowledge_router_with_files(
     .with_review(review)
     .with_egress(egress)
     .with_audit(audit);
+    let chat = match chat_inference(super::harness::flag_from_env()) {
+        Some(inference) => chat.with_inference(inference),
+        None => chat,
+    };
 
     Router::new()
         .merge(lattice_retrieval::memory_api::router(brain.clone()))
@@ -464,6 +468,14 @@ pub fn product_router(state: &OneDoorState) -> Router {
         )))
         .merge(platform_router_with_files(state, local_files.clone()))
         .merge(knowledge_router_with_files(state, local_files))
+}
+
+pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::ChatInference>> {
+    enabled.then(|| {
+        Arc::new(lattice_chat::ChatInference::new(Arc::new(
+            lattice_harness::gateway_factory::GatewayFactory::new(),
+        )))
+    })
 }
 
 #[cfg(test)]
@@ -541,5 +553,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn chat_inference_follows_the_harness_switch() {
+        assert!(chat_inference(false).is_none());
+        let inference = chat_inference(true).expect("installed");
+        assert!(inference.events().is_empty());
     }
 }

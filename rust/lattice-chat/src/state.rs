@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
+use crate::inference::{ChatCaller, ChatInference};
 use crate::worker::ChatWorker;
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
@@ -110,6 +111,7 @@ pub struct ChatState {
     pub traces: Option<Arc<dyn TraceSink>>,
     pub document_sessions: Arc<DocumentSessions>,
     pub cloud_provider: Option<Arc<CloudProvider>>,
+    pub inference: Option<Arc<ChatInference>>,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -128,6 +130,7 @@ impl std::fmt::Debug for ChatState {
             .field("funnel", &self.funnel.is_some())
             .field("traces", &self.traces.is_some())
             .field("cloud_provider", &self.cloud_provider.is_some())
+            .field("inference", &self.inference.is_some())
             .field("document_sessions", &self.document_sessions.len())
             .finish()
     }
@@ -151,12 +154,35 @@ impl ChatState {
             traces: None,
             document_sessions,
             cloud_provider: None,
+            inference: None,
         }
     }
 
     pub fn with_worker(mut self, worker: ChatWorker) -> Self {
-        self.worker = Some(worker);
+        self.worker = Some(match self.inference.as_ref() {
+            Some(inference) => worker.with_inference(Arc::clone(inference)),
+            None => worker,
+        });
         self
+    }
+
+    pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
+        self.worker = self
+            .worker
+            .take()
+            .map(|worker| worker.with_inference(Arc::clone(&inference)));
+        self.inference = Some(inference);
+        self
+    }
+
+    pub fn worker_for(
+        &self,
+        email: Option<&str>,
+        workspace_id: Option<&str>,
+    ) -> Option<ChatWorker> {
+        self.worker
+            .as_ref()
+            .map(|worker| worker.for_caller(ChatCaller::new(email, workspace_id)))
     }
 
     pub fn with_text_models(mut self, models: TextModels) -> Self {

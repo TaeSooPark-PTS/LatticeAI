@@ -12,6 +12,7 @@ use super::{
     CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV, DEFAULT_CLOUD_BASE_URL,
     DEFAULT_CLOUD_MODEL,
 };
+use crate::inference::ChatGate;
 
 pub const CLOUD_PROVIDER_FILE: &str = "cloud_provider.json";
 
@@ -235,9 +236,23 @@ impl CloudProvider {
         context: &str,
         on_piece: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<(), String> {
+        self.stream_gated(None, system, user, context, on_piece)
+            .await
+    }
+
+    pub async fn stream_gated(
+        &self,
+        gate: Option<ChatGate<'_>>,
+        system: &str,
+        user: &str,
+        context: &str,
+        on_piece: &mut (dyn FnMut(&str) -> bool + Send),
+    ) -> Result<(), String> {
         match &self.backend {
             CloudBackend::Http(adapter) => {
-                adapter.stream(system, user, context, None, on_piece).await
+                adapter
+                    .stream_gated(gate, system, user, context, None, on_piece)
+                    .await
             }
             CloudBackend::Cli(spec) => {
                 let prompt = compose_prompt(system, user, context);

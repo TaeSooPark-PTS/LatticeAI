@@ -12,6 +12,7 @@ pub mod context;
 pub mod engines;
 pub mod gates;
 pub mod gateway;
+pub mod gateway_factory;
 pub mod guided;
 pub mod ipc;
 pub mod kv_store;

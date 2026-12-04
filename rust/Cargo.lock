@@ -1751,6 +1751,7 @@ dependencies = [
  "lattice-audit",
  "lattice-auth",
  "lattice-core",
+ "lattice-harness",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-render",
