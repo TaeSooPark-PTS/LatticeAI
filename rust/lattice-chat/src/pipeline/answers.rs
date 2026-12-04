@@ -13,6 +13,15 @@ use crate::cloud::{
     settle_budget, try_reserve_budget, CloudProvider, CloudTurnResult, MinimalContext,
 };
 
+fn token_frame(piece: String, model: &str) -> Value {
+    let mut token = OrderedMap::new();
+    token.insert("type", json!("token"));
+    token.insert("text", json!(piece.clone()));
+    token.insert("chunk", json!(piece));
+    token.insert("model", json!(model));
+    serde_json::to_value(token).unwrap_or(Value::Null)
+}
+
 struct BudgetReservation {
     key: String,
     reserved: i64,
@@ -437,13 +446,8 @@ pub(crate) async fn hybrid_response(
             reason,
         );
         let mut answer = String::new();
-        let (piece_tx, mut piece_rx) = tokio::sync::mpsc::channel::<String>(256);
-        let mut on_piece = move |piece: &str| {
-            !matches!(
-                piece_tx.try_send(piece.to_string()),
-                Err(tokio::sync::mpsc::error::TrySendError::Closed(_))
-            )
-        };
+        let (writer, mut reader) = super::pieces::piece_channel(256);
+        let mut on_piece = move |piece: &str| writer.push(piece);
         let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
         let call = provider.stream(
             &system,
@@ -456,42 +460,19 @@ pub(crate) async fn hybrid_response(
             tokio::select! {
                 biased;
                 _ = sink.closed() => return,
-                piece = piece_rx.recv() => {
-                    let Some(piece) = piece else { continue };
-                    if piece.is_empty() {
-                        continue;
-                    }
-                    answer.push_str(&piece);
-                    let mut token = OrderedMap::new();
-                    token.insert("type", json!("token"));
-                    token.insert("text", json!(piece.clone()));
-                    token.insert("chunk", json!(piece));
-                    token.insert("model", json!(cloud_model.clone()));
-                    if !sink
-                        .send(data_frame(
-                            &serde_json::to_value(token).unwrap_or(Value::Null),
-                        ))
-                        .await
-                    {
-                        return;
+                batch = reader.next_batch() => {
+                    let Some(batch) = batch else { continue };
+                    for piece in batch.into_iter().filter(|piece| !piece.is_empty()) {
+                        answer.push_str(&piece);
+                        if !sink.send(data_frame(&token_frame(piece, &cloud_model))).await {
+                            return;
+                        }
                     }
                 }
                 done = &mut call => {
-                    while let Ok(piece) = piece_rx.try_recv() {
-                        if piece.is_empty() {
-                            continue;
-                        }
+                    for piece in reader.drain().into_iter().filter(|piece| !piece.is_empty()) {
                         answer.push_str(&piece);
-                        let mut token = OrderedMap::new();
-                        token.insert("type", json!("token"));
-                        token.insert("text", json!(piece.clone()));
-                        token.insert("chunk", json!(piece));
-                        token.insert("model", json!(cloud_model.clone()));
-                        let _ = sink
-                            .send(data_frame(
-                                &serde_json::to_value(token).unwrap_or(Value::Null),
-                            ))
-                            .await;
+                        let _ = sink.send(data_frame(&token_frame(piece, &cloud_model))).await;
                     }
                     break done;
                 }

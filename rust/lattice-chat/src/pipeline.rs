@@ -24,6 +24,7 @@ use crate::state::ChatState;
 mod abstain;
 mod answers;
 pub(crate) mod model;
+mod pieces;
 mod retrieval;
 
 use model::run_model_turn;

@@ -452,6 +452,56 @@ fn stream_generation(body: StreamLlmBody) -> Generation {
     }
 }
 
+struct FrameQueue {
+    tx: tokio::sync::mpsc::Sender<Result<String, Infallible>>,
+    pending: std::collections::VecDeque<String>,
+    closed: bool,
+}
+
+impl FrameQueue {
+    fn new(tx: tokio::sync::mpsc::Sender<Result<String, Infallible>>) -> Self {
+        Self {
+            tx,
+            pending: std::collections::VecDeque::new(),
+            closed: false,
+        }
+    }
+
+    fn push(&mut self, frame: String) -> bool {
+        if self.closed {
+            return false;
+        }
+        self.pending.push_back(frame);
+        while let Some(next) = self.pending.pop_front() {
+            match self.tx.try_send(Ok(next)) {
+                Ok(()) => {}
+                Err(tokio::sync::mpsc::error::TrySendError::Full(Ok(next))) => {
+                    self.pending.push_front(next);
+                    return true;
+                }
+                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                    self.pending.clear();
+                    self.closed = true;
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    async fn finish(mut self, tail: Vec<String>) {
+        if self.closed {
+            return;
+        }
+        self.pending.extend(tail);
+        while let Some(frame) = self.pending.pop_front() {
+            if self.tx.send(Ok(frame)).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
 async fn worker_llm_stream(
     State(state): State<Arc<NativeRuntime>>,
     headers: HeaderMap,
@@ -464,24 +514,25 @@ async fn worker_llm_stream(
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
     tokio::spawn(async move {
+        let mut queue = FrameQueue::new(tx);
         let outcome = models
             .stream(&request, |chunk| {
-                let frame = format!(
+                queue.push(format!(
                     "data: {}\n\n",
                     serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
-                );
-                tx.try_send(Ok(frame)).is_ok()
+                ))
             })
             .await;
+        let mut tail = Vec::new();
         if let Err(error) = outcome {
-            let frame = format!(
+            tail.push(format!(
                 "data: {}\n\n",
                 serde_json::to_string(&json!({"error": error.message()}))
                     .unwrap_or_else(|_| "{}".into())
-            );
-            let _ = tx.send(Ok(frame)).await;
+            ));
         }
-        let _ = tx.send(Ok("data: [DONE]\n\n".to_string())).await;
+        tail.push("data: [DONE]\n\n".to_string());
+        queue.finish(tail).await;
     });
     let stream = ReceiverStream(rx);
     Response::builder()
@@ -686,6 +737,36 @@ impl futures_core::Stream for ReceiverStream {
 mod tests {
     use super::*;
     use axum::http::Request;
+
+    #[tokio::test]
+    async fn a_slow_stream_reader_receives_every_frame_in_order() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let mut queue = FrameQueue::new(tx);
+        for index in 0..5 {
+            assert!(queue.push(format!("frame {index}")));
+        }
+        let finish = tokio::spawn(queue.finish(vec!["done".into()]));
+        let mut received = Vec::new();
+        while let Some(Ok(frame)) = rx.recv().await {
+            received.push(frame);
+        }
+        finish.await.unwrap();
+        let expected: Vec<String> = (0..5)
+            .map(|index| format!("frame {index}"))
+            .chain(["done".to_string()])
+            .collect();
+        assert_eq!(received, expected);
+    }
+
+    #[tokio::test]
+    async fn a_closed_stream_stops_generation() {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let mut queue = FrameQueue::new(tx);
+        drop(rx);
+        assert!(!queue.push("frame".into()));
+        assert!(!queue.push("next".into()));
+        queue.finish(vec!["done".into()]).await;
+    }
 
     #[test]
     fn the_default_runtime_routes_generation_through_the_gateway_once() {
