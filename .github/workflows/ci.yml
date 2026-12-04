@@ -228,11 +228,15 @@ jobs:
         working-directory: rust
         run: cargo xtask bump-version --check
 
+      - name: Check crate dependency layers
+        working-directory: rust
+        run: cargo xtask layers
+
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
-          cargo test --doc -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
+          cargo test --doc -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-jobs -p lattice-auth
 
   rust-runtime:
     name: Rust (agent, platform, chat & host)

@@ -36,6 +36,9 @@ pub struct IncrementalSyncReceipt {
     pub purged_chunks: usize,
 }
 
+pub const PIPELINE_NAME: &str = "unified-ingestion";
+pub const NOTE_SOURCE_TYPE: &str = "note";
+
 pub const DOCUMENT_VERSION_FIELD: &str = "document_version";
 
 pub fn sync_document_incremental<F>(

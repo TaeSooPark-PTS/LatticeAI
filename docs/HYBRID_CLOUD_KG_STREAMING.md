@@ -50,8 +50,7 @@ was written to a provider-adapter shape and never wired to a provider or a
 route; 11.5.2 deleted it rather than keep a design sketch reading as a feature.
 
 Multi-modal ingestion itself is local and unrelated to this document's cloud
-boundary. Native document observations are handled in `lattice-ingest`'s
-`document_structure.rs`; the `allow_multimodal` setting concerns cloud policy. If a cloud video provider ever lands, the module is recoverable from git
+boundary. Native document observations are handled in `lattice-ingest-core/src/document_structure.rs`; the `allow_multimodal` setting concerns cloud policy. If a cloud video provider ever lands, the module is recoverable from git
 history (`latticeai/services/multimodal_streaming.py`, removed in 11.5.2).
 
 ### UI

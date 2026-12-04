@@ -10,7 +10,6 @@ lattice-harness-api = { workspace = true }
 lattice-core = { workspace = true }
 lattice-resource = { workspace = true }
 lattice-retrieval = { workspace = true }
-lattice-ingest = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true }

@@ -131,6 +131,8 @@ capture script's own hatch, not a commit-time escape.
 
 ## Verifying a crate move
 
+For ingestion changes, run `cargo nextest run -p lattice-ingest-core -p lattice-ingest -p lattice-code-grammar -p lattice-rag` from `rust/`. The core tests cover parsing and reconciliation. The route tests exercise compatibility imports, authorization, and the graph writer. Ingestion and RAG share code segmentation through `lattice_code_grammar::ast`. CI runs `cargo xtask layers`. The remaining RAG dependency on `lattice-retrieval` reports a warning until the retrieval engine is extracted. A new dependency on either ingestion crate fails the check.
+
 Run `cargo xtask move-proof BASE -- OLD_PATH NEW_PATH` from the repository root. Include the source files donating methods and the destination crate. The command compares the number of occurrences of each function name and SHA-256 of its tokenized body, including methods and default trait implementations. It reads the base commit and the working tree, including untracked Rust sources. An explicit `--map old::module=new::module` recognizes a moved module prefix in a Rust path. For deliberate edits, `--allow FILE` reads a JSON object mapping each exact reported difference to a reason. Unused exceptions fail verification.
 
 ## House rules

@@ -1729,7 +1729,7 @@ dependencies = [
  "lattice-core",
  "lattice-harness",
  "lattice-harness-api",
- "lattice-ingest",
+ "lattice-ingest-core",
  "lattice-retrieval",
  "lattice-sys",
  "mimalloc",
@@ -1769,6 +1769,7 @@ dependencies = [
 name = "lattice-code-grammar"
 version = "15.4.0"
 dependencies = [
+ "lattice-base",
  "tree-sitter",
  "tree-sitter-cpp",
  "tree-sitter-go",
@@ -1923,23 +1924,36 @@ name = "lattice-ingest"
 version = "15.4.0"
 dependencies = [
  "axum",
- "flate2",
- "html5ever",
  "lattice-auth",
+ "lattice-core",
+ "lattice-ingest-core",
+ "lopdf",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "zip",
+]
+
+[[package]]
+name = "lattice-ingest-core"
+version = "15.4.0"
+dependencies = [
+ "html5ever",
  "lattice-code-grammar",
  "lattice-core",
  "lopdf",
  "notify",
  "quick-xml",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "thiserror",
  "tokio",
- "tower",
  "zip",
 ]
 
@@ -2045,7 +2059,6 @@ dependencies = [
  "lattice-code-grammar",
  "lattice-core",
  "lattice-harness-api",
- "lattice-ingest",
  "lattice-resource",
  "lattice-retrieval",
  "ort",
@@ -2063,7 +2076,7 @@ name = "lattice-render"
 version = "15.4.0"
 dependencies = [
  "flate2",
- "lattice-ingest",
+ "lattice-ingest-core",
  "pdf-writer",
  "quick-xml",
  "serde",

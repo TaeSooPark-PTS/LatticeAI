@@ -28,7 +28,7 @@ gungraun = "=0.20.1"
 lattice-agent = { workspace = true }
 lattice-backends = { workspace = true }
 lattice-harness = { workspace = true }
-lattice-ingest = { workspace = true }
+lattice-ingest-core = { workspace = true }
 serde_json = { workspace = true }
 
 [[example]]

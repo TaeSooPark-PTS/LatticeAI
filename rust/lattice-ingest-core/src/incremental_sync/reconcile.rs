@@ -6,8 +6,8 @@ use lattice_core::graph_write::{GraphWriter, RevisionReplace};
 use rusqlite::params;
 use serde_json::{json, Map, Value};
 
+use super::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 use crate::sections;
-use crate::worker::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 
 use super::diff::PriorRevision;
 use super::{

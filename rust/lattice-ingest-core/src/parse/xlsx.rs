@@ -294,7 +294,7 @@ fn read_sheet(
         }
         output.repeat("\t", cell.column - column);
         column = cell.column;
-        display_cell(cell, strings, styles, date1904, output)?;
+        display_cell(&cell, strings, styles, date1904, output)?;
     }
     output.repeat("\t", width - column);
     Ok(())
@@ -313,7 +313,7 @@ fn coordinates(reference: &str) -> Result<(usize, usize), ParseError> {
 }
 
 fn display_cell(
-    cell: Cell,
+    cell: &Cell,
     strings: &[String],
     styles: &[NumberFormat],
     date1904: bool,

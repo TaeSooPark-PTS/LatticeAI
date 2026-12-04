@@ -205,12 +205,12 @@ impl DebouncedWatchEngine {
         }
         let count = events.len();
         for event in events {
-            self.ingest_notify_event(event, now_ms);
+            self.ingest_notify_event(&event, now_ms);
         }
         count
     }
 
-    fn ingest_notify_event(&mut self, event: Event, now_ms: u64) {
+    fn ingest_notify_event(&mut self, event: &Event, now_ms: u64) {
         let rels: Vec<String> = event
             .paths
             .iter()

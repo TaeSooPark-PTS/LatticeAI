@@ -15,7 +15,6 @@
     "lattice-content": { "layer": "L1", "enforce": true },
     "lattice-resource": { "layer": "L1", "enforce": true },
     "lattice-audit": { "layer": "L2", "enforce": true },
-    "lattice-engine": { "layer": "L2", "enforce": true },
     "lattice-agent": { "layer": "L2", "enforce": true },
     "lattice-agent-tools": { "layer": "L2", "enforce": true },
     "lattice-backends": { "layer": "L2", "enforce": true },
@@ -23,12 +22,12 @@
     "lattice-inference": { "layer": "L2", "enforce": true },
     "lattice-computer": { "layer": "L2", "enforce": true },
     "lattice-harness": { "layer": "L2", "enforce": true },
-    "lattice-ingest": { "layer": "L2", "enforce": true },
+    "lattice-ingest": { "layer": "L3", "enforce": true },
     "lattice-ingest-core": { "layer": "L2", "enforce": true },
     "lattice-ipc": { "layer": "L2", "enforce": true },
     "lattice-jobs": { "layer": "L2", "enforce": true },
     "lattice-memory": { "layer": "L2", "enforce": true },
-    "lattice-rag": { "layer": "L2", "enforce": false },
+    "lattice-rag": { "layer": "L2", "enforce": true, "warn_dependencies": ["lattice-retrieval"] },
     "lattice-retrieval": { "layer": "L2", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
@@ -47,8 +46,8 @@
     },
     {
       "from": "lattice-render",
-      "to": "lattice-ingest",
-      "reason": "render round-trip tests parse rendered documents via lattice-ingest"
+      "to": "lattice-ingest-core",
+      "reason": "render round-trip tests parse rendered documents via lattice-ingest-core"
     },
     {
       "from": "lattice-computer",

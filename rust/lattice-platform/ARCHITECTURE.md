@@ -58,7 +58,7 @@ The model catalog obtains memory, CPU topology and OS identity from one `lattice
 A handler here that re-derives "is this allowed" has forked
 `lattice_agent::kernel::permission`. A module here that opens the graph directly
 has become a second writer. Both are the failure this boundary exists to
-prevent. Inference can use direct provider HTTP or the host's allowlisted worker seam. The Python worker covers ASR and selected parsing/compute; `lattice-render` owns native document export, and the host wires ONNX retrieval through `lattice-rag`. The native computer-use routes receive a host-provided actuator; they do not forward pointer actions to the worker.
+prevent. Inference can use direct provider HTTP or the host's allowlisted worker seam. Document imports enter through `lattice-ingest`. Its handlers call `lattice-ingest-core` for native parsing and incremental sync. `lattice-render` owns document export, and the host wires ONNX retrieval through `lattice-rag`. The native computer-use routes receive a host-provided actuator; they do not forward pointer actions to the worker.
 
 ## Where do I add…
 

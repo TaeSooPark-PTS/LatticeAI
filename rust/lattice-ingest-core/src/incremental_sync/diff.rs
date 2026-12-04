@@ -10,8 +10,8 @@ use lattice_core::pytext::clean_text;
 use rusqlite::params;
 use serde_json::{json, Value};
 
+use super::NOTE_SOURCE_TYPE;
 use crate::chunk_pieces::{chunk_set_for, embedding_inputs};
-use crate::worker::NOTE_SOURCE_TYPE;
 
 use super::{IncrementalSyncReceipt, IncrementalSyncRequest, DOCUMENT_VERSION_FIELD};
 

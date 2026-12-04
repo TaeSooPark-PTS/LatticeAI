@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.1.0 — Native Runtime, Living Studio**.
+Current release: **15.4.0 — Teach by Example**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 
@@ -28,7 +28,7 @@ flowchart LR
     chat -->|Generate answer| compute
 ```
 
-1. **Add a source.** `lattice-ingest` parses text and supported document formats, chunks the content, and records its origin. Repeat imports can reuse unchanged chunks. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
+1. **Add a source.** `lattice-ingest` accepts the import and checks its workspace scope. `lattice-ingest-core` parses the document, produces chunks with source locations, and reuses unchanged chunks on repeat imports. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
 2. **Find it.** `lattice-retrieval` can answer a keyword query with BM25F locally. Hybrid search can also use embeddings and graph relationships. `lattice-jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
 3. **Ask about it.** `lattice-chat` retrieves context and generates an answer through the configured model. Grounding checks evaluate claims against sources. The UI displays citations so the reader can inspect the evidence.
 
@@ -38,7 +38,8 @@ flowchart LR
 | --- | --- |
 | A screen, navigation, or translated copy | [`frontend/src`](frontend/src/) |
 | API routing or worker startup | [`lattice-host`](rust/lattice-host/) |
-| File imports and chunking | [`lattice-ingest`](rust/lattice-ingest/) |
+| File import routes and authorization | [`lattice-ingest`](rust/lattice-ingest/) |
+| Parsing, chunking, folder watching, and incremental sync | [`lattice-ingest-core`](rust/lattice-ingest-core/) |
 | Search, citations, and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
 | Graph writes, storage, or indexing jobs | [`lattice-core`](rust/lattice-core/) · [`lattice-jobs`](rust/lattice-jobs/) |
 | Agent execution and durable workflows | [`lattice-agent` map](rust/lattice-agent/ARCHITECTURE.md) |

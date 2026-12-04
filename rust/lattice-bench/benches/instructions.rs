@@ -4,8 +4,8 @@ use gungraun::prelude::*;
 use lattice_backends::http::sse_data;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::PromptSegment;
-use lattice_ingest::chunk::ChunkingConfig;
-use lattice_ingest::chunk_pieces::chunk_set_with;
+use lattice_ingest_core::chunk::ChunkingConfig;
+use lattice_ingest_core::chunk_pieces::chunk_set_with;
 use lattice_retrieval::bm25::{Bm25SidecarIndex, Bm25fParams};
 use lattice_retrieval::native_hnsw::NativeHnswGraph;
 

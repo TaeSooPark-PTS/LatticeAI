@@ -184,9 +184,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 
 구현: 단일 진입점은 v11.6.0부터 Rust의 네이티브 ingest 문
 (`lattice-ingest` → `lattice_core::graph_write`)이며, 파일/로컬폴더/URL/
-브라우저 탭/텍스트를 모두 이 형태로 정규화한다. 라우팅 상수, 콘텐츠 해시,
-추출 품질 점수는 `lattice-ingest`에 있으며, Python `lattice_brain/` 패키지는
-15.3.0에서 제거되었다.
+브라우저 탭/텍스트를 모두 이 형태로 정규화한다. HTTP 라우트는 `lattice-ingest`에 있다. 라우트 핸들러는 `lattice-ingest-core`가 계산한 콘텐츠 해시와 추출 품질 점수를 사용한다. Python `lattice_brain/` 패키지는 15.3.0에서 제거되었다.
 
 ---
 

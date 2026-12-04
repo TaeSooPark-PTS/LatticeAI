@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
+use lattice_code_grammar::ast::{ast_segments, CodeLanguage};
 use lattice_core::tokens::{estimate_tokens, TokenPrefix};
 use lattice_harness_api::ids::ChunkId;
 use lattice_harness_api::retrieval::RetrievedChunk;
-use lattice_ingest::chunk::ast::{ast_segments, CodeLanguage};
 use serde_json::{Map, Value};
 
 use crate::rrf::FusedHit;

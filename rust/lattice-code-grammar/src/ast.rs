@@ -1,12 +1,32 @@
-use lattice_code_grammar::{Node, Parser};
-use lattice_core::tokens::TokenPrefix;
-
-use super::segments::Segment;
+use crate::{Node, Parser};
+use lattice_base::tokens::TokenPrefix;
 
 const MAX_AST_DEPTH: usize = 3;
 const MAX_SYMBOL_CHARS: usize = 80;
 
-pub use lattice_code_grammar::CodeLanguage;
+pub use crate::CodeLanguage;
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Segment {
+    pub start: usize,
+    pub end: usize,
+    pub heading_path: Option<String>,
+    pub symbol_path: Option<String>,
+}
+
+impl Segment {
+    pub fn plain(start: usize, end: usize) -> Self {
+        Self {
+            start,
+            end,
+            ..Self::default()
+        }
+    }
+
+    pub fn same_label(&self, other: &Segment) -> bool {
+        self.heading_path == other.heading_path && self.symbol_path == other.symbol_path
+    }
+}
 
 struct Source<'a> {
     text: &'a str,

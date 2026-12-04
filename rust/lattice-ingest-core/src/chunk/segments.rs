@@ -2,27 +2,7 @@ use lattice_core::tokens::TokenPrefix;
 
 use super::ast::{ast_segments, CodeLanguage};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Segment {
-    pub start: usize,
-    pub end: usize,
-    pub heading_path: Option<String>,
-    pub symbol_path: Option<String>,
-}
-
-impl Segment {
-    pub fn plain(start: usize, end: usize) -> Self {
-        Self {
-            start,
-            end,
-            ..Self::default()
-        }
-    }
-
-    pub fn same_label(&self, other: &Segment) -> bool {
-        self.heading_path == other.heading_path && self.symbol_path == other.symbol_path
-    }
-}
+pub use lattice_code_grammar::ast::Segment;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segmentation {

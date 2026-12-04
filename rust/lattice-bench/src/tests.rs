@@ -1,7 +1,7 @@
 use super::*;
 use lattice_harness::prompt::PromptCompiler;
-use lattice_ingest::chunk::ChunkingConfig;
-use lattice_ingest::chunk_pieces::chunk_set_with;
+use lattice_ingest_core::chunk::ChunkingConfig;
+use lattice_ingest_core::chunk_pieces::chunk_set_with;
 use lattice_retrieval::bm25::Bm25fParams;
 
 #[test]

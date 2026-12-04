@@ -170,7 +170,7 @@ fn parse_bytes(
         Format::Pdf => unreachable!(),
     };
     let mut map = Map::from_iter([
-        ("ext".into(), json!(ext)),
+        ("ext".into(), Value::String(ext)),
         ("filename".into(), json!(filename)),
         ("chars".into(), json!(output.chars)),
         (

@@ -57,6 +57,7 @@ impl Layer {
 pub struct CrateSpec {
     pub layer: Layer,
     pub enforce: bool,
+    pub warn_dependencies: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,11 +121,18 @@ pub fn load_config(path: &Path) -> Result<LayerConfig, String> {
             .get("enforce")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let warn_dependencies = spec
+            .get("warn_dependencies")
+            .map(|deps| serde_json::from_value(deps.clone()))
+            .transpose()
+            .map_err(|e| format!("invalid warn_dependencies for `{name}`: {e}"))?
+            .unwrap_or_default();
         crates.insert(
             name.clone(),
             CrateSpec {
                 layer: Layer::parse(layer_str)?,
                 enforce,
+                warn_dependencies,
             },
         );
     }
@@ -361,7 +369,8 @@ pub fn evaluate(
             to: edge.to.clone(),
             to_layer: to_spec.layer,
             is_dev: edge.is_dev,
-            enforced: from_spec.enforce,
+            enforced: from_spec.enforce
+                && (edge.is_dev || !from_spec.warn_dependencies.contains(&edge.to)),
         });
     }
     let (critical_path, critical_lines, total_lines) =
@@ -432,8 +441,8 @@ pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
         ));
     }
     println!(
-        "layers: ok ({} enforced crates clean, {} warning violations remaining)",
-        config.crates.values().filter(|c| c.enforce).count(),
+        "layers: ok ({} workspace crates checked, {} warning violations remaining)",
+        graph.workspace.len(),
         warnings
     );
     Ok(())
@@ -460,13 +469,14 @@ mod tests {
     }
 
     #[test]
-    fn evaluate_flags_enforced_violations_and_honors_dev_allowlist() {
+    fn only_the_named_production_and_development_edges_are_relaxed() {
         let mut crates = BTreeMap::new();
         crates.insert(
             "a".into(),
             CrateSpec {
-                layer: Layer::L0,
+                layer: Layer::L2,
                 enforce: true,
+                warn_dependencies: BTreeSet::new(),
             },
         );
         crates.insert(
@@ -474,13 +484,15 @@ mod tests {
             CrateSpec {
                 layer: Layer::L2,
                 enforce: true,
+                warn_dependencies: BTreeSet::new(),
             },
         );
         crates.insert(
             "c".into(),
             CrateSpec {
                 layer: Layer::L2,
-                enforce: false,
+                enforce: true,
+                warn_dependencies: BTreeSet::from(["b".into()]),
             },
         );
         let config = LayerConfig {
@@ -503,13 +515,31 @@ mod tests {
                 to: "b".into(),
                 is_dev: false,
             },
+            Edge {
+                from: "a".into(),
+                to: "b".into(),
+                is_dev: false,
+            },
+            Edge {
+                from: "c".into(),
+                to: "b".into(),
+                is_dev: true,
+            },
+            Edge {
+                from: "c".into(),
+                to: "a".into(),
+                is_dev: false,
+            },
         ];
         let lines = BTreeMap::from([("a".into(), 100), ("b".into(), 200), ("c".into(), 300)]);
         let report = evaluate(&workspace, &edges, &lines, &config);
         assert!(report.unassigned.is_empty());
-        assert_eq!(report.violations.len(), 1);
+        assert_eq!(report.violations.len(), 4);
         assert_eq!(report.violations[0].from, "c");
         assert!(!report.violations[0].enforced);
-        assert_eq!(report.critical_lines, 500);
+        assert!(report.violations[1].enforced);
+        assert!(report.violations[2].enforced);
+        assert!(report.violations[3].enforced);
+        assert_eq!(report.critical_lines, 600);
     }
 }

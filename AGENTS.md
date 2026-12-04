@@ -155,7 +155,7 @@ Knowledge Graph changes must:
 - Keep rollback paths available (`rollback_entity_consolidation`, reversible folder reorganization)
 - Maintain equivalence and bi-temporal / entity-resolution invariants (`rust/lattice-core/src/{temporal.rs,entity_resolution.rs}`)
 - Preserve claim-level grounding, superseded exclusion, and separated RAG evaluation gates (`rust/lattice-retrieval/src/{grounding.rs,rag_eval_grounded.rs}`)
-- Preserve chunk-level incremental sync and structured table/page/OCR ingestion invariants (`rust/lattice-ingest/src/{incremental_watch.rs,incremental_sync.rs,document_structure.rs}`)
+- Keep file and browser request authorization in `lattice-ingest`. Preserve watch reconciliation, chunk-level incremental sync, and table, page, and OCR provenance in `rust/lattice-ingest-core/src/{incremental_watch.rs,incremental_sync/,document_structure.rs}`. Persist through the existing `GraphWriter`.
 - Preserve read compatibility
 - Preserve migration safety
 - Preserve single-writer `GraphWriter` guarantees (`rust/lattice-core/src/graph_write/`)

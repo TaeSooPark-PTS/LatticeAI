@@ -1,0 +1,25 @@
+[package]
+name = "lattice-ingest-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-code-grammar = { workspace = true }
+lattice-core = { workspace = true }
+html5ever = { workspace = true }
+lopdf = { workspace = true }
+notify = { workspace = true }
+quick-xml = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = "=2.0.21"
+tokio = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -12,9 +12,8 @@ use serde_json::{json, Map, Value};
 
 use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};
 
-pub const PIPELINE_NAME: &str = "unified-ingestion";
-pub const NOTE_SOURCE_TYPE: &str = "note";
 pub use lattice_core::worker::DEFAULT_TIMEOUT;
+pub use lattice_ingest_core::incremental_sync::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 pub const INGEST_INFLIGHT: usize = 4;
 
 #[derive(Debug)]

@@ -29,7 +29,6 @@ pub mod task_spec;
 pub mod temporal;
 pub mod temporal_state;
 pub mod text_models;
-pub mod tokens;
 pub mod viewer_scope;
 pub mod worker;
 
@@ -42,6 +41,7 @@ pub use graph_write::{
     read_lifecycle_from_metadata, IngestStatus, KnowledgeLifecycleMetadata,
     KnowledgeLifecycleState, KnowledgeLifecycleUpdate, LifecycleHistoryEntry,
 };
+pub use lattice_base::tokens;
 pub use paths::{data_dir, graph_db_path, resolve_data_dir, DB_FILE_NAME};
 pub use pytext::{clean_text, parse_iso, recency_score, round6, safe_loads, truncate_chars};
 pub use read::{

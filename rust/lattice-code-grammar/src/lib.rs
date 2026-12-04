@@ -1,3 +1,5 @@
+pub mod ast;
+
 use std::path::Path;
 
 pub use tree_sitter;

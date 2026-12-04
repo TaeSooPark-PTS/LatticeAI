@@ -2965,6 +2965,7 @@ dependencies = [
 name = "lattice-code-grammar"
 version = "15.4.0"
 dependencies = [
+ "lattice-base",
  "tree-sitter",
  "tree-sitter-cpp",
  "tree-sitter-go",
@@ -3098,19 +3099,30 @@ name = "lattice-ingest"
 version = "15.4.0"
 dependencies = [
  "axum",
- "flate2",
- "html5ever",
  "lattice-auth",
+ "lattice-core",
+ "lattice-ingest-core",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zip",
+]
+
+[[package]]
+name = "lattice-ingest-core"
+version = "15.4.0"
+dependencies = [
+ "html5ever",
  "lattice-code-grammar",
  "lattice-core",
  "lopdf",
  "notify",
  "quick-xml",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "thiserror 2.0.21",
  "tokio",
  "zip",
@@ -3212,7 +3224,6 @@ dependencies = [
  "lattice-code-grammar",
  "lattice-core",
  "lattice-harness-api",
- "lattice-ingest",
  "lattice-resource",
  "lattice-retrieval",
  "ort",

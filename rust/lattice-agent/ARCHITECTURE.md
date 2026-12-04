@@ -37,6 +37,8 @@ The executor builds an `ExecutorFrame` from the active profile, session, plan, c
 
 The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Existing callers can continue to import `lattice_agent::parse` and the kernel profile and probe paths.
 
+Source documents enter the graph through the ingestion routes. File format parsing and incremental chunk sync belong in `lattice-ingest-core`. The shared code AST used during ingestion and retrieval lives in `lattice-code-grammar`.
+
 The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine that `lattice-harness::policy` re-exports. `lattice_agent::content` and `kernel::proposals` re-export their parts, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
 
 The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
