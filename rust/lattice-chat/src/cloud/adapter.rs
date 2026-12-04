@@ -232,6 +232,7 @@ impl OpenAiCompatibleAdapter {
         let mut stream = self
             .transport()?
             .stream(Completion {
+                history: &[],
                 model: chosen,
                 system: &system,
                 user,

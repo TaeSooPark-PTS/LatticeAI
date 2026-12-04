@@ -160,6 +160,7 @@ async fn run_workload(
         | WorkloadKind::KvRestore
         | WorkloadKind::Replay { .. } => Vec::new(),
         WorkloadKind::MultiTurnChat => vec![json!({"role": "system", "content": system})],
+        WorkloadKind::ChatLayout { .. } => Vec::new(),
         WorkloadKind::Prefill { tokens } => {
             let mut messages = prefill_messages(tokens);
             messages[0] = json!({"role": "system", "content": system});
@@ -167,14 +168,19 @@ async fn run_workload(
         }
     };
     let turns: Vec<Option<&str>> = match kind {
-        WorkloadKind::MultiTurnChat => CHAT_TURNS.iter().map(|turn| Some(*turn)).collect(),
+        WorkloadKind::MultiTurnChat | WorkloadKind::ChatLayout { .. } => {
+            CHAT_TURNS.iter().map(|turn| Some(*turn)).collect()
+        }
         WorkloadKind::Needle { .. } | WorkloadKind::GroundedAnswers => vec![None; quality.len()],
         WorkloadKind::KvRestore => Vec::new(),
         WorkloadKind::Prefill { .. } => vec![None, None],
         WorkloadKind::Replay { .. } => vec![None; replay.len()],
     };
+    let mut transcript: Vec<(String, String)> = Vec::new();
     for (index, turn) in turns.into_iter().enumerate() {
-        if let Some(text) = turn {
+        if let (WorkloadKind::ChatLayout { turn: layout }, Some(text)) = (kind, turn) {
+            messages = super::chat_layout::request(layout, text, index, &transcript);
+        } else if let Some(text) = turn {
             messages.push(json!({"role": "user", "content": text}));
         }
         let step = u32::try_from(index).unwrap_or(u32::MAX);
@@ -197,7 +203,9 @@ async fn run_workload(
                 if build.is_none() {
                     build.clone_from(&result.engine_build);
                 }
-                if turn.is_some() {
+                if let (WorkloadKind::ChatLayout { .. }, Some(text)) = (kind, turn) {
+                    transcript.push((text.to_string(), result.text.clone()));
+                } else if turn.is_some() {
                     messages.push(json!({"role": "assistant", "content": result.text}));
                 }
                 steps.push(result.sample);

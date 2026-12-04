@@ -429,3 +429,39 @@ async fn chunks_of_a_private_document_never_reach_the_provider() {
         );
     }
 }
+
+#[tokio::test]
+async fn follow_up_turns_send_prior_turns_as_messages_and_keep_retrieval_in_the_turn() {
+    let rig = Rig::start(Some("demo"), false).await;
+    rig.seed(
+        "Phoenix deployment plan",
+        &["Phoenix deployment rollback restarts the host"],
+        json!({}),
+    );
+    for message in ["Phoenix deployment plan", "what about its rollback?"] {
+        rig.post(json!({
+            "message": message, "stream": true, "model": "demo", "conversation_id": "c-layout",
+        }))
+        .await;
+    }
+    let bodies = rig.local.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    for body in &bodies {
+        assert_eq!(body["layout"], "turn_context", "{body}");
+        let context = body["context"].as_str().unwrap_or_default();
+        assert!(!context.contains("[RECENT CONVERSATION]"), "{context}");
+    }
+    assert_eq!(bodies[0]["messages"], json!([]));
+    assert_eq!(bodies[1]["message"], "what about its rollback?");
+    let history = bodies[1]["messages"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let roles: Vec<&str> = history
+        .iter()
+        .filter_map(|message| message["role"].as_str())
+        .collect();
+    assert_eq!(roles, ["user", "assistant"], "{history:?}");
+    assert_eq!(history[0]["content"], "Phoenix deployment plan");
+    assert_eq!(history[1]["content"], "ok");
+}

@@ -13,6 +13,9 @@ pub(super) fn prepare(
     if !input.system.is_empty() {
         messages.push(json!({"role": "system", "content": input.system}));
     }
+    for turn in input.history {
+        messages.push(json!({"role": turn.role.as_str(), "content": turn.content}));
+    }
     let user = match input.image_data {
         Some(url) => {
             json!([{"type": "text", "text": input.user}, {"type": "image_url", "image_url": {"url": url}}])

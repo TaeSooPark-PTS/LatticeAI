@@ -90,6 +90,7 @@ pub struct Generation {
     pub cite_sources: bool,
     pub document: bool,
     pub sampling: Option<SamplingParams>,
+    pub context_in_turn: bool,
 }
 
 impl Generation {
@@ -107,14 +108,65 @@ impl Generation {
             cite_sources: true,
             document: false,
             sampling: None,
+            context_in_turn: false,
         }
     }
 
     fn system(&self) -> String {
         if self.document {
             self.context.clone().unwrap_or_default()
+        } else if self.context_in_turn {
+            lattice_core::chat_layout::turn_system(self.cite_sources)
         } else {
             system_for(self.context.as_deref(), self.cite_sources)
+        }
+    }
+
+    pub fn request_messages(&self) -> Vec<WireMessage> {
+        let messages = self.wire_messages();
+        if !messages.is_empty() {
+            return messages;
+        }
+        vec![
+            WireMessage {
+                role: "system".into(),
+                content: self.system(),
+            },
+            WireMessage {
+                role: "user".into(),
+                content: self.user_turn(),
+            },
+        ]
+    }
+
+    fn wire_messages(&self) -> Vec<WireMessage> {
+        if !self.context_in_turn || self.document {
+            return self.messages.clone();
+        }
+        let mut messages = Vec::with_capacity(self.messages.len() + 2);
+        messages.push(WireMessage {
+            role: "system".into(),
+            content: self.system(),
+        });
+        messages.extend(
+            self.messages
+                .iter()
+                .filter(|message| matches!(message.role.as_str(), "user" | "assistant"))
+                .cloned(),
+        );
+        messages.push(WireMessage {
+            role: "user".into(),
+            content: self.user_turn(),
+        });
+        messages
+    }
+
+    fn user_turn(&self) -> String {
+        if self.context_in_turn && !self.document {
+            let context = normalize_branding(self.context.as_deref());
+            lattice_core::chat_layout::compose_turn(&context, &self.message)
+        } else {
+            self.message.clone()
         }
     }
 
@@ -166,7 +218,7 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
             segments.push(PromptSegment {
                 category: ContextCategory::UserTurn,
                 stability: Stability::Turn,
-                message: ChatMessage::text(Role::User, value.message.clone()),
+                message: ChatMessage::text(Role::User, value.user_turn()),
             });
         }
         let task = if value.cite_sources {
@@ -352,8 +404,8 @@ impl ModelRuntime {
         MlxPrompt {
             model_id: model_id.to_string(),
             system: request.system(),
-            message: request.message.clone(),
-            messages: request.messages.clone(),
+            message: request.user_turn(),
+            messages: request.wire_messages(),
             prefix: request.prefix.clone().filter(|prefix| !prefix.is_empty()),
             max_tokens: request.max_tokens,
             temperature: request.temperature,
@@ -366,8 +418,8 @@ impl ModelRuntime {
     fn turn(request: &Generation) -> ChatTurn {
         ChatTurn {
             system: request.system(),
-            message: request.message.clone(),
-            messages: request.messages.clone(),
+            message: request.user_turn(),
+            messages: request.wire_messages(),
             prefix: request.prefix.clone(),
             max_tokens: request.max_tokens,
             temperature: request.temperature,

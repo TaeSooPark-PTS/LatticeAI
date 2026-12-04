@@ -308,3 +308,104 @@ fn generation_converts_into_inference_request_preserving_history_and_sampling() 
     assert_eq!(req.max_tokens, 2048);
     assert_eq!(req.stop, vec!["END".to_string()]);
 }
+
+#[test]
+fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
+    let mut first = Generation::chat("what is the cache?");
+    first.context = Some("[1] cache doc".into());
+    first.context_in_turn = true;
+    let wire = first.wire_messages();
+    assert_eq!(wire.len(), 2);
+    assert_eq!(wire[0].role, "system");
+    assert_eq!(
+        wire[0].content,
+        lattice_core::chat_layout::turn_system(true)
+    );
+    assert_eq!(wire[1].role, "user");
+    assert_eq!(
+        wire[1].content,
+        "Context:\n[1] cache doc\n\nwhat is the cache?"
+    );
+
+    let legacy = Generation {
+        context_in_turn: false,
+        ..first.clone()
+    };
+    assert!(legacy.wire_messages().is_empty());
+    assert!(legacy.system().contains("[1] cache doc"));
+    assert_eq!(legacy.user_turn(), "what is the cache?");
+
+    let document = Generation {
+        document: true,
+        ..first.clone()
+    };
+    assert!(document.wire_messages().is_empty());
+    assert_eq!(document.user_turn(), "what is the cache?");
+
+    let mut second = Generation::chat("and the index?");
+    second.context = Some("[1] index doc".into());
+    second.context_in_turn = true;
+    second.messages = vec![
+        WireMessage {
+            role: "user".into(),
+            content: "what is the cache?".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "It keeps prefixes.".into(),
+        },
+        WireMessage {
+            role: "system".into(),
+            content: "ignored".into(),
+        },
+    ];
+    let wire = second.wire_messages();
+    let roles: Vec<&str> = wire.iter().map(|message| message.role.as_str()).collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user"]);
+    assert_eq!(wire[0], first.wire_messages()[0]);
+    let body = remote::chat_body("m", &ModelRuntime::turn(&second), false);
+    assert_eq!(body["messages"].as_array().map(Vec::len), Some(4));
+}
+
+#[test]
+fn consecutive_chat_turns_extend_the_previous_prompt_without_rewriting_it() {
+    use lattice_core::chat_layout::{history_window, HistoryMessage, HistoryRole};
+
+    let mut stored: Vec<HistoryMessage> = Vec::new();
+    let mut previous: Option<Vec<WireMessage>> = None;
+    let mut rewrites = 0;
+    let turns = 30;
+    for turn in 0..turns {
+        let mut request = Generation::chat(format!("question {turn}"));
+        request.context = Some(format!("[1] retrieved for turn {turn}"));
+        request.context_in_turn = true;
+        request.messages = history_window(&stored)
+            .iter()
+            .map(|message| WireMessage {
+                role: message.role.as_str().into(),
+                content: message.content.clone(),
+            })
+            .collect();
+        let wire = request.wire_messages();
+        if let Some(previous) = previous.as_ref() {
+            assert_eq!(previous[0], wire[0], "system prompt changed at turn {turn}");
+            let stable = &previous[..previous.len() - 1];
+            if !wire.starts_with(stable) {
+                rewrites += 1;
+            }
+        }
+        stored.push(HistoryMessage::new(
+            HistoryRole::User,
+            format!("question {turn}"),
+        ));
+        stored.push(HistoryMessage::new(
+            HistoryRole::Assistant,
+            format!("answer {turn}"),
+        ));
+        previous = Some(wire);
+    }
+    assert!(
+        rewrites * 4 <= turns,
+        "history prefix rewritten {rewrites} times"
+    );
+}

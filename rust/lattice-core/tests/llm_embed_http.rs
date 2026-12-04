@@ -22,6 +22,7 @@ fn completion() -> Completion<'static> {
     Completion {
         model: "test-model",
         system: "System instruction",
+        history: &[],
         user: "Test prompt",
         max_tokens: 30,
         temperature: 0.2,

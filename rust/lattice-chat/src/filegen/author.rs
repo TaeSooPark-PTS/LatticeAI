@@ -161,6 +161,7 @@ pub(crate) async fn author_file(
             TEMPERATURE,
             None,
             true,
+            crate::worker::ChatLayout::Legacy,
         )
         .await;
         let judged = judge(&reply, stream_error.as_deref(), target, request);

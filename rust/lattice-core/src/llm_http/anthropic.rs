@@ -29,7 +29,13 @@ pub(super) fn prepare(
         let (mime, bytes) = image(url)?;
         content.push(json!({"type": "image", "source": {"type": "base64", "media_type": mime, "data": bytes}}));
     }
-    let mut body = json!({"model": input.model, "messages": [{"role": "user", "content": content}],
+    let mut messages: Vec<Value> = input
+        .history
+        .iter()
+        .map(|turn| json!({"role": turn.role.as_str(), "content": turn.content}))
+        .collect();
+    messages.push(json!({"role": "user", "content": content}));
+    let mut body = json!({"model": input.model, "messages": messages,
         "max_tokens": if input.max_tokens > 0 { input.max_tokens } else { 4096 },
         "temperature": input.temperature, "stream": stream});
     if !input.system.is_empty() {

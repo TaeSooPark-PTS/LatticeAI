@@ -118,6 +118,7 @@ pub(crate) async fn document_response(
                 temperature,
                 None,
                 true,
+                crate::worker::ChatLayout::Legacy,
             )
             .await;
             if !full.is_empty() {
@@ -214,6 +215,7 @@ pub(crate) async fn document_response(
         temperature,
         None,
         true,
+        crate::worker::ChatLayout::Legacy,
     )
     .await;
     if !footnote.is_empty() {

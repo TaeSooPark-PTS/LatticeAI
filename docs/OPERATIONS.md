@@ -258,6 +258,10 @@ pip install --upgrade ltcai
   turns it off). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`,
   `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`
   set MLX memory limits.
+- Chat requests keep the system prompt fixed and send earlier turns as
+  messages, with retrieved sources in the latest user turn. Set
+  `LATTICEAI_LEGACY_CHAT_LAYOUT=1` to put recent conversation and sources
+  back in the system prompt; the switch is kept for one release.
 
 ## 7. Public Server Checklist
 

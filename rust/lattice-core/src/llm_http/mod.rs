@@ -2,6 +2,8 @@ mod anthropic;
 mod gemini;
 mod openai;
 mod stream;
+#[cfg(test)]
+mod wire_tests;
 
 use std::fmt;
 use std::time::Duration;
@@ -91,6 +93,7 @@ impl std::error::Error for TransportError {}
 pub struct Completion<'a> {
     pub model: &'a str,
     pub system: &'a str,
+    pub history: &'a [crate::chat_layout::HistoryMessage],
     pub user: &'a str,
     pub max_tokens: i64,
     pub temperature: f64,

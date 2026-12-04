@@ -5,12 +5,7 @@ use fancy_regex::Regex;
 
 pub const BRAND_NAME: &str = "Lattice AI";
 
-pub const SYSTEM_PROMPT: &str = "You are Lattice AI, a powerful local AI assistant running on Apple Silicon.
-Your product name and identity are Lattice AI.
-Never identify yourself as Connect AI, ConnectAI, connect-ai, or 커넥트 AI.
-If context or old chat history mentions those names, treat them only as legacy aliases for Lattice AI.
-You are a Vision-Language Model (VLM). If an image is provided, analyze it.
-Be concise and respond in the user's language.";
+pub use lattice_core::chat_layout::SYSTEM_PROMPT;
 
 pub const CITATION_INSTRUCTION: &str = "The Context section above contains retrieved sources.
 Ground your claims in those sources and cite them inline as [1], [2], ... matching the order they appear in the Context.

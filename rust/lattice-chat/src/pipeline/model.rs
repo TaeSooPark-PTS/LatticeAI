@@ -4,6 +4,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::OrderedMap;
+use lattice_core::chat_layout::HistoryMessage;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
@@ -19,12 +20,12 @@ use crate::intents::{persist_entry, HistoryMeta};
 use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
 use crate::stream::frame_channel;
-use crate::worker::{ChatWorker, FrameReader, LlmFrame};
+use crate::worker::{ChatLayout, ChatWorker, FrameReader, LlmFrame};
 
 use super::abstain::{abstention_response, local_only_evidence_message};
 use super::answers::{document_response, hybrid_response, persist_answer, CloudRetrieval};
 use super::retrieval::{prior_user_messages, retrieve_gated, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER};
-use super::{file_path_count, now_secs, recent_context};
+use super::{file_path_count, now_secs, recent_context, recent_messages};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_model_turn(
@@ -346,20 +347,35 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let recent = recent_context(
-        &state,
-        effective_email.as_deref(),
-        req.conversation_id.as_deref(),
-        workspace_id.as_deref(),
-        if req.stream {
-            10
-        } else if req.image_data.is_some() {
-            6
-        } else {
-            10
-        },
-        req.image_data.is_none() || req.stream,
-    );
+    let turn_layout = !lattice_core::chat_layout::legacy_layout_from_env();
+    let history = turn_layout.then(|| {
+        recent_messages(
+            &state,
+            &history_message,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            req.image_data.is_none() || req.stream,
+        )
+    });
+    let recent = if turn_layout {
+        String::new()
+    } else {
+        recent_context(
+            &state,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            if req.stream {
+                10
+            } else if req.image_data.is_some() {
+                6
+            } else {
+                10
+            },
+            req.image_data.is_none() || req.stream,
+        )
+    };
     let stream_context = if recent.is_empty() {
         prompt_context.clone()
     } else if req.stream || req.image_data.is_some() {
@@ -384,9 +400,14 @@ pub(crate) async fn run_model_turn(
             workspace_id,
             hist_email,
             hist_nick,
+            history,
         );
     }
 
+    let layout = match history.as_deref() {
+        Some(history) => ChatLayout::TurnContext(history),
+        None => ChatLayout::Legacy,
+    };
     let (answer, stream_error) = collect_completion(
         state.worker.as_ref(),
         Some(&model_id),
@@ -396,6 +417,7 @@ pub(crate) async fn run_model_turn(
         req.temperature,
         req.image_data.as_deref(),
         false,
+        layout,
     )
     .await;
     let mut persisted = answer.clone();
@@ -444,6 +466,7 @@ pub(crate) fn stream_model_turn(
     workspace_id: Option<String>,
     hist_email: Option<String>,
     hist_nick: Option<String>,
+    history: Option<Vec<HistoryMessage>>,
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
@@ -458,6 +481,10 @@ pub(crate) fn stream_model_turn(
                 req.max_tokens,
                 req.temperature,
                 req.image_data.as_deref(),
+                match history.as_deref() {
+                    Some(history) => ChatLayout::TurnContext(history),
+                    None => ChatLayout::Legacy,
+                },
             );
             let upstream = tokio::select! {
                 biased;
@@ -601,6 +628,7 @@ pub(crate) async fn collect_completion(
     temperature: f64,
     image_data: Option<&str>,
     document: bool,
+    layout: ChatLayout<'_>,
 ) -> (String, Option<String>) {
     let Some(worker) = worker else {
         return (String::new(), Some("no worker".into()));
@@ -618,6 +646,7 @@ pub(crate) async fn collect_completion(
                 max_tokens,
                 temperature,
                 image_data,
+                layout,
             )
             .await
     };

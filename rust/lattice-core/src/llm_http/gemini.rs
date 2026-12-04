@@ -30,7 +30,19 @@ pub(super) fn prepare(
         let (mime, bytes) = image(url)?;
         parts.push(json!({"inlineData": {"mimeType": mime, "data": bytes}}));
     }
-    let mut body = json!({"contents": [{"role": "user", "parts": parts}],
+    let mut contents: Vec<Value> = input
+        .history
+        .iter()
+        .map(|turn| {
+            let role = match turn.role {
+                crate::chat_layout::HistoryRole::User => "user",
+                crate::chat_layout::HistoryRole::Assistant => "model",
+            };
+            json!({"role": role, "parts": [{"text": turn.content}]})
+        })
+        .collect();
+    contents.push(json!({"role": "user", "parts": parts}));
+    let mut body = json!({"contents": contents,
         "generationConfig": {"temperature": input.temperature}});
     if !input.system.is_empty() {
         body["systemInstruction"] = json!({"parts": [{"text": input.system}]});

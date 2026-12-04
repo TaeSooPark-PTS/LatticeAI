@@ -1,5 +1,6 @@
 mod artifact;
 pub mod ballast;
+mod chat_layout;
 pub mod cli;
 pub mod client;
 pub mod engine;

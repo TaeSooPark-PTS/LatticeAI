@@ -38,8 +38,17 @@ pub fn validate_tuning_args(args: &[String]) -> Result<(), String> {
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--cpu-moe" | "--no-warmup" => {}
-            "--n-cpu-moe" | "--parallel" | "-np" | "-ngl" | "--gpu-layers" | "--threads"
-            | "--batch-size" | "--ubatch-size" => {
+            "--n-cpu-moe"
+            | "--parallel"
+            | "-np"
+            | "-ngl"
+            | "--gpu-layers"
+            | "--threads"
+            | "--batch-size"
+            | "--ubatch-size"
+            | "--cache-ram"
+            | "--ctx-checkpoints"
+            | "--checkpoint-every-n-tokens" => {
                 args.next()
                     .and_then(|v| v.parse::<u32>().ok())
                     .ok_or_else(|| format!("{flag} requires a nonnegative integer"))?;

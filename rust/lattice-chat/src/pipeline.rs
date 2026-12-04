@@ -7,7 +7,7 @@ use axum::response::Response;
 use lattice_auth::requested_workspace;
 use lattice_core::messages::{self, LANGUAGE_HEADER};
 use lattice_retrieval::history::{history as read_history, HistoryScope};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::boundary::{
     escalation_reason, request_network_mode, resolve_hybrid_policy, NetworkMode,
@@ -155,17 +155,12 @@ pub async fn chat(
     .await
 }
 
-pub(crate) fn recent_context(
+fn recent_rows(
     state: &ChatState,
     user_email: Option<&str>,
-    conversation_id: Option<&str>,
     workspace_id: Option<&str>,
-    limit: usize,
-    include_image_missing: bool,
-) -> String {
-    let Some(conn) = state.read_conn() else {
-        return String::new();
-    };
+) -> Option<Vec<Value>> {
+    let conn = state.read_conn()?;
     let scope = if let Some(email) = user_email.filter(|email| !email.is_empty()) {
         HistoryScope {
             user_email: Some(email.to_string()),
@@ -177,10 +172,44 @@ pub(crate) fn recent_context(
     } else {
         history_scope(state, "")
     };
-    let rows = read_history(&conn, None, None, &scope).unwrap_or_default();
+    Some(read_history(&conn, None, None, &scope).unwrap_or_default())
+}
+
+pub(crate) fn recent_context(
+    state: &ChatState,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+    limit: usize,
+    include_image_missing: bool,
+) -> String {
+    let Some(rows) = recent_rows(state, user_email, workspace_id) else {
+        return String::new();
+    };
     build_recent_chat_context(
         &rows,
         limit,
+        include_image_missing,
+        user_email,
+        conversation_id,
+        workspace_id,
+    )
+}
+
+pub(crate) fn recent_messages(
+    state: &ChatState,
+    current_user_entry: &str,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+    include_image_missing: bool,
+) -> Vec<lattice_core::chat_layout::HistoryMessage> {
+    let Some(rows) = recent_rows(state, user_email, workspace_id) else {
+        return Vec::new();
+    };
+    crate::helpers::build_recent_chat_messages(
+        &rows,
+        current_user_entry,
         include_image_missing,
         user_email,
         conversation_id,

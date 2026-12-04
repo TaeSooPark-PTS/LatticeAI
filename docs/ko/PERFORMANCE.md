@@ -29,6 +29,8 @@ rust/target/release/examples/perf_bench run --llama-server "$LLAMA_SERVER" --mod
 
 MoE 배치 실험은 `python3 scripts/benchmark_moe.py --help`를 참조한다. 각 조합에서 목표 메모리와 CPU 전문가 층 수를 지정해 벤치를 새로 실행한다. 도우미는 의사난수로 채운 메모리를 주기적으로 접근하며, 시스템 메모리 압력이 위험 단계가 되면 종료한다. macOS에서는 부모 프로세스가 도우미의 상주 바이트가 할당량에 미치는지도 확인한다. 실패한 조합은 행렬에 별도 기록된다. GPU 작업 세트 한도는 물리 기기의 값을 유지한다.
 
+**채팅 프롬프트 배치.** `chat-legacy`와 `chat-turn` 작업은 제품의 채팅 코드로 요청을 만든다. 이전 배치는 최근 대화와 검색한 출처를 시스템 프롬프트에 넣는다. 차례 배치는 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 약 450토큰의 출처를 마지막 차례에 넣는다. M5에서 Qwen3.5-9B Q4_K_M, llama.cpp 빌드 9270, 8,192토큰 문맥, `--engine-arg --cache-ram --engine-arg 0`으로 쟀을 때 차례 배치는 반복별 웜 TTFT 중앙값을 1,721–1,812 ms에서 1,317–1,326 ms로, 웜 9차례의 프리필 토큰을 6,900개에서 5,392–5,477개로 줄였다. 엔진 로그의 공유 접두사는 웜 프롬프트 토큰의 19.9%에서 46.7%로 늘었다. 엔진이 실제로 다시 쓴 비율은 31–32%에 그쳤는데, Qwen3.5에 순환 층이 있어 llama.cpp가 저장한 체크포인트로만 되감을 수 있기 때문이다. `--checkpoint-every-n-tokens 128`로도 달라지지 않았다. 이전 차례의 출처는 남기지 않으므로 이 작업에서 재사용률은 채팅 목표 70%에 못 미친다. `--cache-ram 0` 없이 재면 뒤 반복이 llama.cpp 호스트 프롬프트 캐시에서 같은 프롬프트를 그대로 불러와 재사용률이 거의 100%로 나온다.
+
 ## llama.cpp 실행
 
 Lattice는 `rust/lattice-backends/data/llama_server_pin.json`에 고정한 빌드로 `llama-server`를 실행한다. 이 파일에는 상류 저장소, 커밋, 빌드 번호가 들어 있다. `scripts/build_llama_server.py`도 같은 고정값을 읽는다. 이 스크립트는 macOS arm64에서는 Metal, Windows·Linux x64에서는 Vulkan으로 llguidance를 켜고 서버를 빌드한다. 결과는 `<out>/<target>/<revision>/<sha256>/`에 실행 파일과 `manifest.json`으로 남는다. 매니페스트에는 다이제스트, 크기, CMake 플래그, 도구 버전, `--help`에 나온 모든 옵션을 기록한다. `--help`가 제거되었다고 표시한 옵션은 넣지 않는다.

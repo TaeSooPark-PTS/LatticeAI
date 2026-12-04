@@ -380,6 +380,7 @@ async fn agent_llm(
         cite_sources: body.cite_sources.unwrap_or(false),
         document: body.mode.as_deref() == Some("document"),
         sampling: None,
+        context_in_turn: false,
     };
     match state.models.generate(&request).await {
         Ok(text) => Json(json!({
@@ -406,6 +407,35 @@ struct StreamLlmBody {
     image_data: Option<String>,
     #[serde(default)]
     mode: Option<String>,
+    #[serde(default)]
+    messages: Vec<lattice_backends::runtime::remote::WireMessage>,
+    #[serde(default)]
+    layout: Option<String>,
+}
+
+fn stream_generation(body: StreamLlmBody) -> Generation {
+    let document = body.mode.as_deref() == Some("document");
+    let context_in_turn =
+        !document && body.layout.as_deref() == Some(lattice_core::chat_layout::TURN_CONTEXT_LAYOUT);
+    Generation {
+        model_id: body.model_id,
+        message: body.message,
+        context: body.context,
+        messages: if context_in_turn {
+            body.messages
+        } else {
+            Vec::new()
+        },
+        max_tokens: body.max_tokens,
+        temperature: body.temperature,
+        stop: Vec::new(),
+        prefix: None,
+        image_data: body.image_data,
+        cite_sources: true,
+        document,
+        sampling: None,
+        context_in_turn,
+    }
 }
 
 async fn worker_llm_stream(
@@ -416,20 +446,7 @@ async fn worker_llm_stream(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    let request = Generation {
-        model_id: body.model_id,
-        message: body.message,
-        context: body.context,
-        messages: Vec::new(),
-        max_tokens: body.max_tokens,
-        temperature: body.temperature,
-        stop: Vec::new(),
-        prefix: None,
-        image_data: body.image_data,
-        cite_sources: true,
-        document: body.mode.as_deref() == Some("document"),
-        sampling: None,
-    };
+    let request = stream_generation(body);
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
     tokio::spawn(async move {
@@ -756,5 +773,32 @@ mod tests {
             .expect("bytes");
         let parsed: Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(parsed["status"], "unavailable");
+    }
+
+    #[test]
+    fn worker_stream_body_selects_the_turn_context_layout_only_for_chat() {
+        let parse = |body: Value| -> Generation {
+            stream_generation(serde_json::from_value(body).expect("body"))
+        };
+        let turn = parse(json!({
+            "message": "q2",
+            "context": "[1] doc",
+            "layout": "turn_context",
+            "messages": [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}],
+        }));
+        assert!(turn.context_in_turn);
+        assert_eq!(turn.messages.len(), 2);
+        let document = parse(json!({
+            "message": "q2",
+            "context": "system",
+            "layout": "turn_context",
+            "mode": "document",
+            "messages": [{"role": "user", "content": "q1"}],
+        }));
+        assert!(!document.context_in_turn);
+        assert!(document.messages.is_empty());
+        let legacy = parse(json!({"message": "q2", "context": "[1] doc"}));
+        assert!(!legacy.context_in_turn);
+        assert!(legacy.messages.is_empty());
     }
 }

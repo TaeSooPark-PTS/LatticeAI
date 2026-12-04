@@ -511,9 +511,10 @@ fn benchmark_tuning_flags_preserve_private_listener_and_verified_weights() {
         assert!(super::engine::validate_tuning_args(&args(argv)).is_err());
     }
     assert!(super::engine::validate_tuning_args(&args(
-        "--parallel 1 --n-cpu-moe 32 -fa on -ctk q8_0"
+        "--parallel 1 --n-cpu-moe 32 -fa on -ctk q8_0 --cache-ram 0 --ctx-checkpoints 64 --checkpoint-every-n-tokens 128"
     ))
     .is_ok());
+    assert!(super::engine::validate_tuning_args(&args("--cache-ram -1")).is_err());
     for url in [
         "http://example.com",
         "http://user:key@localhost",

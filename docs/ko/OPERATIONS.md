@@ -203,6 +203,7 @@ pip install --upgrade ltcai
 - 처음 시작할 때 호스트는 데이터 디렉터리의 `agent_profile_probe.json`과 `backend_profile_probe.json`을 `capability_store.json`으로 복사합니다. 이전 파일은 계속 읽을 수 있습니다.
 - llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
 - `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.
+- 채팅 요청은 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 검색한 출처는 마지막 사용자 차례에 넣습니다. `LATTICEAI_LEGACY_CHAT_LAYOUT=1`이면 최근 대화와 출처를 다시 시스템 프롬프트에 넣으며, 이 스위치는 한 릴리스 동안 유지합니다.
 
 ## 7. 공개 서버 체크리스트
 

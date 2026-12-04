@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
+use lattice_core::chat_layout::{history_window, HistoryMessage, HistoryRole};
 use lattice_core::pytext::strip;
 use serde_json::{json, Map, Value};
 
@@ -409,14 +410,12 @@ pub fn pair_user_history(history: &[Value], user_email: &str) -> Vec<Value> {
     paired
 }
 
-pub fn build_recent_chat_context(
+fn scoped_recent_items(
     history: &[Value],
-    limit: usize,
-    include_image_missing_replies: bool,
     user_email: Option<&str>,
     conversation_id: Option<&str>,
     workspace_id: Option<&str>,
-) -> String {
+) -> Vec<Value> {
     let mut items: Vec<&Value> = history.iter().collect();
     if let Some(workspace_id) = workspace_id {
         items.retain(|item| {
@@ -432,11 +431,29 @@ pub fn build_recent_chat_context(
         items.retain(|item| field(item, "conversation_id") == conversation_id);
     }
     let owned: Vec<Value> = items.into_iter().cloned().collect();
-    let scoped = if let Some(user_email) = user_email.filter(|email| !email.is_empty()) {
+    if let Some(user_email) = user_email.filter(|email| !email.is_empty()) {
         pair_user_history(&owned, user_email)
     } else {
         owned
-    };
+    }
+}
+
+fn mentions_missing_image(content: &str) -> bool {
+    content.contains("이미지")
+        && ["업로드", "제공", "올려"]
+            .iter()
+            .any(|word| content.contains(word))
+}
+
+pub fn build_recent_chat_context(
+    history: &[Value],
+    limit: usize,
+    include_image_missing_replies: bool,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+) -> String {
+    let scoped = scoped_recent_items(history, user_email, conversation_id, workspace_id);
     let start = scoped.len().saturating_sub(limit);
     let mut lines = Vec::new();
     for item in &scoped[start..] {
@@ -447,14 +464,9 @@ pub fn build_recent_chat_context(
             role
         };
         let content = field(item, "content");
-        if !include_image_missing_replies && role == "assistant" {
-            let mentions_image = content.contains("이미지")
-                && ["업로드", "제공", "올려"]
-                    .iter()
-                    .any(|word| content.contains(word));
-            if mentions_image {
-                continue;
-            }
+        if !include_image_missing_replies && role == "assistant" && mentions_missing_image(&content)
+        {
+            continue;
         }
         let source = field(item, "source");
         let label = if source.is_empty() {
@@ -465,6 +477,42 @@ pub fn build_recent_chat_context(
         lines.push(format!("{label}: {content}"));
     }
     lines.join("\n")
+}
+
+pub fn build_recent_chat_messages(
+    history: &[Value],
+    current_user_entry: &str,
+    include_image_missing_replies: bool,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Vec<HistoryMessage> {
+    let scoped = scoped_recent_items(history, user_email, conversation_id, workspace_id);
+    let mut messages: Vec<HistoryMessage> = scoped
+        .iter()
+        .filter_map(|item| {
+            let role = field(item, "role");
+            let role = HistoryRole::parse(if role.is_empty() { "user" } else { &role })?;
+            let content = field(item, "content");
+            if content.trim().is_empty() {
+                return None;
+            }
+            if !include_image_missing_replies
+                && role == HistoryRole::Assistant
+                && mentions_missing_image(&content)
+            {
+                return None;
+            }
+            Some(HistoryMessage::new(role, content))
+        })
+        .collect();
+    if messages
+        .last()
+        .is_some_and(|last| last.role == HistoryRole::User && last.content == current_user_entry)
+    {
+        messages.pop();
+    }
+    history_window(&messages).to_vec()
 }
 
 pub fn assess_answer_grounding(

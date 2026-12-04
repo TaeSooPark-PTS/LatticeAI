@@ -8,7 +8,7 @@ use super::workloads::WorkloadKind;
 
 pub const USAGE: &str = "usage:
   perf_bench run (--base-url URL [--engine-kind KIND] | --llama-server BIN --model-file GGUF [--ctx N] [--engine-arg ARG]...)
-                 [--model-id ID] [--workloads w1,prefill,d1-legacy,d1-stable,kv-restore,needle-16k,needle-32k,rag-answers] [--repetitions N] [--max-tokens N] [--prefill-tokens N]
+                 [--model-id ID] [--workloads w1,chat-legacy,chat-turn,prefill,d1-legacy,d1-stable,kv-restore,needle-16k,needle-32k,rag-answers] [--repetitions N] [--max-tokens N] [--prefill-tokens N]
                  [--temperature T] [--seed N] [--ballast-gib G | --target-ram-gib G] [--out DIR] [--api-key-env NAME] [--model-sha256 HEX]
                  [--no-bandwidth] [--ready-timeout-secs N] [--request-timeout-secs N] [--note TEXT]...
   perf_bench quality-feed MODEL_DIRECTORY SNAPSHOT_SHA256

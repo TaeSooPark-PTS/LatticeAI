@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use lattice_core::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
 use lattice_core::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
 use lattice_core::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use serde_json::{json, Value};
@@ -19,6 +20,12 @@ impl ModelSnapshot {
     }
 }
 
+struct NativePrompt<'a> {
+    system: &'a str,
+    history: &'a [HistoryMessage],
+    user: &'a str,
+}
+
 #[derive(Debug, Clone)]
 pub struct ChatWorker {
     client: WorkerSeamClient,
@@ -29,6 +36,21 @@ fn text(value: Option<&Value>) -> Option<String> {
         Some(Value::String(text)) if !text.is_empty() => Some(text.clone()),
         _ => None,
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ChatLayout<'a> {
+    Legacy,
+    TurnContext(&'a [HistoryMessage]),
+}
+
+fn history_json(history: &[HistoryMessage]) -> Value {
+    Value::Array(
+        history
+            .iter()
+            .map(|message| json!({"role": message.role.as_str(), "content": message.content}))
+            .collect(),
+    )
 }
 
 pub enum ChatUpstream {
@@ -172,20 +194,46 @@ impl ChatWorker {
         max_tokens: i64,
         temperature: f64,
         image_data: Option<&str>,
+        layout: ChatLayout<'_>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
         if let Some((transport, default_model)) = local_transport(self.client.timeout())? {
-            return Self::native_stream(
-                transport,
-                model_id.or(default_model.as_deref()),
-                message,
-                context,
-                max_tokens,
-                temperature,
-                image_data,
-            )
-            .await;
+            let model = model_id.or(default_model.as_deref());
+            return match layout {
+                ChatLayout::Legacy => {
+                    Self::native_stream(
+                        transport,
+                        model,
+                        NativePrompt {
+                            system: context,
+                            history: &[],
+                            user: message,
+                        },
+                        max_tokens,
+                        temperature,
+                        image_data,
+                    )
+                    .await
+                }
+                ChatLayout::TurnContext(history) => {
+                    let system = turn_system(true);
+                    let user = compose_turn(context, message);
+                    Self::native_stream(
+                        transport,
+                        model,
+                        NativePrompt {
+                            system: &system,
+                            history,
+                            user: &user,
+                        },
+                        max_tokens,
+                        temperature,
+                        image_data,
+                    )
+                    .await
+                }
+            };
         }
-        let body = json!({
+        let mut body = json!({
             "model_id": model_id,
             "message": message,
             "context": context,
@@ -194,6 +242,10 @@ impl ChatWorker {
             "image_data": image_data,
             "mode": "chat",
         });
+        if let ChatLayout::TurnContext(history) = layout {
+            body["layout"] = json!(TURN_CONTEXT_LAYOUT);
+            body["messages"] = history_json(history);
+        }
         self.client
             .stream_sse(LLM_STREAM_PATH, &body)
             .await
@@ -213,8 +265,11 @@ impl ChatWorker {
             return Self::native_stream(
                 transport,
                 model_id.or(default_model.as_deref()),
-                message,
-                system_prompt,
+                NativePrompt {
+                    system: system_prompt,
+                    history: &[],
+                    user: message,
+                },
                 max_tokens,
                 temperature,
                 None,
@@ -238,8 +293,7 @@ impl ChatWorker {
     async fn native_stream(
         transport: LlmHttp,
         model: Option<&str>,
-        user: &str,
-        system: &str,
+        prompt: NativePrompt<'_>,
         max_tokens: i64,
         temperature: f64,
         image_data: Option<&str>,
@@ -247,8 +301,9 @@ impl ChatWorker {
         let stream = transport
             .stream(Completion {
                 model: model.ok_or_else(|| native_error(TransportError::Model))?,
-                user,
-                system,
+                user: prompt.user,
+                system: prompt.system,
+                history: prompt.history,
                 max_tokens,
                 temperature,
                 image_data,
