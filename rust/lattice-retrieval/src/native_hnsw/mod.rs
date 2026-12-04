@@ -1,5 +1,8 @@
 pub mod arena;
 mod graph;
+mod links;
+mod memory;
+mod rows;
 pub mod simd;
 pub mod snapshot;
 pub mod snapshot_v2;
@@ -15,8 +18,10 @@ use rusqlite::{Connection, OpenFlags};
 pub use graph::{
     level_for, NativeHnswGraph, EF_CONSTRUCTION, MAX_LEVEL, MAX_NEIGHBORS, MAX_NEIGHBORS_LAYER0,
 };
+pub use memory::GlobalHnswMemoryConsumer;
 pub use snapshot::{
-    decode as decode_snapshot, encode as encode_snapshot, load_snapshot, save_snapshot,
+    decode as decode_snapshot, decode_from_reader, decode_stored_snapshot,
+    encode as encode_snapshot, encoded_len as encoded_snapshot_len, load_snapshot, save_snapshot,
     snapshot_key, snapshots_enabled, watermark_token, SnapshotError, StoredSnapshot, SNAPSHOT_ENV,
     SNAPSHOT_MAGIC, SNAPSHOT_VERSION,
 };
@@ -51,6 +56,15 @@ pub fn cache_stats() -> HnswCacheStats {
         snapshot_saves: SNAPSHOT_SAVES.load(Ordering::Relaxed),
         snapshot_failures: SNAPSHOT_FAILURES.load(Ordering::Relaxed),
     }
+}
+
+pub fn resident_bytes() -> usize {
+    cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .values()
+        .map(|cached| cached.graph.heap_bytes())
+        .sum()
 }
 
 fn bump(counter: &AtomicU64) {
@@ -162,8 +176,10 @@ fn persist(path: &Path, model_id: &str, cached: &mut CachedGraph, token: String)
     )
     .and_then(|conn| {
         conn.busy_timeout(Duration::from_millis(200))?;
-        save_snapshot(&conn, SNAPSHOT_WORKSPACE, model_id, &token, &cached.graph)
-    });
+        Ok(conn)
+    })
+    .map_err(SnapshotError::from)
+    .and_then(|conn| save_snapshot(&conn, SNAPSHOT_WORKSPACE, model_id, &token, &cached.graph));
     cached.last_saved = Some(Instant::now());
     match outcome {
         Ok(true) => {

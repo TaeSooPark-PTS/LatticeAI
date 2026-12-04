@@ -126,6 +126,18 @@ Implemented in `rust/lattice-retrieval/src/bm25/graph_rag.rs`:
   exact cosine similarity inside the requested workspace and lifecycle scope.
   Narrow scopes can fall back to a bounded exact scan. Set
   `LATTICEAI_NATIVE_HNSW=0` or `LATTICEAI_VECTOR_INDEX=brute` to select exact search.
+  In memory the graph keeps unit vectors in fixed-stride blocks of 1,024 rows,
+  layer-0 neighbors in fixed 48-slot `u32` rows, upper layers only for nodes
+  that reach them, and shared `Arc<str>` ids. Snapshots keep the `LATHNSW1`
+  bytes but stream straight into and out of the SQLite blob, so saving or
+  loading no longer buffers the whole payload. Measured on 20,000 vectors of
+  384 dimensions: per-node overhead beyond the vector fell from 948 to 450
+  bytes, the extra memory to save a snapshot from 67.8 MB to 64 KiB, and to
+  load one from 35.7 MB to 67 KiB (`hnsw_memory_footprint`). A layout test
+  pins the snapshot SHA-256 and query results of a churned graph to the values
+  the previous layout produced. The cached graphs register in the memory
+  ledger as `native_hnsw_cache`; at warning pressure or above the largest
+  graphs are evicted and rebuilt from their snapshot on the next query.
 - **Contract-guarded retrieval**: `EmbeddingIndexContract`
   (`lattice-core::embeddings`; text embedding runs natively through ONNX Runtime
   with index ids `onnx:<name>:<dim>`) enforces matching `provider`, `model_id`, `dimension`, `normalization`,

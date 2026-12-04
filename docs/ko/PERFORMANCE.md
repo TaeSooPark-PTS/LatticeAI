@@ -93,7 +93,7 @@ Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 
 
 ### 4. 벡터 검색 및 `EmbeddingIndexContract` (`vector.rs` & `embeddings.rs`)
 
-- **네이티브 HNSW**는 SQLite 벡터를 사용하고 데이터베이스, 임베딩 모델, 차원별로 그래프를 캐싱합니다. SQLite 변경 감지로 쓰기 후 그래프를 갱신합니다. 최대 256개 후보를 조회하고 워크스페이스와 수명 주기 범위 안에서 정확한 코사인 유사도로 재채점합니다. 범위가 좁으면 제한된 정밀 스캔으로 전환합니다. `LATTICEAI_NATIVE_HNSW=0` 또는 `LATTICEAI_VECTOR_INDEX=brute`로 정밀 검색을 선택할 수 있습니다.
+- **네이티브 HNSW**는 SQLite 벡터를 사용하고 데이터베이스, 임베딩 모델, 차원별로 그래프를 캐싱합니다. SQLite 변경 감지로 쓰기 후 그래프를 갱신합니다. 최대 256개 후보를 조회하고 워크스페이스와 수명 주기 범위 안에서 정확한 코사인 유사도로 재채점합니다. 범위가 좁으면 제한된 정밀 스캔으로 전환합니다. `LATTICEAI_NATIVE_HNSW=0` 또는 `LATTICEAI_VECTOR_INDEX=brute`로 정밀 검색을 선택할 수 있습니다. 메모리에서는 단위 벡터를 1,024행 고정 폭 블록에, 0층 이웃을 48칸 고정 `u32` 행에 두고, 위층은 그 층에 오르는 노드에만 만들며, ID는 `Arc<str>`로 공유합니다. 스냅샷은 `LATHNSW1` 바이트를 그대로 유지하되 SQLite 블롭으로 바로 스트리밍해 저장·적재할 때 전체 페이로드를 버퍼에 담지 않습니다. 384차원 벡터 20,000개에서 측정한 결과, 벡터를 뺀 노드당 부가 메모리는 948바이트에서 450바이트로, 스냅샷 저장에 드는 추가 메모리는 67.8MB에서 64KiB로, 적재에 드는 추가 메모리는 35.7MB에서 67KiB로 줄었습니다(`hnsw_memory_footprint`). 배치 시험은 갱신·삭제가 섞인 그래프의 스냅샷 SHA-256과 질의 결과를 이전 배치가 만든 값에 고정합니다. 캐시된 그래프는 메모리 원장에 `native_hnsw_cache`로 등록되며, 경고 이상의 압력에서는 가장 큰 그래프부터 내보내고 다음 질의 때 스냅샷에서 다시 만듭니다.
 - **계약으로 보호되는 검색**: `EmbeddingIndexContract`(`lattice-core::embeddings`; 텍스트 임베딩은 ONNX Runtime으로 네이티브 실행되며 인덱스 ID는 `onnx:<name>:<dim>`)가 `provider`, `model_id`, `dimension`, `normalization`, `passage_mode`, `query_mode`, `index_version`의 일치 여부를 강제하여, 호환되지 않는 벡터 공간을 섞는 대신 `IngestStatus::ReindexRequired`를 보고합니다. 다른 모델의 벡터는 오래된 것(`needs_reindex`)으로 보고됩니다. 텍스트 모델이 설치되지 않았으면 BM25/키워드 검색만 실행하고 `unavailable`을 보고합니다.
 
 ### 활성 성능 및 계약 검증

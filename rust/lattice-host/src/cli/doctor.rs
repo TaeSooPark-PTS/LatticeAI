@@ -16,19 +16,18 @@ fn snapshots(conn: &Connection) -> rusqlite::Result<Value> {
     if !exists {
         return Ok(json!({"status": "absent", "count": 0}));
     }
-    let mut statement =
-        conn.prepare("SELECT dimension, node_count, payload_blob FROM hnsw_snapshots")?;
+    let mut statement = conn.prepare("SELECT rowid, dimension, node_count FROM hnsw_snapshots")?;
     let mut rows = statement.query([])?;
     let mut count = 0;
     let mut invalid = 0;
     while let Some(row) = rows.next()? {
-        let dimension: i64 = row.get(0)?;
-        let node_count: i64 = row.get(1)?;
-        let payload: Vec<u8> = row.get(2)?;
+        let rowid: i64 = row.get(0)?;
+        let dimension: i64 = row.get(1)?;
+        let node_count: i64 = row.get(2)?;
         count += 1;
         if dimension <= 0
             || node_count < 0
-            || lattice_retrieval::native_hnsw::decode_snapshot(&payload).is_err()
+            || lattice_retrieval::native_hnsw::decode_stored_snapshot(conn, rowid).is_err()
         {
             invalid += 1;
         }

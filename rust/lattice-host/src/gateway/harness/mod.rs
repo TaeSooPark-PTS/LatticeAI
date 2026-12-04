@@ -132,6 +132,7 @@ pub struct HarnessRuntime {
     ledger: Arc<lattice_resource::MemoryLedger>,
     cpu_governor: Arc<lattice_resource::CpuGovernor>,
     bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
+    hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
     sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
     memory_monitor: Arc<memory::MemoryMonitor>,
     code_graph: Arc<TreeSitterCodeGraph>,
@@ -231,6 +232,9 @@ impl HarnessRuntime {
         let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
             Arc::new(lattice_retrieval::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
+        let hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
+            Arc::new(lattice_retrieval::native_hnsw::GlobalHnswMemoryConsumer);
+        ledger.register(&hnsw_consumer);
         let cpu_governor = Arc::new(lattice_resource::CpuGovernor::for_host());
         let slots = Arc::new(UnifiedMemorySlots::new(
             budget_plan.total_mb().max(physical_memory_mb()),
@@ -259,6 +263,7 @@ impl HarnessRuntime {
             ledger,
             cpu_governor,
             bm25_consumer,
+            hnsw_consumer,
             sqlite_consumer: None,
             memory_monitor,
             media,
@@ -479,6 +484,10 @@ impl HarnessRuntime {
 
     pub fn bm25_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
         Arc::clone(&self.bm25_consumer)
+    }
+
+    pub fn hnsw_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
+        Arc::clone(&self.hnsw_consumer)
     }
 
     pub fn code_graph(&self) -> Arc<TreeSitterCodeGraph> {
