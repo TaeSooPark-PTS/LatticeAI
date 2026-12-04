@@ -11,6 +11,7 @@ use crate::parse::action::extract_action_details;
 use crate::parse::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
 use crate::seam::worker::{Completion, ToolOutcome, WorkerError};
 
+pub mod prompt;
 mod repair;
 use repair::*;
 

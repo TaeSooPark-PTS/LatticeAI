@@ -30,6 +30,52 @@ pub struct Completion<'a> {
     pub prefix: &'a str,
 }
 
+impl From<&Completion<'_>> for lattice_harness_api::exec::InferenceRequest {
+    fn from(value: &Completion<'_>) -> Self {
+        use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
+        use lattice_harness_api::ids::ModelId;
+        use lattice_harness_api::model::{
+            ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
+        };
+
+        let mut segments = Vec::with_capacity(2);
+        if !value.context.is_empty() {
+            segments.push(PromptSegment {
+                category: ContextCategory::SystemPolicy,
+                stability: Stability::Static,
+                message: ChatMessage::text(Role::System, value.context),
+            });
+        }
+        segments.push(PromptSegment {
+            category: ContextCategory::UserTurn,
+            stability: Stability::Turn,
+            message: ChatMessage::text(Role::User, value.message),
+        });
+        let stops: Vec<String> = value
+            .stop
+            .iter()
+            .copied()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        let mut req = Self::new(TaskClass::AgentAction, segments);
+        req.model = value
+            .model_id
+            .filter(|id| !id.trim().is_empty())
+            .map(ModelId::new);
+        req.max_tokens = value.max_tokens;
+        req.stop = stops.clone();
+        req.prefill = value.prefix.to_string();
+        req.sampling = SamplingIntent::Override(SamplingParams {
+            temperature: value.temperature as f32,
+            max_tokens: value.max_tokens,
+            stop: stops,
+            ..SamplingParams::default()
+        });
+        req
+    }
+}
+
 pub type CompletionFuture<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, WorkerError>> + Send + 'a>>;
 
@@ -475,5 +521,29 @@ mod tests {
     #[test]
     fn the_seam_env_name_is_the_one_the_host_injects() {
         assert_eq!(SEAM_ENV, "LATTICEAI_AGENT_TOOL_SEAM");
+    }
+
+    #[test]
+    fn completion_converts_into_inference_request_preserving_wire_fields() {
+        let completion = Completion {
+            model_id: Some("local-9b"),
+            message: "Execute the next step.",
+            context: "System rules",
+            max_tokens: 512,
+            temperature: 0.15,
+            stop: &["\n\n", ""],
+            prefix: "{",
+        };
+        let req = lattice_harness_api::exec::InferenceRequest::from(&completion);
+        assert_eq!(req.model.as_ref().map(|m| m.as_str()), Some("local-9b"));
+        assert_eq!(req.segments.len(), 2);
+        assert_eq!(req.segments[0].message.joined_text(), "System rules");
+        assert_eq!(
+            req.segments[1].message.joined_text(),
+            "Execute the next step."
+        );
+        assert_eq!(req.max_tokens, 512);
+        assert_eq!(req.stop, vec!["\n\n".to_string()]);
+        assert_eq!(req.prefill, "{");
     }
 }

@@ -19,8 +19,8 @@ kernel/    the agent loop, and every decision that can refuse
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── lattice-agent-parse   untrusted model text in, typed values out
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── content/  the bytes a run is about to write
-   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff
+   ├── lattice-content   the bytes a run is about to write (re-exported as content/)
+   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
    └── tools/    what a tool does, and the ground it may do it on
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
@@ -33,7 +33,11 @@ Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
 and `tools` never import `kernel`. If a change needs an arrow pointing back up,
 the argument list is wrong, not the layering.
 
+The executor builds an `ExecutorFrame` from the active profile, session, plan, corrections and bounded transcript. The live loop renders its established text layout. The local performance example can replay the same recorded inputs and measure a multi-message layout without dispatching the actions a model predicts. Both renderers consume the same frame.
+
 The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Existing callers can continue to import `lattice_agent::parse` and the kernel profile and probe paths.
+
+The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine that `lattice-harness::policy` re-exports. `lattice_agent::content` and `kernel::proposals` re-export their parts, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
 
 The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
 
@@ -46,7 +50,7 @@ process reaches Python compute through. A handler that answers "is this allowed"
 itself has forked `kernel::permission`; a kernel module that knows how a caller
 phrased something has been handed the wrong argument.
 
-## Native tools and optional harness
+## Native tools and the harness
 
 `tools/host.rs` dispatches registered native tools after kernel policy. `tools/pointer.rs` uses the pointer actuator injected by the host; without one it refuses. `tools/safe_io.rs` keeps workspace I/O handle-confined on Unix and Windows. The model-agnostic execution orchestrator lives in `lattice-harness`; do not confuse it with the single-agent profile selection and guided tool loop described below.
 

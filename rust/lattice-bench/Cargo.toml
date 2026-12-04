@@ -1,0 +1,26 @@
+[package]
+name = "lattice-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lattice-core = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-retrieval = { workspace = true }
+
+[dev-dependencies]
+gungraun = "=0.20.1"
+lattice-agent = { workspace = true }
+lattice-backends = { workspace = true }
+lattice-harness = { workspace = true }
+lattice-ingest = { workspace = true }
+serde_json = { workspace = true }
+
+[[bench]]
+name = "instructions"
+harness = false
+
+[lints]
+workspace = true

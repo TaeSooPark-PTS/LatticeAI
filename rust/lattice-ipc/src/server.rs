@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lattice_harness::ipc::{read_frame, socket_path, write_frame, IpcGuard};
-use lattice_harness::runtime::{lock, now_ms};
+use lattice_base::runtime::{lock, now_ms};
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcReply, PeerAuthenticator, ProcessRole,
 };
 use lattice_harness_api::{ErrorClass, HarnessError, HarnessResult};
+use lattice_ipc_proto::{read_frame, socket_path, write_frame, IpcGuard};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};

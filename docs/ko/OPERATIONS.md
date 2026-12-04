@@ -159,7 +159,7 @@ pip install --upgrade ltcai
 - 모델이 설치되지 않았으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고합니다(재랭크 사유 `rerank_unavailable`, 질의 임베딩 `query_embed_unavailable`).
 - 이미지 검색은 네이티브로 동작합니다. `vision` 모델(이미지 인코더 `model.onnx`, 텍스트 인코더 `text_model.onnx`, `tokenizer.json`, 그리고 `size`, `resize` = `shortest_edge_crop`(CLIP) 또는 `squash`(SigLIP), `mean`, `std`를 담은 `image` 블록)을 `POST /harness/models/setup`으로 설치합니다. 모든 파일은 설치 시와 로드 시 SHA-256으로 검증됩니다. 이후 `POST /harness/images/index`(base64 이미지, 요청당 최대 16개, 개당 20 MiB), `POST /harness/images/search`(`query` 텍스트 또는 `image`), `POST /harness/images/remove`를 사용하고, `GET /harness/images/status`가 모델과 인덱스 크기를 보고합니다. 비전 모델이 없으면 이 라우트는 `503 vision_model_unavailable`을 반환하며 아무것도 다운로드하지 않습니다.
 - 15.2.0부터 네이티브 ONNX 이미지 캡셔닝과 텍스트-이미지 생성을 지원합니다. `GET /harness/models/recommended`와 `GET /harness/modalities`로 추천 모델과 모달리티 준비 상태를 확인하고, `POST /harness/models/setup`(`GET /harness/models/setup/progress`로 실시간 진행률 조회, `POST /harness/models/setup/cancel`로 취소)으로 SHA-256 검증을 거쳐 `caption` 또는 `image_gen` 모델을 설치하세요. 설치 후 `POST /harness/images/caption`과 `POST /harness/images/generate`(상태는 각 `/status`)를 사용할 수 있습니다. 모델이 없으면 질의 시 다운로드하지 않고 추천 모델 목록을 포함한 구조화 `ActionableError`(`caption_model_unavailable`, `image_gen_model_unavailable`)를 반환합니다.
-- Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
+- Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 `GET /health`, `GET /mlx/sysinfo`, `POST /mlx/{load,unload,generate,stream}`의 6개 라우트입니다.
 
 ### 6.6 코드 샌드박스 사전 요구 사항 (15.3.1)
 - 모든 `sandbox_exec` 실행은 하네스를 거치며, 플랫폼 백엔드가 격리할 수 없는 실행은
@@ -196,6 +196,13 @@ pip install --upgrade ltcai
   종료되며, 다음 로드 때 다시 시작됩니다.
 - 하네스 기억 승격은 검토 대기열에서 기다립니다. 대기 중인 항목은 승인되기 전까지
   회상 결과를 바꾸지 않습니다.
+
+### 6.8 하네스 기본값과 모델 엔진 설정 (미배포)
+
+- 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다.
+- 처음 시작할 때 호스트는 데이터 디렉터리의 `agent_profile_probe.json`과 `backend_profile_probe.json`을 `capability_store.json`으로 복사합니다. 이전 파일은 계속 읽을 수 있습니다.
+- llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
+- `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.
 
 ## 7. 공개 서버 체크리스트
 

@@ -1,24 +1,37 @@
+pub mod arbiter;
+pub mod batch_stream;
 pub mod branching;
 pub mod breaker;
+pub mod capability_probe;
+pub mod capability_store;
 pub mod compaction;
+pub mod compute_controller;
 pub mod computer;
+pub mod constraint_planner;
 pub mod context;
 pub mod engines;
 pub mod gates;
+pub mod gateway;
 pub mod guided;
 pub mod ipc;
+pub mod kv_store;
 pub mod mock;
 pub mod orchestrator;
+pub mod output_guard;
 pub mod policy;
+pub mod prompt;
+pub mod reasoning;
 pub mod repair;
 pub mod router;
 pub mod runtime;
+pub mod sampling;
 pub mod sandbox;
 pub mod scheduler;
 pub mod slots;
 pub mod strategy;
 pub mod subagent;
 pub mod task;
+pub mod template;
 
 pub use lattice_harness_api as api;
 

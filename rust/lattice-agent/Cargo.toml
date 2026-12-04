@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 lattice-agent-parse = { workspace = true }
+lattice-content = { workspace = true }
+lattice-governance-core = { workspace = true }
 # `ROLE_CAPABILITIES` and its lookups live in `lattice_auth::policy` — the crate
 # named for the question — and `tools::authorize` reads them from there rather
 # than carrying a second transcription of the same table. The edge is safe:
@@ -30,3 +32,5 @@ futures-core = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
+
+[lints]

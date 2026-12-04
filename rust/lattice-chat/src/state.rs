@@ -243,8 +243,7 @@ impl ChatState {
 
     pub fn audit_log_path(&self) -> Option<PathBuf> {
         let data_dir = self.config.data_dir.as_path();
-        (!data_dir.as_os_str().is_empty())
-            .then(|| lattice_platform::adminops::admin::audit_log_path(data_dir))
+        (!data_dir.as_os_str().is_empty()).then(|| lattice_audit::audit_log_path(data_dir))
     }
 
     pub fn conversation_db(&self) -> PathBuf {
@@ -262,7 +261,7 @@ impl ChatState {
         let (Some(path), Some(payload)) = (self.audit_log_path(), fields.as_object()) else {
             return;
         };
-        lattice_platform::adminops::admin::append_audit_event(&path, event, payload.clone());
+        lattice_audit::append_audit_event(&path, event, payload.clone());
     }
 
     pub fn funnel_increment(&self, name: &str) {

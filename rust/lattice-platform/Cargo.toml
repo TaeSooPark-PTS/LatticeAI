@@ -12,11 +12,13 @@ axum = { workspace = true, features = ["ws"] }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-core = { workspace = true }
+lattice-audit = { workspace = true }
 lattice-auth = { path = "../lattice-auth" }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }
+lattice-sys = { workspace = true }
 lattice-retrieval = { path = "../lattice-retrieval" }
 tower-http = { version = "=0.7.1", features = ["fs"] }
 # WP-I4 (static/UI): the invite gate's cookie is an HMAC-SHA256 over an expiry
@@ -41,3 +43,5 @@ tempfile = { workspace = true }
 [dev-dependencies]
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
+
+[lints]

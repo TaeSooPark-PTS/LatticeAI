@@ -1,0 +1,114 @@
+{
+  "schema": "lattice.harness-boundary.v1",
+  "rules": [
+    {
+      "id": "R1",
+      "name": "model-endpoints",
+      "patterns": [
+        "/v1/chat/completions",
+        "/v1/completions",
+        "/api/generate",
+        "/api/chat",
+        "/mlx/"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-host/src/perf/",
+        "rust/lattice-host/src/gateway/proxy/"
+      ],
+      "warn_only_prefixes": [
+        "rust/lattice-core/src/",
+        "rust/lattice-chat/src/",
+        "rust/lattice-rag/src/",
+        "rust/lattice-agent/src/",
+        "rust/lattice-platform/src/",
+        "rust/lattice-host/src/"
+      ]
+    },
+    {
+      "id": "R2",
+      "name": "engine-processes",
+      "patterns": [
+        "llama-server",
+        "rpc-server",
+        "lattice-engine"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-host/src/supervisor/",
+        "rust/lattice-host/src/perf/"
+      ],
+      "warn_only_prefixes": [
+        "rust/lattice-platform/src/",
+        "rust/lattice-host/src/"
+      ]
+    },
+    {
+      "id": "R3",
+      "name": "onnx-sessions",
+      "patterns": [
+        "ort::session"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-rag/src/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R4",
+      "name": "unmanaged-tasks",
+      "patterns": [
+        "tokio::spawn(",
+        "std::thread::spawn("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-harness/src/",
+        "rust/lattice-resource/src/",
+        "rust/lattice-host/src/supervisor/"
+      ],
+      "warn_only_prefixes": [
+        "rust/"
+      ]
+    },
+    {
+      "id": "R5",
+      "name": "http-clients",
+      "patterns": [
+        "reqwest::Client::new(",
+        "reqwest::Client::builder("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-auth/src/",
+        "rust/lattice-ingest/src/",
+        "rust/lattice-host/src/perf/"
+      ],
+      "warn_only_prefixes": [
+        "rust/lattice-core/src/",
+        "rust/lattice-chat/src/",
+        "rust/lattice-rag/src/",
+        "rust/lattice-agent/src/",
+        "rust/lattice-platform/src/",
+        "rust/lattice-host/src/",
+        "rust/lattice-retrieval/src/",
+        "rust/lattice-jobs/src/"
+      ]
+    },
+    {
+      "id": "R6",
+      "name": "raw-routes",
+      "patterns": [
+        "axum::Router::route("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-host/src/gateway/"
+      ],
+      "warn_only_prefixes": [
+        "rust/"
+      ]
+    }
+  ]
+}

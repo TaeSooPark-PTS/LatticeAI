@@ -1,0 +1,94 @@
+use serde_json::{json, Value};
+
+pub const CHAT_SYSTEM: &str = "You are Lattice, a careful local assistant. Answer briefly and precisely. When the user writes in Korean, answer in Korean.";
+
+pub const CHAT_TURNS: [&str; 10] = [
+    "Give me a one-sentence definition of a knowledge graph.",
+    "지식 그래프에서 엔티티와 관계의 차이를 한 문장으로 설명해 줘.",
+    "Name two common ways to store a graph on disk.",
+    "그중 하나를 SQLite로 구현한다면 테이블을 어떻게 나눌까?",
+    "What index would make neighbour lookups fast in that schema?",
+    "이중 시간축(bi-temporal)이 무엇인지 짧게 알려 줘.",
+    "How would you query the state of an entity as of last Tuesday?",
+    "증분 동기화에서 변경된 청크만 다시 색인하려면 무엇을 저장해야 해?",
+    "Summarise our conversation so far in three bullet points.",
+    "마지막으로, 오늘 대화의 핵심을 한 줄로 정리해 줘.",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkloadKind {
+    MultiTurnChat,
+    KvRestore,
+    Needle { tokens: u32 },
+    GroundedAnswers,
+    Replay { stable: bool },
+    Prefill { tokens: u32 },
+}
+
+impl WorkloadKind {
+    pub fn parse(name: &str, prefill_tokens: u32) -> Result<Self, String> {
+        match name.trim() {
+            "w1" | "chat" | "multi-turn-chat" => Ok(Self::MultiTurnChat),
+            "d1-legacy" => Ok(Self::Replay { stable: false }),
+            "d1-stable" => Ok(Self::Replay { stable: true }),
+            "needle-16k" => Ok(Self::Needle { tokens: 16_384 }),
+            "needle-32k" => Ok(Self::Needle { tokens: 32_768 }),
+            "rag-answers" => Ok(Self::GroundedAnswers),
+            "kv-restore" => Ok(Self::KvRestore),
+            "prefill" => Ok(Self::Prefill {
+                tokens: prefill_tokens,
+            }),
+            other => Err(format!(
+                "unknown workload '{other}' (see perf_bench help for supported workloads)"
+            )),
+        }
+    }
+
+    pub fn name(self) -> String {
+        match self {
+            Self::Needle { tokens } => format!("needle-{tokens}"),
+            Self::GroundedAnswers => "rag-answers".into(),
+            Self::KvRestore => "kv-restore".into(),
+            Self::Replay { stable } => if stable { "d1-stable" } else { "d1-legacy" }.into(),
+            Self::MultiTurnChat => "w1-multi-turn-chat".to_string(),
+            Self::Prefill { tokens } => format!("prefill-{tokens}"),
+        }
+    }
+
+    pub fn description(self) -> String {
+        match self {
+            Self::Needle { .. } => "W4 archive code at rotating 10%, 50%, and 90% depths; measured input within 5% of target".into(),
+            Self::GroundedAnswers => "W2 first fixture per RAG category, top eight scoped records, strict JSON claim and source checks".into(),
+            Self::KvRestore => "Fresh versus restored next token on a dedicated local slot".into(),
+            Self::Replay {..} => "Recorded clean_done_trusted executor steps, with tool execution disabled during replay".into(),
+            Self::MultiTurnChat => "W1: 10-turn Korean/English chat; the full history is resent each turn so the engine can reuse the KV prefix".to_string(),
+            Self::Prefill { tokens } => format!("Single prompt of about {tokens} tokens of deterministic filler; step 0 is a cold prefill and step 1 repeats it to measure exact-prefix reuse"),
+        }
+    }
+}
+
+pub fn filler_text(approx_tokens: u32) -> String {
+    const WORDS: [&str; 16] = [
+        "lattice", "graph", "memory", "vector", "token", "prefix", "cache", "engine", "planner",
+        "budget", "context", "window", "expert", "layer", "stream", "ledger",
+    ];
+    let mut out = String::with_capacity(approx_tokens as usize * 8);
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    for index in 0..approx_tokens {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        if index > 0 {
+            out.push(if index % 24 == 0 { '\n' } else { ' ' });
+        }
+        out.push_str(WORDS[(state % WORDS.len() as u64) as usize]);
+    }
+    out
+}
+
+pub fn prefill_messages(tokens: u32) -> Vec<Value> {
+    vec![
+        json!({"role": "system", "content": CHAT_SYSTEM}),
+        json!({"role": "user", "content": format!("Read the notes below, then reply with the single word OK.\n\n{}", filler_text(tokens))}),
+    ]
+}

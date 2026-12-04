@@ -1,0 +1,313 @@
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use sha2::Digest;
+
+use super::*;
+
+const HELP_9270: &str = include_str!("../../../tests/fixtures/llama_server/help-9270.txt");
+const HELP_LEGACY: &str = include_str!("../../../tests/fixtures/llama_server/help-legacy.txt");
+const SNAPSHOTS: &str = include_str!("../../../tests/fixtures/llama_server/args_snapshots.json");
+
+#[derive(Deserialize)]
+struct Snapshot {
+    name: String,
+    help: String,
+    plan: LlamaServerPlan,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    dropped: Vec<DroppedOption>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+fn features(name: &str) -> ServerFeatures {
+    ServerFeatures::from_help(if name == "legacy" {
+        HELP_LEGACY
+    } else {
+        HELP_9270
+    })
+}
+
+#[test]
+fn compiled_arguments_match_every_plan_snapshot() {
+    let snapshots: Vec<Snapshot> = serde_json::from_str(SNAPSHOTS).expect("snapshots");
+    assert!(snapshots.len() >= 7);
+    for snapshot in snapshots {
+        let outcome = compile(&snapshot.plan, &features(&snapshot.help));
+        match snapshot.error {
+            Some(expected) => {
+                let error = outcome.expect_err(&snapshot.name);
+                assert_eq!(error.to_string(), expected, "{}", snapshot.name);
+            }
+            None => {
+                let compiled = outcome.unwrap_or_else(|error| panic!("{}: {error}", snapshot.name));
+                assert_eq!(compiled.args, snapshot.args, "{}", snapshot.name);
+                assert_eq!(compiled.dropped, snapshot.dropped, "{}", snapshot.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn help_parsing_reads_aliases_and_skips_removed_options() {
+    let pinned = features("9270");
+    for flag in [
+        "--model",
+        "-m",
+        "--api-key",
+        "--ctx-size",
+        "-c",
+        "--n-cpu-moe",
+        "-ncmoe",
+        "--spec-draft-model",
+        "-md",
+        "--spec-type",
+        "--offline",
+        "--no-ui",
+        "--no-webui",
+        "-no-kvu",
+        "--usage",
+    ] {
+        assert!(pinned.supports(flag), "{flag}");
+    }
+    for flag in [
+        "--draft-max",
+        "--draft",
+        "--draft-min",
+        "--spec-ngram-size-n",
+        "-----",
+    ] {
+        assert!(!pinned.supports(flag), "{flag}");
+    }
+    assert!(pinned.deprecated("--no-webui"));
+    assert!(!pinned.deprecated("--no-ui"));
+    assert_eq!(
+        pinned.preferred(&["--no-webui", "--no-ui"]),
+        Some("--no-ui")
+    );
+    assert_eq!(pinned.signature("--flash-attn"), Some("[on|off|auto]"));
+    let legacy = features("legacy");
+    assert!(legacy.supports("--draft-max"));
+    assert_eq!(legacy.signature("-fa"), Some("enable"));
+    assert!(ServerFeatures::from_help("").is_empty());
+}
+
+#[test]
+fn the_plan_requires_an_api_key_and_concrete_bounds() {
+    let plan: LlamaServerPlan = serde_json::from_value(serde_json::json!({
+        "model_file": "/m.gguf", "alias": "m", "port": 1, "ctx_tokens": 1,
+        "gpu_layers": {"mode": "auto"}, "flash_attention": "on",
+        "cache_type_k": null, "cache_type_v": null
+    }))
+    .expect("plan");
+    let no_key =
+        ServerFeatures::from_options(["--model", "--alias", "--host", "--port", "--ctx-size"]);
+    assert_eq!(
+        compile(&plan, &no_key),
+        Err(ArgsError::Unsupported { option: "api_key" })
+    );
+    let pinned = features("9270");
+    for broken in [
+        LlamaServerPlan {
+            alias: " ".into(),
+            ..plan.clone()
+        },
+        LlamaServerPlan {
+            port: 0,
+            ..plan.clone()
+        },
+        LlamaServerPlan {
+            ctx_tokens: 0,
+            ..plan.clone()
+        },
+        LlamaServerPlan {
+            speculative: Some(Speculative::Draft {
+                model: PathBuf::from("/d.gguf"),
+                max_tokens: 2,
+                min_tokens: 3,
+            }),
+            ..plan.clone()
+        },
+    ] {
+        assert!(matches!(
+            compile(&broken, &pinned),
+            Err(ArgsError::InvalidPlan { .. })
+        ));
+    }
+    let minimal = ServerFeatures::from_options([
+        "--model",
+        "--alias",
+        "--host",
+        "--port",
+        "--ctx-size",
+        "--api-key",
+    ]);
+    let compiled = compile(&plan, &minimal).expect("minimal");
+    assert_eq!(compiled.args.len(), 10);
+    let reasons: Vec<&str> = compiled
+        .dropped
+        .iter()
+        .map(|item| item.option.as_str())
+        .collect();
+    assert_eq!(
+        reasons,
+        ["gpu_layers", "flash_attention", "jinja", "offline", "no_ui"]
+    );
+}
+
+#[test]
+fn environment_plans_keep_the_previous_defaults_and_overrides() {
+    let none = |_: &str| None;
+    let plan =
+        LlamaServerPlan::from_environment(PathBuf::from("/m.gguf"), "m", None, 64.0, 9, &none);
+    assert_eq!(plan.ctx_tokens, 32_768);
+    assert_eq!(plan.gpu_layers, GpuLayers::Auto);
+    assert_eq!(plan.flash_attention, FlashAttention::On);
+    assert_eq!(plan.cache_type_k, Some(KvCacheType::Q8_0));
+    assert_eq!(plan.cache_type_v, Some(KvCacheType::Q8_0));
+    assert_eq!(plan.speculative, None);
+    let env = |key: &str| match key {
+        "LATTICEAI_LLAMACPP_CTX_SIZE" => Some("4096".to_string()),
+        "LATTICEAI_LLAMACPP_GPU_LAYERS" => Some("20".to_string()),
+        "LATTICEAI_LLAMACPP_N_CPU_MOE" => Some("6".to_string()),
+        "LATTICEAI_LLAMACPP_DRAFT_MODEL" => Some("/d.gguf".to_string()),
+        _ => None,
+    };
+    let plan = LlamaServerPlan::from_environment(
+        PathBuf::from("/m.gguf"),
+        "m",
+        Some(PathBuf::from("/p.gguf")),
+        8.0,
+        9,
+        &env,
+    );
+    assert_eq!(plan.ctx_tokens, 4096);
+    assert_eq!(plan.gpu_layers, GpuLayers::Count(20));
+    assert_eq!(plan.n_cpu_moe, Some(6));
+    assert_eq!(plan.mmproj, Some(PathBuf::from("/p.gguf")));
+    assert!(matches!(
+        plan.speculative,
+        Some(Speculative::Draft { max_tokens: 16, .. })
+    ));
+    assert_eq!(GpuLayers::parse("ALL"), Some(GpuLayers::All));
+    assert_eq!(GpuLayers::parse("lots"), None);
+}
+
+fn write_build(root: &Path, target: &str, revision: &str, body: &[u8]) -> PathBuf {
+    let digest: String = sha2::Sha256::digest(body)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let dir = root.join(target).join(revision).join(&digest);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let binary = if target.starts_with("windows") {
+        "llama-server.exe"
+    } else {
+        "llama-server"
+    };
+    std::fs::write(dir.join(binary), body).expect("binary");
+    let pinned = pin().expect("pin");
+    let manifest = serde_json::json!({
+        "schema": pinned.manifest_schema,
+        "repository": pinned.repository,
+        "revision": revision,
+        "target": target,
+        "binary": binary,
+        "bytes": body.len(),
+        "sha256": digest,
+        "version": format!("{} ({})", pinned.build, pinned.short_revision()),
+        "options": ["--model", "--api-key"],
+        "cmake_flags": ["-DGGML_METAL=ON"],
+    });
+    std::fs::write(dir.join("manifest.json"), manifest.to_string()).expect("manifest");
+    dir
+}
+
+#[test]
+fn pinned_builds_are_located_and_verified_against_their_manifest() {
+    let root = tempfile::tempdir().expect("root");
+    let pinned = pin().expect("pin");
+    assert_eq!(pinned.revision.len(), 40);
+    assert!(pinned.matches_version("9270 (7ea23ddf7)"));
+    assert!(!pinned.matches_version("9100 (0123456789)"));
+    assert!(locate(root.path(), "macos-arm64", &pinned).is_none());
+    let dir = write_build(
+        root.path(),
+        "macos-arm64",
+        &pinned.revision,
+        b"engine-bytes",
+    );
+    write_build(
+        root.path(),
+        "macos-arm64",
+        "0000000000000000000000000000000000000000",
+        b"other",
+    );
+    let candidate = locate(root.path(), "macos-arm64", &pinned).expect("candidate");
+    assert_eq!(candidate.dir, dir);
+    let verified = verify(&candidate, &pinned, "macos-arm64").expect("verified");
+    assert_eq!(verified.manifest.options, ["--model", "--api-key"]);
+    assert!(matches!(
+        verify(&candidate, &pinned, "linux-x64"),
+        Err(PinError::Mismatch { .. })
+    ));
+    std::fs::write(&candidate.binary, b"engine-bytez").expect("tamper");
+    let error = verify(&candidate, &pinned, "macos-arm64").expect_err("tampered");
+    assert!(error.to_string().contains("sha256"), "{error}");
+    std::fs::write(&candidate.binary, b"short").expect("resize");
+    let error = verify(&candidate, &pinned, "macos-arm64").expect_err("resized");
+    assert!(error.to_string().contains("bytes"), "{error}");
+    std::fs::write(candidate.dir.join("manifest.json"), "{").expect("corrupt");
+    assert!(matches!(
+        verify(&candidate, &pinned, "macos-arm64"),
+        Err(PinError::Manifest { .. })
+    ));
+}
+
+#[test]
+fn engine_roots_follow_the_override_then_the_data_directory() {
+    let home = Path::new("/home/u");
+    let none = |_: &str| None;
+    assert_eq!(
+        engine_root(home, &none),
+        PathBuf::from("/home/u/.ltcai/engines/llama-server")
+    );
+    let data = |key: &str| (key == "LATTICEAI_DATA_DIR").then(|| "/data".to_string());
+    assert_eq!(
+        engine_root(home, &data),
+        PathBuf::from("/data/engines/llama-server")
+    );
+    let explicit = |key: &str| (key == "LATTICEAI_ENGINE_DIR").then(|| "/opt/engines".to_string());
+    assert_eq!(
+        engine_root(home, &explicit),
+        PathBuf::from("/opt/engines/llama-server")
+    );
+    assert_eq!(target_name("macos", "aarch64"), Some("macos-arm64"));
+    assert_eq!(target_name("windows", "x86_64"), Some("windows-x64"));
+    assert_eq!(target_name("linux", "x86_64"), Some("linux-x64"));
+    assert_eq!(target_name("macos", "x86_64"), None);
+}
+
+#[tokio::test]
+async fn engine_logs_rotate_cap_and_keep_a_tail() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("engines").join("llama-server.log");
+    let first = EngineLog::create(&path, 16).await.expect("first");
+    first
+        .drain(std::io::Cursor::new(b"0123456789abcdefXYZ".to_vec()))
+        .await
+        .expect("drain");
+    assert_eq!(first.written().await, (16, true));
+    assert!(first.tail().await.ends_with("XYZ"));
+    let body = std::fs::read_to_string(&path).expect("log");
+    assert!(body.starts_with("0123456789abcdef"));
+    assert!(body.contains("size cap"));
+    let second = EngineLog::create(&path, LOG_CAP_BYTES)
+        .await
+        .expect("second");
+    assert_eq!(second.path(), path.as_path());
+    assert!(path.with_extension("log.1").is_file());
+    assert_eq!(std::fs::read_to_string(&path).expect("fresh"), "");
+}

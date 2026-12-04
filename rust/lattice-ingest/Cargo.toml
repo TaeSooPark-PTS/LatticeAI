@@ -46,3 +46,5 @@ flate2 = { workspace = true }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 
 tempfile = { workspace = true }
+
+[lints]

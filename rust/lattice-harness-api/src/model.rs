@@ -253,6 +253,72 @@ pub enum Constraint {
     Regex { pattern: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RepeatPenalty {
+    pub penalty: f32,
+    #[serde(default)]
+    pub last_n: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DryParams {
+    pub multiplier: f32,
+    pub base: f32,
+    pub allowed_length: u32,
+    #[serde(default)]
+    pub penalty_last_n: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskClass {
+    Chat,
+    GroundedAnswer,
+    AgentPlan,
+    AgentAction,
+    Extraction,
+    Code,
+    Summarize,
+    Probe,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum ReasoningControl {
+    Off,
+    Auto,
+    Budget { max_think_tokens: u32 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "intent", rename_all = "snake_case")]
+pub enum SamplingIntent {
+    ProfileDefault,
+    Deterministic,
+    Override(SamplingParams),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionCode {
+    CtxClampedByBudget,
+    KvQuantizedV,
+    ExpertsStreamed,
+    SpecDisabledLowAccept,
+    ThinkBudgetForced,
+    LoopGuardTriggered,
+    SamplingParamDropped,
+    TemplateMismatch,
+    BudgetTrimmed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairKind {
+    LoopGuardRetry,
+    StabilityOrderRestored,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SamplingParams {
     pub temperature: f32,
@@ -260,6 +326,16 @@ pub struct SamplingParams {
     pub max_tokens: u32,
     pub stop: Vec<String>,
     pub seed: Option<u64>,
+    #[serde(default)]
+    pub top_k: Option<u32>,
+    #[serde(default)]
+    pub min_p: Option<f32>,
+    #[serde(default)]
+    pub presence_penalty: Option<f32>,
+    #[serde(default)]
+    pub repeat_penalty: Option<RepeatPenalty>,
+    #[serde(default)]
+    pub dry: Option<DryParams>,
 }
 
 impl Default for SamplingParams {
@@ -270,8 +346,86 @@ impl Default for SamplingParams {
             max_tokens: 1024,
             stop: Vec::new(),
             seed: None,
+            top_k: None,
+            min_p: None,
+            presence_penalty: None,
+            repeat_penalty: None,
+            dry: None,
         }
     }
+}
+
+pub fn parse_generation_config(raw: &str) -> Option<SamplingParams> {
+    let value: Value = serde_json::from_str(raw).ok()?;
+    let obj = value.as_object()?;
+    let mut params = SamplingParams::default();
+    let mut found = false;
+    if let Some(false) = obj.get("do_sample").and_then(Value::as_bool) {
+        params.temperature = 0.0;
+        found = true;
+    }
+    if let Some(temp) = obj.get("temperature").and_then(Value::as_f64) {
+        if temp.is_finite() && temp >= 0.0 {
+            params.temperature = temp as f32;
+            found = true;
+        }
+    }
+    if let Some(top_p) = obj.get("top_p").and_then(Value::as_f64) {
+        if top_p.is_finite() && top_p > 0.0 && top_p <= 1.0 {
+            params.top_p = top_p as f32;
+            found = true;
+        }
+    }
+    if let Some(top_k) = obj.get("top_k").and_then(Value::as_u64) {
+        if let Ok(k) = u32::try_from(top_k) {
+            if k > 0 {
+                params.top_k = Some(k);
+                found = true;
+            }
+        }
+    }
+    if let Some(min_p) = obj.get("min_p").and_then(Value::as_f64) {
+        if min_p.is_finite() && (0.0..1.0).contains(&min_p) {
+            params.min_p = Some(min_p as f32);
+            found = true;
+        }
+    }
+    if let Some(penalty) = obj
+        .get("repetition_penalty")
+        .or_else(|| obj.get("repeat_penalty"))
+        .and_then(Value::as_f64)
+    {
+        if penalty.is_finite() && penalty > 0.0 {
+            let last_n = obj
+                .get("repetition_context_size")
+                .or_else(|| obj.get("repeat_last_n"))
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok());
+            params.repeat_penalty = Some(RepeatPenalty {
+                penalty: penalty as f32,
+                last_n,
+            });
+            found = true;
+        }
+    }
+    if let Some(pres) = obj.get("presence_penalty").and_then(Value::as_f64) {
+        if pres.is_finite() {
+            params.presence_penalty = Some(pres as f32);
+            found = true;
+        }
+    }
+    found.then_some(params)
+}
+
+pub fn load_recommended_sampling(model_path: &std::path::Path) -> Option<SamplingParams> {
+    let dir = if model_path.is_dir() {
+        model_path
+    } else {
+        model_path.parent()?
+    };
+    let config_path = dir.join("generation_config.json");
+    let text = std::fs::read_to_string(config_path).ok()?;
+    parse_generation_config(&text)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

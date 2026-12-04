@@ -75,7 +75,10 @@ impl Bodies<'_> {
         let mut block = block.clone();
         Normalize(self.maps).visit_block_mut(&mut block);
         let digest = Sha256::digest(block.into_token_stream().to_string().as_bytes());
-        let hash: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut hash = String::with_capacity(digest.len() * 2);
+        for byte in digest {
+            let _ = std::fmt::Write::write_fmt(&mut hash, format_args!("{byte:02x}"));
+        }
         *self.counts.entry(format!("{name} {hash}")).or_default() += 1;
     }
 

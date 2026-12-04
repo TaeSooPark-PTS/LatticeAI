@@ -1,4 +1,7 @@
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -43,44 +46,102 @@ pub fn watermark_token(watermark: &(i64, String, i64)) -> String {
     format!("{}|{}|{}", watermark.0, watermark.1, watermark.2)
 }
 
-fn put_u32(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_le_bytes());
+struct HashingWriter<W: Write> {
+    inner: W,
+    hasher: Sha256,
+    written: u64,
 }
 
-fn put_u64(out: &mut Vec<u8>, value: u64) {
-    out.extend_from_slice(&value.to_le_bytes());
+impl<W: Write> HashingWriter<W> {
+    fn new(inner: W) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+            written: 0,
+        }
+    }
+
+    fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), SnapshotError> {
+        self.inner
+            .write_all(bytes)
+            .map_err(|err| SnapshotError(format!("write failed: {err}")))?;
+        self.hasher.update(bytes);
+        self.written = self.written.saturating_add(bytes.len() as u64);
+        Ok(())
+    }
+
+    fn put_u32(&mut self, value: u32) -> Result<(), SnapshotError> {
+        self.write_bytes(&value.to_le_bytes())
+    }
+
+    fn put_u64(&mut self, value: u64) -> Result<(), SnapshotError> {
+        self.write_bytes(&value.to_le_bytes())
+    }
+
+    fn put_str(&mut self, value: &str) -> Result<(), SnapshotError> {
+        self.put_u32(value.len() as u32)?;
+        self.write_bytes(value.as_bytes())
+    }
+
+    fn finish(mut self) -> Result<u64, SnapshotError> {
+        let digest = self.hasher.finalize();
+        self.inner
+            .write_all(&digest)
+            .map_err(|err| SnapshotError(format!("checksum write failed: {err}")))?;
+        self.inner
+            .flush()
+            .map_err(|err| SnapshotError(format!("flush failed: {err}")))?;
+        Ok(self.written.saturating_add(digest.len() as u64))
+    }
 }
 
-fn put_str(out: &mut Vec<u8>, value: &str) {
-    put_u32(out, value.len() as u32);
-    out.extend_from_slice(value.as_bytes());
+pub fn encode_to_writer<W: Write>(
+    graph: &NativeHnswGraph,
+    writer: W,
+) -> Result<u64, SnapshotError> {
+    let mut out = HashingWriter::new(writer);
+    out.write_bytes(SNAPSHOT_MAGIC)?;
+    out.put_u32(SNAPSHOT_VERSION)?;
+    out.put_u32(graph.dim as u32)?;
+    out.put_u64(graph.nodes.len() as u64)?;
+    out.put_u32(graph.max_level as u32)?;
+    out.put_u64(graph.entry.map_or(NO_ENTRY, |slot| slot as u64))?;
+    for node in &graph.nodes {
+        out.put_str(&node.item_id)?;
+        out.put_str(&node.text_hash)?;
+        out.write_bytes(&[u8::from(node.deleted), node.layers.len() as u8])?;
+        for value in &node.unit_vec {
+            out.write_bytes(&value.to_le_bytes())?;
+        }
+        for layer in &node.layers {
+            out.put_u32(layer.len() as u32)?;
+            for neighbor in layer {
+                out.put_u32(*neighbor as u32)?;
+            }
+        }
+    }
+    out.finish()
+}
+
+pub fn encode_file_streaming(graph: &NativeHnswGraph, path: &Path) -> Result<u64, SnapshotError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|err| SnapshotError(format!("mkdir {}: {err}", parent.display())))?;
+        }
+    }
+    let tmp = path.with_extension("snap.tmp");
+    let file = File::create(&tmp)
+        .map_err(|err| SnapshotError(format!("create {}: {err}", tmp.display())))?;
+    let written = encode_to_writer(graph, BufWriter::with_capacity(64 * 1024, file))?;
+    fs::rename(&tmp, path)
+        .map_err(|err| SnapshotError(format!("rename {}: {err}", path.display())))?;
+    Ok(written)
 }
 
 pub fn encode(graph: &NativeHnswGraph) -> Vec<u8> {
     let mut out = Vec::with_capacity(64 + graph.nodes.len() * (graph.dim * 4 + 160));
-    out.extend_from_slice(SNAPSHOT_MAGIC);
-    put_u32(&mut out, SNAPSHOT_VERSION);
-    put_u32(&mut out, graph.dim as u32);
-    put_u64(&mut out, graph.nodes.len() as u64);
-    put_u32(&mut out, graph.max_level as u32);
-    put_u64(&mut out, graph.entry.map_or(NO_ENTRY, |slot| slot as u64));
-    for node in &graph.nodes {
-        put_str(&mut out, &node.item_id);
-        put_str(&mut out, &node.text_hash);
-        out.push(u8::from(node.deleted));
-        out.push(node.layers.len() as u8);
-        for value in &node.unit_vec {
-            out.extend_from_slice(&value.to_le_bytes());
-        }
-        for layer in &node.layers {
-            put_u32(&mut out, layer.len() as u32);
-            for neighbor in layer {
-                put_u32(&mut out, *neighbor as u32);
-            }
-        }
-    }
-    let digest = Sha256::digest(&out);
-    out.extend_from_slice(&digest);
+    let _ = encode_to_writer(graph, &mut out);
     out
 }
 
@@ -308,6 +369,13 @@ mod tests {
         let q = [0.3, 0.9, 0.5];
         assert_eq!(restored.query(&q, 5), graph.query(&q, 5));
         assert_eq!(encode(&restored), bytes);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file_path = dir.path().join("graph.hnsw");
+        let written = encode_file_streaming(&graph, &file_path).expect("stream write");
+        assert_eq!(written as usize, bytes.len());
+        let file_bytes = fs::read(&file_path).expect("read");
+        assert_eq!(file_bytes, bytes);
     }
 
     #[test]

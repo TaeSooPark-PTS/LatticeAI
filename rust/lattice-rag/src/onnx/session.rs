@@ -72,12 +72,22 @@ fn commit(mut builder: SessionBuilder, graph: &Graph<'_>) -> Result<Session, Str
     committed.map_err(|error| error.to_string())
 }
 
+fn apply_governed_threads(builder: SessionBuilder) -> Result<SessionBuilder, String> {
+    let plan = lattice_resource::CpuGovernor::for_host().plan();
+    builder
+        .with_intra_threads(plan.onnx_intra_idle.max(1))
+        .map_err(|error| error.to_string())?
+        .with_inter_threads(plan.onnx_inter.max(1))
+        .map_err(|error| error.to_string())
+}
+
 fn accelerated(
     environment: &Environment,
     provider: ExecutionProviderDispatch,
     graph: &Graph<'_>,
 ) -> Result<Session, String> {
     let builder = Session::builder(environment).map_err(|error| error.to_string())?;
+    let builder = apply_governed_threads(builder)?;
     let builder = builder
         .with_execution_providers([provider])
         .map_err(|error| error.to_string())?;
@@ -114,7 +124,9 @@ pub fn open_graph(
         }
     }
     let builder = Session::builder(&environment)
-        .map_err(|error| onnx_error(format!("onnx session builder: {error}"), false))?
+        .map_err(|error| onnx_error(format!("onnx session builder: {error}"), false))?;
+    let builder = apply_governed_threads(builder)
+        .map_err(|error| onnx_error(format!("onnx thread governor: {error}"), false))?
         .with_auto_device(AutoDevicePolicy::PreferCPU)
         .map_err(|error| onnx_error(format!("onnx cpu device policy: {error}"), false))?;
     let session = commit(builder, graph)

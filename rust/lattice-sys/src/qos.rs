@@ -1,0 +1,51 @@
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadQos {
+    UserInteractive,
+    UserInitiated,
+    Utility,
+    Background,
+}
+
+#[cfg(target_os = "macos")]
+pub fn set_current_thread_qos(qos: ThreadQos) -> bool {
+    let class = match qos {
+        ThreadQos::UserInteractive => libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE,
+        ThreadQos::UserInitiated => libc::qos_class_t::QOS_CLASS_USER_INITIATED,
+        ThreadQos::Utility => libc::qos_class_t::QOS_CLASS_UTILITY,
+        ThreadQos::Background => libc::qos_class_t::QOS_CLASS_BACKGROUND,
+    };
+    unsafe { libc::pthread_set_qos_class_self_np(class, 0) == 0 }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_current_thread_qos(_qos: ThreadQos) -> bool {
+    false
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn trim_allocator_memory() -> bool {
+    extern "C" {
+        fn malloc_trim(pad: libc::size_t) -> libc::c_int;
+    }
+    unsafe { malloc_trim(0) == 1 }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn trim_allocator_memory() -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thread_qos_and_allocator_trim_are_callable() {
+        let applied = set_current_thread_qos(ThreadQos::Utility);
+        #[cfg(target_os = "macos")]
+        assert!(applied);
+        #[cfg(not(target_os = "macos"))]
+        assert!(!applied);
+        let _ = trim_allocator_memory();
+    }
+}

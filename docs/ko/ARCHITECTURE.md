@@ -42,9 +42,13 @@ flowchart LR
 | 검색, 인용, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
 | 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice-jobs`](../../rust/lattice-jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
-| 선택형 하네스 계약과 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
+| 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
+| 네이티브 엔진 사이드카 프로토콜, 시퀀스, 샘플러, 전문가 캐시 | [`lattice-engine`](../../rust/lattice-engine/) |
+| 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-resource`](../../rust/lattice-resource/) |
+| 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-content`](../../rust/lattice-content/) · [`lattice-governance-core`](../../rust/lattice-governance-core/) · [`lattice-audit`](../../rust/lattice-audit/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
 | 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) |
+| 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
 | 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../rust/lattice-backends/src/runtime/) |
 | 웹 스튜디오 외의 클라이언트 | [데스크톱 셸](../../src-tauri/) · [VS Code](../../vscode-extension/) · [브라우저 캡처](../../browser-extension/) |
@@ -63,6 +67,8 @@ flowchart LR
 ## 네이티브 하네스와 모델 경계
 
 `lattice-harness-api`는 공용 인터페이스를, `lattice-harness`는 실행 조율을 담당합니다. 모델 백엔드·검색·메모리·샌드박스·컴퓨터 조작·IPC는 각각의 Rust 크레이트에서 구현합니다. Unix는 비공개 역할별 소켓에서 운영체제 피어 자격 증명을 검사합니다. Windows는 호스트 내부의 프레임 채널만 사용하고 소켓 파일이나 TCP 포트를 열지 않습니다. 두 방식 모두 역할별 운영체제 프로세스 분리를 뜻하지 않습니다. 코드 실행은 하나의 제어 평면을 거칩니다. `lattice-harness::sandbox::GovernedSandbox`가 플랫폼 실행기에 `SandboxIsolation` 계획을 묻고, 파일 시스템·네트워크·프로세스 제한 격리가 강제되지 않으면 실행을 거부합니다(`sandbox_denied`). 백엔드는 macOS의 Seatbelt, Linux의 bubblewrap과 seccomp-bpf 필터, Windows의 Job Object와 실행별 AppContainer입니다. 결과에는 적용된 격리, 분류된 위반, 스풀링된 출력 핸들이 포함됩니다. 자세한 내용은 [코드 샌드박스](SANDBOX.md)를 참고하세요.
+
+하네스는 기본으로 켜져 있습니다. 한 릴리스 동안 `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있는 비상 스위치를 둡니다. `lattice-harness-api::exec`의 `ExecContext`는 요청 신원, 워크스페이스 범위, 우선순위, 토큰·도구 예산, 취소를 담습니다. `lattice-harness::gateway::InferenceGateway`는 호출을 받아들이고, 라우팅하고, 안정된 접두사로 프롬프트를 컴파일하고, 샘플링 값을 정하고, 반복 루프를 감지하면 한 번 다시 시도한 뒤 `InferenceEvent`를 기록합니다. 채팅·에이전트·RAG의 모델 호출은 아직 이 관문을 거치지 않으며, `cargo xtask harness-boundary`가 그 직접 호출을 추적 경고로 보여 줍니다. `lattice-resource`는 측정한 호스트 메모리로 엔진 슬롯과 BM25 사이드카 캐시 크기를 정하고, `cargo xtask layers`는 크레이트가 더 낮은 계층에만 의존하는지 검사합니다.
 
 내장 엔진(`ort`, `whisper`, `pdfium`)은 `EmbeddedSlot`으로 로드합니다. 전용 로드 잠금으로 로드를 직렬화하고, 가중치가 준비된 뒤에만 슬롯에 기록하므로 상태 조회와 `acquire()`는 로더를 기다리지 않습니다. 로드가 취소되면 시작 플래그를 되돌리고 취소 사실을 보고하며, 로드 중에 엔진을 끄면 결과를 버립니다.
 

@@ -43,6 +43,10 @@ each is named in the relevant `mod.rs`: `governance` writes through
 `modelops`' setup reads its own catalog's host probe, and `adminops`' two
 readers share `admin`'s one audit writer.
 
+The model catalog obtains memory, CPU topology and OS identity from one `lattice-sys` snapshot per host probe. Platform-specific code in that crate reads system interfaces directly. The snapshot's fingerprint includes the storage device of the data directory. The catalog still owns the response shape, package-manager lookup and connectivity check.
+
+`GET /local/sysinfo` also reads the host through `lattice-sys`. CPU load is the busy share of two CPU tick samples 250 ms apart, and RAM use is total memory minus available memory. It no longer runs `top` or `vm_stat`, so it reports load on Linux and Windows as well as macOS. A platform without these readings still gets zeros and an `error` field.
+
 ## Product surface vs kernel vs truth
 
 | crate | question | example |

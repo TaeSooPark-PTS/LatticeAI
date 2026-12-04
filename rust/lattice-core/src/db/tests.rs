@@ -276,6 +276,51 @@ fn the_config_follows_pythons_blank_string_rules() {
 }
 
 #[test]
+fn sqlite_roles_enforce_ledger_durability_and_pool_memory_shrink() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("role_test.sqlite");
+    let ledger = open_with_role(
+        &path,
+        Access::Write,
+        SqliteTuneOptions::for_role(SqliteRole::Ledger),
+    )
+    .expect("ledger");
+    let sync_level: i64 = ledger
+        .query_row("PRAGMA synchronous", [], |row| row.get(0))
+        .expect("sync");
+    assert_eq!(sync_level, 2);
+    let mmap: i64 = ledger
+        .query_row("PRAGMA mmap_size", [], |row| row.get(0))
+        .expect("mmap");
+    assert_eq!(mmap, 0);
+    optimize_connection(&ledger).expect("optimize");
+    shrink_connection_memory(&ledger).expect("shrink");
+
+    let derived = open_with_role(
+        &path,
+        Access::Write,
+        SqliteTuneOptions {
+            role: SqliteRole::DerivedIndex,
+            small_ram: true,
+            allow_mmap: false,
+            soft_heap_limit_bytes: Some(32 * 1024 * 1024),
+        },
+    )
+    .expect("derived");
+    let derived_sync: i64 = derived
+        .query_row("PRAGMA synchronous", [], |row| row.get(0))
+        .expect("sync");
+    assert_eq!(derived_sync, 1);
+    let temp_store: i64 = derived
+        .query_row("PRAGMA temp_store", [], |row| row.get(0))
+        .expect("temp_store");
+    assert_eq!(temp_store, 1);
+
+    let pool = Pool::open(&path, Access::Read, 2).expect("pool");
+    assert_eq!(pool.shrink_idle_memory(), 2);
+}
+
+#[test]
 fn config_builders_replace_what_the_environment_did_not_say() {
     let config = RuntimeConfig::resolve(Some("/srv/brain"), None, None, None)
         .with_pool_sizes(3, 2)

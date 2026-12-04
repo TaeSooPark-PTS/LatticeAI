@@ -161,6 +161,24 @@ impl OllamaBackend {
         if let Some(seed) = request.sampling.seed {
             options.insert("seed".into(), json!(seed));
         }
+        if let Some(top_k) = request.sampling.top_k {
+            options.insert("top_k".into(), json!(top_k));
+        }
+        if let Some(min_p) = request.sampling.min_p {
+            options.insert("min_p".into(), json!(min_p));
+        }
+        if let Some(presence_penalty) = request.sampling.presence_penalty {
+            options.insert("presence_penalty".into(), json!(presence_penalty));
+        }
+        if let Some(repeat) = request.sampling.repeat_penalty {
+            options.insert("repeat_penalty".into(), json!(repeat.penalty));
+            if let Some(last_n) = repeat.last_n {
+                options.insert("repeat_last_n".into(), json!(last_n));
+            }
+        }
+        if let Some(tokens) = self.config.context_tokens {
+            options.insert("num_ctx".into(), json!(tokens));
+        }
         let mut body = json!({
             "model": self.config.wire_model,
             "messages": wire_messages(messages)?,

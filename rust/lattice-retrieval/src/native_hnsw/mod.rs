@@ -1,6 +1,8 @@
+pub mod arena;
 mod graph;
 pub mod simd;
 pub mod snapshot;
+pub mod snapshot_v2;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

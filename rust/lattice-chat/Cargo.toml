@@ -24,12 +24,7 @@ lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }
-# WP-W3a: the chat-turn audit row is written by **R2's** helper, not a second
-# copy of it — `admin::{append_audit_event, classify_sensitive_message}` are the
-# format `audit_log.json` already holds, parity-tested there. A path dependency
-# (as `lattice-platform` itself takes on `lattice-auth`) so the shared
-# `rust/Cargo.toml` stays the integrator's file.
-lattice-platform = { path = "../lattice-platform" }
+lattice-audit = { workspace = true }
 # The Python originals lean on lookbehind (`(?<![\w.-])`), which `regex`
 # refuses; `fancy-regex` has `re`'s backtracking semantics.
 fancy-regex = "0.20"
@@ -51,3 +46,5 @@ tempfile = { workspace = true }
 # `worker_compute._render`). Encoding it by hand in two test files would be two
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
+
+[lints]

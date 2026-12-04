@@ -5,6 +5,7 @@ pub mod context;
 pub mod engine;
 pub mod error;
 pub mod eval;
+pub mod exec;
 pub mod ids;
 pub mod measurement;
 pub mod memory;

@@ -43,7 +43,7 @@ pub const SYSINFO_READINESS_TIGHT_MAX: f64 = 80.0;
 
 pub const WORKER_SYSINFO_PATH: &str = "/worker/sysinfo";
 
-pub const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
+pub const CPU_SAMPLE_WINDOW: Duration = Duration::from_millis(250);
 
 pub const GPU_SEAM_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -123,9 +123,8 @@ pub use http::{asset_content_type, json_detail, method_not_allowed};
 pub(crate) use invite::first_query_value;
 pub use invite::{cookie_value, invite_authorized, sign_invite_cookie, verify_invite_cookie};
 pub use sysinfo::{
-    gpu_from_worker_payload, host_capacity_readiness, parse_cpu_percent, parse_ram_percent,
-    probe_host_capacity, sysinfo_router, GpuFuture, GpuReading, GpuSource, NoGpu, SysinfoState,
-    WorkerGpuSource,
+    gpu_from_worker_payload, host_capacity_readiness, probe_host_capacity, sysinfo_router,
+    GpuFuture, GpuReading, GpuSource, NoGpu, SysinfoState, WorkerGpuSource,
 };
 
 pub fn router(config: StaticUiConfig) -> Router {

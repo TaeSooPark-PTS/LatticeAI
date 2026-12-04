@@ -5,6 +5,56 @@
 > **상태: 현재 Rust 검색 아키텍처 + 라벨링된 과거 베이스라인.**
 > Python 기반의 `scripts/profile_kg.py`(v9.6.0) 및 `scripts/bench_vector_index.py`(v11.1.0) 스크립트는 Knowledge Graph 저장소와 검색 엔진이 Rust(`lattice-core` 및 `lattice-retrieval`)로 이전되면서 퇴역했습니다. 아래의 과거 표들은 버전 세대 간 비교를 위한 참고 베이스라인으로만 보존되며 오늘날 직접 실행 가능한 벤치마크가 **아닙니다**.
 
+## 로컬 추론 측정
+
+설치한 GGUF와 로컬 llama.cpp 서버 실행 파일을 준비하고 호스트 예제를 빌드한다. 모델 배포자가 제공한 다이제스트를 지정하면 실행기가 먼저 파일을 검증한 뒤 임시 루프백 포트에서 실행별 API 키로 엔진을 시작한다. `schema` 명령으로 결과의 JSON 스키마를 출력할 수 있다.
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --release -p lattice-host --example perf_bench
+rust/target/release/examples/perf_bench schema
+rust/target/release/examples/perf_bench run --llama-server "$LLAMA_SERVER" --model-file "$GGUF" --model-sha256 "$MODEL_SHA256" --engine-arg --parallel --engine-arg 1
+```
+
+이미 실행 중인 엔진에는 `--base-url`과 해당 서버의 모델 ID를 지정한다. 단일 디렉터리 구조의 MLX 스냅샷은 디렉터리와 검증한 매니페스트 다이제스트를 지정할 수 있다. 파일명을 사전순으로 정렬한 뒤 각 UTF-8 이름의 8바이트 리틀엔디언 길이, 이름, 파일의 원시 SHA-256을 차례로 해시에 넣는다. 서버를 시작하기 전에 배포자의 고정 리비전과 스냅샷을 대조한다.
+
+기본 실행은 한·영 혼합 10턴 대화와 같은 프리필 프롬프트 재전송을 세 번씩 측정한다. 원본 표본, 엔진 빌드, 계획·모델 다이제스트, 하드웨어 지문, 사분위수를 `output/perf/<UTC 날짜>/`에 저장한다. 하드웨어 프로필은 `lattice-sys`가 OS 인터페이스를 직접 읽어 만들며 보조 프로세스를 띄우지 않는다. Apple Silicon에서는 Metal의 권장 GPU 작업 세트도 들어간다. 지문은 OS 주 버전, 칩, 전체 RAM, GPU, 모델 파일이 있는 저장 장치를 묶으므로 모델을 다른 디스크로 옮기면 새 기준선이 시작된다. 웜 TTFT는 각 세션의 두 번째 단계부터 집계한다. macOS에서는 열 상태, 관리형 엔진의 물리 메모리 점유량·최고점·페이지인을 기록한다. 원본에서 제공하지 않는 지표는 null로 표시한다. 실패한 반복은 진단을 보존하고 종료 코드를 실패로 반환한다.
+
+**M5 32 GiB 실측.** 개발 기기는 AC 전원과 정상 열 상태에서 시작했다. 온도 0, 시드 42, 출력 한도 64토큰으로 모델당 웜 대화 27턴을 측정했다. llama.cpp 빌드 9270 (7ea23ddf7)은 Q4_K_M, 슬롯 1개, 문맥 8,192토큰, 플래시 어텐션 켜짐, 생각 모드 꺼짐으로 실행했다. 27B 스냅샷은 mlx-lm 0.31.3 및 MLX 0.31.2에서 생각 모드를 껐다. 모델과 엔진, 시간 측정 주체가 서로 다르므로 행 간 직접 비교에 제한이 있다.
+
+| 모델과 엔진 | 웜 대화 TTFT 중앙값 | 디코드 tok/s 중앙값 | 디코드 시간 출처 |
+| --- | ---: | ---: | --- |
+| Qwen3.5-9B, llama.cpp | 992.8 ms | 20.5 | 엔진 |
+| Qwen3.6-35B-A3B, llama.cpp | 671.9 ms | 31.3 | 엔진 |
+| Qwen3.8-27B 4비트, mlx-lm | 731.8 ms | 7.8 | 클라이언트 |
+
+MoE 배치 실험은 `python3 scripts/benchmark_moe.py --help`를 참조한다. 각 조합에서 목표 메모리와 CPU 전문가 층 수를 지정해 벤치를 새로 실행한다. 도우미는 의사난수로 채운 메모리를 주기적으로 접근하며, 시스템 메모리 압력이 위험 단계가 되면 종료한다. macOS에서는 부모 프로세스가 도우미의 상주 바이트가 할당량에 미치는지도 확인한다. 실패한 조합은 행렬에 별도 기록된다. GPU 작업 세트 한도는 물리 기기의 값을 유지한다.
+
+## llama.cpp 실행
+
+Lattice는 `rust/lattice-backends/data/llama_server_pin.json`에 고정한 빌드로 `llama-server`를 실행한다. 이 파일에는 상류 저장소, 커밋, 빌드 번호가 들어 있다. `scripts/build_llama_server.py`도 같은 고정값을 읽는다. 이 스크립트는 macOS arm64에서는 Metal, Windows·Linux x64에서는 Vulkan으로 llguidance를 켜고 서버를 빌드한다. 결과는 `<out>/<target>/<revision>/<sha256>/`에 실행 파일과 `manifest.json`으로 남는다. 매니페스트에는 다이제스트, 크기, CMake 플래그, 도구 버전, `--help`에 나온 모든 옵션을 기록한다. `--help`가 제거되었다고 표시한 옵션은 넣지 않는다.
+
+```sh
+python3 scripts/build_llama_server.py --out "$HOME/.ltcai/engines/llama-server"
+```
+
+호스트는 `LATTICEAI_ENGINE_DIR/llama-server`에서 고정 빌드를 찾는다. 이 변수가 없으면 `<데이터 디렉터리>/engines/llama-server`를 본다. 실행할 때마다 매니페스트의 스키마, 저장소, 리비전, 대상, 실행 파일 이름을 확인한 다음 실행 파일의 크기와 SHA-256을 대조한다. 하나라도 어긋나면 그 실행 파일은 시작하지 않는다. 고정 빌드가 없으면 `PATH`의 `llama-server`를 외부 엔진으로 쓴다. 이때 `--help`와 `--version`을 읽고, 버전이 고정 커밋과 같은지 보고한다.
+
+인자는 타입이 있는 실행 계획에서 만든다. 계획에는 모델, 별칭, 포트, 문맥, GPU 층, 플래시 어텐션, KV 캐시 형식, 프로젝터, CPU 전문가 층, 슬롯, 투기적 디코딩이 들어 있다. 컴파일러는 탐지한 빌드가 지원하는 옵션만 내보내고, 폐기 예정이 아닌 철자를 먼저 고른다. `--api-key`, 프로젝터, `--n-cpu-moe`처럼 계획이 반드시 필요로 하는 옵션이 빌드에 없으면 실행하지 않는다. 빌드에 없는 선택 옵션은 빼고, 실행 보고서에 이유를 남긴다. 플래시 어텐션 없이 양자화한 V 캐시는 엔진이 거부하는 조합이므로 뺀다. 스냅샷 사례는 `rust/lattice-backends/tests/fixtures/llama_server/`에 있으며, 고정 빌드의 실제 `--help`와 이전 빌드를 함께 다룬다.
+
+실행마다 빈 루프백 포트와 256비트 무작위 API 키를 쓴다. 키는 명령행이 아니라 `LLAMA_API_KEY` 환경 변수로 엔진에 전달한다. 호스트는 모델 로드가 끝날 때까지 250 ms 간격으로 `/health`를 확인한다. 로드 중 엔진이 종료되면 로그 끝부분과 함께 바로 보고한다. 상한은 600초이며 `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 바꿀 수 있다. 엔진 출력은 `<데이터 디렉터리>/logs/engines/llama-server.log`에 최대 8 MiB까지 저장하고, 이전 로그는 `.log.1`로 남긴다. 포트와 키는 런타임 자신의 요청에만 쓴다. 키 없는 요청은 401을 받는다.
+
+문맥 크기는 llama.cpp, LM Studio, Ollama가 같은 계획기에서 받는다. RAM이 24 GiB 미만이면 8,192토큰, 24 GiB 이상이면 16,384토큰, 48 GiB 이상이면 32,768토큰이다. `LATTICEAI_<ENGINE>_CTX_SIZE` 값이 512 이상이면 그 값을 쓴다. LM Studio 모델은 고정값 4,096 대신 이 문맥으로 로드한다. Lattice가 직접 Ollama를 시작할 때는 사용자가 정하지 않았다면 `OLLAMA_CONTEXT_LENGTH`를 넘긴다. 네이티브 Ollama 백엔드는 설정에 문맥 크기가 있으면 `num_ctx`를 보낸다. 사용자가 직접 시작한 Ollama 서버는 자신의 설정을 유지한다. `LATTICEAI_LLAMACPP_N_CPU_MOE`는 전문가를 CPU에 둘 층 수를 정한다. `LATTICEAI_LLAMACPP_DRAFT_MODEL`은 투기적 디코딩에 쓸 초안 GGUF를 지정한다. 두 설정 모두 Phase 0 측정으로 기본값을 정하기 전까지는 기본으로 켜지 않는다.
+
+## MLX 모델 실행
+
+Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 뒤에서 Apple Silicon용 MLX 모델을 실행한다. `config.json`에 `vision_config`, `vision_tower`, `image_token_index`, `image_token_id` 중 하나가 있거나 프로세서 설정 파일이 있으면 `mlx_vlm`으로, 아니면 `mlx_lm`으로 로드한다. 고른 로더가 실패하면 다른 로더를 시도한다. `/mlx/load`는 쓴 로더와 고른 이유를 보고한다.
+
+로드한 텍스트 모델마다 프롬프트 캐시(`latticeai/mlx_prompt_cache.py`)를 둔다. 요청은 이전 요청과 겹치는 가장 긴 토큰 접두부를 재사용하고 나머지만 프리필한다. 모델에는 항상 한 토큰 이상을 넣는다. 캐시는 모델당 최대 4개 항목을 두며, 바이트 예산을 넘으면 가장 오래 쓰지 않은 항목부터 버린다. 예산은 물리 메모리의 8분의 1이며 0.5 GiB에서 4 GiB 사이다. `LATTICEAI_MLX_PROMPT_CACHE_BYTES`로 바꿀 수 있고 `0`이면 캐시를 끈다. 요청에서 `"prompt_cache": false`를 보내도 된다. 3B 4비트 모델에서 직전 요청과 2,552토큰을 공유하는 2,565토큰 프롬프트의 첫 토큰 지연 중앙값은 1,240 ms에서 약 127 ms로 줄었다. 시험한 5개 사례 모두 캐시 사용 여부와 관계없이 그리디 출력이 같았다.
+
+워커는 생성할 때마다 macOS 메모리 압박 수준(`kern.memorystatus_vm_pressure_level`)을 읽는다. `warning`이면 모델마다 가장 최근 캐시 항목만 남기고, `critical`이면 모든 프롬프트 캐시를 버린다. 두 경우 모두 MLX 버퍼 캐시도 비운다. `/mlx/sysinfo`는 최근 8번의 완화 조치와 현재 캐시 크기를 보여 준다.
+
+요청은 `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_context_size`, `presence_penalty`, `frequency_penalty`, `seed`를 받는다. 텍스트 모델은 `mlx_lm`의 샘플러와 로짓 프로세서로 이 값을 받고, 비전 모델은 자신의 `stream_generate`가 받는 매개변수만 받는다. `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES` 또는 `/mlx/load` 본문의 같은 필드로 MLX 메모리 한도를 정한다. wired 한도는 장치의 권장 작업 세트를 넘지 않는다. `/mlx/generate`는 프롬프트·캐시·프리필 토큰 수, 프롬프트와 생성 속도, 최대 메모리, 종료 이유를 담은 `metrics`를 돌려준다. `/mlx/stream`은 `[DONE]` 앞에 같은 객체를 `metrics` 이벤트로 보낸다.
+
 ## 현재 Rust 검색 아키텍처 (`lattice-retrieval` & `lattice-core`)
 
 ### 1. 사전 토큰화된 BM25F 사이드카 (`Bm25SidecarIndex` & `bm25_node_stats`)
@@ -69,6 +119,33 @@ LLM 없이 영어, 한국어, 혼합 언어, 코드 픽스처로 만든 Markdown
 - [네이티브 벡터 측정값](../../output/bench/v14.9.0/native_vector_14.9.0.json)
 - [네이티브 추출 및 문서 파싱 측정값](../../output/bench/v14.9.0/native_paths.json)
 - [고정된 추출 및 파싱 테스트 데이터](../../rust/fixtures/native_parity/FROZEN.md)
+
+## 빌드 프로필
+
+Rust 워크스페이스는 일상 릴리스 빌드, 벤치, `perf_bench`에 Cargo 기본 `release` 프로필(ThinLocal LTO, 코드 생성 단위 16개)을 그대로 쓴다. `cargo build --profile dist`는 여기에 Fat LTO와 코드 생성 단위 1개를 더한다. 데스크톱 셸 `src-tauri`는 별도 Cargo 루트라서 워크스페이스 프로필을 상속하지 않는다. 배포 설치 파일은 `tauri build`가 이 셸의 `release` 프로필로 만들기 때문에, 그 프로필에 Fat LTO와 코드 생성 단위 1개를 넣었다. tokio는 패닉한 태스크를 되감기로 격리하므로 `panic = "abort"`는 쓰지 않는다.
+
+M5 32 GiB에서 Rust 1.100.0으로 빈 대상 디렉터리에 `lattice-host`를 빌드해 잰 값이다.
+
+| 프로필 | 클린 빌드 | `lattice-platform` 수정 후 재빌드 | 스트립한 실행 파일 | 1만 벡터 웜 p50 | 1만 색인 구축 | 그래프 배치 p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 기본 release | 96초 | 24초 | 84.3 MB | 0.152 ms | 826 ms | 5.75 ms |
+| Thin LTO | 112초 | 64초 | 85.0 MB | 0.154 ms | 840 ms | 5.59 ms |
+| Fat LTO, 단위 1개 | 241초 | 178초 | 69.6 MB | 0.131 ms | 721 ms | 5.62 ms |
+
+시간은 `perf_native_paths`를 세 번 실행한 중앙값이다. Thin LTO는 재빌드 시간이 두 배 넘게 늘었지만 이 경로들의 변화는 3% 이내여서 워크스페이스에는 쓰지 않는다. Fat LTO는 벡터 검색과 색인 구축을 13~16% 빠르게 했고 실행 파일을 17% 줄였다. 이 정도면 배포 빌드에서만 빌드 시간을 치를 만하다.
+
+처음에는 macOS에서 LTO 빌드가 링크에 실패했다. ONNX Runtime의 CoreML 객체가 `__isPlatformVersionAtLeast`를 호출한다. LTO가 없으면 Rust 표준 라이브러리의 약한 정의가 이를 채운다. LTO에서는 네이티브 코드만 이 정의를 참조하므로 정의가 제거되었다. 이제 `rust/lattice-rag/build.rs`가 macOS에서 Xcode의 `libclang_rt.osx.a`를 링크하며, 그 강한 정의가 약한 정의보다 우선한다. Fat LTO 데스크톱 셸은 macOS arm64와 `cargo xwin`을 통한 Windows x64에서 빌드된다.
+
+## 명령어 수 벤치
+
+`rust/lattice-bench`에는 결정적인 픽스처와 Valgrind 기반 벤치가 있다. 벤치는 [gungraun](https://crates.io/crates/gungraun) 0.20.1로 작성했으며, 노드 2,000개 BM25F 질의, 벡터 5,000개 HNSW 질의, Markdown 1 MiB 청크 분할, 모델 행동 100건 파싱, SSE 프레임 2,000개, 프롬프트 컴파일을 다룬다. 픽스처 준비 비용은 세지 않는다. Valgrind는 macOS와 Windows에서 돌지 않으므로, 고정한 도구 사슬을 담은 Ubuntu 24.04 컨테이너에서 실행한다.
+
+```sh
+scripts/instruction_bench.sh check
+scripts/instruction_bench.sh update
+```
+
+`check`는 벤치별 명령어 수를 `rust/lattice-bench/baselines/<host>.json`과 비교하며, 기록한 허용 오차(1%)를 넘으면 실패한다. 컴파일러가 바뀌면 명령어 수도 바뀌므로 `rustc` 버전이 다르면 비교하지 않는다. `update`는 의도한 변경이나 도구 사슬 갱신 뒤에 기준선을 새로 기록한다. 픽스처가 각 경로를 여전히 실행하는지는 어디서든 `cargo test -p lattice-bench`로 확인한다.
 
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 

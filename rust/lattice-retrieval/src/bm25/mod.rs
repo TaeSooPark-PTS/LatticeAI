@@ -1,3 +1,4 @@
+pub mod compact_postings;
 mod fusion;
 mod graph_rag;
 pub mod reasoning_paths;
@@ -25,8 +26,9 @@ pub use scoring::{
 };
 pub use sidecar::{Bm25SidecarIndex, PostingEntry, SidecarCacheStats};
 pub use sidecar_cache::{
-    cached_sidecar_stats, with_bm25_sidecar, with_bm25_sidecar_full_snapshot,
-    with_bm25_sidecar_snapshot, SidecarCachePool, DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_SIDECARS,
+    cached_sidecar_stats, global_bm25_sidecar_pool, with_bm25_sidecar,
+    with_bm25_sidecar_full_snapshot, with_bm25_sidecar_snapshot, GlobalBm25MemoryConsumer,
+    SidecarCachePool, DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_SIDECARS,
 };
 pub use tokenizer::{
     extract_query_terms, extract_wikilinks_and_tags, tokenize_bm25_cjk, QueryTerm,

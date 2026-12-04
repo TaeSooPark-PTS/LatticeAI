@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use lattice_platform::shell::static_ui::{
-    asset_content_type, host_capacity_readiness, parse_cpu_percent, parse_ram_percent,
-    probe_host_capacity, sign_invite_cookie, sysinfo_router, verify_invite_cookie, GpuFuture,
-    GpuReading, GpuSource, NoGpu, SysinfoState, WorkerGpuSource, INVITE_DENIED_HTML,
-    PRODUCTION_CSP, SYSINFO_READINESS_ROOMY_MAX, SYSINFO_READINESS_TIGHT_MAX, WORKER_SYSINFO_PATH,
+    asset_content_type, host_capacity_readiness, probe_host_capacity, sign_invite_cookie,
+    sysinfo_router, verify_invite_cookie, GpuFuture, GpuReading, GpuSource, NoGpu, SysinfoState,
+    WorkerGpuSource, INVITE_DENIED_HTML, PRODUCTION_CSP, SYSINFO_READINESS_ROOMY_MAX,
+    SYSINFO_READINESS_TIGHT_MAX, WORKER_SYSINFO_PATH,
 };
 use lattice_platform::shell::ui_redirects::{
     app_redirect, authenticated_router, public_router, router, REDIRECTS, REDIRECT_STATUS,
@@ -356,36 +356,6 @@ impl GpuSource for StubGpu {
 }
 
 #[test]
-fn the_recorded_probes_parse_to_the_recorded_numbers() {
-    let probes = fixture()["sysinfo"]["probes"].as_array().expect("probes");
-    assert!(
-        probes.len() >= 4,
-        "the recording covers the parser's branches"
-    );
-    for probe in probes {
-        let name = probe["name"].as_str().expect("name");
-        let expected = &probe["expect"];
-        let cpu = parse_cpu_percent(probe["top"].as_str().expect("top")).unwrap_or(0.0);
-        let ram = parse_ram_percent(probe["vm_stat"].as_str().expect("vm_stat"));
-        assert_eq!(
-            cpu,
-            expected["cpu_pct"].as_f64().expect("cpu"),
-            "{name}: cpu"
-        );
-        assert_eq!(
-            ram,
-            expected["ram_pct"].as_f64().expect("ram"),
-            "{name}: ram"
-        );
-        assert_eq!(
-            host_capacity_readiness(cpu, ram, 0.0),
-            expected["readiness"].as_str().expect("readiness"),
-            "{name}: readiness"
-        );
-    }
-}
-
-#[test]
 fn the_readiness_grid_is_pythons() {
     let grid = fixture()["sysinfo"]["readiness_grid"]
         .as_array()
@@ -432,38 +402,6 @@ fn the_thresholds_are_the_recorded_ones() {
     ] {
         assert!(schema.contains_key(key), "schema missing {key}");
     }
-}
-
-#[test]
-fn the_cpu_parser_reads_the_pair_or_nothing() {
-    assert_eq!(
-        parse_cpu_percent("CPU usage: 4.34% user, 10.86% sys, 84.80% idle"),
-        Some(15.2)
-    );
-    assert_eq!(parse_cpu_percent("CPU usage: nothing numeric here"), None);
-    assert_eq!(parse_cpu_percent("no such line"), None);
-    assert_eq!(
-        parse_cpu_percent("CPU usage: 1.00% user, 1.00% sys\nCPU usage: 2.00% user, 3.00% sys"),
-        Some(5.0)
-    );
-}
-
-#[test]
-fn the_ram_parser_sums_only_the_five_counters() {
-    let sample = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
-                  Pages free:                         100.\n\
-                  Pages active:                       300.\n\
-                  Pages inactive:                     200.\n\
-                  Pages wired down:                   400.\n\
-                  Pages occupied by compressor:       0.\n\
-                  Pageins:                            999999.\n";
-    assert_eq!(parse_ram_percent(sample), 90.0);
-    assert_eq!(
-        parse_ram_percent("Pageins: 12345.\n"),
-        0.0,
-        "no counters, no claim"
-    );
-    assert_eq!(parse_ram_percent(""), 0.0);
 }
 
 #[tokio::test]
@@ -532,6 +470,19 @@ async fn a_machine_with_no_gpu_to_ask_reports_zero_rather_than_failing() {
     let payload = probe_host_capacity(state.gpu.as_ref()).await;
     assert_eq!(payload["gpu_mem_gb"].as_f64(), Some(0.0));
     assert_eq!(payload["gpu_mem_pct"].as_f64(), Some(0.0));
+}
+
+#[tokio::test]
+async fn host_load_is_read_from_the_os_without_spawning_a_tool() {
+    let payload = probe_host_capacity(&NoGpu).await;
+    let supported = cfg!(any(target_os = "macos", target_os = "linux", windows));
+    assert_eq!(payload.get("error").is_none(), supported, "{payload}");
+    let cpu = payload["cpu_pct"].as_f64().expect("cpu");
+    let ram = payload["ram_pct"].as_f64().expect("ram");
+    assert!((0.0..=100.0).contains(&cpu) && (0.0..=100.0).contains(&ram));
+    if supported {
+        assert!(ram > 0.0, "a running machine uses some memory");
+    }
 }
 
 #[tokio::test]

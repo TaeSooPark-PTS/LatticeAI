@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use lattice_harness::policy::{DefaultPolicyEngine, PolicyConfig};
-use lattice_harness::runtime::now_ms;
+use lattice_base::runtime::now_ms;
+use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, PolicyEngine, ProcessRole, SecretRef, SecretStore, SecretValue,
 };

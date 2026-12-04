@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 lattice-harness-api = { workspace = true }
 lattice-core = { workspace = true }
+lattice-resource = { workspace = true }
 lattice-retrieval = { workspace = true }
 lattice-ingest = { workspace = true }
 serde_json = { workspace = true }
@@ -36,3 +37,5 @@ ort = { workspace = true, features = ["directml"] }
 [dev-dependencies]
 tempfile = { workspace = true }
 axum = { workspace = true }
+
+[lints]

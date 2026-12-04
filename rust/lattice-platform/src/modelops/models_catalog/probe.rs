@@ -9,10 +9,7 @@ use serde_json::{json, Map, Value};
 #[path = "probe_sysinfo.rs"]
 mod sysinfo;
 pub use sysinfo::{command_exists, parse_meminfo_total, read_ram_bytes};
-use sysinfo::{
-    cpu_model, detect_apple_silicon, detect_internet, detect_package_manager, disk_free_bytes,
-    os_version,
-};
+use sysinfo::{detect_internet, detect_package_manager, disk_free_bytes};
 
 #[derive(Debug, Clone)]
 pub struct HostProbe {
@@ -58,24 +55,26 @@ pub struct WorkerCatalog {
 }
 
 pub fn probe_host(data_dir: Option<&Path>) -> HostProbe {
-    let ram_bytes = read_ram_bytes();
+    let hardware = lattice_sys::detect_for(data_dir);
+    let ram_bytes = Some(hardware.memory.total).filter(|b| *b > 0);
     let ram_gb = ram_bytes.map(|b| b / (1024 * 1024 * 1024)).unwrap_or(0);
     let ram_mb = ram_bytes.map(|b| b / (1024 * 1024)).unwrap_or(0);
     let disk = disk_free_bytes(data_dir.unwrap_or_else(|| Path::new(".")));
-    let logical = std::thread::available_parallelism()
-        .map(|n| n.get() as u64)
-        .unwrap_or(1);
     HostProbe {
         os: std::env::consts::OS.to_string(),
-        os_version: os_version(),
+        os_version: if hardware.os.version.is_empty() {
+            std::env::consts::FAMILY.into()
+        } else {
+            hardware.os.version
+        },
         arch: std::env::consts::ARCH.to_string(),
-        apple_silicon: detect_apple_silicon(),
+        apple_silicon: cfg!(target_os = "macos") && hardware.memory.unified,
         ram_bytes,
         ram_gb,
         ram_mb,
-        cpu_model: cpu_model(),
-        cpu_cores: logical,
-        cpu_logical_cores: logical,
+        cpu_model: hardware.chip,
+        cpu_cores: u64::from(hardware.cpu.physical()),
+        cpu_logical_cores: u64::from(hardware.cpu.logical),
         disk_free_bytes: disk,
         disk_free_gb: disk.map(|b| b / (1024 * 1024 * 1024)).unwrap_or(0),
         disk_free_mb: disk.map(|b| b / (1024 * 1024)).unwrap_or(0),

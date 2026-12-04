@@ -266,6 +266,7 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
             "llamacpp",
             std::path::Path::new("/bin/sleep"),
             &["30".into()],
+            &[],
         )
         .await
         .expect("spawn");
@@ -278,4 +279,32 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
     let last = runtime.unload("llamacpp:b::global").await;
     assert_eq!(last["process_released"], true);
     assert!(runtime.servers().running("llamacpp").await.is_none());
+}
+
+#[test]
+fn generation_converts_into_inference_request_preserving_history_and_sampling() {
+    let mut gen = Generation::chat("Follow-up question");
+    gen.model_id = Some("qwen-9b".into());
+    gen.context = Some("Context snippet".into());
+    gen.messages = vec![
+        WireMessage {
+            role: "user".into(),
+            content: "First Q".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "First A".into(),
+        },
+    ];
+    gen.max_tokens = 2048;
+    gen.temperature = 0.6;
+    gen.stop = vec!["END".into()];
+    let req = lattice_harness_api::exec::InferenceRequest::from(&gen);
+    assert_eq!(req.model.as_ref().map(|m| m.as_str()), Some("qwen-9b"));
+    assert_eq!(req.segments.len(), 4);
+    assert_eq!(req.segments[1].message.joined_text(), "First Q");
+    assert_eq!(req.segments[2].message.joined_text(), "First A");
+    assert_eq!(req.segments[3].message.joined_text(), "Follow-up question");
+    assert_eq!(req.max_tokens, 2048);
+    assert_eq!(req.stop, vec!["END".to_string()]);
 }

@@ -201,6 +201,7 @@ impl ProfileProber {
             max_tokens: CHOICE_TOKENS,
             stop: Vec::new(),
             seed: Some(u64::from(sample)),
+            ..SamplingParams::default()
         };
         request
     }
@@ -260,6 +261,7 @@ impl ProfileProber {
             max_tokens: PROBE_TOKENS,
             stop: Vec::new(),
             seed: Some(u64::from(sample)),
+            ..SamplingParams::default()
         };
         request
     }

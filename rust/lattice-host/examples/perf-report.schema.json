@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LatticeAI local inference benchmark",
+  "type": "object",
+  "required": [
+    "schema",
+    "created_at_ms",
+    "tool_version",
+    "hardware",
+    "engine",
+    "model",
+    "plan_hash",
+    "conditions",
+    "memory",
+    "workloads"
+  ],
+  "properties": {
+    "schema": {"const": "lattice.perf.v1"},
+    "created_at_ms": {"type": "integer", "minimum": 0},
+    "tool_version": {"type": "string"},
+    "hardware": {"$ref": "#/$defs/hardware"},
+    "engine": {
+      "type": "object",
+      "required": ["kind", "base_url", "build", "args", "spawned"],
+      "properties": {
+        "kind": {"type": "string"},
+        "base_url": {"type": "string"},
+        "build": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "args": {"type": "array", "items": {"type": "string"}},
+        "spawned": {"type": "boolean"}
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["id", "file", "digest", "bytes"],
+      "properties": {
+        "id": {"type": "string"},
+        "file": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "digest": {"anyOf": [{"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, {"type": "null"}]},
+        "bytes": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+      }
+    },
+    "plan_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "conditions": {
+      "type": "object",
+      "required": ["repetitions", "temperature", "seed", "max_tokens", "ballast_bytes", "notes"],
+      "properties": {
+        "repetitions": {"type": "integer", "minimum": 0},
+        "temperature": {"type": "number", "minimum": 0},
+        "seed": {"type": "integer", "minimum": 0},
+        "max_tokens": {"type": "integer", "minimum": 0},
+        "ballast_bytes": {"type": "integer", "minimum": 0},
+        "notes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "memory": {
+      "type": "object",
+      "required": ["available_before", "available_after", "available_min", "compressed_after"],
+      "properties": {
+        "available_before": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "available_after": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "available_min": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "compressed_after": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "engine_before": {"anyOf": [{"$ref": "#/$defs/footprint"}, {"type": "null"}]},
+        "engine_after": {"anyOf": [{"$ref": "#/$defs/footprint"}, {"type": "null"}]},
+        "host_after": {"anyOf": [{"$ref": "#/$defs/footprint"}, {"type": "null"}]}
+      }
+    },
+    "workloads": {"type": "array", "items": {"$ref": "#/$defs/workload"}}
+  },
+  "$defs": {
+    "stat": {
+      "type": "object",
+      "required": ["n", "median", "p25", "p75", "min", "max"],
+      "properties": {
+        "n": {"type": "integer", "minimum": 0},
+        "median": {"type": "number", "minimum": 0},
+        "p25": {"type": "number", "minimum": 0},
+        "p75": {"type": "number", "minimum": 0},
+        "min": {"type": "number", "minimum": 0},
+        "max": {"type": "number", "minimum": 0}
+      }
+    },
+    "footprint": {
+      "type": "object",
+      "required": ["physical_bytes", "peak_physical_bytes", "pageins"],
+      "properties": {
+        "physical_bytes": {"type": "integer", "minimum": 0},
+        "resident_bytes": {"type": "integer", "minimum": 0},
+        "peak_physical_bytes": {"type": "integer", "minimum": 0},
+        "pageins": {"type": "integer", "minimum": 0}
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "required": [
+        "version",
+        "fingerprint",
+        "os",
+        "chip",
+        "memory",
+        "gpus",
+        "cpu",
+        "isa",
+        "storage",
+        "bandwidth",
+        "power"
+      ],
+      "properties": {
+        "version": {"type": "integer", "minimum": 0},
+        "fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "os": {
+          "type": "object",
+          "required": ["family", "version", "arch"],
+          "properties": {"family": {"type": "string"}, "version": {"type": "string"}, "arch": {"type": "string"}}
+        },
+        "chip": {"type": "string"},
+        "memory": {
+          "type": "object",
+          "required": [
+            "total",
+            "available",
+            "compressed",
+            "unified",
+            "gpu_working_set_limit",
+            "container_limit",
+            "pressure"
+          ],
+          "properties": {
+            "total": {"type": "integer", "minimum": 0},
+            "available": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+            "compressed": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+            "unified": {"type": "boolean"},
+            "gpu_working_set_limit": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+            "container_limit": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+            "pressure": {"enum": ["normal", "warning", "critical", null]}
+          }
+        },
+        "gpus": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "unified", "dedicated_bytes"],
+            "properties": {
+              "name": {"type": "string"},
+              "unified": {"type": "boolean"},
+              "dedicated_bytes": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+            }
+          }
+        },
+        "cpu": {
+          "type": "object",
+          "required": ["performance_cores", "efficiency_cores", "logical"],
+          "properties": {
+            "performance_cores": {"type": "integer", "minimum": 0},
+            "efficiency_cores": {"type": "integer", "minimum": 0},
+            "logical": {"type": "integer", "minimum": 0}
+          }
+        },
+        "isa": {
+          "type": "object",
+          "required": ["features"],
+          "properties": {"features": {"type": "array", "items": {"type": "string"}}}
+        },
+        "storage": {
+          "type": "object",
+          "required": ["seq_read_gbps", "block_read_gbps"],
+          "properties": {
+            "device": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "seq_read_gbps": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+            "block_read_gbps": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
+          }
+        },
+        "bandwidth": {
+          "type": "object",
+          "required": ["cpu_triad_gbps", "device_effective_gbps"],
+          "properties": {
+            "cpu_triad_gbps": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+            "device_effective_gbps": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
+          }
+        },
+        "power": {
+          "type": "object",
+          "required": ["on_ac", "low_power_mode", "thermal_state"],
+          "properties": {
+            "on_ac": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+            "low_power_mode": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+            "thermal_state": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "step",
+        "prompt_tokens",
+        "cached_tokens",
+        "prefill_tokens",
+        "prefill_ms",
+        "ttft_ms",
+        "decode_tokens",
+        "decode_ms",
+        "total_ms",
+        "source",
+        "finish"
+      ],
+      "properties": {
+        "step": {"type": "integer", "minimum": 0},
+        "quality": {
+          "type": "object",
+          "required": ["case_id", "reply", "complete", "answer_correct", "context_in_range", "evidence_retrieved", "citations_correct", "passed"],
+          "properties": {
+            "case_id": {"type": "string"},
+            "reply": {"type": "string"},
+            "complete": {"type": "boolean"},
+            "answer_correct": {"type": "boolean"},
+            "context_in_range": {"type": ["boolean", "null"]},
+            "evidence_retrieved": {"type": ["boolean", "null"]},
+            "citations_correct": {"type": ["boolean", "null"]},
+            "passed": {"type": "boolean"}
+          }
+        },
+        "action_parsed": {"type": ["boolean", "null"]},
+        "action_latency_ms": {"type": ["number", "null"], "minimum": 0},
+        "prompt_tokens": {"type": "integer", "minimum": 0},
+        "cached_tokens": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "prefill_tokens": {"type": "integer", "minimum": 0},
+        "prefill_ms": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "ttft_ms": {"type": "number", "minimum": 0},
+        "decode_tokens": {"type": "integer", "minimum": 0},
+        "decode_ms": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "total_ms": {"type": "number", "minimum": 0},
+        "source": {"enum": ["engine", "client"]},
+        "finish": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["repetition", "cold", "steps", "error"],
+      "properties": {
+        "slot": {
+          "type": "object",
+          "required": [
+            "saved_tokens",
+            "restored_tokens",
+            "saved_bytes",
+            "restored_cache_tokens",
+            "fresh_token",
+            "restored_token",
+            "save_ms",
+            "restore_ms"
+          ],
+          "properties": {
+            "saved_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "restored_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "saved_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "resident_cache_tokens": {"type": "integer", "minimum": 0},
+        "restored_cache_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fresh_token": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "restored_token": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "save_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "restore_ms": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "repetition": {"type": "integer", "minimum": 0},
+        "cold": {"type": "boolean"},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+        "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "ttft_ms",
+        "total_ms",
+        "prefill_tps",
+        "decode_tps",
+        "reuse_ratio",
+        "warm_ttft_ms",
+        "warm_reuse_ratio"
+      ],
+      "properties": {
+        "ttft_ms": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "total_ms": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "prefill_tps": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "decode_tps": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "reuse_ratio": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "warm_ttft_ms": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "warm_reuse_ratio": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]}
+      }
+    },
+    "workload": {
+      "type": "object",
+      "required": ["name", "description", "runs", "summary"],
+      "properties": {
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "runs": {"type": "array", "items": {"$ref": "#/$defs/run"}},
+        "summary": {"$ref": "#/$defs/summary"}
+      }
+    }
+  }
+}

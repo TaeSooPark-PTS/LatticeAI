@@ -91,7 +91,7 @@ impl AuthConfig {
         let externally_reachable = is_public || !bind_is_loopback;
 
         let data_dir =
-            lattice_core::resolve_data_dir(env.get("LATTICEAI_DATA_DIR").map(String::as_str), home);
+            lattice_base::resolve_data_dir(env.get("LATTICEAI_DATA_DIR").map(String::as_str), home);
 
         let mut csrf_trusted_origins = vec![
             format!("http://localhost:{port}"),

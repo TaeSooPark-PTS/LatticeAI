@@ -3,8 +3,8 @@ use std::io;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use lattice_harness::ipc::{SOCKET_DIR_MODE, SOCKET_MODE};
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_ipc_proto::{SOCKET_DIR_MODE, SOCKET_MODE};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::fsutil::{ensure_private_dir, storage};

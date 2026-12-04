@@ -1,6 +1,6 @@
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-pub use lattice_core::messages::{DEFAULT_LANGUAGE, LANGUAGE_HEADER};
+pub use lattice_base::messages::{DEFAULT_LANGUAGE, LANGUAGE_HEADER};
 use serde_json::json;
 
 use crate::response::json_response;
@@ -16,13 +16,13 @@ pub const CSRF_DENIED_DETAIL: &str =
 pub const CSRF_ERROR_CODE: &str = "csrf_origin_rejected";
 
 pub fn translate(key: &str, language: &str) -> String {
-    lattice_core::messages::text(key, language, &[])
+    lattice_base::messages::text(key, language, &[])
 }
 
 pub fn resolve_language(headers: &HeaderMap) -> &'static str {
     let explicit = headers.get(LANGUAGE_HEADER).and_then(|v| v.to_str().ok());
     let accept = headers.get("accept-language").and_then(|v| v.to_str().ok());
-    lattice_core::messages::resolve_language(explicit, accept)
+    lattice_base::messages::resolve_language(explicit, accept)
 }
 
 pub fn http_error(status: StatusCode, key: &str, language: &str) -> Response {

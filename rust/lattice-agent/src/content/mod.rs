@@ -1,3 +1,1 @@
-pub mod pydiff;
-pub mod sanitize;
-pub mod untrusted;
+pub use lattice_content::{pydiff, sanitize, untrusted};

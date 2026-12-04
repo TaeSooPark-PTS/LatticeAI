@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use lattice_harness::runtime::lock;
+use lattice_base::runtime::lock;
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, AutonomyMode, PolicyDecision, PolicyEngine, ProcessRole, SecretRef,
     SecretStore, SecretValue,

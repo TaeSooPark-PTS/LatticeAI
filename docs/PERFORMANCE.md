@@ -9,6 +9,56 @@
 > are preserved strictly as dated cross-era reference baselines and are **not**
 > runnable benchmarks today.
 
+## Measuring local inference
+
+Build the host example and run it against an installed GGUF and a local llama.cpp server binary. Supply the digest from the model publisher. The runner verifies the file before starting the engine on a temporary loopback port with a per-run API key. The `schema` command prints the machine-readable report contract.
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --release -p lattice-host --example perf_bench
+rust/target/release/examples/perf_bench schema
+rust/target/release/examples/perf_bench run --llama-server "$LLAMA_SERVER" --model-file "$GGUF" --model-sha256 "$MODEL_SHA256" --engine-arg --parallel --engine-arg 1
+```
+
+For an existing local engine use `--base-url` and its wire model ID. A flat MLX snapshot can be identified by passing its directory and a verified manifest digest. The digest covers each UTF-8 filename in lexical order, preceded by its eight-byte little-endian length and followed by the raw file SHA-256. Verify the snapshot against its pinned publisher revision before starting the server.
+
+The default run measures ten bilingual chat turns and a repeated prefill prompt across three repetitions. Raw samples, engine build, plan and model digests, hardware fingerprint, and quartiles are stored under `output/perf/<UTC date>/`. The hardware profile comes from `lattice-sys`, which reads OS interfaces directly and starts no helper process. On Apple Silicon it includes Metal's recommended GPU working set. The fingerprint covers the OS major version, chip, total RAM, GPUs and the storage device that holds the model file, so moving the model to another disk starts a new baseline. Warm TTFT covers subsequent steps within each session. On macOS the runner records thermal state and the managed engine's physical footprint, lifetime peak and page-in counts. A null metric means the source did not supply it. Failed repetitions retain their diagnostics and cause a nonzero exit.
+
+**Measured on the M5 with 32 GiB.** The table reports development-machine observations with AC power, nominal starting thermal state, temperature 0, seed 42 and a 64-token output cap. Each row includes 27 warm chat turns. llama.cpp build 9270 (7ea23ddf7) used Q4_K_M, one slot, an 8,192-token context, flash attention on and thinking off. The 27B snapshot used mlx-lm 0.31.3 and MLX 0.31.2 with thinking off. The different models, engines and timing sources limit cross-row comparisons.
+
+| Model and engine | Warm chat TTFT p50 | Decode tok/s p50 | Decode timing |
+| --- | ---: | ---: | --- |
+| Qwen3.5-9B, llama.cpp | 992.8 ms | 20.5 | Engine |
+| Qwen3.6-35B-A3B, llama.cpp | 671.9 ms | 31.3 | Engine |
+| Qwen3.8-27B 4-bit, mlx-lm | 731.8 ms | 7.8 | Client |
+
+For MoE placement experiments run `python3 scripts/benchmark_moe.py --help`. Each matrix cell runs a fresh benchmark with a target memory size and CPU expert-layer count. The helper fills RAM with pseudorandom data and touches it while the benchmark runs. Critical memory pressure stops the helper. On macOS the parent also checks that the helper's resident bytes cover its allocation. The matrix records failed cells separately. Ballast leaves the GPU working-set limit of the physical machine in place.
+
+## Launching llama.cpp
+
+Lattice starts `llama-server` from a build pinned in `rust/lattice-backends/data/llama_server_pin.json`. That file names the upstream repository, commit and build number. `scripts/build_llama_server.py` reads the same pin. It builds the server with Metal on macOS arm64 or Vulkan on Windows and Linux x64, with llguidance enabled. It writes `<out>/<target>/<revision>/<sha256>/` with the executable and a `manifest.json`. The manifest records the digest, size, CMake flags, toolchain versions and every option that `--help` lists. Options that `--help` marks as removed are left out.
+
+```sh
+python3 scripts/build_llama_server.py --out "$HOME/.ltcai/engines/llama-server"
+```
+
+The host looks for a pinned build under `LATTICEAI_ENGINE_DIR/llama-server`, or `<data dir>/engines/llama-server` when that variable is unset. Before each launch it checks the manifest's schema, repository, revision, target and binary name, then the binary's size and SHA-256. If any check fails, the host refuses to start that binary. When there is no pinned build, the host uses `llama-server` from `PATH` as an external engine. It reads that binary's `--help` and `--version` and reports whether the version matches the pinned commit.
+
+The arguments come from a typed launch plan with model, alias, port, context, GPU layers, flash attention, KV cache types, projector, CPU expert layers, slots and speculative decoding. The compiler emits only options the detected build supports and prefers spellings that are not deprecated. The launch fails when the build lacks an option the plan depends on, such as `--api-key`, the projector or `--n-cpu-moe`. Optional settings the build lacks are dropped, and the launch report says why. A quantized V cache without flash attention is dropped because the engine rejects that combination. The snapshot cases in `rust/lattice-backends/tests/fixtures/llama_server/` cover the pinned build's real `--help` and an older build.
+
+Each launch uses a free loopback port and a random 256-bit API key, which reaches the engine through `LLAMA_API_KEY` rather than the command line. The host polls `/health` every 250 ms until the model is loaded. It reports an engine that exits during loading at once, with the tail of its log. The ceiling is 600 seconds and `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS` overrides it. Engine output goes to `<data dir>/logs/engines/llama-server.log`, capped at 8 MiB, and the previous log is kept as `.log.1`. The runtime gives the port and key to its own requests only. Requests without the key get 401.
+
+The context size comes from one planner for llama.cpp, LM Studio and Ollama. It allows 8,192 tokens below 24 GiB of RAM, 16,384 from 24 GiB and 32,768 from 48 GiB. `LATTICEAI_<ENGINE>_CTX_SIZE` overrides it when the value is at least 512. LM Studio models load with that context instead of a fixed 4,096. When Lattice starts Ollama itself, the server gets `OLLAMA_CONTEXT_LENGTH` unless the user already set it, and the native Ollama backend sends `num_ctx` when its configuration has a context size. An Ollama server the user started keeps its own setting. `LATTICEAI_LLAMACPP_N_CPU_MOE` sets the number of layers whose experts stay on the CPU. `LATTICEAI_LLAMACPP_DRAFT_MODEL` names a draft GGUF for speculative decoding. Neither is on by default until the Phase 0 measurements decide their defaults.
+
+## Running MLX models
+
+The Python worker (`latticeai/worker_app.py`) runs MLX models on Apple Silicon behind the same six allow-listed routes. Loading picks `mlx_vlm` when `config.json` declares `vision_config`, `vision_tower`, `image_token_index` or `image_token_id`, or when a processor config file is present, and `mlx_lm` otherwise. If the chosen loader fails, the worker tries the other one. `/mlx/load` reports the loader and the reason it was chosen.
+
+Each loaded text model keeps a prompt cache (`latticeai/mlx_prompt_cache.py`). A request reuses the longest cached token prefix it shares with an earlier request and prefills only the rest. At least one token is always fed to the model. The cache holds up to four entries per model and evicts the least recently used one when it exceeds its byte budget. The budget is an eighth of physical memory, between 0.5 GiB and 4 GiB. `LATTICEAI_MLX_PROMPT_CACHE_BYTES` overrides it, and `0` turns the cache off. A request can also send `"prompt_cache": false`. On a 3B 4-bit model with a 2,565-token prompt that shares 2,552 tokens with the previous one, the median time to first token fell from 1,240 ms to about 127 ms. Greedy outputs with and without the cache were identical in all five cases tried.
+
+Before each generation the worker reads the macOS memory pressure level (`kern.memorystatus_vm_pressure_level`). At `warning` it keeps only the most recent cache entry per model; at `critical` it drops every prompt cache. Both levels also clear the MLX buffer cache. `/mlx/sysinfo` lists the last eight relief actions and the current cache size.
+
+Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_context_size`, `presence_penalty`, `frequency_penalty` and `seed`. Text models receive them through `mlx_lm`'s sampler and logits processors; vision models receive only the parameters their `stream_generate` accepts. `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES` and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`, or the same fields in a `/mlx/load` body, set MLX memory limits. The wired limit is capped at the device's recommended working set. `/mlx/generate` returns `metrics` with prompt, cached and prefilled token counts, prompt and generation speed, peak memory and the finish reason. `/mlx/stream` sends the same object as a `metrics` event before `[DONE]`.
+
 ## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-core`)
 
 ### 1. Pre-Tokenized BM25F Sidecar (`Bm25SidecarIndex` & `bm25_node_stats`)
@@ -116,6 +166,33 @@ ingest, 5× for DOCX and PPTX, and 10× for the large workbook.
 - [Native vector measurements](../output/bench/v14.9.0/native_vector_14.9.0.json)
 - [Native extraction and parsing measurements](../output/bench/v14.9.0/native_paths.json)
 - [Frozen extraction and parsing fixtures](../rust/fixtures/native_parity/FROZEN.md)
+
+## Build profiles
+
+The Rust workspace keeps Cargo's default `release` profile (ThinLocal LTO, 16 codegen units) for everyday release builds, benches and `perf_bench`. `cargo build --profile dist` adds fat LTO with one codegen unit. The desktop shell in `src-tauri` is a separate Cargo root, so it does not inherit workspace profiles. Its `release` profile uses fat LTO with one codegen unit, because `tauri build` produces the shipped installers from that profile. `panic = "abort"` is not used: tokio relies on unwinding to isolate a panicking task.
+
+Measured on the M5 with 32 GiB, building `lattice-host` with Rust 1.100.0 into empty target directories:
+
+| Profile | Clean build | Rebuild after touching `lattice-platform` | Stripped binary | 10k vector warm p50 | 10k index build | Graph layout p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default release | 96 s | 24 s | 84.3 MB | 0.152 ms | 826 ms | 5.75 ms |
+| Thin LTO | 112 s | 64 s | 85.0 MB | 0.154 ms | 840 ms | 5.59 ms |
+| Fat LTO, 1 unit | 241 s | 178 s | 69.6 MB | 0.131 ms | 721 ms | 5.62 ms |
+
+Timings are medians of three runs of `perf_native_paths`. Thin LTO cost more than twice the rebuild time and changed these paths by no more than 3%, so the workspace does not use it. Fat LTO made vector search and index builds 13–16% faster and the binary 17% smaller. That is worth its build time for shipped builds only.
+
+LTO first failed to link on macOS. ONNX Runtime's CoreML objects call `__isPlatformVersionAtLeast`. Without LTO, Rust's standard library supplies a weak definition. Under LTO, that definition was dropped, because only native code referred to it. `rust/lattice-rag/build.rs` now links Xcode's `libclang_rt.osx.a` on macOS, whose strong definition takes precedence over the weak one. The fat-LTO desktop shell builds for macOS arm64 and, through `cargo xwin`, for Windows x64.
+
+## Instruction-count benchmarks
+
+`rust/lattice-bench` holds deterministic fixtures and Valgrind-based benchmarks. They are written with [gungraun](https://crates.io/crates/gungraun) 0.20.1 and cover a BM25F query over 2,000 nodes, an HNSW query over 5,000 vectors, chunking 1 MiB of Markdown, parsing 100 model actions, 2,000 SSE frames and prompt compilation. Fixture setup is excluded from the count. Valgrind does not run on macOS or Windows, so the benchmarks run in an Ubuntu 24.04 container with the pinned toolchain:
+
+```sh
+scripts/instruction_bench.sh check
+scripts/instruction_bench.sh update
+```
+
+`check` compares each benchmark's instruction count with `rust/lattice-bench/baselines/<host>.json` and fails beyond the recorded tolerance (1%). It refuses to compare across a different `rustc` version, because a compiler update changes instruction counts. `update` records a new baseline after an intended change or a toolchain bump. Run `cargo test -p lattice-bench` anywhere to check that the fixtures still exercise each path.
 
 ## Historical Reference Baselines (Retired Python Harnesses)
 

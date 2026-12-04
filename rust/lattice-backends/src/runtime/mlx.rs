@@ -1,8 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use lattice_harness_api::model::SamplingParams;
 use serde_json::{json, Value};
 
+use super::remote::WireMessage;
 use crate::http::{sse_data, LineBuffer};
 
 pub const WORKER_TOKEN_HEADER: &str = "x-lattice-worker-token";
@@ -22,16 +24,18 @@ pub struct MlxPrompt {
     pub model_id: String,
     pub system: String,
     pub message: String,
+    pub messages: Vec<WireMessage>,
     pub prefix: Option<String>,
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: Vec<String>,
     pub image_path: Option<String>,
+    pub sampling: Option<SamplingParams>,
 }
 
 impl MlxPrompt {
     fn body(&self) -> Value {
-        json!({
+        let mut body = json!({
             "model_id": self.model_id,
             "system": self.system,
             "message": self.message,
@@ -40,7 +44,32 @@ impl MlxPrompt {
             "temperature": self.temperature,
             "stop": self.stop,
             "image_path": self.image_path,
-        })
+        });
+        if !self.messages.is_empty() {
+            body["messages"] = json!(self.messages);
+        }
+        if let Some(sampling) = &self.sampling {
+            body["top_p"] = json!(sampling.top_p);
+            if let Some(top_k) = sampling.top_k {
+                body["top_k"] = json!(top_k);
+            }
+            if let Some(min_p) = sampling.min_p {
+                body["min_p"] = json!(min_p);
+            }
+            if let Some(repeat) = sampling.repeat_penalty {
+                body["repetition_penalty"] = json!(repeat.penalty);
+                if let Some(last_n) = repeat.last_n {
+                    body["repetition_context_size"] = json!(last_n);
+                }
+            }
+            if let Some(presence_penalty) = sampling.presence_penalty {
+                body["presence_penalty"] = json!(presence_penalty);
+            }
+            if let Some(seed) = sampling.seed {
+                body["seed"] = json!(seed);
+            }
+        }
+        body
     }
 }
 
@@ -256,12 +285,48 @@ mod tests {
             model_id: "m".into(),
             system: "s".into(),
             message: "hi".into(),
+            messages: Vec::new(),
             prefix: None,
             max_tokens: 8,
             temperature: 0.0,
             stop: Vec::new(),
             image_path: None,
+            sampling: None,
         }
+    }
+
+    #[test]
+    fn body_emits_multi_turn_messages_and_extended_sampling() {
+        use lattice_harness_api::model::RepeatPenalty;
+        let mut req = prompt();
+        req.messages = vec![
+            WireMessage {
+                role: "system".into(),
+                content: "static policy".into(),
+            },
+            WireMessage {
+                role: "user".into(),
+                content: "turn 1".into(),
+            },
+        ];
+        req.sampling = Some(SamplingParams {
+            temperature: 0.6,
+            top_p: 0.9,
+            top_k: Some(40),
+            min_p: Some(0.05),
+            presence_penalty: Some(0.2),
+            repeat_penalty: Some(RepeatPenalty {
+                penalty: 1.1,
+                last_n: Some(128),
+            }),
+            seed: Some(7),
+            ..SamplingParams::default()
+        });
+        let body = req.body();
+        assert_eq!(body["messages"].as_array().map(Vec::len), Some(2));
+        assert_eq!(body["top_k"], 40);
+        assert_eq!(body["repetition_context_size"], 128);
+        assert_eq!(body["seed"], 7);
     }
 
     #[tokio::test]

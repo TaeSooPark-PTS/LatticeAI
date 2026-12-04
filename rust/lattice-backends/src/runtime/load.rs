@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use super::catalog;
+use super::context_plan::planned_context;
 use super::hf::{self, normalize_omlx_repo};
 use super::hf_fetch::{download_snapshot, SnapshotRequest};
 use super::progress::{payload, ProgressSink, ProgressUpdate};
@@ -325,7 +326,10 @@ impl ModelRuntime {
                     at(12.0, true),
                 );
                 self.servers
-                    .ensure_ollama(&binaries)
+                    .ensure_ollama(
+                        &binaries,
+                        planned_context("ollama", self.host().ram_gb, self.env()),
+                    )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
                 if self
@@ -414,8 +418,13 @@ impl ModelRuntime {
                     self.servers
                         .ensure_vllm(&binaries, &active, path.as_deref())
                         .await
+                        .map(|()| Value::Null)
                 };
-                outcome.map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                let launch =
+                    outcome.map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                if !launch.is_null() {
+                    download["launch"] = launch;
+                }
                 download["provider"] = json!(provider);
                 download["model"] = json!(active);
                 download["server_ready"] = json!(true);
@@ -439,7 +448,11 @@ impl ModelRuntime {
                 );
                 let ensured = self
                     .servers
-                    .ensure_lmstudio_model(&binaries, model)
+                    .ensure_lmstudio_model(
+                        &binaries,
+                        model,
+                        planned_context("lmstudio", self.host().ram_gb, self.env()),
+                    )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
                 let resolved = ensured

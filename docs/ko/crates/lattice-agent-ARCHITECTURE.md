@@ -16,8 +16,8 @@ kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── lattice-agent-parse   신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── content/  실행이 기록하려는 바이트 데이터 정제 및 검증
-   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff
+   ├── lattice-content   실행이 기록하려는 바이트 데이터 정제 및 검증 (content/로 재수출)
+   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
    └── tools/    도구의 동작과 도구가 작동할 수 있는 작업 영역
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
@@ -28,7 +28,10 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 화살표는 오직 아래쪽으로만 향합니다. `kernel`은 절대 `surface`를 임포트하지 않으며, `parse`, `content`, `tools`는 절대 `kernel`을 임포트하지 않습니다. 변경 작업 중 위쪽을 향하는 화살표가 필요해졌다면 계층 구조가 아니라 인자 목록이 잘못된 것입니다.
 
+실행기는 활성 프로필, 세션, 계획, 교정 및 길이가 제한된 기록으로 `ExecutorFrame`을 구성한다. 실제 루프는 기존 텍스트 형식으로 렌더링한다. 로컬 성능 예제는 같은 기록을 여러 메시지로 변환해 측정할 수 있다. 두 렌더러는 같은 프레임을 사용하며 재생 중 모델이 예측한 도구는 실행하지 않는다.
 파서 구현은 `rust/lattice-agent-parse/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 기존 호출자는 `lattice_agent::parse`와 커널의 프로필 및 프로브 경로를 계속 사용할 수 있습니다.
+
+쓰기 정제기, Python diff, 신뢰할 수 없는 텍스트 도우미는 `rust/lattice-content/`에, 변경 제안 저장소는 `lattice-harness::policy`가 재수출하는 기본 정책 엔진과 함께 `rust/lattice-governance-core/`에 있습니다. `lattice_agent::content`와 `kernel::proposals`가 각 부분을 재수출하므로 `lattice-sandbox`와 `lattice-ipc`는 이 크레이트에 의존하지 않고 제안 저장소를 사용합니다.
 
 파서는 내장 정규식의 컴파일 결과를 캐시한다. 필수 정규식을 구성할 수 없으면 행동 디코딩은 오류를 반환하며 선택적 형식 복구는 일치를 거절할 수 있다. 호출자는 채택한 행동에 적용된 복구 목록을 계속 받는다.
 
@@ -36,7 +39,7 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 커널은 HTTP 서버가 붙어 있지 않아도 그 자체로 가치를 가지는 핵심입니다. 즉 상태 머신, 게이트, 실행 자체의 기록입니다. 반면 표면은 양 끝단의 전송 계층입니다. 호출자가 들어오는 axum 라우트와 이 프로세스가 Python 연산 워커로 나가는 `worker` 클라이언트가 여기에 속합니다. 핸들러가 직접 "이 작업이 허용되는가"를 판단하기 시작하면 `kernel::permission`을 포크한 셈이 되며, 커널 모듈이 호출자의 요청 표현 방식을 알게 된다면 잘못된 인자를 전달받은 것입니다.
 
-## 네이티브 도구와 선택형 하네스
+## 네이티브 도구와 하네스
 
 `tools/host.rs`는 커널 정책 검사 후 등록된 네이티브 도구를 디스패치합니다. `tools/pointer.rs`는 호스트가 주입한 포인터 액추에이터를 사용하며, 주입되지 않으면 실행을 거부합니다. `tools/safe_io.rs`는 Unix와 Windows에서 핸들을 통해 워크스페이스 입출력 범위를 제한합니다. 모델 독립형 실행 조율기는 `lattice-harness`에 있으며, 아래에서 설명하는 단일 에이전트의 프로필 선택이나 가이드 도구 루프와는 별개입니다.
 

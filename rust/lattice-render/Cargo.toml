@@ -16,3 +16,6 @@ flate2 = { workspace = true }
 lattice-ingest = { workspace = true }
 serde_json = { workspace = true }
 zip = { workspace = true }
+
+[lints]
+workspace = true

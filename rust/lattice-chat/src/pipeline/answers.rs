@@ -435,8 +435,13 @@ pub(crate) async fn hybrid_response(
             reason,
         );
         let mut answer = String::new();
-        let (piece_tx, mut piece_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-        let mut on_piece = move |piece: &str| piece_tx.send(piece.to_string()).is_ok();
+        let (piece_tx, mut piece_rx) = tokio::sync::mpsc::channel::<String>(256);
+        let mut on_piece = move |piece: &str| {
+            !matches!(
+                piece_tx.try_send(piece.to_string()),
+                Err(tokio::sync::mpsc::error::TrySendError::Closed(_))
+            )
+        };
         let system = crate::cloud::hybrid_system_prompt(&minimal.compact_text);
         let call = provider.stream(
             &system,

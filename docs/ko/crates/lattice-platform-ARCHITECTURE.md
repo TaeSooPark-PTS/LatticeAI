@@ -32,6 +32,10 @@ adminops/      설치 환경 운영 및 감사
 
 화살표는 이 크레이트 바깥의 **아래쪽**으로만 향합니다. 즉 `lattice-auth`(누구인가), `lattice-agent`(실행해도 되는가, 무엇을 하는가), `lattice-core`(무엇이 진실인가), 그리고 `WorkerSeamClient` 너머의 Python 워커(연산)를 향합니다. 어떤 도메인도 형제 도메인의 내부 구현을 옆으로 침범하지 않습니다. 도메인 경계를 넘는 네 가지 결합은 각각 해당 `mod.rs`에 명시되어 있습니다. `governance`는 `workspaceos`의 단일 스토어를 통해 기록하고, `toolsurface`는 `mcp`의 HTTP 어휘를 사용하며, `modelops`의 `setup`은 자체 카탈로그의 호스트 프로브를 읽고, `adminops`의 두 리더는 `admin`의 단일 감사 작성자(audit writer)를 공유합니다.
 
+모델 카탈로그는 호스트 탐지마다 `lattice-sys` 스냅샷 한 개를 사용해 메모리, CPU 구성 및 OS 정보를 읽는다. OS별 시스템 인터페이스 호출은 해당 크레이트가 담당한다. 스냅샷의 지문에는 데이터 디렉터리가 있는 저장 장치도 들어간다. 카탈로그는 응답 형식, 패키지 관리자 탐색 및 연결 상태 확인을 계속 담당한다.
+
+`GET /local/sysinfo`도 `lattice-sys`로 호스트를 읽는다. CPU 부하는 250 ms 간격으로 잰 두 CPU 틱 표본의 사용 비율이고, RAM 사용률은 전체 메모리에서 가용 메모리를 뺀 값이다. 더 이상 `top`이나 `vm_stat`을 실행하지 않으므로 macOS뿐 아니라 Linux와 Windows에서도 부하를 보고한다. 이 값을 읽을 수 없는 플랫폼은 여전히 0과 `error` 필드를 받는다.
+
 ## 제품 표면(Product surface) vs 커널(Kernel) vs 진실(Truth)
 
 | 크레이트 | 핵심 질문 | 예시 |

@@ -56,7 +56,16 @@ impl ContextCategory {
 pub enum Stability {
     Static,
     SessionStable,
+    History,
+    Turn,
     TurnVolatile,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PromptSegment {
+    pub category: ContextCategory,
+    pub stability: Stability,
+    pub message: ChatMessage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

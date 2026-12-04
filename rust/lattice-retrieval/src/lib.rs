@@ -52,12 +52,13 @@ pub use bm25::{
     bm25f_graphrag_enabled, bm25f_score_nodes, bm25f_search, bm25f_search_with_options,
     cached_sidecar_stats, expand_knowledge_graph, expand_knowledge_graph_with_sidecar,
     expand_knowledge_graph_with_snapshot, extract_query_terms, extract_wikilinks_and_tags,
-    hybrid_bm25_vector_graph_search, load_scoped_corpus, load_scoped_corpus_records,
-    load_scoped_corpus_with_options, tokenize_bm25_cjk, with_bm25_sidecar,
-    with_bm25_sidecar_full_snapshot, with_bm25_sidecar_snapshot, Bm25SidecarIndex, Bm25fParams,
-    Bm25fScoredNode, CorpusLoadOptions, GraphRagConfig, GraphRagOptions, GraphStructuralHit,
-    KnowledgeLifecycleStatus, PostingEntry, QueryTerm, QueryVectorOverride, ScopedNodeRecord,
-    SidecarCachePool, SidecarCacheStats, DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_SIDECARS,
+    global_bm25_sidecar_pool, hybrid_bm25_vector_graph_search, load_scoped_corpus,
+    load_scoped_corpus_records, load_scoped_corpus_with_options, tokenize_bm25_cjk,
+    with_bm25_sidecar, with_bm25_sidecar_full_snapshot, with_bm25_sidecar_snapshot,
+    Bm25SidecarIndex, Bm25fParams, Bm25fScoredNode, CorpusLoadOptions, GlobalBm25MemoryConsumer,
+    GraphRagConfig, GraphRagOptions, GraphStructuralHit, KnowledgeLifecycleStatus, PostingEntry,
+    QueryTerm, QueryVectorOverride, ScopedNodeRecord, SidecarCachePool, SidecarCacheStats,
+    DEFAULT_MAX_CACHE_BYTES, MAX_CACHED_SIDECARS,
 };
 pub use concepts::topic_candidates;
 pub use context::{assemble_context, ContextRequest};

@@ -109,12 +109,38 @@ impl LoopTrace {
         self.record(phase, "retry", &[("attempt", json!(attempt))]);
     }
 
+    pub fn inference(&mut self, phase: &str, event: &lattice_harness_api::exec::InferenceEvent) {
+        self.record(
+            phase,
+            "inference",
+            &[
+                ("call_id", json!(event.call_id)),
+                ("engine", json!(event.engine)),
+                ("prompt_tokens", json!(event.prompt_tokens)),
+                ("cached_tokens", json!(event.cached_tokens)),
+                (
+                    "cached_tokens_estimated",
+                    json!(event.cached_tokens_estimated),
+                ),
+                ("decode_tokens", json!(event.decode_tokens)),
+                ("ttft_ms", json!(event.ttft_ms)),
+                ("decode_ms", json!(event.decode_ms)),
+                ("reuse_ratio", json!(event.reuse_ratio())),
+                ("decisions", json!(event.decisions)),
+            ],
+        );
+    }
+
     pub fn summary(&self) -> Value {
         let mut counts: BTreeMap<String, u64> = BTreeMap::new();
         let mut tool_outcomes: BTreeMap<String, u64> = BTreeMap::new();
         let mut repairs: BTreeMap<String, u64> = BTreeMap::new();
         let mut parse_errors = 0u64;
         let mut parse_recovered = 0u64;
+        let mut inf_calls = 0u64;
+        let mut inf_prompt_tokens = 0u64;
+        let mut inf_cached_tokens = 0u64;
+        let mut inf_decode_tokens = 0u64;
         for event in &self.events {
             let kind = event["kind"].as_str().unwrap_or_default().to_string();
             *counts.entry(kind.clone()).or_default() += 1;
@@ -139,6 +165,21 @@ impl LoopTrace {
                             .or_default() += 1;
                     }
                 }
+                "inference" => {
+                    inf_calls += 1;
+                    inf_prompt_tokens += event
+                        .get("prompt_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    inf_cached_tokens += event
+                        .get("cached_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    inf_decode_tokens += event
+                        .get("decode_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                }
                 _ => {}
             }
         }
@@ -157,6 +198,20 @@ impl LoopTrace {
         });
         if self.dropped_agent_steps > 0 {
             summary["dropped_agent_steps"] = json!(self.dropped_agent_steps);
+        }
+        if inf_calls > 0 {
+            let reuse_ratio = if inf_prompt_tokens == 0 {
+                0.0
+            } else {
+                (inf_cached_tokens as f64 / inf_prompt_tokens as f64).clamp(0.0, 1.0)
+            };
+            summary["inference"] = json!({
+                "calls": inf_calls,
+                "prompt_tokens": inf_prompt_tokens,
+                "cached_tokens": inf_cached_tokens,
+                "decode_tokens": inf_decode_tokens,
+                "reuse_ratio": reuse_ratio,
+            });
         }
         summary
     }
@@ -313,5 +368,44 @@ mod tests {
         assert!(stamp.ends_with("+00:00"), "{stamp}");
         assert_eq!(&stamp[4..5], "-");
         assert_eq!(&stamp[10..11], "T");
+    }
+
+    #[test]
+    fn inference_events_aggregate_into_optional_summary_block() {
+        use lattice_harness_api::exec::InferenceEvent;
+        use lattice_harness_api::model::{DecisionCode, StopReason, TaskClass};
+
+        let mut trace = LoopTrace::pinned("t");
+        assert!(trace.summary().get("inference").is_none());
+        trace.inference(
+            "execute",
+            &InferenceEvent {
+                call_id: "run-1-call-1".into(),
+                task: TaskClass::AgentAction,
+                model_digest: "sha256".into(),
+                engine: "llamacpp".into(),
+                engine_build: "9270".into(),
+                template_hash: "tpl".into(),
+                plan_hash: "plan".into(),
+                prompt_tokens: 1000,
+                cached_tokens: 850,
+                cached_tokens_estimated: false,
+                prefill_ms: 40,
+                ttft_ms: 45,
+                decode_tokens: 64,
+                decode_ms: 1200,
+                think_tokens: 0,
+                repairs: Vec::new(),
+                stop: StopReason::EndTurn,
+                decisions: vec![DecisionCode::KvQuantizedV],
+            },
+        );
+        let summary = trace.summary();
+        assert_eq!(summary["inference"]["calls"], 1);
+        assert_eq!(summary["inference"]["prompt_tokens"], 1000);
+        assert_eq!(summary["inference"]["cached_tokens"], 850);
+        assert_eq!(summary["inference"]["decode_tokens"], 64);
+        let ratio = summary["inference"]["reuse_ratio"].as_f64().expect("ratio");
+        assert!((ratio - 0.85).abs() < 1e-6);
     }
 }

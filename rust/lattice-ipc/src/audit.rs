@@ -6,7 +6,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use lattice_harness::runtime::lock;
+use lattice_base::runtime::lock;
 use lattice_harness_api::security::{AuditEvent, AuditSink};
 use lattice_harness_api::{HarnessError, HarnessResult};
 

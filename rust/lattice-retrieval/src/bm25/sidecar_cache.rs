@@ -230,7 +230,7 @@ impl CacheEntry {
 
 pub struct SidecarCachePool {
     max_entries: usize,
-    max_bytes: usize,
+    max_bytes: AtomicUsize,
     tick: AtomicU64,
     entries: RwLock<HashMap<String, Arc<CacheEntry>>>,
 }
@@ -239,18 +239,44 @@ impl SidecarCachePool {
     pub fn new(max_entries: usize, max_bytes: usize) -> Self {
         Self {
             max_entries: max_entries.max(1),
-            max_bytes: max_bytes.max(1),
+            max_bytes: AtomicUsize::new(max_bytes.max(1)),
             tick: AtomicU64::new(0),
             entries: RwLock::new(HashMap::new()),
         }
     }
 
+    pub fn max_bytes(&self) -> usize {
+        self.max_bytes.load(Ordering::Acquire)
+    }
+
+    pub fn set_max_bytes(&self, bytes: usize) -> usize {
+        let clamped = bytes.max(1);
+        self.max_bytes.store(clamped, Ordering::Release);
+        let before = self.total_estimated_bytes();
+        let mut guard = self.entries.write().unwrap_or_else(|e| e.into_inner());
+        Self::evict_locked(&mut guard, self.max_entries, clamped, None);
+        drop(guard);
+        before.saturating_sub(self.total_estimated_bytes())
+    }
+
+    pub fn reclaim_bytes(&self, target_bytes: usize) -> usize {
+        let current = self.total_estimated_bytes();
+        let desired = current.saturating_sub(target_bytes);
+        let mut guard = self.entries.write().unwrap_or_else(|e| e.into_inner());
+        Self::evict_locked(&mut guard, self.max_entries, desired, None);
+        drop(guard);
+        current.saturating_sub(self.total_estimated_bytes())
+    }
+
     fn from_env() -> Self {
+        let host_default =
+            usize::try_from(lattice_resource::MemoryBudgetPlan::from_host().bm25_cache_bytes)
+                .unwrap_or(DEFAULT_MAX_CACHE_BYTES);
         let max_bytes = std::env::var("LATTICEAI_SIDECAR_CACHE_MAX_BYTES")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v > 0)
-            .unwrap_or(DEFAULT_MAX_CACHE_BYTES);
+            .unwrap_or(host_default);
         Self::new(MAX_CACHED_SIDECARS, max_bytes)
     }
 
@@ -287,7 +313,8 @@ impl SidecarCachePool {
         }
         let entry = Arc::new(CacheEntry::new(tick));
         guard.insert(key.to_string(), Arc::clone(&entry));
-        Self::evict_locked(&mut guard, self.max_entries, self.max_bytes, Some(key));
+        let max_bytes = self.max_bytes();
+        Self::evict_locked(&mut guard, self.max_entries, max_bytes, Some(key));
         entry
     }
 
@@ -327,17 +354,18 @@ impl SidecarCachePool {
     }
 
     fn evict_if_over_budget(&self, protected_key: Option<&str>) {
+        let max_bytes = self.max_bytes();
         let needs_eviction = {
             let guard = self.entries.read().unwrap_or_else(|e| e.into_inner());
             let total_bytes: usize = guard
                 .values()
                 .map(|e| e.estimated_bytes.load(Ordering::Relaxed))
                 .sum();
-            guard.len() > self.max_entries || (total_bytes > self.max_bytes && guard.len() > 1)
+            guard.len() > self.max_entries || (total_bytes > max_bytes && guard.len() > 1)
         };
         if needs_eviction {
             let mut guard = self.entries.write().unwrap_or_else(|e| e.into_inner());
-            Self::evict_locked(&mut guard, self.max_entries, self.max_bytes, protected_key);
+            Self::evict_locked(&mut guard, self.max_entries, max_bytes, protected_key);
         }
     }
 
@@ -493,4 +521,36 @@ where
 
 pub fn cached_sidecar_stats(conn: &Connection, scope: &Scope) -> Option<SidecarCacheStats> {
     global_pool().stats_for(conn, scope)
+}
+
+pub fn global_bm25_sidecar_pool() -> &'static SidecarCachePool {
+    global_pool()
+}
+
+pub struct GlobalBm25MemoryConsumer;
+
+impl lattice_resource::MemoryConsumer for GlobalBm25MemoryConsumer {
+    fn name(&self) -> &'static str {
+        "bm25_sidecar_cache"
+    }
+
+    fn class(&self) -> lattice_resource::ConsumerClass {
+        lattice_resource::ConsumerClass::LexicalIndex
+    }
+
+    fn resident_bytes(&self) -> u64 {
+        global_pool().total_estimated_bytes() as u64
+    }
+
+    fn reclaimable_bytes(&self) -> u64 {
+        global_pool().total_estimated_bytes() as u64
+    }
+
+    fn reclaim(&self, target_bytes: u64, level: lattice_resource::PressureLevel) -> u64 {
+        let desired = match level {
+            lattice_resource::PressureLevel::L4Critical => usize::MAX,
+            _ => usize::try_from(target_bytes).unwrap_or(usize::MAX),
+        };
+        global_pool().reclaim_bytes(desired) as u64
+    }
 }

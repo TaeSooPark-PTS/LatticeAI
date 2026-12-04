@@ -1,25 +1,42 @@
 use std::time::Duration;
 
+use lattice_harness_api::model::SamplingParams;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::providers::Endpoint;
 use crate::http::{sse_data, LineBuffer};
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireMessage {
+    pub role: String,
+    pub content: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatTurn {
     pub system: String,
     pub message: String,
+    pub messages: Vec<WireMessage>,
     pub prefix: Option<String>,
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: Vec<String>,
+    pub sampling: Option<SamplingParams>,
 }
 
 pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
-    let mut messages = vec![
-        json!({"role": "system", "content": turn.system}),
-        json!({"role": "user", "content": turn.message}),
-    ];
+    let mut messages: Vec<Value> = if turn.messages.is_empty() {
+        vec![
+            json!({"role": "system", "content": turn.system}),
+            json!({"role": "user", "content": turn.message}),
+        ]
+    } else {
+        turn.messages
+            .iter()
+            .map(|msg| json!({"role": msg.role, "content": msg.content}))
+            .collect()
+    };
     if let Some(prefix) = turn.prefix.as_ref().filter(|prefix| !prefix.is_empty()) {
         messages.push(json!({"role": "assistant", "content": prefix}));
     }
@@ -29,6 +46,27 @@ pub fn chat_body(model: &str, turn: &ChatTurn, stream: bool) -> Value {
         "max_tokens": turn.max_tokens,
         "temperature": turn.temperature,
     });
+    if let Some(sampling) = &turn.sampling {
+        body["top_p"] = json!(sampling.top_p);
+        if let Some(top_k) = sampling.top_k {
+            body["top_k"] = json!(top_k);
+        }
+        if let Some(min_p) = sampling.min_p {
+            body["min_p"] = json!(min_p);
+        }
+        if let Some(presence_penalty) = sampling.presence_penalty {
+            body["presence_penalty"] = json!(presence_penalty);
+        }
+        if let Some(repeat) = sampling.repeat_penalty {
+            body["repeat_penalty"] = json!(repeat.penalty);
+            if let Some(last_n) = repeat.last_n {
+                body["repeat_last_n"] = json!(last_n);
+            }
+        }
+        if let Some(seed) = sampling.seed {
+            body["seed"] = json!(seed);
+        }
+    }
     let stops: Vec<&String> = turn.stop.iter().filter(|stop| !stop.is_empty()).collect();
     if !stops.is_empty() {
         body["stop"] = json!(stops);
@@ -167,10 +205,12 @@ mod tests {
         ChatTurn {
             system: "sys".into(),
             message: "hi".into(),
+            messages: Vec::new(),
             prefix: Some("{".into()),
             max_tokens: 64,
             temperature: 0.2,
             stop: vec!["</s>".into(), String::new()],
+            sampling: None,
         }
     }
 

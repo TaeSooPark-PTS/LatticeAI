@@ -82,12 +82,12 @@ pub fn parse_autonomy(raw: Option<&str>) -> Option<AutonomyMode> {
 }
 
 pub struct ChannelSink {
-    sender: mpsc::UnboundedSender<TrajectoryRecord>,
+    sender: mpsc::Sender<TrajectoryRecord>,
 }
 
 impl TrajectorySink for ChannelSink {
     fn record(&self, record: TrajectoryRecord) {
-        let _ = self.sender.send(record);
+        let _ = self.sender.try_send(record);
     }
 }
 
@@ -228,7 +228,7 @@ pub fn final_payload(records: &[TrajectoryRecord], outcome: HarnessResult<RunOut
 async fn stream_run(
     runtime: Arc<HarnessRuntime>,
     plan: RunPlan,
-    mut records: mpsc::UnboundedReceiver<TrajectoryRecord>,
+    mut records: mpsc::Receiver<TrajectoryRecord>,
     frames: mpsc::Sender<String>,
 ) {
     let cancel = CancelToken::new();
@@ -324,7 +324,7 @@ pub async fn run(
         );
     };
     runtime.retrieval_models().current().await;
-    let (record_tx, record_rx) = mpsc::unbounded_channel();
+    let (record_tx, record_rx) = mpsc::channel(256);
     let sink: Arc<dyn TrajectorySink> = Arc::new(ChannelSink { sender: record_tx });
     let workspace_id = match lattice_auth::resolve_workspace_scope(
         &headers,

@@ -1,0 +1,69 @@
+{
+  "schema": "lattice.layers.v1",
+  "crates": {
+    "lattice-harness-api": { "layer": "L0", "enforce": true },
+    "lattice-sys": { "layer": "L0", "enforce": true },
+    "lattice-render": { "layer": "L0", "enforce": true },
+    "lattice-base": { "layer": "L0", "enforce": true },
+    "lattice-ipc-proto": { "layer": "L0", "enforce": true },
+    "lattice-code-grammar": { "layer": "L0", "enforce": true },
+    "lattice-agent-parse": { "layer": "L0", "enforce": true },
+    "lattice-core": { "layer": "L1", "enforce": true },
+    "lattice-store": { "layer": "L1", "enforce": true },
+    "lattice-auth": { "layer": "L1", "enforce": true },
+    "lattice-governance-core": { "layer": "L1", "enforce": true },
+    "lattice-content": { "layer": "L1", "enforce": true },
+    "lattice-resource": { "layer": "L1", "enforce": true },
+    "lattice-audit": { "layer": "L2", "enforce": true },
+    "lattice-engine": { "layer": "L2", "enforce": true },
+    "lattice-agent": { "layer": "L2", "enforce": true },
+    "lattice-agent-tools": { "layer": "L2", "enforce": true },
+    "lattice-backends": { "layer": "L2", "enforce": true },
+    "lattice-engine": { "layer": "L2", "enforce": true },
+    "lattice-inference": { "layer": "L2", "enforce": true },
+    "lattice-computer": { "layer": "L2", "enforce": true },
+    "lattice-harness": { "layer": "L2", "enforce": true },
+    "lattice-ingest": { "layer": "L2", "enforce": true },
+    "lattice-ingest-core": { "layer": "L2", "enforce": true },
+    "lattice-ipc": { "layer": "L2", "enforce": true },
+    "lattice-jobs": { "layer": "L2", "enforce": true },
+    "lattice-memory": { "layer": "L2", "enforce": true },
+    "lattice-rag": { "layer": "L2", "enforce": false },
+    "lattice-retrieval": { "layer": "L2", "enforce": true },
+    "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
+    "lattice-sandbox": { "layer": "L2", "enforce": true },
+    "lattice-platform": { "layer": "L3", "enforce": true },
+    "lattice-chat": { "layer": "L3", "enforce": true },
+    "lattice-host": { "layer": "L4", "enforce": true },
+    "lattice-bench": { "layer": "Dev", "enforce": true },
+    "lattice-retrieval-eval": { "layer": "Dev", "enforce": true },
+    "xtask": { "layer": "Dev", "enforce": true }
+  },
+  "allow_dev": [
+    {
+      "from": "lattice-render",
+      "to": "lattice-ingest",
+      "reason": "render round-trip tests parse rendered documents via lattice-ingest"
+    },
+    {
+      "from": "lattice-computer",
+      "to": "lattice-harness",
+      "reason": "computer integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-memory",
+      "to": "lattice-harness",
+      "reason": "memory integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-sandbox",
+      "to": "lattice-harness",
+      "reason": "sandbox integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-backends",
+      "to": "lattice-harness",
+      "reason": "backend contract tests use harness mock and strategy helpers"
+    }
+  ]
+}

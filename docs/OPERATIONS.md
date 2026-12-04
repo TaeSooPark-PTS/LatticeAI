@@ -201,7 +201,8 @@ pip install --upgrade ltcai
   query time; every installed file is SHA-256 verified.
 - The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`,
   or `GET /api/embeddings/status`; the latter is served natively by
-  `lattice-retrieval`. The worker allowlist has 12 routes.
+  `lattice-retrieval`. The worker allowlist has 6 routes: `GET /health`,
+  `GET /mlx/sysinfo` and `POST /mlx/{load,unload,generate,stream}`.
 
 ### 6.6 Code Sandbox Prerequisites (15.3.1)
 - Every `sandbox_exec` run goes through the harness, which refuses runs the
@@ -241,6 +242,22 @@ pip install --upgrade ltcai
   host started; the next load starts it again.
 - Harness memory promotions wait in the review queue. Pending items do not
   change recall until they are approved.
+
+### 6.8 Harness Default and Model Engine Settings (Unreleased)
+
+- The harness now starts by default. Set `LATTICEAI_LEGACY_INFERENCE=1` or
+  `LATTICEAI_HARNESS=0` to turn it off; the switch is kept for one release.
+- On first start the host copies `agent_profile_probe.json` and
+  `backend_profile_probe.json` into `capability_store.json` in the data
+  directory. The old files stay readable.
+- llama.cpp launches use a free loopback port and a per-run API key. Remove
+  any firewall rule or proxy that depended on port 8080. A pinned engine build
+  goes in `LATTICEAI_ENGINE_DIR` (default `<data dir>/engines`), and
+  `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS` raises the 600-second load limit.
+- `LATTICEAI_MLX_PROMPT_CACHE_BYTES` sets the MLX prompt-cache budget (`0`
+  turns it off). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`,
+  `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`
+  set MLX memory limits.
 
 ## 7. Public Server Checklist
 

@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_agent::kernel::proposals::{JsonProposalStore, ProposalStore};
+use lattice_governance_core::proposals::{JsonProposalStore, ProposalStore};
 use lattice_harness_api::tool::{BranchHandle, BranchSpec, WorkspaceBrancher};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};

@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -100,15 +99,15 @@ pub async fn probe_host_capacity(gpu: &dyn GpuSource) -> Value {
     let mut gpu_mem_pct = 0.0;
     let mut error: Option<String> = None;
 
-    match capture_stdout("top", &["-l", "1", "-n", "0"]).await {
-        Ok(output) => cpu_pct = parse_cpu_percent(&output).unwrap_or(0.0),
-        Err(message) => error = Some(message),
-    }
-    if error.is_none() {
-        match capture_stdout("vm_stat", &[]).await {
-            Ok(output) => ram_pct = parse_ram_percent(&output),
-            Err(message) => error = Some(message),
+    let cpu = sample_cpu_percent().await;
+    let ram = lattice_sys::memory().used_percent();
+    match (cpu, ram) {
+        (Some(cpu), Some(ram)) => {
+            cpu_pct = lattice_core::pytext::round_to(cpu, 1);
+            ram_pct = lattice_core::pytext::round_to(ram, 1);
         }
+        (None, _) => error = Some("CPU load is unavailable on this platform".into()),
+        (_, None) => error = Some("memory use is unavailable on this platform".into()),
     }
     if error.is_none() {
         if let Some(reading) = gpu.read().await {
@@ -132,91 +131,11 @@ pub async fn probe_host_capacity(gpu: &dyn GpuSource) -> Value {
     Value::Object(payload)
 }
 
-async fn capture_stdout(program: &str, args: &[&str]) -> Result<String, String> {
-    let mut command = tokio::process::Command::new(program);
-    command.args(args);
-    let run = command.output();
-    match tokio::time::timeout(PROBE_TIMEOUT, run).await {
-        Ok(Ok(output)) => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
-        Ok(Err(err)) => Err(err.to_string()),
-        Err(_) => Err(format!(
-            "Command '{program}' timed out after {} seconds",
-            PROBE_TIMEOUT.as_secs()
-        )),
-    }
-}
-
-pub fn parse_cpu_percent(top_output: &str) -> Option<f64> {
-    let mut latest = None;
-    for line in top_output.lines() {
-        if !line.contains("CPU usage") {
-            continue;
-        }
-        let Some(user_at) = line.find("% user") else {
-            continue;
-        };
-        let Some(user) = number_before(line, user_at) else {
-            continue;
-        };
-        let tail_from = user_at + "% user".len();
-        let Some(sys_at) = line[tail_from..].find("% sys").map(|at| at + tail_from) else {
-            continue;
-        };
-        let Some(sys) = number_before(line, sys_at) else {
-            continue;
-        };
-        latest = Some(lattice_core::pytext::round_to(user + sys, 1));
-    }
-    latest
-}
-
-fn number_before(line: &str, end: usize) -> Option<f64> {
-    let bytes = line.as_bytes();
-    let mut start = end;
-    while start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.') {
-        start -= 1;
-    }
-    if start == end {
-        return None;
-    }
-    line[start..end].parse().ok()
-}
-
-pub fn parse_ram_percent(vm_stat_output: &str) -> f64 {
-    const KEYS: [&str; 5] = [
-        "Pages free",
-        "Pages active",
-        "Pages inactive",
-        "Pages wired down",
-        "Pages occupied by compressor",
-    ];
-    let mut pages: BTreeMap<&str, u64> = BTreeMap::new();
-    for line in vm_stat_output.lines() {
-        for key in KEYS {
-            if line.starts_with(key) {
-                if let Some(count) = first_integer(line) {
-                    pages.insert(key, count);
-                }
-            }
-        }
-    }
-    let total: u64 = pages.values().sum();
-    if total == 0 {
-        return 0.0;
-    }
-    let used = total - pages.get("Pages free").copied().unwrap_or(0);
-    lattice_core::pytext::round_to(used as f64 / total as f64 * 100.0, 1)
-}
-
-fn first_integer(line: &str) -> Option<u64> {
-    let bytes = line.as_bytes();
-    let start = bytes.iter().position(u8::is_ascii_digit)?;
-    let end = bytes[start..]
-        .iter()
-        .position(|byte| !byte.is_ascii_digit())
-        .map(|offset| start + offset)
-        .unwrap_or(bytes.len());
-    line[start..end].parse().ok()
+async fn sample_cpu_percent() -> Option<f64> {
+    let first = lattice_sys::cpu_ticks()?;
+    tokio::time::sleep(CPU_SAMPLE_WINDOW).await;
+    let second = lattice_sys::cpu_ticks()?;
+    second.busy_percent_since(&first)
 }
 
 pub fn host_capacity_readiness(cpu_pct: f64, ram_pct: f64, gpu_mem_pct: f64) -> &'static str {

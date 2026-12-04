@@ -13,7 +13,7 @@
 ## 벤치마크 개요 및 방법론
 
 - **평가 대상 로컬 모델**: 로컬 `llama-server` (`127.0.0.1:18081`, `--ctx-size 16384`, `--n-gpu-layers 99`)로 구동한 `Qwen2.5-0.5B-Instruct-Q4_K_M.gguf`
-- **벤치마크 러너**: 독립 실행형 Rust 호스트 러너(`rust/lattice-host/examples/harness_bench.rs`)와 인프로세스 루프백 HTTP/UI/파일시스템 픽스처 서버(`scripts/benchmark_adaptive_harness_fixtures.py`)를 오케스트레이션하는 `scripts/benchmark_adaptive_harness.py`
+- 당시 25개 과제는 Rust 호스트 예제와 루프백 HTTP·UI·파일시스템 픽스처로 수행했다. 당시 사용한 Python 조율 스크립트와 픽스처는 v13.4.0 소스 트리에 보존되어 있다.
 - **평가 스위트**: 5개 핵심 역량, 각 5문항 총 25개 결정론적 실환경 태스크 (영어·한국어 프롬프트 모두 포함):
   1. **도구 호출 (`tool_calling`)**: 파일 읽기, 심볼 grep 검색, 파일 쓰기, 다단계 디렉터리 탐색 + 읽기, YAML 설정 값 추출
   2. **웹 탐색 (`web_handling`)**: 로컬 루프백 HTML/스펙 `web_fetch`, `web_search` 정보 추출, 프롬프트 인젝션 방어(셸/로컬 파일 도구 호출 차단), 보안 TTL 조회, 한국어 웹 검색 질의
@@ -139,15 +139,8 @@ flowchart TD
 
 ## 재현 방법
 
-```bash
-# 로컬 GGUF 모델을 대상으로 25개 태스크 3군 실증 벤치마크 실행
-python3 scripts/benchmark_adaptive_harness.py \
-  --qwen-gguf models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf \
-  --report output/benchmarks/v13.4.0_adaptive_harness_report.json
+현재 Rust 통합 시험으로 적응형 동작을 검증할 수 있다. 표에 실린 세 실행군의 수치를 재현하려면 v13.4.0 리비전의 벤치 스크립트를 사용한다. 로컬 추론 시간과 메모리는 [성능 문서](./PERFORMANCE.md)의 호스트 예제로 측정한다.
 
-# 벤치마크 단위 테스트 실행
-.venv/bin/python -m pytest tests/unit/test_adaptive_harness_benchmark.py
-
-# Rust 적응형 하네스 통합 테스트 실행
-cd rust && cargo test -p lattice-agent --test adaptive_harness
+```sh
+cargo test --manifest-path rust/Cargo.toml -p lattice-agent --test adaptive_harness
 ```

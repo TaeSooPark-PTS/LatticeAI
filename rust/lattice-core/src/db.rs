@@ -104,6 +104,96 @@ pub fn open_read_write(path: &Path) -> Result<Connection, CoreError> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SqliteRole {
+    Ledger,
+    KnowledgeGraphWrite,
+    KnowledgeGraphRead,
+    DerivedIndex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SqliteTuneOptions {
+    pub role: SqliteRole,
+    pub small_ram: bool,
+    pub allow_mmap: bool,
+    pub soft_heap_limit_bytes: Option<u64>,
+}
+
+impl SqliteTuneOptions {
+    pub fn for_role(role: SqliteRole) -> Self {
+        Self {
+            role,
+            small_ram: false,
+            allow_mmap: !matches!(role, SqliteRole::Ledger),
+            soft_heap_limit_bytes: None,
+        }
+    }
+
+    pub fn cache_kib(self) -> i64 {
+        match self.role {
+            SqliteRole::Ledger => 8 * 1024,
+            SqliteRole::KnowledgeGraphWrite => 32 * 1024,
+            SqliteRole::KnowledgeGraphRead | SqliteRole::DerivedIndex => 16 * 1024,
+        }
+    }
+
+    pub fn mmap_bytes(self) -> u64 {
+        if !self.allow_mmap || matches!(self.role, SqliteRole::Ledger) {
+            0
+        } else {
+            256 * 1024 * 1024
+        }
+    }
+
+    pub fn synchronous_mode(self) -> Option<&'static str> {
+        match self.role {
+            SqliteRole::Ledger | SqliteRole::KnowledgeGraphWrite => Some("FULL"),
+            SqliteRole::DerivedIndex => Some("NORMAL"),
+            SqliteRole::KnowledgeGraphRead => None,
+        }
+    }
+}
+
+pub fn configure_connection(conn: &Connection, opts: SqliteTuneOptions) -> Result<(), CoreError> {
+    if let Some(sync_mode) = opts.synchronous_mode() {
+        conn.execute_batch(&format!("PRAGMA synchronous={sync_mode};"))?;
+    }
+    let cache_kib = opts.cache_kib();
+    let mmap_bytes = opts.mmap_bytes();
+    let temp_store = if opts.small_ram { "FILE" } else { "DEFAULT" };
+    conn.execute_batch(&format!(
+        "PRAGMA cache_size=-{cache_kib}; PRAGMA mmap_size={mmap_bytes}; PRAGMA temp_store={temp_store};"
+    ))?;
+    if let Some(limit) = opts.soft_heap_limit_bytes {
+        let _ = conn.execute_batch(&format!("PRAGMA soft_heap_limit={limit};"));
+    }
+    Ok(())
+}
+
+pub fn shrink_connection_memory(conn: &Connection) -> Result<(), CoreError> {
+    conn.execute_batch("PRAGMA shrink_memory;")?;
+    Ok(())
+}
+
+pub fn optimize_connection(conn: &Connection) -> Result<(), CoreError> {
+    conn.execute_batch("PRAGMA optimize;")?;
+    Ok(())
+}
+
+pub fn open_with_role(
+    path: &Path,
+    access: Access,
+    opts: SqliteTuneOptions,
+) -> Result<Connection, CoreError> {
+    let conn = match access {
+        Access::Read => open_read_only(path)?,
+        Access::Write => open_read_write(path)?,
+    };
+    configure_connection(&conn, opts)?;
+    Ok(conn)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     Read,
     Write,
@@ -183,6 +273,19 @@ impl Pool {
         if let Ok(mut inner) = self.inner.lock() {
             inner.slots.clear();
         }
+    }
+
+    pub fn shrink_idle_memory(&self) -> usize {
+        let Ok(inner) = self.inner.lock() else {
+            return 0;
+        };
+        let mut shrunk = 0usize;
+        for slot in &inner.slots {
+            if shrink_connection_memory(&slot.conn).is_ok() {
+                shrunk += 1;
+            }
+        }
+        shrunk
     }
 
     fn open_fresh(&self) -> Result<Connection, CoreError> {

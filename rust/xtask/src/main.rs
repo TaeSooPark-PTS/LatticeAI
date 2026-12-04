@@ -1,3 +1,5 @@
+mod boundary;
+mod layers;
 mod move_proof;
 
 use std::env;
@@ -316,7 +318,17 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             None => Err("usage: cargo xtask bump-version (--check | X.Y.Z)".into()),
         },
         Some("release-check") => run_release_check(&root),
-        _ => Err("usage: cargo xtask <check|bump-version|release-check|move-proof>".into()),
+        Some("layers") => {
+            let strict = args.iter().skip(1).any(|arg| arg == "--strict");
+            layers::run(&root, strict)
+        }
+        Some("harness-boundary") => {
+            let strict = args.iter().skip(1).any(|arg| arg == "--strict");
+            boundary::run(&root, strict)
+        }
+        _ => Err(
+            "usage: cargo xtask <check|bump-version|release-check|move-proof|layers|harness-boundary>".into(),
+        ),
     }
 }
 

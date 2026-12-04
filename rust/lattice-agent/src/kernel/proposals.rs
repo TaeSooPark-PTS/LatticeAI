@@ -7,16 +7,10 @@ use crate::kernel::policy::ToolPolicy;
 use crate::parse::pystr::{char_slice, is_truthy, py_str};
 use crate::tools::sandbox::Workspace;
 
-#[path = "proposals_store.rs"]
-mod store;
-pub use store::{
+pub use lattice_governance_core::proposals::{
     document_writer, install_document_writer, DocumentWriter, JsonProposalStore, NewReviewItem,
-    ProposalStore,
+    ProposalStore, MAX_DIFF_LINES, MAX_STAGED_BYTES, SMALL_TIER_DIFF_LINES,
 };
-
-pub const MAX_STAGED_BYTES: usize = 400_000;
-pub const MAX_DIFF_LINES: usize = 400;
-pub const SMALL_TIER_DIFF_LINES: usize = 40;
 
 pub const GOVERNED_TOOLS: [&str; 2] = ["edit_file", "write_file"];
 

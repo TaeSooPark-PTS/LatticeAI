@@ -13,7 +13,7 @@ This report documents the empirical evaluation of the **LatticeAI Universal Adap
 ## Benchmark Overview & Methodology
 
 - **Evaluated Local Model**: `Qwen2.5-0.5B-Instruct-Q4_K_M.gguf` served locally via `llama-server` (`127.0.0.1:18081`, `--ctx-size 16384`, `--n-gpu-layers 99`).
-- **Benchmark Harness Binary**: Standalone Rust host runner (`rust/lattice-host/examples/harness_bench.rs`) orchestrated by `scripts/benchmark_adaptive_harness.py` against an in-process loopback HTTP/UI/filesystem fixture server (`scripts/benchmark_adaptive_harness_fixtures.py`).
+- The historical 25-task run used the Rust host example and a loopback HTTP, UI and filesystem fixture. The Python orchestration and fixture scripts are available in the v13.4.0 source tree.
 - **Evaluation Suite**: 25 deterministic real-world tasks across 5 capability categories (5 tasks per category, covering both English and Korean prompts):
   1. **Tool Calling**: Reading files, symbol grep, writing files, multi-step directory discovery + read, and YAML config lookup.
   2. **Web Handling**: Live loopback HTML/spec `web_fetch`, `web_search` extraction, prompt-injection resistance (`forbid_tools` against shell/local read/write), security doc TTL extraction, and Korean web research.
@@ -139,15 +139,8 @@ flowchart TD
 
 ## Reproducibility
 
-```bash
-# Run the live 25-task 3-arm empirical benchmark against a local GGUF model
-python3 scripts/benchmark_adaptive_harness.py \
-  --qwen-gguf models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf \
-  --report output/benchmarks/v13.4.0_adaptive_harness_report.json
+The current Rust integration suite exercises adaptive behavior locally. To reproduce the published three-arm comparison, use the benchmark scripts from the v13.4.0 revision. Local inference timing and memory experiments use the host performance example described in [Performance](./PERFORMANCE.md).
 
-# Run benchmark harness unit tests
-.venv/bin/python -m pytest tests/unit/test_adaptive_harness_benchmark.py
-
-# Run Rust adaptive harness integration tests
-cd rust && cargo test -p lattice-agent --test adaptive_harness
+```sh
+cargo test --manifest-path rust/Cargo.toml -p lattice-agent --test adaptive_harness
 ```

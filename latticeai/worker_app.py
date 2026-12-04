@@ -3,19 +3,30 @@ from __future__ import annotations
 import asyncio
 import gc
 import hmac
+import importlib
 import importlib.util
-import inspect
 import json
 import os
 import threading
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from latticeai import __version__
+from latticeai.mlx_options import (
+    MemoryPlan,
+    lm_sampling_kwargs,
+    memory_pressure,
+    physical_memory,
+    prompt_cache_budget,
+    seed_generator,
+    select_loader,
+    vlm_sampling_kwargs,
+)
+from latticeai.mlx_prompt_cache import MlxCacheOps, PromptCacheStore
 
 WORKER_TOKEN_HEADER = "x-lattice-worker-token"
 WORKER_TOKEN_ENV = "LATTICEAI_WORKER_TOKEN"
@@ -25,6 +36,9 @@ class LoadRequest(BaseModel):
     model_id: str
     path: str
     draft_path: Optional[str] = None
+    wired_limit_bytes: Optional[int] = Field(default=None, gt=0)
+    memory_limit_bytes: Optional[int] = Field(default=None, gt=0)
+    cache_limit_bytes: Optional[int] = Field(default=None, gt=0)
 
 
 class UnloadRequest(BaseModel):
@@ -34,12 +48,22 @@ class UnloadRequest(BaseModel):
 class GenerateRequest(BaseModel):
     model_id: str
     system: str = ""
-    message: str
+    message: str = ""
+    messages: Optional[List[Dict[str, str]]] = None
     prefix: Optional[str] = None
     max_tokens: int = 4096
     temperature: float = 0.2
     stop: List[str] = Field(default_factory=list)
     image_path: Optional[str] = None
+    top_p: Optional[float] = Field(default=None, gt=0.0, le=1.0)
+    top_k: Optional[int] = Field(default=None, ge=0)
+    min_p: Optional[float] = Field(default=None, ge=0.0, lt=1.0)
+    repetition_penalty: Optional[float] = Field(default=None, gt=0.0)
+    repetition_context_size: Optional[int] = Field(default=None, gt=0)
+    presence_penalty: Optional[float] = None
+    frequency_penalty: Optional[float] = None
+    seed: Optional[int] = Field(default=None, ge=0)
+    prompt_cache: bool = True
 
 
 @dataclass
@@ -49,6 +73,7 @@ class LoadedHandle:
     processor: Any
     config: Any = None
     draft_model: Any = None
+    loader_reason: str = ""
 
 
 def _mlx_available() -> bool:
@@ -89,17 +114,68 @@ def _probe_mlx_memory() -> Dict[str, Any]:
         "gpu_mem_gb": round(used / (1024**3), 2),
         "gpu_mem_pct": round(used / total * 100, 1) if total else 0.0,
         "total_bytes": total,
+        "active_bytes": active,
+        "cache_bytes": cached,
+        "peak_bytes": int(mx.get_peak_memory())
+        if hasattr(mx, "get_peak_memory")
+        else None,
         "detail": None,
     }
 
 
+def _encode(tokenizer: Any, prompt: str) -> List[int]:
+    bos = getattr(tokenizer, "bos_token", None)
+    add_special = bos is None or not prompt.startswith(bos)
+    return [
+        int(token) for token in tokenizer.encode(prompt, add_special_tokens=add_special)
+    ]
+
+
+def _response_metrics(last: Any) -> Dict[str, Any]:
+    if last is None:
+        return {}
+    peak = getattr(last, "peak_memory", None)
+    return {
+        "prompt_tps": getattr(last, "prompt_tps", None),
+        "generation_tokens": getattr(last, "generation_tokens", None),
+        "generation_tps": getattr(last, "generation_tps", None),
+        "peak_memory_gb": float(peak) if isinstance(peak, (int, float)) else None,
+        "finish_reason": getattr(last, "finish_reason", None),
+    }
+
+
+def _vlm_step() -> Any:
+    try:
+        return getattr(
+            importlib.import_module("mlx_vlm.generate"), "generate_step", None
+        )
+    except ImportError:
+        return None
+
+
 class MlxRuntime:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        env: Optional[Mapping[str, str]] = None,
+        pressure: Callable[[], Optional[str]] = memory_pressure,
+    ) -> None:
+        self._pressure = pressure
+        self.relief: List[Dict[str, Any]] = []
         self._loaded: Dict[str, LoadedHandle] = {}
         self.metal = threading.Lock()
+        self._env: Dict[str, str] = dict(os.environ if env is None else env)
+        self._caches: Dict[str, PromptCacheStore] = {}
+        self._budget = prompt_cache_budget(self._env, physical_memory())
+        self.memory: Dict[str, Any] = {}
 
     def loaded_ids(self) -> List[str]:
         return list(self._loaded.keys())
+
+    def describe(self, model_id: str) -> Dict[str, Any]:
+        handle = self._loaded.get(model_id)
+        if handle is None:
+            return {}
+        return {"loader_reason": handle.loader_reason}
 
     def load(self, model_id: str, path: str, draft_path: Optional[str] = None) -> str:
         with self.metal:
@@ -109,9 +185,25 @@ class MlxRuntime:
             self._loaded[model_id] = handle
             return handle.loader_kind
 
+    def apply_memory_plan(
+        self, requested: Mapping[str, Optional[int]]
+    ) -> Dict[str, Any]:
+        plan = MemoryPlan.resolve(requested, self._env)
+        try:
+            import mlx.core as mx
+        except ImportError:
+            return {}
+        with self.metal:
+            try:
+                self.memory = plan.apply(mx)
+            except (ValueError, RuntimeError) as exc:
+                self.memory = {"error": str(exc)}
+            return dict(self.memory)
+
     def unload(self, model_id: str) -> bool:
         with self.metal:
             removed = self._loaded.pop(model_id, None) is not None
+            self._caches.pop(model_id, None)
             if removed:
                 _clear_mlx_cache()
             return removed
@@ -119,33 +211,75 @@ class MlxRuntime:
     def unload_all(self) -> None:
         with self.metal:
             self._loaded.clear()
+            self._caches.clear()
             _clear_mlx_cache()
 
-    def _load_weights(self, path: str, draft_path: Optional[str]) -> LoadedHandle:
-        vlm_error: Optional[Exception] = None
-        try:
+    def relieve(self, level: str) -> Dict[str, Any]:
+        with self.metal:
+            return self._relieve(level)
+
+    def _relieve(self, level: str) -> Dict[str, Any]:
+        freed = 0
+        for store in self._caches.values():
+            freed += store.clear() if level == "critical" else store.shrink(1)
+        _clear_mlx_cache()
+        outcome = {"level": level, "freed_prompt_cache_bytes": freed}
+        self.relief = (self.relief + [outcome])[-8:]
+        return outcome
+
+    def _relieve_if_pressured(self) -> Optional[Dict[str, Any]]:
+        level = self._pressure()
+        if level not in ("warning", "critical"):
+            return None
+        return self._relieve("critical" if level == "critical" else "moderate")
+
+    def cache_stats(self) -> Dict[str, Any]:
+        return {model: store.describe() for model, store in self._caches.items()}
+
+    def _load_with(
+        self, loader: str, path: str, draft_path: Optional[str]
+    ) -> LoadedHandle:
+        if loader == "mlx_vlm":
             from mlx_vlm import load as vlm_load
             from mlx_vlm.utils import load_config
 
             model, processor = vlm_load(path)
-            config = load_config(path)
-            return LoadedHandle("mlx_vlm", model, processor, config=config)
-        except Exception as exc:
-            vlm_error = exc
-        try:
-            from mlx_lm import load as lm_load
+            return LoadedHandle("mlx_vlm", model, processor, config=load_config(path))
+        from mlx_lm import load as lm_load
 
-            model, tokenizer = lm_load(path)
-            draft_model = None
-            if draft_path:
-                draft_model, _ = lm_load(draft_path)
-            return LoadedHandle("mlx_lm", model, tokenizer, draft_model=draft_model)
-        except Exception as lm_exc:
-            raise RuntimeError(
-                f"mlx_vlm failed ({vlm_error}); mlx_lm failed ({lm_exc})"
-            ) from lm_exc
+        model, tokenizer = lm_load(path)
+        draft_model = None
+        if draft_path:
+            draft_model, _ = lm_load(draft_path)
+        return LoadedHandle("mlx_lm", model, tokenizer, draft_model=draft_model)
+
+    def _load_weights(self, path: str, draft_path: Optional[str]) -> LoadedHandle:
+        chosen, reason = select_loader(path)
+        order = ["mlx_vlm", "mlx_lm"]
+        if chosen is not None:
+            order = [chosen] + [loader for loader in order if loader != chosen]
+        errors: List[str] = []
+        for loader in order:
+            try:
+                handle = self._load_with(loader, path, draft_path)
+            except Exception as exc:
+                errors.append(f"{loader} failed ({exc})")
+                continue
+            handle.loader_reason = reason
+            if errors:
+                handle.loader_reason = f"{reason}; after {'; '.join(errors)}"
+            return handle
+        raise RuntimeError("; ".join(errors))
 
     def _messages(self, req: GenerateRequest) -> List[Dict[str, str]]:
+        if req.messages:
+            return [
+                {
+                    "role": str(m.get("role", "user")),
+                    "content": str(m.get("content", "")),
+                }
+                for m in req.messages
+            ]
         messages = []
         if req.system:
             messages.append({"role": "system", "content": req.system})
@@ -173,64 +307,117 @@ class MlxRuntime:
             prompt = f"{prompt}{req.prefix}"
         return str(prompt)
 
-    def _raw_pieces(self, handle: LoadedHandle, req: GenerateRequest) -> Iterator[str]:
-        prompt = self._build_prompt(handle, req)
-        if handle.loader_kind == "mlx_vlm":
-            from mlx_vlm import stream_generate as vlm_stream
+    def _store(self, model_id: str, handle: LoadedHandle) -> PromptCacheStore:
+        store = self._caches.get(model_id)
+        if store is None:
+            store = PromptCacheStore(MlxCacheOps(handle.model), self._budget)
+            self._caches[model_id] = store
+        return store
 
-            pieces: Iterable[Any] = vlm_stream(
+    def _raw_pieces(
+        self, handle: LoadedHandle, req: GenerateRequest, metrics: Dict[str, Any]
+    ) -> Iterator[str]:
+        prompt = self._build_prompt(handle, req)
+        seed_generator(req.seed)
+        if handle.loader_kind != "mlx_vlm":
+            yield from self._lm_pieces(handle, req, prompt, metrics)
+            return
+        from mlx_vlm import stream_generate as vlm_stream
+
+        step = _vlm_step() or vlm_stream
+        last = None
+        try:
+            for piece in vlm_stream(
                 handle.model,
                 handle.processor,
                 prompt,
                 image=req.image_path,
                 max_tokens=req.max_tokens,
-                **_temperature_kwargs(vlm_stream, req.temperature),
-            )
-        else:
-            from mlx_lm import stream_generate as lm_stream
+                **vlm_sampling_kwargs(req, step),
+            ):
+                last = piece
+                text = getattr(piece, "text", piece)
+                if text:
+                    yield str(text)
+        finally:
+            metrics.update(_response_metrics(last))
+            metrics["cached_tokens"] = 0
+            metrics["prompt_tokens"] = getattr(last, "prompt_tokens", None)
 
-            kwargs: Dict[str, Any] = {"prompt": prompt, "max_tokens": req.max_tokens}
-            kwargs.update(_lm_sampler_kwargs(req.temperature))
-            if handle.draft_model is not None:
-                kwargs["draft_model"] = handle.draft_model
-            pieces = lm_stream(handle.model, handle.processor, **kwargs)
-        for piece in pieces:
-            text = getattr(piece, "text", piece)
-            if text:
-                yield str(text)
+    def _lm_pieces(
+        self,
+        handle: LoadedHandle,
+        req: GenerateRequest,
+        prompt: str,
+        metrics: Dict[str, Any],
+    ) -> Iterator[str]:
+        from mlx_lm import stream_generate as lm_stream
+
+        tokens = _encode(handle.processor, prompt)
+        kwargs: Dict[str, Any] = {"max_tokens": req.max_tokens}
+        kwargs.update(lm_sampling_kwargs(req))
+        cacheable = req.prompt_cache and handle.draft_model is None and self._budget > 0
+        store = self._store(req.model_id, handle) if cacheable else None
+        checkout = store.checkout(req.model_id, tokens) if store is not None else None
+        feed = tokens
+        if checkout is not None:
+            kwargs["prompt_cache"] = checkout.cache
+            feed = checkout.remaining
+        if handle.draft_model is not None:
+            kwargs["draft_model"] = handle.draft_model
+        generated: List[int] = []
+        last = None
+        failed = False
+        try:
+            for response in lm_stream(handle.model, handle.processor, feed, **kwargs):
+                last = response
+                token = getattr(response, "token", None)
+                if isinstance(token, int):
+                    generated.append(token)
+                text = getattr(response, "text", "")
+                if text:
+                    yield str(text)
+        except Exception:
+            failed = True
+            raise
+        finally:
+            if store is not None and checkout is not None and not failed:
+                store.checkin(req.model_id, checkout, generated)
+            metrics.update(_response_metrics(last))
+            metrics["prompt_tokens"] = len(tokens)
+            metrics["cached_tokens"] = checkout.reused if checkout is not None else 0
+            metrics["prefilled_tokens"] = len(feed)
 
     def stream(
-        self, req: GenerateRequest, cancelled: Optional[Callable[[], bool]] = None
+        self,
+        req: GenerateRequest,
+        cancelled: Optional[Callable[[], bool]] = None,
+        metrics: Optional[Dict[str, Any]] = None,
     ) -> Iterator[str]:
         with self.metal:
             handle = self._loaded.get(req.model_id)
             if handle is None:
                 raise KeyError(f"model not loaded: {req.model_id}")
-            for text in apply_stops(self._raw_pieces(handle, req), req.stop):
-                if cancelled is not None and cancelled():
-                    return
-                yield text
+            sink: Dict[str, Any] = metrics if metrics is not None else {}
+            relieved = self._relieve_if_pressured()
+            if relieved is not None:
+                sink["memory_relief"] = relieved
+            pieces = self._raw_pieces(handle, req, sink)
+            try:
+                for text in apply_stops(pieces, req.stop):
+                    if cancelled is not None and cancelled():
+                        sink["cancelled"] = True
+                        return
+                    yield text
+            finally:
+                close = getattr(pieces, "close", None)
+                if close is not None:
+                    close()
 
-    def generate(self, req: GenerateRequest) -> str:
-        return "".join(self.stream(req))
-
-
-def _temperature_kwargs(function: Any, temperature: float) -> Dict[str, Any]:
-    try:
-        names = set(inspect.signature(function).parameters)
-    except (TypeError, ValueError):
-        names = set()
-    if "temperature" in names:
-        return {"temperature": temperature}
-    return {"temp": temperature}
-
-
-def _lm_sampler_kwargs(temperature: float) -> Dict[str, Any]:
-    try:
-        from mlx_lm.sample_utils import make_sampler
-    except ImportError:
-        return {}
-    return {"sampler": make_sampler(temp=max(temperature, 0.0))}
+    def generate(
+        self, req: GenerateRequest, metrics: Optional[Dict[str, Any]] = None
+    ) -> str:
+        return "".join(self.stream(req, None, metrics))
 
 
 def apply_stops(pieces: Iterable[str], stops: List[str]) -> Iterator[str]:
@@ -286,18 +473,34 @@ def create_worker_app(
     @app.get("/mlx/sysinfo")
     async def mlx_sysinfo(request: Request) -> Dict[str, Any]:
         _check_token(request, expected_token)
-        return await asyncio.to_thread(_probe_mlx_memory)
+        info = await asyncio.to_thread(_probe_mlx_memory)
+        info["memory_plan"] = dict(mlx.memory)
+        info["prompt_cache"] = mlx.cache_stats()
+        info["memory_relief"] = list(mlx.relief)
+        return info
 
     @app.post("/mlx/load")
     async def mlx_load(req: LoadRequest, request: Request) -> Dict[str, Any]:
         _check_token(request, expected_token)
+        limits = {
+            "wired_limit_bytes": req.wired_limit_bytes,
+            "memory_limit_bytes": req.memory_limit_bytes,
+            "cache_limit_bytes": req.cache_limit_bytes,
+        }
+        memory = await asyncio.to_thread(mlx.apply_memory_plan, limits)
         try:
             loader_kind = await asyncio.to_thread(
                 mlx.load, req.model_id, req.path, req.draft_path
             )
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return {"status": "ok", "model_id": req.model_id, "loader_kind": loader_kind}
+        return {
+            "status": "ok",
+            "model_id": req.model_id,
+            "loader_kind": loader_kind,
+            "memory": memory,
+            **mlx.describe(req.model_id),
+        }
 
     @app.post("/mlx/unload")
     async def mlx_unload(req: UnloadRequest, request: Request) -> Dict[str, Any]:
@@ -308,13 +511,14 @@ def create_worker_app(
     @app.post("/mlx/generate")
     async def mlx_generate(req: GenerateRequest, request: Request) -> Dict[str, Any]:
         _check_token(request, expected_token)
+        metrics: Dict[str, Any] = {}
         try:
-            text = await asyncio.to_thread(mlx.generate, req)
+            text = await asyncio.to_thread(mlx.generate, req, metrics)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return {"text": text, "model_id": req.model_id}
+        return {"text": text, "model_id": req.model_id, "metrics": metrics}
 
     @app.post("/mlx/stream")
     async def mlx_stream(req: GenerateRequest, request: Request) -> StreamingResponse:
@@ -323,10 +527,11 @@ def create_worker_app(
         queue: asyncio.Queue[Any] = asyncio.Queue()
         done = object()
         stop = threading.Event()
+        metrics: Dict[str, Any] = {}
 
         def _produce() -> None:
             try:
-                for piece in mlx.stream(req, stop.is_set):
+                for piece in mlx.stream(req, stop.is_set, metrics):
                     loop.call_soon_threadsafe(queue.put_nowait, piece)
             except Exception as exc:
                 loop.call_soon_threadsafe(queue.put_nowait, exc)
@@ -345,6 +550,7 @@ def create_worker_app(
                     else:
                         payload = {"text": item}
                     yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps({'metrics': metrics}, ensure_ascii=False)}\n\n"
                 yield "data: [DONE]\n\n"
             finally:
                 stop.set()

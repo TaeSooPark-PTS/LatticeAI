@@ -6,7 +6,7 @@ use super::*;
 use crate::kernel::agentloop::guided;
 use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::AgentState;
-use crate::kernel::transcript::{compact_transcript, files_written};
+
 use crate::parse::pystr::{is_truthy, py_str};
 use crate::seam::worker::ToolOutcome;
 
@@ -425,74 +425,7 @@ Send it again with that argument's value."
         req: &RunRequest,
         profile: AgentProfile,
     ) -> String {
-        let active: Vec<String> = ctx
-            .corrections
-            .iter()
-            .rev()
-            .take(3)
-            .rev()
-            .map(py_str)
-            .collect();
-        let corrections_hint = if active.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n\nCritic corrections from previous attempt:\n{}",
-                active
-                    .iter()
-                    .map(|hint| format!("- {hint}"))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        };
-        let budget = self.deps.transcript_budget;
-        let window = budget.window.min(profile.transcript_window);
-        let bounded = compact_transcript(
-            &ctx.transcript,
-            window,
-            budget.result_chars.min(profile.result_chars),
-        );
-        let conversation_block = if profile.lean_context {
-            String::new()
-        } else {
-            let recent = req
-                .recent_conversation
-                .as_deref()
-                .filter(|text| !text.is_empty())
-                .unwrap_or("(none)");
-            format!("\n\nRecent conversation:\n{recent}")
-        };
-        let written = files_written(&ctx.transcript, &self.deps.file_create_actions);
-        let written_hint = if written.is_empty() || profile.lean_context {
-            String::new()
-        } else {
-            format!(
-                "\n\nFiles written by this run so far (they exist in the workspace now):\n{}",
-                written
-                    .iter()
-                    .map(|path| format!("- {path}"))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        };
-        format!(
-            "{}\n\n[LANGUAGE HINT: {}]\nWorkspace root: {}{}\n\nPLAN:\n{}{}{}\
-\n\nUser request: {}{}\n\nExecution transcript:\n{}",
-            self.deps.prompts.executor_prompt(
-                profile,
-                &self.prompt_action_names_with_ctx(ctx, &req.message, profile),
-                &req.skills,
-            ),
-            req.language_hint,
-            self.deps.workspace.root().display(),
-            self.project_block(ctx),
-            serde_json::to_string(&Value::Object(ctx.plan.clone())).unwrap_or_default(),
-            written_hint,
-            conversation_block,
-            req.message,
-            corrections_hint,
-            serde_json::to_string_pretty(&Value::Array(bounded)).unwrap_or_default(),
-        )
+        self.executor_frame(ctx, req, profile).legacy()
     }
 
     pub fn prompt_action_names(&self, request: &str) -> Vec<String> {

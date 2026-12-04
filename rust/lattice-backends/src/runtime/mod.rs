@@ -1,8 +1,12 @@
 pub mod catalog;
+pub mod context_plan;
+pub mod fit_planner;
 pub mod hf;
 pub mod hf_fetch;
 pub mod image;
+pub mod llama_server;
 pub mod load;
+pub mod manifest;
 pub mod mlx;
 pub mod progress;
 pub mod prompt;
@@ -15,13 +19,16 @@ pub mod view;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use lattice_harness_api::model::SamplingParams;
 use serde_json::{json, Value};
 
 use mlx::{MlxClient, MlxPrompt};
 use progress::DownloadBoard;
-use prompt::{apply_prefix, apply_stop_strings, normalize_branding, system_for};
+use prompt::{
+    apply_prefix, apply_stop_strings, normalize_branding, system_for, BrandingNormalizer,
+};
 use registry::{LoadedModel, ModelRegistry};
-use remote::ChatTurn;
+use remote::{ChatTurn, WireMessage};
 use servers::{HostFacts, ServerManager};
 
 pub type SharedEnv = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -74,6 +81,7 @@ pub struct Generation {
     pub model_id: Option<String>,
     pub message: String,
     pub context: Option<String>,
+    pub messages: Vec<WireMessage>,
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: Vec<String>,
@@ -81,6 +89,7 @@ pub struct Generation {
     pub image_data: Option<String>,
     pub cite_sources: bool,
     pub document: bool,
+    pub sampling: Option<SamplingParams>,
 }
 
 impl Generation {
@@ -89,6 +98,7 @@ impl Generation {
             model_id: None,
             message: message.into(),
             context: None,
+            messages: Vec::new(),
             max_tokens: 4096,
             temperature: 0.2,
             stop: Vec::new(),
@@ -96,6 +106,7 @@ impl Generation {
             image_data: None,
             cite_sources: true,
             document: false,
+            sampling: None,
         }
     }
 
@@ -116,6 +127,77 @@ impl Generation {
     }
 }
 
+impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
+    fn from(value: &Generation) -> Self {
+        use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
+        use lattice_harness_api::ids::ModelId;
+        use lattice_harness_api::model::{
+            ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
+        };
+
+        let mut segments = Vec::new();
+        let system = value.system();
+        if !system.is_empty() {
+            segments.push(PromptSegment {
+                category: ContextCategory::SystemPolicy,
+                stability: Stability::Static,
+                message: ChatMessage::text(Role::System, system),
+            });
+        }
+        if !value.messages.is_empty() {
+            for wire in &value.messages {
+                let role = match wire.role.as_str() {
+                    "system" => Role::System,
+                    "assistant" => Role::Assistant,
+                    "tool" => Role::Tool,
+                    _ => Role::User,
+                };
+                if role == Role::System {
+                    continue;
+                }
+                segments.push(PromptSegment {
+                    category: ContextCategory::History,
+                    stability: Stability::History,
+                    message: ChatMessage::text(role, wire.content.clone()),
+                });
+            }
+        }
+        if !value.message.is_empty() || value.messages.is_empty() {
+            segments.push(PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, value.message.clone()),
+            });
+        }
+        let task = if value.cite_sources {
+            TaskClass::GroundedAnswer
+        } else {
+            TaskClass::Chat
+        };
+        let stops = value.stops();
+        let sampling = match &value.sampling {
+            Some(params) => SamplingIntent::Override(params.clone()),
+            None => SamplingIntent::Override(SamplingParams {
+                temperature: value.temperature as f32,
+                max_tokens: value.max_tokens,
+                stop: stops.clone(),
+                ..SamplingParams::default()
+            }),
+        };
+        let mut req = Self::new(task, segments);
+        req.model = value
+            .model_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .map(ModelId::new);
+        req.max_tokens = value.max_tokens;
+        req.stop = stops;
+        req.prefill = value.prefix.clone().unwrap_or_default();
+        req.sampling = sampling;
+        req
+    }
+}
+
 pub struct ModelRuntime {
     config: RuntimeConfig,
     client: reqwest::Client,
@@ -128,12 +210,21 @@ pub struct ModelRuntime {
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
 
 impl ModelRuntime {
-    pub fn new(config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
+    pub fn new(mut config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
             .and_then(|value| value.trim().parse::<usize>().ok())
             .unwrap_or(1);
+        let servers = ServerManager::new(client.clone()).with_log_dir(
+            config
+                .scratch_dir
+                .parent()
+                .map(|data| data.join("logs").join("engines")),
+        );
+        let published = servers.published();
+        let base = Arc::clone(&config.env);
+        config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
         Self {
-            servers: ServerManager::new(client.clone()),
+            servers,
             registry: ModelRegistry::new(max_local),
             board: DownloadBoard::default(),
             config,
@@ -262,11 +353,13 @@ impl ModelRuntime {
             model_id: model_id.to_string(),
             system: request.system(),
             message: request.message.clone(),
+            messages: request.messages.clone(),
             prefix: request.prefix.clone().filter(|prefix| !prefix.is_empty()),
             max_tokens: request.max_tokens,
             temperature: request.temperature,
             stop: request.stops(),
             image_path,
+            sampling: request.sampling.clone(),
         }
     }
 
@@ -274,10 +367,12 @@ impl ModelRuntime {
         ChatTurn {
             system: request.system(),
             message: request.message.clone(),
+            messages: request.messages.clone(),
             prefix: request.prefix.clone(),
             max_tokens: request.max_tokens,
             temperature: request.temperature,
             stop: request.stops(),
+            sampling: request.sampling.clone(),
         }
     }
 
@@ -354,8 +449,16 @@ impl ModelRuntime {
             );
             return Ok(());
         };
-        let mut forward = |text: String| on_text(normalize_branding(Some(&text)));
-        match model {
+        let mut normalizer = BrandingNormalizer::new();
+        let mut forward = |text: String| {
+            let normalized = normalizer.push(&text);
+            if normalized.is_empty() {
+                true
+            } else {
+                on_text(normalized.into_owned())
+            }
+        };
+        let outcome = match model {
             LoadedModel::Remote {
                 model, endpoint, ..
             } => {
@@ -391,7 +494,15 @@ impl ModelRuntime {
                 drop(image);
                 outcome
             }
+        };
+        drop(forward);
+        if outcome.is_ok() {
+            let tail = normalizer.finish();
+            if !tail.is_empty() {
+                on_text(tail);
+            }
         }
+        outcome
     }
 
     pub async fn sysinfo(&self) -> Value {

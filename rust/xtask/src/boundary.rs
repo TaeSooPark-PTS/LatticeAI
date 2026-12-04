@@ -1,0 +1,211 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+#[derive(Debug, Clone)]
+pub struct BoundaryRule {
+    pub id: String,
+    pub name: String,
+    pub patterns: Vec<String>,
+    pub allowed_prefixes: Vec<String>,
+    pub warn_only_prefixes: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Finding {
+    pub rule_id: String,
+    pub rule_name: String,
+    pub rel_path: String,
+    pub line: usize,
+    pub pattern: String,
+    pub warn_only: bool,
+}
+
+fn read_string_vec(obj: &Value, key: &str) -> Result<Vec<String>, String> {
+    let arr = obj
+        .get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("missing `{key}` array"))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let s = item
+            .as_str()
+            .ok_or_else(|| format!("non-string element in `{key}`"))?;
+        out.push(s.to_string());
+    }
+    Ok(out)
+}
+
+pub fn load_rules(path: &Path) -> Result<Vec<BoundaryRule>, String> {
+    let text =
+        fs::read_to_string(path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|err| format!("invalid JSON in {}: {err}", path.display()))?;
+    if value.get("schema").and_then(Value::as_str) != Some("lattice.harness-boundary.v1") {
+        return Err(format!("unexpected schema in {}", path.display()));
+    }
+    let items = value
+        .get("rules")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("missing rules array in {}", path.display()))?;
+    let mut rules = Vec::with_capacity(items.len());
+    for item in items {
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "rule missing `id`".to_string())?
+            .to_string();
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("rule {id} missing `name`"))?
+            .to_string();
+        rules.push(BoundaryRule {
+            id,
+            name,
+            patterns: read_string_vec(item, "patterns")?,
+            allowed_prefixes: read_string_vec(item, "allowed_prefixes")?,
+            warn_only_prefixes: read_string_vec(item, "warn_only_prefixes")?,
+        });
+    }
+    Ok(rules)
+}
+
+fn collect_src_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if matches!(name, "target" | "tests" | "benches" | "examples") {
+                continue;
+            }
+            collect_src_files(&path, out);
+        } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if file_name.ends_with("_tests.rs") || file_name == "tests.rs" {
+                continue;
+            }
+            if path.components().any(|c| c.as_os_str() == "src") {
+                out.push(path);
+            }
+        }
+    }
+}
+
+fn non_test_prefix(content: &str) -> &str {
+    for marker in ["\n#[cfg(test)]\nmod tests", "\n#[cfg(test)]\nmod "] {
+        if let Some(idx) = content.find(marker) {
+            return &content[..idx];
+        }
+    }
+    content
+}
+
+pub fn scan_text(rel_path: &str, content: &str, rules: &[BoundaryRule]) -> Vec<Finding> {
+    if rel_path.starts_with("rust/xtask/") || rel_path.starts_with("rust/lattice-bench/") {
+        return Vec::new();
+    }
+    let body = non_test_prefix(content);
+    let mut findings = Vec::new();
+    for rule in rules {
+        if rule
+            .allowed_prefixes
+            .iter()
+            .any(|prefix| rel_path.starts_with(prefix))
+        {
+            continue;
+        }
+        let warn_only = rule
+            .warn_only_prefixes
+            .iter()
+            .any(|prefix| rel_path.starts_with(prefix));
+        for (idx, line) in body.lines().enumerate() {
+            for pattern in &rule.patterns {
+                if line.contains(pattern) {
+                    findings.push(Finding {
+                        rule_id: rule.id.clone(),
+                        rule_name: rule.name.clone(),
+                        rel_path: rel_path.to_string(),
+                        line: idx + 1,
+                        pattern: pattern.clone(),
+                        warn_only,
+                    });
+                }
+            }
+        }
+    }
+    findings
+}
+
+pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
+    let rules = load_rules(&root.join("rust/xtask/boundary.json"))?;
+    let mut files = Vec::new();
+    collect_src_files(&root.join("rust"), &mut files);
+    files.sort();
+    let mut blocking = Vec::new();
+    let mut warnings = 0usize;
+    for path in files {
+        let Ok(rel) = path.strip_prefix(root) else {
+            continue;
+        };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for finding in scan_text(&rel_str, &content, &rules) {
+            let line = format!(
+                "{} ({}) {}:{} matched `{}`",
+                finding.rule_id, finding.rule_name, finding.rel_path, finding.line, finding.pattern
+            );
+            if finding.warn_only && !strict_all {
+                warnings += 1;
+            } else {
+                blocking.push(line);
+            }
+        }
+    }
+    if !blocking.is_empty() {
+        return Err(format!(
+            "harness boundary violations ({}):\n  {}",
+            blocking.len(),
+            blocking.join("\n  ")
+        ));
+    }
+    println!(
+        "harness-boundary: ok (0 blocking violations, {warnings} tracked legacy warnings across R1-R6)"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_respects_allowed_prefixes_and_test_sections() {
+        let rules = vec![BoundaryRule {
+            id: "R3".into(),
+            name: "onnx-sessions".into(),
+            patterns: vec!["ort::session".into()],
+            allowed_prefixes: vec!["rust/lattice-rag/src/".into()],
+            warn_only_prefixes: vec![],
+        }];
+        let allowed = scan_text("rust/lattice-rag/src/onnx.rs", "use ort::session;", &rules);
+        assert!(allowed.is_empty());
+
+        let blocked = scan_text("rust/lattice-host/src/main.rs", "use ort::session;", &rules);
+        assert_eq!(blocked.len(), 1);
+        assert!(!blocked[0].warn_only);
+
+        let in_tests = scan_text(
+            "rust/lattice-host/src/main.rs",
+            "fn ok() {}\n#[cfg(test)]\nmod tests {\n    use ort::session;\n}\n",
+            &rules,
+        );
+        assert!(in_tests.is_empty());
+    }
+}

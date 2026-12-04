@@ -39,6 +39,7 @@ pub struct HttpBackendConfig {
     pub profile: ModelCapabilityProfile,
     pub api_key: Option<ApiKey>,
     pub connect_timeout_ms: u64,
+    pub context_tokens: Option<u32>,
 }
 
 impl HttpBackendConfig {
@@ -49,6 +50,7 @@ impl HttpBackendConfig {
             profile,
             api_key: None,
             connect_timeout_ms: 5_000,
+            context_tokens: None,
         }
     }
 
@@ -59,6 +61,11 @@ impl HttpBackendConfig {
 
     pub fn with_api_key(mut self, api_key: ApiKey) -> Self {
         self.api_key = Some(api_key);
+        self
+    }
+
+    pub fn with_context_tokens(mut self, tokens: u32) -> Self {
+        self.context_tokens = (tokens > 0).then_some(tokens);
         self
     }
 }

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_harness::runtime::now_ms;
+use lattice_base::runtime::now_ms;
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};

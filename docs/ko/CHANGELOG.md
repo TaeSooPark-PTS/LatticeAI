@@ -5,6 +5,17 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [Unreleased]
+
+- 하네스 커널: `lattice-harness-api::exec`에 `ExecContext`(신원, 워크스페이스 범위, 우선순위, 원자적 토큰·도구 예산, 부모에서 자식으로의 취소), `InferenceRequest`, `InferenceEvent`, 자원 예약을 추가했습니다. `lattice-harness::gateway::InferenceGateway`는 호출을 받아들이고, 라우팅하고, `PromptCompiler`로 안정 접두사 해시와 함께 프롬프트를 컴파일하고, 샘플링 값(재정의, 측정값, 모델 메타데이터, 작업 기본값)을 정하고, `OutputGuard`가 반복 루프를 감지하면 한 번 다시 시도한 뒤 이벤트를 기록합니다. `CapabilityStore`는 이전 에이전트·백엔드 프로브 파일을 이관합니다. 하네스는 기본으로 켜지며 `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있습니다. 채팅·에이전트·RAG 호출은 아직 관문을 거치지 않습니다.
+- llama.cpp: 고정 빌드(`rust/lattice-backends/data/llama_server_pin.json`, `scripts/build_llama_server.py`)를 실행 전에 매니페스트와 SHA-256으로 검증합니다. `ArgsCompiler`가 계획을 바이너리의 `--help`가 알려 주는 옵션으로 바꿉니다. 실행마다 빈 루프백 포트, 환경 변수로 전달하는 실행별 API 키, `/health` 준비 확인을 사용하며 고정 포트와 고정 대기는 없앴습니다. LM Studio와 Lattice가 띄운 Ollama는 계획된 문맥 길이를 받습니다.
+- MLX 워커: 모델 파일을 보고 `mlx_lm`과 `mlx_vlm` 중 하나를 고르고, 모델별 프롬프트 캐시를 재사용하며, 전체 샘플러를 적용하고, wired·캐시 메모리 한도를 지키고, 커널 메모리 압력이 오르면 캐시를 비우고, 지표를 보고합니다.
+- 모델 적합: `ModelManifest`가 가중치를 읽지 않고 GGUF·safetensors 헤더를 읽으며, `FitPlanner` v1이 측정한 하드웨어에 맞춰 문맥, KV 형식, CPU로 내릴 전문가 층, 로컬 양자화를 고르거나 한국어·영어 설명과 함께 거부합니다.
+- `lattice-sys`가 메모리, CPU, GPU 작업 세트, 저장 장치, 전원, 부하를 운영체제 API로 읽습니다. `/local/sysinfo`는 더 이상 `top`이나 `vm_stat`을 실행하지 않습니다.
+- 크레이트: `lattice-base`, `lattice-ipc-proto`, `lattice-content`, `lattice-governance-core`, `lattice-audit`, `lattice-resource`를 분리하고 기존 경로에서 재수출해 위로 향하던 의존 6개를 없앴습니다. `lattice-engine`은 `LATTICEAI_NATIVE_ENGINE=1` 뒤에서 네이티브 엔진 사이드카 프로토콜, 시퀀스 관리자, 샘플러 체인, 투기 디코딩 검증기, 전문가 캐시를 제공하며 아직 llama.cpp를 링크하지 않습니다. `cargo xtask layers`와 `cargo xtask harness-boundary`가 계층과 하네스 규칙을 검사하고, 릴리스 빌드는 ThinLTO를 씁니다.
+- 메모리: `lattice-resource`가 메모리 예산 계획, 원장, 압력 사다리, CPU 거버너를 제공하며 엔진 슬롯과 BM25 사이드카 캐시가 측정한 메모리로 크기를 정합니다. 검색에는 CSR 이웃 목록을 갖춘 양자화 벡터 아레나, 스트리밍 및 페이지 정렬 v2 HNSW 스냅샷 형식, 차분 부호화 게시 목록이 추가되었습니다. SQLite 연결은 역할별로 설정하고, 남아 있던 무한 채널은 유한 채널로 바꿨습니다.
+- 측정: `perf_bench` 예제가 `perf-report.schema.json`에 맞는 보고서를 쓰고, `lattice-bench`가 명령어 수 기준선을 보관합니다.
+
 ## [15.4.0] - 2026-12-03 — Teach by Example
 
 - 예시로 업무 가르치기: `lattice-core::task_spec`이 버전이 붙은 업무 명세(초안 → 시험 → 활성 → 은퇴, 소유자만 편집, 모델이 제안한 규칙 거부)를 저장하고, 시험 사례를 통과한 리비전만 활성화하며, 모든 실행에 리비전을 고정하고, 이전 활성 리비전으로 되돌립니다. 필드 판정기는 값을 원문 문장과 대조하고, 근거 없는 담당자는 ‘미정’으로 보고하며, 금액을 교차 확인하고, 문서 속 지시를 거부하며, 실패한 필드만 한 번 다시 시도합니다. `/api/brain/task-specs/*` 9개 경로를 OpenAPI 계약과 함께 제공하고, 정정은 `knowledge_corrections`에 기록하며, 활성 규칙은 `data_dir/task_skills` 아래 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP에서 쓰입니다(이름이 겹치면 설치 스킬이 항상 우선). 웹 앱에는 롤백이 가능한 **작업 → 레시피 → 가르친 업무**가 추가됩니다.

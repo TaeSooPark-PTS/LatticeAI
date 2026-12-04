@@ -2,6 +2,7 @@ pub mod actionable;
 pub mod catalog_tools;
 pub mod control;
 pub mod engines;
+pub mod exec_router;
 pub mod images;
 pub mod media;
 pub mod media_runtime;
@@ -43,9 +44,26 @@ use retrieval_models::{BackendStatus, RetrievalModels};
 use setup_jobs::SetupJobs;
 
 pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
+pub const LEGACY_INFERENCE_ENV: &str = "LATTICEAI_LEGACY_INFERENCE";
 
 pub fn flag_from_env() -> bool {
-    flag_value(std::env::var(HARNESS_ENV).ok().as_deref())
+    harness_enabled_from_values(
+        std::env::var(LEGACY_INFERENCE_ENV).ok().as_deref(),
+        std::env::var(HARNESS_ENV).ok().as_deref(),
+    )
+}
+
+pub fn harness_enabled_from_values(legacy_raw: Option<&str>, harness_raw: Option<&str>) -> bool {
+    if flag_value(legacy_raw) {
+        return false;
+    }
+    if let Some(raw) = harness_raw {
+        let trimmed = raw.trim();
+        if matches!(trimmed, "0" | "false" | "off" | "no") {
+            return false;
+        }
+    }
+    true
 }
 
 pub fn flag_value(raw: Option<&str>) -> bool {
@@ -110,6 +128,9 @@ pub struct HarnessRuntime {
     trajectories: OnceLock<Option<Arc<JsonlTrajectorySink>>>,
     images: OnceLock<Result<Arc<ImageIndex>, String>>,
     slots: Arc<UnifiedMemorySlots>,
+    ledger: Arc<lattice_resource::MemoryLedger>,
+    cpu_governor: Arc<lattice_resource::CpuGovernor>,
+    bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
@@ -118,8 +139,6 @@ pub struct HarnessRuntime {
     resolver: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
 }
 
-pub const SYSTEM_RESERVE_MB: u64 = 4_096;
-
 pub fn physical_memory_mb() -> u64 {
     physical_memory_bytes()
         .map(|bytes| bytes / (1024 * 1024))
@@ -127,34 +146,13 @@ pub fn physical_memory_mb() -> u64 {
         .unwrap_or(16_384)
 }
 
-#[cfg(unix)]
 fn physical_memory_bytes() -> Option<u64> {
-    let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
-    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    let pages = u64::try_from(pages).ok()?;
-    let page_size = u64::try_from(page_size).ok()?;
-    pages.checked_mul(page_size)
-}
-
-#[cfg(windows)]
-fn physical_memory_bytes() -> Option<u64> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-
-    let mut status = MEMORYSTATUSEX {
-        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
-        ..Default::default()
-    };
-    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullTotalPhys)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn physical_memory_bytes() -> Option<u64> {
-    None
+    lattice_sys::total_memory_bytes()
 }
 
 #[cfg(all(test, any(unix, windows)))]
 mod memory_tests {
-    use super::{physical_memory_bytes, physical_memory_mb};
+    use super::{harness_enabled_from_values, physical_memory_bytes, physical_memory_mb};
 
     #[test]
     fn reports_memory_from_the_operating_system() {
@@ -162,6 +160,15 @@ mod memory_tests {
             physical_memory_bytes().map(|bytes| bytes / (1024 * 1024)),
             Some(physical_memory_mb())
         );
+    }
+
+    #[test]
+    fn harness_defaults_on_and_honors_legacy_kill_switch() {
+        assert!(harness_enabled_from_values(None, None));
+        assert!(harness_enabled_from_values(Some("0"), None));
+        assert!(!harness_enabled_from_values(Some("1"), None));
+        assert!(!harness_enabled_from_values(Some("1"), Some("1")));
+        assert!(!harness_enabled_from_values(None, Some("0")));
     }
 }
 
@@ -215,10 +222,18 @@ impl HarnessRuntime {
             ProcessRole::ComputerUseAgent,
         ));
         let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
+        let budget_plan = lattice_resource::MemoryBudgetPlan::from_host();
+        let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
+        let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
+            Arc::new(lattice_retrieval::GlobalBm25MemoryConsumer);
+        ledger.register(&bm25_consumer);
+        let cpu_governor = Arc::new(lattice_resource::CpuGovernor::for_host());
         let slots = Arc::new(UnifiedMemorySlots::new(
-            physical_memory_mb(),
-            SYSTEM_RESERVE_MB,
+            budget_plan.total_mb().max(physical_memory_mb()),
+            budget_plan.system_reserve_mb().min(budget_plan.total_mb()),
         ));
+        let slots_consumer: Arc<dyn lattice_resource::MemoryConsumer> = slots.clone();
+        ledger.register(&slots_consumer);
         let env = retrieval.env();
         let loader: Arc<dyn MediaLoader> =
             Arc::new(OnnxMediaLoader::new(&settings.data_dir, Arc::clone(&env)));
@@ -233,8 +248,13 @@ impl HarnessRuntime {
                 Arc::clone(&media),
             )))
             .build();
+        let _ = lattice_harness::capability_store::CapabilityStore::new(&settings.data_dir)
+            .migrate_legacy();
         Self {
             slots,
+            ledger,
+            cpu_governor,
+            bm25_consumer,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
             engines,
@@ -429,6 +449,18 @@ impl HarnessRuntime {
 
     pub fn slots(&self) -> Arc<UnifiedMemorySlots> {
         Arc::clone(&self.slots)
+    }
+
+    pub fn ledger(&self) -> Arc<lattice_resource::MemoryLedger> {
+        Arc::clone(&self.ledger)
+    }
+
+    pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {
+        Arc::clone(&self.cpu_governor)
+    }
+
+    pub fn bm25_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
+        Arc::clone(&self.bm25_consumer)
     }
 
     pub fn code_graph(&self) -> Arc<TreeSitterCodeGraph> {

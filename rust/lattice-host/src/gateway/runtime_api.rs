@@ -371,6 +371,7 @@ async fn agent_llm(
         model_id: body.model_id,
         message: body.message,
         context: body.context,
+        messages: Vec::new(),
         max_tokens: body.max_tokens,
         temperature: body.temperature,
         stop: body.stop,
@@ -378,6 +379,7 @@ async fn agent_llm(
         image_data: body.image_data,
         cite_sources: body.cite_sources.unwrap_or(false),
         document: body.mode.as_deref() == Some("document"),
+        sampling: None,
     };
     match state.models.generate(&request).await {
         Ok(text) => Json(json!({
@@ -418,6 +420,7 @@ async fn worker_llm_stream(
         model_id: body.model_id,
         message: body.message,
         context: body.context,
+        messages: Vec::new(),
         max_tokens: body.max_tokens,
         temperature: body.temperature,
         stop: Vec::new(),
@@ -425,6 +428,7 @@ async fn worker_llm_stream(
         image_data: body.image_data,
         cite_sources: true,
         document: body.mode.as_deref() == Some("document"),
+        sampling: None,
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
