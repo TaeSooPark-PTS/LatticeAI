@@ -1,5 +1,17 @@
 use super::*;
 
+fn roomy_host() -> HardwareProbe {
+    Arc::new(|model_dir| {
+        let mut hw = lattice_sys::detect_for(Some(model_dir));
+        let gib = 1u64 << 30;
+        hw.memory.total = 64 * gib;
+        hw.memory.available = Some(48 * gib);
+        hw.memory.gpu_working_set_limit = hw.memory.gpu_working_set_limit.map(|_| 48 * gib);
+        hw.memory.container_limit = None;
+        hw
+    })
+}
+
 fn host(os: &'static str, arch: &'static str, ram_gb: f64) -> HostFacts {
     HostFacts {
         os,
@@ -149,8 +161,9 @@ async fn llamacpp_launches_on_a_private_port_with_a_per_run_key() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager =
-        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_log_dir(Some(dir.path().join("logs")))
+        .with_hardware(roomy_host());
     let published = manager.published();
     let env = move |key: &str| match key {
         "PATH" => Some(path.clone()),
@@ -308,8 +321,9 @@ async fn llamacpp_launch_uses_manifest_and_fit_planner_for_valid_gguf() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager =
-        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_log_dir(Some(dir.path().join("logs")))
+        .with_hardware(roomy_host());
     let published = manager.published();
     let env = move |key: &str| match key {
         "PATH" => Some(path.clone()),

@@ -261,13 +261,13 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
 }
 
 pub(crate) fn plan_llama_launch(
+    mut hw: lattice_sys::HardwareProfile,
     model_dir: &Path,
     model: &str,
     ram_gb: f64,
     port: u16,
     env: EnvLookup<'_>,
 ) -> Result<(LlamaServerPlan, Option<FitPlan>), ServerError> {
-    let mut hw = lattice_sys::detect_for(Some(model_dir));
     if ram_gb.is_finite() && ram_gb > 0.0 {
         let requested_bytes = (ram_gb * 1024f64.powi(3)) as u64;
         if requested_bytes > 0 && requested_bytes < hw.memory.total {
@@ -343,7 +343,14 @@ impl ServerManager {
         let binary = resolve(source).await?;
         let port = free_loopback_port()?;
         let key = random_key()?;
-        let (plan, fit_plan) = plan_llama_launch(model_dir, model, ram_gb, port, env)?;
+        let (plan, fit_plan) = plan_llama_launch(
+            (self.hardware)(model_dir),
+            model_dir,
+            model,
+            ram_gb,
+            port,
+            env,
+        )?;
         let compiled = compile(&plan, &binary.features).map_err(|error| {
             ServerError::new(
                 500,

@@ -386,6 +386,8 @@ pub fn find_lmstudio_key(model: &str, models: &[Value]) -> Option<String> {
 
 type LmStudioCache = Arc<Mutex<Option<(Instant, Vec<Value>)>>>;
 
+pub type HardwareProbe = Arc<dyn Fn(&Path) -> lattice_sys::HardwareProfile + Send + Sync>;
+
 #[derive(Clone)]
 pub struct ServerManager {
     client: reqwest::Client,
@@ -393,6 +395,7 @@ pub struct ServerManager {
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
     log_dir: Option<PathBuf>,
+    hardware: HardwareProbe,
 }
 
 impl ServerManager {
@@ -403,7 +406,13 @@ impl ServerManager {
             lmstudio_cache: Arc::new(Mutex::new(None)),
             published: PublishedEndpoints::default(),
             log_dir: None,
+            hardware: Arc::new(|model_dir| lattice_sys::detect_for(Some(model_dir))),
         }
+    }
+
+    pub fn with_hardware(mut self, probe: HardwareProbe) -> Self {
+        self.hardware = probe;
+        self
     }
 
     pub fn with_log_dir(mut self, log_dir: Option<PathBuf>) -> Self {
