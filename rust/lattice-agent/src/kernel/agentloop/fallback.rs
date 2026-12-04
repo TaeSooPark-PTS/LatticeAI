@@ -426,6 +426,7 @@ anything it does not say):\n{}",
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: "Write the file content.",
                     context: &context,
                     max_tokens: self.deps.phase_budgets.execute_tokens,

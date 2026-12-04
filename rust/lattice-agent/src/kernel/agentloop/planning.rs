@@ -29,6 +29,7 @@ impl Runtime {
             .worker
             .llm(Completion {
                 model_id,
+                history: &[],
                 message: "Produce a JSON execution plan for this request.",
                 context: &context,
                 max_tokens: self.deps.phase_budgets.plan_tokens,

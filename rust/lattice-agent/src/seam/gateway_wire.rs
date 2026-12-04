@@ -16,7 +16,8 @@ use lattice_harness_api::model::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 use super::worker::{
-    Completion, CompletionFuture, CompletionTransport, OpenAiCompatTransport, WorkerError,
+    Completion, CompletionFuture, CompletionTransport, OpenAiCompatTransport, TurnMessage,
+    WorkerError,
 };
 
 const RECENT_EVENTS: usize = 256;
@@ -24,6 +25,7 @@ const RECENT_EVENTS: usize = 256;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompletionParts {
     pub context: String,
+    pub history: Vec<TurnMessage>,
     pub message: String,
     pub max_tokens: u32,
     pub temperature: f64,
@@ -40,8 +42,26 @@ impl CompletionParts {
                 .unwrap_or_default()
         };
         let temperature = request.sampling.temperature;
+        let messages = &request.messages;
+        let start = usize::from(messages.first().is_some_and(|m| m.role == Role::System));
+        let end = if messages.last().is_some_and(|m| m.role == Role::User) {
+            messages.len() - 1
+        } else {
+            messages.len()
+        };
+        let history = messages
+            .get(start..end.max(start))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|message| match message.role {
+                Role::User => Some(TurnMessage::user(message.joined_text())),
+                Role::Assistant => Some(TurnMessage::assistant(message.joined_text())),
+                _ => None,
+            })
+            .collect();
         Self {
             context: text_of(Role::System, request.messages.first()),
+            history,
             message: text_of(Role::User, request.messages.last()),
             max_tokens: request.sampling.max_tokens,
             temperature: temperature
@@ -62,6 +82,7 @@ impl CompletionParts {
             model_id,
             message: &self.message,
             context: &self.context,
+            history: &self.history,
             max_tokens: self.max_tokens,
             temperature: self.temperature,
             stop,

@@ -11,6 +11,7 @@ use crate::parse::action::extract_action_details;
 use crate::parse::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
 use crate::seam::worker::{Completion, ToolOutcome, WorkerError};
 
+pub mod layout;
 pub mod prompt;
 mod repair;
 use repair::*;
@@ -95,15 +96,28 @@ impl Runtime {
         let measured_run = self.deps.probe.is_some() && self.deps.agent_profile.is_none();
         let mut adaptive_prefix = false;
 
+        let mut checkpoint: Option<usize> = None;
         for _ in 0..budget {
-            let context = self.executor_context(ctx, req, profile);
+            let turns = self.executor_turns(ctx, req, profile);
+            if checkpoint.map_or(turns.folded > 0, |seen| turns.folded > seen) {
+                ctx.trace.decision(
+                    "execute",
+                    "history_checkpoint",
+                    &[
+                        ("folded_steps", json!(turns.folded)),
+                        ("steps", json!(turns.units)),
+                    ],
+                );
+            }
+            checkpoint = Some(turns.folded);
             let raw = self
                 .deps
                 .worker
                 .llm(Completion {
                     model_id: model_id.as_deref(),
-                    message: "Execute the next step.",
-                    context: &context,
+                    message: &turns.message,
+                    context: &turns.system,
+                    history: &turns.history,
                     max_tokens: self.deps.phase_budgets.execute_tokens,
                     temperature: crate::kernel::profile::execute_temperature(profile),
                     stop: &[],
@@ -383,3 +397,5 @@ mod tests;
 mod tests_dispatch;
 #[cfg(test)]
 mod tests_governance;
+#[cfg(test)]
+mod tests_layout;

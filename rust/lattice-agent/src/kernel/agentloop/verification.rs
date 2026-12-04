@@ -110,6 +110,7 @@ impl Runtime {
             .worker
             .llm(Completion {
                 model_id,
+                history: &[],
                 message: "Review the execution transcript and return your verdict JSON.",
                 context,
                 max_tokens: self.deps.phase_budgets.verify_tokens,
@@ -133,6 +134,7 @@ impl Runtime {
                     .worker
                     .llm(Completion {
                         model_id,
+                        history: &[],
                         message: "Return your verdict as one strict JSON object.",
                         context: &strict_context,
                         max_tokens: self.deps.phase_budgets.verify_tokens,

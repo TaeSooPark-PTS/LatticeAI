@@ -363,6 +363,8 @@ struct AgentLlmBody {
     cite_sources: Option<bool>,
     #[serde(default)]
     mode: Option<String>,
+    #[serde(default)]
+    history: Vec<lattice_backends::runtime::remote::WireMessage>,
 }
 
 fn default_max_tokens() -> u32 {
@@ -395,7 +397,8 @@ async fn agent_llm(
         document: body.mode.as_deref() == Some("document"),
         sampling: None,
         context_in_turn: false,
-    };
+    }
+    .with_turns(body.history);
     match state.models.generate(&request).await {
         Ok(text) => Json(json!({
             "text": text,

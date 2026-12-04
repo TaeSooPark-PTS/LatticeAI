@@ -152,6 +152,19 @@ impl Harness {
     }
 }
 
+pub(crate) fn prompt_text(body: &Value) -> String {
+    let mut parts = vec![body["context"].as_str().unwrap_or_default().to_string()];
+    if let Some(history) = body["history"].as_array() {
+        parts.extend(
+            history
+                .iter()
+                .map(|turn| turn["content"].as_str().unwrap_or_default().to_string()),
+        );
+    }
+    parts.push(body["message"].as_str().unwrap_or_default().to_string());
+    parts.join("\n\n")
+}
+
 pub(crate) async fn harness(completions: &[&str]) -> Harness {
     let (dir, workspace) = workspace();
     let fake = Arc::new(FakeWorker {

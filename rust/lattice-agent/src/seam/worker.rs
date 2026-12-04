@@ -19,11 +19,48 @@ pub enum ToolOutcome {
     Error(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TurnRole {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TurnMessage {
+    pub role: TurnRole,
+    pub content: String,
+}
+
+impl TurnMessage {
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: TurnRole::User,
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self {
+            role: TurnRole::Assistant,
+            content: content.into(),
+        }
+    }
+
+    pub fn role_name(&self) -> &'static str {
+        match self.role {
+            TurnRole::User => "user",
+            TurnRole::Assistant => "assistant",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Completion<'a> {
     pub model_id: Option<&'a str>,
     pub message: &'a str,
     pub context: &'a str,
+    pub history: &'a [TurnMessage],
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: &'a [&'a str],
@@ -38,7 +75,7 @@ impl From<&Completion<'_>> for lattice_harness_api::exec::InferenceRequest {
             ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
         };
 
-        let mut segments = Vec::with_capacity(2);
+        let mut segments = Vec::with_capacity(value.history.len() + 2);
         if !value.context.is_empty() {
             segments.push(PromptSegment {
                 category: ContextCategory::SystemPolicy,
@@ -46,9 +83,33 @@ impl From<&Completion<'_>> for lattice_harness_api::exec::InferenceRequest {
                 message: ChatMessage::text(Role::System, value.context),
             });
         }
+        for (index, turn) in value.history.iter().enumerate() {
+            let (category, stability, role) = match turn.role {
+                TurnRole::User if index == 0 => (
+                    ContextCategory::ProceduralMemory,
+                    Stability::SessionStable,
+                    Role::User,
+                ),
+                TurnRole::User => (ContextCategory::ToolResults, Stability::History, Role::User),
+                TurnRole::Assistant => (
+                    ContextCategory::History,
+                    Stability::History,
+                    Role::Assistant,
+                ),
+            };
+            segments.push(PromptSegment {
+                category,
+                stability,
+                message: ChatMessage::text(role, turn.content.as_str()),
+            });
+        }
         segments.push(PromptSegment {
             category: ContextCategory::UserTurn,
-            stability: Stability::Turn,
+            stability: if value.history.is_empty() {
+                Stability::Turn
+            } else {
+                Stability::TurnVolatile
+            },
             message: ChatMessage::text(Role::User, value.message),
         });
         let stops: Vec<String> = value
@@ -142,10 +203,15 @@ impl OpenAiCompatTransport {
     }
 
     pub(crate) fn body(&self, request: &Completion<'_>) -> Value {
-        let mut messages = vec![
-            json!({"role": "system", "content": request.context}),
-            json!({"role": "user", "content": request.message}),
-        ];
+        let mut messages = Vec::with_capacity(request.history.len() + 3);
+        messages.push(json!({"role": "system", "content": request.context}));
+        messages.extend(
+            request
+                .history
+                .iter()
+                .map(|turn| json!({"role": turn.role_name(), "content": turn.content})),
+        );
+        messages.push(json!({"role": "user", "content": request.message}));
         if !request.prefix.is_empty() {
             messages.push(json!({"role": "assistant", "content": request.prefix}));
         }
@@ -329,6 +395,9 @@ impl WorkerClient {
         if !request.prefix.is_empty() {
             body["prefix"] = json!(request.prefix);
         }
+        if !request.history.is_empty() {
+            body["history"] = json!(request.history);
+        }
         let (status, value) = self
             .until_disconnect(self.post("/agent/llm", body))
             .await
@@ -381,6 +450,7 @@ mod tests {
                 model_id: None,
                 message: "m",
                 context: "c",
+                history: &[],
                 max_tokens: 16,
                 temperature: 0.1,
                 stop: &[],
@@ -418,6 +488,7 @@ mod tests {
             model_id: None,
             message: "m",
             context: "c",
+            history: &[],
             max_tokens: 16,
             temperature: 0.1,
             stop: &[],
@@ -433,8 +504,27 @@ mod tests {
             })
             .await
             .expect("full");
+        let turns = vec![
+            TurnMessage::user("User request: write"),
+            TurnMessage::assistant("{\"action\":\"list_dir\"}"),
+        ];
+        client
+            .llm(Completion {
+                history: &turns,
+                ..bare
+            })
+            .await
+            .expect("staged");
 
         let bodies = seen.lock().expect("lock").clone();
+        assert_eq!(bodies[0].get("history"), None, "an empty history is absent");
+        assert_eq!(
+            bodies[2]["history"],
+            json!([
+                {"role": "user", "content": "User request: write"},
+                {"role": "assistant", "content": "{\"action\":\"list_dir\"}"},
+            ])
+        );
         assert_eq!(bodies[0].get("prefix"), None, "an empty prefix is absent");
         assert_eq!(bodies[0].get("stop"), None);
         assert_eq!(bodies[0].get("model_id"), None);
@@ -509,6 +599,7 @@ mod tests {
                 model_id: None,
                 message: "m",
                 context: "sys",
+                history: &[],
                 max_tokens: 32,
                 temperature: 0.1,
                 stop: &["\n\n"],
@@ -539,6 +630,7 @@ mod tests {
             model_id: Some("local-9b"),
             message: "Execute the next step.",
             context: "System rules",
+            history: &[],
             max_tokens: 512,
             temperature: 0.15,
             stop: &["\n\n", ""],

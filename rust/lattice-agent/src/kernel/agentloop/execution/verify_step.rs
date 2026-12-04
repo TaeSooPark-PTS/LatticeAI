@@ -45,6 +45,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
             .worker
             .llm(Completion {
                 model_id: model_id.as_deref(),
+                history: &[],
                 message:
                     "Rewrite the final answer strictly grounded in [ACTIVE GROUNDED EVIDENCE].",
                 context: &repair_context,
@@ -134,6 +135,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
             .worker
             .llm(Completion {
                 model_id,
+                history: &[],
                 message: "Revise the answer to cover all listed evidence sources.",
                 context: &prompt,
                 max_tokens: self.deps.phase_budgets.execute_tokens.min(512),

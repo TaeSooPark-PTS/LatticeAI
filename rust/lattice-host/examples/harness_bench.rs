@@ -174,7 +174,7 @@ async fn main() {
         }
     };
 
-    let worker = WorkerClient::new(&args.worker_url);
+    let worker = WorkerClient::new(&args.worker_url).with_direct_completion_from_env();
     let policies = product_policy_table();
     let tool_names: Vec<String> = policies.tools.keys().cloned().collect();
     let native = Arc::new(NativeTools::new(

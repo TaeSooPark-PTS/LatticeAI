@@ -193,6 +193,34 @@ pub fn apply_stop_strings(text: &str, stops: &[String]) -> String {
     }
 }
 
+impl super::Generation {
+    pub fn with_turns(mut self, turns: Vec<super::remote::WireMessage>) -> Self {
+        let turns: Vec<super::remote::WireMessage> = turns
+            .into_iter()
+            .filter(|turn| matches!(turn.role.as_str(), "user" | "assistant"))
+            .collect();
+        if turns.is_empty() || self.document {
+            return self;
+        }
+        self.context_in_turn = false;
+        let mut messages = Vec::with_capacity(turns.len() + 2);
+        messages.push(super::remote::WireMessage {
+            role: "system".into(),
+            content: self.system(),
+        });
+        messages.extend(turns.into_iter().map(|turn| super::remote::WireMessage {
+            content: normalize_branding_cow(&turn.content).into_owned(),
+            role: turn.role,
+        }));
+        messages.push(super::remote::WireMessage {
+            role: "user".into(),
+            content: normalize_branding_cow(&self.message).into_owned(),
+        });
+        self.messages = messages;
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,5 +271,38 @@ mod tests {
             "hello "
         );
         assert_eq!(apply_stop_strings("plain", &stops), "plain");
+    }
+
+    #[test]
+    fn agent_turns_keep_the_system_text_and_append_history_before_the_step() {
+        let mut request =
+            super::super::Generation::chat("Observation: {}\n\nExecute the next step.");
+        request.context = Some("Executor rules".into());
+        request.cite_sources = false;
+        let turn = |role: &str, content: &str| super::super::remote::WireMessage {
+            role: role.into(),
+            content: content.into(),
+        };
+        let legacy = request.clone().with_turns(Vec::new());
+        assert!(legacy.messages.is_empty());
+        let staged = request.clone().with_turns(vec![
+            turn("user", "User request: write a note"),
+            turn("assistant", "{\"action\":\"list_dir\"}"),
+            turn("system", "ignored"),
+        ]);
+        let roles: Vec<&str> = staged.messages.iter().map(|m| m.role.as_str()).collect();
+        assert_eq!(roles, ["system", "user", "assistant", "user"]);
+        assert_eq!(staged.messages[0].content, "Executor rules");
+        assert_eq!(staged.request_messages(), staged.messages);
+        assert_eq!(
+            staged.messages[3].content,
+            "Observation: {}\n\nExecute the next step."
+        );
+        let mut document = request.clone();
+        document.document = true;
+        assert!(document
+            .with_turns(vec![turn("user", "x")])
+            .messages
+            .is_empty());
     }
 }

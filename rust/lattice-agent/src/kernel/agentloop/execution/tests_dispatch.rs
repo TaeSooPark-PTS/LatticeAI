@@ -701,17 +701,16 @@ async fn a_skill_the_request_names_is_consulted_first_and_chooses_nothing() {
         std::fs::read_to_string(harness.root.join("notes/review_note.md")).expect("the file");
     assert!(written.contains("체크리스트"), "{written}");
     assert_eq!(ctx.transcript[1]["thoughts"], json!("write it"));
-    let first_execute_context = harness
-        .worker
-        .calls
-        .lock()
-        .expect("lock")
-        .iter()
-        .find(|call| call["seam"] == json!("llm"))
-        .expect("an execute turn")["body"]["context"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
+    let first_execute_context = crate::kernel::agentloop::harness::prompt_text(
+        &harness
+            .worker
+            .calls
+            .lock()
+            .expect("lock")
+            .iter()
+            .find(|call| call["seam"] == json!("llm"))
+            .expect("an execute turn")["body"],
+    );
     assert!(
         first_execute_context.contains("Check bugs, security"),
         "{first_execute_context}"

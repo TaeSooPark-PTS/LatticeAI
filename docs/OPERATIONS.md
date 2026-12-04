@@ -265,6 +265,11 @@ pip install --upgrade ltcai
   messages, with retrieved sources in the latest user turn. Set
   `LATTICEAI_LEGACY_CHAT_LAYOUT=1` to put recent conversation and sources
   back in the system prompt; the switch is kept for one release.
+- Agent execute steps send earlier steps as assistant and user messages
+  behind a fixed system message and fold old steps into a summary at 75% of
+  `LATTICEAI_AGENT_CONTEXT_CHARS` (default 24,000). Set
+  `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
+  context; the switch is kept for one release.
 
 ## 7. Public Server Checklist
 

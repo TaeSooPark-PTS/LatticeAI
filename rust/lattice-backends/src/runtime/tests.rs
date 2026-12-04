@@ -414,3 +414,45 @@ fn consecutive_chat_turns_extend_the_previous_prompt_without_rewriting_it() {
         "history prefix rewritten {rewrites} times"
     );
 }
+
+#[test]
+fn agent_turns_reach_every_wire_as_explicit_messages_with_the_prefix_last() {
+    let mut step = Generation::chat("Observation: {}\n\nExecute the next step.");
+    step.context = Some("Executor rules".into());
+    step.cite_sources = false;
+    step.prefix = Some("{".into());
+    let legacy = remote::chat_body(
+        "m",
+        &ModelRuntime::turn(&step.clone().with_turns(Vec::new())),
+        false,
+    );
+    let staged = step.with_turns(vec![
+        WireMessage {
+            role: "user".into(),
+            content: "User request: write".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "{\"action\":\"list_dir\"}".into(),
+        },
+    ]);
+    let body = remote::chat_body("m", &ModelRuntime::turn(&staged), false);
+    let roles: Vec<&str> = body["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter_map(|message| message["role"].as_str())
+        .collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user", "assistant"]);
+    assert_eq!(body["messages"][0], legacy["messages"][0]);
+    assert_eq!(body["messages"][4]["content"], "{");
+    assert_eq!(
+        body["messages"][3]["content"],
+        "Observation: {}\n\nExecute the next step."
+    );
+    let mlx = ModelRuntime::mlx_prompt("m", &staged, None);
+    assert_eq!(mlx.messages, staged.messages);
+    let request = lattice_harness_api::exec::InferenceRequest::from(&staged);
+    assert_eq!(request.segments.len(), 4);
+    assert_eq!(request.prefill, "{");
+}

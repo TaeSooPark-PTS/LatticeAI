@@ -2,6 +2,7 @@ use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
 use serde_json::Value;
 
+use super::layout::{stable_turns, ExecutorLayout, ExecutorTurns, NEXT_STEP};
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::AgentRunContext;
@@ -64,6 +65,35 @@ impl ExecutorFrame {
 }
 
 impl Runtime {
+    pub fn executor_turns(
+        &self,
+        ctx: &AgentRunContext,
+        req: &RunRequest,
+        profile: AgentProfile,
+    ) -> ExecutorTurns {
+        if self.deps.executor_layout == ExecutorLayout::Legacy {
+            return ExecutorTurns {
+                system: self.executor_context(ctx, req, profile),
+                history: Vec::new(),
+                message: NEXT_STEP.to_string(),
+                folded: 0,
+                units: 0,
+            };
+        }
+        let budget = self.deps.transcript_budget;
+        let context_chars = if profile.lean_context {
+            budget.context_chars / 3
+        } else {
+            budget.context_chars
+        };
+        stable_turns(
+            &self.executor_frame(ctx, req, profile),
+            &ctx.transcript,
+            budget.result_chars.min(profile.result_chars),
+            context_chars,
+        )
+    }
+
     pub fn executor_frame(
         &self,
         ctx: &AgentRunContext,

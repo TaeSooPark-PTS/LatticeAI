@@ -206,6 +206,7 @@ pub async fn measure(
     let action_reply = worker
         .llm(Completion {
             model_id: Some(model_id),
+            history: &[],
             message: ACTION_PROBE_MESSAGE,
             context: ACTION_PROBE_CONTEXT,
             max_tokens: ACTION_TOKENS,
@@ -223,6 +224,7 @@ pub async fn measure(
     let menu_reply = worker
         .llm(Completion {
             model_id: Some(model_id),
+            history: &[],
             message: MENU_PROBE_MESSAGE,
             context: MENU_PROBE_CONTEXT,
             max_tokens: MENU_TOKENS,
@@ -237,6 +239,7 @@ pub async fn measure(
     let grounding_reply = worker
         .llm(Completion {
             model_id: Some(model_id),
+            history: &[],
             message: GROUNDING_PROBE_MESSAGE,
             context: GROUNDING_PROBE_CONTEXT,
             max_tokens: GROUNDING_TOKENS,

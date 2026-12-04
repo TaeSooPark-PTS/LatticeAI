@@ -13,7 +13,9 @@ use lattice_harness_api::model::{
 };
 
 use super::{CompletionParts, GatewayCompletionTransport, OpenAiCompatBackend, OpenAiCompatRouter};
-use crate::seam::worker::{Completion, CompletionTransport, OpenAiCompatTransport, WorkerClient};
+use crate::seam::worker::{
+    Completion, CompletionTransport, OpenAiCompatTransport, TurnMessage, WorkerClient,
+};
 
 const MODEL: &str = "golden-agent";
 
@@ -55,11 +57,30 @@ async fn through_gateway(completion: &Completion<'_>) -> GenerationRequest {
 #[tokio::test]
 async fn gateway_requests_reproduce_the_direct_transport_body() {
     let transport = OpenAiCompatTransport::new("http://127.0.0.1:9/v1", MODEL, None);
+    let history = vec![
+        TurnMessage::user("[LANGUAGE HINT: en]\nWorkspace root: /ws\n\nUser request: write a note"),
+        TurnMessage::assistant(
+            "{\"thoughts\":\"look first\",\"action\":\"list_dir\",\"args\":{\"path\":\".\"}}",
+        ),
+        TurnMessage::user("Observation: {\"result\":{\"entries\":[\"a.md\"]}}"),
+        TurnMessage::assistant("{\"action\":\"read_file\",\"args\":{\"path\":\"a.md\"}}"),
+    ];
     let fixtures = [
+        Completion {
+            model_id: None,
+            message: "Observation: {\"result\":{\"content\":\"hi\"}}\n\nExecute the next step.",
+            context: "Rules\n\nTools: list_dir, read_file, write_file",
+            history: &history,
+            max_tokens: 512,
+            temperature: 0.2,
+            stop: &[],
+            prefix: "{",
+        },
         Completion {
             model_id: None,
             message: "Execute the next step.",
             context: "Rules\n\nTools: read_file, write_file",
+            history: &[],
             max_tokens: 512,
             temperature: 0.15,
             stop: &["\n\nObservation:", ""],
@@ -69,6 +90,7 @@ async fn gateway_requests_reproduce_the_direct_transport_body() {
             model_id: Some(MODEL),
             message: "Plan the task.",
             context: "",
+            history: &[],
             max_tokens: 1024,
             temperature: 0.0,
             stop: &[],
@@ -78,6 +100,7 @@ async fn gateway_requests_reproduce_the_direct_transport_body() {
             model_id: None,
             message: "Summarise the observation.",
             context: "Short answers only.",
+            history: &[],
             max_tokens: 128,
             temperature: 0.7,
             stop: &["END"],
@@ -128,6 +151,7 @@ async fn gateway_completion_transport_routes_direct_http_and_records_events() {
         model_id: None,
         message: "Execute the next step.",
         context: "Rules",
+        history: &[],
         max_tokens: 128,
         temperature: 0.1,
         stop: &["\n\nObservation:"],

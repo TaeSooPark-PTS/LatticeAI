@@ -132,6 +132,7 @@ pub struct LoopDeps {
     pub transcript_budget: TranscriptBudget,
     pub agent_profile: Option<AgentProfile>,
     pub prompts: Prompts,
+    pub executor_layout: crate::kernel::agentloop::execution::layout::ExecutorLayout,
 }
 
 pub fn default_file_create_actions() -> BTreeSet<String> {
@@ -202,6 +203,8 @@ impl LoopDeps {
             transcript_budget: TranscriptBudget::from_env(),
             agent_profile: None,
             prompts: Prompts::default(),
+            executor_layout: crate::kernel::agentloop::execution::layout::ExecutorLayout::from_env(
+            ),
         }
     }
 }

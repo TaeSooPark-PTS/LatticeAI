@@ -107,6 +107,7 @@ impl Runtime {
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: crate::prompts::guided::MENU_QUESTION,
                     context: &context,
                     max_tokens,
@@ -244,6 +245,7 @@ impl Runtime {
                     .worker
                     .llm(Completion {
                         model_id,
+                        history: &[],
                         message: &question,
                         context: &context,
                         max_tokens,
@@ -428,6 +430,7 @@ impl Runtime {
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: crate::prompts::guided::ARG_CHOICE_QUESTION,
                     context: &context,
                     max_tokens,
