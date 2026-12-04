@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -15,6 +15,7 @@ license = "MIT"
 
 [workspace.dependencies]
 lattice-base = { path = "lattice-base" }
+lattice-code-grammar = { path = "lattice-code-grammar" }
 lattice-ipc-proto = { path = "lattice-ipc-proto" }
 lattice-content = { path = "lattice-content" }
 lattice-governance-core = { path = "lattice-governance-core" }

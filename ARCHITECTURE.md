@@ -45,7 +45,7 @@ flowchart LR
 | Harness contracts, the inference gateway, and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |
 | Native engine sidecar protocol, sequences, sampler, and expert cache | [`lattice-engine`](rust/lattice-engine/) |
 | Memory ledger, pressure ladder, CPU governor, and engine slots | [`lattice-resource`](rust/lattice-resource/) |
-| Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-content`](rust/lattice-content/) · [`lattice-governance-core`](rust/lattice-governance-core/) · [`lattice-audit`](rust/lattice-audit/) |
+| Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-content`](rust/lattice-content/) · [`lattice-governance-core`](rust/lattice-governance-core/) · [`lattice-audit`](rust/lattice-audit/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
 | Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) |
 | Hardware facts or deterministic benchmarks | [`lattice-sys`](rust/lattice-sys/) · [`lattice-bench`](rust/lattice-bench/) |

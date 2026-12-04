@@ -2832,7 +2832,9 @@ dependencies = [
  "getrandom 0.4.3",
  "lattice-agent-parse",
  "lattice-auth",
+ "lattice-content",
  "lattice-core",
+ "lattice-governance-core",
  "lattice-harness-api",
  "lattice-render",
  "libc",
@@ -2872,14 +2874,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-audit"
+version = "15.4.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-core",
+ "rusqlite",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-auth"
 version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "getrandom 0.4.3",
- "lattice-core",
- "rusqlite",
+ "lattice-base",
  "scrypt",
  "serde",
  "serde_json",
@@ -2900,8 +2913,9 @@ dependencies = [
  "image",
  "lattice-agent-parse",
  "lattice-core",
- "lattice-harness",
  "lattice-harness-api",
+ "lattice-resource",
+ "lattice-sys",
  "pdfium-render",
  "reqwest",
  "serde",
@@ -2915,6 +2929,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-base"
+version = "15.4.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-chat"
 version = "15.4.0"
 dependencies = [
@@ -2923,11 +2945,11 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "lattice-agent",
+ "lattice-audit",
  "lattice-auth",
  "lattice-core",
  "lattice-harness-api",
  "lattice-ipc",
- "lattice-platform",
  "lattice-render",
  "lattice-retrieval",
  "reqwest",
@@ -2937,6 +2959,21 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-code-grammar"
+version = "15.4.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -2957,6 +2994,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-content"
+version = "15.4.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-agent-parse",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lattice-core"
 version = "15.4.0"
 dependencies = [
@@ -2966,6 +3013,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "icu_normalizer",
+ "lattice-base",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2975,10 +3023,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-harness"
+name = "lattice-governance-core"
 version = "15.4.0"
 dependencies = [
  "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lattice-harness"
+version = "15.4.0"
+dependencies = [
+ "lattice-base",
+ "lattice-governance-core",
+ "lattice-harness-api",
+ "lattice-ipc-proto",
+ "lattice-resource",
  "serde",
  "serde_json",
  "sha2",
@@ -3015,6 +3077,7 @@ dependencies = [
  "lattice-memory",
  "lattice-platform",
  "lattice-rag",
+ "lattice-resource",
  "lattice-retrieval",
  "lattice-sandbox",
  "lattice-sys",
@@ -3038,6 +3101,7 @@ dependencies = [
  "flate2",
  "html5ever",
  "lattice-auth",
+ "lattice-code-grammar",
  "lattice-core",
  "lopdf",
  "notify",
@@ -3049,15 +3113,6 @@ dependencies = [
  "sha2",
  "thiserror 2.0.21",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
  "zip",
 ]
 
@@ -3065,14 +3120,28 @@ dependencies = [
 name = "lattice-ipc"
 version = "15.4.0"
 dependencies = [
- "lattice-agent",
- "lattice-harness",
+ "lattice-base",
+ "lattice-governance-core",
  "lattice-harness-api",
+ "lattice-ipc-proto",
  "libc",
  "security-framework",
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-ipc-proto"
+version = "15.4.0"
+dependencies = [
+ "lattice-base",
+ "lattice-harness-api",
+ "libc",
+ "serde",
+ "serde_json",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -3114,6 +3183,7 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "lattice-agent",
+ "lattice-audit",
  "lattice-auth",
  "lattice-core",
  "lattice-harness-api",
@@ -3139,9 +3209,11 @@ version = "15.4.0"
 dependencies = [
  "fs4",
  "image",
+ "lattice-code-grammar",
  "lattice-core",
  "lattice-harness-api",
  "lattice-ingest",
+ "lattice-resource",
  "lattice-retrieval",
  "ort",
  "rusqlite",
@@ -3150,14 +3222,6 @@ dependencies = [
  "sha2",
  "tokenizers",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -3173,6 +3237,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-resource"
+version = "15.4.0"
+dependencies = [
+ "lattice-base",
+ "lattice-harness-api",
+ "lattice-sys",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-retrieval"
 version = "15.4.0"
 dependencies = [
@@ -3180,6 +3255,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",
+ "lattice-resource",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3191,25 +3267,18 @@ dependencies = [
 name = "lattice-sandbox"
 version = "15.4.0"
 dependencies = [
- "lattice-agent",
+ "lattice-code-grammar",
+ "lattice-content",
  "lattice-core",
+ "lattice-governance-core",
  "lattice-harness-api",
- "lattice-ipc",
+ "lattice-ipc-proto",
  "libc",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
  "windows-sys 0.61.2",
 ]
 

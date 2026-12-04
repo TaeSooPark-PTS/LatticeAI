@@ -1,71 +1,12 @@
+use lattice_code_grammar::{Node, Parser};
 use lattice_core::tokens::TokenPrefix;
-use tree_sitter::{Language, Node, Parser};
 
 use super::segments::Segment;
 
 const MAX_AST_DEPTH: usize = 3;
 const MAX_SYMBOL_CHARS: usize = 80;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CodeLanguage {
-    Rust,
-    Python,
-    TypeScript,
-    Tsx,
-    JavaScript,
-    Go,
-    Java,
-    Cpp,
-    Json,
-}
-
-impl CodeLanguage {
-    pub fn from_filename(filename: &str) -> Option<Self> {
-        let lowered = filename.trim().to_ascii_lowercase();
-        let path = lowered.split(['?', '#']).next().unwrap_or("");
-        let extension = path.rsplit_once('.').map(|(_, ext)| ext)?;
-        match extension {
-            "rs" => Some(Self::Rust),
-            "py" | "pyi" => Some(Self::Python),
-            "ts" | "mts" | "cts" => Some(Self::TypeScript),
-            "tsx" => Some(Self::Tsx),
-            "js" | "jsx" | "mjs" | "cjs" => Some(Self::JavaScript),
-            "go" => Some(Self::Go),
-            "java" => Some(Self::Java),
-            "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx" | "h" => Some(Self::Cpp),
-            "json" => Some(Self::Json),
-            _ => None,
-        }
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self {
-            Self::Rust => "rust",
-            Self::Python => "python",
-            Self::TypeScript => "typescript",
-            Self::Tsx => "tsx",
-            Self::JavaScript => "javascript",
-            Self::Go => "go",
-            Self::Java => "java",
-            Self::Cpp => "cpp",
-            Self::Json => "json",
-        }
-    }
-
-    fn grammar(&self) -> Language {
-        match self {
-            Self::Rust => tree_sitter_rust::LANGUAGE.into(),
-            Self::Python => tree_sitter_python::LANGUAGE.into(),
-            Self::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-            Self::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
-            Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
-            Self::Go => tree_sitter_go::LANGUAGE.into(),
-            Self::Java => tree_sitter_java::LANGUAGE.into(),
-            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
-            Self::Json => tree_sitter_json::LANGUAGE.into(),
-        }
-    }
-}
+pub use lattice_code_grammar::CodeLanguage;
 
 struct Source<'a> {
     text: &'a str,
@@ -260,7 +201,7 @@ pub fn ast_segments(
 ) -> Option<Vec<Segment>> {
     let text: String = cleaned.iter().collect();
     let mut parser = Parser::new();
-    parser.set_language(&language.grammar()).ok()?;
+    parser.set_language(&language.language()).ok()?;
     let tree = parser.parse(&text, None)?;
     let root = tree.root_node();
     if root.has_error() || root.named_child_count() == 0 {

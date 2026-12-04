@@ -1760,6 +1760,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-code-grammar"
+version = "15.4.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+]
+
+[[package]]
 name = "lattice-computer"
 version = "15.4.0"
 dependencies = [
@@ -1905,6 +1920,7 @@ dependencies = [
  "flate2",
  "html5ever",
  "lattice-auth",
+ "lattice-code-grammar",
  "lattice-core",
  "lopdf",
  "notify",
@@ -1918,15 +1934,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "tower",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
  "zip",
 ]
 
@@ -2029,6 +2036,7 @@ dependencies = [
  "axum",
  "fs4",
  "image",
+ "lattice-code-grammar",
  "lattice-core",
  "lattice-harness-api",
  "lattice-ingest",
@@ -2042,14 +2050,6 @@ dependencies = [
  "tempfile",
  "tokenizers",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
@@ -2099,6 +2099,7 @@ dependencies = [
 name = "lattice-sandbox"
 version = "15.4.0"
 dependencies = [
+ "lattice-code-grammar",
  "lattice-content",
  "lattice-core",
  "lattice-governance-core",
@@ -2111,15 +2112,6 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
  "windows-sys 0.61.2",
 ]
 

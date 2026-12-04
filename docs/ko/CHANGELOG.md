@@ -12,7 +12,7 @@
 - MLX 워커: 모델 파일을 보고 `mlx_lm`과 `mlx_vlm` 중 하나를 고르고, 모델별 프롬프트 캐시를 재사용하며, 전체 샘플러를 적용하고, wired·캐시 메모리 한도를 지키고, 커널 메모리 압력이 오르면 캐시를 비우고, 지표를 보고합니다.
 - 모델 적합: `ModelManifest`가 가중치를 읽지 않고 GGUF·safetensors 헤더를 읽으며, `FitPlanner` v1이 측정한 하드웨어에 맞춰 문맥, KV 형식, CPU로 내릴 전문가 층, 로컬 양자화를 고르거나 한국어·영어 설명과 함께 거부합니다.
 - `lattice-sys`가 메모리, CPU, GPU 작업 세트, 저장 장치, 전원, 부하를 운영체제 API로 읽습니다. `/local/sysinfo`는 더 이상 `top`이나 `vm_stat`을 실행하지 않습니다.
-- 크레이트: `lattice-base`, `lattice-ipc-proto`, `lattice-content`, `lattice-governance-core`, `lattice-audit`, `lattice-resource`를 분리하고 기존 경로에서 재수출해 위로 향하던 의존 6개를 없앴습니다. `lattice-engine`은 `LATTICEAI_NATIVE_ENGINE=1` 뒤에서 네이티브 엔진 사이드카 프로토콜, 시퀀스 관리자, 샘플러 체인, 투기 디코딩 검증기, 전문가 캐시를 제공하며 아직 llama.cpp를 링크하지 않습니다. `cargo xtask layers`와 `cargo xtask harness-boundary`가 계층과 하네스 규칙을 검사하고, 릴리스 빌드는 ThinLTO를 씁니다.
+- 크레이트: `lattice-base`, `lattice-ipc-proto`, `lattice-content`, `lattice-governance-core`, `lattice-audit`, `lattice-resource`를 분리하고 기존 경로에서 재수출해 위로 향하던 의존 6개를 없앴습니다. `lattice-ingest`, `lattice-sandbox`, `lattice-rag`가 각자 선언하던 tree-sitter 문법 버전과 확장자-언어 등록부는 이제 `lattice-code-grammar` 한 곳이 소유하며, `CodeLanguage`와 `GrammarLanguage`는 기존 경로에서 계속 가져올 수 있습니다. `lattice-engine`은 `LATTICEAI_NATIVE_ENGINE=1` 뒤에서 네이티브 엔진 사이드카 프로토콜, 시퀀스 관리자, 샘플러 체인, 투기 디코딩 검증기, 전문가 캐시를 제공하며 아직 llama.cpp를 링크하지 않습니다. `cargo xtask layers`와 `cargo xtask harness-boundary`가 계층과 하네스 규칙을 검사하고, 릴리스 빌드는 ThinLTO를 씁니다.
 - 메모리: `lattice-resource`가 메모리 예산 계획, 원장, 압력 사다리, CPU 거버너를 제공하며 엔진 슬롯과 BM25 사이드카 캐시가 측정한 메모리로 크기를 정합니다. 검색에는 CSR 이웃 목록을 갖춘 양자화 벡터 아레나, 스트리밍 및 페이지 정렬 v2 HNSW 스냅샷 형식, 차분 부호화 게시 목록이 추가되었습니다. SQLite 연결은 역할별로 설정하고, 남아 있던 무한 채널은 유한 채널로 바꿨습니다.
 - 측정: `perf_bench` 예제가 `perf-report.schema.json`에 맞는 보고서를 쓰고, `lattice-bench`가 명령어 수 기준선을 보관합니다.
 
