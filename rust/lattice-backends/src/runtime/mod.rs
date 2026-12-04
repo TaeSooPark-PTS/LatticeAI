@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod fit_planner;
+pub mod gateway_wire;
 pub mod hf;
 pub mod hf_fetch;
 pub mod image;
@@ -143,17 +144,21 @@ impl Generation {
         if !self.context_in_turn || self.document {
             return self.messages.clone();
         }
-        let mut messages = Vec::with_capacity(self.messages.len() + 2);
+        let history: Vec<WireMessage> = self
+            .messages
+            .iter()
+            .filter(|message| matches!(message.role.as_str(), "user" | "assistant"))
+            .cloned()
+            .collect();
+        if history.is_empty() {
+            return Vec::new();
+        }
+        let mut messages = Vec::with_capacity(history.len() + 2);
         messages.push(WireMessage {
             role: "system".into(),
             content: self.system(),
         });
-        messages.extend(
-            self.messages
-                .iter()
-                .filter(|message| matches!(message.role.as_str(), "user" | "assistant"))
-                .cloned(),
-        );
+        messages.extend(history);
         messages.push(WireMessage {
             role: "user".into(),
             content: self.user_turn(),
@@ -187,40 +192,49 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
             ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
         };
 
-        let mut segments = Vec::new();
-        let system = value.system();
-        if !system.is_empty() {
-            segments.push(PromptSegment {
-                category: ContextCategory::SystemPolicy,
-                stability: Stability::Static,
-                message: ChatMessage::text(Role::System, system),
-            });
-        }
-        if !value.messages.is_empty() {
-            for wire in &value.messages {
-                let role = match wire.role.as_str() {
-                    "system" => Role::System,
-                    "assistant" => Role::Assistant,
-                    "tool" => Role::Tool,
-                    _ => Role::User,
-                };
-                if role == Role::System {
-                    continue;
-                }
-                segments.push(PromptSegment {
-                    category: ContextCategory::History,
-                    stability: Stability::History,
-                    message: ChatMessage::text(role, wire.content.clone()),
-                });
-            }
-        }
-        if !value.message.is_empty() || value.messages.is_empty() {
-            segments.push(PromptSegment {
-                category: ContextCategory::UserTurn,
-                stability: Stability::Turn,
-                message: ChatMessage::text(Role::User, value.user_turn()),
-            });
-        }
+        let segment = |category, stability, role, text: String| PromptSegment {
+            category,
+            stability,
+            message: ChatMessage::text(role, text),
+        };
+        let wire = value.wire_messages();
+        let segments = if wire.is_empty() {
+            vec![
+                segment(
+                    ContextCategory::SystemPolicy,
+                    Stability::Static,
+                    Role::System,
+                    value.system(),
+                ),
+                segment(
+                    ContextCategory::UserTurn,
+                    Stability::Turn,
+                    Role::User,
+                    value.user_turn(),
+                ),
+            ]
+        } else {
+            let last = wire.len() - 1;
+            wire.into_iter()
+                .enumerate()
+                .map(|(index, message)| {
+                    let role = match message.role.as_str() {
+                        "system" => Role::System,
+                        "assistant" => Role::Assistant,
+                        "tool" => Role::Tool,
+                        _ => Role::User,
+                    };
+                    let (category, stability) = match role {
+                        Role::System if index == 0 => {
+                            (ContextCategory::SystemPolicy, Stability::Static)
+                        }
+                        Role::User if index == last => (ContextCategory::UserTurn, Stability::Turn),
+                        _ => (ContextCategory::History, Stability::History),
+                    };
+                    segment(category, stability, role, message.content)
+                })
+                .collect()
+        };
         let task = if value.cite_sources {
             TaskClass::GroundedAnswer
         } else {
@@ -228,13 +242,18 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
         };
         let stops = value.stops();
         let sampling = match &value.sampling {
-            Some(params) => SamplingIntent::Override(params.clone()),
-            None => SamplingIntent::Override(SamplingParams {
+            Some(params) => SamplingParams {
+                temperature: value.temperature as f32,
+                max_tokens: value.max_tokens,
+                stop: stops.clone(),
+                ..params.clone()
+            },
+            None => SamplingParams {
                 temperature: value.temperature as f32,
                 max_tokens: value.max_tokens,
                 stop: stops.clone(),
                 ..SamplingParams::default()
-            }),
+            },
         };
         let mut req = Self::new(task, segments);
         req.model = value
@@ -245,7 +264,7 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
         req.max_tokens = value.max_tokens;
         req.stop = stops;
         req.prefill = value.prefix.clone().unwrap_or_default();
-        req.sampling = sampling;
+        req.sampling = SamplingIntent::Override(sampling);
         req
     }
 }
@@ -395,12 +414,7 @@ impl ModelRuntime {
             .map_err(|error| RuntimeError::new(400, error.to_string()))
     }
 
-    fn mlx_prompt(
-        &self,
-        model_id: &str,
-        request: &Generation,
-        image_path: Option<String>,
-    ) -> MlxPrompt {
+    fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {
         MlxPrompt {
             model_id: model_id.to_string(),
             system: request.system(),
@@ -461,7 +475,7 @@ impl ModelRuntime {
                 } else {
                     self.image(request)
                 };
-                let prompt = self.mlx_prompt(
+                let prompt = Self::mlx_prompt(
                     &model_id,
                     request,
                     image
@@ -529,7 +543,7 @@ impl ModelRuntime {
                 } else {
                     self.image(request)
                 };
-                let mut prompt = self.mlx_prompt(
+                let mut prompt = Self::mlx_prompt(
                     &model_id,
                     request,
                     image
@@ -584,5 +598,7 @@ pub fn lattice_extraction_enabled(env: &(dyn Fn(&str) -> Option<String> + Send +
     lattice_core::extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
 }
 
+#[cfg(test)]
+mod gateway_golden;
 #[cfg(test)]
 mod tests;

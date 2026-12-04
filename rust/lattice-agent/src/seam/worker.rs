@@ -141,7 +141,7 @@ impl OpenAiCompatTransport {
         ))
     }
 
-    fn body(&self, request: &Completion<'_>) -> Value {
+    pub(crate) fn body(&self, request: &Completion<'_>) -> Value {
         let mut messages = vec![
             json!({"role": "system", "content": request.context}),
             json!({"role": "user", "content": request.message}),

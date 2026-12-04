@@ -41,6 +41,11 @@
   },
   "allow_dev": [
     {
+      "from": "lattice-agent",
+      "to": "lattice-harness",
+      "reason": "seam golden tests route agent completions through the inference gateway"
+    },
+    {
       "from": "lattice-render",
       "to": "lattice-ingest",
       "reason": "render round-trip tests parse rendered documents via lattice-ingest"

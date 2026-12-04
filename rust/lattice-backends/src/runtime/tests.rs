@@ -299,12 +299,16 @@ fn generation_converts_into_inference_request_preserving_history_and_sampling() 
     gen.max_tokens = 2048;
     gen.temperature = 0.6;
     gen.stop = vec!["END".into()];
+    gen.context_in_turn = true;
     let req = lattice_harness_api::exec::InferenceRequest::from(&gen);
     assert_eq!(req.model.as_ref().map(|m| m.as_str()), Some("qwen-9b"));
     assert_eq!(req.segments.len(), 4);
     assert_eq!(req.segments[1].message.joined_text(), "First Q");
     assert_eq!(req.segments[2].message.joined_text(), "First A");
-    assert_eq!(req.segments[3].message.joined_text(), "Follow-up question");
+    assert_eq!(
+        req.segments[3].message.joined_text(),
+        "Context:\nContext snippet\n\nFollow-up question"
+    );
     assert_eq!(req.max_tokens, 2048);
     assert_eq!(req.stop, vec!["END".to_string()]);
 }
@@ -314,7 +318,8 @@ fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
     let mut first = Generation::chat("what is the cache?");
     first.context = Some("[1] cache doc".into());
     first.context_in_turn = true;
-    let wire = first.wire_messages();
+    assert!(first.wire_messages().is_empty());
+    let wire = first.request_messages();
     assert_eq!(wire.len(), 2);
     assert_eq!(wire[0].role, "system");
     assert_eq!(
@@ -362,7 +367,7 @@ fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
     let wire = second.wire_messages();
     let roles: Vec<&str> = wire.iter().map(|message| message.role.as_str()).collect();
     assert_eq!(roles, ["system", "user", "assistant", "user"]);
-    assert_eq!(wire[0], first.wire_messages()[0]);
+    assert_eq!(wire[0], first.request_messages()[0]);
     let body = remote::chat_body("m", &ModelRuntime::turn(&second), false);
     assert_eq!(body["messages"].as_array().map(Vec::len), Some(4));
 }
@@ -386,7 +391,7 @@ fn consecutive_chat_turns_extend_the_previous_prompt_without_rewriting_it() {
                 content: message.content.clone(),
             })
             .collect();
-        let wire = request.wire_messages();
+        let wire = request.request_messages();
         if let Some(previous) = previous.as_ref() {
             assert_eq!(previous[0], wire[0], "system prompt changed at turn {turn}");
             let stable = &previous[..previous.len() - 1];

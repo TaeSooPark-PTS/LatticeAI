@@ -34,7 +34,7 @@ pub struct MlxPrompt {
 }
 
 impl MlxPrompt {
-    fn body(&self) -> Value {
+    pub(crate) fn body(&self) -> Value {
         let mut body = json!({
             "model_id": self.model_id,
             "system": self.system,

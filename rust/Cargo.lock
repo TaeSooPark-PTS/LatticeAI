@@ -1632,6 +1632,7 @@ dependencies = [
  "lattice-content",
  "lattice-core",
  "lattice-governance-core",
+ "lattice-harness",
  "lattice-harness-api",
  "lattice-render",
  "libc",
