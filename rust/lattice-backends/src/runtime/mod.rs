@@ -525,7 +525,7 @@ impl ModelRuntime {
         request: &Generation,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
-        let Some((_, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             on_text(
                 if request.document {
                     "No model loaded."
@@ -545,41 +545,51 @@ impl ModelRuntime {
                 on_text(normalized.into_owned())
             }
         };
-        let outcome = match model {
-            LoadedModel::Remote {
-                model, endpoint, ..
-            } => {
-                let turn = ChatTurn {
-                    prefix: None,
-                    stop: Vec::new(),
-                    ..Self::turn(request)
-                };
-                remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
-                    .await
-                    .map_err(|detail| RuntimeError::new(500, detail))
-            }
-            LoadedModel::Mlx { model_id, .. } => {
-                let image = if request.document {
-                    None
-                } else {
-                    self.image(request)
-                };
-                let mut prompt = Self::mlx_prompt(
-                    &model_id,
-                    request,
-                    image
-                        .as_ref()
-                        .map(|image| image.path.to_string_lossy().into_owned()),
-                );
-                prompt.prefix = None;
-                prompt.stop.clear();
-                let outcome = self
-                    .mlx
-                    .stream(&prompt, &mut forward)
-                    .await
-                    .map_err(|detail| RuntimeError::new(503, detail));
-                drop(image);
-                outcome
+        let image_bound = matches!(model, LoadedModel::Mlx { .. })
+            && !request.document
+            && request
+                .image_data
+                .as_deref()
+                .is_some_and(|raw| !raw.trim().is_empty());
+        let outcome = if let Some(port) = self.inference.get().filter(|_| !image_bound) {
+            self.stream_routed(port, &key, request, &mut forward).await
+        } else {
+            match model {
+                LoadedModel::Remote {
+                    model, endpoint, ..
+                } => {
+                    let turn = ChatTurn {
+                        prefix: None,
+                        stop: Vec::new(),
+                        ..Self::turn(request)
+                    };
+                    remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                        .await
+                        .map_err(|detail| RuntimeError::new(500, detail))
+                }
+                LoadedModel::Mlx { model_id, .. } => {
+                    let image = if request.document {
+                        None
+                    } else {
+                        self.image(request)
+                    };
+                    let mut prompt = Self::mlx_prompt(
+                        &model_id,
+                        request,
+                        image
+                            .as_ref()
+                            .map(|image| image.path.to_string_lossy().into_owned()),
+                    );
+                    prompt.prefix = None;
+                    prompt.stop.clear();
+                    let outcome = self
+                        .mlx
+                        .stream(&prompt, &mut forward)
+                        .await
+                        .map_err(|detail| RuntimeError::new(503, detail));
+                    drop(image);
+                    outcome
+                }
             }
         };
         drop(forward);

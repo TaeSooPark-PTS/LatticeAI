@@ -246,6 +246,16 @@ impl WorkerClient {
         self
     }
 
+    pub fn with_inference(
+        self,
+        label: impl Into<String>,
+        port: std::sync::Arc<dyn lattice_harness_api::exec::InferencePort>,
+    ) -> Self {
+        self.with_direct_completion(std::sync::Arc::new(
+            super::gateway_wire::GatewayCompletionTransport::new(label, port),
+        ))
+    }
+
     pub fn with_direct_completion_from_env(self) -> Self {
         match OpenAiCompatTransport::from_env() {
             Some(transport) => self.with_direct_completion(std::sync::Arc::new(transport)),

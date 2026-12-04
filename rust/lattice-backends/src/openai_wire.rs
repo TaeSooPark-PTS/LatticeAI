@@ -440,7 +440,7 @@ pub async fn execute(
                     return Ok(false);
                 }
                 accumulator.feed(&chunk, sink);
-                Ok(true)
+                Ok(sink.is_none_or(|s| s.should_continue()))
             }
             Err(error) => Err(HarnessError::backend(
                 core.backend,

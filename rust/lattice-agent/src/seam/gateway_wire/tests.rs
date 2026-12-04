@@ -12,8 +12,8 @@ use lattice_harness_api::model::{
     BackendKind, GenerationRequest, ModelBackend, ModelRouter, ModelTier,
 };
 
-use super::CompletionParts;
-use crate::seam::worker::{Completion, OpenAiCompatTransport};
+use super::{CompletionParts, GatewayCompletionTransport, OpenAiCompatBackend, OpenAiCompatRouter};
+use crate::seam::worker::{Completion, CompletionTransport, OpenAiCompatTransport, WorkerClient};
 
 const MODEL: &str = "golden-agent";
 
@@ -96,4 +96,60 @@ async fn gateway_requests_reproduce_the_direct_transport_body() {
             completion.message
         );
     }
+}
+
+#[tokio::test]
+async fn gateway_completion_transport_routes_direct_http_and_records_events() {
+    use std::sync::Mutex;
+
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = Arc::clone(&seen);
+    let app = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(move |body: String| {
+            let sink = Arc::clone(&sink);
+            async move {
+                sink.lock().unwrap().push(body);
+                axum::Json(serde_json::json!({
+                    "choices": [{"message": {"content": "\"action\":\"done\"}"}}]
+                }))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let endpoint = format!("http://{addr}/v1");
+    let direct = OpenAiCompatTransport::new(&endpoint, MODEL, None);
+    let completion = Completion {
+        model_id: None,
+        message: "Execute the next step.",
+        context: "Rules",
+        max_tokens: 128,
+        temperature: 0.1,
+        stop: &["\n\nObservation:"],
+        prefix: "{",
+    };
+    let direct_text = direct.complete(completion.clone()).await.unwrap();
+
+    let backend: Arc<dyn ModelBackend> = Arc::new(OpenAiCompatBackend::new(direct.clone(), MODEL));
+    let router: Arc<dyn ModelRouter> = Arc::new(OpenAiCompatRouter::new(backend));
+    let gateway: Arc<dyn InferencePort> = Arc::new(InferenceGateway::new(router));
+    let delegated = Arc::new(GatewayCompletionTransport::new("gateway-direct", gateway));
+    let client = WorkerClient::new("http://127.0.0.1:1").with_direct_completion(delegated.clone());
+    assert_eq!(client.completion_route(), "direct:gateway-direct");
+
+    let routed_text = client.llm(completion).await.unwrap();
+    assert_eq!(direct_text, routed_text);
+    assert_eq!(routed_text, "{\"action\":\"done\"}");
+
+    let recorded = seen.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0], recorded[1]);
+    let events = delegated.inference_events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].engine, "openai_compatible");
 }

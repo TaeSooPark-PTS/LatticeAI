@@ -265,7 +265,7 @@ impl OllamaBackend {
                 outcome.usage = usage_of(&chunk);
                 return Ok(false);
             }
-            Ok(true)
+            Ok(sink.is_none_or(|s| s.should_continue()))
         })
         .await?;
         if let Some(error) = failure {

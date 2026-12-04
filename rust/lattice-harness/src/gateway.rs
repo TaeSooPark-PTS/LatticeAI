@@ -1,13 +1,15 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use lattice_harness_api::exec::{ExecContext, InferenceEvent, InferencePort, InferenceRequest};
+use lattice_harness_api::exec::{
+    CancelHandle, ExecContext, InferenceEvent, InferencePort, InferenceRequest,
+};
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
     BackendKind, DecisionCode, Difficulty, GenerationRequest, GenerationResponse, ModelBackend,
-    ModelRouter, ReasoningControl, RepairKind, RoutingRequest, SamplingParams, TaskClass, TaskKind,
-    TokenSink,
+    ModelRouter, ReasoningControl, RepairKind, RoutingRequest, SamplingParams, StopReason,
+    TaskClass, TaskKind, TokenSink,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
@@ -116,6 +118,75 @@ fn engine_label(backend: BackendKind) -> &'static str {
     }
 }
 
+struct StreamingGuardSink {
+    inner: Arc<dyn TokenSink>,
+    guard: Mutex<OutputGuard>,
+    cancel: CancelHandle,
+    started: Instant,
+    first_token_ms: AtomicU32,
+    loop_triggered: AtomicBool,
+}
+
+impl StreamingGuardSink {
+    fn new(
+        inner: Arc<dyn TokenSink>,
+        max_think_tokens: Option<u32>,
+        cancel: CancelHandle,
+        started: Instant,
+    ) -> Self {
+        Self {
+            inner,
+            guard: Mutex::new(OutputGuard::new(max_think_tokens)),
+            cancel,
+            started,
+            first_token_ms: AtomicU32::new(u32::MAX),
+            loop_triggered: AtomicBool::new(false),
+        }
+    }
+
+    fn loop_triggered(&self) -> bool {
+        self.loop_triggered.load(Ordering::Acquire)
+    }
+
+    fn ttft_ms(&self) -> Option<u32> {
+        let value = self.first_token_ms.load(Ordering::Acquire);
+        (value != u32::MAX).then_some(value)
+    }
+}
+
+impl TokenSink for StreamingGuardSink {
+    fn on_text(&self, delta: &str) {
+        if delta.is_empty() || !self.should_continue() {
+            return;
+        }
+        let elapsed = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX - 1);
+        let _ = self.first_token_ms.compare_exchange(
+            u32::MAX,
+            elapsed,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+        let triggered = {
+            let mut guard = self
+                .guard
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.push(delta).is_some()
+        };
+        if triggered {
+            self.loop_triggered.store(true, Ordering::Release);
+            return;
+        }
+        self.inner.on_text(delta);
+    }
+
+    fn should_continue(&self) -> bool {
+        !self.loop_triggered.load(Ordering::Acquire)
+            && !self.cancel.is_cancelled()
+            && self.inner.should_continue()
+    }
+}
+
 impl InferencePort for InferenceGateway {
     fn infer<'a>(
         &'a self,
@@ -174,17 +245,36 @@ impl InferencePort for InferenceGateway {
                 timeout_ms: request.timeout_ms,
             };
 
-            let mut response = backend.generate(gen_req.clone(), sink.clone()).await?;
-            let mut guard = OutputGuard::new(max_think);
-            if guard.push(&response.text).is_some() {
-                let (retry_params, repair, decision) =
-                    OutputGuard::retry_sampling(&gen_req.sampling);
-                repairs.push(repair);
-                decisions.push(decision);
-                gen_req.sampling = retry_params;
-                ctx.check()?;
-                response = backend.generate(gen_req, sink).await?;
-            }
+            let (response, stream_ttft_ms) = if let Some(inner_sink) = sink {
+                let guarded = Arc::new(StreamingGuardSink::new(
+                    inner_sink,
+                    max_think,
+                    ctx.cancel_handle(),
+                    started,
+                ));
+                let sink_arc: Arc<dyn TokenSink> = guarded.clone();
+                let mut resp = backend.generate(gen_req, Some(sink_arc)).await?;
+                if guarded.loop_triggered() {
+                    decisions.push(DecisionCode::LoopGuardTriggered);
+                    resp.stop_reason = StopReason::StopSequence;
+                } else if ctx.is_cancelled() {
+                    resp.stop_reason = StopReason::Cancelled;
+                }
+                (resp, guarded.ttft_ms())
+            } else {
+                let mut resp = backend.generate(gen_req.clone(), None).await?;
+                let mut guard = OutputGuard::new(max_think);
+                if guard.push(&resp.text).is_some() {
+                    let (retry_params, repair, decision) =
+                        OutputGuard::retry_sampling(&gen_req.sampling);
+                    repairs.push(repair);
+                    decisions.push(decision);
+                    gen_req.sampling = retry_params;
+                    ctx.check()?;
+                    resp = backend.generate(gen_req, None).await?;
+                }
+                (resp, None)
+            };
 
             let elapsed_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
             let total_used = response.usage.total();
@@ -203,7 +293,7 @@ impl InferencePort for InferenceGateway {
                 cached_tokens: u32::try_from(response.usage.cache_read).unwrap_or(u32::MAX),
                 cached_tokens_estimated: false,
                 prefill_ms: 0,
-                ttft_ms: elapsed_ms,
+                ttft_ms: stream_ttft_ms.unwrap_or(elapsed_ms),
                 decode_tokens: u32::try_from(response.usage.output).unwrap_or(u32::MAX),
                 decode_ms: elapsed_ms,
                 think_tokens: 0,
@@ -369,5 +459,198 @@ mod tests {
         let _ = gateway.infer(&ctx, req, None).await.expect("infer");
         let events = trace.snapshot();
         assert!(events[0].decisions.contains(&DecisionCode::BudgetTrimmed));
+    }
+
+    struct ChunkCollector {
+        chunks: Mutex<Vec<String>>,
+        limit: Option<usize>,
+    }
+
+    impl ChunkCollector {
+        fn new(limit: Option<usize>) -> Self {
+            Self {
+                chunks: Mutex::new(Vec::new()),
+                limit,
+            }
+        }
+
+        fn joined(&self) -> String {
+            self.chunks.lock().unwrap().concat()
+        }
+    }
+
+    impl TokenSink for ChunkCollector {
+        fn on_text(&self, delta: &str) {
+            self.chunks.lock().unwrap().push(delta.to_string());
+        }
+
+        fn should_continue(&self) -> bool {
+            self.limit
+                .is_none_or(|max| self.chunks.lock().unwrap().len() < max)
+        }
+    }
+
+    struct ChunkedStreamBackend {
+        profile: lattice_harness_api::model::ModelCapabilityProfile,
+        chunks: Vec<String>,
+        calls: AtomicU64,
+    }
+
+    impl ModelBackend for ChunkedStreamBackend {
+        fn profile(&self) -> lattice_harness_api::model::ModelCapabilityProfile {
+            self.profile.clone()
+        }
+
+        fn generate<'a>(
+            &'a self,
+            request: GenerationRequest,
+            sink: Option<Arc<dyn TokenSink>>,
+        ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::AcqRel);
+                let mut text = String::new();
+                for chunk in &self.chunks {
+                    if let Some(sink) = &sink {
+                        if !sink.emit(chunk) {
+                            break;
+                        }
+                    }
+                    text.push_str(chunk);
+                }
+                Ok(GenerationResponse {
+                    model: request.model,
+                    text,
+                    tool_calls: Vec::new(),
+                    stop_reason: StopReason::EndTurn,
+                    usage: lattice_harness_api::model::TokenUsage::default(),
+                    latency_ms: 1,
+                })
+            })
+        }
+
+        fn prewarm<'a>(
+            &'a self,
+            _prefix: Vec<ChatMessage>,
+            _cache_key: String,
+        ) -> BoxFuture<'a, HarnessResult<lattice_harness_api::model::PrewarmReport>> {
+            Box::pin(async { Ok(lattice_harness_api::model::PrewarmReport::default()) })
+        }
+
+        fn health<'a>(
+            &'a self,
+        ) -> BoxFuture<'a, HarnessResult<lattice_harness_api::model::BackendHealth>> {
+            Box::pin(async { Ok(lattice_harness_api::model::BackendHealth::default()) })
+        }
+
+        fn unload<'a>(&'a self) -> BoxFuture<'a, HarnessResult<()>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn streaming_gateway_stops_loop_mid_stream_without_retrying() {
+        let line = "Repeating output line for guard.\n".to_string();
+        let backend = Arc::new(ChunkedStreamBackend {
+            profile: mock_profile("stream-test", ModelTier::Slm),
+            chunks: vec![line.clone(), line.clone(), line.clone(), line.clone(), line],
+            calls: AtomicU64::new(0),
+        });
+        let router: Arc<dyn ModelRouter> =
+            Arc::new(CascadeRouter::new(RouterConfig::default()).with_backend(backend.clone()));
+        let gateway = Arc::new(InferenceGateway::new(router));
+        let trace = Arc::new(InMemoryTraceSink::new());
+        let ctx = ExecContext::new(ExecContextInit {
+            ids: ExecIds {
+                run_id: RunId::new("run-stream-loop"),
+                session_id: "sess-stream".into(),
+                label: "stream".into(),
+            },
+            principal: Principal::local_owner(),
+            workspace: WorkspaceScope {
+                workspace_id: "ws-1".into(),
+                root: None,
+            },
+            priority: Priority::Interactive,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: trace.clone(),
+            ports: Arc::new(Ports {
+                inference: Some(gateway.clone()),
+                ..Ports::default()
+            }),
+        });
+        let collector = Arc::new(ChunkCollector::new(None));
+        let req = InferenceRequest::new(
+            TaskClass::Chat,
+            vec![PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, "Stream"),
+            }],
+        );
+        let resp = gateway
+            .infer(&ctx, req, Some(collector.clone()))
+            .await
+            .expect("stream");
+        assert_eq!(backend.calls.load(Ordering::Acquire), 1);
+        assert_eq!(resp.stop_reason, StopReason::StopSequence);
+        assert_eq!(collector.chunks.lock().unwrap().len(), 3);
+        let events = trace.snapshot();
+        assert!(events[0]
+            .decisions
+            .contains(&DecisionCode::LoopGuardTriggered));
+        assert!(events[0].repairs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn streaming_gateway_respects_consumer_stop() {
+        let backend = Arc::new(ChunkedStreamBackend {
+            profile: mock_profile("stream-abort", ModelTier::Slm),
+            chunks: vec![
+                "one ".into(),
+                "two ".into(),
+                "three ".into(),
+                "four ".into(),
+            ],
+            calls: AtomicU64::new(0),
+        });
+        let router: Arc<dyn ModelRouter> =
+            Arc::new(CascadeRouter::new(RouterConfig::default()).with_backend(backend.clone()));
+        let gateway = Arc::new(InferenceGateway::new(router));
+        let trace = Arc::new(InMemoryTraceSink::new());
+        let ctx = ExecContext::new(ExecContextInit {
+            ids: ExecIds {
+                run_id: RunId::new("run-stream-abort"),
+                session_id: "sess-abort".into(),
+                label: "abort".into(),
+            },
+            principal: Principal::local_owner(),
+            workspace: WorkspaceScope {
+                workspace_id: "ws-1".into(),
+                root: None,
+            },
+            priority: Priority::Interactive,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace,
+            ports: Arc::new(Ports {
+                inference: Some(gateway.clone()),
+                ..Ports::default()
+            }),
+        });
+        let collector = Arc::new(ChunkCollector::new(Some(2)));
+        let req = InferenceRequest::new(
+            TaskClass::Chat,
+            vec![PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, "Abort early"),
+            }],
+        );
+        let _ = gateway
+            .infer(&ctx, req, Some(collector.clone()))
+            .await
+            .expect("stream");
+        assert_eq!(collector.joined(), "one two ");
     }
 }

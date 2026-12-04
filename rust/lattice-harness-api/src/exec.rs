@@ -467,6 +467,10 @@ impl ExecContext {
         self.inner.cancel.cancel();
     }
 
+    pub fn cancel_handle(&self) -> CancelHandle {
+        self.inner.cancel.clone()
+    }
+
     pub fn check(&self) -> HarnessResult<()> {
         if self.is_cancelled() {
             return Err(HarnessError::Cancelled {

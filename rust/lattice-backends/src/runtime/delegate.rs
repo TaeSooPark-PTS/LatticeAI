@@ -1,8 +1,7 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
-
-use std::sync::atomic::Ordering;
 
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InferenceEvent, InferencePort,
@@ -117,15 +116,21 @@ impl ModelBackend for RuntimeModelBackend {
     fn generate<'a>(
         &'a self,
         request: GenerationRequest,
-        _sink: Option<Arc<dyn TokenSink>>,
+        sink: Option<Arc<dyn TokenSink>>,
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
         Box::pin(async move {
             let runtime = self.runtime()?;
             let started = Instant::now();
-            let text = runtime
-                .dispatch(&request)
-                .await
-                .map_err(|error| encode_error(&error))?;
+            let text = match sink {
+                Some(sink) => runtime
+                    .dispatch_stream(&request, sink)
+                    .await
+                    .map_err(|error| encode_error(&error))?,
+                None => runtime
+                    .dispatch(&request)
+                    .await
+                    .map_err(|error| encode_error(&error))?,
+            };
             Ok(GenerationResponse {
                 model: request.model,
                 text,
@@ -215,6 +220,49 @@ impl TraceSink for RecentInferenceEvents {
     }
 }
 
+struct BridgeTokenSink {
+    queue: Arc<Mutex<VecDeque<String>>>,
+    notify: Arc<tokio::sync::Notify>,
+    stopped: Arc<AtomicBool>,
+}
+
+impl TokenSink for BridgeTokenSink {
+    fn on_text(&self, delta: &str) {
+        if delta.is_empty() || self.stopped.load(Ordering::Acquire) {
+            return;
+        }
+        self.queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push_back(delta.to_string());
+        self.notify.notify_one();
+    }
+
+    fn should_continue(&self) -> bool {
+        !self.stopped.load(Ordering::Acquire)
+    }
+}
+
+fn drain_stream_queue(
+    queue: &Mutex<VecDeque<String>>,
+    stopped: &AtomicBool,
+    forward: &mut impl FnMut(String) -> bool,
+) -> bool {
+    loop {
+        let next = queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pop_front();
+        let Some(piece) = next else {
+            return true;
+        };
+        if !forward(piece) {
+            stopped.store(true, Ordering::Release);
+            return false;
+        }
+    }
+}
+
 impl ModelRuntime {
     pub fn install_inference(
         &self,
@@ -275,6 +323,56 @@ impl ModelRuntime {
         }
     }
 
+    pub(crate) async fn dispatch_stream(
+        &self,
+        request: &GenerationRequest,
+        sink: Arc<dyn TokenSink>,
+    ) -> Result<String, RuntimeError> {
+        let Some((_, model)) = self.resolve(Some(request.model.as_str()))? else {
+            return Err(RuntimeError::new(400, "No model."));
+        };
+        let mut turn = chat_turn(request);
+        turn.prefix = None;
+        turn.stop.clear();
+        let mut collected = String::new();
+        let mut forward = |chunk: String| -> bool {
+            if !sink.should_continue() {
+                return false;
+            }
+            collected.push_str(&chunk);
+            sink.emit(&chunk)
+        };
+        match model {
+            LoadedModel::Remote {
+                model, endpoint, ..
+            } => {
+                remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                    .await
+                    .map_err(|detail| RuntimeError::new(500, detail))?;
+                Ok(collected)
+            }
+            LoadedModel::Mlx { model_id, .. } => {
+                let prompt = MlxPrompt {
+                    model_id,
+                    system: turn.system,
+                    message: turn.message,
+                    messages: turn.messages,
+                    prefix: None,
+                    max_tokens: turn.max_tokens,
+                    temperature: turn.temperature,
+                    stop: Vec::new(),
+                    image_path: None,
+                    sampling: turn.sampling,
+                };
+                self.mlx
+                    .stream(&prompt, &mut forward)
+                    .await
+                    .map_err(|detail| RuntimeError::new(503, detail))?;
+                Ok(collected)
+            }
+        }
+    }
+
     pub(crate) async fn generate_routed(
         &self,
         port: &Arc<dyn InferencePort>,
@@ -288,6 +386,56 @@ impl ModelRuntime {
             .await
             .map(|response| response.text)
             .map_err(decode_error)
+    }
+
+    pub(crate) async fn stream_routed(
+        &self,
+        port: &Arc<dyn InferencePort>,
+        key: &str,
+        request: &Generation,
+        forward: &mut impl FnMut(String) -> bool,
+    ) -> Result<(), RuntimeError> {
+        let mut inference = InferenceRequest::from(request);
+        inference.model = Some(ModelId::new(key));
+        inference.prefill.clear();
+        inference.stop.clear();
+        if let lattice_harness_api::model::SamplingIntent::Override(ref mut params) =
+            inference.sampling
+        {
+            params.stop.clear();
+        }
+        let ctx = self.exec_context(Arc::clone(port));
+        let queue = Arc::new(Mutex::new(VecDeque::new()));
+        let notify = Arc::new(tokio::sync::Notify::new());
+        let stopped = Arc::new(AtomicBool::new(false));
+        let sink: Arc<dyn TokenSink> = Arc::new(BridgeTokenSink {
+            queue: Arc::clone(&queue),
+            notify: Arc::clone(&notify),
+            stopped: Arc::clone(&stopped),
+        });
+        let fut = port.infer(&ctx, inference, Some(sink));
+        tokio::pin!(fut);
+        let outcome = loop {
+            tokio::select! {
+                biased;
+                _ = notify.notified() => {
+                    if !drain_stream_queue(&queue, &stopped, forward) {
+                        ctx.cancel();
+                    }
+                }
+                result = &mut fut => {
+                    if !stopped.load(Ordering::Acquire) {
+                        let _ = drain_stream_queue(&queue, &stopped, forward);
+                    }
+                    break result;
+                }
+            }
+        };
+        match outcome {
+            Ok(_) => Ok(()),
+            Err(HarnessError::Cancelled { .. }) if stopped.load(Ordering::Acquire) => Ok(()),
+            Err(error) => Err(decode_error(error)),
+        }
     }
 
     fn exec_context(&self, port: Arc<dyn InferencePort>) -> ExecContext {

@@ -503,6 +503,18 @@ pub struct GenerationResponse {
 
 pub trait TokenSink: Send + Sync {
     fn on_text(&self, delta: &str);
+
+    fn should_continue(&self) -> bool {
+        true
+    }
+
+    fn emit(&self, delta: &str) -> bool {
+        if !self.should_continue() {
+            return false;
+        }
+        self.on_text(delta);
+        self.should_continue()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

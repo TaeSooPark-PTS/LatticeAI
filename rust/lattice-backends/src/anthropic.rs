@@ -423,7 +423,7 @@ impl AnthropicBackend {
             let event: Value = serde_json::from_str(data).map_err(|error| {
                 HarnessError::backend(BACKEND, format!("stream event is not JSON: {error}"), false)
             })?;
-            Ok(state.feed(&event, sink))
+            Ok(state.feed(&event, sink) && sink.is_none_or(|s| s.should_continue()))
         })
         .await?;
         state.finish()

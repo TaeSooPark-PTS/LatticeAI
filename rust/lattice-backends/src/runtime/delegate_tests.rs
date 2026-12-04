@@ -163,3 +163,129 @@ async fn routed_generation_keeps_the_runtime_error_status_and_detail() {
     missing.model_id = Some("ghost".into());
     assert_eq!(runtime.generate(&missing).await.unwrap_err().status, 400);
 }
+
+async fn sse_recording_server(chunks: Vec<String>) -> (String, Seen) {
+    let seen: Seen = Arc::default();
+    let record = Arc::clone(&seen);
+    let body_text: String = chunks
+        .into_iter()
+        .map(|chunk| {
+            format!(
+                "data: {}\n\n",
+                json!({"choices": [{"delta": {"content": chunk}}]})
+            )
+        })
+        .chain(std::iter::once("data: [DONE]\n\n".to_string()))
+        .collect();
+    let app = axum::Router::new().route(
+        "/v1/chat/completions",
+        post(move |body: String| {
+            let record = Arc::clone(&record);
+            let payload = body_text.clone();
+            async move {
+                record.lock().unwrap().push(body);
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    payload,
+                )
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (format!("http://{addr}/v1"), seen)
+}
+
+#[tokio::test]
+async fn routed_stream_sends_the_same_bytes_and_emits_same_normalized_text() {
+    let (base, seen) = sse_recording_server(vec![
+        "Hello from ".into(),
+        "Connect".into(),
+        " AI workspace.".into(),
+    ])
+    .await;
+    let home = tempfile::tempdir().unwrap();
+    let runtime = runtime(home.path(), &base);
+
+    let mut direct_texts = Vec::new();
+    for request in requests() {
+        let mut out = String::new();
+        runtime
+            .stream(&request, |chunk| {
+                out.push_str(&chunk);
+                true
+            })
+            .await
+            .unwrap();
+        direct_texts.push(out);
+    }
+
+    install(&runtime);
+    let mut routed_texts = Vec::new();
+    for request in requests() {
+        let mut out = String::new();
+        runtime
+            .stream(&request, |chunk| {
+                out.push_str(&chunk);
+                true
+            })
+            .await
+            .unwrap();
+        routed_texts.push(out);
+    }
+
+    assert_eq!(direct_texts, routed_texts);
+    assert!(routed_texts[0].contains("Lattice AI"));
+    let bodies = seen.lock().unwrap().clone();
+    let count = requests().len();
+    assert_eq!(bodies.len(), count * 2);
+    assert_eq!(bodies[..count], bodies[count..]);
+    let events = runtime.inference_events();
+    assert_eq!(events.len(), count);
+    assert!(events.iter().all(|event| event.engine == "llamacpp"));
+}
+
+#[tokio::test]
+async fn routed_stream_stops_on_consumer_abort_and_loop_guard() {
+    let line = "Repeating stream line for loop guard.\n".to_string();
+    let (base, seen) = sse_recording_server(vec![
+        line.clone(),
+        line.clone(),
+        line.clone(),
+        line.clone(),
+        line.clone(),
+    ])
+    .await;
+    let home = tempfile::tempdir().unwrap();
+    let runtime = runtime(home.path(), &base);
+    install(&runtime);
+
+    let mut received = Vec::new();
+    runtime
+        .stream(&Generation::chat("loop test"), |chunk| {
+            received.push(chunk);
+            true
+        })
+        .await
+        .unwrap();
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(received.concat(), line.repeat(3));
+    let events = runtime.inference_events();
+    assert_eq!(events.len(), 1);
+    assert!(events[0]
+        .decisions
+        .contains(&lattice_harness_api::model::DecisionCode::LoopGuardTriggered));
+
+    let mut aborted = Vec::new();
+    runtime
+        .stream(&Generation::chat("abort test"), |chunk| {
+            aborted.push(chunk);
+            false
+        })
+        .await
+        .unwrap();
+    assert_eq!(aborted.len(), 1);
+}
