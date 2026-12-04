@@ -199,7 +199,7 @@ pip install --upgrade ltcai
 
 ### 6.8 하네스 기본값과 모델 엔진 설정 (미배포)
 
-- 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다.
+- 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다. 켜져 있는 동안 `/agent/llm`과 문서 추출은 추론 관문을 거치며, 관문은 반복 루프를 감지하면 샘플링을 조정해 한 번 다시 시도합니다.
 - 처음 시작할 때 호스트는 데이터 디렉터리의 `agent_profile_probe.json`과 `backend_profile_probe.json`을 `capability_store.json`으로 복사합니다. 이전 파일은 계속 읽을 수 있습니다.
 - llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
 - `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.

@@ -1,5 +1,6 @@
 pub mod catalog;
 pub mod context_plan;
+pub mod delegate;
 pub mod fit_planner;
 pub mod gateway_wire;
 pub mod hf;
@@ -276,6 +277,9 @@ pub struct ModelRuntime {
     servers: ServerManager,
     board: DownloadBoard,
     mlx: MlxClient,
+    inference: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::InferencePort>>,
+    inference_events: Arc<delegate::RecentInferenceEvents>,
+    inference_runs: std::sync::atomic::AtomicU64,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -301,6 +305,9 @@ impl ModelRuntime {
             config,
             client,
             mlx,
+            inference: std::sync::OnceLock::new(),
+            inference_events: Arc::default(),
+            inference_runs: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -451,7 +458,7 @@ impl ModelRuntime {
     }
 
     pub async fn generate(&self, request: &Generation) -> Result<String, RuntimeError> {
-        let Some((_, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             return Ok(if request.document {
                 "No model loaded."
             } else {
@@ -460,36 +467,50 @@ impl ModelRuntime {
             .to_string());
         };
         let stops = request.stops();
-        let raw = match model {
-            LoadedModel::Remote {
-                model, endpoint, ..
-            } => {
-                let text = remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
-                    .await
-                    .map_err(|detail| RuntimeError::new(500, detail))?;
-                apply_stop_strings(&text, &stops)
-            }
-            LoadedModel::Mlx { model_id, .. } => {
-                let image = if request.document {
-                    None
-                } else {
-                    self.image(request)
-                };
-                let prompt = Self::mlx_prompt(
-                    &model_id,
-                    request,
-                    image
-                        .as_ref()
-                        .map(|image| image.path.to_string_lossy().into_owned()),
-                );
-                let text = self
-                    .mlx
-                    .generate(&prompt)
-                    .await
-                    .map_err(|detail| RuntimeError::new(503, detail))?;
-                drop(image);
-                apply_stop_strings(&text, &stops)
-            }
+        let image_bound = matches!(model, LoadedModel::Mlx { .. })
+            && !request.document
+            && request
+                .image_data
+                .as_deref()
+                .is_some_and(|raw| !raw.trim().is_empty());
+        let routed = match self.inference.get() {
+            Some(port) if !image_bound => Some(self.generate_routed(port, &key, request).await?),
+            _ => None,
+        };
+        let raw = match (routed, model) {
+            (Some(text), _) => text,
+            (None, model) => match model {
+                LoadedModel::Remote {
+                    model, endpoint, ..
+                } => {
+                    let text =
+                        remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
+                            .await
+                            .map_err(|detail| RuntimeError::new(500, detail))?;
+                    apply_stop_strings(&text, &stops)
+                }
+                LoadedModel::Mlx { model_id, .. } => {
+                    let image = if request.document {
+                        None
+                    } else {
+                        self.image(request)
+                    };
+                    let prompt = Self::mlx_prompt(
+                        &model_id,
+                        request,
+                        image
+                            .as_ref()
+                            .map(|image| image.path.to_string_lossy().into_owned()),
+                    );
+                    let text = self
+                        .mlx
+                        .generate(&prompt)
+                        .await
+                        .map_err(|detail| RuntimeError::new(503, detail))?;
+                    drop(image);
+                    apply_stop_strings(&text, &stops)
+                }
+            },
         };
         let text = normalize_branding(Some(&raw));
         Ok(if request.document {
@@ -598,6 +619,8 @@ pub fn lattice_extraction_enabled(env: &(dyn Fn(&str) -> Option<String> + Send +
     lattice_core::extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
 }
 
+#[cfg(test)]
+mod delegate_tests;
 #[cfg(test)]
 mod gateway_golden;
 #[cfg(test)]

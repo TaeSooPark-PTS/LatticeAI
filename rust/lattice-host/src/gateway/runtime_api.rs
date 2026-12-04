@@ -81,6 +81,9 @@ impl NativeRuntime {
             client,
             mlx,
         ));
+        if super::harness::flag_from_env() {
+            install_runtime_gateway(&models);
+        }
         let whisper_model =
             selected_whisper_model(std::env::var("LATTICEAI_WHISPER_MODEL").ok().as_deref());
         let whisper = Arc::new(WhisperTranscriber::new(
@@ -95,6 +98,17 @@ impl NativeRuntime {
             pdfium,
         }
     }
+}
+
+pub fn install_runtime_gateway(models: &Arc<ModelRuntime>) -> bool {
+    use lattice_backends::runtime::delegate::{RuntimeModelBackend, RuntimeRouter};
+    use lattice_harness_api::model::{ModelBackend, ModelRouter};
+
+    let backend: Arc<dyn ModelBackend> = Arc::new(RuntimeModelBackend::new(Arc::downgrade(models)));
+    let router: Arc<dyn ModelRouter> = Arc::new(RuntimeRouter::new(backend));
+    models.install_inference(Arc::new(lattice_harness::gateway::InferenceGateway::new(
+        router,
+    )))
 }
 
 struct ModelCompleter(Arc<ModelRuntime>);
@@ -672,6 +686,18 @@ impl futures_core::Stream for ReceiverStream {
 mod tests {
     use super::*;
     use axum::http::Request;
+
+    #[test]
+    fn the_default_runtime_routes_generation_through_the_gateway_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state(dir.path());
+        assert_eq!(
+            state.models.inference_installed(),
+            super::super::harness::flag_from_env()
+        );
+        assert!(!install_runtime_gateway(&state.models) || !super::super::harness::flag_from_env());
+        assert!(state.models.inference_installed());
+    }
     use lattice_auth::AuthConfig;
     use tower::ServiceExt;
 

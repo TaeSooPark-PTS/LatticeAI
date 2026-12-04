@@ -247,6 +247,9 @@ pip install --upgrade ltcai
 
 - The harness now starts by default. Set `LATTICEAI_LEGACY_INFERENCE=1` or
   `LATTICEAI_HARNESS=0` to turn it off; the switch is kept for one release.
+  While it is on, `/agent/llm` and document extraction pass through the
+  inference gateway, which retries once with adjusted sampling when it detects
+  a repetition loop.
 - On first start the host copies `agent_profile_probe.json` and
   `backend_profile_probe.json` into `capability_store.json` in the data
   directory. The old files stay readable.
