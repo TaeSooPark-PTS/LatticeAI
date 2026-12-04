@@ -269,7 +269,7 @@ pip install --upgrade ltcai
   behind a fixed system message and fold old steps into a summary at 75% of
   `LATTICEAI_AGENT_CONTEXT_CHARS` (default 24,000). Set
   `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
-  context; the switch is kept for one release.
+  context; the switch is kept for one release. Set `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1` to try retaining the prior user instruction and clean replies within the transcript budget for the duration of the run. The legacy switch takes precedence.
 
 ## 7. Public Server Checklist
 

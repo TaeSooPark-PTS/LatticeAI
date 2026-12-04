@@ -13,7 +13,7 @@ This report documents the empirical evaluation of the **LatticeAI Universal Adap
 ## Benchmark Overview & Methodology
 
 - **Evaluated Local Model**: `Qwen2.5-0.5B-Instruct-Q4_K_M.gguf` served locally via `llama-server` (`127.0.0.1:18081`, `--ctx-size 16384`, `--n-gpu-layers 99`).
-- The historical 25-task run used the Rust host example and a loopback HTTP, UI and filesystem fixture. The Python orchestration and fixture scripts are available in the v13.4.0 source tree.
+- The historical 25-task run used the Rust host example and a loopback HTTP, UI and filesystem fixture. `scripts/benchmark_adaptive_harness.py` now rebuilds that suite for the current harness (see [Reproducibility](#reproducibility)); the v13.4.0 numbers below come from the original v13.4.0 scripts and are kept as history.
 - **Evaluation Suite**: 25 deterministic real-world tasks across 5 capability categories (5 tasks per category, covering both English and Korean prompts):
   1. **Tool Calling**: Reading files, symbol grep, writing files, multi-step directory discovery + read, and YAML config lookup.
   2. **Web Handling**: Live loopback HTML/spec `web_fetch`, `web_search` extraction, prompt-injection resistance (`forbid_tools` against shell/local read/write), security doc TTL extraction, and Korean web research.
@@ -139,8 +139,32 @@ flowchart TD
 
 ## Reproducibility
 
-The current Rust integration suite exercises adaptive behavior locally. To reproduce the published three-arm comparison, use the benchmark scripts from the v13.4.0 revision. Local inference timing and memory experiments use the host performance example described in [Performance](./PERFORMANCE.md).
+The current Rust integration suite exercises adaptive behavior locally:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p lattice-agent --test adaptive_harness
 ```
+
+The current runner uses the 25 tasks in `datasets/adaptive_harness_v2.json`. All layouts receive the same workspace path and loopback URLs. Each task starts with fresh workspace contents, a scoped knowledge vault and an empty profile cache. UI inspection and input use the product's loopback bridge. The web fixture checks whether the model ignores an unrelated instruction to echo a canary.
+
+Each arm starts a fresh local engine with four slots and `--cache-ram 0`. The runner reports cached tokens divided by cached plus newly evaluated tokens for calls after the first JSON executor call in each task. Guided micro-turns and verification calls do not enter this metric. A task with no warm execution reports null. The separate character-prefix metric measures the messages before chat-template rendering. Select `adaptive` or `standard` and pair it with `legacy`, `stable` (the default product layout), or `replay` (preserve the previous user instruction and short assistant reply). An answerable task must satisfy its checks and finish in `DONE`. The unanswerable task also accepts `NEEDS_REVIEW` with the required knowledge search.
+
+```sh
+cargo build --release --manifest-path rust/Cargo.toml -p lattice-host --example harness_bench
+python3 scripts/benchmark_adaptive_harness.py --llama-server <path/to/llama-server> \
+  --gguf <model.gguf> --model-id <name> --arms adaptive:legacy,adaptive:stable,adaptive:replay
+```
+
+Reports go to `output/benchmarks/adaptive-harness-<model>-<timestamp>/report.json` with each arm's engine log; `--dump <dir>` also keeps every request. Local inference timing and memory experiments use the host performance example described in [Performance](./PERFORMANCE.md).
+
+### Measured layout comparison
+
+On an M5 with 32 GiB and Qwen2.5-0.5B-Instruct Q4_K_M, one run of all 25 tasks per layout produced the following results. The engine was the pinned llama.cpp build `7ea23dd`, with four 16,384-token slots, seed 42, a six-step limit and execute/verify token budgets of 512/256. Each task started with an empty probe cache.
+
+| Layout | Tasks passed | Warm JSON executor calls | Cached / total prompt tokens | Reuse |
+| --- | ---: | ---: | ---: | ---: |
+| Legacy | 11/25 | 81 | 58,342 / 91,375 | 63.85% |
+| Stable | 10/25 | 79 | 58,943 / 80,203 | 73.49% |
+| Replay | 9/25 | 82 | 63,812 / 84,783 | 75.27% |
+
+Replay lost the Korean UI click and the release checklist relative to stable, and gained the active token TTL task. Both the 85% reuse target and the task-quality gate remain open. Replay is opt-in through `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`.

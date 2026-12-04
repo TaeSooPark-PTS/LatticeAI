@@ -204,7 +204,7 @@ pip install --upgrade ltcai
 - llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
 - `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.
 - 채팅 요청은 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 검색한 출처는 마지막 사용자 차례에 넣습니다. `LATTICEAI_LEGACY_CHAT_LAYOUT=1`이면 최근 대화와 출처를 다시 시스템 프롬프트에 넣으며, 이 스위치는 한 릴리스 동안 유지합니다.
-- 에이전트 실행 단계는 고정 시스템 메시지 뒤에 이전 단계를 어시스턴트·사용자 메시지로 보내고, `LATTICEAI_AGENT_CONTEXT_CHARS`(기본 24,000)의 75%에 닿으면 오래된 단계를 요약으로 접습니다. `LATTICEAI_LEGACY_AGENT_LAYOUT=1`이면 이전의 미끄러지는 단일 문맥을 보내며, 이 스위치는 한 릴리스 동안 유지합니다.
+- 에이전트 실행 단계는 고정 시스템 메시지 뒤에 이전 단계를 어시스턴트·사용자 메시지로 보내고, `LATTICEAI_AGENT_CONTEXT_CHARS`(기본 24,000)의 75%에 닿으면 오래된 단계를 요약으로 접습니다. `LATTICEAI_LEGACY_AGENT_LAYOUT=1`이면 이전의 미끄러지는 단일 문맥을 보내며, 이 스위치는 한 릴리스 동안 유지합니다. `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`은 실행 중에만 이전 사용자 지시문과 축약 예산 안에 드는 원래 응답을 보존하는 실험 옵션입니다. 두 옵션을 함께 켜면 이전 배치가 우선합니다.
 
 ## 7. 공개 서버 체크리스트
 

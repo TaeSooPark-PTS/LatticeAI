@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use super::gates::Call;
 use super::{RunRequest, Runtime};
 use crate::kernel::profile::AgentProfile;
-use crate::kernel::state::{AgentRunContext, AgentState};
+use crate::kernel::state::{AgentRunContext, AgentState, SentTurn};
 use crate::kernel::transcript::{complete_counted_and_summarized, complete_created_files};
 use crate::parse::action::extract_action_details;
 use crate::parse::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
@@ -130,9 +130,17 @@ impl Runtime {
                 .await?;
             ctx.trace.llm_call("execute", model_id.as_deref());
 
+            let mut clean_reply = false;
             let parsed = match extract_action_details(&raw) {
                 Ok((action, repairs)) => {
                     ctx.trace.repair("execute", &repairs);
+                    clean_reply = repairs.is_empty()
+                        && raw.len()
+                            <= self
+                                .deps
+                                .transcript_budget
+                                .result_chars
+                                .min(profile.result_chars);
                     Some(action)
                 }
                 Err(error) => match self.fence_rescue(ctx, &raw) {
@@ -243,6 +251,7 @@ step has not been carried out — send that tool call instead of finishing.";
                 continue;
             }
 
+            let recorded_from = ctx.transcript.len();
             let flow = self
                 .perform_action(
                     ctx,
@@ -255,6 +264,18 @@ step has not been carried out — send that tool call instead of finishing.";
                     },
                 )
                 .await;
+            if let Some(index) = (recorded_from..ctx.transcript.len()).find(|&index| {
+                self.deps.executor_layout == layout::ExecutorLayout::Replay
+                    && layout::is_action_step(&ctx.transcript[index])
+            }) {
+                ctx.executor_sent.insert(
+                    index,
+                    SentTurn {
+                        tail: turns.tail,
+                        reply: clean_reply.then_some(raw),
+                    },
+                );
+            }
             if last_step_unknown_action(ctx) {
                 let known = self.prompt_action_names(&req.message).join(", ");
                 let hint = format!(

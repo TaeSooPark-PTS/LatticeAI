@@ -1,11 +1,14 @@
 use super::layout::{
-    checkpoint_fold, is_action_step, stable_turns, ExecutorLayout, CHECKPOINT_TARGET_PERCENT,
-    CHECKPOINT_TRIGGER_PERCENT, NEXT_STEP,
+    checkpoint_fold, is_action_step, turns_with_recordings, ExecutorLayout,
+    CHECKPOINT_TARGET_PERCENT, CHECKPOINT_TRIGGER_PERCENT, NEXT_STEP,
 };
+use std::collections::BTreeMap;
+
 use super::prompt::ExecutorFrame;
 use super::tests::{write_action, FINAL};
 use super::*;
 use crate::kernel::agentloop::harness::harness;
+use crate::kernel::state::SentTurn;
 
 fn read_action(path: &str) -> String {
     json!({"thoughts": "check it", "action": "read_file", "args": {"path": path}}).to_string()
@@ -42,15 +45,8 @@ fn messages_of(body: &Value) -> Vec<(String, String)> {
     out
 }
 
-fn extends_before_the_volatile_tail(
-    before: &[(String, String)],
-    after: &[(String, String)],
-) -> bool {
-    let kept = before.len() - 1;
-    after.len() > before.len()
-        && after[..kept] == before[..kept]
-        && after[kept].0 == "user"
-        && before[kept].1.starts_with(&after[kept].1)
+fn strictly_extends(before: &[(String, String)], after: &[(String, String)]) -> bool {
+    after.len() > before.len() && after[..before.len()] == before[..]
 }
 
 fn frame(policy: &str) -> ExecutorFrame {
@@ -75,7 +71,7 @@ fn step(index: usize, bytes: usize) -> Value {
 }
 
 #[tokio::test]
-async fn every_execute_turn_extends_the_previous_one_before_its_volatile_tail() {
+async fn every_unfolded_execute_turn_extends_the_previous_request() {
     let mut harness = harness(&[
         &write_action("notes/a.md", "alpha"),
         &read_action("notes/a.md"),
@@ -84,6 +80,7 @@ async fn every_execute_turn_extends_the_previous_one_before_its_volatile_tail() 
         FINAL,
     ])
     .await;
+    harness.runtime.deps.executor_layout = ExecutorLayout::Replay;
     harness.request.message = "notes/a.md와 notes/b.md를 만들고 읽어서 확인해줘".into();
     let mut ctx = harness.context();
     ctx.state = AgentState::Executing;
@@ -103,7 +100,7 @@ async fn every_execute_turn_extends_the_previous_one_before_its_volatile_tail() 
     let turns: Vec<Vec<(String, String)>> = bodies.iter().map(messages_of).collect();
     for pair in turns.windows(2) {
         assert!(
-            extends_before_the_volatile_tail(&pair[0], &pair[1]),
+            strictly_extends(&pair[0], &pair[1]),
             "{:#?}\n---\n{:#?}",
             pair[0],
             pair[1]
@@ -130,13 +127,53 @@ async fn every_execute_turn_extends_the_previous_one_before_its_volatile_tail() 
         .expect("tail")
         .1
         .contains("Files written by this run so far"));
-    assert!(last
+    let replayed: Vec<&str> = last
         .iter()
-        .any(|(role, text)| role == "assistant" && text.contains("\"action\":\"write_file\"")));
+        .filter(|(role, _)| role == "assistant")
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert_eq!(
+        replayed,
+        [
+            write_action("notes/a.md", "alpha").as_str(),
+            read_action("notes/a.md").as_str(),
+            write_action("notes/b.md", "beta").as_str(),
+            read_action("notes/b.md").as_str(),
+        ],
+        "the model's own replies are replayed byte for byte"
+    );
     assert!(last
         .iter()
         .any(|(role, text)| role == "user" && text.starts_with("Observation: ")));
     assert!(harness.root.join("notes/b.md").exists());
+}
+
+#[tokio::test]
+async fn stable_layout_keeps_the_session_and_observations_without_replaying_instructions() {
+    let mut harness = harness(&[&read_action("existing.txt"), FINAL]).await;
+    harness.runtime.deps.executor_layout = ExecutorLayout::Stable;
+    let mut ctx = harness.context();
+    ctx.state = AgentState::Executing;
+    harness
+        .runtime
+        .execute(&mut ctx, &harness.request)
+        .await
+        .expect("worker");
+    let calls = harness.worker.calls.lock().expect("lock");
+    let bodies = execute_bodies(&calls);
+    assert!(ctx.executor_sent.is_empty());
+    let first = messages_of(&bodies[0]);
+    let second = messages_of(&bodies[1]);
+    assert_eq!(first[0], second[0]);
+    assert_eq!(
+        first[1].1.strip_suffix(&format!("\n\n{NEXT_STEP}")),
+        Some(second[1].1.as_str())
+    );
+    assert!(second
+        .last()
+        .expect("current turn")
+        .1
+        .starts_with("Observation: "));
 }
 
 #[tokio::test]
@@ -156,6 +193,7 @@ async fn the_legacy_switch_sends_the_single_context_the_loop_sent_before() {
         .expect("worker");
     let calls = harness.worker.calls.lock().expect("lock").clone();
     let bodies = execute_bodies(&calls);
+    assert!(ctx.executor_sent.is_empty());
     assert!(bodies.len() >= 2);
     assert_eq!(bodies[0]["context"], json!(expected));
     for body in &bodies {
@@ -177,6 +215,14 @@ fn the_flag_only_selects_legacy_for_one() {
     assert_eq!(ExecutorLayout::from_flag(Some("0")), ExecutorLayout::Stable);
     assert_eq!(ExecutorLayout::from_flag(None), ExecutorLayout::Stable);
     assert_eq!(ExecutorLayout::default(), ExecutorLayout::Stable);
+    assert_eq!(
+        ExecutorLayout::from_flags(None, Some("1")),
+        ExecutorLayout::Replay
+    );
+    assert_eq!(
+        ExecutorLayout::from_flags(Some("1"), Some("1")),
+        ExecutorLayout::Legacy
+    );
 }
 
 #[test]
@@ -199,7 +245,13 @@ fn parse_errors_and_notes_are_never_replayed_as_the_models_own_actions() {
         json!({"state": "EXECUTING", "action": "parse_error", "error": "bad json"}),
         step(2, 10),
     ];
-    let turns = stable_turns(&frame("Rules"), &transcript, 700, 1_000_000);
+    let turns = turns_with_recordings(
+        &frame("Rules"),
+        &transcript,
+        &BTreeMap::new(),
+        700,
+        1_000_000,
+    );
     let roles: Vec<&str> = turns.history.iter().map(|turn| turn.role_name()).collect();
     assert_eq!(roles, ["user", "assistant", "user", "assistant"]);
     assert!(turns.history[0].content.starts_with("[LANGUAGE HINT: en]"));
@@ -230,11 +282,20 @@ fn the_checkpoint_folds_at_least_half_and_lands_under_the_target() {
 fn a_long_run_breaks_its_prefix_only_at_checkpoints_and_stays_inside_the_budget() {
     let budget = 6_000;
     let mut transcript = Vec::new();
+    let mut sent = BTreeMap::new();
     let mut previous: Option<super::layout::ExecutorTurns> = None;
     let mut breaks = 0;
     for index in 0..40 {
+        let asked = turns_with_recordings(&frame("Rules"), &transcript, &sent, 700, budget);
+        sent.insert(
+            transcript.len(),
+            SentTurn {
+                tail: asked.tail.clone(),
+                reply: Some(format!("{{\"action\":\"read_file\",\"step\":{index}}}")),
+            },
+        );
         transcript.push(step(index, 300));
-        let turns = stable_turns(&frame("Rules"), &transcript, 700, budget);
+        let turns = turns_with_recordings(&frame("Rules"), &transcript, &sent, 700, budget);
         let size = turns.system.len()
             + turns
                 .history
@@ -247,7 +308,7 @@ fn a_long_run_breaks_its_prefix_only_at_checkpoints_and_stays_inside_the_budget(
             let kept = before.history.len();
             let extended = turns.history.len() > kept
                 && turns.history[..kept] == before.history[..]
-                && before.message.starts_with(&turns.history[kept].content);
+                && before.message == turns.history[kept].content;
             if !extended {
                 breaks += 1;
                 assert!(
@@ -267,4 +328,41 @@ fn a_long_run_breaks_its_prefix_only_at_checkpoints_and_stays_inside_the_budget(
         (2..=10).contains(&breaks),
         "{breaks} prefix breaks in 40 steps"
     );
+}
+
+#[test]
+fn a_recorded_turn_replays_the_exact_request_and_reply() {
+    let mut sent = BTreeMap::new();
+    let first = turns_with_recordings(&frame("Rules"), &[], &sent, 700, 1_000_000);
+    assert!(first.history.is_empty());
+    assert!(first.message.ends_with(&first.tail));
+    sent.insert(
+        0,
+        SentTurn {
+            tail: first.tail.clone(),
+            reply: Some("{\"thoughts\": \"look\", \"action\": \"read_file\"}".into()),
+        },
+    );
+    let mut later_frame = frame("Rules");
+    later_frame.written = "\n\nFiles written by this run so far: a.md".into();
+    let second = turns_with_recordings(&later_frame, &[step(0, 20)], &sent, 700, 1_000_000);
+    assert_eq!(second.history[0].content, first.message);
+    assert_eq!(
+        second.history[1].content,
+        "{\"thoughts\": \"look\", \"action\": \"read_file\"}"
+    );
+    assert!(second.message.ends_with("a.md"));
+    assert_ne!(second.tail, first.tail);
+    sent.insert(
+        0,
+        SentTurn {
+            tail: first.tail.clone(),
+            reply: None,
+        },
+    );
+    let normalized = turns_with_recordings(&later_frame, &[step(0, 20)], &sent, 700, 1_000_000);
+    assert!(normalized.history[1]
+        .content
+        .starts_with("{\"thoughts\":\"step 0\""));
+    assert_eq!(normalized.history[0].content, first.message);
 }

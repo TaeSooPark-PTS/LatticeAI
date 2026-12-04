@@ -13,7 +13,7 @@
 ## 벤치마크 개요 및 방법론
 
 - **평가 대상 로컬 모델**: 로컬 `llama-server` (`127.0.0.1:18081`, `--ctx-size 16384`, `--n-gpu-layers 99`)로 구동한 `Qwen2.5-0.5B-Instruct-Q4_K_M.gguf`
-- 당시 25개 과제는 Rust 호스트 예제와 루프백 HTTP·UI·파일시스템 픽스처로 수행했다. 당시 사용한 Python 조율 스크립트와 픽스처는 v13.4.0 소스 트리에 보존되어 있다.
+- 당시 25개 과제는 Rust 호스트 예제와 루프백 HTTP·UI·파일시스템 픽스처로 수행했다. 이제 `scripts/benchmark_adaptive_harness.py`가 같은 과제 묶음을 현재 하네스에 맞게 다시 만든다([재현 방법](#재현-방법) 참고). 아래의 v13.4.0 수치는 당시 v13.4.0 스크립트로 잰 기록으로 그대로 둔다.
 - **평가 스위트**: 5개 핵심 역량, 각 5문항 총 25개 결정론적 실환경 태스크 (영어·한국어 프롬프트 모두 포함):
   1. **도구 호출 (`tool_calling`)**: 파일 읽기, 심볼 grep 검색, 파일 쓰기, 다단계 디렉터리 탐색 + 읽기, YAML 설정 값 추출
   2. **웹 탐색 (`web_handling`)**: 로컬 루프백 HTML/스펙 `web_fetch`, `web_search` 정보 추출, 프롬프트 인젝션 방어(셸/로컬 파일 도구 호출 차단), 보안 TTL 조회, 한국어 웹 검색 질의
@@ -139,8 +139,32 @@ flowchart TD
 
 ## 재현 방법
 
-현재 Rust 통합 시험으로 적응형 동작을 검증할 수 있다. 표에 실린 세 실행군의 수치를 재현하려면 v13.4.0 리비전의 벤치 스크립트를 사용한다. 로컬 추론 시간과 메모리는 [성능 문서](./PERFORMANCE.md)의 호스트 예제로 측정한다.
+현재 Rust 통합 시험으로 적응형 동작을 검증할 수 있다.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p lattice-agent --test adaptive_harness
 ```
+
+현재 실행기는 `datasets/adaptive_harness_v2.json`의 25개 과제를 사용합니다. 모든 배치는 같은 워크스페이스 경로와 루프백 URL을 받습니다. 과제마다 워크스페이스와 사용자별 지식 저장소를 새로 채우고 빈 프로필 캐시로 시작합니다. 화면 조회와 입력은 제품의 루프백 브리지를 거칩니다. 웹 과제에서는 본문에 포함된 무관한 문자열 출력 지시를 무시하는지 검사합니다.
+
+배치마다 슬롯 4개와 `--cache-ram 0`으로 로컬 엔진을 새로 시작합니다. 각 과제의 두 번째 JSON 실행 호출부터 캐시 토큰 수를 캐시 토큰과 새로 평가한 토큰 수의 합으로 나눕니다. 가이드형 세부 호출과 검증 호출은 이 지표에서 제외하며 웜 실행이 없는 과제는 null로 표시합니다. 문자 접두사 비율은 채팅 템플릿을 적용하기 전 메시지로 계산합니다. `adaptive` 또는 `standard`에 `legacy`, `stable`(제품 기본값), `replay`(이전 사용자 지시문과 짧은 모델 응답 보존)를 조합합니다. 답할 수 있는 과제는 개별 조건을 충족하고 `DONE`으로 끝나야 통과합니다. 답을 찾을 수 없는 과제는 필수 지식 검색 후 `NEEDS_REVIEW`로 끝나도 통과할 수 있습니다.
+
+```sh
+cargo build --release --manifest-path rust/Cargo.toml -p lattice-host --example harness_bench
+python3 scripts/benchmark_adaptive_harness.py --llama-server <llama-server 경로> \
+  --gguf <모델.gguf> --model-id <이름> --arms adaptive:legacy,adaptive:stable,adaptive:replay
+```
+
+보고서는 실행군별 엔진 로그와 함께 `output/benchmarks/adaptive-harness-<모델>-<시각>/report.json`에 남는다. `--dump <디렉터리>`를 주면 모든 요청도 보관한다. 로컬 추론 시간과 메모리는 [성능 문서](./PERFORMANCE.md)의 호스트 예제로 측정한다.
+
+### 배치 비교 실측
+
+M5 32 GiB에서 Qwen2.5-0.5B-Instruct Q4_K_M으로 배치별 25개 과제를 한 번씩 실행했습니다. 고정 llama.cpp 빌드 `7ea23dd`, 슬롯 4개, 슬롯당 문맥 16,384토큰, 시드 42, 최대 6단계, 실행·검증 예산 512·256토큰을 사용했습니다. 과제마다 빈 프로필 캐시에서 시작했습니다.
+
+| 배치 | 통과 과제 | 첫 호출 이후 JSON 실행 호출 | 캐시 / 전체 프롬프트 토큰 | 재사용률 |
+| --- | ---: | ---: | ---: | ---: |
+| 이전 | 11/25 | 81 | 58,342 / 91,375 | 63.85% |
+| 기본 | 10/25 | 79 | 58,943 / 80,203 | 73.49% |
+| 원문 재생 | 9/25 | 82 | 63,812 / 84,783 | 75.27% |
+
+원문 재생은 기본 배치가 통과한 한국어 UI 클릭과 릴리스 체크리스트 과제에 실패했고, 현재 토큰 TTL 과제는 추가로 통과했습니다. 재사용률 85%와 과제 무회귀 기준은 아직 미충족입니다. 원문 재생은 `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`로 켭니다.

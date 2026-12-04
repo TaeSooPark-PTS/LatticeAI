@@ -57,6 +57,12 @@ impl AgentState {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentTurn {
+    pub tail: String,
+    pub reply: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct AgentRunContext {
     pub state: AgentState,
@@ -74,6 +80,7 @@ pub struct AgentRunContext {
     pub permission_mode: Option<String>,
     pub project_context: String,
     pub self_model_summary: Option<String>,
+    pub executor_sent: std::collections::BTreeMap<usize, SentTurn>,
 }
 
 impl Default for AgentRunContext {
@@ -94,6 +101,7 @@ impl Default for AgentRunContext {
             permission_mode: None,
             project_context: String::new(),
             self_model_summary: None,
+            executor_sent: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -200,6 +208,7 @@ impl AgentRunContext {
                 .map(String::from),
             project_context: String::new(),
             self_model_summary: None,
+            executor_sent: std::collections::BTreeMap::new(),
         }
     }
 }

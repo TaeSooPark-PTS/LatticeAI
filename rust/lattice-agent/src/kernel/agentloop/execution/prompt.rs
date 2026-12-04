@@ -2,7 +2,7 @@ use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
 use serde_json::Value;
 
-use super::layout::{stable_turns, ExecutorLayout, ExecutorTurns, NEXT_STEP};
+use super::layout::{turns_with_recordings, ExecutorLayout, ExecutorTurns, NEXT_STEP};
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::AgentRunContext;
@@ -76,6 +76,7 @@ impl Runtime {
                 system: self.executor_context(ctx, req, profile),
                 history: Vec::new(),
                 message: NEXT_STEP.to_string(),
+                tail: NEXT_STEP.to_string(),
                 folded: 0,
                 units: 0,
             };
@@ -86,9 +87,10 @@ impl Runtime {
         } else {
             budget.context_chars
         };
-        stable_turns(
+        turns_with_recordings(
             &self.executor_frame(ctx, req, profile),
             &ctx.transcript,
+            &ctx.executor_sent,
             budget.result_chars.min(profile.result_chars),
             context_chars,
         )

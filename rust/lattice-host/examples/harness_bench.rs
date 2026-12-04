@@ -9,6 +9,7 @@ use lattice_agent::kernel::proposals::{JsonProposalStore, NewReviewItem, Proposa
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent::tools::vault::scope_root;
 use lattice_agent::tools::{NativeTools, ToolConfig};
 use lattice_host::gateway::agent_bind::product_policy_table;
 use serde_json::{json, Value};
@@ -45,8 +46,24 @@ impl ProposalStore for CountingProposalStore {
     }
 }
 
+fn seed_knowledge(source: &std::path::Path, target: &std::path::Path) -> Result<usize, String> {
+    std::fs::create_dir_all(target).map_err(|error| error.to_string())?;
+    let mut copied = 0;
+    for entry in std::fs::read_dir(source).map_err(|error| error.to_string())? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            let name = path.file_name().ok_or("unnamed knowledge file")?;
+            std::fs::copy(&path, target.join(name)).map_err(|error| error.to_string())?;
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
 struct CliArgs {
     worker_url: String,
+    workspace_id: String,
+    knowledge_seed: Option<PathBuf>,
     workspace: PathBuf,
     brain_dir: PathBuf,
     profile_cache: PathBuf,
@@ -71,6 +88,8 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut language = "English".to_string();
     let mut permission_mode = "bypass".to_string();
     let mut skip_plan = false;
+    let mut workspace_id = "bench".to_string();
+    let mut knowledge_seed = None;
 
     let mut iter = std::env::args().skip(1);
     while let Some(flag) = iter.next() {
@@ -97,6 +116,10 @@ fn parse_args() -> Result<CliArgs, String> {
             "--language" => language = next_val("--language", &mut iter)?,
             "--permission-mode" => permission_mode = next_val("--permission-mode", &mut iter)?,
             "--skip-plan" => skip_plan = true,
+            "--workspace-id" => workspace_id = next_val("--workspace-id", &mut iter)?,
+            "--knowledge-seed" => {
+                knowledge_seed = Some(PathBuf::from(next_val("--knowledge-seed", &mut iter)?))
+            }
             other => return Err(format!("unknown flag: {other}")),
         }
     }
@@ -104,6 +127,8 @@ fn parse_args() -> Result<CliArgs, String> {
     let ws = workspace.ok_or("--workspace is required")?;
     Ok(CliArgs {
         worker_url: worker_url.ok_or("--worker-url is required")?,
+        workspace_id,
+        knowledge_seed,
         brain_dir: brain_dir.unwrap_or_else(|| ws.join(".brain")),
         profile_cache: profile_cache.unwrap_or_else(|| ws.join(".probe_cache")),
         workspace: ws,
@@ -174,7 +199,16 @@ async fn main() {
         }
     };
 
+    const BENCH_USER: &str = "bench@lattice.local";
+    if let Some(seed) = &args.knowledge_seed {
+        let target = scope_root(&args.brain_dir, &args.workspace_id, BENCH_USER);
+        if let Err(err) = seed_knowledge(seed, &target) {
+            eprintln!("failed to seed knowledge: {err}");
+            std::process::exit(1);
+        }
+    }
     let worker = WorkerClient::new(&args.worker_url).with_direct_completion_from_env();
+    let completion_route = worker.completion_route();
     let policies = product_policy_table();
     let tool_names: Vec<String> = policies.tools.keys().cloned().collect();
     let native = Arc::new(NativeTools::new(
@@ -205,7 +239,8 @@ async fn main() {
 
     let mut req = RunRequest {
         message: args.message.clone(),
-        user_email: Some("bench@lattice.local".to_string()),
+        user_email: Some(BENCH_USER.to_string()),
+        workspace_id: Some(args.workspace_id.clone()),
         temperature: 0.0,
         max_steps: args.max_steps,
         max_retry: 0,
@@ -272,6 +307,8 @@ async fn main() {
         "trace_events": ctx.trace.events,
         "proposals_staged": proposals.staged_items(),
         "elapsed_ms": elapsed_ms,
+        "completion_route": completion_route,
+        "executor_layout": format!("{:?}", runtime.deps.executor_layout),
     });
     println!("{}", serde_json::to_string(&output).unwrap_or_default());
 }
