@@ -346,6 +346,11 @@ mod tests {
                 "rust/lattice-agent/src/surface/looproutes.rs",
                 "let app = axum::Router::route(app, \"/x\", get(handler));",
             ),
+            (
+                "R8",
+                "rust/lattice-platform/src/toolsurface/mcp.rs",
+                "axum::serve(listener, app).await",
+            ),
         ] {
             let rule = rules.iter().find(|rule| rule.id == id).expect("rule");
             assert!(rule.warn_only_prefixes.is_empty(), "{id}");
@@ -359,5 +364,11 @@ mod tests {
             &rules,
         );
         assert!(owner.is_empty());
+        let sealed = scan_text(
+            "rust/lattice-host/src/gateway/mod.rs",
+            "let served = axum::serve(",
+            &rules,
+        );
+        assert!(sealed.is_empty());
     }
 }

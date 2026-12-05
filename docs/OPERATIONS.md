@@ -262,6 +262,14 @@ pip install --upgrade ltcai
   `harness.run`, `sandbox.io`). A `live` value that keeps growing points at
   work that never finishes. Threads appear as `lattice-<name>` in profilers
   and crash reports.
+- Every HTTP response except `/host/health`, `/host/metrics` and static shell
+  assets carries `x-lattice-run-id`, the id of the request's `ExecContext`.
+  Quote it when you report a problem. `/host/metrics` reports
+  `lattice_http_exec_contexts_total{scope="created"|"exempt"|"cancelled"}` and
+  `lattice_http_exec_contexts_live`. `cancelled` counts responses the client
+  dropped before their last frame; the chat turn under such a request stops
+  generating. A client can send `x-lattice-priority: agent` or `background`
+  to lower its request's priority, but no header can raise it.
 - On first start the host copies `agent_profile_probe.json` and
   `backend_profile_probe.json` into `capability_store.json` in the data
   directory. The old files stay readable.

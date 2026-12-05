@@ -13,4 +13,4 @@ pub use ledger::{
     ReclaimSuggestion,
 };
 pub use pressure::{PressureLadder, PressureLevel, PressureNotice};
-pub use tasks::{TaskRegistry, TaskStat};
+pub use tasks::{ExecSpawn, TaskRegistry, TaskStat};

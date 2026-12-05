@@ -25,10 +25,31 @@ use stream::StreamSignal;
 const RECENT_EVENTS: usize = 256;
 const LOCAL_WORKSPACE: &str = "personal";
 
+#[derive(Clone)]
+pub struct RequestScope(ExecContext);
+
+impl std::fmt::Debug for RequestScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("RequestScope")
+            .field(&self.0.ids().run_id.as_str())
+            .finish()
+    }
+}
+
+impl PartialEq for RequestScope {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ids().run_id == other.0.ids().run_id
+    }
+}
+
+impl Eq for RequestScope {}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatCaller {
     subject: Option<String>,
     workspace_id: Option<String>,
+    request: Option<RequestScope>,
 }
 
 fn present(value: Option<&str>) -> Option<String> {
@@ -43,11 +64,21 @@ impl ChatCaller {
         Self {
             subject: present(email),
             workspace_id: present(workspace_id),
+            request: None,
         }
     }
 
     pub fn local() -> Self {
         Self::default()
+    }
+
+    pub fn within(mut self, request: Option<&ExecContext>) -> Self {
+        self.request = request.cloned().map(RequestScope);
+        self
+    }
+
+    pub fn request(&self) -> Option<&ExecContext> {
+        self.request.as_ref().map(|scope| &scope.0)
     }
 
     pub fn principal(&self) -> Principal {
@@ -211,7 +242,7 @@ impl ChatInference {
         let run = self.runs.fetch_add(1, Ordering::Relaxed) + 1;
         let trace: Arc<dyn TraceSink> = self.trace.clone();
         let workspace = caller.workspace();
-        ExecContext::new(ExecContextInit {
+        let init = ExecContextInit {
             ids: ExecIds {
                 run_id: RunId::new(format!("chat-{run}")),
                 session_id: workspace.workspace_id.clone(),
@@ -227,7 +258,11 @@ impl ChatInference {
                 inference: Some(port),
                 ..Ports::default()
             }),
-        })
+        };
+        match caller.request() {
+            Some(request) => ExecContext::new_under(request, init),
+            None => ExecContext::new(init),
+        }
     }
 
     pub async fn open(

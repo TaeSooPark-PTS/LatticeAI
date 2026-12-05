@@ -344,6 +344,58 @@ fn callers_carry_the_authenticated_principal_and_workspace() {
 }
 
 #[test]
+fn a_turn_runs_under_its_request_scope_and_stops_when_the_request_does() {
+    let gate = inference();
+    let port =
+        GatewayFactory::new().port_for(Arc::new(lattice_harness::mock::ScriptedBackend::new(
+            lattice_harness::mock::mock_profile("m", lattice_harness_api::model::ModelTier::Slm),
+        )));
+    let request = ExecContext::new(ExecContextInit {
+        ids: ExecIds {
+            run_id: RunId::new("http-1"),
+            session_id: "http-1".into(),
+            label: "POST /chat".into(),
+        },
+        principal: Principal::local_owner(),
+        workspace: WorkspaceScope {
+            workspace_id: "personal".into(),
+            root: None,
+        },
+        priority: Priority::Interactive,
+        deadline: None,
+        budget: Arc::new(BudgetCell::unlimited()),
+        trace: Arc::new(lattice_harness_api::exec::InMemoryTraceSink::new()),
+        ports: Arc::new(Ports::default()),
+    });
+    let caller = ChatCaller::new(Some("alice@example.com"), Some("ws-9")).within(Some(&request));
+    assert_eq!(
+        caller.request().map(|scope| scope.ids().run_id.as_str()),
+        Some("http-1")
+    );
+    assert!(format!("{caller:?}").contains("http-1"));
+    let turn = gate.context(Arc::clone(&port), &caller, "chat");
+    let unscoped = gate.context(
+        port,
+        &ChatCaller::new(Some("alice@example.com"), Some("ws-9")),
+        "chat",
+    );
+    assert_eq!(turn.principal().subject, "alice@example.com");
+    assert_eq!(turn.workspace().workspace_id, "ws-9");
+    assert!(turn.inference().is_ok());
+    assert!(!turn.is_cancelled());
+    request.cancel();
+    assert!(
+        turn.is_cancelled(),
+        "a dropped request must stop its chat turn"
+    );
+    assert!(!unscoped.is_cancelled());
+    assert_ne!(
+        caller,
+        ChatCaller::new(Some("alice@example.com"), Some("ws-9"))
+    );
+}
+
+#[test]
 fn engines_follow_the_configured_provider() {
     assert_eq!(local_engine("LlamaCpp"), BackendKind::LlamaCpp);
     assert_eq!(local_engine("ollama"), BackendKind::Ollama);

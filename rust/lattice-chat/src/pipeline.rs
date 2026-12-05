@@ -4,6 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use axum::Extension;
 use lattice_auth::requested_workspace;
 use lattice_core::messages::{self, LANGUAGE_HEADER};
 use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
@@ -20,6 +21,7 @@ use crate::helpers::{
 use crate::history::{error_body, history_scope, json_body};
 use crate::intents::{self, current_url, direct_file_action, no_model_response, HistoryMeta};
 use crate::state::ChatState;
+use lattice_harness_api::exec::ExecContext;
 
 mod abstain;
 mod answers;
@@ -31,10 +33,12 @@ use model::run_model_turn;
 
 pub async fn chat(
     State(state): State<ChatState>,
+    request: Option<Extension<ExecContext>>,
     headers: HeaderMap,
     RawQuery(query): RawQuery,
     body: Bytes,
 ) -> Response {
+    let state = state.within_request(request.map(|Extension(scope)| scope));
     let req = match parse_chat_request(&body) {
         Ok(req) => req,
         Err(refusal) => return refusal,

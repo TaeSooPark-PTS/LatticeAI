@@ -106,6 +106,19 @@
         "rust/lattice-chat/src/worker.rs",
         "rust/lattice-chat/src/cloud/adapter.rs"
       ]
+    },
+    {
+      "id": "R8",
+      "name": "unscoped-http-server",
+      "patterns": [
+        "axum::serve(",
+        "hyper::server::conn"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-host/src/gateway/mod.rs",
+        "rust/lattice-host/src/supervisor/lazy.rs"
+      ],
+      "warn_only_prefixes": []
     }
   ]
 }

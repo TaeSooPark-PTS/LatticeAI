@@ -362,6 +362,7 @@ async fn scrape(
         &mut out,
         &lattice_resource::TaskRegistry::process().snapshot(),
     );
+    render_exec_scopes(&mut out, state.exec_scope().counts());
     if let Some(product) = state.product() {
         render_inference_calls(
             &mut out,
@@ -400,6 +401,18 @@ fn render_tasks(out: &mut String, tasks: &[lattice_resource::TaskStat]) {
             task.name, task.live, task.name, task.started
         );
     }
+}
+
+fn render_exec_scopes(out: &mut String, counts: super::exec_layer::ExecScopeCounts) {
+    let _ = write!(
+        out,
+        "# TYPE lattice_http_exec_contexts_total counter\n\
+         lattice_http_exec_contexts_total{{scope=\"created\"}} {}\n\
+         lattice_http_exec_contexts_total{{scope=\"exempt\"}} {}\n\
+         lattice_http_exec_contexts_total{{scope=\"cancelled\"}} {}\n\
+         # TYPE lattice_http_exec_contexts_live gauge\nlattice_http_exec_contexts_live {}\n",
+        counts.created, counts.exempt, counts.cancelled, counts.live,
+    );
 }
 
 fn render_inference_calls(out: &mut String, surfaces: &[(&str, CoverageSnapshot)]) {

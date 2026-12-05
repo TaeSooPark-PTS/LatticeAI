@@ -1,6 +1,7 @@
 pub mod agent_bind;
 pub mod agent_catalog;
 pub mod allowlist;
+pub mod exec_layer;
 pub mod harness;
 pub mod identity;
 pub mod isolation;
@@ -73,6 +74,7 @@ pub struct GatewayState {
     harness_enabled: bool,
     harness: Option<Arc<harness::HarnessRuntime>>,
     supervisor: Option<Supervisor>,
+    exec: Arc<exec_layer::RequestExecState>,
 }
 
 impl GatewayState {
@@ -105,6 +107,7 @@ impl GatewayState {
             harness_enabled: harness::flag_from_env(),
             harness: None,
             supervisor: None,
+            exec: Arc::new(exec_layer::RequestExecState::new()),
         })
     }
 
@@ -172,12 +175,15 @@ impl GatewayState {
             }),
             Arc::new(move || provider_ready.status().healthy),
         ));
-        self.product = Some(Arc::new(product.with_native_runtime(native_runtime)));
+        let product = Arc::new(product.with_native_runtime(native_runtime));
+        self.exec.bind_auth(Arc::clone(&product.auth));
+        self.product = Some(product);
         self.attach_harness();
         Ok(self)
     }
 
     pub fn with_product(mut self, product: Arc<onedoor::OneDoorState>) -> Self {
+        self.exec.bind_auth(Arc::clone(&product.auth));
         self.product = Some(product);
         self.attach_harness();
         self
@@ -185,6 +191,10 @@ impl GatewayState {
 
     pub fn product(&self) -> Option<&Arc<onedoor::OneDoorState>> {
         self.product.as_ref()
+    }
+
+    pub fn exec_scope(&self) -> &Arc<exec_layer::RequestExecState> {
+        &self.exec
     }
 
     pub fn with_pinned_posture(mut self, posture: Posture) -> Self {
@@ -379,7 +389,7 @@ pub fn ensure_bind_allowed(addr: &SocketAddr, require_auth: bool) -> Result<(), 
     }
 }
 
-pub fn build_router(state: Arc<GatewayState>) -> Router {
+pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
     let db = state.db_path();
     let agent_root = state.agent_root();
     let jobs = state.jobs();
@@ -444,7 +454,8 @@ pub fn build_router(state: Arc<GatewayState>) -> Router {
                 lattice_auth::csrf_guard,
             ));
     }
-    metrics::router(app, state)
+    let scope = Arc::clone(state.exec_scope());
+    exec_layer::HarnessRouter::seal(metrics::router(app, state), scope)
 }
 
 pub async fn bind_loopback(addr: SocketAddr) -> Result<TcpListener, GatewayError> {

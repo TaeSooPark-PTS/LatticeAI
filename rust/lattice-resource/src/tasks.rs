@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use lattice_harness_api::exec::ExecContext;
+use lattice_harness_api::HarnessResult;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -71,6 +73,19 @@ impl TaskRegistry {
         })
     }
 
+    pub fn spawn_scoped<F>(
+        &self,
+        ctx: &ExecContext,
+        name: &'static str,
+        future: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        self.spawn(name, ctx.scoped(future))
+    }
+
     pub fn spawn_thread<F, T>(
         &self,
         name: &'static str,
@@ -109,6 +124,31 @@ impl TaskRegistry {
             .get(name)
             .copied()
             .unwrap_or_default()
+    }
+}
+
+pub trait ExecSpawn {
+    fn spawn<F>(
+        &self,
+        name: &'static str,
+        future: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static;
+}
+
+impl ExecSpawn for ExecContext {
+    fn spawn<F>(
+        &self,
+        name: &'static str,
+        future: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<F::Output>>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        TaskRegistry::process().spawn_scoped(self, name, future)
     }
 }
 
@@ -187,6 +227,77 @@ mod tests {
             }]
         );
         assert_eq!(registry.counts("unknown"), TaskCounts::default());
+    }
+
+    fn context() -> ExecContext {
+        use lattice_harness_api::exec::{
+            BudgetCell, ExecContextInit, ExecIds, InMemoryTraceSink, Ports, Principal, Priority,
+            WorkspaceScope,
+        };
+        ExecContext::new(ExecContextInit {
+            ids: ExecIds {
+                run_id: lattice_harness_api::ids::RunId::new("run-tasks"),
+                session_id: "sess".into(),
+                label: "tasks".into(),
+            },
+            principal: Principal::local_owner(),
+            workspace: WorkspaceScope {
+                workspace_id: "personal".into(),
+                root: None,
+            },
+            priority: Priority::Background,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: Arc::new(InMemoryTraceSink::new()),
+            ports: Arc::new(Ports::default()),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_scoped_task_stops_when_its_context_is_cancelled() {
+        let registry = TaskRegistry::default();
+        let ctx = context();
+        let child = ctx
+            .child("child", lattice_harness_api::exec::ChildLimits::default())
+            .unwrap();
+        let stuck = registry.spawn_scoped(&child, "test.scoped", std::future::pending::<()>());
+        let done = registry.spawn_scoped(&child, "test.scoped", async { 3 });
+        assert_eq!(done.await.unwrap().unwrap(), 3);
+        tokio::task::yield_now().await;
+        assert_eq!(registry.counts("test.scoped").live, 1);
+        ctx.cancel();
+        let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), stuck)
+            .await
+            .expect("a cancelled parent must end the child task promptly")
+            .unwrap();
+        assert!(matches!(
+            stopped,
+            Err(lattice_harness_api::HarnessError::Cancelled { .. })
+        ));
+        assert_eq!(
+            registry.counts("test.scoped"),
+            TaskCounts {
+                live: 0,
+                started: 2
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn exec_spawn_runs_under_the_process_registry() {
+        let before = TaskRegistry::process().counts("test.exec_spawn").started;
+        let ctx = context();
+        assert_eq!(
+            ExecSpawn::spawn(&ctx, "test.exec_spawn", async { 5 })
+                .await
+                .unwrap()
+                .unwrap(),
+            5
+        );
+        assert_eq!(
+            TaskRegistry::process().counts("test.exec_spawn").started,
+            before + 1
+        );
     }
 
     #[tokio::test]

@@ -11,6 +11,7 @@ use crate::documents::DocumentSessions;
 use crate::inference::{ChatCaller, ChatInference};
 use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
+use lattice_harness_api::exec::ExecContext;
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
 pub const AUTO_READ_ENV: &str = "LATTICEAI_AUTO_READ_CHAT_PATHS";
@@ -114,6 +115,7 @@ pub struct ChatState {
     pub cloud_provider: Option<Arc<CloudProvider>>,
     pub inference: Option<Arc<ChatInference>>,
     pub coverage: Arc<GatewayCoverage>,
+    pub request: Option<ExecContext>,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -159,7 +161,17 @@ impl ChatState {
             cloud_provider: None,
             inference: None,
             coverage: Arc::default(),
+            request: None,
         }
+    }
+
+    pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
+        self.request = request;
+        self
+    }
+
+    pub fn caller(&self, email: Option<&str>, workspace_id: Option<&str>) -> ChatCaller {
+        ChatCaller::new(email, workspace_id).within(self.request.as_ref())
     }
 
     pub fn with_worker(mut self, worker: ChatWorker) -> Self {
@@ -200,7 +212,7 @@ impl ChatState {
     ) -> Option<ChatWorker> {
         self.worker
             .as_ref()
-            .map(|worker| worker.for_caller(ChatCaller::new(email, workspace_id)))
+            .map(|worker| worker.for_caller(self.caller(email, workspace_id)))
     }
 
     pub fn with_text_models(mut self, models: TextModels) -> Self {

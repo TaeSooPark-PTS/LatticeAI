@@ -2,7 +2,6 @@ pub mod actionable;
 pub mod catalog_tools;
 pub mod control;
 pub mod engines;
-pub mod exec_router;
 pub mod images;
 pub mod media;
 pub mod media_runtime;

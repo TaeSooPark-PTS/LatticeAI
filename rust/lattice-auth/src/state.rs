@@ -274,23 +274,23 @@ impl AuthState {
         self.active_session_email(Some(&identity), &self.users.load())
     }
 
-    pub fn require_user(&self, headers: &HeaderMap) -> Result<Identity, Response> {
-        let users = self.users.load();
-        if let Some(email) = self
+    pub fn identity_of(&self, headers: &HeaderMap) -> Option<Identity> {
+        if let Some(session) = self
             .extract_bearer_token(headers)
             .and_then(|token| self.sessions.get_email(&token))
-            .and_then(|identity| self.active_session_email(Some(&identity), &users))
         {
-            let role = self.get_user_role(&email, &users);
-            return Ok(Identity { email, role });
+            let users = self.users.load();
+            if let Some(email) = self.active_session_email(Some(&session), &users) {
+                let role = self.get_user_role(&email, &users);
+                return Some(Identity { email, role });
+            }
         }
-        if self.trusted_local_owner() {
-            return Ok(Identity::local_owner());
-        }
-        Err(detail_error(
-            StatusCode::UNAUTHORIZED,
-            LOGIN_REQUIRED_LITERAL,
-        ))
+        self.trusted_local_owner().then(Identity::local_owner)
+    }
+
+    pub fn require_user(&self, headers: &HeaderMap) -> Result<Identity, Response> {
+        self.identity_of(headers)
+            .ok_or_else(|| detail_error(StatusCode::UNAUTHORIZED, LOGIN_REQUIRED_LITERAL))
     }
 
     pub fn require_admin(&self, headers: &HeaderMap) -> Result<Identity, Response> {

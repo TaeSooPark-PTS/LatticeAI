@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::cancel::{CancelHandle, Cancelled, Scoped};
 use crate::code::SandboxExecutor;
 use crate::context::PromptSegment;
 use crate::ids::{ModelId, RunId};
@@ -142,37 +143,6 @@ impl BudgetCell {
                 Ok(_) => return Ok(current - 1),
                 Err(actual) => current = actual,
             }
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct CancelHandle {
-    flag: Arc<AtomicBool>,
-    parent: Option<Box<CancelHandle>>,
-}
-
-impl CancelHandle {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn cancel(&self) {
-        self.flag.store(true, Ordering::SeqCst);
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::Acquire)
-            || self
-                .parent
-                .as_deref()
-                .is_some_and(CancelHandle::is_cancelled)
-    }
-
-    pub fn child(&self) -> Self {
-        Self {
-            flag: Arc::new(AtomicBool::new(false)),
-            parent: Some(Box::new(self.clone())),
         }
     }
 }
@@ -459,6 +429,14 @@ pub struct ExecContextInit {
 
 impl ExecContext {
     pub fn new(init: ExecContextInit) -> Self {
+        Self::with_cancel(init, CancelHandle::new())
+    }
+
+    pub fn new_under(parent: &ExecContext, init: ExecContextInit) -> Self {
+        Self::with_cancel(init, parent.inner.cancel.child())
+    }
+
+    fn with_cancel(init: ExecContextInit, cancel: CancelHandle) -> Self {
         Self {
             inner: Arc::new(ExecInner {
                 ids: init.ids,
@@ -466,7 +444,7 @@ impl ExecContext {
                 workspace: init.workspace,
                 priority: init.priority,
                 deadline: init.deadline,
-                cancel: CancelHandle::new(),
+                cancel,
                 budget: init.budget,
                 trace: init.trace,
                 ports: init.ports,
@@ -514,6 +492,14 @@ impl ExecContext {
 
     pub fn cancel_handle(&self) -> CancelHandle {
         self.inner.cancel.clone()
+    }
+
+    pub fn cancelled(&self) -> Cancelled {
+        self.inner.cancel.cancelled()
+    }
+
+    pub fn scoped<F: std::future::Future>(&self, future: F) -> Scoped<F> {
+        self.inner.cancel.scoped(future)
     }
 
     pub fn check(&self) -> HarnessResult<()> {
@@ -638,6 +624,55 @@ mod tests {
             ports,
         });
         (ctx, resources)
+    }
+
+    #[test]
+    fn a_context_built_under_a_request_keeps_its_own_identity_but_shares_its_cancel() {
+        let (request, _) = sample_ctx(1024);
+        let init = ExecContextInit {
+            ids: ExecIds {
+                run_id: RunId::new("chat-1"),
+                session_id: "ws-2".into(),
+                label: "chat".into(),
+            },
+            principal: Principal {
+                subject: "alice@example.com".into(),
+                role: "user".into(),
+                local_user: false,
+            },
+            workspace: WorkspaceScope {
+                workspace_id: "ws-2".into(),
+                root: None,
+            },
+            priority: Priority::Agent,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: Arc::new(InMemoryTraceSink::new()),
+            ports: Arc::new(Ports::default()),
+        };
+        let turn = ExecContext::new_under(&request, init);
+        assert_eq!(turn.ids().run_id.as_str(), "chat-1");
+        assert_eq!(turn.workspace().workspace_id, "ws-2");
+        assert_eq!(turn.priority(), Priority::Agent);
+        turn.cancel();
+        assert!(!request.is_cancelled());
+        let (request, _) = sample_ctx(1024);
+        let turn = ExecContext::new_under(
+            &request,
+            ExecContextInit {
+                ids: request.ids().clone(),
+                principal: Principal::local_owner(),
+                workspace: request.workspace().clone(),
+                priority: Priority::Interactive,
+                deadline: None,
+                budget: Arc::new(BudgetCell::unlimited()),
+                trace: Arc::new(InMemoryTraceSink::new()),
+                ports: Arc::new(Ports::default()),
+            },
+        );
+        request.cancel();
+        assert!(turn.is_cancelled());
+        assert!(turn.check().is_err());
     }
 
     #[test]
