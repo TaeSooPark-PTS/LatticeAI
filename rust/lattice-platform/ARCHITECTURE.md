@@ -47,26 +47,13 @@ The model catalog obtains memory, CPU topology and OS identity from one `lattice
 
 `GET /local/sysinfo` also reads the host through `lattice-sys`. CPU load is the busy share of two CPU tick samples 250 ms apart, and RAM use is total memory minus available memory. It no longer runs `top` or `vm_stat`, so it reports load on Linux and Windows as well as macOS. A platform without these readings still gets zeros and an `error` field.
 
-## Two crates, one surface
+## Platform crate ownership
 
-`lattice-platform-core` holds the domains that never call the agent kernel:
-`shell`, `workspaceos`, `knowledge`, `modelops`, `adminops`, the shared HTTP
-reply helpers, and the review-queue core (`GovernanceState`, its store,
-request helpers, OS bridge and workflow ledger). It does not depend on
-`lattice-agent`, so editing a workspace, admin, model or knowledge module no
-longer waits for the agent crate to compile. `lattice-platform` keeps
-`toolsurface` and the rest of `governance` (change proposals, automation,
-workflow designer, hooks, and the review-queue handlers and router), because
-those call the kernel. It re-exports every core module at its old
-`lattice_platform::` path, so callers did not change. The edge from
-`lattice-platform` to `lattice-platform-core` is an L3 to L3 dependency and
-`cargo xtask layers` reports it as the one tracked warning until a port
-replaces it. The durable-workflow database file name now lives in
-`lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME`, so the backup code in the
-core crate no longer reaches into the agent kernel for it. The core crate does
-not depend on the retrieval engine either: after an archive restore it calls
-`PortabilityState::on_database_restored`, and the host sets that hook to
-`native_hnsw::invalidate_db`, so restored vectors are searchable at once.
+The host mounts archive, sharing, network-boundary and voice routes from `lattice-platform-knowledge`. The crate applies organization policy before sharing, stages imports in the review queue, and calls the existing graph writer on approval. After restoring a database it calls the host's cache invalidation hook. Archive formats, key files and sidecar locations use the existing layout.
+
+`lattice-platform-state` owns the shared workspace store, permission resolver and review ledger. Both the knowledge routes and the review handlers use these types, so they share the same writer for a data directory. The common HTTP response helpers live in `lattice-auth`. The admin hardening report uses the knowledge crate's storage, backup and device-identity probes by default.
+
+`lattice-platform-core` owns workspace, admin, shell and model routes and re-exports the moved modules. Existing imports through `lattice_platform::knowledge` and `lattice_platform_core::knowledge` work. The tool surface and agent-backed governance handlers remain in `lattice-platform`.
 
 ## Product surface vs kernel vs truth
 
@@ -118,9 +105,8 @@ rather than growing writers of their own.
 
 `src/lib.rs` exposes only the seven canonical domain modules (`adminops`,
 `governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)
-and `VERSION`. Every caller across `lattice-host`, `lattice-chat`, and
-integration tests imports directly from canonical domain paths (e.g.,
+and `VERSION`. Consumers can import the canonical domain paths (e.g.,
 `lattice_platform::adminops::admin`,
 `lattice_platform::workspaceos::workspace`). Shared HTTP JSON reply, FastAPI 422
 validation envelope, localized message detail, and UTC timestamp helpers live in
-crate-internal `crate::http_reply` (`src/http_reply.rs`).
+`lattice_auth::http_reply` and remain available inside the facade.

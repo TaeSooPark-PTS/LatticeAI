@@ -36,9 +36,13 @@ adminops/      설치 환경 운영 및 감사
 
 `GET /local/sysinfo`도 `lattice-sys`로 호스트를 읽는다. CPU 부하는 250 ms 간격으로 잰 두 CPU 틱 표본의 사용 비율이고, RAM 사용률은 전체 메모리에서 가용 메모리를 뺀 값이다. 더 이상 `top`이나 `vm_stat`을 실행하지 않으므로 macOS뿐 아니라 Linux와 Windows에서도 부하를 보고한다. 이 값을 읽을 수 없는 플랫폼은 여전히 0과 `error` 필드를 받는다.
 
-## 두 크레이트, 하나의 표면
+## 플랫폼 크레이트별 책임
 
-`lattice-platform-core`는 에이전트 커널을 호출하지 않는 도메인을 가집니다. `shell`, `workspaceos`, `knowledge`, `modelops`, `adminops`, 공용 HTTP 응답 도우미, 그리고 검토 대기열 핵심부(`GovernanceState`와 그 저장소, 요청 도우미, OS 연결, 워크플로 기록)입니다. 이 크레이트는 `lattice-agent`에 의존하지 않으므로 워크스페이스·관리·모델·지식 모듈을 고쳐도 에이전트 크레이트의 컴파일을 기다리지 않습니다. `lattice-platform`은 커널을 호출하는 `toolsurface`와 나머지 `governance`(변경 제안, 자동화, 워크플로 디자이너, 훅, 검토 대기열 처리기와 라우터)를 유지합니다. 모든 핵심 모듈을 예전 `lattice_platform::` 경로로 다시 내보내므로 호출하는 쪽은 바뀌지 않았습니다. `lattice-platform`에서 `lattice-platform-core`로 가는 의존은 L3에서 L3로 가는 간선이며, 포트로 대체할 때까지 `cargo xtask layers`가 추적 중인 경고 한 건으로 보고합니다. 중단 후 재개 가능한 워크플로 데이터베이스 파일 이름은 이제 `lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME`에 있으므로 핵심 크레이트의 백업 코드가 이 이름 때문에 에이전트 커널을 참조하지 않습니다. 핵심 크레이트는 검색 엔진에도 의존하지 않습니다. 아카이브 복원이 끝나면 `PortabilityState::on_database_restored`를 호출하고, 호스트가 이 훅을 `native_hnsw::invalidate_db`로 설정하므로 복원한 벡터를 바로 검색할 수 있습니다.
+호스트는 `lattice-platform-knowledge`에서 아카이브, 공유, 네트워크 경계, 음성 라우트를 가져와 등록합니다. 이 크레이트는 공유 전에 조직 정책을 적용하고, 가져오기 요청을 검토 대기열에 보관한 뒤 승인되면 기존 그래프 작성자를 호출합니다. 데이터베이스 복원 후에는 호스트가 주입한 캐시 무효화 훅을 호출합니다. 아카이브 형식, 키 파일과 사이드카 위치는 기존 배치를 사용합니다.
+
+`lattice-platform-state`가 워크스페이스 저장소와 권한 확인, 검토 원장을 소유합니다. 지식 라우트와 검토 처리기가 같은 타입을 사용하므로 동일 데이터 디렉터리의 작성자를 공유합니다. 공통 HTTP 응답 도우미는 `lattice-auth`에 있습니다. 관리 보안 상태 보고서는 기본 설정에서 지식 크레이트의 저장소·백업·기기 식별 정보를 읽습니다.
+
+`lattice-platform-core`는 워크스페이스·관리·셸·모델 라우트를 소유하고 옮긴 모듈을 다시 내보냅니다. 기존 `lattice_platform::knowledge`와 `lattice_platform_core::knowledge` 경로도 사용할 수 있습니다. 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기는 `lattice-platform`에 있습니다.
 
 ## 제품 표면(Product surface) vs 커널(Kernel) vs 진실(Truth)
 
@@ -64,6 +68,6 @@ adminops/      설치 환경 운영 및 감사
 
 ## 공개 API 표면 (14.1.1)
 
-`src/lib.rs`는 7개의 정본 도메인 모듈(`adminops`, `governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)과 `VERSION`만 공개합니다. `lattice-host`, `lattice-chat` 및 통합 테스트의 모든 호출자는 정본 도메인 경로(`lattice_platform::adminops::admin`, `lattice_platform::workspaceos::workspace` 등)에서 직접 임포트합니다.
+`src/lib.rs`는 7개의 정본 도메인 모듈(`adminops`, `governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)과 `VERSION`만 공개합니다. 호출자는 정본 도메인 경로(`lattice_platform::adminops::admin`, `lattice_platform::workspaceos::workspace` 등)에서 가져올 수 있습니다.
 
-공유 HTTP JSON 응답, FastAPI 422 검증 엔벌로프, 지역화된 메시지 상세 정보, UTC 타임스탬프 헬퍼는 크레이트 내부 모듈인 `crate::http_reply`(`src/http_reply.rs`)에 위치하여 `knowledge/`와 `toolsurface/`가 전송 포맷팅을 위해 `workspaceos::project_sessions`를 옆으로 참조하지 않도록 합니다.
+공유 HTTP JSON 응답, FastAPI 422 검증 엔벌로프, 지역화된 메시지 상세 정보, UTC 타임스탬프 헬퍼는 `lattice_auth::http_reply`에 위치하여 `knowledge/`와 `toolsurface/`가 전송 포맷팅을 위해 `workspaceos::project_sessions`를 옆으로 참조하지 않도록 합니다.

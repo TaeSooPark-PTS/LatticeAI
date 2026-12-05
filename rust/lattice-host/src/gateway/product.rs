@@ -5,7 +5,6 @@ use lattice_platform::adminops::{admin, funnel_metrics, security_dashboard};
 use lattice_platform::governance::{
     automation, change_proposals, hooks, review_queue, workflow_designer,
 };
-use lattice_platform::knowledge::{network, network_boundary, portability, voice};
 use lattice_platform::modelops::{models_catalog, setup};
 use lattice_platform::shell::static_ui::{
     GpuFuture, GpuReading, GpuSource, StaticUiConfig, SysinfoState,
@@ -20,6 +19,7 @@ use lattice_platform::workspaceos::permissions::{
 use lattice_platform::workspaceos::{
     features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
 };
+use lattice_platform_knowledge::{network, network_boundary, portability, voice};
 
 use super::onedoor::OneDoorState;
 use super::scopes::WorkspaceScopes;

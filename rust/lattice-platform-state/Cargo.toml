@@ -1,0 +1,20 @@
+[package]
+name = "lattice-platform-state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+lattice-auth.workspace = true
+lattice-core.workspace = true
+lattice-governance-core.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+lattice-base.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

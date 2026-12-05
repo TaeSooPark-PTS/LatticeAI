@@ -1,24 +1,21 @@
+pub use lattice_platform_state::workspace::{
+    constants, memories, orgs, pyutil, service, state, store,
+};
+
 pub mod computer;
-pub mod constants;
 pub mod deps;
 pub mod handlers_core;
 pub mod handlers_more;
 pub mod http;
 pub mod indexing;
-pub mod memories;
 pub mod onboarding;
-pub mod orgs;
-pub mod pyutil;
 pub mod redact;
 pub mod relationships;
 pub mod reqbody;
 pub mod routes;
 pub mod runs;
-pub mod service;
 pub mod skills;
 pub mod snapshots;
-pub mod state;
-pub mod store;
 pub mod timeline;
 
 pub use deps::{GraphReads, GraphSeam, IngestEvent, WorkspaceDeps, WorkspaceProviders};

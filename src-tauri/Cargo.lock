@@ -3083,6 +3083,7 @@ dependencies = [
  "lattice-jobs",
  "lattice-memory",
  "lattice-platform",
+ "lattice-platform-knowledge",
  "lattice-rag",
  "lattice-resource",
  "lattice-retrieval",
@@ -3243,7 +3244,6 @@ version = "15.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "ed25519-dalek",
  "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
@@ -3254,6 +3254,8 @@ dependencies = [
  "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc",
+ "lattice-platform-knowledge",
+ "lattice-platform-state",
  "lattice-render",
  "lattice-sys",
  "libc",
@@ -3266,6 +3268,41 @@ dependencies = [
  "tokio",
  "tower-http 0.7.1",
  "zip",
+]
+
+[[package]]
+name = "lattice-platform-knowledge"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "lattice-audit",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-platform-state",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "zip",
+]
+
+[[package]]
+name = "lattice-platform-state"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-governance-core",
+ "rusqlite",
+ "serde_json",
 ]
 
 [[package]]

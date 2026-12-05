@@ -49,7 +49,7 @@ flowchart LR
 | Memory ledger, pressure ladder, CPU governor, and engine slots | [`lattice-resource`](rust/lattice-resource/) |
 | Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-store`](rust/lattice-store/) · [`lattice-inference`](rust/lattice-inference/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-content`](rust/lattice-content/) · [`lattice-governance-core`](rust/lattice-governance-core/) · [`lattice-audit`](rust/lattice-audit/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
-| Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) · agent-free domains in [`lattice-platform-core`](rust/lattice-platform-core/) |
+| Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) · workspace and admin routes in [`lattice-platform-core`](rust/lattice-platform-core/), archives and sharing in [`lattice-platform-knowledge`](rust/lattice-platform-knowledge/), shared state in [`lattice-platform-state`](rust/lattice-platform-state/) |
 | Hardware facts or deterministic benchmarks | [`lattice-sys`](rust/lattice-sys/) · [`lattice-bench`](rust/lattice-bench/) |
 | Authentication or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](rust/lattice-backends/src/runtime/) |

@@ -201,9 +201,11 @@ evaluated; changes to them must keep these invariants:
   `lattice-platform` is `workspaceos` / `toolsurface` / `governance` /
   `adminops` / `knowledge` / `modelops` / `shell`. Read the group's `mod.rs`
   before adding a file — it states what belongs there and what must never.
-  The agent-free groups (`workspaceos`, `adminops`, `knowledge`, `modelops`,
-  `shell`, and the review-queue core) live in `lattice-platform-core`, which
-  must never depend on `lattice-agent`; `lattice-platform` re-exports them.
+  The host mounts knowledge routes from `lattice-platform-knowledge`. Keep
+  workspace membership and review storage in `lattice-platform-state`.
+  `lattice-platform-core` owns workspace, admin, model and shell routes and
+  preserves the public module paths. All three crates are agent-free.
+
   The crate maps are `rust/lattice-agent/ARCHITECTURE.md` and
   `rust/lattice-platform/ARCHITECTURE.md`; the contributor path is
   `docs/DEVELOPMENT.md` and open gaps live in `docs/ROADMAP.md`.

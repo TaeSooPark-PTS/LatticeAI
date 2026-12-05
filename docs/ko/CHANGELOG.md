@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- 호스트가 `lattice-platform-knowledge`의 지식 라우트를 직접 등록합니다. 공유·워크스페이스 구성원 권한·검토 대기열은 `lattice-platform-state`의 워크스페이스 저장소 하나를 사용합니다. 기존 Rust 공개 경로와 기본 보안 상태 보고서를 유지하며 데이터베이스와 아카이브를 변환할 필요가 없습니다.
+
 - 워커 시임 클라이언트(`worker`), 제공자 채팅 전송(`llm_http`), 임베딩 색인 계약을 `lattice-core`에서 새 L0 크레이트 `lattice-inference`로 옮겼습니다. `cargo xtask harness-boundary`가 이미 모델 엔드포인트와 HTTP 클라이언트의 자리로 지정한 크레이트입니다. `lattice-core`는 셋 모두 다시 내보내며, `sha256_bytes`, `sha256_text`, `hex_lower`는 `lattice_base::runtime`으로 옮겼습니다. `lattice-agent`가 더 이상 `lattice-core`에 의존하지 않으므로 에이전트가 그래프 커널과 병렬로 컴파일됩니다. 줄 수 기준 임계 경로는 110,407줄에서 105,136줄로 줄었고, harness-boundary 추적 경고는 52건에서 51건이 되었습니다.
 - SQLite 연결 계층(`db`: 연결 도우미, 읽기·쓰기 풀, `CoreError`, 테이블 소유권)을 `lattice-core`에서 새 L0 크레이트 `lattice-store`로, 마스킹과 채팅 배치 모듈을 `lattice-base`로 옮겼습니다. `lattice-core`는 셋 모두 예전 경로로 다시 내보냅니다. `lattice-agent`의 재개 가능한 워크플로 저장소, 루프 기록, 다중 에이전트 메모는 이제 `lattice-store`와 `lattice-base`를 직접 호출하며, 에이전트가 `lattice-core`를 쓰는 곳은 워커 시임 클라이언트만 남았습니다. `cargo xtask move-proof --map`은 다시 내보낸 항목을 전체 경로로 지정하는 경우도 받습니다.
 - `lattice-platform-core`가 더 이상 검색 엔진에 의존하지 않습니다. 아카이브 복원은 주입된 `on_database_restored` 훅을 호출하고 호스트가 이를 네이티브 HNSW 캐시 무효화에 연결하므로, 복원한 벡터는 여전히 바로 검색됩니다. 줄 수 기준 임계 경로는 128,963줄에서 110,407줄(base, core, agent, platform, host)로 줄었습니다.
