@@ -155,7 +155,7 @@ pub fn encode_to_writer<W: Write>(
         out.put_str(&node.item_id)?;
         out.put_str(&node.text_hash)?;
         out.write_bytes(&[u8::from(node.deleted), levels as u8])?;
-        out.put_f32s(graph.vector(slot))?;
+        out.put_f32s(&graph.vector_cow(slot))?;
         for layer in 0..levels {
             let neighbors = graph.neighbors(slot, layer);
             out.put_u32(neighbors.len() as u32)?;

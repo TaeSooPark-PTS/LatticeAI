@@ -92,6 +92,128 @@ impl<T: Copy + Default> BlockRows<T> {
     }
 }
 
+pub(super) enum VectorStore {
+    F32(BlockRows<f32>),
+    F16(BlockRows<u16>),
+    I8 {
+        rows: BlockRows<i8>,
+        scales: Vec<f32>,
+    },
+}
+
+impl VectorStore {
+    pub(super) fn new(dim: usize, precision: super::arena::VectorPrecision) -> Self {
+        match precision {
+            super::arena::VectorPrecision::F32 => Self::F32(BlockRows::new(dim)),
+            super::arena::VectorPrecision::F16 => Self::F16(BlockRows::new(dim)),
+            super::arena::VectorPrecision::I8 => Self::I8 {
+                rows: BlockRows::new(dim),
+                scales: Vec::new(),
+            },
+        }
+    }
+
+    pub(super) fn precision(&self) -> super::arena::VectorPrecision {
+        match self {
+            Self::F32(_) => super::arena::VectorPrecision::F32,
+            Self::F16(_) => super::arena::VectorPrecision::F16,
+            Self::I8 { .. } => super::arena::VectorPrecision::I8,
+        }
+    }
+
+    pub(super) fn push_row(&mut self, values: &[f32]) {
+        match self {
+            Self::F32(rows) => rows.push_row(values),
+            Self::F16(rows) => {
+                let encoded: Vec<u16> = values
+                    .iter()
+                    .map(|&v| super::arena::f32_to_f16_bits(v))
+                    .collect();
+                rows.push_row(&encoded);
+            }
+            Self::I8 { rows, scales } => {
+                let max_abs = values.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
+                let scale = if max_abs > 0.0 { max_abs / 127.0 } else { 1.0 };
+                let inv = 1.0 / scale;
+                let encoded: Vec<i8> = values
+                    .iter()
+                    .map(|&v| (v * inv).round().clamp(-127.0, 127.0) as i8)
+                    .collect();
+                rows.push_row(&encoded);
+                scales.push(scale);
+            }
+        }
+    }
+
+    pub(super) fn dot_query(&self, slot: usize, query: &[f32]) -> f32 {
+        match self {
+            Self::F32(rows) => super::simd::dot(query, rows.row(slot)),
+            Self::F16(rows) => {
+                let row = rows.row(slot);
+                row.iter()
+                    .zip(query.iter())
+                    .map(|(&bits, &q)| super::arena::f16_bits_to_f32(bits) * q)
+                    .sum()
+            }
+            Self::I8 { rows, scales } => {
+                let row = rows.row(slot);
+                let scale = scales.get(slot).copied().unwrap_or(1.0);
+                let acc: f32 = row
+                    .iter()
+                    .zip(query.iter())
+                    .map(|(&q_val, &q)| f32::from(q_val) * q)
+                    .sum();
+                acc * scale
+            }
+        }
+    }
+
+    pub(super) fn row_cow(&self, slot: usize) -> std::borrow::Cow<'_, [f32]> {
+        match self {
+            Self::F32(rows) => std::borrow::Cow::Borrowed(rows.row(slot)),
+            Self::F16(rows) => std::borrow::Cow::Owned(
+                rows.row(slot)
+                    .iter()
+                    .map(|&bits| super::arena::f16_bits_to_f32(bits))
+                    .collect(),
+            ),
+            Self::I8 { rows, scales } => {
+                let scale = scales.get(slot).copied().unwrap_or(1.0);
+                std::borrow::Cow::Owned(
+                    rows.row(slot)
+                        .iter()
+                        .map(|&v| f32::from(v) * scale)
+                        .collect(),
+                )
+            }
+        }
+    }
+
+    pub(super) fn heap_bytes(&self) -> usize {
+        match self {
+            Self::F32(rows) => rows.heap_bytes(),
+            Self::F16(rows) => rows.heap_bytes(),
+            Self::I8 { rows, scales } => {
+                rows.heap_bytes() + scales.capacity() * std::mem::size_of::<f32>()
+            }
+        }
+    }
+}
+
+pub fn precision_from_env() -> super::arena::VectorPrecision {
+    match std::env::var("LATTICEAI_HNSW_PRECISION")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("f16") => super::arena::VectorPrecision::F16,
+        Some("i8") => super::arena::VectorPrecision::I8,
+        _ => super::arena::VectorPrecision::F32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

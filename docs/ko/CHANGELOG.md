@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-hnsw` 런타임 그래프에 양자화 벡터 저장소(`VectorPrecision::F32 | F16 | I8`, `LATTICEAI_HNSW_PRECISION` 선택, 기본 `f32`)와 페이지 정렬 `LATHNSW2` v2 스냅샷 내보내기(`NativeHnswGraph::save_v2_snapshot`)를 연결(WP2.6)하고, 정상 상태 토큰 전달(토큰당 1회 이하)·`PromptCompiler::compile_with_report`·`Bm25SidecarIndex::score`·`NativeHnswGraph::query`의 할당 횟수와 바이트를 단언하는 계수 할당자 기반 할당 예산 시험(`rust/lattice-bench/tests/allocation_budget.rs`, 9.12절)을 추가했습니다.
+
 - `lattice-retrieval-engine::bm25`에 WP3.5 메모리 표현 최적화를 배선했습니다. `Bm25SidecarIndex`의 게시 목록·문서 빈도·문서별 용어 목록을 중복 `String` 키에서 인터닝한 `u32` `Symbol` ID(`SymbolTable` + 직접 슬라이스 색인)로 전환하고, `edge_adj: HashMap<String, Vec<usize>>`를 평탄 CSR 인접 배열(`edge_nodes`, `edge_csr_offsets`, `edge_csr_indices`)로 교체했습니다. 또한 `CompactLexicalIndex`에 SHA-256 무결성 검증을 포함한 v2 이진 직렬화(`LATBM252`)를 추가하고, `build_multi_hop_synthesis`와 `hybrid_bm25_vector_graph_search`의 중간 `serde_json::Value`/`OrderedMap` 트리를 타입 있는 `Serialize` DTO(`MultiHopSynthesis`, `HybridSearchHit`, `HybridSearchResponse`)로 전환해 JSON 골든 테스트로 검증했습니다.
 
 - `lattice-host`의 L0–L2 전용 하네스 지원 모듈(`catalog_tools`, `memory`, `native`, `registry`, `role_tools`, `summary`, `verifier`, 1,636줄)을 `RegistryHost` 트레이트로 분리해 병렬 L3 크레이트 `lattice-harness-support`로 추출(`lattice_host::gateway::harness::*` 재수출 유지)했습니다. 줄 수 기준 임계 경로가 71,581줄에서 **69,972줄**(23.0%, 50개 크레이트 `cargo xtask layers` 경고 0건)로 70,000줄 미만으로 내려갔습니다.

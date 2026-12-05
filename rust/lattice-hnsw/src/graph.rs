@@ -1,10 +1,15 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 
+use super::arena::{LayerAdjacency, VectorPrecision};
 use super::links::{layer_cap, NeighborLinks};
-use super::rows::BlockRows;
-use super::simd::{dot, normalize};
+use super::rows::{precision_from_env, VectorStore};
+use super::simd::normalize;
+use super::snapshot::SnapshotError;
+use super::snapshot_v2::write_v2_file;
 use super::visited::VisitedSlots;
 
 pub const MAX_NEIGHBORS: usize = 24;
@@ -61,7 +66,7 @@ pub(super) struct NodeMeta {
 pub struct NativeHnswGraph {
     pub(super) dim: usize,
     pub(super) meta: Vec<NodeMeta>,
-    pub(super) vectors: BlockRows<f32>,
+    pub(super) vectors: VectorStore,
     pub(super) links: NeighborLinks,
     pub(super) by_id: HashMap<Arc<str>, usize>,
     pub(super) deleted_slots: usize,
@@ -86,20 +91,68 @@ pub fn level_for(item_id: &str, slot: usize) -> usize {
 
 impl NativeHnswGraph {
     pub fn new(dim: usize) -> Self {
-        Self::with_capacity(dim, 0)
+        Self::with_precision(dim, precision_from_env())
+    }
+
+    pub fn with_precision(dim: usize, precision: VectorPrecision) -> Self {
+        Self::with_capacity_and_precision(dim, 0, precision)
     }
 
     pub(super) fn with_capacity(dim: usize, slots: usize) -> Self {
+        Self::with_capacity_and_precision(dim, slots, precision_from_env())
+    }
+
+    pub(super) fn with_capacity_and_precision(
+        dim: usize,
+        slots: usize,
+        precision: VectorPrecision,
+    ) -> Self {
         Self {
             dim,
             meta: Vec::with_capacity(slots),
-            vectors: BlockRows::new(dim),
+            vectors: VectorStore::new(dim, precision),
             links: NeighborLinks::with_capacity(slots),
             by_id: HashMap::with_capacity(slots),
             deleted_slots: 0,
             entry: None,
             max_level: 0,
         }
+    }
+
+    pub fn precision(&self) -> VectorPrecision {
+        self.vectors.precision()
+    }
+
+    pub fn save_v2_snapshot(&self, path: &Path) -> Result<u64, SnapshotError> {
+        let slot_count = self.meta.len();
+        let mut rows: Vec<Vec<f32>> = Vec::with_capacity(slot_count);
+        for slot in 0..slot_count {
+            rows.push(self.vector_cow(slot).into_owned());
+        }
+        let layer_count = if slot_count == 0 {
+            0
+        } else {
+            self.max_level + 1
+        };
+        let mut layers = Vec::with_capacity(layer_count);
+        for layer in 0..layer_count {
+            let mut nested: Vec<Vec<usize>> = Vec::with_capacity(slot_count);
+            for slot in 0..slot_count {
+                if self.links.has_layer(slot, layer) {
+                    nested.push(
+                        self.links
+                            .get(slot, layer)
+                            .iter()
+                            .map(|&n| n as usize)
+                            .collect(),
+                    );
+                } else {
+                    nested.push(Vec::new());
+                }
+            }
+            layers.push(LayerAdjacency::from_nested(&nested));
+        }
+        write_v2_file(path, self.dim, &rows, self.precision(), &layers)
     }
 
     pub fn dim(&self) -> usize {
@@ -144,8 +197,8 @@ impl NativeHnswGraph {
             + strings
     }
 
-    pub(super) fn vector(&self, slot: usize) -> &[f32] {
-        self.vectors.row(slot)
+    pub(super) fn vector_cow(&self, slot: usize) -> Cow<'_, [f32]> {
+        self.vectors.row_cow(slot)
     }
 
     pub(super) fn level_count(&self, slot: usize) -> usize {
@@ -197,7 +250,7 @@ impl NativeHnswGraph {
 
     fn score(&self, query: &[f32], slot: usize) -> ScoredSlot {
         ScoredSlot {
-            score: dot(query, self.vector(slot)),
+            score: self.vectors.dot_query(slot, query),
             slot,
         }
     }
@@ -275,14 +328,14 @@ impl NativeHnswGraph {
         }
         let current = self.links.get(slot, layer);
         let cap = layer_cap(layer);
-        let anchor = self.vector(slot);
+        let anchor = self.vector_cow(slot);
         let mut rescored: Vec<ScoredSlot> = current
             .iter()
             .chain(std::iter::once(&new_slot))
             .map(|&other| other as usize)
             .filter(|&other| !self.meta[other].deleted)
             .map(|other| ScoredSlot {
-                score: dot(anchor, self.vector(other)),
+                score: self.vectors.dot_query(other, anchor.as_ref()),
                 slot: other,
             })
             .collect();
@@ -305,7 +358,9 @@ impl NativeHnswGraph {
         }
         let unit_vec = normalize(raw_vec);
         if let Some(&existing) = self.by_id.get(item_id.as_str()) {
-            if *self.meta[existing].text_hash == *text_hash && self.vector(existing) == unit_vec {
+            if *self.meta[existing].text_hash == *text_hash
+                && self.vector_cow(existing).as_ref() == unit_vec.as_slice()
+            {
                 return;
             }
             self.meta[existing].deleted = true;
@@ -381,17 +436,19 @@ impl NativeHnswGraph {
 
     pub fn compacted(&self) -> Self {
         let live = self.meta.len() - self.deleted_slots.min(self.meta.len());
-        let mut rebuilt = NativeHnswGraph::with_capacity(self.dim, live);
+        let mut rebuilt =
+            NativeHnswGraph::with_capacity_and_precision(self.dim, live, self.precision());
         for (slot, node) in self
             .meta
             .iter()
             .enumerate()
             .filter(|(_, node)| !node.deleted)
         {
+            let vec_row = self.vector_cow(slot);
             rebuilt.upsert(
                 node.item_id.to_string(),
                 node.text_hash.to_string(),
-                self.vector(slot),
+                vec_row.as_ref(),
             );
         }
         rebuilt
@@ -484,8 +541,45 @@ mod tests {
                 assert!(g.neighbors(slot, layer).len() <= MAX_NEIGHBORS);
             }
         }
-        assert_eq!(g.vector(g.slot_count() - 1).len(), 3);
-        assert!(g.vector(g.slot_count()).is_empty());
+        assert_eq!(g.vector_cow(g.slot_count() - 1).len(), 3);
+        assert!(g.vector_cow(g.slot_count()).is_empty());
         assert_eq!(g.query(&[1.0, 0.0, 0.01], 400).len(), 400);
+    }
+
+    #[test]
+    fn quantized_f16_and_i8_graphs_cut_vector_ram_and_export_v2_snapshots() {
+        let dim = 64;
+        let mut g_f32 = NativeHnswGraph::with_precision(dim, VectorPrecision::F32);
+        let mut g_f16 = NativeHnswGraph::with_precision(dim, VectorPrecision::F16);
+        let mut g_i8 = NativeHnswGraph::with_precision(dim, VectorPrecision::I8);
+        for i in 0..200 {
+            let row: Vec<f32> = (0..dim)
+                .map(|d| ((i * 17 + d * 31) as f32 * 0.013).sin())
+                .collect();
+            g_f32.upsert(format!("n-{i}"), "h".into(), &row);
+            g_f16.upsert(format!("n-{i}"), "h".into(), &row);
+            g_i8.upsert(format!("n-{i}"), "h".into(), &row);
+        }
+        assert!(g_f16.heap_bytes() < g_f32.heap_bytes());
+        assert!(g_i8.heap_bytes() < g_f16.heap_bytes());
+
+        let mut q = vec![0.0f64; dim];
+        for (d, val) in q.iter_mut().enumerate() {
+            *val = ((7 * 17 + d * 31) as f64 * 0.013).sin();
+        }
+        let top_f32 = g_f32.query(&q, 10);
+        let top_f16 = g_f16.query(&q, 10);
+        let top_i8 = g_i8.query(&q, 10);
+        assert_eq!(top_f32[0], "n-7");
+        assert_eq!(top_f16[0], "n-7");
+        assert_eq!(top_i8[0], "n-7");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let v2_path = dir.path().join("live_f16.hnsw2");
+        let bytes = g_f16.save_v2_snapshot(&v2_path).expect("save v2");
+        assert!(bytes > 4096);
+        let loaded = super::super::snapshot_v2::read_v2_file(&v2_path).expect("read v2");
+        assert_eq!(loaded.header.node_count, 200);
+        assert_eq!(loaded.header.precision, VectorPrecision::F16);
     }
 }
