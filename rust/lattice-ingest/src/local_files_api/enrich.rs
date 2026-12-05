@@ -4,7 +4,7 @@ use lattice_core::text_models::{TextModels, TextPurpose};
 use lattice_core::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
-pub(crate) use lattice_core::extract::{ExtractKind, Extractor};
+pub(crate) use lattice_extract::{ExtractKind, Extractor};
 
 pub(crate) use super::upload_parse::{
     encode_base64, mime_hint, needs_parse, unwrap_upload_with_visibility,

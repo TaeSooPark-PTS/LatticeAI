@@ -1,1 +1,1 @@
-pub use lattice_core::extract::concepts::*;
+pub use lattice_extract::concepts::*;

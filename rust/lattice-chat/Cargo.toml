@@ -17,6 +17,7 @@ rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-chat-core = { workspace = true }
 lattice-core = { workspace = true }
+lattice-extract = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a

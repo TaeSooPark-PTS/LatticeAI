@@ -6,8 +6,8 @@ mod triples;
 
 use serde_json::{json, Map, Value};
 
-use crate::graph_write::types::{ConceptSpec, ExtractReply};
-use crate::worker::WorkerSeamClient;
+use lattice_base::extract_types::{ConceptSpec, ExtractReply};
+use lattice_inference::worker::WorkerSeamClient;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ExtractKind {

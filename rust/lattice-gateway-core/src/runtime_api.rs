@@ -19,8 +19,8 @@ use lattice_backends::runtime::{
     Generation, ModelRuntime, ReadyProbe, RuntimeConfig, RuntimeError, SharedEnv,
 };
 use lattice_backends::speech::{selected_whisper_model, whisper_dir, WhisperTranscriber};
-use lattice_core::extract::llm::{llm_extract, CompletionFuture, LlmCompleter};
-use lattice_core::extract::ExtractKind;
+use lattice_extract::llm::{llm_extract, CompletionFuture, LlmCompleter};
+use lattice_extract::ExtractKind;
 use lattice_harness_api::perception::{
     DocumentParseOptions, DocumentParseRequest, DocumentParser, Transcriber, TranscriptionRequest,
 };

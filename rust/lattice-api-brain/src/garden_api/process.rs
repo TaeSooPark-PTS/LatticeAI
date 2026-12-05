@@ -1,4 +1,4 @@
-use lattice_core::extract::{ExtractKind, Extractor};
+use lattice_extract::{ExtractKind, Extractor};
 use std::path::Path;
 
 use axum::extract::{Request, State};

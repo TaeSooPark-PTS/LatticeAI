@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
 use super::build;
-use crate::graph_write::types::{SemanticSpec, TripleSpec};
+use lattice_base::extract_types::{SemanticSpec, TripleSpec};
 
 static SENTENCE_SPLIT: LazyLock<Regex> = LazyLock::new(|| build(r#"(?<=[.!?\n])\s+|\n{2,}"#));
 static RE_DECISION: LazyLock<Regex> =

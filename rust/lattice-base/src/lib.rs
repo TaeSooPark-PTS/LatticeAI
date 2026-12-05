@@ -1,4 +1,5 @@
 pub mod chat_layout;
+pub mod extract_types;
 pub mod messages;
 pub mod paths;
 pub mod pytext;

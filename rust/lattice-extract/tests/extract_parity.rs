@@ -1,4 +1,4 @@
-use lattice_core::extract::{ExtractKind, Extractor};
+use lattice_extract::{ExtractKind, Extractor};
 use serde_json::Value;
 
 #[test]
@@ -33,7 +33,7 @@ async fn extraction_respects_readiness_and_uses_rules_for_invalid_replies() {
         routing::{get, post},
         Json, Router,
     };
-    use lattice_core::worker::WorkerSeamClient;
+    use lattice_inference::worker::WorkerSeamClient;
     use serde_json::json;
 
     let ready = Arc::new(AtomicBool::new(false));

@@ -4,7 +4,7 @@ use std::pin::Pin;
 use serde_json::Value;
 
 use super::{node_type, normalize, triples, ExtractKind};
-use crate::graph_write::types::{ConceptSpec, ExtractReply, TripleSpec};
+use lattice_base::extract_types::{ConceptSpec, ExtractReply, TripleSpec};
 
 pub const LLM_EXTRACTION_ENV: &str = "LATTICEAI_LLM_EXTRACTION";
 pub const VERB_EDGE_WEIGHT: f64 = 1.0;

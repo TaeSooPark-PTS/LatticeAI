@@ -232,7 +232,7 @@ async fn capture_folder_baseline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn native_paths() {
-    use lattice_core::extract::{ExtractKind, Extractor};
+    use lattice_extract::{ExtractKind, Extractor};
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let fixtures = root.join("rust/fixtures/native_parity/parse");

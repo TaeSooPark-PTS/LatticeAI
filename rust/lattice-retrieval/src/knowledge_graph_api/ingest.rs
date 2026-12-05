@@ -1,4 +1,4 @@
-use lattice_core::extract::{ExtractKind, Extractor};
+use lattice_extract::{ExtractKind, Extractor};
 use std::sync::Arc;
 
 use axum::body::Bytes;

@@ -1,4 +1,4 @@
-use lattice_core::extract::{ExtractKind, Extraction, Extractor};
+use lattice_extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
 use lattice_auth::OrderedMap;

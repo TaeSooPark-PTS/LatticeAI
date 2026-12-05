@@ -1792,6 +1792,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",
+ "lattice-extract",
  "lattice-graph-integrity",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
@@ -1864,6 +1865,7 @@ dependencies = [
  "image",
  "lattice-agent-parse",
  "lattice-core",
+ "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-resource",
@@ -1926,6 +1928,7 @@ dependencies = [
  "lattice-auth",
  "lattice-chat-core",
  "lattice-core",
+ "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",
@@ -2049,6 +2052,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-extract"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "icu_normalizer",
+ "lattice-base",
+ "lattice-inference",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-gateway-core"
 version = "15.4.0"
 dependencies = [
@@ -2061,6 +2077,7 @@ dependencies = [
  "lattice-backends",
  "lattice-computer",
  "lattice-core",
+ "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ingest-core",
@@ -2149,6 +2166,7 @@ dependencies = [
  "lattice-chat",
  "lattice-computer",
  "lattice-core",
+ "lattice-extract",
  "lattice-gateway-core",
  "lattice-graph-integrity",
  "lattice-harness",
@@ -2205,6 +2223,7 @@ dependencies = [
  "axum",
  "lattice-auth",
  "lattice-core",
+ "lattice-extract",
  "lattice-ingest-core",
  "lattice-resource",
  "lopdf",
@@ -2520,6 +2539,7 @@ dependencies = [
  "lattice-api-memory",
  "lattice-auth",
  "lattice-core",
+ "lattice-extract",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
  "reqwest",
@@ -2538,6 +2558,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",
+ "lattice-extract",
  "lattice-hnsw",
  "lattice-resource",
  "rusqlite",

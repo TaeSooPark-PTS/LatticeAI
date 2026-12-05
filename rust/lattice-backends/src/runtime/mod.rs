@@ -651,7 +651,7 @@ impl ModelRuntime {
 }
 
 pub fn lattice_extraction_enabled(env: &(dyn Fn(&str) -> Option<String> + Send + Sync)) -> bool {
-    lattice_core::extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
+    lattice_extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
 }
 
 #[cfg(test)]

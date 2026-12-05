@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 lattice-core = { workspace = true }
+lattice-extract = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 lattice-retrieval-state = { workspace = true }
