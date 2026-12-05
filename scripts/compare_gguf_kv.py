@@ -75,8 +75,7 @@ def expected_cases():
     return cases
 
 
-def samples(workloads):
-    result = {}
+def scored_steps(workloads):
     for work in workloads:
         for run in work["runs"]:
             if run["error"] is not None:
@@ -84,25 +83,29 @@ def samples(workloads):
             for step in run["steps"]:
                 score = step["quality"]
                 key = (work["name"], run["repetition"], score["case_id"])
-                if key in result:
-                    raise ValueError(f"duplicate sample {key}")
-                digest(score["prompt_sha256"])
-                if step["prompt_tokens"] <= 0 or not isinstance(score["reply"], str):
-                    raise ValueError(f"invalid response for {key}")
-                rag = work["name"] == "rag-answers"
-                flags = (*GATES[:2], "passed")
-                applicable = (
-                    ("citations_correct", "evidence_retrieved")
-                    if rag
-                    else ("context_in_range",)
-                )
-                if any(type(score[name]) is not bool for name in (*flags, *applicable)):
-                    raise ValueError(f"missing quality measurement for {key}")
-                if not rag and not score["context_in_range"]:
-                    raise ValueError(
-                        f"needle prompt outside the token window for {key}"
-                    )
-                result[key] = (step["prompt_tokens"], score)
+                yield key, step["prompt_tokens"], score
+
+
+def index_samples(steps):
+    result = {}
+    for key, tokens, score in steps:
+        if key in result:
+            raise ValueError(f"duplicate sample {key}")
+        digest(score["prompt_sha256"])
+        if tokens <= 0 or not isinstance(score["reply"], str):
+            raise ValueError(f"invalid response for {key}")
+        rag = key[0] == "rag-answers"
+        flags = (*GATES[:2], "passed")
+        applicable = (
+            ("citations_correct", "evidence_retrieved")
+            if rag
+            else ("context_in_range",)
+        )
+        if any(type(score[name]) is not bool for name in (*flags, *applicable)):
+            raise ValueError(f"missing quality measurement for {key}")
+        if not rag and not score["context_in_range"]:
+            raise ValueError(f"needle prompt outside the token window for {key}")
+        result[key] = (tokens, score)
     if result.keys() != expected_cases():
         raise ValueError("incomplete or unexpected D4 fixture coverage")
     return result
@@ -137,7 +140,7 @@ def load_cell(path):
         "conditions": conditions,
         "engine_args": fixed,
     }
-    return identity, actual, samples(report["workloads"])
+    return identity, actual, index_samples(scored_steps(report["workloads"]))
 
 
 def compare(baseline, candidate):
