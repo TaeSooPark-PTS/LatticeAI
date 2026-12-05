@@ -157,6 +157,8 @@ HNSW 층 탐색은 방문한 노드를 표준 무작위 해셔를 쓰는 `HashSe
 
 그 뒤 작업 공간을 검색 엔진, 수집 코어, 추론, 저장소, 플랫폼 코어, 플랫폼 상태, 플랫폼 지식 크레이트로 나누었고, 모든 HTTP 요청이 자기 `ExecContext`를 갖게 했다. `4669a632`에서 `scripts/instruction_bench.sh check`를 다시 돌린 결과 일곱 벤치 모두 기록된 기준선과의 차이가 0.073% 이내였다. 가장 큰 변화는 BM25 질의(+0.073%)와 Markdown 청크 분할(+0.034%)이다. 크레이트 계획이 1차 분할에 둔 ±2% 한도를 충족하며, 이때 임계 크레이트 경로는 104,774줄이다(`cargo xtask layers`).
 
+이어진 2차 분할(WP2.5)에서는 마지막 L3→L3 `layers` 경고 2건을 해소하고 `lattice-retrieval-eval`, `lattice-perf`, `lattice-retrieval-state`, `lattice-api-brain`, `lattice-hnsw`, `lattice-gateway-core`, `lattice-platform-tools`, `lattice-chat-core`, `lattice-api-memory`, `lattice-graph-integrity`를 분리했다. `10fa90af` 기준 `cargo xtask layers`는 47개 워크스페이스 크레이트 전체 경고 0건, 임계 경로 75,772 / 304,137줄(24.9%, 초기 170,186줄 60.2% 대비 단축)을 보고한다(`lattice-base -> lattice-store -> lattice-inference -> lattice-core -> lattice-retrieval-engine -> lattice-chat -> lattice-host`). M5 32 GiB에서 `CARGO_INCREMENTAL=0`, `cargo check -j 4 -p lattice-host --timings`로 실측한 결과, `lattice-base` 수정 후 워크스페이스 34개 유닛 전체 재검사는 벽시계 6.79초(사용자 CPU 16.08초; 최장 단일 유닛 `lattice-agent` 1.68초, `lattice-backends` 1.60초, `lattice-core` 1.51초, `lattice-platform-core` 1.06초, `lattice-retrieval-engine` 1.04초)였고, 증분 재검사는 `lattice-chat` 수정 시 1.83초, `lattice-platform-tools` 수정 시 2.07초, `lattice-graph-integrity` 수정 시 2.07초였다.
+
 ## 추론 관문 지연
 
 기준 장비에서 `cargo bench --locked --manifest-path rust/Cargo.toml -p lattice-bench --bench gateway`를 실행한다. 같은 15개 세그먼트를 제품 추론 포트에 보내고 프로세스 안에서 준비한 응답을 반환한다. 각 호출의 측정 구간에는 라우팅, 프롬프트 컴파일, 샘플링 설정, 출력 검사, 토큰 집계, 유한 추적 버퍼 기록이 들어간다. 픽스처 생성, 토큰화, 전송, 실제 모델 실행은 측정 구간에서 제외한다.
