@@ -214,6 +214,8 @@ The HNSW layer search used to track visited nodes in a `HashSet<usize>` with the
 
 The two prompt fixtures compile the same 15 segments. With the previous compiler at `3c1c2114`, message-only compilation took 84,558 instructions and compilation with a report took 89,495. Skipping unused hashes brings the message-only path to 5,385 instructions (−93.6%). The compiler report contains both hashes. The gateway records the session hash in its trace. It hashes the session once and continues from that digest state for the full stable prefix, taking 72,639 instructions (−18.8%). The fixtures measure CPU work in prompt assembly. Engine cache reuse and first-token latency are measured separately.
 
+The workspace was then split into the retrieval engine, ingest core, inference, store, platform core, platform state and platform knowledge crates, and every HTTP request got its own `ExecContext`. At `4669a632`, `scripts/instruction_bench.sh check` still reported all seven benchmarks within 0.073% of the recorded baseline. The largest changes were BM25 query (+0.073%) and Markdown chunking (+0.034%). This satisfies the ±2% bound the crate plan sets for its first split, at a critical crate path of 104,774 source lines (`cargo xtask layers`).
+
 ## Inference gateway latency
 
 Run `cargo bench --locked --manifest-path rust/Cargo.toml -p lattice-bench --bench gateway` on the reference machine. The benchmark sends the same 15 segments through the production inference port with a scripted, in-process reply. Each timed call includes routing, prompt compilation, sampling, the output guard, token accounting and writing to the bounded trace. Fixture construction, tokenization, transport and model execution are outside the measurement.
