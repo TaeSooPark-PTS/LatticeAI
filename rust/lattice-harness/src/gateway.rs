@@ -210,7 +210,7 @@ impl InferencePort for InferenceGateway {
             );
             resolved.params.max_tokens = request.max_tokens;
             if !request.stop.is_empty() {
-                resolved.params.stop = request.stop.clone();
+                resolved.params.stop = request.stop;
             }
             let mut decisions: Vec<DecisionCode> = resolved.decisions;
             if let (Some(remaining), Some(decode_tps)) = (
@@ -233,13 +233,13 @@ impl InferencePort for InferenceGateway {
 
             let started = Instant::now();
             let mut gen_req = GenerationRequest {
-                model: model_id.clone(),
-                messages: compiled.messages.clone(),
-                tools: request.tools.to_vec(),
-                constraint: request.constraint.clone(),
-                sampling: resolved.params.clone(),
-                prefill: request.prefill.clone(),
-                cache_key: request.cache_key.clone(),
+                model: model_id,
+                messages: compiled.messages,
+                tools: request.tools,
+                constraint: request.constraint,
+                sampling: resolved.params,
+                prefill: request.prefill,
+                cache_key: request.cache_key,
                 stable_prefix_messages: compiled.stable_prefix_messages,
                 run_id: Some(ctx.ids().run_id.clone()),
                 timeout_ms: request.timeout_ms,

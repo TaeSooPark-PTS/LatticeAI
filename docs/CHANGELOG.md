@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- The inference gateway now transfers compiled messages and options into backend requests. A local Criterion benchmark measures unary and streaming calls through the production gateway and reports per-call p99.
+
 - The inference gateway computes its session and prefix hashes in a single pass over stable messages. Message-only prompt compilation skips fingerprinting. Both paths preserve message order and existing trace hashes.
 
 - The host now mounts the knowledge routes from `lattice-platform-knowledge`. Sharing, workspace membership and the review queue use one workspace store in `lattice-platform-state`. Existing Rust callers retain their imports and default hardening report. The database and archive formats require no migration.
