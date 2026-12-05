@@ -426,11 +426,13 @@ async fn http_exchange(
     params: Value,
     limit: Duration,
 ) -> Result<Value, McpClientError> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(limit)
-        .build()
-        .map_err(|e| McpClientError::Transport(format!("build http client: {e}")))?;
+    let client = lattice_inference::http_client::HttpClientSpec::new(
+        lattice_inference::http_client::HttpPurpose::McpServer,
+    )
+    .bypass_proxy()
+    .timeout(limit)
+    .build()
+    .map_err(|e| McpClientError::Transport(e.to_string()))?;
 
     let init_req = json!({
         "jsonrpc": "2.0",

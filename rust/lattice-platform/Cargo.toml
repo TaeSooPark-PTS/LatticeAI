@@ -12,6 +12,7 @@ axum = { workspace = true, features = ["ws"] }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-platform-core = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-auth = { path = "../lattice-auth" }

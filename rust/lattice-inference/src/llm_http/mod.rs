@@ -206,9 +206,9 @@ impl LlmHttp {
 }
 
 pub fn provider_client() -> Result<Client, TransportError> {
-    Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+    crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::ModelProvider)
+        .bypass_proxy()
+        .refuse_redirects()
         .connect_timeout(crate::worker::DEFAULT_CONNECT_TIMEOUT)
         .build()
         .map_err(|_| TransportError::Connection)

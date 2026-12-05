@@ -148,7 +148,8 @@ async fn install(
     let auth = auth_for(data.path());
     let worker_origin = spawn_worker(empty_models_worker()).await;
     let worker = lattice_chat::ChatWorker::new(&worker_origin).expect("worker");
-    let adapter = OpenAiCompatibleAdapter::from_parts("test-key", mock_origin, "mock-model");
+    let adapter = OpenAiCompatibleAdapter::from_parts("test-key", mock_origin, "mock-model")
+        .expect("adapter");
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let graph_db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
@@ -334,7 +335,8 @@ async fn cloud_status_matches_the_injected_provider() {
 #[tokio::test]
 async fn an_unreachable_api_key_fail_closes_status() {
     let adapter =
-        OpenAiCompatibleAdapter::from_parts("sk-test", "http://127.0.0.1:1", "mock-model");
+        OpenAiCompatibleAdapter::from_parts("sk-test", "http://127.0.0.1:1", "mock-model")
+            .expect("adapter");
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let status = provider.status().await.to_value();
     assert_eq!(status["configured"], false);

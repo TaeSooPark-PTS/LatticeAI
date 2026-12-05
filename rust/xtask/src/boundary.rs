@@ -209,4 +209,28 @@ mod tests {
         );
         assert!(in_tests.is_empty());
     }
+
+    #[test]
+    fn http_clients_outside_the_factory_block_in_every_crate() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("boundary.json");
+        let rules = load_rules(&root).expect("rules");
+        let http = rules.iter().find(|rule| rule.id == "R5").expect("R5 rule");
+        assert!(http.warn_only_prefixes.is_empty());
+        for snippet in [
+            "let c = reqwest::Client::new();",
+            "let c = Client::builder().build();",
+            "let c = reqwest::ClientBuilder::new().build();",
+            "let c = reqwest::Client::default();",
+        ] {
+            let findings = scan_text("rust/lattice-agent/src/tools/web/mod.rs", snippet, &rules);
+            assert_eq!(findings.len(), 1, "{snippet}");
+            assert!(!findings[0].warn_only, "{snippet}");
+        }
+        let factory = scan_text(
+            "rust/lattice-inference/src/http_client.rs",
+            "let b = reqwest::ClientBuilder::new();",
+            &rules,
+        );
+        assert!(factory.is_empty());
+    }
 }

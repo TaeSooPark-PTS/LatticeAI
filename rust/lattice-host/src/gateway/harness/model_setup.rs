@@ -41,10 +41,12 @@ pub struct HttpModelFetcher {
 
 impl HttpModelFetcher {
     pub fn new() -> HarnessResult<Self> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(30))
-            .build()
-            .map_err(|error| HarnessError::internal(format!("download client: {error}")))?;
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::ModelDownload,
+        )
+        .connect_timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|error| HarnessError::internal(format!("download client: {error}")))?;
         Ok(Self {
             client,
             max_bytes: MAX_MODEL_FILE_BYTES,

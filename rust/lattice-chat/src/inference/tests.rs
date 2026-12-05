@@ -175,6 +175,7 @@ async fn every_cloud_protocol_sends_the_same_bytes_through_the_gateway() {
     for provider in [Provider::OpenAi, Provider::Anthropic, Provider::Gemini] {
         let adapter =
             crate::cloud::OpenAiCompatibleAdapter::from_parts("secret-key", &base, "cloud-model")
+                .expect("adapter")
                 .with_provider(provider);
         let mut legacy = String::new();
         let legacy_result = adapter
@@ -247,7 +248,8 @@ async fn a_consumer_that_stops_early_cancels_the_gated_stream() {
     .await;
     let gate = inference();
     let adapter =
-        crate::cloud::OpenAiCompatibleAdapter::from_parts("secret-key", &base, "cloud-model");
+        crate::cloud::OpenAiCompatibleAdapter::from_parts("secret-key", &base, "cloud-model")
+            .expect("adapter");
     let caller = ChatCaller::local();
     let mut seen = Vec::new();
     adapter

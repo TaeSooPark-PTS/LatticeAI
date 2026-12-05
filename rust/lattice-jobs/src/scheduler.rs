@@ -60,11 +60,13 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn new(config: SchedulerConfig) -> Result<Self, JobsError> {
-        let client = Client::builder()
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5))
-            .build()
-            .map_err(|err| JobsError(err.to_string()))?;
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::LocalWorker,
+        )
+        .bypass_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|err| JobsError(err.to_string()))?;
         Ok(Self::with_client(config, client))
     }
 

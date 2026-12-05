@@ -1,20 +1,21 @@
 use std::fmt;
 use std::time::{Duration, Instant};
 
+use lattice_inference::http_client::{HttpClientError, HttpClientSpec, HttpPurpose};
 use reqwest::Client;
 use serde_json::Value;
 
-pub fn http_client() -> Result<Client, reqwest::Error> {
-    Client::builder()
-        .no_proxy()
+pub fn http_client() -> Result<Client, HttpClientError> {
+    HttpClientSpec::new(HttpPurpose::LocalService)
+        .bypass_proxy()
         .connect_timeout(Duration::from_secs(5))
         .build()
 }
 
-pub fn proxy_client() -> Result<Client, reqwest::Error> {
-    Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
+pub fn proxy_client() -> Result<Client, HttpClientError> {
+    HttpClientSpec::new(HttpPurpose::LocalService)
+        .bypass_proxy()
+        .refuse_redirects()
         .connect_timeout(Duration::from_secs(5))
         .build()
 }

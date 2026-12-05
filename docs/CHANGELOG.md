@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Outbound HTTP clients in the agent tools, chat cloud adapter, MCP client, job scheduler, host supervisor, CLI and model downloader are now built by one factory, `lattice-inference::http_client::HttpClientSpec`. Each call site keeps its previous redirect, proxy and timeout settings. The cloud adapter and the direct agent transport now return an error when the client cannot be built instead of panicking. `cargo xtask harness-boundary` now blocks any other HTTP client construction (rule R5), so the tracked warnings fall from 51 to 43.
+
 - The inference gateway now transfers compiled messages and options into backend requests. A local Criterion benchmark measures unary and streaming calls through the production gateway and reports per-call p99.
 
 - The inference gateway computes its session and prefix hashes in a single pass over stable messages. Message-only prompt compilation skips fingerprinting. Both paths preserve message order and existing trace hashes.

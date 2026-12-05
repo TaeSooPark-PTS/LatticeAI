@@ -180,13 +180,21 @@ impl std::fmt::Debug for OpenAiCompatTransport {
 }
 
 impl OpenAiCompatTransport {
-    pub fn new(endpoint: &str, model: &str, api_key: Option<String>) -> Self {
-        Self {
+    pub fn new(
+        endpoint: &str,
+        model: &str,
+        api_key: Option<String>,
+    ) -> Result<Self, lattice_inference::http_client::HttpClientError> {
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::ModelProvider,
+        )
+        .build()?;
+        Ok(Self {
             endpoint: endpoint.trim().trim_end_matches('/').to_string(),
             model: model.trim().to_string(),
             api_key: api_key.filter(|key| !key.trim().is_empty()),
-            client: reqwest::Client::new(),
-        }
+            client,
+        })
     }
 
     pub fn from_env() -> Option<Self> {
@@ -195,11 +203,7 @@ impl OpenAiCompatTransport {
         if endpoint.trim().is_empty() || model.trim().is_empty() {
             return None;
         }
-        Some(Self::new(
-            &endpoint,
-            &model,
-            std::env::var(DIRECT_KEY_ENV).ok(),
-        ))
+        Self::new(&endpoint, &model, std::env::var(DIRECT_KEY_ENV).ok()).ok()
     }
 
     pub(crate) fn body(&self, request: &Completion<'_>) -> Value {
@@ -545,7 +549,8 @@ mod tests {
         assert_eq!(apply_prefix("", "x"), "x");
         assert_eq!(apply_prefix("{\"a", "  {\"a\": 1}"), "{\"a\": 1}");
         assert_eq!(apply_prefix("{\"a", "\": 1}"), "{\"a\": 1}");
-        let transport = OpenAiCompatTransport::new("http://h/v1/", "m", Some("k".into()));
+        let transport =
+            OpenAiCompatTransport::new("http://h/v1/", "m", Some("k".into())).expect("transport");
         assert!(!format!("{transport:?}").contains("\"k\""));
         assert_eq!(transport.label(), "openai-compat:m");
     }
@@ -588,7 +593,8 @@ mod tests {
             &format!("{origin}/v1"),
             "local-model",
             Some("sk-test".into()),
-        );
+        )
+        .expect("transport");
         let client = WorkerClient::new(&origin).with_direct_completion(Arc::new(transport));
         assert_eq!(
             client.completion_route(),

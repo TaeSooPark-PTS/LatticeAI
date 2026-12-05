@@ -138,11 +138,12 @@ pub struct WorkerSeamClient {
 
 impl WorkerSeamClient {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .build()
-            .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
+        let client =
+            crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::LocalWorker)
+                .bypass_proxy()
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+                .build()
+                .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
         Ok(Self::with_client(client, origin))
     }
 

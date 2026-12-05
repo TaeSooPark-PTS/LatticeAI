@@ -86,7 +86,7 @@ impl OpenAiCompatibleAdapter {
         let read = |name: &str| std::env::var(name).unwrap_or_default().trim().to_string();
         let base_url = read(CLOUD_BASE_URL_ENV);
         let model = read(CLOUD_MODEL_ENV);
-        Self::from_parts(
+        Self::assemble(
             read(CLOUD_API_KEY_ENV),
             if base_url.is_empty() {
                 DEFAULT_CLOUD_BASE_URL.to_string()
@@ -98,25 +98,36 @@ impl OpenAiCompatibleAdapter {
             } else {
                 model
             },
+            client,
         )
-        .with_client(client)
     }
 
     pub fn from_parts(
         api_key: impl Into<String>,
         base_url: impl Into<String>,
         model: impl Into<String>,
+    ) -> Result<Self, lattice_inference::http_client::HttpClientError> {
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::ModelProvider,
+        )
+        .refuse_redirects()
+        .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+        .build()?;
+        Ok(Self::assemble(api_key, base_url, model, client))
+    }
+
+    fn assemble(
+        api_key: impl Into<String>,
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+        client: reqwest::Client,
     ) -> Self {
         Self {
             protocol: Provider::OpenAi,
             api_key: api_key.into(),
             base_url: base_url.into(),
             default_model: model.into(),
-            client: reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-                .build()
-                .expect("default cloud transport configuration"),
+            client,
             header_timeout: deadline_from_env(
                 "LATTICEAI_CLOUD_HEADER_TIMEOUT_SECONDS",
                 DEFAULT_TIMEOUT,

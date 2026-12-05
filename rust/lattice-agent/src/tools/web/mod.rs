@@ -358,11 +358,13 @@ struct FetchedResponse {
 
 async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedResponse, ToolError> {
     let mut current_url = validate_web_url(initial_url)?;
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(WEB_TIMEOUT)
-        .build()
-        .map_err(|err| ToolError::tool(format!("failed to build HTTP client: {err}")))?;
+    let client = lattice_inference::http_client::HttpClientSpec::new(
+        lattice_inference::http_client::HttpPurpose::WebFetch,
+    )
+    .refuse_redirects()
+    .timeout(WEB_TIMEOUT)
+    .build()
+    .map_err(|err| ToolError::tool(err.to_string()))?;
 
     for hop in 0..=MAX_REDIRECTS {
         let mut response = client

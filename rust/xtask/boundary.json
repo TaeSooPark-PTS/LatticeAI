@@ -77,7 +77,10 @@
       "name": "http-clients",
       "patterns": [
         "reqwest::Client::new(",
-        "reqwest::Client::builder("
+        "reqwest::Client::builder(",
+        "reqwest::Client::default(",
+        "reqwest::ClientBuilder",
+        "Client::builder("
       ],
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
@@ -86,16 +89,7 @@
         "rust/lattice-ingest/src/",
         "rust/lattice-host/src/perf/"
       ],
-      "warn_only_prefixes": [
-        "rust/lattice-core/src/",
-        "rust/lattice-chat/src/",
-        "rust/lattice-rag/src/",
-        "rust/lattice-agent/src/",
-        "rust/lattice-platform/src/",
-        "rust/lattice-host/src/",
-        "rust/lattice-retrieval/src/",
-        "rust/lattice-jobs/src/"
-      ]
+      "warn_only_prefixes": []
     },
     {
       "id": "R6",

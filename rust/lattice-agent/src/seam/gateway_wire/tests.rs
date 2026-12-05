@@ -56,7 +56,8 @@ async fn through_gateway(completion: &Completion<'_>) -> GenerationRequest {
 
 #[tokio::test]
 async fn gateway_requests_reproduce_the_direct_transport_body() {
-    let transport = OpenAiCompatTransport::new("http://127.0.0.1:9/v1", MODEL, None);
+    let transport =
+        OpenAiCompatTransport::new("http://127.0.0.1:9/v1", MODEL, None).expect("transport");
     let history = vec![
         TurnMessage::user("[LANGUAGE HINT: en]\nWorkspace root: /ws\n\nUser request: write a note"),
         TurnMessage::assistant(
@@ -146,7 +147,7 @@ async fn gateway_completion_transport_routes_direct_http_and_records_events() {
     });
 
     let endpoint = format!("http://{addr}/v1");
-    let direct = OpenAiCompatTransport::new(&endpoint, MODEL, None);
+    let direct = OpenAiCompatTransport::new(&endpoint, MODEL, None).expect("transport");
     let completion = Completion {
         model_id: None,
         message: "Execute the next step.",

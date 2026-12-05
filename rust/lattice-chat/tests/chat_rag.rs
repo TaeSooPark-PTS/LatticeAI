@@ -138,7 +138,8 @@ impl Rig {
         .with_graph(GraphWriter::open(store, blobs).expect("graph"));
         if cloud_allowed {
             let adapter =
-                OpenAiCompatibleAdapter::from_parts("test-key", &cloud_origin, "mock-model");
+                OpenAiCompatibleAdapter::from_parts("test-key", &cloud_origin, "mock-model")
+                    .expect("adapter");
             state = state.with_cloud_provider(CloudProvider::api_key(adapter, "openai_compatible"));
         }
         Self {

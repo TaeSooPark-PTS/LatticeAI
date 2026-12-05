@@ -15,6 +15,7 @@ axum = { workspace = true }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a
 # second copy of them (plan §설계 결정 6), and reuses the agent kernel's

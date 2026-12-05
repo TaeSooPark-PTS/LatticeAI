@@ -17,6 +17,7 @@ reqwest = { workspace = true }
 # native search lanes use, so this crate cannot migrate or write a store whose
 # schema Python owns.
 lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # `GET /api/index/status` (v11.6.0) walks every embeddable item and compares the
 # text it *would* embed against the stored vector row, so this crate now names

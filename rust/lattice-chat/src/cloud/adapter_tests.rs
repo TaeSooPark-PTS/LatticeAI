@@ -24,7 +24,7 @@ async fn upstream(
         std::future::pending::<()>().await;
     });
     (
-        OpenAiCompatibleAdapter::from_parts("test-key", origin, "mock"),
+        OpenAiCompatibleAdapter::from_parts("test-key", origin, "mock").expect("adapter"),
         task,
     )
 }
