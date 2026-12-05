@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `ToolsState`에 `TemporalRanker` 포트를 추가(`lattice-host`가 `gateway/product.rs`에서 `lattice-retrieval-engine::temporal` 기반 `EngineTemporalRanker`를 주입)해 `lattice-platform` → `lattice-retrieval-engine` 의존성을 제거했습니다. `lattice-platform`이 검색 엔진 사슬에서 빠지며 줄 수 기준 임계 경로가 93,670줄에서 **87,719줄**(28.9%, `cargo xtask layers` 41개 크레이트 경고 0건)로 줄었습니다.
+
 - `lattice-retrieval`(25.2K줄)의 공용 L2 상태(`BrainState`, `wsos`, `kg`, `graph_native`, `service`, `desk`, `pytime`, `pyutil`)를 `lattice-retrieval-state`(`lattice-retrieval-engine`과 병렬 컴파일)로, `brain_api`·`chronicle_api`·`garden_api`·`evidence_api`를 L3 크레이트 `lattice-api-brain`으로 분리했습니다. `lattice-retrieval`이 임계 경로에서 완전히 빠지며 줄 수 기준 임계 경로가 98,386줄에서 **93,670줄**(30.8%, `cargo xtask layers` 41개 크레이트 경고 0건)로 줄었습니다.
 
 - RAG 평가 게이트(`rag_eval*`, 2,892줄)를 `Dev` 크레이트 `lattice-retrieval-eval`로, 성능 벤치마크 하네스(`perf/`, `examples/perf_bench.rs`, 3,262줄)를 `Dev` 크레이트 `lattice-perf`로 분리했습니다. `lattice-retrieval`과 `lattice-host`의 제품 빌드에서 평가·벤치마크 코드가 빠져 줄 수 기준 임계 경로가 104,550줄에서 **98,386줄**(32.4%, `cargo xtask layers` 39개 크레이트 경고 0건)로 줄었습니다.

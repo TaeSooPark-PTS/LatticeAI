@@ -326,7 +326,8 @@ fn platform_router_with_files(
         .merge({
             let tools_state =
                 tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
-                    .with_worker(state.seam.clone());
+                    .with_worker(state.seam.clone())
+                    .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
             mcp::router(mcp::McpState::new(auth(), &data_dir).with_tools(tools_state.clone()))
                 .merge(tools::router(tools_state))
         })
@@ -372,7 +373,8 @@ fn platform_router_with_files(
         .merge(workflow_designer::router(
             state.workflow_designer.clone().with_execution(
                 tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
-                    .with_worker(state.seam.clone()),
+                    .with_worker(state.seam.clone())
+                    .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker)),
                 state.config.graph_db_path(),
             ),
         ))

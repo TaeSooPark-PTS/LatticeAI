@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Severed the `lattice-platform` → `lattice-retrieval-engine` dependency by introducing a `TemporalRanker` port on `ToolsState` (`lattice-host` injects `EngineTemporalRanker` backed by `lattice-retrieval-engine::temporal` in `gateway/product.rs`). `lattice-platform` drops out of the retrieval-engine chain, lowering the line-count critical path from 93,670 to **87,719 lines** (28.9%, 41 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Split `lattice-retrieval` (25.2K lines) by extracting its shared L2 state (`BrainState`, `wsos`, `kg`, `graph_native`, `service`, `desk`, `pytime`, `pyutil`) into `lattice-retrieval-state` (compiling in parallel with `lattice-retrieval-engine`) and extracting `brain_api`, `chronicle_api`, `garden_api`, and `evidence_api` into the L3 crate `lattice-api-brain`. `lattice-retrieval` drops out of the critical path entirely, lowering the line-count critical path from 98,386 to **93,670 lines** (30.8%, 41 workspace crates checked with 0 warnings in `cargo xtask layers`).
 
 - Extracted the RAG evaluation gates (`rag_eval*`, 2,892 lines) into the `Dev` crate `lattice-retrieval-eval` and the performance benchmark harness (`perf/`, `examples/perf_bench.rs`, 3,262 lines) into the `Dev` crate `lattice-perf`. Both `lattice-retrieval` and `lattice-host` drop their dev/benchmark code from production builds, reducing the line-count critical path from 104,550 to **98,386 lines** (32.4%, 39 workspace crates checked with 0 warnings in `cargo xtask layers`).

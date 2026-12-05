@@ -74,6 +74,67 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/tools/create_pdf"),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporalSort {
+    Auto,
+    Relevance,
+    Newest,
+}
+
+impl TemporalSort {
+    pub fn parse(raw: Option<&str>) -> Result<Self, String> {
+        match raw.map(str::trim).unwrap_or("") {
+            "" | "auto" => Ok(Self::Auto),
+            "relevance" => Ok(Self::Relevance),
+            "newest" => Ok(Self::Newest),
+            other => Err(format!(
+                "sort_by must be one of relevance, newest, auto (got '{other}')"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Relevance => "relevance",
+            Self::Newest => "newest",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TemporalCandidate {
+    pub slot: usize,
+    pub id: String,
+    pub score: f64,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TemporalRankedEntry {
+    pub slot: usize,
+    pub status: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct TemporalRanked {
+    pub entries: Vec<TemporalRankedEntry>,
+    pub sort: &'static str,
+    pub report: Value,
+}
+
+pub trait TemporalRanker: Send + Sync {
+    fn search_text(&self, query: &str, sort: TemporalSort) -> String;
+
+    fn rank(
+        &self,
+        query: &str,
+        sort: TemporalSort,
+        candidates: Vec<TemporalCandidate>,
+        max_results: usize,
+    ) -> Result<TemporalRanked, String>;
+}
+
 #[derive(Clone)]
 pub struct ToolsState {
     pub auth: Arc<AuthState>,
@@ -81,6 +142,7 @@ pub struct ToolsState {
     pub brain_dir: PathBuf,
     pub require_auth: bool,
     pub worker: Option<lattice_core::worker::WorkerSeamClient>,
+    pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
 }
 
 impl ToolsState {
@@ -91,11 +153,17 @@ impl ToolsState {
             brain_dir: brain_dir.as_ref().to_path_buf(),
             require_auth: true,
             worker: None,
+            temporal_ranker: None,
         }
     }
 
     pub fn with_worker(mut self, worker: lattice_core::worker::WorkerSeamClient) -> Self {
         self.worker = Some(worker);
+        self
+    }
+
+    pub fn with_temporal_ranker(mut self, ranker: Arc<dyn TemporalRanker>) -> Self {
+        self.temporal_ranker = Some(ranker);
         self
     }
 }

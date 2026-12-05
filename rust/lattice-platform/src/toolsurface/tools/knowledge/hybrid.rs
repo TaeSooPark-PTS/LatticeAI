@@ -1,10 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use axum::response::Response;
-use lattice_retrieval_engine::temporal::TemporalRanking;
 use serde_json::{json, Value};
 
-use super::super::ToolsState;
+use super::super::{TemporalSort, ToolsState};
 use super::ranking::{apply_ranking, search_text, CANDIDATE_CAP};
 use super::{knowledge_root, note_relative_path, walkdir_md};
 
@@ -172,11 +171,11 @@ pub(super) fn search_notes_with_options(
     mode: Option<&str>,
     hops: Option<usize>,
     include_graph: bool,
-    temporal: Option<&TemporalRanking>,
+    temporal: Option<TemporalSort>,
 ) -> Result<Value, Response> {
     let root = knowledge_root(&state.brain_dir, workspace_id, email)?;
     let max_results = max_results.clamp(1, 20);
-    let searched = search_text(query, temporal);
+    let searched = search_text(state, query, temporal);
     let ql = searched.to_lowercase();
     let wanted = if temporal.is_some() {
         CANDIDATE_CAP
@@ -248,7 +247,7 @@ pub(super) fn search_notes_with_options(
         );
         if !results.is_empty() {
             let mut result = json!({"query": query});
-            apply_ranking(&mut result, results, query, temporal, max_results)?;
+            apply_ranking(state, &mut result, results, query, temporal, max_results)?;
             if obsidian {
                 result["vault_root"] = json!(root.to_string_lossy());
             }
@@ -513,7 +512,7 @@ pub(super) fn search_notes_with_options(
     }
 
     let mut result = json!({"query": query});
-    apply_ranking(&mut result, results, query, temporal, max_results)?;
+    apply_ranking(state, &mut result, results, query, temporal, max_results)?;
     if obsidian {
         result["vault_root"] = json!(root.to_string_lossy());
     }

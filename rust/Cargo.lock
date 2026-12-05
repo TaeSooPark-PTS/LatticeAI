@@ -2250,7 +2250,6 @@ dependencies = [
  "lattice-platform-state",
  "lattice-render",
  "lattice-resource",
- "lattice-retrieval-engine",
  "lattice-sys",
  "libc",
  "reqwest",

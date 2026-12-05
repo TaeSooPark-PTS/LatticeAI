@@ -10,7 +10,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_agent::tools::sandbox::MAX_FILE_BYTES;
 use lattice_auth::{Identity, OrderedMap};
-use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{
@@ -18,7 +17,7 @@ use crate::toolsurface::mcp::{
 };
 
 use super::gov::KNOWLEDGE_FOLDERS;
-use super::{tool_err, tool_ok, ToolExecError, ToolsState};
+use super::{tool_err, tool_ok, TemporalSort, ToolExecError, ToolsState};
 
 use hybrid::search_notes_with_options;
 
@@ -160,13 +159,12 @@ pub(super) fn save_note(
     Ok(result)
 }
 
-fn temporal_of(args: &Value) -> Result<TemporalRanking, String> {
-    let sort_by = match args.get("sort_by") {
-        None | Some(Value::Null) => SortBy::Auto,
-        Some(Value::String(raw)) => SortBy::parse(Some(raw))?,
-        Some(other) => return Err(format!("sort_by must be a string, got {other}")),
-    };
-    Ok(TemporalRanking::from_env().with_request(sort_by, false, None, None))
+fn temporal_of(args: &Value) -> Result<TemporalSort, String> {
+    match args.get("sort_by") {
+        None | Some(Value::Null) => Ok(TemporalSort::Auto),
+        Some(Value::String(raw)) => TemporalSort::parse(Some(raw)),
+        Some(other) => Err(format!("sort_by must be a string, got {other}")),
+    }
 }
 
 pub(crate) fn run_knowledge_search(
@@ -210,7 +208,7 @@ pub(crate) fn run_knowledge_search(
         mode,
         hops,
         include_graph,
-        Some(&temporal),
+        Some(temporal),
     )
     .map_err(|_| ToolExecError::Message("Knowledge search failed.".into()))
 }
@@ -377,7 +375,7 @@ pub(crate) async fn obsidian_search(
         mode,
         hops,
         include_graph,
-        Some(&temporal),
+        Some(temporal),
     ) {
         Ok(v) => tool_ok(&state.workspace, v),
         Err(r) => r,
