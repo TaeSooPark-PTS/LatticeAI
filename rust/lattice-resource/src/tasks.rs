@@ -6,6 +6,8 @@ use lattice_harness_api::exec::ExecContext;
 use lattice_harness_api::HarnessResult;
 use serde::Serialize;
 
+use crate::cpu::CpuGovernor;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct TaskCounts {
     pub live: u64,
@@ -38,6 +40,21 @@ impl Drop for TaskGuard {
         if let Some(entry) = counts.get_mut(self.name) {
             entry.live = entry.live.saturating_sub(1);
         }
+    }
+}
+
+struct BackgroundQosGuard;
+
+impl BackgroundQosGuard {
+    fn enter() -> Self {
+        let _ = CpuGovernor::apply_background_qos();
+        Self
+    }
+}
+
+impl Drop for BackgroundQosGuard {
+    fn drop(&mut self) {
+        let _ = CpuGovernor::apply_utility_qos();
     }
 }
 
@@ -84,6 +101,62 @@ impl TaskRegistry {
         F::Output: Send + 'static,
     {
         self.spawn(name, ctx.scoped(future))
+    }
+
+    pub fn spawn_cpu<F, T>(
+        &self,
+        governor: Arc<CpuGovernor>,
+        name: &'static str,
+        work: F,
+    ) -> tokio::task::JoinHandle<T>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        self.spawn(name, async move {
+            let _permit = governor.acquire_cpu_permit().await;
+            match tokio::task::spawn_blocking(move || {
+                let _qos = BackgroundQosGuard::enter();
+                work()
+            })
+            .await
+            {
+                Ok(value) => value,
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                Err(_) => std::panic::resume_unwind(Box::new("cpu-heavy worker task cancelled")),
+            }
+        })
+    }
+
+    pub fn spawn_cpu_scoped<F, T>(
+        &self,
+        governor: Arc<CpuGovernor>,
+        ctx: &ExecContext,
+        name: &'static str,
+        work: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<T>>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        self.spawn(
+            name,
+            ctx.scoped(async move {
+                let _permit = governor.acquire_cpu_permit().await;
+                match tokio::task::spawn_blocking(move || {
+                    let _qos = BackgroundQosGuard::enter();
+                    work()
+                })
+                .await
+                {
+                    Ok(value) => value,
+                    Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                    Err(_) => {
+                        std::panic::resume_unwind(Box::new("cpu-heavy worker task cancelled"))
+                    }
+                }
+            }),
+        )
     }
 
     pub fn spawn_thread<F, T>(
@@ -136,6 +209,15 @@ pub trait ExecSpawn {
     where
         F: Future + Send + 'static,
         F::Output: Send + 'static;
+
+    fn spawn_cpu<F, T>(
+        &self,
+        name: &'static str,
+        work: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<T>>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static;
 }
 
 impl ExecSpawn for ExecContext {
@@ -150,6 +232,23 @@ impl ExecSpawn for ExecContext {
     {
         TaskRegistry::process().spawn_scoped(self, name, future)
     }
+
+    fn spawn_cpu<F, T>(
+        &self,
+        name: &'static str,
+        work: F,
+    ) -> tokio::task::JoinHandle<HarnessResult<T>>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        TaskRegistry::process().spawn_cpu_scoped(
+            Arc::clone(CpuGovernor::process()),
+            self,
+            name,
+            work,
+        )
+    }
 }
 
 pub fn spawn<F>(name: &'static str, future: F) -> tokio::task::JoinHandle<F::Output>
@@ -158,6 +257,14 @@ where
     F::Output: Send + 'static,
 {
     TaskRegistry::process().spawn(name, future)
+}
+
+pub fn spawn_cpu<F, T>(name: &'static str, work: F) -> tokio::task::JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    TaskRegistry::process().spawn_cpu(Arc::clone(CpuGovernor::process()), name, work)
 }
 
 pub fn spawn_thread<F, T>(
@@ -295,19 +402,59 @@ mod tests {
             5
         );
         assert_eq!(
-            TaskRegistry::process().counts("test.exec_spawn").started,
-            before + 1
+            ExecSpawn::spawn_cpu(&ctx, "test.exec_spawn", || 9)
+                .await
+                .unwrap()
+                .unwrap(),
+            9
         );
+        assert_eq!(
+            TaskRegistry::process().counts("test.exec_spawn").started,
+            before + 2
+        );
+    }
+
+    #[tokio::test]
+    async fn scoped_cpu_task_cancels_while_queued_behind_interactive_decode() {
+        let registry = TaskRegistry::default();
+        let governor = Arc::new(CpuGovernor::from_topology(lattice_sys::CpuTopology {
+            performance_cores: 4,
+            efficiency_cores: 4,
+            logical: 8,
+        }));
+        let _decode = governor.begin_interactive_decode();
+        let _held = governor.acquire_cpu_permit().await;
+        let ctx = context();
+        let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ran_flag = Arc::clone(&ran);
+        let queued =
+            registry.spawn_cpu_scoped(Arc::clone(&governor), &ctx, "test.cpu", move || {
+                ran_flag.store(true, std::sync::atomic::Ordering::Release);
+                42
+            });
+        tokio::task::yield_now().await;
+        ctx.cancel();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), queued)
+            .await
+            .expect("cancelled queued cpu task must exit promptly")
+            .unwrap();
+        assert!(matches!(
+            result,
+            Err(lattice_harness_api::HarnessError::Cancelled { .. })
+        ));
+        assert!(!ran.load(std::sync::atomic::Ordering::Acquire));
+        assert_eq!(registry.counts("test.cpu").live, 0);
     }
 
     #[tokio::test]
     async fn the_process_registry_backs_the_free_functions() {
         let before = TaskRegistry::process().counts("test.process").started;
         spawn("test.process", async {}).await.unwrap();
+        assert_eq!(spawn_cpu("test.process", || 11).await.unwrap(), 11);
         spawn_thread("test.process", || ()).unwrap().join().unwrap();
         assert_eq!(
             TaskRegistry::process().counts("test.process").started,
-            before + 2
+            before + 3
         );
     }
 }

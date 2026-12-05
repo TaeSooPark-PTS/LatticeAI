@@ -7,7 +7,7 @@ pub mod slots;
 pub mod tasks;
 
 pub use budget::MemoryBudgetPlan;
-pub use cpu::{CpuGovernor, ThreadPlan};
+pub use cpu::{CpuGovernor, OwnedCpuPermit, ThreadPlan};
 pub use ledger::{
     Admission, ConsumerClass, LedgerReservation, LedgerSnapshot, MemoryConsumer, MemoryLedger,
     ReclaimSuggestion,

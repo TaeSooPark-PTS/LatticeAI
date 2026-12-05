@@ -300,7 +300,7 @@ pub fn caption_model_id(name: &str) -> String {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    tokio::task::spawn_blocking(work)
+    lattice_resource::tasks::spawn_cpu("onnx.caption", work)
         .await
         .map_err(|error| HarnessError::internal(format!("onnx caption task: {error}")))?
 }

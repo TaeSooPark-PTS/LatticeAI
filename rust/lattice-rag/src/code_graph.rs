@@ -295,11 +295,12 @@ impl TreeSitterCodeGraph {
             return Ok(found);
         }
         let owned = root.to_path_buf();
-        let built = tokio::task::spawn_blocking(move || RepoIndex::build(&owned))
-            .await
-            .map_err(|error| {
-                HarnessError::internal(format!("code index worker failed: {error}"))
-            })??;
+        let built =
+            lattice_resource::tasks::spawn_cpu("rag.code_graph", move || RepoIndex::build(&owned))
+                .await
+                .map_err(|error| {
+                    HarnessError::internal(format!("code index worker failed: {error}"))
+                })??;
         let built = Arc::new(built);
         self.store(root.to_path_buf(), built.clone())?;
         Ok(built)
@@ -387,7 +388,7 @@ impl CodeGraph for TreeSitterCodeGraph {
                 .collect::<HarnessResult<Vec<String>>>()?;
             let mut next = (*current).clone();
             let worker_root = root.clone();
-            let (next, touched) = tokio::task::spawn_blocking(move || {
+            let (next, touched) = lattice_resource::tasks::spawn_cpu("rag.code_graph", move || {
                 let touched = next.refresh(&worker_root, &changed);
                 (next, touched)
             })

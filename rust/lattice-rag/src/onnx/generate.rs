@@ -376,7 +376,7 @@ pub fn verify_png(png: &[u8], width: u32, height: u32) -> Vec<String> {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    tokio::task::spawn_blocking(work)
+    lattice_resource::tasks::spawn_cpu("onnx.generate", work)
         .await
         .map_err(|error| HarnessError::internal(format!("onnx generation task: {error}")))?
 }

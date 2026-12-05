@@ -138,7 +138,7 @@ impl HarnessRuntime {
         let hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
             Arc::new(lattice_retrieval::native_hnsw::GlobalHnswMemoryConsumer);
         ledger.register(&hnsw_consumer);
-        let cpu_governor = Arc::new(lattice_resource::CpuGovernor::for_host());
+        let cpu_governor = Arc::clone(lattice_resource::CpuGovernor::process());
         let slots = Arc::new(UnifiedMemorySlots::new(
             budget_plan.total_mb().max(physical_memory_mb()),
             budget_plan.system_reserve_mb().min(budget_plan.total_mb()),

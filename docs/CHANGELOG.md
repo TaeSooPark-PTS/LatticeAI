@@ -8,7 +8,9 @@ existed at that release.
 
 ## [Unreleased]
 
-- Extracted the knowledge graph integrity checker and safe repair engine (`integrity/`, 1,460 lines) out of `lattice-core` into the parallel L1 crate `lattice-graph-integrity` (moving `backup_database` to `lattice-store` with re-export preserved). Lowered the line-count critical path from 77,228 to **75,768 lines** (24.9%, 47 workspace crates checked with 0 warnings in `cargo xtask layers`), meeting the WP2.5 ~76K target.
+- Wired the `CpuGovernor` CPU-heavy execution pool and `ExecSpawn::spawn_cpu` (WP2.2 §9.5): added `CpuGovernor::process()`, dynamic permit gating (`acquire_cpu_permit` throttles concurrent CPU-heavy work to `1` during interactive decode and wakes queued tasks when `DecodeGuard` drops), background-QoS RAII guards, `TaskRegistry::spawn_cpu` / `spawn_cpu_scoped` (cancels queued CPU work immediately when `ExecContext` is cancelled), and `ExecSpawn::spawn_cpu`. Replaced `#[tokio::main]` in `lattice-host` with an explicit Tokio runtime builder sized from `CpuGovernor::process().plan()` (`worker_threads = min(P-cores, 8)`, `max_blocking_threads = 64`, `UserInitiated` QoS), shared `CpuGovernor::process()` with `HarnessRuntime`, and moved CPU-heavy ONNX embedding/reranking/caption/generation/vision and tree-sitter code-graph indexing calls in `lattice-rag` onto `lattice_resource::tasks::spawn_cpu`.
+
+- Extracted the knowledge graph integrity checker and safe repair engine (`integrity/`, 1,460 lines) out of `lattice-core` into the parallel L1 crate `lattice-graph-integrity` (moving `backup_database` to `lattice-store` with re-export preserved). Lowered the line-count critical path from 77,228 to **75,772 lines** (24.9%, 47 workspace crates checked with 0 warnings in `cargo xtask layers`), meeting the WP2.5 ~76K target.
 
 - Split `lattice-retrieval` (12.2K lines) further by extracting `memory_api/` and `command_center_api/` (5.6K lines) into the parallel L3 crate `lattice-api-memory`, mounted directly by `lattice-host`. Lowered the line-count critical path from 80,181 to **77,228 lines** (25.4%, 46 workspace crates checked with 0 warnings in `cargo xtask layers`).
 

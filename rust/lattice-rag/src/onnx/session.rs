@@ -73,7 +73,7 @@ fn commit(mut builder: SessionBuilder, graph: &Graph<'_>) -> Result<Session, Str
 }
 
 fn apply_governed_threads(builder: SessionBuilder) -> Result<SessionBuilder, String> {
-    let plan = lattice_resource::CpuGovernor::for_host().plan();
+    let plan = lattice_resource::CpuGovernor::process().plan();
     builder
         .with_intra_threads(plan.onnx_intra_idle.max(1))
         .map_err(|error| error.to_string())?
