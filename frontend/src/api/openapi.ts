@@ -8170,6 +8170,7 @@ export interface components {
             code: "caption_model_unavailable" | "image_gen_model_unavailable" | "vision_model_unavailable" | "embedding_model_unavailable" | "reranker_model_unavailable" | "tcc_permission_denied" | "backend_offline" | "insufficient_disk_space" | "insufficient_memory" | "sandbox_denied" | "policy_denied" | "rate_limited" | "network_unavailable" | "kill_switch_engaged" | "admin_required" | "download_failed" | "checksum_mismatch" | "download_cancelled" | "model_too_large" | "invalid_request" | "output_unverified" | "inference_failed" | "storage_failed" | "internal";
             detail?: string;
             error?: string;
+            explanation?: components["schemas"]["HarnessLocalizedText"];
             message: string;
             recommended_models: components["schemas"]["HarnessRecommendedModel"][];
             remediation_steps: string[];
@@ -8314,6 +8315,11 @@ export interface components {
             engaged: boolean;
             engagements: number;
             reason: string | null;
+        };
+        HarnessLocalizedText: {
+            en: string;
+            key: string;
+            ko: string;
         };
         HarnessMediaStatus: {
             available: boolean;

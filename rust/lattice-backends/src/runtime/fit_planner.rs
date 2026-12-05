@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use lattice_harness_api::actionable::{ActionCode, ActionableError, RecommendedModel};
+use lattice_harness_api::actionable::{
+    ActionCode, ActionableError, LocalizedText, RecommendedModel,
+};
 use lattice_harness_api::model::DecisionCode;
 use lattice_sys::HardwareProfile;
 use serde::{Deserialize, Serialize};
@@ -30,8 +32,17 @@ pub enum UserPreference {
     Quality,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FitEngine {
+    #[default]
+    LlamaCpp,
+    Mlx,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FitRequest {
+    pub engine: FitEngine,
     pub model_budget_bytes: u64,
     pub workload: WorkloadKind,
     pub preference: UserPreference,
@@ -82,13 +93,6 @@ pub enum SpeculativeChoice {
     Mtp,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlanExplanation {
-    pub key: String,
-    pub en: String,
-    pub ko: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FitPlan {
     pub placement: WeightPlacement,
@@ -105,7 +109,7 @@ pub struct FitPlan {
     pub predicted_ttft_4k_ms: f32,
     pub interactive_capable: bool,
     pub decisions: Vec<DecisionCode>,
-    pub explanation: PlanExplanation,
+    pub explanation: LocalizedText,
 }
 
 impl FitPlan {
@@ -149,7 +153,19 @@ impl FitPlan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FitRefusal {
     pub error: ActionableError,
-    pub explanation: PlanExplanation,
+    pub explanation: LocalizedText,
+}
+
+impl FitRefusal {
+    pub fn detail(&self) -> serde_json::Value {
+        let mut detail = serde_json::to_value(&self.error).unwrap_or_default();
+        if let serde_json::Value::Object(map) = &mut detail {
+            map.insert("status".into(), "unavailable".into());
+            map.insert("capability".into(), "model_fit".into());
+            map.insert("reason".into(), self.explanation.en.clone().into());
+        }
+        detail
+    }
 }
 
 pub struct FitPlanner;
@@ -166,11 +182,20 @@ impl FitPlanner {
             .min_context_tokens()
             .min(manifest.arch.trained_context.max(512));
         let contexts = candidate_contexts(manifest.arch.trained_context, min_ctx);
-        let placements = candidate_placements(manifest, ceiling, gpu_limit);
-        let kv_pairs = candidate_kv_pairs(manifest, request.pressure_level);
-        let slots_list: &[u32] = match request.workload {
-            WorkloadKind::Batch => &[2, 4, 1],
-            WorkloadKind::Chat | WorkloadKind::Agent => &[1, 2],
+        let (placements, kv_pairs, slots_list): (_, _, &[u32]) = match request.engine {
+            FitEngine::Mlx => (
+                vec![WeightPlacement::AllGpu],
+                vec![(KvDtype::F16, KvDtype::F16)],
+                &[1],
+            ),
+            FitEngine::LlamaCpp => (
+                candidate_placements(manifest, ceiling, gpu_limit),
+                candidate_kv_pairs(manifest, request.pressure_level),
+                match request.workload {
+                    WorkloadKind::Batch => &[2, 4, 1],
+                    WorkloadKind::Chat | WorkloadKind::Agent => &[1, 2],
+                },
+            ),
         };
         let threads = hw.cpu.performance_cores.max(hw.cpu.logical).max(1);
         let (n_batch, n_ubatch) = if ceiling >= 12 * 1024 * 1024 * 1024 {
@@ -214,7 +239,12 @@ impl FitPlanner {
                             continue;
                         }
 
-                        let spec = select_speculative(manifest, request.workload, slots);
+                        let spec = match request.engine {
+                            FitEngine::Mlx => SpeculativeChoice::None,
+                            FitEngine::LlamaCpp => {
+                                select_speculative(manifest, request.workload, slots)
+                            }
+                        };
                         let (decode_tps, ttft_4k_ms) = predict_speed(
                             hw,
                             manifest,
@@ -534,9 +564,9 @@ fn build_explanation(
     context: u32,
     kv_k: KvDtype,
     kv_v: KvDtype,
-) -> PlanExplanation {
+) -> LocalizedText {
     match placement {
-        WeightPlacement::AllGpu => PlanExplanation {
+        WeightPlacement::AllGpu => LocalizedText {
             key: "fit.all_gpu".into(),
             en: format!(
                 "Fits completely in GPU memory with {context}-token context ({kv_k:?}/{kv_v:?} KV)."
@@ -545,7 +575,7 @@ fn build_explanation(
                 "모델 전체를 GPU 메모리에 올려 {context} 토큰 문맥({kv_k:?}/{kv_v:?} KV)으로 실행합니다."
             ),
         },
-        WeightPlacement::CpuMoe { cpu_moe_layers } => PlanExplanation {
+        WeightPlacement::CpuMoe { cpu_moe_layers } => LocalizedText {
             key: "fit.cpu_moe".into(),
             en: format!(
                 "Keeps shared layers on GPU and offloads {cpu_moe_layers} MoE expert layers to RAM ({context}-token context)."
@@ -554,7 +584,7 @@ fn build_explanation(
                 "공유 층은 GPU에 두고 MoE 전문가 {cpu_moe_layers}개 층을 RAM에 배치해 {context} 토큰 문맥으로 실행합니다."
             ),
         },
-        WeightPlacement::ExpertCacheSsd { .. } => PlanExplanation {
+        WeightPlacement::ExpertCacheSsd { .. } => LocalizedText {
             key: "fit.expert_cache_ssd".into(),
             en: format!(
                 "This model is larger than device memory, so hot experts stay in RAM and cold experts stream from SSD ({context}-token context)."
@@ -563,7 +593,7 @@ fn build_explanation(
                 "이 모델은 기기 메모리보다 커서 자주 쓰는 전문가만 메모리에 두고 나머지는 SSD에서 읽습니다({context} 토큰 문맥)."
             ),
         },
-        WeightPlacement::AllCpu => PlanExplanation {
+        WeightPlacement::AllCpu => LocalizedText {
             key: "fit.all_cpu".into(),
             en: format!("Runs on CPU memory with {context}-token context."),
             ko: format!("CPU 메모리에서 {context} 토큰 문맥으로 실행합니다."),
@@ -574,7 +604,7 @@ fn build_explanation(
 fn build_refusal(manifest: &ModelManifest, request: &FitRequest, ceiling: u64) -> FitRefusal {
     let model_gib = manifest.bytes.total_weight_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
     let budget_gib = ceiling as f64 / (1024.0 * 1024.0 * 1024.0);
-    let explanation = PlanExplanation {
+    let explanation = LocalizedText {
         key: "fit.refused.too_large".into(),
         en: format!(
             "Model requires ~{model_gib:.1} GiB which exceeds the safe memory budget ({budget_gib:.1} GiB). Choose a smaller or MoE model instead."
@@ -583,8 +613,9 @@ fn build_refusal(manifest: &ModelManifest, request: &FitRequest, ceiling: u64) -
             "이 모델은 약 {model_gib:.1} GiB가 필요해 안전한 메모리 예산({budget_gib:.1} GiB)을 넘습니다. 더 작거나 이 기기에 맞는 MoE 모델을 선택해 주세요."
         ),
     };
-    let mut error =
-        ActionableError::new(ActionCode::ModelTooLarge).with_detail(explanation.en.clone());
+    let mut error = ActionableError::new(ActionCode::ModelTooLarge)
+        .with_detail(explanation.en.clone())
+        .with_explanation(explanation.clone());
     if !request.recommendations.is_empty() {
         error = error.with_models(request.recommendations.clone());
     }
@@ -661,279 +692,5 @@ pub fn select_gguf_for_budget(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::runtime::manifest::{
-        ArchSpec, ArtifactFormat, BytesByClass, LayerKind, ModalityAssets, MoeSpec,
-        SpeculativeAssets, TokenizerFacts,
-    };
-    use lattice_sys::{
-        BandwidthFacts, CpuTopology, GpuDevice, IsaFeatures, MemoryFacts, OsInfo, PowerFacts,
-        StorageFacts,
-    };
-
-    fn fake_hw(ram_gib: u64, unified: bool, gpu_limit_gib: Option<u64>) -> HardwareProfile {
-        HardwareProfile {
-            version: 1,
-            fingerprint: "test-hw".into(),
-            os: OsInfo {
-                family: "macos".into(),
-                version: "15.0".into(),
-                arch: "aarch64".into(),
-            },
-            chip: "Apple M5".into(),
-            memory: MemoryFacts {
-                total: ram_gib * 1024 * 1024 * 1024,
-                available: Some((ram_gib * 3 / 4) * 1024 * 1024 * 1024),
-                compressed: Some(0),
-                unified,
-                gpu_working_set_limit: gpu_limit_gib.map(|g| g * 1024 * 1024 * 1024),
-                container_limit: None,
-                pressure: None,
-            },
-            gpus: vec![GpuDevice {
-                name: "Apple M5".into(),
-                unified,
-                dedicated_bytes: None,
-            }],
-            cpu: CpuTopology {
-                performance_cores: 4,
-                efficiency_cores: 6,
-                logical: 10,
-            },
-            isa: IsaFeatures::default(),
-            storage: StorageFacts {
-                device: Some("disk0".into()),
-                seq_read_gbps: Some(4.0),
-                block_read_gbps: Some(3.2),
-            },
-            bandwidth: BandwidthFacts {
-                cpu_triad_gbps: Some(110.0),
-                device_effective_gbps: Some(110.0),
-            },
-            power: PowerFacts::default(),
-        }
-    }
-
-    fn dense_manifest(weight_gib: u64, layers: usize, has_mtp: bool) -> ModelManifest {
-        ModelManifest {
-            digest: "dense".into(),
-            format: ArtifactFormat::Gguf,
-            arch: ArchSpec {
-                architecture: "qwen3".into(),
-                layers: vec![
-                    LayerKind::FullAttention {
-                        kv_heads: 8,
-                        head_dim: 128,
-                    };
-                    layers
-                ],
-                hidden: 4096,
-                vocab: 151_936,
-                trained_context: 32_768,
-                moe: None,
-                known: true,
-            },
-            bytes: BytesByClass {
-                total_weight_bytes: weight_gib * 1024 * 1024 * 1024,
-                shared_bytes: weight_gib * 1024 * 1024 * 1024,
-                ..BytesByClass::default()
-            },
-            tokenizer: TokenizerFacts::default(),
-            template: None,
-            recommended_sampling: None,
-            speculative_assets: SpeculativeAssets {
-                has_mtp_tensors: has_mtp,
-                ..SpeculativeAssets::default()
-            },
-            modality: ModalityAssets::default(),
-            quant_bits_per_weight: 4.8,
-        }
-    }
-
-    fn moe_manifest(shared_gib: u64, expert_gib: u64) -> ModelManifest {
-        let total = (shared_gib + expert_gib) * 1024 * 1024 * 1024;
-        ModelManifest {
-            digest: "moe35b".into(),
-            format: ArtifactFormat::Gguf,
-            arch: ArchSpec {
-                architecture: "qwen3moe".into(),
-                layers: vec![
-                    LayerKind::FullAttention {
-                        kv_heads: 4,
-                        head_dim: 128,
-                    };
-                    48
-                ],
-                hidden: 2048,
-                vocab: 151_936,
-                trained_context: 131_072,
-                moe: Some(MoeSpec {
-                    experts: 128,
-                    active: 8,
-                    shared: 0,
-                    expert_bytes: 2_650_000,
-                }),
-                known: true,
-            },
-            bytes: BytesByClass {
-                total_weight_bytes: total,
-                shared_bytes: shared_gib * 1024 * 1024 * 1024,
-                expert_bytes: expert_gib * 1024 * 1024 * 1024,
-                ..BytesByClass::default()
-            },
-            tokenizer: TokenizerFacts::default(),
-            template: None,
-            recommended_sampling: None,
-            speculative_assets: SpeculativeAssets::default(),
-            modality: ModalityAssets::default(),
-            quant_bits_per_weight: 4.8,
-        }
-    }
-
-    #[test]
-    fn dense_9b_fits_on_32gb_all_gpu_with_mtp_and_compiles_to_llama_plan() {
-        let hw = fake_hw(32, true, Some(24));
-        let manifest = dense_manifest(6, 36, true);
-        let req = FitRequest {
-            model_budget_bytes: 22 * 1024 * 1024 * 1024,
-            workload: WorkloadKind::Agent,
-            preference: UserPreference::Balanced,
-            p95_prompt_tokens: None,
-            pressure_level: 0,
-            recommendations: Vec::new(),
-        };
-        let plan = FitPlanner::plan(&hw, &manifest, &req).expect("plan");
-        assert_eq!(plan.placement, WeightPlacement::AllGpu);
-        assert!(plan.context_tokens >= 16_384);
-        assert_eq!(plan.speculative, SpeculativeChoice::Mtp);
-        assert!(!plan.explanation.en.is_empty());
-        assert!(!plan.explanation.ko.is_empty());
-        let llama = plan.to_llama_server_plan(PathBuf::from("m.gguf"), "qwen9b", 9000, None);
-        assert_eq!(llama.ctx_tokens, plan.context_tokens);
-        assert_eq!(llama.speculative, Some(Speculative::Mtp));
-    }
-
-    #[test]
-    fn moe_35b_uses_expert_tiering_on_16gb_device() {
-        let hw = fake_hw(16, true, Some(10));
-        let manifest = moe_manifest(1, 16);
-        let req = FitRequest {
-            model_budget_bytes: 11 * 1024 * 1024 * 1024,
-            workload: WorkloadKind::Chat,
-            preference: UserPreference::Balanced,
-            p95_prompt_tokens: None,
-            pressure_level: 0,
-            recommendations: Vec::new(),
-        };
-        let plan = FitPlanner::plan(&hw, &manifest, &req).expect("moe plan");
-        assert!(matches!(
-            plan.placement,
-            WeightPlacement::ExpertCacheSsd { .. }
-        ));
-        assert!(plan.decisions.contains(&DecisionCode::ExpertsStreamed));
-        assert!(plan.explanation.ko.contains("SSD"));
-        assert_eq!(plan.speculative, SpeculativeChoice::None);
-    }
-
-    #[test]
-    fn measured_ngram_simple_speculation_is_the_dense_default_except_in_batch_mode() {
-        let hw = fake_hw(32, true, Some(24));
-        let manifest = dense_manifest(6, 36, false);
-        let request = |workload| FitRequest {
-            model_budget_bytes: 22 * 1024 * 1024 * 1024,
-            workload,
-            preference: UserPreference::Balanced,
-            p95_prompt_tokens: None,
-            pressure_level: 0,
-            recommendations: Vec::new(),
-        };
-        for workload in [WorkloadKind::Agent, WorkloadKind::Chat] {
-            let plan = FitPlanner::plan(&hw, &manifest, &request(workload)).expect("plan");
-            assert_eq!(plan.speculative, SpeculativeChoice::NgramSimple);
-            let llama = plan.to_llama_server_plan(PathBuf::from("m.gguf"), "qwen9b", 9000, None);
-            assert_eq!(llama.speculative, Some(Speculative::NgramSimple));
-        }
-        let batch = FitPlanner::plan(&hw, &manifest, &request(WorkloadKind::Batch)).expect("plan");
-        assert_eq!(batch.speculative, SpeculativeChoice::None);
-    }
-
-    #[test]
-    fn oversized_dense_model_refuses_with_actionable_error_and_recommendations() {
-        let hw = fake_hw(16, true, Some(10));
-        let manifest = dense_manifest(40, 80, false);
-        let rec = RecommendedModel {
-            id: "qwen3.6-35b-a3b".into(),
-            name: "Qwen 3.6 35B-A3B".into(),
-            size_hint: "18 GB MoE".into(),
-            kind: "chat".into(),
-            size_bytes: 18 * 1024 * 1024 * 1024,
-            license: "Apache-2.0".into(),
-        };
-        let req = FitRequest {
-            model_budget_bytes: 10 * 1024 * 1024 * 1024,
-            workload: WorkloadKind::Chat,
-            preference: UserPreference::Balanced,
-            p95_prompt_tokens: None,
-            pressure_level: 0,
-            recommendations: vec![rec.clone()],
-        };
-        let refusal = FitPlanner::plan(&hw, &manifest, &req).expect_err("must refuse");
-        assert_eq!(refusal.error.code, ActionCode::ModelTooLarge);
-        assert_eq!(refusal.error.recommended_models, vec![rec]);
-        assert!(refusal.explanation.ko.contains("메모리 예산"));
-    }
-
-    #[test]
-    fn budget_aware_gguf_selector_prefers_highest_fitting_quant_and_falls_back() {
-        let files = vec![
-            GgufCandidate {
-                filename: "model-Q8_0.gguf".into(),
-                size_bytes: Some(10 * 1024 * 1024 * 1024),
-            },
-            GgufCandidate {
-                filename: "model-Q5_K_M.gguf".into(),
-                size_bytes: Some(7 * 1024 * 1024 * 1024),
-            },
-            GgufCandidate {
-                filename: "model-Q4_K_M.gguf".into(),
-                size_bytes: Some(5 * 1024 * 1024 * 1024),
-            },
-        ];
-        assert_eq!(
-            select_gguf_for_budget(&files, 16 * 1024 * 1024 * 1024)
-                .expect("16g")
-                .filename,
-            "model-Q8_0.gguf"
-        );
-        assert_eq!(
-            select_gguf_for_budget(&files, 9 * 1024 * 1024 * 1024)
-                .expect("9g")
-                .filename,
-            "model-Q5_K_M.gguf"
-        );
-        assert_eq!(
-            select_gguf_for_budget(&files, 6 * 1024 * 1024 * 1024)
-                .expect("6g")
-                .filename,
-            "model-Q4_K_M.gguf"
-        );
-
-        let no_sizes = vec![
-            GgufCandidate {
-                filename: "model-Q2_K.gguf".into(),
-                size_bytes: None,
-            },
-            GgufCandidate {
-                filename: "model-Q4_K_M.gguf".into(),
-                size_bytes: None,
-            },
-        ];
-        assert_eq!(
-            select_gguf_for_budget(&no_sizes, 8 * 1024 * 1024 * 1024)
-                .expect("fallback")
-                .filename,
-            "model-Q4_K_M.gguf"
-        );
-    }
-}
+#[path = "fit_planner_tests.rs"]
+mod tests;

@@ -276,3 +276,107 @@ fn apple_silicon_reports_the_metal_working_set() {
         assert!(limit > 0 && limit <= memory.total);
     }
 }
+
+#[test]
+fn power_source_names_map_to_ac_state() {
+    assert!(crate::parse::is_ac_power_source("AC Power"));
+    assert!(!crate::parse::is_ac_power_source("Battery Power"));
+    assert!(!crate::parse::is_ac_power_source("UPS Power"));
+}
+
+#[test]
+fn drm_cards_exclude_connectors_and_render_nodes() {
+    assert!(crate::parse::is_drm_card("card0"));
+    assert!(crate::parse::is_drm_card("card12"));
+    assert!(!crate::parse::is_drm_card("card0-DP-1"));
+    assert!(!crate::parse::is_drm_card("renderD128"));
+    assert!(!crate::parse::is_drm_card("card"));
+}
+
+#[test]
+fn gpu_identity_parsers_read_sysfs_and_driver_text() {
+    assert_eq!(crate::parse::hex_id("0x10de\n"), Some(0x10de));
+    assert_eq!(crate::parse::hex_id("1002"), Some(0x1002));
+    assert_eq!(crate::parse::hex_id("zz"), None);
+    assert_eq!(crate::parse::gpu_vendor(0x8086), "Intel");
+    assert_eq!(crate::parse::gpu_vendor(0xffff), "GPU");
+    let info = "Model: \t\t NVIDIA GeForce RTX 4090\nIRQ: 130\n";
+    assert_eq!(
+        crate::parse::nvidia_model(info).as_deref(),
+        Some("NVIDIA GeForce RTX 4090")
+    );
+    assert_eq!(
+        crate::parse::u64_text("25753026560\n"),
+        Some(25_753_026_560)
+    );
+    assert_eq!(
+        crate::parse::le_bytes_u64(&8_589_934_592u64.to_le_bytes()),
+        Some(8_589_934_592)
+    );
+    assert_eq!(
+        crate::parse::le_bytes_u64(&1_073_741_824u32.to_le_bytes()),
+        Some(1_073_741_824)
+    );
+    assert_eq!(crate::parse::le_bytes_u64(&[1, 2, 3]), None);
+}
+
+#[test]
+fn usable_gpus_drop_software_and_tiny_adapters_and_sort_by_memory() {
+    let device = |name: &str, bytes: Option<u64>| GpuDevice {
+        name: name.into(),
+        unified: false,
+        dedicated_bytes: bytes,
+    };
+    let kept = crate::parse::usable_gpus(vec![
+        device("Intel(R) UHD Graphics", Some(128 << 20)),
+        device("Microsoft Basic Display Adapter", None),
+        device("AMD Radeon RX 7600", Some(8 << 30)),
+        device("NVIDIA GeForce RTX 4090", Some(24 << 30)),
+        device("NVIDIA GeForce RTX 4090", Some(24 << 30)),
+        device("NVIDIA H100", None),
+        device("  ", Some(16 << 30)),
+    ]);
+    let names: Vec<&str> = kept.iter().map(|gpu| gpu.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "NVIDIA GeForce RTX 4090",
+            "AMD Radeon RX 7600",
+            "NVIDIA H100"
+        ]
+    );
+}
+
+#[test]
+fn uncached_reads_measure_sequential_and_block_throughput() {
+    let dir = std::env::temp_dir().join(format!("lattice-sys-read-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("weights.bin");
+    let chunk: Vec<u8> = (0..(1u32 << 20)).map(|value| (value % 253) as u8).collect();
+    let mut bytes = Vec::with_capacity(chunk.len() * 16);
+    for _ in 0..16 {
+        bytes.extend_from_slice(&chunk);
+    }
+    std::fs::write(&path, &bytes).expect("write");
+    let plan = crate::ReadPlan {
+        sequential_bytes: 8 << 20,
+        blocks: 8,
+        block_bytes: 1 << 20,
+        budget: std::time::Duration::from_secs(2),
+    };
+    let measured = crate::measure_uncached_read(&path, &plan).expect("measure");
+    assert!(measured.seq_read_gbps.is_some_and(|gbps| gbps > 0.0));
+    assert!(measured.block_read_gbps.is_some_and(|gbps| gbps > 0.0));
+    assert!(measured.bytes_read >= 8 << 20);
+    let tiny = dir.join("tiny.bin");
+    std::fs::write(&tiny, [0u8; 4096]).expect("tiny");
+    assert!(crate::measure_uncached_read(&tiny, &plan).is_err());
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_power_reading_never_panics() {
+    let power = crate::detect().power;
+    assert!(power.low_power_mode.is_some());
+}

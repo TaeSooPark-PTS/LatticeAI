@@ -1,4 +1,6 @@
-use crate::facts::CpuTicks;
+use crate::facts::{CpuTicks, GpuDevice};
+
+pub const MIN_DEDICATED_GPU_BYTES: u64 = 512 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MemInfo {
@@ -143,4 +145,73 @@ pub fn proc_stat_ticks(text: &str) -> Option<CpuTicks> {
         busy: total.saturating_sub(idle),
         total,
     })
+}
+
+pub fn is_ac_power_source(source: &str) -> bool {
+    source.trim() == "AC Power"
+}
+
+pub fn is_drm_card(name: &str) -> bool {
+    name.strip_prefix("card")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+pub fn hex_id(text: &str) -> Option<u16> {
+    let trimmed = text.trim();
+    let digits = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
+    u16::from_str_radix(digits, 16).ok()
+}
+
+pub fn gpu_vendor(vendor: u16) -> &'static str {
+    match vendor {
+        0x10de => "NVIDIA",
+        0x1002 => "AMD",
+        0x8086 => "Intel",
+        0x106b => "Apple",
+        0x5143 => "Qualcomm",
+        _ => "GPU",
+    }
+}
+
+pub fn nvidia_model(information: &str) -> Option<String> {
+    information.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        (key.trim() == "Model")
+            .then(|| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+}
+
+pub fn u64_text(text: &str) -> Option<u64> {
+    text.trim().parse::<u64>().ok()
+}
+
+pub fn le_bytes_u64(bytes: &[u8]) -> Option<u64> {
+    match bytes.len() {
+        8 => Some(u64::from_le_bytes(bytes.try_into().ok()?)),
+        4 => Some(u64::from(u32::from_le_bytes(bytes.try_into().ok()?))),
+        _ => None,
+    }
+}
+
+pub fn usable_gpus(mut devices: Vec<GpuDevice>) -> Vec<GpuDevice> {
+    const SOFTWARE: [&str; 3] = ["Basic Display", "Basic Render", "Remote Display"];
+    devices.retain(|device| {
+        let name = device.name.trim();
+        !name.is_empty()
+            && !SOFTWARE.iter().any(|marker| name.contains(marker))
+            && device
+                .dedicated_bytes
+                .is_none_or(|bytes| bytes >= MIN_DEDICATED_GPU_BYTES)
+    });
+    devices.sort_by(|a, b| {
+        b.dedicated_bytes
+            .cmp(&a.dedicated_bytes)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    devices.dedup_by(|a, b| a.name == b.name && a.dedicated_bytes == b.dedicated_bytes);
+    devices
 }

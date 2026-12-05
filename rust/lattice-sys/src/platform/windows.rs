@@ -5,13 +5,18 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_PROCESS_MEMORY,
 };
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+use windows_sys::Win32::System::Registry::{
+    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_QWORD,
+    RRF_RT_REG_SZ,
+};
 use windows_sys::Win32::System::SystemInformation::{
     GetLogicalProcessorInformationEx, GlobalMemoryStatusEx, RelationProcessorCore, MEMORYSTATUSEX,
 };
 use windows_sys::Win32::System::Threading::GetSystemTimes;
 
-use crate::facts::{CpuTicks, CpuTopology, IsaFeatures, MemoryFacts, OsInfo, PowerFacts};
+use crate::facts::{
+    CpuTicks, CpuTopology, GpuDevice, IsaFeatures, MemoryFacts, OsInfo, PowerFacts,
+};
 use crate::parse;
 
 pub fn memory() -> MemoryFacts {
@@ -169,6 +174,51 @@ fn registry_string(subkey: &str, value: &str) -> Option<String> {
         .unwrap_or(slice.len());
     let text = String::from_utf16_lossy(&slice[..end]).trim().to_string();
     (!text.is_empty()).then_some(text)
+}
+
+const DISPLAY_ADAPTER_CLASS: &str =
+    "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
+pub fn gpus(chip: &str, memory: &MemoryFacts) -> Vec<GpuDevice> {
+    if memory.unified {
+        return super::unified_gpu(chip, memory);
+    }
+    let devices = (0..32u32)
+        .filter_map(|index| {
+            let key = format!("{DISPLAY_ADAPTER_CLASS}\\{index:04}");
+            let name = registry_string(&key, "DriverDesc")?;
+            let dedicated = registry_bytes(&key, "HardwareInformation.qwMemorySize")
+                .or_else(|| registry_bytes(&key, "HardwareInformation.MemorySize"))
+                .and_then(|bytes| parse::le_bytes_u64(&bytes))
+                .filter(|bytes| *bytes > 0);
+            Some(GpuDevice {
+                name,
+                unified: false,
+                dedicated_bytes: dedicated,
+            })
+        })
+        .collect();
+    parse::usable_gpus(devices)
+}
+
+fn registry_bytes(subkey: &str, value: &str) -> Option<Vec<u8>> {
+    let subkey = wide(subkey);
+    let value = wide(value);
+    let mut buffer = [0u8; 8];
+    let mut size = u32::try_from(buffer.len()).ok()?;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_QWORD | RRF_RT_REG_DWORD | RRF_RT_REG_BINARY,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    let size = usize::try_from(size).ok()?;
+    (status == 0 && size <= buffer.len()).then(|| buffer[..size].to_vec())
 }
 
 pub fn chip() -> String {

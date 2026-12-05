@@ -319,6 +319,33 @@ describe("streamModelPrepare error and edge paths", () => {
     expect(result.data).toEqual({ user_message: "준비 실패" });
   });
 
+  it("accepts the native runtime's complete frame as the final result", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse([
+      'event: progress\ndata: {"pct":96}\n\n',
+      'event: complete\ndata: {"status":"ok","download":{"explanation":{"key":"fit.all_gpu","en":"Fits","ko":"맞음"}}}\n\n',
+    ])));
+    const onDone = vi.fn();
+
+    const result = await latticeApi.streamModelPrepare({ model: "m1" }, { onDone });
+
+    expect(result.ok).toBe(true);
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: "ok" }));
+    expect(result.data).toMatchObject({ download: { explanation: { ko: "맞음" } } });
+  });
+
+  it("keeps the runtime's numeric status and fit refusal from an in-stream error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse([
+      'event: error\ndata: {"status":422,"detail":{"code":"model_too_large","action":"change_request","message":"m","remediation_steps":[],"recommended_models":[],"retryable":false,"explanation":{"key":"fit.refused.too_large","en":"Needs 40 GiB","ko":"40 GiB 필요"}}}\n\n',
+    ])));
+    const onError = vi.fn();
+
+    const result = await latticeApi.streamModelPrepare({ model: "m1" }, { onError });
+
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(422);
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "model_too_large" }));
+  });
+
   it("finishes a handler-less progress stream, including empty data frames", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse([
       'event: progress\ndata: {"pct":50}\n\n',

@@ -78,6 +78,13 @@ pub struct RecommendedModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalizedText {
+    pub key: String,
+    pub en: String,
+    pub ko: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionableError {
     pub code: ActionCode,
     pub message: String,
@@ -89,6 +96,8 @@ pub struct ActionableError {
     pub action_target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explanation: Option<LocalizedText>,
 }
 
 struct Template {
@@ -243,7 +252,7 @@ fn template(code: ActionCode) -> Template {
             target: None,
         },
         C::ModelTooLarge => Template {
-            message: "The model is larger than the allowed download size.",
+            message: "The model is too large to download or to run on this device.",
             action: A::ChangeRequest,
             steps: &["Choose a smaller recommended model."],
             retryable: false,
@@ -334,7 +343,13 @@ impl ActionableError {
             retryable: template.retryable,
             action_target: template.target.map(str::to_string),
             detail: None,
+            explanation: None,
         }
+    }
+
+    pub fn with_explanation(mut self, explanation: LocalizedText) -> Self {
+        self.explanation = Some(explanation);
+        self
     }
 
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {

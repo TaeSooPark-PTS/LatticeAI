@@ -7,6 +7,7 @@ export type ActionCode = ActionableError["code"];
 export type RemediationAction = ActionableError["action"];
 export type RecommendedModel = components["schemas"]["HarnessRecommendedModel"];
 export type SetupJob = components["schemas"]["HarnessSetupJob"];
+export type LocalizedText = components["schemas"]["HarnessLocalizedText"];
 
 const ACTION_CODES = new Set<string>([
   "caption_model_unavailable",
@@ -66,12 +67,33 @@ export function isInstallAction(action: RemediationAction): boolean {
   return INSTALL_ACTIONS.has(action);
 }
 
+export function readLocalizedText(value: unknown): LocalizedText | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.en !== "string" || typeof record.ko !== "string") return undefined;
+  return {
+    key: typeof record.key === "string" ? record.key : "",
+    en: record.en,
+    ko: record.ko,
+  };
+}
+
+export function pickLocalizedText(value: unknown, language: Language): string | null {
+  const text = readLocalizedText(value);
+  if (!text) return null;
+  const picked = (language === "ko" ? text.ko : text.en).trim();
+  return picked || null;
+}
+
 export function extractActionableError(payload: unknown): ActionableError | null {
   if (!payload || typeof payload !== "object") return null;
   const record = payload as Record<string, unknown>;
   const code = typeof record.code === "string" ? record.code : "";
   const action = typeof record.action === "string" ? record.action : "";
-  if (!ACTION_CODES.has(code) || !REMEDIATION_ACTIONS.has(action)) return null;
+  if (!ACTION_CODES.has(code) || !REMEDIATION_ACTIONS.has(action)) {
+    return record.detail && typeof record.detail === "object" ? extractActionableError(record.detail) : null;
+  }
+  const explanation = readLocalizedText(record.explanation);
   const recommended = Array.isArray(record.recommended_models)
     ? (record.recommended_models as RecommendedModel[])
     : [];
@@ -88,6 +110,7 @@ export function extractActionableError(payload: unknown): ActionableError | null
     action_target: typeof record.action_target === "string" ? record.action_target : null,
     detail: typeof record.detail === "string" ? record.detail : undefined,
     error: typeof record.error === "string" ? record.error : undefined,
+    ...(explanation ? { explanation } : {}),
   };
 }
 
@@ -98,6 +121,8 @@ export function localizeActionableTitle(error: ActionableError, language: Langua
 }
 
 export function localizeActionableBody(error: ActionableError, language: Language): string {
+  const explained = pickLocalizedText(error.explanation, language);
+  if (explained) return explained;
   return t(language, `actionable.code.${error.code}.body`, {
     defaultValue: t(language, "actionable.code.internal.body"),
   });

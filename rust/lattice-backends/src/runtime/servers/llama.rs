@@ -4,13 +4,12 @@ use std::process::Stdio;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use lattice_harness_api::actionable::RecommendedModel;
 use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::{Binaries, ServerError, ServerManager};
-use crate::runtime::catalog;
-use crate::runtime::fit_planner::{FitPlan, FitPlanner, FitRequest, UserPreference, WorkloadKind};
+use crate::runtime::fit_launch::{catalog_recommendations, constrain_to_ram, fit_request};
+use crate::runtime::fit_planner::{FitEngine, FitPlan, FitPlanner};
 use crate::runtime::llama_server::args::{resolve_speculative, GpuLayers};
 use crate::runtime::llama_server::{
     self, compile, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures, LOG_CAP_BYTES,
@@ -192,51 +191,6 @@ async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
     }
 }
 
-fn catalog_recommendations(ram_gb: f64, current_model: &str) -> Vec<RecommendedModel> {
-    let limit = if ram_gb.is_finite() && ram_gb > 0.0 {
-        ram_gb
-    } else {
-        16.0
-    };
-    let current_lower = current_model.to_ascii_lowercase();
-    catalog::engine_models("llamacpp")
-        .into_iter()
-        .filter_map(|entry| {
-            let id = entry.get("id")?.as_str()?.to_string();
-            if id.to_ascii_lowercase().contains(&current_lower) {
-                return None;
-            }
-            let min_ram = entry
-                .get("hardware")
-                .and_then(|hw| hw.get("min_ram_gb"))
-                .and_then(Value::as_f64)
-                .unwrap_or(8.0);
-            if min_ram > limit {
-                return None;
-            }
-            let name = entry
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or(&id)
-                .to_string();
-            let license = entry
-                .get("license")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            Some(RecommendedModel {
-                id,
-                name,
-                size_hint: format!("min {min_ram:.0} GiB RAM"),
-                kind: "local_llm".into(),
-                size_bytes: 0,
-                license,
-            })
-        })
-        .take(3)
-        .collect()
-}
-
 fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
     let read = |key: &str| env(key).filter(|value| !value.trim().is_empty());
     if let Some(ctx) = read("LATTICEAI_LLAMACPP_CTX")
@@ -255,37 +209,23 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
 }
 
 pub(crate) fn plan_llama_launch(
-    mut hw: lattice_sys::HardwareProfile,
+    hw: lattice_sys::HardwareProfile,
     model_dir: &Path,
     model: &str,
     ram_gb: f64,
     port: u16,
     env: EnvLookup<'_>,
 ) -> Result<(LlamaServerPlan, Option<FitPlan>), ServerError> {
-    if ram_gb.is_finite() && ram_gb > 0.0 {
-        let requested_bytes = (ram_gb * 1024f64.powi(3)) as u64;
-        if requested_bytes > 0 && requested_bytes < hw.memory.total {
-            hw.memory.total = requested_bytes;
-            let cap = requested_bytes.saturating_mul(3) / 4;
-            hw.memory.available = hw.memory.available.map(|avail| avail.min(cap));
-            hw.memory.gpu_working_set_limit =
-                hw.memory.gpu_working_set_limit.map(|limit| limit.min(cap));
-        }
-    }
-    let budget_bytes =
-        lattice_resource::MemoryBudgetPlan::compute(&hw.memory, 0).model_budget_bytes;
+    let (hw, budget_bytes) = constrain_to_ram(hw, ram_gb);
     let (gguf, mmproj) = crate::runtime::hf::preferred_gguf_for_budget(model_dir, budget_bytes)
         .ok_or_else(|| ServerError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다."))?;
     match manifest::inspect_artifact(&gguf, "") {
         Ok(artifact) => {
-            let request = FitRequest {
-                model_budget_bytes: budget_bytes,
-                workload: WorkloadKind::Agent,
-                preference: UserPreference::Balanced,
-                p95_prompt_tokens: None,
-                pressure_level: 0,
-                recommendations: catalog_recommendations(ram_gb, model),
-            };
+            let request = fit_request(
+                FitEngine::LlamaCpp,
+                budget_bytes,
+                catalog_recommendations(LABEL, ram_gb, model),
+            );
             match FitPlanner::plan(&hw, &artifact, &request) {
                 Ok(fit) => {
                     let mut plan = fit.to_llama_server_plan(gguf, model, port, mmproj);
@@ -295,10 +235,7 @@ pub(crate) fn plan_llama_launch(
                 Err(refusal) => Err(ServerError::structured(
                     422,
                     refusal.explanation.ko.clone(),
-                    json!({
-                        "error": refusal.error,
-                        "explanation": refusal.explanation,
-                    }),
+                    refusal.detail(),
                 )),
             }
         }
@@ -338,7 +275,7 @@ impl ServerManager {
         let port = free_loopback_port()?;
         let key = random_key()?;
         let (plan, fit_plan) = plan_llama_launch(
-            (self.hardware)(model_dir),
+            self.hardware_profile(model_dir).await,
             model_dir,
             model,
             ram_gb,

@@ -1,10 +1,12 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod fit_launch;
 pub mod fit_planner;
 pub mod gateway_wire;
 pub mod hf;
 pub mod hf_fetch;
+pub mod hw_measure;
 pub mod image;
 pub mod llama_server;
 pub mod load;

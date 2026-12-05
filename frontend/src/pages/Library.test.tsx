@@ -593,6 +593,47 @@ describe("preparing a model", () => {
     expect(body()).toContain("공간을 비우세요");
   });
 
+  it("shows the fit planner's explanation and lighter models when a model will not fit", async () => {
+    const streamModelPrepare = vi.fn((_body: unknown, handlers: Record<string, (event: Record<string, unknown>) => void>) => {
+      handlers.onError?.({
+        code: "model_too_large",
+        action: "change_request",
+        message: "too large",
+        remediation_steps: [],
+        recommended_models: [
+          { id: "mlx-community/LFM2.5-2.6B-4bit", name: "LFM2.5 2.6B", size_hint: "min 6 GiB RAM", kind: "local_llm", size_bytes: 0, license: "" },
+        ],
+        retryable: false,
+        capability: "model_fit",
+        explanation: { key: "fit.refused.too_large", en: "Model requires ~40.0 GiB", ko: "이 모델은 약 40.0 GiB가 필요합니다" },
+      });
+      return Promise.resolve(fail("실패", { code: 422 }));
+    });
+    renderLibrary({ models: ok(ONE_READY), streamModelPrepare });
+
+    await userEvent.click(await screen.findByRole("button", { name: t("ko", "library.btn.validateLoad") }));
+
+    expect(await screen.findByText("이 모델은 약 40.0 GiB가 필요합니다")).toBeTruthy();
+    expect(body()).toContain(t("ko", "library.model.fitAlternatives"));
+    expect(body()).toContain("LFM2.5 2.6B · min 6 GiB RAM");
+  });
+
+  it("states the run plan once the model is ready", async () => {
+    const streamModelPrepare = vi.fn((_body: unknown, handlers: Record<string, (event: Record<string, unknown>) => void>) => {
+      handlers.onDone?.({
+        status: "ok",
+        download: { explanation: { key: "fit.all_gpu", en: "Fits completely in GPU memory", ko: "모델 전체를 GPU 메모리에 올립니다" } },
+      });
+      return Promise.resolve(ok({}));
+    });
+    renderLibrary({ models: ok(ONE_READY), streamModelPrepare });
+
+    await userEvent.click(await screen.findByRole("button", { name: t("ko", "library.btn.validateLoad") }));
+
+    expect(await screen.findByTestId("model-fit-plan")).toBeTruthy();
+    expect(body()).toContain(t("ko", "library.model.fitPlan", { plan: "모델 전체를 GPU 메모리에 올립니다" }));
+  });
+
   it("still says something is wrong when the stream failed without a message", async () => {
     renderLibrary({
       models: ok(ONE_READY),

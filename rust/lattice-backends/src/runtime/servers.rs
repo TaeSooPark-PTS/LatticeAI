@@ -388,6 +388,11 @@ type LmStudioCache = Arc<Mutex<Option<(Instant, Vec<Value>)>>>;
 
 pub type HardwareProbe = Arc<dyn Fn(&Path) -> lattice_sys::HardwareProfile + Send + Sync>;
 
+pub fn measured_hardware_probe() -> HardwareProbe {
+    let measured = Arc::new(crate::runtime::hw_measure::MeasuredHardware::default());
+    Arc::new(move |model_dir| measured.profile(model_dir))
+}
+
 #[derive(Clone)]
 pub struct ServerManager {
     client: reqwest::Client,
@@ -406,7 +411,18 @@ impl ServerManager {
             lmstudio_cache: Arc::new(Mutex::new(None)),
             published: PublishedEndpoints::default(),
             log_dir: None,
-            hardware: Arc::new(|model_dir| lattice_sys::detect_for(Some(model_dir))),
+            hardware: measured_hardware_probe(),
+        }
+    }
+
+    pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
+        let probe = Arc::clone(&self.hardware);
+        let dir = model_dir.to_path_buf();
+        match lattice_resource::tasks::spawn_cpu("runtime.hardware_probe", move || probe(&dir))
+            .await
+        {
+            Ok(profile) => profile,
+            Err(_) => lattice_sys::detect_for(Some(model_dir)),
         }
     }
 

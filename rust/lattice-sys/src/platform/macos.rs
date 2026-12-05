@@ -8,6 +8,27 @@ extern "C" {
     fn mach_host_self() -> libc::mach_port_t;
 }
 
+#[link(name = "IOKit", kind = "framework")]
+extern "C" {
+    fn IOPSCopyPowerSourcesInfo() -> *const std::ffi::c_void;
+    fn IOPSGetProvidingPowerSourceType(
+        snapshot: *const std::ffi::c_void,
+    ) -> *const std::ffi::c_void;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFStringGetCString(
+        string: *const std::ffi::c_void,
+        buffer: *mut std::ffi::c_char,
+        size: isize,
+        encoding: u32,
+    ) -> u8;
+    fn CFRelease(object: *const std::ffi::c_void);
+}
+
+const CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
 fn sysctl_bytes(name: &str) -> Option<Vec<u8>> {
     let cname = CString::new(name).ok()?;
     let mut len: libc::size_t = 0;
@@ -210,6 +231,32 @@ pub fn power() -> PowerFacts {
     PowerFacts {
         thermal_state: thermal.map(str::to_owned),
         low_power_mode: Some(info.isLowPowerModeEnabled()),
-        on_ac: None,
+        on_ac: providing_power_source().map(|source| crate::parse::is_ac_power_source(&source)),
     }
+}
+
+fn providing_power_source() -> Option<String> {
+    let snapshot = unsafe { IOPSCopyPowerSourcesInfo() };
+    if snapshot.is_null() {
+        return None;
+    }
+    let source = unsafe { IOPSGetProvidingPowerSourceType(snapshot) };
+    let mut buffer = [0u8; 64];
+    let copied = !source.is_null()
+        && unsafe {
+            CFStringGetCString(
+                source,
+                buffer.as_mut_ptr().cast(),
+                isize::try_from(buffer.len()).unwrap_or(0),
+                CF_STRING_ENCODING_UTF8,
+            )
+        } != 0;
+    unsafe { CFRelease(snapshot) };
+    if !copied {
+        return None;
+    }
+    std::ffi::CStr::from_bytes_until_nul(&buffer)
+        .ok()
+        .map(|text| text.to_string_lossy().into_owned())
+        .filter(|text| !text.is_empty())
 }

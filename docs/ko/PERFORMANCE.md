@@ -63,9 +63,13 @@ python3 scripts/build_llama_server.py --out "$HOME/.ltcai/engines/llama-server"
 
 투기적 디코딩은 위 로컬 추론 측정 절의 D7 결과를 따른다. 밀집 모델이면 적합 계획기가 채팅과 에이전트 작업에 `--spec-type ngram-simple`을 켠다. 잰 출력을 하나도 바꾸지 않은 초안 방식은 이것뿐이었다. MTP 텐서가 있는 GGUF를 슬롯 하나로 쓰면 대신 `draft-mtp`를 켠다. 일괄 작업과 전문가 혼합(MoE) 모델은 재지 않았으므로 초안 방식을 켜지 않는다. 계획기는 이제 옆에 있는 `eagle3-*.gguf`를 고르지 않는다. 빌드 9270은 `draft-eagle3`를 목록에 올리지만 구현이 없어, 그 헤드를 일반 초안 모델로 불러올 뻔했다. `LATTICEAI_LLAMACPP_SPECULATIVE`에 `off`, `ngram-simple`, `ngram-mod`, `mtp`를 주면 계획보다 우선하며, `off`는 설정한 초안 모델도 끈다. `LATTICEAI_LLAMACPP_DRAFT_MODEL`은 초안 GGUF를 지정하고 한 번에 최대 4토큰을 초안으로 낸다. 잰 두 한도 중 채팅·에이전트·RAG 작업에서 나은 값이다. 기본으로는 켜지 않는다.
 
+**하드웨어 사실과 적합 거부.** 실행 계획은 측정한 하드웨어 프로필에서 시작한다. 프로필에는 RAM, 코어, ISA 외에 Metal 권장 작업 세트, GPU별 전용 VRAM(Linux는 `/sys/class/drm`의 `mem_info_vram_total`, Windows는 디스플레이 어댑터의 `HardwareInformation.qwMemorySize` 레지스트리 값이며, 512 MiB 미만 어댑터와 소프트웨어 렌더러는 뺀다), 전원 연결 여부, STREAM triad 표본(성능 코어에서 64 MiB 배열로 0.5초, 프로세스당 한 번 측정), 64 MiB 이상인 가장 큰 가중치 파일의 캐시 우회 읽기가 들어 있다. 이 읽기는 4초 안에 256 MiB를 순차로, 4 MiB 블록 64개를 무작위 위치에서 읽는다. macOS는 `F_NOCACHE`, Linux는 `O_DIRECT`(파일 시스템이 거부하면 `POSIX_FADV_DONTNEED`), Windows는 `FILE_FLAG_NO_BUFFERING`로 열고, 결과는 저장 장치마다 캐시한다. 측정은 비동기 런타임이 아니라 CPU 풀에서 돈다. 맞는 배치가 없으면 엔진을 시작하기 전에 HTTP 422로 로드를 멈춘다. 응답 본문은 `code: model_too_large`, `action: change_request`, `capability: model_fit`, 영어·한국어 `explanation`, 최소 RAM이 이 기기에 맞는 카탈로그 모델 최대 3개를 담은 `ActionableError`다. 라이브러리 화면은 날것의 오류 대신 화면 언어로 된 설명과 그 모델 목록을 보여 준다. 맞는 실행은 계획 설명을 보고하고, 라이브러리는 이를 실행 계획으로 보여 준다.
+
 ## MLX 모델 실행
 
 Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 뒤에서 Apple Silicon용 MLX 모델을 실행한다. `config.json`에 `vision_config`, `vision_tower`, `image_token_index`, `image_token_id` 중 하나가 있거나 프로세서 설정 파일이 있으면 `mlx_vlm`으로, 아니면 `mlx_lm`으로 로드한다. 고른 로더가 실패하면 다른 로더를 시도한다. `/mlx/load`는 쓴 로더와 고른 이유를 보고한다.
+
+MLX 로드가 워커에 닿기 전에 호스트는 모델 디렉터리의 safetensors 헤더를 읽고 같은 적합 계획기를 MLX 엔진으로 돌린다. 모든 층을 GPU에 두고, F16 캐시와 슬롯 하나를 쓴다. 가중치와 캐시가 메모리 예산을 넘는 모델은 나중에 메모리 부족으로 실패하는 대신 같은 HTTP 422 `model_too_large` 본문과 MLX 카탈로그 대안으로 거부한다. 맞는 로드는 결과에 `fit_plan`과 `explanation`을 함께 돌려준다. 헤더를 읽을 수 없는 디렉터리는 이전처럼 로드한다.
 
 로드한 텍스트 모델마다 프롬프트 캐시(`latticeai/mlx_prompt_cache.py`)를 둔다. 요청은 이전 요청과 겹치는 가장 긴 토큰 접두부를 재사용하고 나머지만 프리필한다. 모델에는 항상 한 토큰 이상을 넣는다. 캐시는 모델당 최대 4개 항목을 두며, 바이트 예산을 넘으면 가장 오래 쓰지 않은 항목부터 버린다. 예산은 물리 메모리의 8분의 1이며 0.5 GiB에서 4 GiB 사이다. `LATTICEAI_MLX_PROMPT_CACHE_BYTES`로 바꿀 수 있고 `0`이면 캐시를 끈다. 요청에서 `"prompt_cache": false`를 보내도 된다. 3B 4비트 모델에서 직전 요청과 2,552토큰을 공유하는 2,565토큰 프롬프트의 첫 토큰 지연 중앙값은 1,240 ms에서 약 127 ms로 줄었다. 시험한 5개 사례 모두 캐시 사용 여부와 관계없이 그리디 출력이 같았다.
 

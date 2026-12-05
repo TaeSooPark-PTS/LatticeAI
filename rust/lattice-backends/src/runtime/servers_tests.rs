@@ -378,7 +378,9 @@ async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
         .expect_err("refused");
     assert_eq!(err.status, 422);
     let structured = err.structured.expect("structured refusal");
-    assert_eq!(structured["error"]["code"], "model_too_large");
+    assert_eq!(structured["code"], "model_too_large");
+    assert_eq!(structured["capability"], "model_fit");
+    assert_eq!(structured["explanation"], structured["explanation"].clone());
     assert!(!structured["explanation"]["en"]
         .as_str()
         .unwrap_or("")
@@ -387,7 +389,7 @@ async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
         .as_str()
         .unwrap_or("")
         .is_empty());
-    assert!(structured["error"]["recommended_models"]
+    assert!(structured["recommended_models"]
         .as_array()
         .is_some_and(|list| !list.is_empty()));
     assert!(manager.running("llamacpp").await.is_none());

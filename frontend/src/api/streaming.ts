@@ -94,9 +94,10 @@ export async function streamModelPrepare(
     if (frame.event === "error") {
       const detail = typeof data.detail === "object" && data.detail !== null ? data.detail as Record<string, unknown> : data;
       handlers.onError?.(detail);
-      return { source: "live" as const, ok: false, status: Number(data.status_code || 500), data: detail, error: friendlyError({ detail }, "Model setup failed"), malformedFrames };
+      const status = Number(data.status_code || (typeof data.status === "number" ? data.status : 0) || 500);
+      return { source: "live" as const, ok: false, status, data: detail, error: friendlyError({ detail }, "Model setup failed"), malformedFrames };
     }
-    if (frame.event === "done") {
+    if (frame.event === "done" || frame.event === "complete") {
       finalData = data;
       handlers.onDone?.(data);
     }

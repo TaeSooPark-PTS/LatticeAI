@@ -1,4 +1,6 @@
-use crate::facts::{CpuTicks, CpuTopology, IsaFeatures, MemoryFacts, OsInfo, PowerFacts};
+use crate::facts::{
+    CpuTicks, CpuTopology, GpuDevice, IsaFeatures, MemoryFacts, OsInfo, PowerFacts,
+};
 use crate::parse;
 
 pub fn memory() -> MemoryFacts {
@@ -16,6 +18,51 @@ pub fn memory() -> MemoryFacts {
         container_limit,
         pressure: None,
     }
+}
+
+pub fn gpus(chip: &str, memory: &MemoryFacts) -> Vec<GpuDevice> {
+    if memory.unified {
+        return super::unified_gpu(chip, memory);
+    }
+    let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
+        return Vec::new();
+    };
+    let devices = entries
+        .flatten()
+        .filter(|entry| parse::is_drm_card(&entry.file_name().to_string_lossy()))
+        .filter_map(|entry| drm_device(&entry.path().join("device")))
+        .collect();
+    parse::usable_gpus(devices)
+}
+
+fn drm_device(device: &std::path::Path) -> Option<GpuDevice> {
+    let read = |name: &str| std::fs::read_to_string(device.join(name)).ok();
+    let vendor = read("vendor").as_deref().and_then(parse::hex_id)?;
+    let product = read("device").as_deref().and_then(parse::hex_id);
+    let nvidia = std::fs::read_link(device)
+        .ok()
+        .and_then(|target| target.file_name().map(|name| name.to_os_string()))
+        .and_then(|slot| {
+            std::fs::read_to_string(
+                std::path::Path::new("/proc/driver/nvidia/gpus")
+                    .join(slot)
+                    .join("information"),
+            )
+            .ok()
+        })
+        .and_then(|text| parse::nvidia_model(&text));
+    let name = nvidia.unwrap_or_else(|| match product {
+        Some(id) => format!("{} {id:04x}", parse::gpu_vendor(vendor)),
+        None => parse::gpu_vendor(vendor).to_string(),
+    });
+    Some(GpuDevice {
+        name,
+        unified: false,
+        dedicated_bytes: read("mem_info_vram_total")
+            .as_deref()
+            .and_then(parse::u64_text)
+            .filter(|bytes| *bytes > 0),
+    })
 }
 
 pub fn cpu_ticks() -> Option<CpuTicks> {

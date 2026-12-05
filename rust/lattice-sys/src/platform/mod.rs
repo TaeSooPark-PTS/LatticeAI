@@ -8,17 +8,22 @@ mod other;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub use linux::{chip, cpu, cpu_ticks, isa, memory, os_info, power};
+pub use linux::{chip, cpu, cpu_ticks, gpus, isa, memory, os_info, power};
 #[cfg(target_os = "macos")]
 pub use macos::{chip, cpu, cpu_ticks, isa, memory, os_info, power};
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub use other::{chip, cpu, cpu_ticks, isa, memory, os_info, power};
 #[cfg(windows)]
-pub use windows::{chip, cpu, cpu_ticks, isa, memory, os_info, power};
+pub use windows::{chip, cpu, cpu_ticks, gpus, isa, memory, os_info, power};
 
 use crate::facts::{GpuDevice, MemoryFacts};
 
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn gpus(chip: &str, memory: &MemoryFacts) -> Vec<GpuDevice> {
+    unified_gpu(chip, memory)
+}
+
+pub fn unified_gpu(chip: &str, memory: &MemoryFacts) -> Vec<GpuDevice> {
     if memory.unified {
         vec![GpuDevice {
             name: chip.trim().to_string(),

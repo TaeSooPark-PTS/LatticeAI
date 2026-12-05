@@ -6,11 +6,13 @@ mod platform;
 mod process;
 pub mod qos;
 mod storage;
+mod storage_read;
 pub use process::{
     current_process_memory, process_footprint, MemoryMetric, ProcessFootprint, ProcessMemorySample,
 };
 pub use qos::{set_current_thread_qos, trim_allocator_memory, ThreadQos};
 pub use storage::storage_id;
+pub use storage_read::{measure_uncached_read, ReadPlan, StorageReadMeasurement};
 
 pub use bandwidth::{measure_cpu_triad, TriadMeasurement};
 pub use facts::{

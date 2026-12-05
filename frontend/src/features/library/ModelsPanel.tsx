@@ -1,5 +1,6 @@
 import * as React from "react";
 import { CheckCircle2, Cpu, Download, PackagePlus, PlayCircle, ShieldAlert } from "lucide-react";
+import { extractActionableError, localizeActionableBody, pickLocalizedText } from "@/api/actionable";
 import { latticeApi } from "@/api/client";
 import { ActionButton, DataPanel, EmptyState, EntityList, StatGrid, StructuredView, ValuePreview } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -397,6 +398,7 @@ function ModelRuntimeSummary({
   const engine = String(current?.engine || current?.recommended_engine || latestProgress?.engine || "local_mlx");
   const cachePath = String(current?.local_path || current?.storage_location || recommendation.cache_path || recommendation.storage_location || "~/.cache/huggingface / ~/.latticeai/models");
   const progressStage = String(latestProgress?.stage || lastResult?.stage || (loadedName ? t(language, "library.value.ready") : t(language, "library.value.idle")));
+  const fitPlan = runPlanExplanation(lastResult, language);
   const basic = mode === "basic";
   return (
     <div className="space-y-3">
@@ -431,17 +433,42 @@ function ModelRuntimeSummary({
             </div>
           </div>
         ) : null}
+        {fitPlan ? (
+          <div className="mt-3 text-xs text-muted-foreground" data-testid="model-fit-plan">
+            {t(language, "library.model.fitPlan", { plan: fitPlan })}
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
+function runPlanExplanation(result: Record<string, unknown> | null, language: Language): string | null {
+  const download = asRecord(result?.download);
+  return pickLocalizedText(download.explanation, language) ?? pickLocalizedText(asRecord(download.launch).explanation, language);
+}
+
 function ModelRecovery({ error }: { error: Record<string, unknown> }) {
   const language = useAppStore((state) => state.language);
   const guidance = asArray<string>(error.recovery_guidance);
+  const actionable = extractActionableError(error);
+  const message = actionable
+    ? localizeActionableBody(actionable, language)
+    : String(error.user_message || t(language, "library.model.setupAttention"));
+  const alternatives = actionable?.recommended_models ?? [];
   return (
-    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-      <div className="font-medium">{String(error.user_message || t(language, "library.model.setupAttention"))}</div>
+    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm" data-testid="model-recovery">
+      <div className="font-medium">{message}</div>
+      {alternatives.length ? (
+        <div className="mt-2 text-muted-foreground">
+          <div>{t(language, "library.model.fitAlternatives")}</div>
+          <ul className="mt-1 list-inside list-disc">
+            {alternatives.slice(0, 3).map((model) => (
+              <li key={model.id}>{model.name} · {model.size_hint}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {guidance.length ? (
         <ul className="mt-2 list-inside list-disc text-muted-foreground">
           {guidance.slice(0, 3).map((item) => <li key={item}>{item}</li>)}
