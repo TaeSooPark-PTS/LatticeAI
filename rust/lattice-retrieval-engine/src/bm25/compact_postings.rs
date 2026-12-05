@@ -1,4 +1,5 @@
 use lattice_core::intern::{Symbol, SymbolTable};
+use sha2::{Digest, Sha256};
 
 pub fn encode_delta_varint(sorted_doc_ids: &[u32]) -> Box<[u8]> {
     let mut out = Vec::with_capacity(sorted_doc_ids.len() * 2);
@@ -152,7 +153,113 @@ impl CompactLexicalIndex {
             .sum();
         self.symbols.heap_bytes() + posting_bytes
     }
+
+    pub fn encode_v2(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(self.heap_bytes() + 64);
+        buf.extend_from_slice(COMPACT_BM25_V2_MAGIC);
+        buf.extend_from_slice(&COMPACT_BM25_V2_VERSION.to_le_bytes());
+        let term_count = u32::try_from(self.symbols.len()).unwrap_or(u32::MAX);
+        buf.extend_from_slice(&term_count.to_le_bytes());
+        for idx in 0..self.symbols.len() {
+            let sym = Symbol(u32::try_from(idx).unwrap_or(u32::MAX));
+            let term = self.symbols.resolve(sym).unwrap_or("");
+            let bytes = term.as_bytes();
+            buf.extend_from_slice(&(u32::try_from(bytes.len()).unwrap_or(u32::MAX)).to_le_bytes());
+            buf.extend_from_slice(bytes);
+            let list = self.postings.get(idx);
+            let doc_freq = list.map_or(0, DeltaPostingList::doc_freq);
+            let encoded = list.map_or(&[][..], |l| l.encoded_docs.as_ref());
+            buf.extend_from_slice(&doc_freq.to_le_bytes());
+            buf.extend_from_slice(
+                &(u32::try_from(encoded.len()).unwrap_or(u32::MAX)).to_le_bytes(),
+            );
+            buf.extend_from_slice(encoded);
+        }
+        let checksum = Sha256::digest(&buf);
+        buf.extend_from_slice(&checksum);
+        buf
+    }
+
+    pub fn decode_v2(raw: &[u8]) -> Result<Self, String> {
+        if raw.len() < COMPACT_BM25_V2_MAGIC.len() + 8 + 32 {
+            return Err("compact bm25 v2 buffer too short".to_string());
+        }
+        let payload_len = raw.len() - 32;
+        let expected = &raw[payload_len..];
+        let actual = Sha256::digest(&raw[..payload_len]);
+        if actual.as_slice() != expected {
+            return Err("compact bm25 v2 checksum mismatch".to_string());
+        }
+        if &raw[0..8] != COMPACT_BM25_V2_MAGIC {
+            return Err("compact bm25 v2 invalid magic".to_string());
+        }
+        let version = u32::from_le_bytes(
+            raw[8..12]
+                .try_into()
+                .map_err(|_| "compact bm25 v2 version slice".to_string())?,
+        );
+        if version != COMPACT_BM25_V2_VERSION {
+            return Err(format!("unsupported compact bm25 version {version}"));
+        }
+        let term_count = u32::from_le_bytes(
+            raw[12..16]
+                .try_into()
+                .map_err(|_| "compact bm25 v2 count slice".to_string())?,
+        ) as usize;
+        let mut cursor = 16usize;
+        let mut symbols = SymbolTable::new();
+        let mut postings = Vec::with_capacity(term_count);
+        for _ in 0..term_count {
+            if cursor + 4 > payload_len {
+                return Err("compact bm25 v2 truncated term length".to_string());
+            }
+            let tlen = u32::from_le_bytes(
+                raw[cursor..cursor + 4]
+                    .try_into()
+                    .map_err(|_| "term len".to_string())?,
+            ) as usize;
+            cursor += 4;
+            if cursor + tlen + 8 > payload_len {
+                return Err("compact bm25 v2 truncated term payload".to_string());
+            }
+            let term = std::str::from_utf8(&raw[cursor..cursor + tlen])
+                .map_err(|_| "compact bm25 v2 invalid utf8 term".to_string())?;
+            cursor += tlen;
+            let doc_freq = u32::from_le_bytes(
+                raw[cursor..cursor + 4]
+                    .try_into()
+                    .map_err(|_| "doc freq".to_string())?,
+            );
+            cursor += 4;
+            let plen = u32::from_le_bytes(
+                raw[cursor..cursor + 4]
+                    .try_into()
+                    .map_err(|_| "postings len".to_string())?,
+            ) as usize;
+            cursor += 4;
+            if cursor + plen > payload_len {
+                return Err("compact bm25 v2 truncated postings".to_string());
+            }
+            let encoded_docs = raw[cursor..cursor + plen].to_vec().into_boxed_slice();
+            cursor += plen;
+            symbols.intern(term);
+            postings.push(DeltaPostingList {
+                doc_freq,
+                encoded_docs,
+            });
+        }
+        if cursor != payload_len {
+            return Err("compact bm25 v2 trailing bytes".to_string());
+        }
+        Ok(Self {
+            symbols,
+            postings: postings.into_boxed_slice(),
+        })
+    }
 }
+
+pub const COMPACT_BM25_V2_MAGIC: &[u8; 8] = b"LATBM252";
+pub const COMPACT_BM25_V2_VERSION: u32 = 2;
 
 #[cfg(test)]
 mod tests {
@@ -180,5 +287,16 @@ mod tests {
         assert_eq!(index.lookup("memory"), vec![0, 4]);
         assert_eq!(index.lookup("missing"), Vec::<u32>::new());
         assert!(index.term_id("agent").is_some());
+
+        let encoded = index.encode_v2();
+        let decoded = CompactLexicalIndex::decode_v2(&encoded).expect("decode v2");
+        assert_eq!(decoded.term_count(), 4);
+        assert_eq!(decoded.lookup("graph"), vec![0, 9]);
+        assert_eq!(decoded.lookup("memory"), vec![0, 4]);
+        assert_eq!(decoded.lookup("agent"), vec![9]);
+
+        let mut corrupted = encoded.clone();
+        corrupted[16] ^= 0xff;
+        assert!(CompactLexicalIndex::decode_v2(&corrupted).is_err());
     }
 }

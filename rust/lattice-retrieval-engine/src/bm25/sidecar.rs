@@ -5,6 +5,7 @@ use lattice_core::bm25_stats::{
     compute_node_bm25_stats_from_row, extract_doc_field_strings, load_bm25_node_stats,
     NodeBm25Stats,
 };
+use lattice_core::intern::{Symbol, SymbolTable};
 use lattice_core::{CoreError, NodeRow};
 use rusqlite::Connection;
 
@@ -86,7 +87,7 @@ pub struct SidecarDoc {
     pub wikilinks: Vec<String>,
     pub tags: Vec<String>,
     pub title_norm: String,
-    all_terms: Vec<String>,
+    pub(crate) all_term_ids: Vec<Symbol>,
     subword_embedding: Option<Vec<f32>>,
 }
 
@@ -104,13 +105,17 @@ pub struct Bm25SidecarIndex {
     avgdl_tags: f64,
     avgdl_body: f64,
     avgdl_meta: f64,
-    postings: HashMap<String, Vec<PostingEntry>>,
-    df: HashMap<String, usize>,
+    pub(crate) term_symbols: SymbolTable,
+    pub(crate) postings: Vec<Vec<PostingEntry>>,
+    pub(crate) df: Vec<usize>,
+    active_unique_terms: usize,
     title_to_doc_idxs: HashMap<String, Vec<usize>>,
     wikilink_to_doc_idxs: HashMap<String, Vec<usize>>,
     tag_to_doc_idxs: HashMap<String, Vec<usize>>,
     edges: Vec<CachedEdge>,
-    edge_adj: HashMap<String, Vec<usize>>,
+    pub(crate) edge_nodes: SymbolTable,
+    pub(crate) edge_csr_offsets: Box<[u32]>,
+    pub(crate) edge_csr_indices: Box<[u32]>,
     edges_too_large: bool,
     edges_sync_token: Option<SyncToken>,
     edge_layout: Option<EdgeColumnLayout>,
@@ -133,7 +138,7 @@ fn build_sidecar_doc(
     row: &NodeRow,
     precomputed: Option<&NodeBm25Stats>,
     scoped_meta: Option<(KnowledgeLifecycleStatus, Option<f64>, Option<String>)>,
-) -> (SidecarDoc, bool) {
+) -> (SidecarDoc, Vec<String>, bool) {
     let updated_at = row.updated_at.clone().unwrap_or_default();
     let content_hash = node_content_hash(row);
     let (lifecycle_status, importance_score, visibility) =
@@ -168,7 +173,7 @@ fn build_sidecar_doc(
     for k in stats.payload.tf_meta.keys() {
         term_set.insert(k.as_str());
     }
-    let all_terms: Vec<String> = term_set.into_iter().map(str::to_string).collect();
+    let raw_terms: Vec<String> = term_set.into_iter().map(str::to_string).collect();
 
     let title_lower = fields.title_str.to_lowercase();
     let title_norm = title_lower.trim().to_string();
@@ -194,10 +199,10 @@ fn build_sidecar_doc(
         wikilinks: stats.payload.wikilinks,
         tags: stats.payload.tags,
         title_norm,
-        all_terms,
+        all_term_ids: Vec::with_capacity(raw_terms.len()),
         subword_embedding: None,
     };
-    (doc, used_table)
+    (doc, raw_terms, used_table)
 }
 
 fn remove_idx_from_map(map: &mut HashMap<String, Vec<usize>>, key: &str, doc_idx: usize) {
@@ -310,8 +315,15 @@ impl Bm25SidecarIndex {
         Some((&doc.tf_title, &doc.tf_tags, &doc.tf_body, &doc.tf_meta))
     }
 
+    pub fn term_id(&self, term: &str) -> Option<Symbol> {
+        self.term_symbols.get(term)
+    }
+
     pub fn doc_freq(&self, term: &str) -> usize {
-        self.df.get(term).copied().unwrap_or(0)
+        self.term_symbols
+            .get(term)
+            .and_then(|sym| self.df.get(sym.as_usize()).copied())
+            .unwrap_or(0)
     }
 
     pub fn avgdl(&self) -> (f64, f64, f64, f64) {
@@ -323,8 +335,18 @@ impl Bm25SidecarIndex {
         )
     }
 
+    pub fn postings_by_id(&self, sym: Symbol) -> &[PostingEntry] {
+        self.postings
+            .get(sym.as_usize())
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
     pub fn postings(&self, term: &str) -> &[PostingEntry] {
-        self.postings.get(term).map(Vec::as_slice).unwrap_or(&[])
+        self.term_symbols
+            .get(term)
+            .map(|sym| self.postings_by_id(sym))
+            .unwrap_or(&[])
     }
 
     pub fn get_doc(&self, node_id: &str) -> Option<&SidecarDoc> {
@@ -357,11 +379,15 @@ impl Bm25SidecarIndex {
             .unwrap_or(&[])
     }
 
-    pub(crate) fn cached_edge_indices_for(&self, node_id: &str) -> Option<&[usize]> {
+    pub(crate) fn cached_edge_indices_for(&self, node_id: &str) -> Option<&[u32]> {
         if self.edges_too_large {
             return None;
         }
-        self.edge_adj.get(node_id).map(Vec::as_slice)
+        let sym = self.edge_nodes.get(node_id)?;
+        let idx = sym.as_usize();
+        let start = *self.edge_csr_offsets.get(idx)? as usize;
+        let end = *self.edge_csr_offsets.get(idx + 1)? as usize;
+        self.edge_csr_indices.get(start..end)
     }
 
     pub(crate) fn cached_edge(&self, idx: usize) -> Option<&CachedEdge> {
@@ -432,26 +458,23 @@ impl Bm25SidecarIndex {
             remove_idx_from_map(&mut self.tag_to_doc_idxs, tg, doc_idx);
         }
 
-        for term in &doc.all_terms {
-            let empty_postings = if let Some(list) = self.postings.get_mut(term) {
+        for &sym in &doc.all_term_ids {
+            let idx = sym.as_usize();
+            if let Some(list) = self.postings.get_mut(idx) {
                 list.retain(|entry| entry.doc_idx != doc_idx);
-                list.is_empty()
-            } else {
-                false
-            };
-            if empty_postings {
-                self.postings.remove(term);
-                self.df.remove(term);
-            } else if let Some(cnt) = self.df.get_mut(term) {
-                *cnt = cnt.saturating_sub(1);
-                if *cnt == 0 {
-                    self.df.remove(term);
+            }
+            if let Some(cnt) = self.df.get_mut(idx) {
+                if *cnt > 0 {
+                    *cnt -= 1;
+                    if *cnt == 0 {
+                        self.active_unique_terms = self.active_unique_terms.saturating_sub(1);
+                    }
                 }
             }
         }
     }
 
-    fn insert_doc(&mut self, doc: SidecarDoc) {
+    fn insert_doc(&mut self, mut doc: SidecarDoc, raw_terms: Vec<String>) {
         if self.id_to_idx.contains_key(&doc.node.id) {
             self.remove_doc_by_id(&doc.node.id);
         }
@@ -488,7 +511,15 @@ impl Bm25SidecarIndex {
                 .push(doc_idx);
         }
 
-        for term in &doc.all_terms {
+        doc.all_term_ids.clear();
+        doc.all_term_ids.reserve(raw_terms.len());
+        for term in &raw_terms {
+            let sym = self.term_symbols.intern(term);
+            let idx = sym.as_usize();
+            if idx >= self.postings.len() {
+                self.postings.resize_with(idx + 1, Vec::new);
+                self.df.resize(idx + 1, 0);
+            }
             let entry = PostingEntry {
                 doc_idx,
                 node_id: doc.node.id.clone(),
@@ -497,8 +528,12 @@ impl Bm25SidecarIndex {
                 tf_body: *doc.tf_body.get(term).unwrap_or(&0),
                 tf_meta: *doc.tf_meta.get(term).unwrap_or(&0),
             };
-            self.postings.entry(term.clone()).or_default().push(entry);
-            *self.df.entry(term.clone()).or_insert(0) += 1;
+            self.postings[idx].push(entry);
+            if self.df[idx] == 0 {
+                self.active_unique_terms += 1;
+            }
+            self.df[idx] += 1;
+            doc.all_term_ids.push(sym);
         }
 
         let node_id = doc.node.id.clone();
@@ -513,7 +548,7 @@ impl Bm25SidecarIndex {
         self.avgdl_body = (self.total_dl_body as f64 / n).max(1.0);
         self.avgdl_meta = (self.total_dl_meta as f64 / n).max(1.0);
         self.stats.total_docs = self.active_docs;
-        self.stats.unique_terms = self.df.len();
+        self.stats.unique_terms = self.active_unique_terms;
     }
 
     pub fn sync_from_nodes(
@@ -577,7 +612,7 @@ impl Bm25SidecarIndex {
             }
             changed = true;
             let pre = precomputed.and_then(|m| m.get(&row.id));
-            let (doc, used_table) = build_sidecar_doc(
+            let (doc, raw_terms, used_table) = build_sidecar_doc(
                 row,
                 pre,
                 Some((
@@ -591,7 +626,7 @@ impl Bm25SidecarIndex {
             } else {
                 self.stats.tokenized_nodes += 1;
             }
-            self.insert_doc(doc);
+            self.insert_doc(doc, raw_terms);
             self.stats.incremental_updates += 1;
         }
 

@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-retrieval-engine::bm25`에 WP3.5 메모리 표현 최적화를 배선했습니다. `Bm25SidecarIndex`의 게시 목록·문서 빈도·문서별 용어 목록을 중복 `String` 키에서 인터닝한 `u32` `Symbol` ID(`SymbolTable` + 직접 슬라이스 색인)로 전환하고, `edge_adj: HashMap<String, Vec<usize>>`를 평탄 CSR 인접 배열(`edge_nodes`, `edge_csr_offsets`, `edge_csr_indices`)로 교체했습니다. 또한 `CompactLexicalIndex`에 SHA-256 무결성 검증을 포함한 v2 이진 직렬화(`LATBM252`)를 추가하고, `build_multi_hop_synthesis`와 `hybrid_bm25_vector_graph_search`의 중간 `serde_json::Value`/`OrderedMap` 트리를 타입 있는 `Serialize` DTO(`MultiHopSynthesis`, `HybridSearchHit`, `HybridSearchResponse`)로 전환해 JSON 골든 테스트로 검증했습니다.
+
 - `lattice-host`의 L0–L2 전용 하네스 지원 모듈(`catalog_tools`, `memory`, `native`, `registry`, `role_tools`, `summary`, `verifier`, 1,636줄)을 `RegistryHost` 트레이트로 분리해 병렬 L3 크레이트 `lattice-harness-support`로 추출(`lattice_host::gateway::harness::*` 재수출 유지)했습니다. 줄 수 기준 임계 경로가 71,581줄에서 **69,972줄**(23.0%, 50개 크레이트 `cargo xtask layers` 경고 0건)로 70,000줄 미만으로 내려갔습니다.
 
 - `lattice-core`의 규칙·LLM 개념/트리플 추출 엔진(`extract/`, 1,723줄)을 병렬 L1 크레이트 `lattice-extract`로 분리(공용 DTO 4종 `ConceptSpec`·`TripleSpec`·`SemanticSpec`·`ExtractReply`는 `lattice-base::extract_types`로 이동 후 `lattice-core::graph_write::types`에서 재수출 유지)했습니다. 줄 수 기준 임계 경로가 72,682줄에서 **71,581줄**(23.5%, 49개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.

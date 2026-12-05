@@ -81,7 +81,8 @@ fn edges_for_frontier(
         let mut out = Vec::new();
         for fid in frontier_ids {
             if let Some(idxs) = sidecar.cached_edge_indices_for(fid) {
-                for &idx in idxs {
+                for &raw_idx in idxs {
+                    let idx = raw_idx as usize;
                     if seen.insert(idx) {
                         if let Some(edge) = sidecar.cached_edge(idx) {
                             out.push((

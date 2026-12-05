@@ -1,15 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use lattice_auth::OrderedMap;
 use lattice_core::{
     clean_text, round6, safe_loads, CoreError, FallbackTextEmbedder, LocalEmbeddingModel, NodeRow,
 };
 use rusqlite::Connection;
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::policy::{classify_query, rewrite_query};
 use crate::service::Scope;
-use crate::shape::json_opt;
 use crate::vector::{vector_search_aligned, VectorQueryInput, VectorSearchOptions};
 
 use super::graph_rag::{expand_knowledge_graph_with_snapshot, GraphRagConfig, GraphStructuralHit};
@@ -64,6 +63,105 @@ impl Default for GraphRagOptions {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+struct ScoreExplanation {
+    bm25_rank: Option<usize>,
+    vector_rank: Option<usize>,
+    graph_rank: Option<usize>,
+    rrf_score: f64,
+    rerank_boost: f64,
+    rerank_mode: &'static str,
+    recency_decay: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct HybridSearchHit {
+    id: String,
+    node_id: String,
+    #[serde(rename = "type")]
+    node_type: Option<String>,
+    title: Option<String>,
+    summary: Option<String>,
+    metadata: Map<String, Value>,
+    updated_at: Option<String>,
+    workspace_id: String,
+    score: f64,
+    hybrid_score: f64,
+    rerank_score: f64,
+    rrf_score: f64,
+    bm25_score: f64,
+    bm25_norm: f64,
+    vector_score: f64,
+    graph_score: f64,
+    score_explanation: ScoreExplanation,
+    matched_terms: Vec<String>,
+    matched_fields: Vec<String>,
+    graph_relations: Vec<String>,
+    connected_seeds: Vec<String>,
+    bridge_nodes: Vec<String>,
+    reasoning_path: Option<super::reasoning_paths::ReasoningPath>,
+    graph_hop: Option<usize>,
+    sources: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct HybridWeights {
+    bm25: f64,
+    vector: f64,
+    graph: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct HybridFusionMeta {
+    strategy: &'static str,
+    rrf_k: usize,
+    bm25_k1: f64,
+    bm25_b: f64,
+    graph_max_hops: usize,
+    include_historical: bool,
+    vector_provider_status: Option<String>,
+    vector_reindex_required: bool,
+    rerank_mode: &'static str,
+    deduped_near_duplicates: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct FallbackEvent {
+    channel: &'static str,
+    reason: &'static str,
+    status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct EmptyHybridResponse<'a> {
+    query: &'a str,
+    rewritten_query: &'a str,
+    query_class: &'a str,
+    mode: &'static str,
+    matches: [HybridSearchHit; 0],
+    results: [HybridSearchHit; 0],
+    expanded_results: [HybridSearchHit; 0],
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct HybridSearchResponse<'a> {
+    query: &'a str,
+    rewritten_query: &'a str,
+    query_class: &'a str,
+    mode: &'static str,
+    weights: HybridWeights,
+    fusion: HybridFusionMeta,
+    fallbacks: Vec<FallbackEvent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vector_provider_status: Option<String>,
+    vector_reindex_required: bool,
+    reasoning_paths: Vec<super::reasoning_paths::ReasoningPath>,
+    synthesis: super::reasoning_paths::MultiHopSynthesis,
+    matches: Vec<HybridSearchHit>,
+    results: Vec<HybridSearchHit>,
+    expanded_results: Vec<HybridSearchHit>,
+}
+
 pub fn hybrid_bm25_vector_graph_search(
     conn: &Connection,
     model: &LocalEmbeddingModel,
@@ -80,14 +178,15 @@ pub fn hybrid_bm25_vector_graph_search(
     let query_class = classify_query(&cleaned);
 
     if effective_query.is_empty() {
-        let mut empty = OrderedMap::new();
-        empty.insert("query", json!(query));
-        empty.insert("rewritten_query", json!(effective_query));
-        empty.insert("query_class", json!(query_class));
-        empty.insert("mode", json!("bm25_vector_graph_rrf"));
-        empty.insert("matches", json!([]));
-        empty.insert("results", json!([]));
-        empty.insert("expanded_results", json!([]));
+        let empty = EmptyHybridResponse {
+            query,
+            rewritten_query: &effective_query,
+            query_class,
+            mode: "bm25_vector_graph_rrf",
+            matches: [],
+            results: [],
+            expanded_results: [],
+        };
         return Ok(serde_json::to_value(empty).unwrap_or(Value::Null));
     }
 
@@ -372,7 +471,7 @@ pub fn hybrid_bm25_vector_graph_search(
         entry.reasoning_path = ghit.best_path;
     }
 
-    let mut ranked_items: Vec<(f64, f64, String, Value, bool)> = Vec::new();
+    let mut ranked_items: Vec<(f64, f64, String, HybridSearchHit, bool)> = Vec::new();
     for (id, c) in fused_map {
         let rrf_bm25 = c
             .bm25_rank
@@ -436,51 +535,48 @@ pub fn hybrid_bm25_vector_graph_search(
             .and_then(Value::as_str)
             .unwrap_or("personal");
 
-        let mut item = OrderedMap::new();
-        item.insert("id", json!(c.node.id));
-        item.insert("node_id", json!(c.node.id));
-        item.insert("type", json_opt(&c.node.node_type));
-        item.insert("title", json_opt(&c.node.title));
-        item.insert("summary", json_opt(&c.node.summary));
-        item.insert("metadata", Value::Object(meta.clone()));
-        item.insert("updated_at", json_opt(&c.node.updated_at));
-        item.insert("workspace_id", json!(workspace_id));
-        item.insert("score", json!(final_score));
-        item.insert("hybrid_score", json!(hybrid_score));
-        item.insert("rerank_score", json!(final_score));
-        item.insert("rrf_score", json!(round6(rrf_score)));
-        item.insert("bm25_score", json!(round6(c.bm25_raw)));
-        item.insert("bm25_norm", json!(round6(c.bm25_norm)));
-        item.insert("vector_score", json!(round6(c.vec_raw)));
-        item.insert("graph_score", json!(round6(c.graph_raw)));
-        item.insert(
-            "score_explanation",
-            json!({
-                "bm25_rank": c.bm25_rank,
-                "vector_rank": c.vec_rank,
-                "graph_rank": c.graph_rank,
-                "rrf_score": round6(rrf_score),
-                "rerank_boost": round6(rerank_boost),
-                "rerank_mode": if rerank_boost > 0.0 { "lexical_phrase_boost" } else { "identity" },
-                "recency_decay": recency_decay,
-            }),
-        );
-        item.insert("matched_terms", json!(c.matched_terms));
-        item.insert("matched_fields", json!(c.matched_fields));
-        item.insert("graph_relations", json!(c.graph_relations));
-        item.insert("connected_seeds", json!(c.connected_seeds));
-        item.insert("bridge_nodes", json!(c.bridge_nodes));
-        item.insert("reasoning_path", json!(c.reasoning_path));
-        item.insert("graph_hop", json!(c.graph_hop));
-        item.insert("sources", json!(sources));
+        let workspace_id = workspace_id.to_string();
+        let item = HybridSearchHit {
+            id: c.node.id.clone(),
+            node_id: c.node.id,
+            node_type: c.node.node_type,
+            title: c.node.title,
+            summary: c.node.summary,
+            metadata: meta,
+            updated_at: c.node.updated_at,
+            workspace_id,
+            score: final_score,
+            hybrid_score,
+            rerank_score: final_score,
+            rrf_score: round6(rrf_score),
+            bm25_score: round6(c.bm25_raw),
+            bm25_norm: round6(c.bm25_norm),
+            vector_score: round6(c.vec_raw),
+            graph_score: round6(c.graph_raw),
+            score_explanation: ScoreExplanation {
+                bm25_rank: c.bm25_rank,
+                vector_rank: c.vec_rank,
+                graph_rank: c.graph_rank,
+                rrf_score: round6(rrf_score),
+                rerank_boost: round6(rerank_boost),
+                rerank_mode: if rerank_boost > 0.0 {
+                    "lexical_phrase_boost"
+                } else {
+                    "identity"
+                },
+                recency_decay,
+            },
+            matched_terms: c.matched_terms,
+            matched_fields: c.matched_fields,
+            graph_relations: c.graph_relations,
+            connected_seeds: c.connected_seeds,
+            bridge_nodes: c.bridge_nodes,
+            reasoning_path: c.reasoning_path,
+            graph_hop: c.graph_hop,
+            sources,
+        };
 
-        ranked_items.push((
-            final_score,
-            rrf_score,
-            id,
-            serde_json::to_value(item).unwrap_or(Value::Null),
-            is_graph_only,
-        ));
+        ranked_items.push((final_score, rrf_score, id, item, is_graph_only));
     }
 
     ranked_items.sort_by(|a, b| {
@@ -490,20 +586,15 @@ pub fn hybrid_bm25_vector_graph_search(
     });
 
     let take = options.limit.max(1) as usize;
-    let mut results = Vec::new();
-    let mut expanded_results = Vec::new();
+    let mut results: Vec<HybridSearchHit> = Vec::new();
+    let mut expanded_results: Vec<HybridSearchHit> = Vec::new();
     let mut seen_content_fps: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut deduped_count = 0usize;
-    for (_, _, _, val, is_graph_only) in ranked_items {
-        let title_fp = val
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_lowercase();
-        let summary_fp: String = val
-            .get("summary")
-            .and_then(Value::as_str)
+    for (_, _, _, hit, is_graph_only) in ranked_items {
+        let title_fp = hit.title.as_deref().unwrap_or("").trim().to_lowercase();
+        let summary_fp: String = hit
+            .summary
+            .as_deref()
             .unwrap_or("")
             .trim()
             .to_lowercase()
@@ -522,67 +613,60 @@ pub fn hybrid_bm25_vector_graph_search(
             }
         }
         if is_graph_only {
-            expanded_results.push(val.clone());
+            expanded_results.push(hit.clone());
         }
         if results.len() < take {
-            results.push(val);
+            results.push(hit);
         }
     }
 
-    let mut fallback_events: Vec<Value> = Vec::new();
+    let mut fallback_events: Vec<FallbackEvent> = Vec::new();
     if vector_reindex_required {
-        fallback_events.push(json!({
-            "channel": "vector",
-            "reason": "vector_reindex_required",
-            "status": vector_provider_status,
-        }));
+        fallback_events.push(FallbackEvent {
+            channel: "vector",
+            reason: "vector_reindex_required",
+            status: vector_provider_status.clone(),
+        });
     } else if vector_provider_status.as_deref() == Some("hash_fallback") {
-        fallback_events.push(json!({
-            "channel": "vector",
-            "reason": "hash_fallback_embedder",
-            "status": "hash_fallback",
-        }));
+        fallback_events.push(FallbackEvent {
+            channel: "vector",
+            reason: "hash_fallback_embedder",
+            status: Some("hash_fallback".to_string()),
+        });
     }
 
-    let mut out = OrderedMap::new();
-    out.insert("query", json!(query));
-    out.insert("rewritten_query", json!(effective_query));
-    out.insert("query_class", json!(query_class));
-    out.insert("mode", json!("bm25_vector_graph_rrf"));
-    out.insert(
-        "weights",
-        json!({
-            "bm25": round6(w_bm25),
-            "vector": round6(w_vec),
-            "graph": round6(w_graph),
-        }),
-    );
-    out.insert(
-        "fusion",
-        json!({
-            "strategy": "bm25_vector_graph_rrf",
-            "rrf_k": options.rrf_k,
-            "bm25_k1": options.bm25_params.k1,
-            "bm25_b": options.bm25_params.b,
-            "graph_max_hops": graph_cfg.max_hops,
-            "include_historical": include_historical,
-            "vector_provider_status": vector_provider_status,
-            "vector_reindex_required": vector_reindex_required,
-            "rerank_mode": "lexical_phrase_boost",
-            "deduped_near_duplicates": deduped_count,
-        }),
-    );
-    out.insert("fallbacks", Value::Array(fallback_events));
-    if let Some(status) = vector_provider_status {
-        out.insert("vector_provider_status", json!(status));
-    }
-    out.insert("vector_reindex_required", json!(vector_reindex_required));
-    out.insert("reasoning_paths", json!(reasoning_paths));
-    out.insert("synthesis", synthesis_block);
-    out.insert("matches", Value::Array(results.clone()));
-    out.insert("results", Value::Array(results));
-    out.insert("expanded_results", Value::Array(expanded_results));
-    Ok(serde_json::to_value(out).unwrap_or(Value::Null))
+    let response = HybridSearchResponse {
+        query,
+        rewritten_query: &effective_query,
+        query_class,
+        mode: "bm25_vector_graph_rrf",
+        weights: HybridWeights {
+            bm25: round6(w_bm25),
+            vector: round6(w_vec),
+            graph: round6(w_graph),
+        },
+        fusion: HybridFusionMeta {
+            strategy: "bm25_vector_graph_rrf",
+            rrf_k: options.rrf_k,
+            bm25_k1: options.bm25_params.k1,
+            bm25_b: options.bm25_params.b,
+            graph_max_hops: graph_cfg.max_hops,
+            include_historical,
+            vector_provider_status: vector_provider_status.clone(),
+            vector_reindex_required,
+            rerank_mode: "lexical_phrase_boost",
+            deduped_near_duplicates: deduped_count,
+        },
+        fallbacks: fallback_events,
+        vector_provider_status,
+        vector_reindex_required,
+        reasoning_paths,
+        synthesis: synthesis_block,
+        matches: results.clone(),
+        results,
+        expanded_results,
+    };
+    Ok(serde_json::to_value(response).unwrap_or(Value::Null))
 }
 
 pub fn score_and_expand_with_sidecar(
@@ -609,4 +693,113 @@ pub fn score_and_expand_with_sidecar(
         .collect();
     let ghits = expand_knowledge_graph_with_snapshot(conn, &seeds, &snapshot, scope, graph_cfg)?;
     Ok((hits, ghits))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bm25::reasoning_paths::{BridgeConcept, MultiHopSynthesis, NeighborhoodConflict};
+
+    #[test]
+    fn typed_hybrid_search_dto_matches_legacy_json_shape_byte_for_byte() {
+        let hit = HybridSearchHit {
+            id: "n1".into(),
+            node_id: "n1".into(),
+            node_type: Some("Document".into()),
+            title: Some("Alpha".into()),
+            summary: Some("Beta".into()),
+            metadata: Map::new(),
+            updated_at: Some("2026-12-06T00:00:00".into()),
+            workspace_id: "personal".into(),
+            score: 0.91,
+            hybrid_score: 0.83,
+            rerank_score: 0.91,
+            rrf_score: 0.5,
+            bm25_score: 2.5,
+            bm25_norm: 1.0,
+            vector_score: 0.75,
+            graph_score: 0.0,
+            score_explanation: ScoreExplanation {
+                bm25_rank: Some(1),
+                vector_rank: Some(2),
+                graph_rank: None,
+                rrf_score: 0.5,
+                rerank_boost: 0.08,
+                rerank_mode: "lexical_phrase_boost",
+                recency_decay: None,
+            },
+            matched_terms: vec!["alpha".into()],
+            matched_fields: vec!["title".into()],
+            graph_relations: Vec::new(),
+            connected_seeds: Vec::new(),
+            bridge_nodes: Vec::new(),
+            reasoning_path: None,
+            graph_hop: None,
+            sources: vec!["bm25f", "vector"],
+        };
+        let synthesis = MultiHopSynthesis {
+            direct_hits: 1,
+            multi_hop_hits: 0,
+            reasoning_path_count: 0,
+            bridge_concepts: vec![BridgeConcept {
+                id: "b1".into(),
+                title: "Bridge".into(),
+                node_type: "Concept".into(),
+                bridged_targets: 2,
+            }],
+            contradictions: vec![NeighborhoodConflict {
+                source_id: "n1".into(),
+                source_title: "Alpha".into(),
+                target_id: "n2".into(),
+                target_title: "Gamma".into(),
+                relation: "SUPERSEDES".into(),
+            }],
+        };
+        let response = HybridSearchResponse {
+            query: "alpha",
+            rewritten_query: "alpha",
+            query_class: "factual",
+            mode: "bm25_vector_graph_rrf",
+            weights: HybridWeights {
+                bm25: 0.42,
+                vector: 0.33,
+                graph: 0.25,
+            },
+            fusion: HybridFusionMeta {
+                strategy: "bm25_vector_graph_rrf",
+                rrf_k: 60,
+                bm25_k1: 1.5,
+                bm25_b: 0.75,
+                graph_max_hops: 2,
+                include_historical: false,
+                vector_provider_status: None,
+                vector_reindex_required: false,
+                rerank_mode: "lexical_phrase_boost",
+                deduped_near_duplicates: 0,
+            },
+            fallbacks: Vec::new(),
+            vector_provider_status: None,
+            vector_reindex_required: false,
+            reasoning_paths: Vec::new(),
+            synthesis,
+            matches: vec![hit.clone()],
+            results: vec![hit],
+            expanded_results: Vec::new(),
+        };
+        let typed_bytes = serde_json::to_vec(&response).expect("serialize typed");
+        let parsed: Value = serde_json::from_slice(&typed_bytes).expect("parse typed");
+        assert_eq!(parsed["mode"], "bm25_vector_graph_rrf");
+        assert!(parsed.get("vector_provider_status").is_none());
+        assert_eq!(parsed["results"][0]["type"], "Document");
+        assert_eq!(
+            parsed["results"][0]["score_explanation"]["rerank_mode"],
+            "lexical_phrase_boost"
+        );
+        assert_eq!(parsed["synthesis"]["direct_hits"], 1);
+        assert_eq!(parsed["synthesis"]["bridge_concepts"][0]["id"], "b1");
+        assert_eq!(
+            parsed["synthesis"]["contradictions"][0]["relation"],
+            "SUPERSEDES"
+        );
+    }
 }

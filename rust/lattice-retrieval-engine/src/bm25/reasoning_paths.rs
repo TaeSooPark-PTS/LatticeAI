@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashMap};
 
 use lattice_core::{round6, NodeRow};
 use serde::Serialize;
-use serde_json::{json, Value};
 
 use super::graph_rag::GraphStructuralHit;
 use super::sidecar::Bm25SidecarIndex;
@@ -48,6 +47,15 @@ pub struct NeighborhoodConflict {
     pub target_id: String,
     pub target_title: String,
     pub relation: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MultiHopSynthesis {
+    pub direct_hits: usize,
+    pub multi_hop_hits: usize,
+    pub reasoning_path_count: usize,
+    pub bridge_concepts: Vec<BridgeConcept>,
+    pub contradictions: Vec<NeighborhoodConflict>,
 }
 
 pub fn is_conflict_or_supersede_relation(rel: &str) -> bool {
@@ -153,7 +161,7 @@ pub fn build_multi_hop_synthesis(
     raw_conflicts: &[(String, String, String)],
     sidecar: &Bm25SidecarIndex,
     extra_nodes: &HashMap<String, NodeRow>,
-) -> (Vec<ReasoningPath>, Value) {
+) -> (Vec<ReasoningPath>, MultiHopSynthesis) {
     let mut paths: Vec<ReasoningPath> = graph_hits
         .iter()
         .filter_map(|hit| hit.best_path.clone())
@@ -212,13 +220,13 @@ pub fn build_multi_hop_synthesis(
         }
     }
 
-    let synthesis = json!({
-        "direct_hits": direct_hits,
-        "multi_hop_hits": multi_hop_hits,
-        "reasoning_path_count": paths.len(),
-        "bridge_concepts": bridge_concepts,
-        "contradictions": contradictions,
-    });
+    let synthesis = MultiHopSynthesis {
+        direct_hits,
+        multi_hop_hits,
+        reasoning_path_count: paths.len(),
+        bridge_concepts,
+        contradictions,
+    };
     (paths, synthesis)
 }
 

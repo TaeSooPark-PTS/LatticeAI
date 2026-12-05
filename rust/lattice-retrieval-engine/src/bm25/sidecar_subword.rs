@@ -145,7 +145,8 @@ impl Bm25SidecarIndex {
                 + doc.tags_headings_lower.len()
                 + doc.body_lower.len()
                 + doc.title_norm.len();
-            bytes += doc.all_terms.iter().map(|t| t.len() + 24).sum::<usize>();
+            bytes +=
+                doc.all_term_ids.capacity() * std::mem::size_of::<lattice_core::intern::Symbol>();
             bytes += doc.wikilinks.iter().map(|t| t.len() + 24).sum::<usize>();
             bytes += doc.tags.iter().map(|t| t.len() + 24).sum::<usize>();
             let tf_entries =
@@ -155,14 +156,20 @@ impl Bm25SidecarIndex {
                 bytes += emb.capacity() * std::mem::size_of::<f32>();
             }
         }
-        for (term, list) in &self.postings {
-            bytes += term.len() + 32 + list.capacity() * std::mem::size_of::<PostingEntry>();
+        bytes += self.term_symbols.heap_bytes();
+        bytes += self.postings.capacity() * std::mem::size_of::<Vec<PostingEntry>>();
+        bytes += self.df.capacity() * std::mem::size_of::<usize>();
+        for list in &self.postings {
+            bytes += list.capacity() * std::mem::size_of::<PostingEntry>();
             bytes += list.iter().map(|e| e.node_id.len()).sum::<usize>();
         }
         bytes += self.edges.capacity() * std::mem::size_of::<CachedEdge>();
         for edge in &self.edges {
             bytes += edge.src.len() + edge.dst.len() + edge.rel.len();
         }
+        bytes += self.edge_nodes.heap_bytes();
+        bytes += self.edge_csr_offsets.len() * std::mem::size_of::<u32>();
+        bytes += self.edge_csr_indices.len() * std::mem::size_of::<u32>();
         bytes
     }
 
@@ -172,7 +179,9 @@ impl Bm25SidecarIndex {
             return Ok(());
         }
         self.edges.clear();
-        self.edge_adj.clear();
+        self.edge_nodes = lattice_core::intern::SymbolTable::new();
+        self.edge_csr_offsets = Box::new([]);
+        self.edge_csr_indices = Box::new([]);
         self.edges_too_large = false;
         self.edge_layout = detect_edge_columns(conn);
 
@@ -205,15 +214,34 @@ impl Bm25SidecarIndex {
                 weight: weight.unwrap_or(1.0).clamp(0.05, 5.0),
             })
         })?;
+        let mut buckets: Vec<Vec<u32>> = Vec::new();
         for edge_res in rows {
             let edge = edge_res?;
-            let idx = self.edges.len();
-            self.edge_adj.entry(edge.src.clone()).or_default().push(idx);
+            let idx = u32::try_from(self.edges.len()).unwrap_or(u32::MAX);
+            let src_sym = self.edge_nodes.intern(&edge.src).as_usize();
+            if src_sym >= buckets.len() {
+                buckets.resize_with(src_sym + 1, Vec::new);
+            }
+            buckets[src_sym].push(idx);
             if edge.dst != edge.src {
-                self.edge_adj.entry(edge.dst.clone()).or_default().push(idx);
+                let dst_sym = self.edge_nodes.intern(&edge.dst).as_usize();
+                if dst_sym >= buckets.len() {
+                    buckets.resize_with(dst_sym + 1, Vec::new);
+                }
+                buckets[dst_sym].push(idx);
             }
             self.edges.push(edge);
         }
+        let mut offsets = Vec::with_capacity(buckets.len() + 1);
+        let total_refs: usize = buckets.iter().map(Vec::len).sum();
+        let mut indices = Vec::with_capacity(total_refs);
+        offsets.push(0u32);
+        for bucket in buckets {
+            indices.extend(bucket);
+            offsets.push(u32::try_from(indices.len()).unwrap_or(u32::MAX));
+        }
+        self.edge_csr_offsets = offsets.into_boxed_slice();
+        self.edge_csr_indices = indices.into_boxed_slice();
         self.edges_sync_token = Some(token);
         Ok(())
     }
