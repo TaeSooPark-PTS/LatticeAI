@@ -689,3 +689,31 @@ pub mod tables;
 
 #[cfg(test)]
 mod tests;
+
+pub fn backup_database(
+    conn: &rusqlite::Connection,
+    destination: &std::path::Path,
+) -> Result<(), CoreError> {
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| {
+            CoreError::Io(format!(
+                "cannot create the backup directory {}: {err}",
+                parent.display()
+            ))
+        })?;
+    }
+    if destination.exists() {
+        std::fs::remove_file(destination).map_err(|err| {
+            CoreError::Io(format!(
+                "cannot replace the backup target {}: {err}",
+                destination.display()
+            ))
+        })?;
+    }
+    conn.execute_batch("PRAGMA wal_checkpoint(FULL)")?;
+    conn.execute(
+        "VACUUM INTO ?",
+        rusqlite::params![destination.to_string_lossy()],
+    )?;
+    Ok(())
+}

@@ -3,8 +3,8 @@ use std::path::Path;
 
 use rusqlite::{params, Connection};
 
-use crate::db::CoreError;
-use crate::graph_write::schema::backup_database;
+use lattice_store::backup_database;
+use lattice_store::CoreError;
 
 use super::{
     check_graph_integrity_scoped, detect_cycles, table_exists, IntegrityIssueKind, IntegrityReport,

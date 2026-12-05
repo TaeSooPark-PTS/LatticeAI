@@ -10,6 +10,7 @@
     "lattice-hnsw": { "layer": "L0", "enforce": true },
     "lattice-agent-parse": { "layer": "L0", "enforce": true },
     "lattice-core": { "layer": "L1", "enforce": true },
+    "lattice-graph-integrity": { "layer": "L1", "enforce": true },
     "lattice-store": { "layer": "L0", "enforce": true },
     "lattice-auth": { "layer": "L1", "enforce": true },
     "lattice-governance-core": { "layer": "L1", "enforce": true },
@@ -119,6 +120,11 @@
       "from": "lattice-chat-core",
       "to": "lattice-harness",
       "reason": "unit tests route chat turns and cloud providers through GatewayFactory"
+    },
+    {
+      "from": "lattice-graph-integrity",
+      "to": "lattice-core",
+      "reason": "fault-injection integration tests bootstrap the graph schema from lattice-core"
     },
     {
       "from": "lattice-hnsw",

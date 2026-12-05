@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-core`의 지식 그래프 무결성 검사·안전 복구 엔진(`integrity/`, 1,460줄)을 병렬 L1 크레이트 `lattice-graph-integrity`로 분리(`backup_database`는 `lattice-store`로 이동 후 재수출 유지)했습니다. 줄 수 기준 임계 경로가 77,228줄에서 **75,768줄**(24.9%, 47개 크레이트 `cargo xtask layers` 경고 0건)로 내려가 WP2.5 목표(약 76K)를 달성했습니다.
+
 - `lattice-retrieval`(12.2K줄)의 `memory_api/`와 `command_center_api/`(5.6K줄)를 병렬 L3 크레이트 `lattice-api-memory`로 분리하고 `lattice-host`가 직접 마운트하도록 전환했습니다. 줄 수 기준 임계 경로가 80,181줄에서 **77,228줄**(25.4%, 46개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
 
 - `lattice-chat`의 검색 엔진 무의존 모듈(`inference/`, `worker.rs`, `boundary.rs`, `contracts.rs`, `sse.rs`, `stream.rs`, `redact.rs`, `pyvalue.rs` 및 `cloud/{adapter,budget,cli_backend,expansion,provider}.rs`, 약 5.3K줄)을 L2 크레이트 `lattice-chat-core`로 분리(`lattice-retrieval-engine`과 병렬 컴파일, `lattice_chat::*` 재수출 유지)했습니다. `lattice-chat`이 임계 경로에서 빠지며 전체 줄 수 기준 임계 경로가 82,415줄에서 **80,181줄**(26.4%, 45개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.

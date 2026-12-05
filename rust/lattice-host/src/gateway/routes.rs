@@ -64,7 +64,7 @@ pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Respons
             &db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         ) {
-            Ok(conn) => match lattice_core::integrity::check_graph_integrity(&conn) {
+            Ok(conn) => match lattice_graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,
                     "healthy": rep.healthy,

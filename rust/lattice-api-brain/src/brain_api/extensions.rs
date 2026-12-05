@@ -12,15 +12,15 @@ use lattice_core::entity_resolution_ext::{
     evaluate_merge_candidates, execute_audited_entity_merge, list_entity_merges,
     rollback_entity_merge_in_workspace,
 };
-use lattice_core::integrity::{
-    check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
-};
 use lattice_core::learning_loop::{
     list_corrections, record_knowledge_correction, revert_knowledge_correction_in_workspace,
     update_correction_status_in_workspace, CorrectionStatus, CorrectionTargetKind,
     RecordCorrectionRequest,
 };
 use lattice_core::temporal::query_temporal_timeline;
+use lattice_graph_integrity::{
+    check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
+};
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 

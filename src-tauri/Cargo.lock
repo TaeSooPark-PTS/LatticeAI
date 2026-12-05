@@ -2884,6 +2884,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",
+ "lattice-graph-integrity",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
  "rusqlite",
@@ -3127,6 +3128,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-graph-integrity"
+version = "15.4.0"
+dependencies = [
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lattice-harness"
 version = "15.4.0"
 dependencies = [
@@ -3176,6 +3187,7 @@ dependencies = [
  "lattice-computer",
  "lattice-core",
  "lattice-gateway-core",
+ "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",

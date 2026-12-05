@@ -23,6 +23,7 @@ reqwest = { workspace = true }
 # The native lanes: the gateway answers them itself out of the read-only store
 # instead of proxying them to the Python worker.
 lattice-core = { workspace = true }
+lattice-graph-integrity = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-retrieval = { workspace = true }
 lattice-retrieval-state = { workspace = true }

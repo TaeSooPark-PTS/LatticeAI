@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use lattice_core::graph_write::schema::bootstrap;
-use lattice_core::integrity::{
+use lattice_graph_integrity::{
     check_graph_integrity, execute_integrity_repair, IntegrityIssueKind, RepairOptions,
 };
 use rusqlite::Connection;
@@ -160,7 +160,7 @@ fn fault_injection_detects_all_corruption_patterns_and_repairs_safely() {
 
 #[test]
 fn workspace_scoped_integrity_repair_isolates_other_workspaces() {
-    use lattice_core::integrity::check_graph_integrity_scoped;
+    use lattice_graph_integrity::check_graph_integrity_scoped;
 
     let mut conn = Connection::open_in_memory().expect("in-memory sqlite");
     {

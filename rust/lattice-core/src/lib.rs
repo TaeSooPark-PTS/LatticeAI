@@ -13,7 +13,6 @@ pub mod entity_resolution;
 #[path = "entity_resolution/mod.rs"]
 pub mod entity_resolution_ext;
 pub mod graph_write;
-pub mod integrity;
 pub mod intern;
 pub mod learning_loop;
 pub mod llm_http;

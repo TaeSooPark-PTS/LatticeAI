@@ -1,4 +1,4 @@
-use rusqlite::{Connection, Transaction};
+use rusqlite::Transaction;
 
 use crate::db::CoreError;
 
@@ -688,27 +688,4 @@ pub fn schema_versions() -> serde_json::Value {
     serde_json::Value::Object(map)
 }
 
-pub fn backup_database(conn: &Connection, destination: &std::path::Path) -> Result<(), CoreError> {
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| {
-            CoreError::Io(format!(
-                "cannot create the backup directory {}: {err}",
-                parent.display()
-            ))
-        })?;
-    }
-    if destination.exists() {
-        std::fs::remove_file(destination).map_err(|err| {
-            CoreError::Io(format!(
-                "cannot replace the backup target {}: {err}",
-                destination.display()
-            ))
-        })?;
-    }
-    conn.execute_batch("PRAGMA wal_checkpoint(FULL)")?;
-    conn.execute(
-        "VACUUM INTO ?",
-        rusqlite::params![destination.to_string_lossy()],
-    )?;
-    Ok(())
-}
+pub use lattice_store::backup_database;
