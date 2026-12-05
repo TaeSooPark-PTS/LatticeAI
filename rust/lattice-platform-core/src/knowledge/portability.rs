@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::routing::{get, post};
@@ -55,7 +55,10 @@ pub struct PortabilityState {
     pub config: Arc<RuntimeConfig>,
     pub identity: Arc<DeviceIdentity>,
     pub graph: Option<lattice_core::graph_write::GraphWriter>,
+    pub on_database_restored: Option<RestoredDatabaseHook>,
 }
+
+pub type RestoredDatabaseHook = Arc<dyn Fn(&Path) + Send + Sync>;
 
 impl PortabilityState {
     pub fn new(auth: Arc<AuthState>, config: RuntimeConfig) -> Self {
@@ -67,6 +70,7 @@ impl PortabilityState {
             config: Arc::new(config),
             identity,
             graph: None,
+            on_database_restored: None,
         }
     }
 

@@ -241,7 +241,9 @@ impl PreparedRestore {
             }
             return Err(err);
         }
-        lattice_retrieval_engine::native_hnsw::invalidate_db(&live);
+        if let Some(hook) = &state.on_database_restored {
+            hook(&live);
+        }
         Ok(result)
     }
 

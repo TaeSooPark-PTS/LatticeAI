@@ -8,6 +8,7 @@ existed at that release.
 
 ## [Unreleased]
 
+- `lattice-platform-core` no longer depends on the retrieval engine. Archive restore calls an injected `on_database_restored` hook, and the host points it at the native HNSW cache invalidation, so restored vectors are still searchable immediately. The line-count critical path fell from 128,963 to 110,407 lines (base, core, agent, platform, host).
 - The HNSW layer search marks visited nodes in a bitset instead of a randomly seeded `HashSet`. The query benchmark is now deterministic across runs and takes 554,747 instructions instead of 1,548,424 for 5,000 vectors, with identical results.
 - Split the agent-free platform domains into `lattice-platform-core`: workspace, admin, model setup, knowledge portability, the SPA shell, the HTTP reply helpers, and the review-queue core. `lattice-platform` keeps the tool surface and the governance handlers that call the agent kernel, and re-exports the core modules at their old paths. The durable-workflow database file name moved to `lattice_base::paths` so the backup code needs no agent dependency. `cargo xtask move-proof` matches all 2,120 function bodies with no edits, and the line-count critical path fell from 143,269 to 128,963 lines; `cargo xtask layers` tracks the new `lattice-platform` to `lattice-platform-core` edge as its one warning.
 

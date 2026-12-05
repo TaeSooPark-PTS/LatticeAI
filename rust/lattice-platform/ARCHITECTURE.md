@@ -63,7 +63,10 @@ those call the kernel. It re-exports every core module at its old
 `cargo xtask layers` reports it as the one tracked warning until a port
 replaces it. The durable-workflow database file name now lives in
 `lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME`, so the backup code in the
-core crate no longer reaches into the agent kernel for it.
+core crate no longer reaches into the agent kernel for it. The core crate does
+not depend on the retrieval engine either: after an archive restore it calls
+`PortabilityState::on_database_restored`, and the host sets that hook to
+`native_hnsw::invalidate_db`, so restored vectors are searchable at once.
 
 ## Product surface vs kernel vs truth
 

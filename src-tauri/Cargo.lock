@@ -3235,7 +3235,6 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-render",
- "lattice-retrieval-engine",
  "lattice-sys",
  "libc",
  "reqwest",

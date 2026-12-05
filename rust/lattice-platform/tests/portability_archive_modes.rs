@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::db::{RuntimeConfig, Store};
@@ -16,6 +16,7 @@ struct Node {
     store: Arc<Store>,
     origin: String,
     server: tokio::task::JoinHandle<()>,
+    restored: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Drop for Node {
@@ -39,6 +40,11 @@ impl Node {
         auth.require_auth = false;
         let mut state = PortabilityState::new(AuthState::with_clock(auth, Clock::system()), config);
         state.graph = Some(graph);
+        let restored = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&restored);
+        state.on_database_restored = Some(Arc::new(move |path: &Path| {
+            seen.lock().unwrap().push(path.to_path_buf());
+        }));
         let server = portability::router(state);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -48,6 +54,7 @@ impl Node {
             store,
             origin,
             server,
+            restored,
         }
     }
 
@@ -138,12 +145,15 @@ async fn replacement_preview_and_apply_require_the_right_mode_and_confirmation()
         assert_eq!(preview["preview"]["resulting_counts"]["nodes"], 1);
     }
     assert_eq!(node.scalar::<i64>("SELECT COUNT(*) FROM nodes"), 2);
+    assert!(node.restored.lock().unwrap().is_empty());
     let mut body = archive_body(&path);
     body["confirm"] = json!(true);
     let (status, applied) = node.call(RESTORE, body).await;
     assert_eq!(status, 200, "{applied}");
     assert_eq!(node.scalar::<i64>("SELECT COUNT(*) FROM nodes"), 1);
     assert!(Path::new(applied["pre_restore_backup"].as_str().unwrap()).is_file());
+    let graph_db = node.path().join("knowledge_graph.sqlite");
+    assert_eq!(*node.restored.lock().unwrap(), vec![graph_db]);
 }
 
 #[tokio::test]

@@ -268,6 +268,8 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
+    portability_state.on_database_restored =
+        Some(Arc::new(lattice_retrieval::native_hnsw::invalidate_db));
 
     let governance = state.governance.clone();
 

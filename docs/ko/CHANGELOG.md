@@ -7,6 +7,7 @@
 
 ## [Unreleased]
 
+- `lattice-platform-core`가 더 이상 검색 엔진에 의존하지 않습니다. 아카이브 복원은 주입된 `on_database_restored` 훅을 호출하고 호스트가 이를 네이티브 HNSW 캐시 무효화에 연결하므로, 복원한 벡터는 여전히 바로 검색됩니다. 줄 수 기준 임계 경로는 128,963줄에서 110,407줄(base, core, agent, platform, host)로 줄었습니다.
 - HNSW 층 탐색이 방문한 노드를 무작위 시드 `HashSet` 대신 비트셋에 표시합니다. 질의 벤치는 실행마다 같은 값을 내며 5,000벡터 기준 명령어 수가 1,548,424개에서 554,747개로 줄었고 결과는 같습니다.
 - 에이전트와 무관한 플랫폼 도메인을 `lattice-platform-core`로 분리했습니다. 워크스페이스, 관리, 모델 설정, 지식 이동, SPA 셸, HTTP 응답 도우미, 검토 대기열 핵심부가 여기에 있습니다. `lattice-platform`은 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기를 유지하고 핵심 모듈을 예전 경로로 다시 내보냅니다. 백업 코드가 에이전트에 의존하지 않도록 중단 후 재개 가능한 워크플로 데이터베이스 파일 이름을 `lattice_base::paths`로 옮겼습니다. `cargo xtask move-proof`가 함수 본문 2,120개를 변경 없이 대조했고, 줄 수 기준 임계 경로는 143,269줄에서 128,963줄로 줄었습니다. `cargo xtask layers`는 새 `lattice-platform`에서 `lattice-platform-core`로 가는 간선을 경고 한 건으로 추적합니다.
 
