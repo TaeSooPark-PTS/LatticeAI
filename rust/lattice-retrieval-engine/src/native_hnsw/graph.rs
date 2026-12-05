@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::links::{layer_cap, NeighborLinks};
 use super::rows::BlockRows;
 use super::simd::{dot, normalize};
+use super::visited::VisitedSlots;
 
 pub const MAX_NEIGHBORS: usize = 24;
 pub const MAX_NEIGHBORS_LAYER0: usize = 48;
@@ -210,7 +211,7 @@ impl NativeHnswGraph {
         include_deleted: bool,
     ) -> Vec<ScoredSlot> {
         let ef = ef.max(1);
-        let mut visited: HashSet<usize> = HashSet::with_capacity(ef * 8);
+        let mut visited = VisitedSlots::with_slots(self.meta.len());
         let mut candidates = BinaryHeap::new();
         let mut results: BinaryHeap<MinScored> = BinaryHeap::new();
         for entry in entries {

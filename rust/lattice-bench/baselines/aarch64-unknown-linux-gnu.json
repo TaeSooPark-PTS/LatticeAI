@@ -9,6 +9,6 @@
     "instructions::agent::parse_sse events_2k": 24088516,
     "instructions::ingest::chunk_markdown markdown_1mb": 455212650,
     "instructions::retrieval::bm25_query corpus_2k": 32469186,
-    "instructions::retrieval::hnsw_query vectors_5k": 1548424
+    "instructions::retrieval::hnsw_query vectors_5k": 554747
   }
 }

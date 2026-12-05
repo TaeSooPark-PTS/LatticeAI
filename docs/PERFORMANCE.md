@@ -210,6 +210,8 @@ scripts/instruction_bench.sh update
 
 The arm64 Linux reference was measured on the product tree at `17aa37c5`, before the ingestion crate split, with the checked-in benchmark wrappers and ThinLTO. Each checkout has its own Docker target volume so switching between a control tree and a candidate cannot reuse compiled workspace crates from the other checkout. Callgrind starts counting on entry to a Gungraun wrapper. The action and SSE loops run in separate non-inlined functions so nested iterator code cannot toggle counting inside that wrapper. With the previous wrappers, the same product build reported 151 instructions for 100 actions and 38 for 2,000 SSE frames. With the corrected wrappers the counts are 11,159,441 and 24,088,516. Prompt compilation in that product tree also computes the stable-prefix hashes and takes 84,558 instructions, compared with 5,542 in the earlier reference.
 
+The HNSW layer search used to track visited nodes in a `HashSet<usize>` with the standard random hasher. Its instruction count then depended on the per-process seed, and two runs of the same tree differed by 3.2%, past the 1% tolerance. The search now marks visited slots in a bitset sized to the graph (`native_hnsw/visited.rs`). Two consecutive runs both report 554,747 instructions for the 5,000-vector query, down from 1,548,424, and the layout parity test confirms the same results and snapshot bytes. Only that entry of the baseline was re-recorded.
+
 ## Historical Reference Baselines (Retired Python Harnesses)
 
 > **Dated snapshots (not runnable today).** Preserved for cross-era context

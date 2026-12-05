@@ -6,6 +6,7 @@ mod rows;
 pub mod simd;
 pub mod snapshot;
 pub mod snapshot_v2;
+mod visited;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
