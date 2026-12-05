@@ -117,7 +117,7 @@ pub fn recall_with_query_vector(
     semantic_degraded: Option<&str>,
 ) -> Result<OrderedMap, CoreError> {
     let q = lattice_core::pytext::strip(query);
-    let now_secs = crate::routes::naive_local_now();
+    let now_secs = crate::clock::naive_local_now();
     let ranking = TemporalRanking::from_env();
     let search_q = crate::temporal::search_text_for(&q, now_secs, &ranking);
     let tokens = query_tokens(&search_q);

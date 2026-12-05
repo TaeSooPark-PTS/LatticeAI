@@ -3,9 +3,7 @@
 pub use lattice_retrieval_engine::*;
 
 pub mod collections_api;
-pub mod command_center_api;
 pub mod knowledge_graph_api;
-pub mod memory_api;
 pub mod routes;
 pub mod search_api;
 

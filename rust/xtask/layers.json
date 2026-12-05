@@ -33,6 +33,7 @@
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-retrieval-state": { "layer": "L2", "enforce": true },
     "lattice-api-brain": { "layer": "L3", "enforce": true },
+    "lattice-api-memory": { "layer": "L3", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
     "lattice-platform-tools": { "layer": "L3", "enforce": true },
@@ -103,6 +104,11 @@
       "from": "lattice-platform",
       "to": "lattice-platform-knowledge",
       "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
+    },
+    {
+      "from": "lattice-retrieval",
+      "to": "lattice-api-memory",
+      "reason": "integration parity tests exercise memory and command center routes alongside search and knowledge graph surfaces"
     },
     {
       "from": "lattice-retrieval",

@@ -396,6 +396,31 @@ fn status_of(status: u16) -> StatusCode {
 mod request_parse;
 pub use request_parse::*;
 
+pub const SORT_BY_EXPECTED: &str = "'relevance', 'newest' or 'auto'";
+
+pub fn literal_error(
+    source: &str,
+    name: &str,
+    expected: &str,
+    input: &str,
+) -> axum::response::Response {
+    let mut entry = lattice_auth::OrderedMap::new();
+    entry.insert("type", serde_json::json!("literal_error"));
+    entry.insert("loc", serde_json::json!([source, name]));
+    entry.insert(
+        "msg",
+        serde_json::json!(format!("Input should be {expected}")),
+    );
+    entry.insert("input", serde_json::json!(input));
+    entry.insert("ctx", serde_json::json!({ "expected": expected }));
+    let rendered = serde_json::to_string(&entry).unwrap_or_default();
+    lattice_auth::response::json_response(
+        axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+        &format!("{{\"detail\":[{rendered}]}}"),
+        None,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

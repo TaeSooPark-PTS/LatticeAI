@@ -27,6 +27,7 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 lattice-api-brain = { workspace = true }
+lattice-api-memory = { workspace = true }
 tempfile = { workspace = true }
 # Fixture replay talks to a real loopback listener (WP-R5/R6).
 reqwest = { workspace = true }

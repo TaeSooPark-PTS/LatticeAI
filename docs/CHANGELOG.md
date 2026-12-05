@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Split `lattice-retrieval` (12.2K lines) further by extracting `memory_api/` and `command_center_api/` (5.6K lines) into the parallel L3 crate `lattice-api-memory`, mounted directly by `lattice-host`. Lowered the line-count critical path from 80,181 to **77,228 lines** (25.4%, 46 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Extracted the retrieval-engine-free chat primitives (`inference/`, `worker.rs`, `boundary.rs`, `contracts.rs`, `sse.rs`, `stream.rs`, `redact.rs`, `pyvalue.rs`, and `cloud/{adapter,budget,cli_backend,expansion,provider}.rs`, ~5.3K lines) out of `lattice-chat` into the L2 crate `lattice-chat-core` (compiling in parallel with `lattice-retrieval-engine`, re-exported at `lattice_chat::*`). `lattice-chat` drops out of the critical path, lowering the overall line-count critical path from 82,415 to **80,181 lines** (26.4%, 45 workspace crates checked with 0 warnings in `cargo xtask layers`).
 
 - Split `lattice-platform` (20.6K lines) by extracting `toolsurface/` (`agent_registry`, `agents`, `computer_use`, `generated_catalogs`, `marketplace`, `mcp`, `plugins`, `tools`, 11.1K lines) into the parallel L3 crate `lattice-platform-tools`, decoupled from `governance/` via the `WorkflowToolExecutor` port on `GovernanceState` and `WorkflowDesignerState`. `lattice-platform` and `lattice-agent` drop out of the critical path (now 74.5K lines on the agent/platform chain), lowering the overall line-count critical path from 84,038 to **82,415 lines** (27.1%, 44 workspace crates checked with 0 warnings in `cargo xtask layers`).

@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_api_memory::memory_api::shared::BrainState;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::{types::IngestContentRequest, GraphWriter};
@@ -9,7 +10,6 @@ use lattice_retrieval::communities::{
     communities_for, compute, hierarchy, leiden, load_input, load_persisted, modularity,
     persist_communities, WeightedGraph,
 };
-use lattice_retrieval::memory_api::shared::BrainState;
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 

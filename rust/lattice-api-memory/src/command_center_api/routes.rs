@@ -5,9 +5,8 @@ use axum::Router;
 
 use crate::memory_api::shared::{ok_json, BrainState, Query};
 use crate::memory_api::wsos;
-use crate::search_api::literal_error;
-use crate::search_api::temporal_params::SORT_BY_EXPECTED;
 use crate::temporal::{SortBy, TemporalRanking};
+use lattice_retrieval_state::shared::{literal_error, SORT_BY_EXPECTED};
 
 use super::briefing;
 use super::search::{self, SearchRequest};
@@ -86,7 +85,7 @@ async fn command_search(State(state): State<BrainState>, request: Request) -> Re
     let doc = wsos::load(state.store(), state.data_dir());
     let enable_graph = state.graph_enabled();
     let now_secs =
-        lattice_core::parse_iso(Some(&now)).unwrap_or_else(crate::routes::naive_local_now);
+        lattice_core::parse_iso(Some(&now)).unwrap_or_else(crate::clock::naive_local_now);
     let ranking = TemporalRanking::from_env().with_request(sort_by, false, None, None);
     match state
         .read(move |conn| {

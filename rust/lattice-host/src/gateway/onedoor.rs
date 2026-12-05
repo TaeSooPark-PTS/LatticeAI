@@ -161,7 +161,7 @@ impl OneDoorState {
         let resolver = Arc::new(workspace_state.resolver());
         let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));
-        lattice_retrieval::memory_api::wsos::install_state_writer(shared_writer.clone());
+        lattice_api_memory::memory_api::wsos::install_state_writer(shared_writer.clone());
         lattice_agent::kernel::proposals::install_document_writer(shared_writer);
         let hooks = HooksStore::open(&data_dir);
         let loop_config =
@@ -287,7 +287,7 @@ impl SharedStateWriter {
     }
 }
 
-impl lattice_retrieval::memory_api::wsos::StateWriter for SharedStateWriter {
+impl lattice_api_memory::memory_api::wsos::StateWriter for SharedStateWriter {
     fn mutate(&self, body: &mut dyn FnMut(&mut serde_json::Value)) -> Result<(), String> {
         self.apply(body)
     }

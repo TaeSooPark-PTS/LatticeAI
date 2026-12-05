@@ -8,7 +8,7 @@ use axum::response::Response;
 use super::{detail, ok, optional, required, run, FieldSpec, Kind, Model, RetrievalApiState};
 use crate::communities::global_search::{DEFAULT_MAX_COMMUNITIES, MAX_COMMUNITIES_CAP};
 use crate::communities::{communities_for, global_search, GlobalSearchRequest};
-use crate::memory_api::shared::now_iso;
+use lattice_retrieval_state::shared::now_iso;
 
 pub(crate) const GLOBAL_REQUEST: &[FieldSpec] = &[
     required("query", Kind::Str(1)),

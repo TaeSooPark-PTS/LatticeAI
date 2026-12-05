@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use lattice_retrieval::memory_api::wsos::{
+use lattice_api_memory::memory_api::wsos::{
     delete_memory, install_state_writer, mutate_state, record_review_event, save_state,
     state_writer, StateWriter, REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT,
     REVIEW_TIMELINE_AREA,

@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 lattice-core = { workspace = true }
+lattice-api-memory = { workspace = true }
 lattice-retrieval = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 rusqlite = { workspace = true }

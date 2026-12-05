@@ -2894,6 +2894,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-api-memory"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-core",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-audit"
 version = "15.4.0"
 dependencies = [
@@ -3152,6 +3169,7 @@ dependencies = [
  "http-body",
  "lattice-agent",
  "lattice-api-brain",
+ "lattice-api-memory",
  "lattice-auth",
  "lattice-backends",
  "lattice-chat",

@@ -2,8 +2,8 @@ use lattice_api_brain::brain_api;
 use lattice_api_brain::chronicle_api;
 use lattice_api_brain::evidence_api;
 use lattice_api_brain::garden_api;
-use lattice_retrieval::command_center_api;
-use lattice_retrieval::memory_api;
+use lattice_api_memory::command_center_api;
+use lattice_api_memory::memory_api;
 use serde_json::Value;
 use std::path::PathBuf;
 

@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+use lattice_api_memory::memory_api;
 use lattice_core::graph_write::schema::bootstrap;
 use lattice_core::{CoreError, LocalEmbeddingModel};
-use lattice_retrieval::memory_api;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 

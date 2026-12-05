@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-retrieval`(12.2K줄)의 `memory_api/`와 `command_center_api/`(5.6K줄)를 병렬 L3 크레이트 `lattice-api-memory`로 분리하고 `lattice-host`가 직접 마운트하도록 전환했습니다. 줄 수 기준 임계 경로가 80,181줄에서 **77,228줄**(25.4%, 46개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
+
 - `lattice-chat`의 검색 엔진 무의존 모듈(`inference/`, `worker.rs`, `boundary.rs`, `contracts.rs`, `sse.rs`, `stream.rs`, `redact.rs`, `pyvalue.rs` 및 `cloud/{adapter,budget,cli_backend,expansion,provider}.rs`, 약 5.3K줄)을 L2 크레이트 `lattice-chat-core`로 분리(`lattice-retrieval-engine`과 병렬 컴파일, `lattice_chat::*` 재수출 유지)했습니다. `lattice-chat`이 임계 경로에서 빠지며 전체 줄 수 기준 임계 경로가 82,415줄에서 **80,181줄**(26.4%, 45개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
 
 - `lattice-platform`(20.6K줄)의 `toolsurface/`(`agent_registry`, `agents`, `computer_use`, `generated_catalogs`, `marketplace`, `mcp`, `plugins`, `tools`, 11.1K줄)를 병렬 L3 크레이트 `lattice-platform-tools`로 분리하고 `GovernanceState`·`WorkflowDesignerState`의 `WorkflowToolExecutor` 포트로 `governance/`와 결합을 끊었습니다. 에이전트·플랫폼 사슬이 약 74.5K줄로 내려가 임계 경로에서 빠지며 전체 줄 수 기준 임계 경로가 84,038줄에서 **82,415줄**(27.1%, 44개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.

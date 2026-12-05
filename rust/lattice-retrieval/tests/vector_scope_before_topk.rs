@@ -184,7 +184,7 @@ fn the_scoped_hybrid_search_keeps_in_scope_vector_hits() {
 fn workspace_recall_blends_the_in_scope_vector_hit() {
     let model = LocalEmbeddingModel::new(384);
     let conn = crowded_brain(&model);
-    let out = lattice_retrieval::memory_api::recall::recall(
+    let out = lattice_api_memory::memory_api::recall::recall(
         &conn,
         &json!({}),
         true,
