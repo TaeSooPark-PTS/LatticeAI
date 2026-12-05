@@ -29,7 +29,7 @@ use lattice_ingest::{
     sync_document_incremental, DebouncedWatchConfig, DebouncedWatchEngine, IncrementalSyncRequest,
     RawFsChange, WatchConfig,
 };
-use lattice_retrieval::rag_eval_grounded::run_separated_rag_evaluation;
+use lattice_retrieval_eval::rag_eval_grounded::run_separated_rag_evaluation;
 use serde_json::{json, Map};
 
 #[test]

@@ -24,11 +24,11 @@ use lattice_retrieval::bm25::{
     bm25f_search, bm25f_search_with_options, cached_sidecar_stats, hybrid_bm25_vector_graph_search,
     load_scoped_corpus, Bm25fParams, GraphRagOptions, SidecarCachePool, DEFAULT_MAX_CACHE_BYTES,
 };
-use lattice_retrieval::rag_eval::run_default_rag_evaluation;
 use lattice_retrieval::service::Scope;
 use lattice_retrieval::vector::{
     vector_search, vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
+use lattice_retrieval_eval::rag_eval::run_default_rag_evaluation;
 use rusqlite::{params, Connection};
 use serde_json::Value;
 

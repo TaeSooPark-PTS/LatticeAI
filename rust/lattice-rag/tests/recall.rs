@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievalQuery, Retriever};
 use lattice_rag::{GraphSource, HashEmbedder, HybridRetriever};
-use lattice_retrieval::rag_eval::{build_default_eval_fixture, recall_at_k};
+use lattice_retrieval_eval::rag_eval::{build_default_eval_fixture, recall_at_k};
 use rusqlite::Connection;
 
 const WORKSPACE: &str = "ws-eval";
 
-fn fixture() -> (Connection, Vec<lattice_retrieval::rag_eval::RagEvalCase>) {
+fn fixture() -> (
+    Connection,
+    Vec<lattice_retrieval_eval::rag_eval::RagEvalCase>,
+) {
     let (conn, _, cases) = build_default_eval_fixture(WORKSPACE, 300).expect("fixture");
     (conn, cases)
 }

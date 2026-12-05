@@ -144,7 +144,7 @@ Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgr
 - 직접 변이(mutation)보다 재투영(reprojection) 우선
 - 롤백 경로 유지(`rollback_entity_consolidation`, 되돌릴 수 있는 폴더 재구성)
 - 동치성 및 이중 시간(bi-temporal) / 엔티티 해결 불변성 유지(`rust/lattice-core/src/{temporal.rs,entity_resolution.rs}`)
-- 주장(claim) 단위 그라운딩, 대체된(superseded) 사실 배제, 분리된 RAG 평가 게이트 유지(`rust/lattice-retrieval-engine/src/grounding.rs`, `rust/lattice-retrieval/src/rag_eval_grounded.rs`)
+- 주장(claim) 단위 그라운딩, 대체된(superseded) 사실 배제, 분리된 RAG 평가 게이트 유지(`rust/lattice-retrieval-engine/src/grounding.rs`, `rust/lattice-retrieval-eval/src/rag_eval_grounded.rs`)
 - 파일 및 브라우저 요청의 권한 검사는 `lattice-ingest`에서 수행한다. 폴더 감시 결과 대조, 청크 단위 증분 동기화, 표·페이지·OCR 출처는 `rust/lattice-ingest-core/src/{incremental_watch.rs,incremental_sync/,document_structure.rs}`에서 유지하며, 저장은 기존 `GraphWriter`를 거친다.
 - 읽기 호환성 보존
 - 마이그레이션 안전성 보존

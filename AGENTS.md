@@ -154,7 +154,7 @@ Knowledge Graph changes must:
 - Prefer reprojection over mutation
 - Keep rollback paths available (`rollback_entity_consolidation`, reversible folder reorganization)
 - Maintain equivalence and bi-temporal / entity-resolution invariants (`rust/lattice-core/src/{temporal.rs,entity_resolution.rs}`)
-- Preserve claim-level grounding, superseded exclusion, and separated RAG evaluation gates (`rust/lattice-retrieval-engine/src/grounding.rs`, `rust/lattice-retrieval/src/rag_eval_grounded.rs`)
+- Preserve claim-level grounding, superseded exclusion, and separated RAG evaluation gates (`rust/lattice-retrieval-engine/src/grounding.rs`, `rust/lattice-retrieval-eval/src/rag_eval_grounded.rs`)
 - Keep file and browser request authorization in `lattice-ingest`. Preserve watch reconciliation, chunk-level incremental sync, and table, page, and OCR provenance in `rust/lattice-ingest-core/src/{incremental_watch.rs,incremental_sync/,document_structure.rs}`. Persist through the existing `GraphWriter`.
 - Preserve read compatibility
 - Preserve migration safety

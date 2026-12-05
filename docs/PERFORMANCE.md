@@ -14,7 +14,7 @@
 Build the host example and run it against an installed GGUF and a local llama.cpp server binary. Supply the digest from the model publisher. The runner verifies the file before starting the engine on a temporary loopback port with a per-run API key. The `schema` command prints the machine-readable report contract.
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml --release -p lattice-host --example perf_bench
+cargo build --manifest-path rust/Cargo.toml --release -p lattice-perf --example perf_bench
 rust/target/release/examples/perf_bench schema
 rust/target/release/examples/perf_bench run --llama-server "$LLAMA_SERVER" --model-file "$GGUF" --model-sha256 "$MODEL_SHA256" --engine-arg --parallel --engine-arg 1
 ```

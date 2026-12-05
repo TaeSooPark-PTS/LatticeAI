@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use super::workloads::ReplayCase;
 use lattice_agent::kernel::transcript::compact_transcript;
 
-use crate::gateway::agent_bind::product_policy_table;
+use lattice_host::gateway::agent_bind::product_policy_table;
 
 const RECORDING: &str = include_str!("../../../fixtures/agent_loop/golden/trajectories.json");
 const NEXT_STEP: &str = "Execute the next step.";

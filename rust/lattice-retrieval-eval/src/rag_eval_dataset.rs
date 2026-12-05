@@ -3,6 +3,7 @@ use std::path::Path;
 
 use lattice_core::graph_write::schema::bootstrap;
 use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_retrieval::memory_api;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
@@ -147,7 +148,7 @@ fn document_metadata(doc: &RagEvalDatasetDocument) -> serde_json::Map<String, se
 }
 
 pub fn eval_passage_text(doc: &RagEvalDatasetDocument) -> String {
-    crate::memory_api::kg::vector_text_for_node(&doc.title, &doc.text, &document_metadata(doc))
+    memory_api::kg::vector_text_for_node(&doc.title, &doc.text, &document_metadata(doc))
 }
 
 pub fn seed_versioned_dataset(

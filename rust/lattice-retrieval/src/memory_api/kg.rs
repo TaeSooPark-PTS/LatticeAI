@@ -311,11 +311,7 @@ pub(crate) struct SourceItem {
     pub(crate) metadata: Map<String, Value>,
 }
 
-pub(crate) fn vector_text_for_node(
-    title: &str,
-    summary: &str,
-    metadata: &Map<String, Value>,
-) -> String {
+pub fn vector_text_for_node(title: &str, summary: &str, metadata: &Map<String, Value>) -> String {
     let mut parts: Vec<String> = Vec::new();
     for key in [
         "filename",

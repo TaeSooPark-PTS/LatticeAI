@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Extracted the RAG evaluation gates (`rag_eval*`, 2,892 lines) into the `Dev` crate `lattice-retrieval-eval` and the performance benchmark harness (`perf/`, `examples/perf_bench.rs`, 3,262 lines) into the `Dev` crate `lattice-perf`. Both `lattice-retrieval` and `lattice-host` drop their dev/benchmark code from production builds, reducing the line-count critical path from 104,550 to **98,386 lines** (32.4%, 39 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Severed the last L3-to-L3 compile dependency (`lattice-platform-core` → `lattice-platform-knowledge`) by moving `org_policy.rs` into `lattice-audit` and moving `DeviceIdentity` and the storage/backup health probes (`sqlite_capabilities`, `postgres_capabilities`, `backup_health_payload`, and bounded ZIP manifest readers) into `lattice-platform-state` with re-exports preserved at their existing paths. `cargo xtask layers` now passes with **0 warning violations** across all 37 workspace crates.
 
 - Severed the L3-to-L3 `lattice-platform` → `lattice-platform-core` compile dependency by moving `review_queue/http.rs` and `workspace/skills.rs` into `lattice-platform-state` (`cargo xtask move-proof` matched all 1,011 functions with 0 differences), wiring `lattice-platform` directly to `lattice-platform-state`, `lattice-audit`, and `lattice-auth::http_reply`, and updating `lattice-host` to import agent-free domains directly from `lattice-platform-core` and `lattice-platform-knowledge`. `cargo xtask layers` now enforces `lattice-platform` with zero warnings (total warnings reduced from 2 to 1), removing `lattice-platform` from the critical path.

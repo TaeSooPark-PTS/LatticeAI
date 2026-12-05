@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use lattice_host::perf::cli::{parse, Command, USAGE};
+use lattice_perf::perf::cli::{parse, Command, USAGE};
 
 fn ballast(bytes: u64, seconds: Option<u64>) -> i32 {
     if std::env::var_os("LATTICE_PERF_BALLAST_PARENT_PIPE").is_some() {
@@ -13,7 +13,7 @@ fn ballast(bytes: u64, seconds: Option<u64>) -> i32 {
     let ready = |held: u64| {
         println!("ready {held}");
     };
-    match lattice_host::perf::ballast::hold(
+    match lattice_perf::perf::ballast::hold(
         bytes,
         seconds.map(Duration::from_secs),
         Duration::from_secs(2),
@@ -44,7 +44,7 @@ async fn main() {
             0
         }
         Command::QualityFeed { model, sha256 } => {
-            match lattice_host::perf::quality_feed::run(
+            match lattice_perf::perf::quality_feed::run(
                 &model,
                 &sha256,
                 std::io::stdin().lock(),
@@ -63,11 +63,11 @@ async fn main() {
         }
         Command::Ballast { bytes, seconds } => ballast(bytes, seconds),
         Command::Run(config) => {
-            match lattice_host::perf::runner::run(&config).await {
+            match lattice_perf::perf::runner::run(&config).await {
                 Ok((report, path)) => {
                     for workload in &report.workloads {
                         let summary = &workload.summary;
-                        let median = |stat: Option<lattice_host::perf::stats::Stat>| {
+                        let median = |stat: Option<lattice_perf::perf::stats::Stat>| {
                             stat.map_or("-".to_string(), |s| format!("{:.1}", s.median))
                         };
                         println!(

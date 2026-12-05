@@ -63,5 +63,6 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_
 
 [dev-dependencies]
 image = { workspace = true }
+lattice-retrieval-eval = { workspace = true }
 
 [lints]

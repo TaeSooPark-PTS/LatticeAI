@@ -4,10 +4,10 @@ use lattice_core::LocalEmbeddingModel;
 use lattice_retrieval::bm25::{
     hybrid_bm25_vector_graph_search, GraphRagOptions, QueryVectorOverride,
 };
-use lattice_retrieval::rag_eval_dataset::{
+use lattice_retrieval::service::Scope;
+use lattice_retrieval_eval::rag_eval_dataset::{
     seed_versioned_dataset, UpdatedAtMode, VersionedRagDataset,
 };
-use lattice_retrieval::service::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

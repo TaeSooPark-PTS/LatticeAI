@@ -1,7 +1,6 @@
 #![warn(clippy::all)]
 
 pub mod gateway;
-pub mod perf;
 pub mod supervisor;
 
 pub use gateway::{

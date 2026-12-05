@@ -2050,6 +2050,7 @@ dependencies = [
  "lattice-rag",
  "lattice-resource",
  "lattice-retrieval",
+ "lattice-retrieval-eval",
  "lattice-sandbox",
  "lattice-sys",
  "libc",
@@ -2183,6 +2184,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-perf"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "getrandom 0.4.3",
+ "lattice-agent",
+ "lattice-backends",
+ "lattice-chat",
+ "lattice-core",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-host",
+ "lattice-retrieval",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-eval",
+ "lattice-sys",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-platform"
 version = "15.4.0"
 dependencies = [
@@ -2304,8 +2330,8 @@ dependencies = [
  "lattice-core",
  "lattice-harness-api",
  "lattice-resource",
- "lattice-retrieval",
  "lattice-retrieval-engine",
+ "lattice-retrieval-eval",
  "ort",
  "rusqlite",
  "serde",
@@ -2373,6 +2399,19 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-retrieval-eval"
+version = "15.4.0"
+dependencies = [
+ "lattice-core",
+ "lattice-retrieval",
+ "lattice-retrieval-engine",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -10,7 +10,7 @@
 설치한 GGUF와 로컬 llama.cpp 서버 실행 파일을 준비하고 호스트 예제를 빌드한다. 모델 배포자가 제공한 다이제스트를 지정하면 실행기가 먼저 파일을 검증한 뒤 임시 루프백 포트에서 실행별 API 키로 엔진을 시작한다. `schema` 명령으로 결과의 JSON 스키마를 출력할 수 있다.
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml --release -p lattice-host --example perf_bench
+cargo build --manifest-path rust/Cargo.toml --release -p lattice-perf --example perf_bench
 rust/target/release/examples/perf_bench schema
 rust/target/release/examples/perf_bench run --llama-server "$LLAMA_SERVER" --model-file "$GGUF" --model-sha256 "$MODEL_SHA256" --engine-arg --parallel --engine-arg 1
 ```

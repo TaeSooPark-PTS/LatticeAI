@@ -27,7 +27,7 @@ ort = { workspace = true, features = ["coreml"] }
 ort = { workspace = true, features = ["directml"] }
 
 [dev-dependencies]
-lattice-retrieval = { workspace = true }
+lattice-retrieval-eval = { workspace = true }
 tempfile = { workspace = true }
 axum = { workspace = true }
 

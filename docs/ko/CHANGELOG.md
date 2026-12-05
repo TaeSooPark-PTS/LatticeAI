@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- RAG 평가 게이트(`rag_eval*`, 2,892줄)를 `Dev` 크레이트 `lattice-retrieval-eval`로, 성능 벤치마크 하네스(`perf/`, `examples/perf_bench.rs`, 3,262줄)를 `Dev` 크레이트 `lattice-perf`로 분리했습니다. `lattice-retrieval`과 `lattice-host`의 제품 빌드에서 평가·벤치마크 코드가 빠져 줄 수 기준 임계 경로가 104,550줄에서 **98,386줄**(32.4%, `cargo xtask layers` 39개 크레이트 경고 0건)로 줄었습니다.
+
 - `org_policy.rs`를 `lattice-audit`로, `DeviceIdentity`와 저장소·백업 상태 탐지기(`sqlite_capabilities`, `postgres_capabilities`, `backup_health_payload`, 제한 ZIP 매니페스트 읽기)를 `lattice-platform-state`로 이동(기존 경로 재수출 유지)해 마지막 L3→L3 컴파일 의존성(`lattice-platform-core` → `lattice-platform-knowledge`)을 제거했습니다. `cargo xtask layers`가 이제 워크스페이스 37개 크레이트 전체에서 **경고 0건**으로 통과합니다.
 
 - `review_queue/http.rs`와 `workspace/skills.rs`를 `lattice-platform-state`로 순수 이동(`cargo xtask move-proof` 1,011개 함수 변경 0건)하고 `lattice-platform`이 `lattice-platform-state`, `lattice-audit`, `lattice-auth::http_reply`에 직접 의존하도록 정리해 L3→L3 `lattice-platform` → `lattice-platform-core` 컴파일 의존성을 제거했습니다. `lattice-host`는 에이전트 독립 도메인을 `lattice-platform-core`와 `lattice-platform-knowledge`에서 직접 가져옵니다. `cargo xtask layers`에서 `lattice-platform`이 경고 없는 차단 모드로 전환되어(전체 경고 2→1건) `lattice-platform`이 임계 경로에서 빠졌습니다.
