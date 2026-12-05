@@ -39,7 +39,8 @@
         "id": {"type": "string"},
         "file": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "digest": {"anyOf": [{"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, {"type": "null"}]},
-        "bytes": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+        "bytes": {"anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "draft_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
       }
     },
     "plan_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
@@ -51,6 +52,8 @@
         "temperature": {"type": "number", "minimum": 0},
         "seed": {"type": "integer", "minimum": 0},
         "max_tokens": {"type": "integer", "minimum": 0},
+        "thinking": {"type": "boolean"},
+        "session_nonce": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,32}$"},
         "ballast_bytes": {"type": "integer", "minimum": 0},
         "notes": {"type": "array", "items": {"type": "string"}}
       }
@@ -235,7 +238,11 @@
         "decode_ms": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
         "total_ms": {"type": "number", "minimum": 0},
         "source": {"enum": ["engine", "client"]},
-        "finish": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        "finish": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "draft_tokens": {"type": "integer", "minimum": 0},
+        "draft_accepted": {"type": "integer", "minimum": 0},
+        "output_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "prompt_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     },
     "run": {
@@ -314,7 +321,8 @@
         "decode_tps": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
         "reuse_ratio": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
         "warm_ttft_ms": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
-        "warm_reuse_ratio": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]}
+        "warm_reuse_ratio": {"anyOf": [{"$ref": "#/$defs/stat"}, {"type": "null"}]},
+        "draft_acceptance": {"$ref": "#/$defs/stat"}
       }
     },
     "workload": {

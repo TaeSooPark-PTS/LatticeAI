@@ -25,6 +25,7 @@ pub struct RunConfig {
     pub model_id: String,
     pub model_file: Option<PathBuf>,
     pub expected_sha256: Option<String>,
+    pub draft_sha256: Option<String>,
     pub workloads: Vec<WorkloadKind>,
     pub repetitions: u32,
     pub options: SampleOptions,
@@ -34,6 +35,7 @@ pub struct RunConfig {
     pub request_timeout: Duration,
     pub measure_bandwidth: bool,
     pub notes: Vec<String>,
+    pub session_nonce: Option<String>,
 }
 
 pub fn now_ms() -> u64 {
@@ -63,6 +65,9 @@ pub fn plan_hash(engine: &EngineInfo, model: &ModelInfo) -> String {
         }
     }
     field(model.digest.as_deref().unwrap_or(&model.id));
+    if let Some(draft) = &model.draft_digest {
+        field(draft);
+    }
     format!(
         "sha256:{}",
         lattice_backends::assets::hex(&hasher.finalize())
@@ -145,6 +150,8 @@ async fn run_workload(
                 }
             }
         }
+    } else if kind == WorkloadKind::CodeEdit {
+        super::edit_cases::requests(&system)
     } else {
         Vec::new()
     };
@@ -162,7 +169,8 @@ async fn run_workload(
         WorkloadKind::Needle { .. }
         | WorkloadKind::GroundedAnswers
         | WorkloadKind::KvRestore
-        | WorkloadKind::Replay { .. } => Vec::new(),
+        | WorkloadKind::Replay { .. }
+        | WorkloadKind::CodeEdit => Vec::new(),
         WorkloadKind::MultiTurnChat => vec![json!({"role": "system", "content": system})],
         WorkloadKind::ChatLayout { .. } => Vec::new(),
         WorkloadKind::Prefill { tokens } => {
@@ -178,7 +186,7 @@ async fn run_workload(
         WorkloadKind::Needle { .. } | WorkloadKind::GroundedAnswers => vec![None; quality.len()],
         WorkloadKind::KvRestore => Vec::new(),
         WorkloadKind::Prefill { .. } => vec![None, None],
-        WorkloadKind::Replay { .. } => vec![None; replay.len()],
+        WorkloadKind::Replay { .. } | WorkloadKind::CodeEdit => vec![None; replay.len()],
     };
     let mut transcript: Vec<(String, String)> = Vec::new();
     for (index, turn) in turns.into_iter().enumerate() {
@@ -197,7 +205,7 @@ async fn run_workload(
         match client.chat(step, request, options).await {
             Ok(mut result) => {
                 result.sample.quality = quality.get(index).map(|case| case.score(&result));
-                if !replay.is_empty() {
+                if matches!(kind, WorkloadKind::Replay { .. }) {
                     result.sample.action_parsed = Some(
                         lattice_agent_parse::parse::action::extract_action_details(&result.text)
                             .is_ok(),
@@ -354,6 +362,8 @@ async fn measure_and_save(
             temperature: config.options.temperature,
             seed: config.options.seed,
             max_tokens: config.options.max_tokens,
+            thinking: config.options.thinking,
+            session_nonce: config.session_nonce.clone(),
             ballast_bytes: config.ballast_bytes,
             notes: config.notes.clone(),
         },
@@ -388,7 +398,10 @@ async fn measure(
         api_key,
         config.request_timeout,
     )?;
-    let nonce = format!("{created_at_ms:x}");
+    let nonce = config
+        .session_nonce
+        .clone()
+        .unwrap_or_else(|| format!("{created_at_ms:x}"));
     let rag = if config.workloads.contains(&WorkloadKind::GroundedAnswers) {
         tokio::task::spawn_blocking(super::quality::rag_cases)
             .await
@@ -447,10 +460,29 @@ async fn model_info(config: &RunConfig) -> Result<ModelInfo, String> {
     } else {
         (None, None)
     };
+    let draft_digest = match (&config.engine, &config.draft_sha256) {
+        (EngineChoice::LlamaServer(spec), Some(expected)) => {
+            let path = spec
+                .draft
+                .clone()
+                .ok_or("--draft-sha256 needs --draft-model")?;
+            let expected = expected.to_ascii_lowercase();
+            let check = expected.clone();
+            tokio::task::spawn_blocking(move || super::artifact::verified_size(&path, &check))
+                .await
+                .map_err(|e| e.to_string())??;
+            Some(format!("sha256:{expected}"))
+        }
+        (EngineChoice::LlamaServer(spec), None) if spec.draft.is_some() => {
+            return Err("a draft model requires --draft-sha256".into());
+        }
+        _ => None,
+    };
     Ok(ModelInfo {
         id: config.model_id.clone(),
         file: file.map(|path| path.to_string_lossy().into_owned()),
         digest,
         bytes,
+        draft_digest,
     })
 }

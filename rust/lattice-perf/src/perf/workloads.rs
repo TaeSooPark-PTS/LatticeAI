@@ -39,6 +39,7 @@ pub enum WorkloadKind {
     GroundedAnswers,
     Replay { case: ReplayCase, stable: bool },
     Prefill { tokens: u32 },
+    CodeEdit,
 }
 
 impl WorkloadKind {
@@ -67,6 +68,7 @@ impl WorkloadKind {
             "needle-32k" => Ok(Self::Needle { tokens: 32_768 }),
             "rag-answers" => Ok(Self::GroundedAnswers),
             "kv-restore" => Ok(Self::KvRestore),
+            "spec-code" | "code-edit" => Ok(Self::CodeEdit),
             "prefill" => Ok(Self::Prefill {
                 tokens: prefill_tokens,
             }),
@@ -92,6 +94,7 @@ impl WorkloadKind {
             Self::MultiTurnChat => "w1-multi-turn-chat".to_string(),
             Self::ChatLayout { turn } => if turn { "chat-turn" } else { "chat-legacy" }.into(),
             Self::Prefill { tokens } => format!("prefill-{tokens}"),
+            Self::CodeEdit => "spec-code".into(),
         }
     }
 
@@ -104,6 +107,7 @@ impl WorkloadKind {
             Self::MultiTurnChat => "W1: 10-turn Korean/English chat; the full history is resent each turn so the engine can reuse the KV prefix".to_string(),
             Self::ChatLayout { turn: false } => "Product chat layout before 6.6: recent conversation and retrieved sources inside the system prompt".into(),
             Self::ChatLayout { turn: true } => "Product chat layout from 6.6: static system prompt, prior turns as messages, retrieved sources in the latest turn".into(),
+            Self::CodeEdit => "Three single-turn code edits that must echo a Rust, Python and TypeScript file with one small change; the output overlaps the prompt, as in speculative-decoding friendly work".into(),
             Self::Prefill { tokens } => format!("Single prompt of about {tokens} tokens of deterministic filler; step 0 is a cold prefill and step 1 repeats it to measure exact-prefix reuse"),
         }
     }

@@ -3,6 +3,7 @@ pub mod ballast;
 mod chat_layout;
 pub mod cli;
 pub mod client;
+mod edit_cases;
 pub mod engine;
 pub mod kv;
 pub mod quality;
@@ -13,5 +14,7 @@ pub mod schema;
 pub mod stats;
 pub mod workloads;
 
+#[cfg(test)]
+mod spec_tests;
 #[cfg(test)]
 mod tests;

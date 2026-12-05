@@ -120,6 +120,10 @@ fn sample(step: u32, ttft: f64, cached: u64) -> StepSample {
         total_ms: ttft + 100.0,
         source: TimingSource::Engine,
         finish: None,
+        draft_tokens: None,
+        draft_accepted: None,
+        output_sha256: None,
+        prompt_sha256: None,
     }
 }
 
@@ -307,6 +311,7 @@ fn info(args: &[&str], digest: Option<&str>) -> (EngineInfo, ModelInfo) {
             file: None,
             digest: digest.map(str::to_string),
             bytes: None,
+            draft_digest: None,
         },
     )
 }
@@ -352,6 +357,7 @@ fn llama_server_spec_puts_the_model_first() {
         model: "/m.gguf".into(),
         ctx: 2048,
         extra: vec![],
+        draft: None,
         log: "/tmp/x.log".into(),
         ready_timeout: Duration::from_secs(1),
     };
@@ -404,6 +410,7 @@ async fn run_writes_a_complete_report() {
         model_id: "mock/model".into(),
         model_file: None,
         expected_sha256: None,
+        draft_sha256: None,
         workloads: vec![
             WorkloadKind::MultiTurnChat,
             WorkloadKind::Prefill { tokens: 64 },
@@ -413,6 +420,7 @@ async fn run_writes_a_complete_report() {
             temperature: 0.0,
             seed: 7,
             max_tokens: 8,
+            thinking: None,
         },
         ballast_bytes: 0,
         out_dir: out.path().to_path_buf(),
@@ -420,6 +428,7 @@ async fn run_writes_a_complete_report() {
         request_timeout: Duration::from_secs(10),
         measure_bandwidth: false,
         notes: vec!["unit".into()],
+        session_nonce: None,
     };
     let (report, path) = run(&config).await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 2 * 10 + 2 * 2);
@@ -452,12 +461,14 @@ async fn run_records_a_failed_step_without_aborting() {
         model_id: "m".into(),
         model_file: None,
         expected_sha256: None,
+        draft_sha256: None,
         workloads: vec![WorkloadKind::MultiTurnChat],
         repetitions: 1,
         options: SampleOptions {
             temperature: 0.0,
             seed: 1,
             max_tokens: 4,
+            thinking: None,
         },
         ballast_bytes: 0,
         out_dir: out.path().to_path_buf(),
@@ -465,6 +476,7 @@ async fn run_records_a_failed_step_without_aborting() {
         request_timeout: Duration::from_secs(2),
         measure_bandwidth: false,
         notes: vec![],
+        session_nonce: None,
     };
     let (report, _) = run(&config).await.unwrap();
     let run = &report.workloads[0].runs[0];

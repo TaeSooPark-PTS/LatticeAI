@@ -37,6 +37,8 @@ pub struct ModelInfo {
     pub file: Option<String>,
     pub digest: Option<String>,
     pub bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_digest: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -45,6 +47,10 @@ pub struct Conditions {
     pub temperature: f32,
     pub seed: u64,
     pub max_tokens: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_nonce: Option<String>,
     pub ballast_bytes: u64,
     pub notes: Vec<String>,
 }
@@ -92,9 +98,23 @@ pub struct StepSample {
     pub total_ms: f64,
     pub source: TimingSource,
     pub finish: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_accepted: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_sha256: Option<String>,
 }
 
 impl StepSample {
+    pub fn draft_acceptance(&self) -> Option<f64> {
+        let drafted = self.draft_tokens.filter(|drafted| *drafted > 0)?;
+        let accepted = self.draft_accepted?;
+        (accepted <= drafted).then(|| accepted as f64 / drafted as f64)
+    }
+
     pub fn reuse_ratio(&self) -> Option<f64> {
         let cached = self.cached_tokens?;
         (self.prompt_tokens > 0 && cached <= self.prompt_tokens)
@@ -134,6 +154,8 @@ pub struct WorkloadSummary {
     pub reuse_ratio: Option<Stat>,
     pub warm_ttft_ms: Option<Stat>,
     pub warm_reuse_ratio: Option<Stat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_acceptance: Option<Stat>,
 }
 
 impl WorkloadSummary {
@@ -164,6 +186,7 @@ impl WorkloadSummary {
             reuse_ratio: collect(&samples, &StepSample::reuse_ratio),
             warm_ttft_ms: collect(&warm, &|s| Some(s.ttft_ms)),
             warm_reuse_ratio: collect(&warm, &StepSample::reuse_ratio),
+            draft_acceptance: collect(&samples, &StepSample::draft_acceptance),
         }
     }
 }

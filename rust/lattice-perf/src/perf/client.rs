@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use lattice_backends::http::{sse_data, u64_at, LineBuffer};
 use serde_json::{json, Value};
+use sha2::{Digest as _, Sha256};
 
 use super::schema::{StepSample, TimingSource};
 
@@ -18,6 +19,7 @@ pub struct SampleOptions {
     pub temperature: f32,
     pub seed: u64,
     pub max_tokens: u32,
+    pub thinking: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +32,7 @@ pub struct ChatTurn {
 #[derive(Debug, Default)]
 pub struct StreamState {
     text: String,
+    reasoning: String,
     first_token_ms: Option<f64>,
     finish: Option<String>,
     usage: Value,
@@ -66,6 +69,8 @@ impl StreamState {
                     produced = true;
                     if key == "content" {
                         self.text.push_str(piece);
+                    } else {
+                        self.reasoning.push_str(piece);
                     }
                 }
             }
@@ -82,8 +87,11 @@ impl StreamState {
         if self.finish.is_none() {
             return Err("stream ended without a finish reason".into());
         }
+        let output_sha256 = output_digest(&self.reasoning, &self.text);
         let usage = self.usage;
         let timings = self.timings;
+        let draft_tokens = timings.get("draft_n").and_then(Value::as_u64);
+        let draft_accepted = timings.get("draft_n_accepted").and_then(Value::as_u64);
         let has_timings = timings.is_object();
         let float = |key: &str| timings.get(key).and_then(Value::as_f64);
         let cached = usage
@@ -133,6 +141,10 @@ impl StreamState {
                 total_ms,
                 source,
                 finish: self.finish,
+                draft_tokens,
+                draft_accepted,
+                output_sha256: Some(output_sha256),
+                prompt_sha256: None,
             },
             engine_build: self.build,
         })
@@ -181,7 +193,7 @@ impl ChatClient {
     }
 
     pub fn body(&self, messages: &[Value], options: SampleOptions) -> Value {
-        json!({
+        let mut body = json!({
             "model": self.model,
             "messages": messages,
             "stream": true,
@@ -190,7 +202,11 @@ impl ChatClient {
             "seed": options.seed,
             "max_tokens": options.max_tokens,
             "cache_prompt": true,
-        })
+        });
+        if let Some(thinking) = options.thinking {
+            body["chat_template_kwargs"] = json!({"enable_thinking": thinking});
+        }
+        body
     }
 
     pub(super) async fn native(&self, path: &str, payload: &Value) -> Result<Value, String> {
@@ -250,8 +266,24 @@ impl ChatClient {
         if let Some(line) = lines.finish() {
             feed_line(&mut state, &line, elapsed(started))?;
         }
-        state.finish(step, elapsed(started))
+        let mut turn = state.finish(step, elapsed(started))?;
+        turn.sample.prompt_sha256 = Some(prompt_digest(messages));
+        Ok(turn)
     }
+}
+
+pub fn prompt_digest(messages: &[Value]) -> String {
+    let encoded = serde_json::to_vec(messages).unwrap_or_default();
+    lattice_backends::assets::hex(&Sha256::digest(&encoded))
+}
+
+pub fn output_digest(reasoning: &str, content: &str) -> String {
+    let mut hasher = Sha256::new();
+    for part in [reasoning, content] {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
+    }
+    lattice_backends::assets::hex(&hasher.finalize())
 }
 
 fn feed_line(state: &mut StreamState, line: &str, elapsed_ms: f64) -> Result<(), String> {

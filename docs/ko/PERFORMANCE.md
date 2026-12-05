@@ -31,6 +31,20 @@ MoE 배치 실험은 `python3 scripts/benchmark_moe.py --help`를 참조한다. 
 
 **채팅 프롬프트 배치.** `chat-legacy`와 `chat-turn` 작업은 제품의 채팅 코드로 요청을 만든다. 이전 배치는 최근 대화와 검색한 출처를 시스템 프롬프트에 넣는다. 차례 배치는 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 약 450토큰의 출처를 마지막 차례에 넣는다. M5에서 Qwen3.5-9B Q4_K_M, llama.cpp 빌드 9270, 8,192토큰 문맥, `--engine-arg --cache-ram --engine-arg 0`으로 쟀을 때 차례 배치는 반복별 웜 TTFT 중앙값을 1,721–1,812 ms에서 1,317–1,326 ms로, 웜 9차례의 프리필 토큰을 6,900개에서 5,392–5,477개로 줄였다. 엔진 로그의 공유 접두사는 웜 프롬프트 토큰의 19.9%에서 46.7%로 늘었다. 엔진이 실제로 다시 쓴 비율은 31–32%에 그쳤는데, Qwen3.5에 순환 층이 있어 llama.cpp가 저장한 체크포인트로만 되감을 수 있기 때문이다. `--checkpoint-every-n-tokens 128`로도 달라지지 않았다. 이전 차례의 출처는 남기지 않으므로 이 작업에서 재사용률은 채팅 목표 70%에 못 미친다. `--cache-ram 0` 없이 재면 뒤 반복이 llama.cpp 호스트 프롬프트 캐시에서 같은 프롬프트를 그대로 불러와 재사용률이 거의 100%로 나온다.
 
+**투기적 디코딩.** `spec-code` 작업은 Rust, Python, TypeScript 파일 하나씩을 작은 변경 하나만 넣어 그대로 다시 쓰게 하는 단일 차례 편집 세 개다. 출력이 프롬프트와 많이 겹치는 작업이다. 단계마다 엔진의 `draft_n`, `draft_n_accepted` 계수와, 요청 메시지 및 생각·답변 텍스트의 SHA-256 다이제스트를 기록한다. `--draft-model`과 `--draft-sha256`은 검증한 초안 GGUF를 붙이고, `--engine-arg --spec-type --engine-arg <종류>`는 n-gram 또는 MTP 초안 방식을 고른다. `--thinking off`는 채팅 템플릿에 `enable_thinking: false`를 보내고, `--session-nonce`는 세션별 시스템 프롬프트 표지를 고정해 두 보고서가 바이트 단위로 같은 프롬프트를 보내게 한다. `python3 scripts/compare_speculative.py BASELINE.json CANDIDATE.json...`은 엔진, 모델, 하드웨어, 조건, 투기 디코딩 외 실행 인자가 다르면 비교를 거부한다. 작업마다 디코드·벽시계 속도 향상, 초안 수락률 중앙값, 출력 동일성을 보고한다. 동일성은 프롬프트가 같은 단계에서만 세므로, 어긋난 채팅 차례 하나가 그 뒤 차례에서 다시 세어지지 않는다. 디코드 속도 향상이 1.1배 이상인 작업에만 투기 디코딩을 권한다.
+
+**투기적 디코딩 실측(D7).** M5 32 GiB, llama.cpp 빌드 9270, Qwen3.5-9B Q4_K_M(unsloth, SHA-256 `03b74727…b7e8`), 문맥 16,384토큰, 플래시 어텐션 켜짐, 생각 모드 꺼짐, 온도 0, 시드 42, 출력 한도 768토큰, 3회 반복, 고정 표지 `d7-fixed`로 쟀다. 기준선 디코드는 21.2–21.9 tok/s였다. 이 GGUF에는 MTP 텐서가 없어 MTP는 재지 못했다. 배율은 기준선 대비 디코드 tok/s이고, 동일 출력은 프롬프트가 같은 단계만 센다.
+
+| 초안 방식 | 코드 편집 | 대화(10차례) | 에이전트 단계 | RAG 답변 | 동일 출력 | 엔진 최고 점유 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 없음 | 1.00× | 1.00× | 1.00× | 1.00× | — | 5.79 GB |
+| `ngram-simple` | 3.96× | 1.00× | 0.99× | 1.00× | 72 / 72 | 6.05 GB |
+| `ngram-mod` | 5.86× | 4.61× | 1.00× | 1.00× | 61 / 63 | 6.04 GB |
+| Qwen3.5-0.8B 초안, n_max 16 | 2.39× | 0.43× | 0.70× | 1.50× | 62 / 65 | 8.51 GB |
+| Qwen3.5-0.8B 초안, n_max 4 | 2.05× | 0.89× | 1.32× | 1.78× | 54 / 57 | 8.46 GB |
+
+모든 단계에서 기준선과 출력이 같았던 초안 방식은 `ngram-simple`뿐이다. `ngram-mod`는 더 빨랐지만 프롬프트가 같은 채팅 차례 두 개에서 출력이 갈렸고, 보고서에 로짓이 없어 그 차이가 배치 검증에서 뒤집힐 수 있는 근소한 차이인지 보일 수 없다. 초안 모델은 채팅을 느리게 했고, 에이전트 단계에서 출력이 갈렸으며, 상주 메모리를 약 2.7 GB 더 썼다. 보고서는 `output/perf/d7-fixed/`에 `d7-comparison.json`과 함께 있다.
+
 ## llama.cpp 실행
 
 Lattice는 `rust/lattice-backends/data/llama_server_pin.json`에 고정한 빌드로 `llama-server`를 실행한다. 이 파일에는 상류 저장소, 커밋, 빌드 번호가 들어 있다. `scripts/build_llama_server.py`도 같은 고정값을 읽는다. 이 스크립트는 macOS arm64에서는 Metal, Windows·Linux x64에서는 Vulkan으로 llguidance를 켜고 서버를 빌드한다. 결과는 `<out>/<target>/<revision>/<sha256>/`에 실행 파일과 `manifest.json`으로 남는다. 매니페스트에는 다이제스트, 크기, CMake 플래그, 도구 버전, `--help`에 나온 모든 옵션을 기록한다. `--help`가 제거되었다고 표시한 옵션은 넣지 않는다.
@@ -45,7 +59,9 @@ python3 scripts/build_llama_server.py --out "$HOME/.ltcai/engines/llama-server"
 
 실행마다 빈 루프백 포트와 256비트 무작위 API 키를 쓴다. 키는 명령행이 아니라 `LLAMA_API_KEY` 환경 변수로 엔진에 전달한다. 호스트는 모델 로드가 끝날 때까지 250 ms 간격으로 `/health`를 확인한다. 로드 중 엔진이 종료되면 로그 끝부분과 함께 바로 보고한다. 상한은 600초이며 `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 바꿀 수 있다. 엔진 출력은 `<데이터 디렉터리>/logs/engines/llama-server.log`에 최대 8 MiB까지 저장하고, 이전 로그는 `.log.1`로 남긴다. 포트와 키는 런타임 자신의 요청에만 쓴다. 키 없는 요청은 401을 받는다.
 
-문맥 크기는 llama.cpp, LM Studio, Ollama가 같은 계획기에서 받는다. RAM이 24 GiB 미만이면 8,192토큰, 24 GiB 이상이면 16,384토큰, 48 GiB 이상이면 32,768토큰이다. `LATTICEAI_<ENGINE>_CTX_SIZE` 값이 512 이상이면 그 값을 쓴다. LM Studio 모델은 고정값 4,096 대신 이 문맥으로 로드한다. Lattice가 직접 Ollama를 시작할 때는 사용자가 정하지 않았다면 `OLLAMA_CONTEXT_LENGTH`를 넘긴다. 네이티브 Ollama 백엔드는 설정에 문맥 크기가 있으면 `num_ctx`를 보낸다. 사용자가 직접 시작한 Ollama 서버는 자신의 설정을 유지한다. `LATTICEAI_LLAMACPP_N_CPU_MOE`는 전문가를 CPU에 둘 층 수를 정한다. `LATTICEAI_LLAMACPP_DRAFT_MODEL`은 투기적 디코딩에 쓸 초안 GGUF를 지정한다. 두 설정 모두 Phase 0 측정으로 기본값을 정하기 전까지는 기본으로 켜지 않는다.
+문맥 크기는 llama.cpp, LM Studio, Ollama가 같은 계획기에서 받는다. RAM이 24 GiB 미만이면 8,192토큰, 24 GiB 이상이면 16,384토큰, 48 GiB 이상이면 32,768토큰이다. `LATTICEAI_<ENGINE>_CTX_SIZE` 값이 512 이상이면 그 값을 쓴다. LM Studio 모델은 고정값 4,096 대신 이 문맥으로 로드한다. Lattice가 직접 Ollama를 시작할 때는 사용자가 정하지 않았다면 `OLLAMA_CONTEXT_LENGTH`를 넘긴다. 네이티브 Ollama 백엔드는 설정에 문맥 크기가 있으면 `num_ctx`를 보낸다. 사용자가 직접 시작한 Ollama 서버는 자신의 설정을 유지한다. `LATTICEAI_LLAMACPP_N_CPU_MOE`는 적합 계획기가 전문가를 CPU에 두는 층 수를 바꾼다.
+
+투기적 디코딩은 위 로컬 추론 측정 절의 D7 결과를 따른다. 밀집 모델이면 적합 계획기가 채팅과 에이전트 작업에 `--spec-type ngram-simple`을 켠다. 잰 출력을 하나도 바꾸지 않은 초안 방식은 이것뿐이었다. MTP 텐서가 있는 GGUF를 슬롯 하나로 쓰면 대신 `draft-mtp`를 켠다. 일괄 작업과 전문가 혼합(MoE) 모델은 재지 않았으므로 초안 방식을 켜지 않는다. 계획기는 이제 옆에 있는 `eagle3-*.gguf`를 고르지 않는다. 빌드 9270은 `draft-eagle3`를 목록에 올리지만 구현이 없어, 그 헤드를 일반 초안 모델로 불러올 뻔했다. `LATTICEAI_LLAMACPP_SPECULATIVE`에 `off`, `ngram-simple`, `ngram-mod`, `mtp`를 주면 계획보다 우선하며, `off`는 설정한 초안 모델도 끈다. `LATTICEAI_LLAMACPP_DRAFT_MODEL`은 초안 GGUF를 지정하고 한 번에 최대 4토큰을 초안으로 낸다. 잰 두 한도 중 채팅·에이전트·RAG 작업에서 나은 값이다. 기본으로는 켜지 않는다.
 
 ## MLX 모델 실행
 

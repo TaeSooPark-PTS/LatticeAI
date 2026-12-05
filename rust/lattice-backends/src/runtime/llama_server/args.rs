@@ -7,6 +7,7 @@ use crate::runtime::context_plan::planned_context;
 use crate::runtime::providers::EnvLookup;
 
 pub const LOOPBACK: &str = "127.0.0.1";
+pub const DRAFT_MAX_TOKENS: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "mode", content = "layers")]
@@ -144,13 +145,33 @@ impl LlamaServerPlan {
             n_cpu_moe: read("LATTICEAI_LLAMACPP_N_CPU_MOE")
                 .and_then(|value| value.trim().parse().ok()),
             parallel: None,
-            speculative: read("LATTICEAI_LLAMACPP_DRAFT_MODEL").map(|model| Speculative::Draft {
-                model: PathBuf::from(model.trim()),
-                max_tokens: 16,
-                min_tokens: 0,
-            }),
+            speculative: resolve_speculative(None, env),
         }
     }
+}
+
+pub fn resolve_speculative(
+    planned: Option<Speculative>,
+    env: EnvLookup<'_>,
+) -> Option<Speculative> {
+    let read = |key: &str| env(key).filter(|value| !value.trim().is_empty());
+    let choice = match read("LATTICEAI_LLAMACPP_SPECULATIVE")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("off" | "none") => return None,
+        Some("ngram-mod") => Some(Speculative::NgramMod),
+        Some("ngram-simple") => Some(Speculative::NgramSimple),
+        Some("mtp" | "draft-mtp") => Some(Speculative::Mtp),
+        _ => planned,
+    };
+    read("LATTICEAI_LLAMACPP_DRAFT_MODEL")
+        .map(|model| Speculative::Draft {
+            model: PathBuf::from(model.trim()),
+            max_tokens: DRAFT_MAX_TOKENS,
+            min_tokens: 0,
+        })
+        .or(choice)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

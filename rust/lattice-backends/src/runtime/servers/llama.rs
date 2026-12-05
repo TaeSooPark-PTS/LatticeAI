@@ -11,7 +11,7 @@ use tokio::process::Command;
 use super::{Binaries, ServerError, ServerManager};
 use crate::runtime::catalog;
 use crate::runtime::fit_planner::{FitPlan, FitPlanner, FitRequest, UserPreference, WorkloadKind};
-use crate::runtime::llama_server::args::{GpuLayers, Speculative};
+use crate::runtime::llama_server::args::{resolve_speculative, GpuLayers};
 use crate::runtime::llama_server::{
     self, compile, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures, LOG_CAP_BYTES,
 };
@@ -251,13 +251,7 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
     if let Some(moe) = read("LATTICEAI_LLAMACPP_N_CPU_MOE").and_then(|v| v.trim().parse().ok()) {
         plan.n_cpu_moe = Some(moe);
     }
-    if let Some(draft) = read("LATTICEAI_LLAMACPP_DRAFT_MODEL") {
-        plan.speculative = Some(Speculative::Draft {
-            model: PathBuf::from(draft.trim()),
-            max_tokens: 16,
-            min_tokens: 0,
-        });
-    }
+    plan.speculative = resolve_speculative(plan.speculative.take(), env);
 }
 
 pub(crate) fn plan_llama_launch(

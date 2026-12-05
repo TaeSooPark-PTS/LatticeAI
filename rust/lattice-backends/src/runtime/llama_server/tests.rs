@@ -189,10 +189,49 @@ fn environment_plans_keep_the_previous_defaults_and_overrides() {
     assert_eq!(plan.mmproj, Some(PathBuf::from("/p.gguf")));
     assert!(matches!(
         plan.speculative,
-        Some(Speculative::Draft { max_tokens: 16, .. })
+        Some(Speculative::Draft { max_tokens: 4, .. })
     ));
     assert_eq!(GpuLayers::parse("ALL"), Some(GpuLayers::All));
     assert_eq!(GpuLayers::parse("lots"), None);
+}
+
+#[test]
+fn the_speculative_switch_overrides_the_plan_and_off_wins_over_a_draft() {
+    use crate::runtime::llama_server::args::resolve_speculative;
+    let planned = Some(Speculative::NgramSimple);
+    let none = |_: &str| None;
+    assert_eq!(resolve_speculative(planned.clone(), &none), planned);
+    let with = |value: &'static str, draft: bool| {
+        move |key: &str| match key {
+            "LATTICEAI_LLAMACPP_SPECULATIVE" => Some(value.to_string()),
+            "LATTICEAI_LLAMACPP_DRAFT_MODEL" if draft => Some("/d.gguf".to_string()),
+            _ => None,
+        }
+    };
+    assert_eq!(
+        resolve_speculative(planned.clone(), &with("OFF", true)),
+        None
+    );
+    assert_eq!(
+        resolve_speculative(planned.clone(), &with("none", false)),
+        None
+    );
+    assert_eq!(
+        resolve_speculative(None, &with("ngram-mod", false)),
+        Some(Speculative::NgramMod)
+    );
+    assert_eq!(
+        resolve_speculative(None, &with("mtp", false)),
+        Some(Speculative::Mtp)
+    );
+    assert_eq!(
+        resolve_speculative(planned.clone(), &with("turbo", false)),
+        planned
+    );
+    assert!(matches!(
+        resolve_speculative(planned, &with("ngram-mod", true)),
+        Some(Speculative::Draft { min_tokens: 0, .. })
+    ));
 }
 
 fn write_build(root: &Path, target: &str, revision: &str, body: &[u8]) -> PathBuf {

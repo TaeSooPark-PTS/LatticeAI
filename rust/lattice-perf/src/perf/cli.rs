@@ -8,9 +8,9 @@ use super::workloads::WorkloadKind;
 
 pub const USAGE: &str = "usage:
   perf_bench run (--base-url URL [--engine-kind KIND] | --llama-server BIN --model-file GGUF [--ctx N] [--engine-arg ARG]...)
-                 [--model-id ID] [--workloads w1,chat-legacy,chat-turn,prefill,d1-legacy,d1-stable,d1-retry-legacy,d1-retry-stable,kv-restore,needle-16k,needle-32k,rag-answers] [--repetitions N] [--max-tokens N] [--prefill-tokens N]
-                 [--temperature T] [--seed N] [--ballast-gib G | --target-ram-gib G] [--out DIR] [--api-key-env NAME] [--model-sha256 HEX]
-                 [--no-bandwidth] [--ready-timeout-secs N] [--request-timeout-secs N] [--note TEXT]...
+                 [--draft-model GGUF --draft-sha256 HEX] [--model-id ID] [--workloads w1,chat-legacy,chat-turn,prefill,d1-legacy,d1-stable,d1-retry-legacy,d1-retry-stable,kv-restore,spec-code,needle-16k,needle-32k,rag-answers] [--repetitions N] [--max-tokens N] [--prefill-tokens N]
+                 [--temperature T] [--seed N] [--thinking on|off] [--ballast-gib G | --target-ram-gib G] [--out DIR] [--api-key-env NAME] [--model-sha256 HEX]
+                 [--no-bandwidth] [--ready-timeout-secs N] [--request-timeout-secs N] [--note TEXT]... [--session-nonce ID]
   perf_bench quality-feed MODEL_DIRECTORY SNAPSHOT_SHA256
   perf_bench schema
   perf_bench ballast (--gib G | --bytes N) [--seconds S]";
@@ -120,6 +120,7 @@ fn parse_run(
         temperature: 0.0,
         seed: 42,
         max_tokens: 64,
+        thinking: None,
     };
     let mut prefill_tokens = 2048u32;
     let mut ballast_bytes = None;
@@ -127,10 +128,13 @@ fn parse_run(
     let mut out_dir = default_out_dir(cwd);
     let mut api_key = None;
     let mut expected_sha256 = None;
+    let mut draft = None;
+    let mut draft_sha256 = None;
     let mut measure_bandwidth = true;
     let mut ready_timeout = 600u64;
     let mut request_timeout = 600u64;
     let mut notes = Vec::new();
+    let mut session_nonce = None;
     let mut iter = args.into_iter();
     while let Some(flag) = iter.next() {
         if flag == "--no-bandwidth" {
@@ -148,6 +152,8 @@ fn parse_run(
             "--ctx" => ctx = number(&flag, &value)?,
             "--engine-arg" => extra.push(value),
             "--model-sha256" => expected_sha256 = Some(value),
+            "--draft-model" => draft = Some(PathBuf::from(value)),
+            "--draft-sha256" => draft_sha256 = Some(value),
             "--model-id" => model_id = Some(value),
             "--workloads" => workloads = value,
             "--repetitions" => repetitions = number(&flag, &value)?,
@@ -155,6 +161,13 @@ fn parse_run(
             "--prefill-tokens" => prefill_tokens = number(&flag, &value)?,
             "--temperature" => options.temperature = number(&flag, &value)?,
             "--seed" => options.seed = number(&flag, &value)?,
+            "--thinking" => {
+                options.thinking = match value.as_str() {
+                    "on" => Some(true),
+                    "off" => Some(false),
+                    _ => return Err("--thinking takes on or off".into()),
+                }
+            }
             "--ballast-gib" => ballast_bytes = Some(gib(&flag, &value)?),
             "--target-ram-gib" => target_ram = Some(gib(&flag, &value)?),
             "--out" => out_dir = cwd.join(value),
@@ -167,6 +180,17 @@ fn parse_run(
             "--ready-timeout-secs" => ready_timeout = number(&flag, &value)?,
             "--request-timeout-secs" => request_timeout = number(&flag, &value)?,
             "--note" => notes.push(value),
+            "--session-nonce" => {
+                if value.is_empty()
+                    || value.len() > 32
+                    || !value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                {
+                    return Err("--session-nonce takes 1-32 letters, digits or dashes".into());
+                }
+                session_nonce = Some(value);
+            }
             other => return Err(format!("unknown flag '{other}'")),
         }
     }
@@ -177,6 +201,17 @@ fn parse_run(
     {
         return Err(
             "--model-file requires a matching --model-sha256 with 64 hexadecimal digits".into(),
+        );
+    }
+    if draft.is_some() != draft_sha256.is_some()
+        || draft_sha256
+            .as_ref()
+            .is_some_and(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+        || (draft.is_some() && binary.is_none())
+    {
+        return Err(
+            "--draft-model requires --llama-server and a matching --draft-sha256 with 64 hexadecimal digits"
+                .into(),
         );
     }
     if repetitions == 0
@@ -212,6 +247,7 @@ fn parse_run(
                 model,
                 ctx,
                 extra,
+                draft: draft.clone(),
                 ready_timeout: Duration::from_secs(ready_timeout),
             })
         }
@@ -238,6 +274,7 @@ fn parse_run(
         model_id,
         model_file,
         expected_sha256,
+        draft_sha256,
         workloads,
         repetitions: repetitions.max(1),
         options,
@@ -247,5 +284,6 @@ fn parse_run(
         request_timeout: Duration::from_secs(request_timeout),
         measure_bandwidth,
         notes,
+        session_nonce,
     })
 }

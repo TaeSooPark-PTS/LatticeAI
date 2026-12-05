@@ -80,7 +80,6 @@ pub enum SpeculativeChoice {
     None,
     NgramSimple,
     Mtp,
-    Eagle3 { path: PathBuf },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,11 +128,6 @@ impl FitPlan {
             SpeculativeChoice::None => None,
             SpeculativeChoice::NgramSimple => Some(Speculative::NgramSimple),
             SpeculativeChoice::Mtp => Some(Speculative::Mtp),
-            SpeculativeChoice::Eagle3 { path } => Some(Speculative::Draft {
-                model: path.clone(),
-                max_tokens: 5,
-                min_tokens: 1,
-            }),
         };
         LlamaServerPlan {
             model_file,
@@ -460,13 +454,13 @@ fn select_speculative(
     workload: WorkloadKind,
     slots: u32,
 ) -> SpeculativeChoice {
+    if matches!(workload, WorkloadKind::Batch) {
+        return SpeculativeChoice::None;
+    }
     if manifest.speculative_assets.has_mtp_tensors && slots == 1 {
         return SpeculativeChoice::Mtp;
     }
-    if let Some(path) = manifest.speculative_assets.auxiliary_eagle3_paths.first() {
-        return SpeculativeChoice::Eagle3 { path: path.clone() };
-    }
-    if matches!(workload, WorkloadKind::Agent) {
+    if manifest.arch.moe.is_none() {
         return SpeculativeChoice::NgramSimple;
     }
     SpeculativeChoice::None
@@ -839,6 +833,29 @@ mod tests {
         ));
         assert!(plan.decisions.contains(&DecisionCode::ExpertsStreamed));
         assert!(plan.explanation.ko.contains("SSD"));
+        assert_eq!(plan.speculative, SpeculativeChoice::None);
+    }
+
+    #[test]
+    fn measured_ngram_simple_speculation_is_the_dense_default_except_in_batch_mode() {
+        let hw = fake_hw(32, true, Some(24));
+        let manifest = dense_manifest(6, 36, false);
+        let request = |workload| FitRequest {
+            model_budget_bytes: 22 * 1024 * 1024 * 1024,
+            workload,
+            preference: UserPreference::Balanced,
+            p95_prompt_tokens: None,
+            pressure_level: 0,
+            recommendations: Vec::new(),
+        };
+        for workload in [WorkloadKind::Agent, WorkloadKind::Chat] {
+            let plan = FitPlanner::plan(&hw, &manifest, &request(workload)).expect("plan");
+            assert_eq!(plan.speculative, SpeculativeChoice::NgramSimple);
+            let llama = plan.to_llama_server_plan(PathBuf::from("m.gguf"), "qwen9b", 9000, None);
+            assert_eq!(llama.speculative, Some(Speculative::NgramSimple));
+        }
+        let batch = FitPlanner::plan(&hw, &manifest, &request(WorkloadKind::Batch)).expect("plan");
+        assert_eq!(batch.speculative, SpeculativeChoice::None);
     }
 
     #[test]

@@ -10,6 +10,7 @@ pub struct LlamaServerSpec {
     pub model: PathBuf,
     pub ctx: u32,
     pub extra: Vec<String>,
+    pub draft: Option<PathBuf>,
     pub log: PathBuf,
     pub ready_timeout: Duration,
 }
@@ -28,6 +29,10 @@ impl LlamaServerSpec {
             "--jinja".to_string(),
             "--offline".to_string(),
         ];
+        if let Some(draft) = &self.draft {
+            args.push("--spec-draft-model".to_string());
+            args.push(draft.to_string_lossy().into_owned());
+        }
         args.extend(self.extra.iter().cloned());
         args
     }
@@ -43,7 +48,36 @@ pub fn validate_tuning_args(args: &[String]) -> Result<(), String> {
                     return Err("benchmark startup diagnostics require --verbosity 4".into());
                 }
             }
+            "--spec-type" => {
+                let valid = args.next().is_some_and(|kinds| {
+                    kinds.split(',').all(|kind| {
+                        matches!(
+                            kind,
+                            "none"
+                                | "draft-simple"
+                                | "draft-eagle3"
+                                | "draft-mtp"
+                                | "ngram-simple"
+                                | "ngram-map-k"
+                                | "ngram-map-k4v"
+                                | "ngram-mod"
+                                | "ngram-cache"
+                        )
+                    })
+                });
+                if !valid {
+                    return Err("--spec-type requires known speculative decoding kinds".into());
+                }
+            }
             "--n-cpu-moe"
+            | "--spec-draft-n-max"
+            | "--spec-draft-n-min"
+            | "--spec-ngram-mod-n-min"
+            | "--spec-ngram-mod-n-max"
+            | "--spec-ngram-mod-n-match"
+            | "--spec-ngram-simple-size-n"
+            | "--spec-ngram-simple-size-m"
+            | "--spec-ngram-simple-min-hits"
             | "--parallel"
             | "-np"
             | "-ngl"
