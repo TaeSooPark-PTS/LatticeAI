@@ -81,7 +81,7 @@ impl EngineLog {
         R: AsyncRead + Unpin + Send + 'static,
     {
         let sink = Arc::clone(&self.sink);
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("engine.llama_log", async move {
             let mut buffer = vec![0u8; 16 * 1024];
             while let Ok(read) = reader.read(&mut buffer).await {
                 if read == 0 {

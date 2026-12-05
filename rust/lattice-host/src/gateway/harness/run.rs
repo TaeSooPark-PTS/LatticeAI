@@ -235,7 +235,9 @@ async fn stream_run(
     let orchestrator = Orchestrator::new(plan.deps, plan.config);
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = tokio::spawn(async move { orchestrator.run(request, run_cancel).await });
+    let mut handle = lattice_resource::tasks::spawn("harness.run", async move {
+        orchestrator.run(request, run_cancel).await
+    });
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
     let mut watch = tokio::time::interval(Duration::from_millis(200));
     let outcome = loop {
@@ -355,7 +357,10 @@ pub async fn run(
         }
     };
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
-    tokio::spawn(stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx));
+    lattice_resource::tasks::spawn(
+        "harness.run",
+        stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
+    );
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")
         .header(header::CACHE_CONTROL, "no-cache")

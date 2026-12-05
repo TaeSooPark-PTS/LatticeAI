@@ -7,7 +7,9 @@
 
 ## [Unreleased]
 
-- 네이티브 런타임에서 이미지를 담은 MLX 요청도 추론 관문을 거칩니다. 이미지는 사용자 차례의 `ContentPart::Image`로 실리고, 런타임은 MLX 호출 동안에만 임시 PNG 파일을 만들었다가 지웁니다(기록 워커로 시험: 임시 파일 이름 외에는 요청 바이트와 답이 같고, 남는 파일이 없음). 로컬 CLI로 로그인한 클라우드 제공자(`cli_oauth`)도 `ModelBackend` 래퍼로 관문을 거쳐 답하며, 출력과 오류 문구는 그대로입니다. 새 `lattice-harness-api::coverage::GatewayCoverage`가 런타임과 채팅의 모델 호출을 `gateway`와 `direct`로 집계하고, `/host/metrics`가 이를 `lattice_inference_calls_total{surface, path}`로 내보냅니다. `cargo xtask harness-boundary`는 이제 R1 모델 엔드포인트, R2 엔진 프로세스, R6 맨 경로 등록 규칙을 모든 크레이트에서 차단하며, 추적 경고로 남은 것은 R4 비관리 태스크와 R7 하네스 끔 대체 경로뿐입니다.
+- 하네스·자원 크레이트 밖의 모든 백그라운드 태스크와 스레드는 이제 `lattice-resource::tasks::{spawn, spawn_thread}`로 시작합니다(에이전트, 엔진 로그, 채팅, 호스트, 수집, IPC, 작업, 플랫폼, 워크스페이스, 샌드박스 코드의 호출 39곳). 각 작업에 이름이 붙고, 스레드 이름은 `lattice-<이름>`이며, `/host/metrics`가 `lattice_tasks_live{name}`과 `lattice_tasks_started_total{name}`을 내보냅니다. 훅 실행기는 파이프 스레드를 시작하지 못하면 패닉 대신 오류를 보고합니다. `cargo xtask harness-boundary`는 R4 규칙을 모든 크레이트에서 차단하며, `#[cfg(test)] mod 이름;`으로 선언된 파일과 `#[cfg(test)] pub(crate) mod` 블록을 건너뛰어 잘못 잡던 두 건을 없앴습니다.
+
+- 네이티브 런타임에서 이미지를 담은 MLX 요청도 추론 관문을 거칩니다. 이미지는 사용자 차례의 `ContentPart::Image`로 실리고, 런타임은 MLX 호출 동안에만 임시 PNG 파일을 만들었다가 지웁니다(기록 워커로 시험: 임시 파일 이름 외에는 요청 바이트와 답이 같고, 남는 파일이 없음). 로컬 CLI로 로그인한 클라우드 제공자(`cli_oauth`)도 `ModelBackend` 래퍼로 관문을 거쳐 답하며, 출력과 오류 문구는 그대로입니다. 새 `lattice-harness-api::coverage::GatewayCoverage`가 런타임과 채팅의 모델 호출을 `gateway`와 `direct`로 집계하고, `/host/metrics`가 이를 `lattice_inference_calls_total{surface, path}`로 내보냅니다. `cargo xtask harness-boundary`는 이제 R1 모델 엔드포인트, R2 엔진 프로세스, R6 맨 경로 등록 규칙을 모든 크레이트에서 차단합니다.
 
 - 에이전트 도구, 채팅 클라우드 어댑터, MCP 클라이언트, 작업 스케줄러, 호스트 감독자, CLI, 모델 내려받기의 외부 HTTP 클라이언트를 하나의 생성기 `lattice-inference::http_client::HttpClientSpec`으로 만듭니다. 호출 위치마다 기존 리디렉션·프록시·시간 제한 설정을 그대로 유지합니다. 클라우드 어댑터와 에이전트 직접 전송은 클라이언트를 만들 수 없을 때 패닉 대신 오류를 반환합니다. `cargo xtask harness-boundary`가 다른 방식의 HTTP 클라이언트 생성을 차단하므로(R5 규칙) 추적 경고가 51건에서 43건으로 줄었습니다.
 

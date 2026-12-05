@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip for the same reason lattice-retrieval takes it: chat echoes
 # retrieval scores back to the client, and a 1 ULP parser artefact in a trace

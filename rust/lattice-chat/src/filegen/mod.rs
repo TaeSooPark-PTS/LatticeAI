@@ -101,7 +101,7 @@ pub(crate) async fn file_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.single(&deduped, renamed, inline, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });
@@ -136,7 +136,7 @@ pub(crate) async fn project_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.project(&manifest, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });

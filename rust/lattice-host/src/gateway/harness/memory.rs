@@ -93,7 +93,10 @@ impl MemoryMonitor {
             return;
         }
         let weak = Arc::downgrade(self);
-        *task = Some(tokio::spawn(run(weak, interval)));
+        *task = Some(lattice_resource::tasks::spawn(
+            "harness.memory_monitor",
+            run(weak, interval),
+        ));
     }
 
     pub fn stop(&self) {

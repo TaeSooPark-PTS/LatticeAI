@@ -10,6 +10,7 @@ lattice-harness-api = { workspace = true }
 lattice-core = { workspace = true }
 lattice-content = { workspace = true }
 lattice-governance-core = { workspace = true }
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

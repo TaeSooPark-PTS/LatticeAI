@@ -359,7 +359,7 @@ async fn run(options: Options) -> Result<(), String> {
 
     let starter = supervisor.clone();
     let start_task = (!required).then(|| {
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("host.serve_start", async move {
             match starter.start().await {
                 Ok(status) if status.healthy => {
                     if let Some(command) = &status.command {

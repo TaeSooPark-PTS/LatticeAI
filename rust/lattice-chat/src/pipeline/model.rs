@@ -475,7 +475,7 @@ pub(crate) fn stream_model_turn(
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("chat.model_turn", async move {
         let mut full = String::new();
         let mut stream_error = None;
         if let Some(worker) = state

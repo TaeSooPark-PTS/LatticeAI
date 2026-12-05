@@ -257,7 +257,7 @@ pub(super) async fn multi_agent_run(
     }
     let registry = Arc::clone(&state.multi_agent);
     let bg_runner = Arc::clone(&runner);
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("agents.multi", async move {
         let view = bg_runner.run(worker).await;
         registry.update_view(view);
     });
@@ -331,7 +331,7 @@ pub(super) async fn multi_agent_events(
         return detail(StatusCode::NOT_FOUND, "multi-agent run not found");
     };
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("agents.multi", async move {
         let initial = serde_json::to_string(&view).unwrap_or_else(|_| "{}".into());
         let _ = tx
             .send(Ok(Bytes::from(format!(

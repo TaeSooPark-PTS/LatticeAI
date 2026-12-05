@@ -73,7 +73,7 @@ pub(crate) async fn abstention_response(
         body.insert("grounding", grounding);
         body.insert("abstention", abstention);
         let trailer = serde_json::to_value(body).unwrap_or(Value::Null);
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("chat.abstain", async move {
             let _ = sink.send(data_frame(&piece)).await;
             let _ = sink.send(data_frame(&trailer)).await;
             let _ = sink.send(DONE).await;

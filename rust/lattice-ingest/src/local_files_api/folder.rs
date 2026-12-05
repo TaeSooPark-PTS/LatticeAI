@@ -77,7 +77,7 @@ pub(super) async fn ingest_folder_native(
         let workspace_id = workspace_id.map(str::to_string);
         let job_id_task = job_id.clone();
         let walk_root = root.to_path_buf();
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("ingest.folder", async move {
             let _claim = claim;
             let _ = run_folder_items(
                 &state,
@@ -392,7 +392,7 @@ pub(super) async fn resume_folder_job(
     let state = Arc::clone(state);
     let job = job_id.to_string();
     let plan = checkpoint.plan;
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("ingest.folder", async move {
         let _claim = claim;
         let _ = run_folder_items(
             &state,

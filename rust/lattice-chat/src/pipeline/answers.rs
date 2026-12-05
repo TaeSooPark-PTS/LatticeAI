@@ -108,7 +108,7 @@ pub(crate) async fn document_response(
         let hist_email = meta.email.map(str::to_string);
         let hist_nick = meta.nickname.map(str::to_string);
         let source = meta.source.map(str::to_string);
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("chat.answer", async move {
             let max_tokens = if req.max_tokens == 0 {
                 8192
             } else {
@@ -425,7 +425,7 @@ pub(crate) async fn hybrid_response(
     let hist_nick = meta.nickname.map(str::to_string);
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("chat.answer", async move {
         let _reservation = reservation;
         let context_frame = hybrid_context_frame(&minimal, &budget, reason);
         if !sink

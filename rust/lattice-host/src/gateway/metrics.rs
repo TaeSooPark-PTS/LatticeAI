@@ -294,7 +294,7 @@ async fn observe(
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
         let (sink, stream) = lattice_chat::stream::frame_channel();
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("host.metrics_stream", async move {
             let _guard = guard;
             loop {
                 let frame = tokio::select! {
@@ -358,6 +358,10 @@ async fn scrape(
         metrics.websocket.load(Relaxed),
         metrics.upgrades.load(Relaxed),
     );
+    render_tasks(
+        &mut out,
+        &lattice_resource::TaskRegistry::process().snapshot(),
+    );
     if let Some(product) = state.product() {
         render_inference_calls(
             &mut out,
@@ -385,6 +389,17 @@ async fn scrape(
         out,
     )
         .into_response()
+}
+
+fn render_tasks(out: &mut String, tasks: &[lattice_resource::TaskStat]) {
+    out.push_str("# TYPE lattice_tasks_live gauge\n# TYPE lattice_tasks_started_total counter\n");
+    for task in tasks {
+        let _ = writeln!(
+            out,
+            "lattice_tasks_live{{name=\"{}\"}} {}\nlattice_tasks_started_total{{name=\"{}\"}} {}",
+            task.name, task.live, task.name, task.started
+        );
+    }
 }
 
 fn render_inference_calls(out: &mut String, surfaces: &[(&str, CoverageSnapshot)]) {
@@ -469,6 +484,25 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| panic!("missing metric {line}"));
+    }
+
+    #[test]
+    fn governed_tasks_render_a_live_gauge_and_a_started_counter() {
+        let mut out = String::new();
+        render_tasks(
+            &mut out,
+            &[lattice_resource::TaskStat {
+                name: "chat.answer",
+                live: 2,
+                started: 9,
+            }],
+        );
+        assert_eq!(
+            out,
+            "# TYPE lattice_tasks_live gauge\n# TYPE lattice_tasks_started_total counter\n\
+             lattice_tasks_live{name=\"chat.answer\"} 2\n\
+             lattice_tasks_started_total{name=\"chat.answer\"} 9\n"
+        );
     }
 
     #[test]

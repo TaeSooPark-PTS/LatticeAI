@@ -378,7 +378,7 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
 
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("agent.loop_stream", async move {
         let payload = match drive(&state, &body, &request, Some((sender.clone(), dropped))).await {
             Outcome::Finished(ctx, audit, workspace) => {
                 let deps = state.deps_for(&body);

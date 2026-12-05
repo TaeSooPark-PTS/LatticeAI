@@ -131,7 +131,7 @@ pub(super) fn set_desired(
         ensure_poller(state);
         if changed {
             let state = Arc::clone(state);
-            tokio::spawn(async move {
+            lattice_resource::tasks::spawn("ingest.watch", async move {
                 scan_watches(&state).await;
             });
         }
@@ -395,7 +395,7 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
     let state = Arc::clone(state);
     let interval = interval_from_env();
     let event_tick = std::time::Duration::from_secs(2).min(interval);
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("ingest.watch", async move {
         let engines: Arc<Mutex<HashMap<String, crate::incremental_watch::DebouncedWatchEngine>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let mut last_reconcile = std::time::Instant::now();

@@ -58,9 +58,7 @@
         "rust/lattice-resource/src/",
         "rust/lattice-host/src/supervisor/"
       ],
-      "warn_only_prefixes": [
-        "rust/"
-      ]
+      "warn_only_prefixes": []
     },
     {
       "id": "R5",

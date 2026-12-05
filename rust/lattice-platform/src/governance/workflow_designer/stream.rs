@@ -67,7 +67,7 @@ pub(super) async fn run_stream(
     let mut rx_bus = state.events_tx.subscribe();
     let store = state.store.clone();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("workflow.stream", async move {
         let initial = serde_json::to_string(&run).unwrap_or_else(|_| "{}".into());
         let _ = tx
             .send(Ok(Bytes::from(format!(

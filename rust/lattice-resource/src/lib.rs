@@ -4,6 +4,7 @@ pub mod engines;
 pub mod ledger;
 pub mod pressure;
 pub mod slots;
+pub mod tasks;
 
 pub use budget::MemoryBudgetPlan;
 pub use cpu::{CpuGovernor, ThreadPlan};
@@ -12,3 +13,4 @@ pub use ledger::{
     ReclaimSuggestion,
 };
 pub use pressure::{PressureLadder, PressureLevel, PressureNotice};
+pub use tasks::{TaskRegistry, TaskStat};

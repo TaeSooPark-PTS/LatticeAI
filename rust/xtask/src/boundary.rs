@@ -96,13 +96,57 @@ fn collect_src_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn non_test_prefix(content: &str) -> &str {
-    for marker in ["\n#[cfg(test)]\nmod tests", "\n#[cfg(test)]\nmod "] {
-        if let Some(idx) = content.find(marker) {
-            return &content[..idx];
+fn module_item(line: &str) -> Option<&str> {
+    let mut rest = line.trim();
+    for visibility in ["pub(crate) ", "pub(super) ", "pub "] {
+        if let Some(stripped) = rest.strip_prefix(visibility) {
+            rest = stripped;
+            break;
         }
     }
+    rest.strip_prefix("mod ")
+}
+
+fn non_test_prefix(content: &str) -> &str {
+    let marker = "\n#[cfg(test)]\n";
+    let mut from = 0;
+    while let Some(found) = content[from..].find(marker) {
+        let idx = from + found;
+        let next = content[idx + marker.len()..].lines().next().unwrap_or("");
+        if module_item(next).is_some_and(|item| item.trim_end().ends_with('{')) {
+            return &content[..idx];
+        }
+        from = idx + marker.len();
+    }
     content
+}
+
+pub fn test_only_modules(path: &Path, content: &str) -> Vec<PathBuf> {
+    let Some(dir) = path.parent() else {
+        return Vec::new();
+    };
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("");
+    let base = if matches!(stem, "lib" | "main" | "mod") {
+        dir.to_path_buf()
+    } else {
+        dir.join(stem)
+    };
+    let lines: Vec<&str> = content.lines().collect();
+    lines
+        .windows(2)
+        .filter(|pair| pair[0].trim() == "#[cfg(test)]")
+        .filter_map(|pair| module_item(pair[1]))
+        .filter_map(|item| item.trim_end().strip_suffix(';'))
+        .flat_map(|name| {
+            [
+                base.join(format!("{name}.rs")),
+                base.join(name).join("mod.rs"),
+            ]
+        })
+        .collect()
 }
 
 pub fn scan_text(rel_path: &str, content: &str, rules: &[BoundaryRule]) -> Vec<Finding> {
@@ -146,17 +190,29 @@ pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
     let mut files = Vec::new();
     collect_src_files(&root.join("rust"), &mut files);
     files.sort();
+    let sources: Vec<(PathBuf, String)> = files
+        .into_iter()
+        .filter_map(|path| {
+            fs::read_to_string(&path)
+                .ok()
+                .map(|content| (path, content))
+        })
+        .collect();
+    let test_only: std::collections::BTreeSet<PathBuf> = sources
+        .iter()
+        .flat_map(|(path, content)| test_only_modules(path, content))
+        .collect();
     let mut blocking = Vec::new();
     let mut warnings = 0usize;
-    for path in files {
+    for (path, content) in &sources {
+        if test_only.contains(path) {
+            continue;
+        }
         let Ok(rel) = path.strip_prefix(root) else {
             continue;
         };
         let rel_str = rel.to_string_lossy().replace('\\', "/");
-        let Ok(content) = fs::read_to_string(&path) else {
-            continue;
-        };
-        for finding in scan_text(&rel_str, &content, &rules) {
+        for finding in scan_text(&rel_str, content, &rules) {
             let line = format!(
                 "{} ({}) {}:{} matched `{}`",
                 finding.rule_id, finding.rule_name, finding.rel_path, finding.line, finding.pattern
@@ -208,6 +264,37 @@ mod tests {
             &rules,
         );
         assert!(in_tests.is_empty());
+
+        let in_crate_tests = scan_text(
+            "rust/lattice-host/src/main.rs",
+            "fn ok() {}\n#[cfg(test)]\npub(crate) mod tests {\n    use ort::session;\n}\n",
+            &rules,
+        );
+        assert!(in_crate_tests.is_empty());
+
+        let gated_item = scan_text(
+            "rust/lattice-host/src/main.rs",
+            "#[cfg(test)]\nmod fixtures;\nuse ort::session;\n",
+            &rules,
+        );
+        assert_eq!(gated_item.len(), 1);
+    }
+
+    #[test]
+    fn test_only_file_modules_resolve_next_to_their_declaration() {
+        let content =
+            "mod live;\n#[cfg(test)]\npub(crate) mod harness;\n#[cfg(test)]\nmod tests {\n}\n";
+        let from_mod = test_only_modules(Path::new("crate/src/agentloop/mod.rs"), content);
+        assert_eq!(
+            from_mod,
+            [
+                PathBuf::from("crate/src/agentloop/harness.rs"),
+                PathBuf::from("crate/src/agentloop/harness/mod.rs"),
+            ]
+        );
+        let from_file = test_only_modules(Path::new("crate/src/runtime.rs"), content);
+        assert_eq!(from_file[0], PathBuf::from("crate/src/runtime/harness.rs"));
+        assert!(test_only_modules(Path::new("crate/src/lib.rs"), "mod live;\n").is_empty());
     }
 
     #[test]
@@ -235,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn endpoints_engines_and_raw_routes_block_outside_their_owners() {
+    fn endpoints_engines_tasks_and_raw_routes_block_outside_their_owners() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("boundary.json");
         let rules = load_rules(&root).expect("rules");
         for (id, path, snippet) in [
@@ -248,6 +335,11 @@ mod tests {
                 "R2",
                 "rust/lattice-platform/src/toolsurface/mod.rs",
                 "let bin = \"llama-server\";",
+            ),
+            (
+                "R4",
+                "rust/lattice-chat/src/pipeline/answers.rs",
+                "tokio::spawn(async move { work().await });",
             ),
             (
                 "R6",

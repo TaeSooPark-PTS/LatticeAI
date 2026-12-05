@@ -256,6 +256,12 @@ pip install --upgrade ltcai
   `path="direct"` means the harness is off or a call bypassed the gateway.
   Image questions to MLX models and cloud providers signed in through a CLI
   (`cli_oauth`) are included.
+- `/host/metrics` also reports `lattice_tasks_live{name}` and
+  `lattice_tasks_started_total{name}` for background work started through
+  `lattice-resource::tasks` (for example `chat.answer`, `ingest.watch`,
+  `harness.run`, `sandbox.io`). A `live` value that keeps growing points at
+  work that never finishes. Threads appear as `lattice-<name>` in profilers
+  and crash reports.
 - On first start the host copies `agent_profile_probe.json` and
   `backend_profile_probe.json` into `capability_store.json` in the data
   directory. The old files stay readable.

@@ -257,7 +257,7 @@ pub async fn setup(
     if created {
         let worker = Arc::clone(&runtime);
         let tracked = Arc::clone(&job);
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("harness.model_setup", async move {
             let outcome = install_observed(&worker, body, &fetcher, tracked.as_ref())
                 .await
                 .map_err(|error| with_recommendations(ActionableError::from_harness(&error)));

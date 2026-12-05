@@ -265,7 +265,7 @@ impl Scheduler {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("jobs.scheduler", async move {
             self.running.store(true, Ordering::SeqCst);
             tokio::pin!(shutdown);
             loop {
