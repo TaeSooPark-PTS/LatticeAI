@@ -12,7 +12,7 @@
 ## 원칙
 
 1. **Community의 기능은 절대 제한하지 않습니다.** Enterprise를 유도하기 위해 기존 Community 기능을 제거하거나 속도를 낮추거나 잠그지 않습니다. 기능 확장 경계는 오직 "이 *Enterprise* 기능이 사용 가능한가?"만 답하며(오픈 빌드에서는 `False`), Community 코드 경로를 비활성화하지 않습니다.
-2. **오픈 코어 경계는 포크가 아니라 런타임 seam입니다.** 경계는 Rust(`rust/lattice-platform/src/adminops/admin/enterprise.rs`)의 `capability_registry.register_provider(...)`로 정의됩니다. Community 저장소에는 Enterprise 구현이 없으며 Enterprise 코드를 임포트하지 않습니다.
+2. **오픈 코어 경계는 포크가 아니라 런타임 seam입니다.** 경계는 Rust(`rust/lattice-platform-core/src/adminops/admin/enterprise.rs`)의 `capability_registry.register_provider(...)`로 정의됩니다. Community 저장소에는 Enterprise 구현이 없으며 Enterprise 코드를 임포트하지 않습니다.
 3. **기능은 숨기지 않고 선언합니다.** `EnterpriseCapability`는 예약된 기능을 열거해 계약을 투명하고 안정적으로 유지합니다. Community는 이 중 어느 것도 구현하지 않습니다.
 4. **로컬 우선이 계속 기본값입니다.** Enterprise는 테넌트 격리, 에어갭 배포, SIEM 내보내기 같은 선택지를 추가할 뿐 기본 경험을 사용자 기기 밖으로 옮기지 않습니다.
 5. **기본적으로 우아하게 폴백합니다.** 오작동하거나 존재하지 않는 프로바이더가 Community 요청을 깨뜨려서는 안 되며, 레지스트리는 항상 Community 프로바이더로 폴백합니다.
@@ -41,6 +41,6 @@
 - `GET /workspace/os` → 워크스페이스 요약의 `edition` 블록.
 - `/admin#enterprise` → 관리자 정책, 감사 내보내기, SIEM 미리보기, 조직 설정, 기능 상태 UI.
 - `GET /admin/enterprise` 및 `GET /admin/enterprise/siem-export` → 연동을 위한 Community 안전 설명용 Enterprise 표면.
-- 에디션 확인 기준은 `GET /workspace/editions`와 `rust/lattice-platform/src/adminops/admin/enterprise.rs`입니다.
+- 에디션 확인 기준은 `GET /workspace/editions`와 `rust/lattice-platform-core/src/adminops/admin/enterprise.rs`입니다.
 
 Community 빌드에서는 위 경로가 모두 `community`를 보고하며 모든 Enterprise 기능은 `false`입니다.

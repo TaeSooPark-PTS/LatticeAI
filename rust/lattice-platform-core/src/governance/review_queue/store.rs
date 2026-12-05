@@ -9,7 +9,7 @@ use super::{
 };
 
 #[derive(Debug)]
-pub(crate) enum ReviewError {
+pub enum ReviewError {
     NotFound,
     Conflict(String),
     Failed(String),
@@ -17,7 +17,7 @@ pub(crate) enum ReviewError {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn create_review_item(
+pub fn create_review_item(
     state: &GovernanceState,
     title: &str,
     summary: &str,
@@ -79,7 +79,7 @@ pub(crate) fn create_review_item(
     })
 }
 
-pub(crate) fn list_review_items(
+pub fn list_review_items(
     state: &GovernanceState,
     workspace_id: Option<&str>,
     user_email: Option<&str>,
@@ -115,7 +115,7 @@ pub(crate) fn list_review_items(
     })
 }
 
-pub(crate) fn load_review_item(
+pub fn load_review_item(
     state: &GovernanceState,
     item_id: &str,
     workspace_id: Option<&str>,
@@ -136,7 +136,7 @@ pub(crate) fn load_review_item(
     })
 }
 
-pub(crate) fn update_review_item(
+pub fn update_review_item(
     state: &GovernanceState,
     item_id: &str,
     workspace_id: Option<&str>,
@@ -162,7 +162,7 @@ pub(crate) fn update_review_item(
     })
 }
 
-pub(crate) fn transition(
+pub fn transition(
     state: &GovernanceState,
     item_id: &str,
     action: &str,
@@ -176,7 +176,7 @@ pub(crate) fn transition(
     update_review_item(state, item_id, workspace_id, action, patch)
 }
 
-pub(crate) fn transition_dismiss(
+pub fn transition_dismiss(
     state: &GovernanceState,
     item_id: &str,
     workspace_id: Option<&str>,
@@ -203,10 +203,10 @@ pub(crate) fn transition_dismiss(
     })
 }
 
-pub(crate) const SNOOZE_UNTIL_INVALID: &str =
+pub const SNOOZE_UNTIL_INVALID: &str =
     "until must be an ISO-8601 datetime (for example 2099-01-01T00:00:00+00:00)";
 
-pub(crate) fn transition_snooze(
+pub fn transition_snooze(
     state: &GovernanceState,
     item_id: &str,
     until: &str,
@@ -225,7 +225,7 @@ pub(crate) fn transition_snooze(
     })
 }
 
-pub(crate) fn transition_approve(
+pub fn transition_approve(
     state: &GovernanceState,
     item_id: &str,
     workspace_id: Option<&str>,
@@ -266,7 +266,7 @@ pub(crate) fn transition_approve(
     })
 }
 
-pub(crate) fn promote_agent_followup(
+pub fn promote_agent_followup(
     state: &GovernanceState,
     item: &Value,
     workspace_id: Option<&str>,
@@ -343,7 +343,7 @@ pub(crate) fn promote_agent_followup(
     Some(workflow)
 }
 
-pub(crate) fn guard(action: &str, item: &Value) -> Result<(), String> {
+pub fn guard(action: &str, item: &Value) -> Result<(), String> {
     let status = item
         .get("status")
         .and_then(Value::as_str)
@@ -362,7 +362,7 @@ pub(crate) fn guard(action: &str, item: &Value) -> Result<(), String> {
     }
 }
 
-pub(crate) fn review_item_view(item: &Value, extra_end: Option<(&str, Value)>) -> OrderedMap {
+pub fn review_item_view(item: &Value, extra_end: Option<(&str, Value)>) -> OrderedMap {
     let effective = effective_status(item);
     let mut view = OrderedMap::new();
     for key in REVIEW_ITEM_KEYS {
@@ -378,7 +378,7 @@ pub(crate) fn review_item_view(item: &Value, extra_end: Option<(&str, Value)>) -
     view
 }
 
-pub(crate) fn review_item_raw_view(item: &Value) -> OrderedMap {
+pub fn review_item_raw_view(item: &Value) -> OrderedMap {
     let mut view = OrderedMap::new();
     if let Some(obj) = item.as_object() {
         for (key, value) in obj {
@@ -389,7 +389,7 @@ pub(crate) fn review_item_raw_view(item: &Value) -> OrderedMap {
     view
 }
 
-pub(crate) fn effective_status(item: &Value) -> String {
+pub fn effective_status(item: &Value) -> String {
     let status = item
         .get("status")
         .and_then(Value::as_str)

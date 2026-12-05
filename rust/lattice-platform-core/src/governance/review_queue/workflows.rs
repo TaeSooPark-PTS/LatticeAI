@@ -5,7 +5,7 @@ use super::os::scoped;
 use super::store::ReviewError;
 use super::{GovernanceState, DEFAULT_WORKSPACE_ID};
 
-pub(crate) fn list_workflows(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
+pub fn list_workflows(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
     state.with_state(|doc| {
         let mut rows = doc
             .get("workflows")
@@ -18,7 +18,7 @@ pub(crate) fn list_workflows(state: &GovernanceState, workspace_id: Option<&str>
     })
 }
 
-pub(crate) fn get_workflow(
+pub fn get_workflow(
     state: &GovernanceState,
     workflow_id: &str,
     workspace_id: Option<&str>,
@@ -39,7 +39,7 @@ pub(crate) fn get_workflow(
     })
 }
 
-pub(crate) fn create_workflow(
+pub fn create_workflow(
     state: &GovernanceState,
     name: &str,
     steps: Value,
@@ -79,7 +79,7 @@ pub(crate) fn create_workflow(
     workflow
 }
 
-pub(crate) fn update_workflow_metadata(
+pub fn update_workflow_metadata(
     state: &GovernanceState,
     workflow_id: &str,
     patch: Value,
@@ -110,7 +110,7 @@ pub(crate) fn update_workflow_metadata(
     })
 }
 
-pub(crate) fn list_agent_runs(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
+pub fn list_agent_runs(state: &GovernanceState, workspace_id: Option<&str>) -> Vec<Value> {
     state.with_state(|doc| {
         doc.get("agent_runs")
             .and_then(Value::as_array)
@@ -122,7 +122,7 @@ pub(crate) fn list_agent_runs(state: &GovernanceState, workspace_id: Option<&str
     })
 }
 
-pub(crate) fn list_workflow_runs(
+pub fn list_workflow_runs(
     state: &GovernanceState,
     workspace_id: Option<&str>,
     limit: usize,
@@ -142,7 +142,7 @@ pub(crate) fn list_workflow_runs(
     })
 }
 
-pub(crate) fn daily_memory_digest_definition(enabled: bool) -> Value {
+pub fn daily_memory_digest_definition(enabled: bool) -> Value {
     let prompt = "Review today's new Brain memories and draft a concise digest with important decisions, unresolved questions, and suggested next actions. Do not contact external services.";
     json!({
         "name": "Daily Memory Digest",

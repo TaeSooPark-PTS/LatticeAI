@@ -49,7 +49,7 @@ flowchart LR
 | 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-resource`](../../rust/lattice-resource/) |
 | 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-content`](../../rust/lattice-content/) · [`lattice-governance-core`](../../rust/lattice-governance-core/) · [`lattice-audit`](../../rust/lattice-audit/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
-| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) |
+| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) · 에이전트와 무관한 도메인은 [`lattice-platform-core`](../../rust/lattice-platform-core/) |
 | 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
 | 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../rust/lattice-backends/src/runtime/) |

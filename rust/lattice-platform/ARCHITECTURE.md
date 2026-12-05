@@ -47,6 +47,24 @@ The model catalog obtains memory, CPU topology and OS identity from one `lattice
 
 `GET /local/sysinfo` also reads the host through `lattice-sys`. CPU load is the busy share of two CPU tick samples 250 ms apart, and RAM use is total memory minus available memory. It no longer runs `top` or `vm_stat`, so it reports load on Linux and Windows as well as macOS. A platform without these readings still gets zeros and an `error` field.
 
+## Two crates, one surface
+
+`lattice-platform-core` holds the domains that never call the agent kernel:
+`shell`, `workspaceos`, `knowledge`, `modelops`, `adminops`, the shared HTTP
+reply helpers, and the review-queue core (`GovernanceState`, its store,
+request helpers, OS bridge and workflow ledger). It does not depend on
+`lattice-agent`, so editing a workspace, admin, model or knowledge module no
+longer waits for the agent crate to compile. `lattice-platform` keeps
+`toolsurface` and the rest of `governance` (change proposals, automation,
+workflow designer, hooks, and the review-queue handlers and router), because
+those call the kernel. It re-exports every core module at its old
+`lattice_platform::` path, so callers did not change. The edge from
+`lattice-platform` to `lattice-platform-core` is an L3 to L3 dependency and
+`cargo xtask layers` reports it as the one tracked warning until a port
+replaces it. The durable-workflow database file name now lives in
+`lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME`, so the backup code in the
+core crate no longer reaches into the agent kernel for it.
+
 ## Product surface vs kernel vs truth
 
 | crate | question | example |

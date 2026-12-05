@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -36,6 +36,7 @@ lattice-agent = { path = "lattice-agent" }
 # orchestration. Mounted by lattice-host like the Phase 2-4 crates.
 lattice-auth = { path = "lattice-auth" }
 lattice-platform = { path = "lattice-platform" }
+lattice-platform-core = { path = "lattice-platform-core" }
 lattice-chat = { path = "lattice-chat" }
 lattice-render = { path = "lattice-render" }
 lattice-harness-api = { path = "lattice-harness-api" }

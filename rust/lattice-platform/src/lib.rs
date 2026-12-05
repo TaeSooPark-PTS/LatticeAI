@@ -1,12 +1,9 @@
 #![allow(clippy::result_large_err)]
 
-pub mod adminops;
+pub(crate) use lattice_platform_core::http_reply;
+pub use lattice_platform_core::{adminops, knowledge, modelops, shell, workspaceos};
+
 pub mod governance;
-pub(crate) mod http_reply;
-pub mod knowledge;
-pub mod modelops;
-pub mod shell;
 pub mod toolsurface;
-pub mod workspaceos;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

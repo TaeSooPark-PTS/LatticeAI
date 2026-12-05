@@ -11,30 +11,24 @@ use sha2::{Digest, Sha256};
 use super::{GovernanceState, DEFAULT_WORKSPACE_ID};
 
 #[derive(Debug, Default, serde::Deserialize)]
-pub(crate) struct ListQuery {
-    pub(crate) status: Option<String>,
-    pub(crate) source: Option<String>,
+pub struct ListQuery {
+    pub status: Option<String>,
+    pub source: Option<String>,
 }
 
-pub(crate) fn require_user(
-    state: &GovernanceState,
-    headers: &HeaderMap,
-) -> Result<Identity, Response> {
+pub fn require_user(state: &GovernanceState, headers: &HeaderMap) -> Result<Identity, Response> {
     state.auth.require_user(headers)
 }
 
-pub(crate) fn require_admin(
-    state: &GovernanceState,
-    headers: &HeaderMap,
-) -> Result<Identity, Response> {
+pub fn require_admin(state: &GovernanceState, headers: &HeaderMap) -> Result<Identity, Response> {
     state.auth.require_admin(headers)
 }
 
-pub(crate) fn gate_read(headers: &HeaderMap) -> Option<String> {
+pub fn gate_read(headers: &HeaderMap) -> Option<String> {
     requested_workspace(headers).or_else(|| Some(DEFAULT_WORKSPACE_ID.to_string()))
 }
 
-pub(crate) fn gate_write(headers: &HeaderMap) -> Option<String> {
+pub fn gate_write(headers: &HeaderMap) -> Option<String> {
     gate_read(headers)
 }
 
@@ -47,7 +41,7 @@ fn requested_workspace(headers: &HeaderMap) -> Option<String> {
         .map(str::to_string)
 }
 
-pub(crate) fn language(headers: &HeaderMap) -> &'static str {
+pub fn language(headers: &HeaderMap) -> &'static str {
     messages::resolve_language(
         headers.get(LANGUAGE_HEADER).and_then(|v| v.to_str().ok()),
         headers
@@ -56,32 +50,32 @@ pub(crate) fn language(headers: &HeaderMap) -> &'static str {
     )
 }
 
-pub(crate) fn localized(headers: &HeaderMap, status: StatusCode, id: &str) -> Response {
+pub fn localized(headers: &HeaderMap, status: StatusCode, id: &str) -> Response {
     let err = messages::http_error(status.as_u16(), id, language(headers), &[]);
     let (code, body) = err.into_response_parts();
     json_status(StatusCode::from_u16(code).unwrap_or(status), &body)
 }
 
-pub(crate) fn not_found_localized(headers: &HeaderMap, id: &str) -> Response {
+pub fn not_found_localized(headers: &HeaderMap, id: &str) -> Response {
     localized(headers, StatusCode::NOT_FOUND, id)
 }
 
-pub(crate) fn http_detail(status: StatusCode, detail: &str) -> Response {
+pub fn http_detail(status: StatusCode, detail: &str) -> Response {
     let mut body = OrderedMap::new();
     body.insert("detail", json!(detail));
     json_status(status, &into_value(body))
 }
 
-pub(crate) fn json_ok(body: &OrderedMap) -> Response {
+pub fn json_ok(body: &OrderedMap) -> Response {
     json_status(StatusCode::OK, &into_value(body.clone()))
 }
 
-pub(crate) fn json_status(status: StatusCode, body: &Value) -> Response {
+pub fn json_status(status: StatusCode, body: &Value) -> Response {
     let text = serde_json::to_string(body).unwrap_or_else(|_| "{\"detail\":\"error\"}".into());
     json_response(status, &text, None)
 }
 
-pub(crate) fn parse_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>, Response> {
+pub fn parse_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>, Response> {
     if bytes.is_empty() {
         return Ok(serde_json::Map::new());
     }
@@ -92,19 +86,14 @@ pub(crate) fn parse_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value
     }
 }
 
-pub(crate) fn parse_object_optional(
-    bytes: &[u8],
-) -> Result<serde_json::Map<String, Value>, Response> {
+pub fn parse_object_optional(bytes: &[u8]) -> Result<serde_json::Map<String, Value>, Response> {
     if bytes.is_empty() {
         return Ok(serde_json::Map::new());
     }
     parse_object(bytes)
 }
 
-pub(crate) fn require_field(
-    parsed: &serde_json::Map<String, Value>,
-    name: &str,
-) -> Result<(), Response> {
+pub fn require_field(parsed: &serde_json::Map<String, Value>, name: &str) -> Result<(), Response> {
     if parsed.contains_key(name) {
         Ok(())
     } else {
@@ -112,7 +101,7 @@ pub(crate) fn require_field(
     }
 }
 
-pub(crate) fn string_field(parsed: &serde_json::Map<String, Value>, name: &str) -> String {
+pub fn string_field(parsed: &serde_json::Map<String, Value>, name: &str) -> String {
     match parsed.get(name) {
         Some(Value::String(text)) => text.clone(),
         Some(other) => other.as_str().unwrap_or("").to_string(),
@@ -120,7 +109,7 @@ pub(crate) fn string_field(parsed: &serde_json::Map<String, Value>, name: &str) 
     }
 }
 
-pub(crate) fn string_field_or(
+pub fn string_field_or(
     parsed: &serde_json::Map<String, Value>,
     name: &str,
     default: &str,
@@ -171,11 +160,11 @@ fn pydantic_json_invalid(error: &str) -> Response {
     json_status(StatusCode::UNPROCESSABLE_ENTITY, &into_value(body))
 }
 
-pub(crate) fn into_value(map: OrderedMap) -> Value {
+pub fn into_value(map: OrderedMap) -> Value {
     serde_json::to_value(map).unwrap_or(Value::Null)
 }
 
-pub(crate) fn now_iso() -> String {
+pub fn now_iso() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -207,11 +196,11 @@ fn civil_from_days(mut days: i64) -> (i32, u32, u32) {
     (y as i32, m as u32, d as u32)
 }
 
-pub(crate) struct ParsedIso {
-    pub(crate) utc_secs: i64,
+pub struct ParsedIso {
+    pub utc_secs: i64,
 }
 
-pub(crate) fn parse_iso(value: &str) -> Option<ParsedIso> {
+pub fn parse_iso(value: &str) -> Option<ParsedIso> {
     if value.is_empty() {
         return None;
     }
@@ -277,31 +266,31 @@ fn days_from_civil(mut year: i32, month: u32, day: u32) -> i64 {
     i64::from(era) * 146_097 + i64::from(doe) - 719_468
 }
 
-pub(crate) fn naive_now_secs() -> i64 {
+pub fn naive_now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs() as i64
 }
 
-pub(crate) fn json_hash(value: &Value) -> String {
+pub fn json_hash(value: &Value) -> String {
     let payload = serde_json::to_string(value).unwrap_or_else(|_| "null".into());
     let digest = Sha256::digest(payload.as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(crate) fn detail_to_string(detail: &Value) -> String {
+pub fn detail_to_string(detail: &Value) -> String {
     match detail {
         Value::String(text) => text.clone(),
         other => serde_json::to_string(other).unwrap_or_else(|_| other.to_string()),
     }
 }
 
-pub(crate) fn map_str<'a>(map: &'a OrderedMap, key: &str) -> &'a str {
+pub fn map_str<'a>(map: &'a OrderedMap, key: &str) -> &'a str {
     map.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-pub(crate) fn sha256_text(content: &str) -> String {
+pub fn sha256_text(content: &str) -> String {
     let digest = Sha256::digest(content.as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }

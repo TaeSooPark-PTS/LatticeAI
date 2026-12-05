@@ -50,7 +50,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
 - **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `lattice-core`·`lattice-retrieval-engine`·`lattice-retrieval`·`lattice-ingest`·`lattice-ingest-core`·`lattice-code-grammar`·`lattice-base`·`lattice-jobs`·`lattice-auth` nextest 및 doctest.
-- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `lattice-agent`·`lattice-platform`·`lattice-chat`·`lattice-host` nextest 및 doctest.
+- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `lattice-agent`·`lattice-platform-core`·`lattice-platform`·`lattice-chat`·`lattice-host` nextest 및 doctest.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.

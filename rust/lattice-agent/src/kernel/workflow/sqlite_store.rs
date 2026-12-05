@@ -14,7 +14,7 @@ pub const RUNS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS durable_workflow_ru
 );
 CREATE INDEX IF NOT EXISTS idx_durable_workflow_runs_ws_status
     ON durable_workflow_runs(workspace_id, status, updated_at);";
-pub const DATABASE_FILE_NAME: &str = "durable_workflows.sqlite";
+pub use lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME as DATABASE_FILE_NAME;
 pub const MIGRATED_SUFFIX: &str = "migrated";
 
 #[derive(Debug, Clone, PartialEq)]

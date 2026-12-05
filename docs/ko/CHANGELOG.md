@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- 에이전트와 무관한 플랫폼 도메인을 `lattice-platform-core`로 분리했습니다. 워크스페이스, 관리, 모델 설정, 지식 이동, SPA 셸, HTTP 응답 도우미, 검토 대기열 핵심부가 여기에 있습니다. `lattice-platform`은 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기를 유지하고 핵심 모듈을 예전 경로로 다시 내보냅니다. 백업 코드가 에이전트에 의존하지 않도록 중단 후 재개 가능한 워크플로 데이터베이스 파일 이름을 `lattice_base::paths`로 옮겼습니다. `cargo xtask move-proof`가 함수 본문 2,120개를 변경 없이 대조했고, 줄 수 기준 임계 경로는 143,269줄에서 128,963줄로 줄었습니다. `cargo xtask layers`는 새 `lattice-platform`에서 `lattice-platform-core`로 가는 간선을 경고 한 건으로 추적합니다.
+
 - 검색 엔진을 `lattice-retrieval-engine`으로 분리했습니다. BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립, 대화 기록, 문서 생성 문맥이 여기에 있습니다. `lattice-retrieval`은 HTTP 표면과 RAG 평가 게이트를 유지하고 모든 엔진 모듈을 다시 내보내므로 기존 `lattice_retrieval::` 경로를 그대로 쓸 수 있습니다. `lattice-platform`, `lattice-chat`, `lattice-rag`, `lattice-bench`는 이제 엔진에만 의존합니다. `cargo xtask move-proof`가 옮긴 함수 본문 2,038개를 변경 없이 대조했고, `cargo xtask layers` 경고는 0건이며(`lattice-retrieval`과 `lattice-rag`는 L3), 줄 수 기준 임계 경로는 157,057줄에서 143,269줄로 줄었습니다.
 
 - Callgrind에서 행동 파싱과 SSE 프레임 처리의 계측 경계를 수정했습니다. 수집 크레이트 분리 전 빌드에서 arm64 Linux 작업 여섯 개의 기준을 측정했으며 허용 오차는 기존 1%를 사용합니다.

@@ -68,7 +68,7 @@ findings across 54,795 LOC in the `v9.8.0` monolith snapshot).
    removed with the Rust host/worker split; static findings fell from 80 (1 HIGH)
    to 11 (0 HIGH).
 2. **`.latticebrain` Archive Cryptography & Path Safety**: Completed in Rust
-   (`rust/lattice-platform/src/knowledge/portability/{archive, crypto}.rs`):
+   (`rust/lattice-platform-core/src/knowledge/portability/{archive, crypto}.rs`):
    RFC 7914 `scrypt` key derivation, X25519 + HKDF-SHA256 recipient sealing,
    encrypt-then-MAC (`SHA256-CTR` + `HMAC-SHA256`) with constant-time MAC check
    (`ct_eq`), ZIP path-traversal rejection (`validate_zip_entries`), dry-run &

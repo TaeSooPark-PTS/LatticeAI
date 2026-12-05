@@ -247,7 +247,7 @@ impl WorkspaceOsStore {
         Ok(outcome)
     }
 
-    pub(crate) fn record_durable_notification(
+    pub fn record_durable_notification(
         &self,
         workspace_id: &str,
         payload: Value,

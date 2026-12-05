@@ -36,6 +36,10 @@ adminops/      설치 환경 운영 및 감사
 
 `GET /local/sysinfo`도 `lattice-sys`로 호스트를 읽는다. CPU 부하는 250 ms 간격으로 잰 두 CPU 틱 표본의 사용 비율이고, RAM 사용률은 전체 메모리에서 가용 메모리를 뺀 값이다. 더 이상 `top`이나 `vm_stat`을 실행하지 않으므로 macOS뿐 아니라 Linux와 Windows에서도 부하를 보고한다. 이 값을 읽을 수 없는 플랫폼은 여전히 0과 `error` 필드를 받는다.
 
+## 두 크레이트, 하나의 표면
+
+`lattice-platform-core`는 에이전트 커널을 호출하지 않는 도메인을 가집니다. `shell`, `workspaceos`, `knowledge`, `modelops`, `adminops`, 공용 HTTP 응답 도우미, 그리고 검토 대기열 핵심부(`GovernanceState`와 그 저장소, 요청 도우미, OS 연결, 워크플로 기록)입니다. 이 크레이트는 `lattice-agent`에 의존하지 않으므로 워크스페이스·관리·모델·지식 모듈을 고쳐도 에이전트 크레이트의 컴파일을 기다리지 않습니다. `lattice-platform`은 커널을 호출하는 `toolsurface`와 나머지 `governance`(변경 제안, 자동화, 워크플로 디자이너, 훅, 검토 대기열 처리기와 라우터)를 유지합니다. 모든 핵심 모듈을 예전 `lattice_platform::` 경로로 다시 내보내므로 호출하는 쪽은 바뀌지 않았습니다. `lattice-platform`에서 `lattice-platform-core`로 가는 의존은 L3에서 L3로 가는 간선이며, 포트로 대체할 때까지 `cargo xtask layers`가 추적 중인 경고 한 건으로 보고합니다. 중단 후 재개 가능한 워크플로 데이터베이스 파일 이름은 이제 `lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME`에 있으므로 핵심 크레이트의 백업 코드가 이 이름 때문에 에이전트 커널을 참조하지 않습니다.
+
 ## 제품 표면(Product surface) vs 커널(Kernel) vs 진실(Truth)
 
 | 크레이트 | 핵심 질문 | 예시 |

@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Split the agent-free platform domains into `lattice-platform-core`: workspace, admin, model setup, knowledge portability, the SPA shell, the HTTP reply helpers, and the review-queue core. `lattice-platform` keeps the tool surface and the governance handlers that call the agent kernel, and re-exports the core modules at their old paths. The durable-workflow database file name moved to `lattice_base::paths` so the backup code needs no agent dependency. `cargo xtask move-proof` matches all 2,120 function bodies with no edits, and the line-count critical path fell from 143,269 to 128,963 lines; `cargo xtask layers` tracks the new `lattice-platform` to `lattice-platform-core` edge as its one warning.
+
 - Split the search engines into `lattice-retrieval-engine`: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, context assembly, history, and document-generation context. `lattice-retrieval` keeps the HTTP surfaces and the RAG evaluation gates and re-exports every engine module, so existing `lattice_retrieval::` imports still work. `lattice-platform`, `lattice-chat`, `lattice-rag`, and `lattice-bench` now depend on the engine alone. `cargo xtask move-proof` matches all 2,038 moved function bodies with no edits, `cargo xtask layers` reports no warnings (`lattice-retrieval` and `lattice-rag` are L3), and the line-count critical path fell from 157,057 to 143,269 lines.
 
 - Corrected the Callgrind measurement boundary for action parsing and SSE frames. The arm64 Linux reference measures six workloads on the pre-split product build with the existing 1% tolerance.

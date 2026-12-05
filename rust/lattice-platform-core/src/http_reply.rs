@@ -5,7 +5,7 @@ use lattice_auth::OrderedMap;
 use lattice_core::messages;
 use serde_json::{json, Value};
 
-pub(crate) fn now_iso_utc() -> String {
+pub fn now_iso_utc() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -36,30 +36,24 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
     (year as i32, m as u32, d as u32)
 }
 
-pub(crate) fn json_ok(body: impl serde::Serialize) -> Response {
+pub fn json_ok(body: impl serde::Serialize) -> Response {
     let text = serde_json::to_string(&body).unwrap_or_else(|_| "{}".into());
     json_response(StatusCode::OK, &text, None)
 }
 
-pub(crate) fn json_status(status: StatusCode, body: &Value) -> Response {
+pub fn json_status(status: StatusCode, body: &Value) -> Response {
     let text = serde_json::to_string(body).unwrap_or_else(|_| "{}".into());
     json_response(status, &text, None)
 }
 
-pub(crate) fn detail(status: StatusCode, message: &str) -> Response {
+pub fn detail(status: StatusCode, message: &str) -> Response {
     let mut map = OrderedMap::new();
     map.insert("detail", json!(message));
     let text = serde_json::to_string(&map).unwrap_or_else(|_| "{}".into());
     json_response(status, &text, None)
 }
 
-pub(crate) fn problem(
-    kind: &str,
-    loc: Value,
-    msg: &str,
-    input: Value,
-    ctx: Option<Value>,
-) -> OrderedMap {
+pub fn problem(kind: &str, loc: Value, msg: &str, input: Value, ctx: Option<Value>) -> OrderedMap {
     let mut entry = OrderedMap::new();
     entry.insert("type", json!(kind));
     entry.insert("loc", loc);
@@ -71,7 +65,7 @@ pub(crate) fn problem(
     entry
 }
 
-pub(crate) fn fastapi_errors(problems: &[OrderedMap]) -> Response {
+pub fn fastapi_errors(problems: &[OrderedMap]) -> Response {
     let mut envelope = OrderedMap::new();
     let list: Vec<Value> = problems
         .iter()
@@ -82,7 +76,7 @@ pub(crate) fn fastapi_errors(problems: &[OrderedMap]) -> Response {
     json_response(StatusCode::UNPROCESSABLE_ENTITY, &body, None)
 }
 
-pub(crate) fn missing_body() -> Response {
+pub fn missing_body() -> Response {
     fastapi_errors(&[problem(
         "missing",
         json!(["body"]),
@@ -92,7 +86,7 @@ pub(crate) fn missing_body() -> Response {
     )])
 }
 
-pub(crate) fn missing_fields(input: &serde_json::Map<String, Value>, names: &[&str]) -> Response {
+pub fn missing_fields(input: &serde_json::Map<String, Value>, names: &[&str]) -> Response {
     let problems: Vec<OrderedMap> = names
         .iter()
         .map(|name| {
@@ -108,7 +102,7 @@ pub(crate) fn missing_fields(input: &serde_json::Map<String, Value>, names: &[&s
     fastapi_errors(&problems)
 }
 
-pub(crate) fn parse_json_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>, Response> {
+pub fn parse_json_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>, Response> {
     if bytes.is_empty() {
         return Err(missing_body());
     }
@@ -132,7 +126,7 @@ pub(crate) fn parse_json_object(bytes: &[u8]) -> Result<serde_json::Map<String, 
     })
 }
 
-pub(crate) fn language_of(headers: &HeaderMap) -> &'static str {
+pub fn language_of(headers: &HeaderMap) -> &'static str {
     messages::resolve_language_from_headers(
         headers
             .iter()
@@ -140,7 +134,7 @@ pub(crate) fn language_of(headers: &HeaderMap) -> &'static str {
     )
 }
 
-pub(crate) fn message_detail(status: u16, id: &str, headers: &HeaderMap) -> Response {
+pub fn message_detail(status: u16, id: &str, headers: &HeaderMap) -> Response {
     let err = messages::http_error(status, id, language_of(headers), &[]);
     let (code, body) = err.into_response_parts();
     json_status(
@@ -149,7 +143,7 @@ pub(crate) fn message_detail(status: u16, id: &str, headers: &HeaderMap) -> Resp
     )
 }
 
-pub(crate) fn message_error(status: u16, id: &str, lang: &str, args: &[(&str, &str)]) -> Response {
+pub fn message_error(status: u16, id: &str, lang: &str, args: &[(&str, &str)]) -> Response {
     let err = messages::http_error(status, id, lang, args);
     let body = serde_json::to_string(&err.body).unwrap_or_else(|_| "{\"detail\":\"\"}".into());
     json_response(
@@ -159,11 +153,11 @@ pub(crate) fn message_error(status: u16, id: &str, lang: &str, args: &[(&str, &s
     )
 }
 
-pub(crate) fn json_from_ordered(map: &OrderedMap) -> Value {
+pub fn json_from_ordered(map: &OrderedMap) -> Value {
     serde_json::to_value(map).unwrap_or(json!({}))
 }
 
-pub(crate) fn now_iso_offset() -> String {
+pub fn now_iso_offset() -> String {
     let utc = now_iso_utc();
     match utc.strip_suffix('Z') {
         Some(prefix) => format!("{prefix}+00:00"),
@@ -171,6 +165,6 @@ pub(crate) fn now_iso_offset() -> String {
     }
 }
 
-pub(crate) fn workspace_from_headers(headers: &HeaderMap) -> Option<String> {
+pub fn workspace_from_headers(headers: &HeaderMap) -> Option<String> {
     lattice_auth::workspace_scope_from_request(headers, None)
 }

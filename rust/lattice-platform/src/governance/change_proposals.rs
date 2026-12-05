@@ -3,7 +3,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Value};
@@ -608,33 +607,4 @@ fn atomic_write(target: &std::path::Path, content: &str) {
         let _ = std::fs::create_dir_all(parent);
     }
     lattice_auth::atomic::write_text(target, content);
-}
-
-impl std::fmt::Debug for GovernanceState {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("GovernanceState")
-            .field("data_dir", &self.data_dir)
-            .field("agent_root", &self.agent_root)
-            .finish()
-    }
-}
-
-impl ProposalStore for GovernanceState {
-    fn create(&self, item: &NewReviewItem) -> Result<Value, String> {
-        if item.title.trim().is_empty() {
-            return Err("title is required".into());
-        }
-        Ok(create_review_item(
-            self,
-            &item.title,
-            &item.summary,
-            &item.source,
-            &item.kind,
-            item.payload.clone(),
-            item.provenance.clone(),
-            item.user_email.as_deref(),
-            item.workspace_id.as_deref(),
-        ))
-    }
 }

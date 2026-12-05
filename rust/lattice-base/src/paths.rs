@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 pub const DATA_DIR_ENV: &str = "LATTICEAI_DATA_DIR";
 pub const DEFAULT_DATA_DIR_NAME: &str = ".ltcai";
 pub const DB_FILE_NAME: &str = "knowledge_graph.sqlite";
+pub const DURABLE_WORKFLOW_DB_FILE_NAME: &str = "durable_workflows.sqlite";
 
 pub fn resolve_data_dir(env_value: Option<&str>, home: Option<&Path>) -> PathBuf {
     let configured = env_value.map(str::trim).unwrap_or("");

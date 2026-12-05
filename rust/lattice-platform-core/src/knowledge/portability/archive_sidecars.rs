@@ -14,7 +14,7 @@ pub(super) const HARNESS_MEMORY_DB: &str = "harness_memory.sqlite";
 pub(super) const SIDECARS: [(&str, &str); 2] = [
     (
         "sidecars/durable_workflows.sqlite",
-        lattice_agent::kernel::workflow::DATABASE_FILE_NAME,
+        lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME,
     ),
     ("sidecars/harness_memory.sqlite", HARNESS_MEMORY_DB),
 ];

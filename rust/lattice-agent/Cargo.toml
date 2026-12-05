@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 lattice-agent-parse = { workspace = true }
+lattice-base = { workspace = true }
 lattice-content = { workspace = true }
 lattice-governance-core = { workspace = true }
 # `ROLE_CAPABILITIES` and its lookups live in `lattice_auth::policy` — the crate
