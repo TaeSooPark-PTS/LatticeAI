@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- 네이티브 HNSW 벡터 색인(`native_hnsw`: 평탄 블록 행, 0층 이웃, 비트셋 방문 집합, 양자화 `VectorArena`, 스트리밍 v1·페이지 정렬 v2 스냅샷, 약 2,800줄)을 `lattice-retrieval-engine`에서 독립 L0 크레이트 `lattice-hnsw`로 분리(`lattice-base`·`lattice-core`와 병렬 컴파일)하고 `lattice-retrieval-engine::native_hnsw`에서 재수출했습니다. 줄 수 기준 임계 경로가 87,719줄에서 **86,568줄**(28.5%, 42개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
+
 - `ToolsState`에 `TemporalRanker` 포트를 추가(`lattice-host`가 `gateway/product.rs`에서 `lattice-retrieval-engine::temporal` 기반 `EngineTemporalRanker`를 주입)해 `lattice-platform` → `lattice-retrieval-engine` 의존성을 제거했습니다. `lattice-platform`이 검색 엔진 사슬에서 빠지며 줄 수 기준 임계 경로가 93,670줄에서 **87,719줄**(28.9%, `cargo xtask layers` 41개 크레이트 경고 0건)로 줄었습니다.
 
 - `lattice-retrieval`(25.2K줄)의 공용 L2 상태(`BrainState`, `wsos`, `kg`, `graph_native`, `service`, `desk`, `pytime`, `pyutil`)를 `lattice-retrieval-state`(`lattice-retrieval-engine`과 병렬 컴파일)로, `brain_api`·`chronicle_api`·`garden_api`·`evidence_api`를 L3 크레이트 `lattice-api-brain`으로 분리했습니다. `lattice-retrieval`이 임계 경로에서 완전히 빠지며 줄 수 기준 임계 경로가 98,386줄에서 **93,670줄**(30.8%, `cargo xtask layers` 41개 크레이트 경고 0건)로 줄었습니다.

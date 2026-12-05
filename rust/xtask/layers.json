@@ -7,6 +7,7 @@
     "lattice-base": { "layer": "L0", "enforce": true },
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
+    "lattice-hnsw": { "layer": "L0", "enforce": true },
     "lattice-agent-parse": { "layer": "L0", "enforce": true },
     "lattice-core": { "layer": "L1", "enforce": true },
     "lattice-store": { "layer": "L0", "enforce": true },
@@ -99,6 +100,11 @@
       "from": "lattice-retrieval",
       "to": "lattice-api-brain",
       "reason": "integration parity tests exercise brain, chronicle, garden, and evidence routes alongside memory and command center surfaces"
+    },
+    {
+      "from": "lattice-hnsw",
+      "to": "lattice-core",
+      "reason": "snapshot unit tests bootstrap the v15 SQLite schema from lattice-core"
     }
   ]
 }

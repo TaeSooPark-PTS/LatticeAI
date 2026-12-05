@@ -2040,6 +2040,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-hnsw"
+version = "15.4.0"
+dependencies = [
+ "lattice-core",
+ "rusqlite",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "lattice-host"
 version = "15.4.0"
 dependencies = [
@@ -2413,6 +2423,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",
+ "lattice-hnsw",
  "lattice-resource",
  "rusqlite",
  "serde",

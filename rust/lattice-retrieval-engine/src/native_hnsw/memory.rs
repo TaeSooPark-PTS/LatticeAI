@@ -1,29 +1,6 @@
 use lattice_resource::{ConsumerClass, MemoryConsumer, PressureLevel};
 
-use super::cache;
-
 pub struct GlobalHnswMemoryConsumer;
-
-fn evict_largest(target_bytes: u64) -> u64 {
-    let mut guard = cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut sized: Vec<_> = guard
-        .iter()
-        .map(|(key, cached)| (cached.graph.heap_bytes() as u64, key.clone()))
-        .collect();
-    sized.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-    let mut freed = 0u64;
-    for (bytes, key) in sized {
-        if freed >= target_bytes {
-            break;
-        }
-        if guard.remove(&key).is_some() {
-            freed = freed.saturating_add(bytes);
-        }
-    }
-    freed
-}
 
 impl MemoryConsumer for GlobalHnswMemoryConsumer {
     fn name(&self) -> &'static str {
@@ -35,7 +12,7 @@ impl MemoryConsumer for GlobalHnswMemoryConsumer {
     }
 
     fn resident_bytes(&self) -> u64 {
-        super::resident_bytes() as u64
+        lattice_hnsw::resident_bytes() as u64
     }
 
     fn reclaimable_bytes(&self) -> u64 {
@@ -51,7 +28,7 @@ impl MemoryConsumer for GlobalHnswMemoryConsumer {
         } else {
             target_bytes
         };
-        evict_largest(target)
+        lattice_hnsw::evict_largest(target)
     }
 }
 
@@ -86,17 +63,10 @@ mod tests {
         assert_eq!(consumer.reclaim(0, PressureLevel::L4Critical), 0);
         let (hits, size) = query_native_hnsw(&conn, "evict-test", 3, &[1.0, 0.0, 0.0], 3).unwrap();
         assert_eq!((hits, size), (vec!["only".to_string()], 1));
-        let key_present = || {
-            cache()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .keys()
-                .any(|(_, model, _)| model == "evict-test")
-        };
-        assert!(key_present());
+        assert!(lattice_hnsw::has_cached_model("evict-test"));
         assert!(consumer.resident_bytes() >= 3 * 4);
         assert_eq!(consumer.reclaimable_bytes(), consumer.resident_bytes());
         consumer.reclaim(1, PressureLevel::L4Critical);
-        assert!(!key_present());
+        assert!(!lattice_hnsw::has_cached_model("evict-test"));
     }
 }

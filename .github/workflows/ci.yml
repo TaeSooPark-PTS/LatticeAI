@@ -235,8 +235,8 @@ jobs:
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
-          cargo test --doc -p lattice-core -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-hnsw -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
+          cargo test --doc -p lattice-core -p lattice-hnsw -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth
 
   rust-runtime:
     name: Rust (agent, platform, chat & host)
