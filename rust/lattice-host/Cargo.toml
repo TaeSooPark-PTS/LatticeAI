@@ -30,6 +30,7 @@ lattice-retrieval-state = { workspace = true }
 lattice-api-brain = { workspace = true }
 lattice-api-memory = { workspace = true }
 lattice-gateway-core = { workspace = true }
+lattice-supervisor = { workspace = true }
 # Mounted router factories (v11.5.0): ingestion dry runs, the background jobs
 # scheduler, and the agent safety kernel.
 lattice-ingest = { workspace = true }

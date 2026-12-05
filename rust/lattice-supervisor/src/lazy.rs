@@ -9,7 +9,7 @@ use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::gateway::proxy::{forwardable_headers, rewrite_location, target_url};
+use crate::proxy::{forwardable_headers, rewrite_location, target_url};
 
 use super::{proxy_client, HostProbe, Supervisor, SupervisorError};
 
@@ -26,7 +26,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
     matches!(
         embed.as_str(),
         "hash" | "ollama" | "openai" | "openai-compatible" | "openai_compatible"
-    ) && (lattice_core::llm_http::Provider::parse(&llm).is_some()
+    ) && (lattice_inference::llm_http::Provider::parse(&llm).is_some()
         || matches!(llm.as_str(), "none" | "disabled")
         || (llm.is_empty()
             && probe
@@ -73,7 +73,7 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
     if let Err(error) = supervisor.ensure_worker().await {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(crate::gateway::harness::actionable::body(
+            Json(crate::proxy::actionable_body(
                 "worker_unavailable",
                 &lattice_harness_api::ActionableError::new(
                     lattice_harness_api::ActionCode::BackendOffline,

@@ -4,7 +4,6 @@ use axum::Json;
 use lattice_harness_api::{ActionCode, ActionableError, HarnessError};
 use lattice_rag::onnx::catalog::recommended;
 use lattice_rag::onnx::ModelKind;
-use serde_json::{json, Value};
 
 pub fn with_recommendations(mut error: ActionableError) -> ActionableError {
     if error.recommended_models.is_empty() {
@@ -15,19 +14,7 @@ pub fn with_recommendations(mut error: ActionableError) -> ActionableError {
     error
 }
 
-pub fn body(legacy: &str, error: &ActionableError) -> Value {
-    json!({
-        "error": legacy,
-        "detail": error.detail.clone().unwrap_or_else(|| error.message.clone()),
-        "code": error.code,
-        "message": error.message,
-        "action": error.action,
-        "remediation_steps": error.remediation_steps,
-        "recommended_models": error.recommended_models,
-        "retryable": error.retryable,
-        "action_target": error.action_target,
-    })
-}
+pub use lattice_supervisor::proxy::actionable_body as body;
 
 pub fn respond_as(status: StatusCode, legacy: &str, error: ActionableError) -> Response {
     let error = with_recommendations(error);
@@ -56,6 +43,7 @@ pub fn unavailable(code: ActionCode, detail: Option<String>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
 
     async fn json_of(response: Response) -> (StatusCode, Value) {
         let status = response.status();

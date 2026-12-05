@@ -3204,6 +3204,7 @@ dependencies = [
  "lattice-retrieval",
  "lattice-retrieval-state",
  "lattice-sandbox",
+ "lattice-supervisor",
  "lattice-sys",
  "libc",
  "reqwest",
@@ -3574,6 +3575,22 @@ dependencies = [
  "lattice-base",
  "rusqlite",
  "tokio",
+]
+
+[[package]]
+name = "lattice-supervisor"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-resource",
+ "libc",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

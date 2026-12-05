@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-host`의 워커 감독자 핵심부(`backoff`, `command`, `health`, `lazy`, `monitor`, `port`, `process`, `status`, `worker_env`)와 순수 리버스 프록시 도우미(`proxy`, 약 3.1K줄)를 병렬 L3 크레이트 `lattice-supervisor`로 분리(`lattice_host::supervisor::*`·`lattice_host::gateway::proxy::*` 재수출 유지)했습니다. 줄 수 기준 임계 경로가 75,788줄에서 **72,682줄**(23.9%, 48개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
+
 - `CpuGovernor` CPU 집약 실행 풀과 `ExecSpawn::spawn_cpu`(WP2.2 §9.5)를 배선했습니다. `CpuGovernor::process()`, 동적 퍼밋 게이트(`acquire_cpu_permit`이 대화형 디코드 중 CPU 집약 동시 작업을 `1`로 제한하고 `DecodeGuard` 해제 시 대기 작업을 즉시 깨움), 백그라운드 QoS RAII 가드, `TaskRegistry::spawn_cpu` / `spawn_cpu_scoped`(`ExecContext` 취소 시 대기 중인 CPU 작업을 즉시 중단), `ExecSpawn::spawn_cpu`를 추가했습니다. `lattice-host`의 `#[tokio::main]`을 `CpuGovernor::process().plan()` 기반 Tokio 런타임 빌더(`worker_threads = min(P코어, 8)`, `max_blocking_threads = 64`, `UserInitiated` QoS)로 교체하고 `HarnessRuntime`이 공용 `CpuGovernor::process()`를 공유하도록 연결했으며, `lattice-rag`의 ONNX 임베딩·재순위·캡션·생성·비전 및 tree-sitter 코드 그래프 인덱싱 호출을 `lattice_resource::tasks::spawn_cpu`로 전환했습니다.
 
 - `lattice-core`의 지식 그래프 무결성 검사·안전 복구 엔진(`integrity/`, 1,460줄)을 병렬 L1 크레이트 `lattice-graph-integrity`로 분리(`backup_database`는 `lattice-store`로 이동 후 재수출 유지)했습니다. 줄 수 기준 임계 경로가 77,228줄에서 **75,772줄**(24.9%, 47개 크레이트 `cargo xtask layers` 경고 0건)로 내려가 WP2.5 목표(약 76K)를 달성했습니다.

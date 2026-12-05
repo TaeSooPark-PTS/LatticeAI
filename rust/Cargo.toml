@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -33,6 +33,7 @@ lattice-api-brain = { path = "lattice-api-brain" }
 lattice-api-memory = { path = "lattice-api-memory" }
 lattice-retrieval-eval = { path = "lattice-retrieval-eval" }
 lattice-gateway-core = { path = "lattice-gateway-core" }
+lattice-supervisor = { path = "lattice-supervisor" }
 lattice-host = { path = "lattice-host" }
 lattice-perf = { path = "lattice-perf" }
 # Phase 2-4 crates. `lattice-host` mounts each one's router factory ahead of

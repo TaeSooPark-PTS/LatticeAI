@@ -31,6 +31,7 @@
         "rust/lattice-backends/src/",
         "rust/lattice-inference/src/",
         "rust/lattice-host/src/supervisor/",
+        "rust/lattice-supervisor/src/",
         "rust/lattice-perf/src/perf/"
       ],
       "warn_only_prefixes": []
@@ -56,7 +57,8 @@
       "allowed_prefixes": [
         "rust/lattice-harness/src/",
         "rust/lattice-resource/src/",
-        "rust/lattice-host/src/supervisor/"
+        "rust/lattice-host/src/supervisor/",
+        "rust/lattice-supervisor/src/"
       ],
       "warn_only_prefixes": []
     },
@@ -116,7 +118,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-host/src/gateway/mod.rs",
-        "rust/lattice-host/src/supervisor/lazy.rs"
+        "rust/lattice-supervisor/src/lazy.rs"
       ],
       "warn_only_prefixes": []
     }
