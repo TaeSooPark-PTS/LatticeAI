@@ -1,21 +1,18 @@
 pub mod actionable;
-pub mod catalog_tools;
 pub mod control;
 pub mod engines;
 pub mod images;
 pub mod media;
 pub mod media_runtime;
-pub mod memory;
 pub mod model_setup;
 pub mod models;
-pub mod native;
-pub mod registry;
 pub mod retrieval_models;
-pub mod role_tools;
 pub mod run;
 pub mod setup_jobs;
-pub mod summary;
-pub mod verifier;
+
+pub use lattice_harness_support::{
+    catalog_tools, memory, native, registry, role_tools, summary, verifier,
+};
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -452,6 +449,36 @@ impl HarnessRuntime {
 
     pub async fn role_states(&self) -> Vec<RoleServerState> {
         self.roles.snapshot().await
+    }
+}
+
+impl registry::RegistryHost for HarnessRuntime {
+    fn workspace_root(&self) -> &Path {
+        &self.settings.workspace_root
+    }
+
+    fn brain_dir(&self) -> &Path {
+        &self.settings.brain_dir
+    }
+
+    fn worker(&self) -> &WorkerClient {
+        &self.worker
+    }
+
+    fn tool_catalog(&self) -> Arc<dyn lattice_agent::tools::catalog::ToolCatalog> {
+        Arc::new(
+            crate::gateway::agent_catalog::PlatformCatalog::new(self.skills_dir()).with_extra_dir(
+                lattice_core::task_spec::skill::task_skills_dir(self.data_dir()),
+            ),
+        )
+    }
+
+    fn sandbox_client(&self) -> Arc<IpcClient> {
+        Arc::clone(&self.sandbox_client)
+    }
+
+    fn computer_client(&self) -> Arc<IpcClient> {
+        Arc::clone(&self.computer_client)
     }
 }
 

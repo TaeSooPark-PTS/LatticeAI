@@ -8,9 +8,50 @@ use lattice_harness_api::security::{ApprovalBroker, AutonomyMode};
 use lattice_harness_api::tool::{Tool, ToolDescriptor, ToolMatch, ToolRegistry};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
-use super::native::NativeTool;
-use super::role_tools::{RoleTool, RoleToolKind};
-use super::HarnessRuntime;
+use std::path::PathBuf;
+
+use lattice_agent::surface::worker::WorkerClient;
+use lattice_agent::tools::catalog::ToolCatalog;
+use lattice_ipc::IpcClient;
+
+use crate::catalog_tools::catalog_tools;
+use crate::native::NativeTool;
+use crate::role_tools::{RoleTool, RoleToolKind};
+
+pub trait RegistryHost {
+    fn workspace_root(&self) -> &std::path::Path;
+    fn brain_dir(&self) -> &std::path::Path;
+    fn worker(&self) -> &WorkerClient;
+    fn tool_catalog(&self) -> Arc<dyn ToolCatalog>;
+    fn sandbox_client(&self) -> Arc<IpcClient>;
+    fn computer_client(&self) -> Arc<IpcClient>;
+}
+
+impl<T: RegistryHost + ?Sized> RegistryHost for Arc<T> {
+    fn workspace_root(&self) -> &std::path::Path {
+        self.as_ref().workspace_root()
+    }
+
+    fn brain_dir(&self) -> &std::path::Path {
+        self.as_ref().brain_dir()
+    }
+
+    fn worker(&self) -> &WorkerClient {
+        self.as_ref().worker()
+    }
+
+    fn tool_catalog(&self) -> Arc<dyn ToolCatalog> {
+        self.as_ref().tool_catalog()
+    }
+
+    fn sandbox_client(&self) -> Arc<IpcClient> {
+        self.as_ref().sandbox_client()
+    }
+
+    fn computer_client(&self) -> Arc<IpcClient> {
+        self.as_ref().computer_client()
+    }
+}
 
 pub const EXCLUDED_NATIVE_TOOLS: [&str; 11] = [
     "build_project",
@@ -53,16 +94,16 @@ impl HarnessRegistry {
         Self { tools }
     }
 
-    pub fn build(runtime: &HarnessRuntime, context: RegistryContext) -> HarnessResult<Self> {
-        let settings = runtime.settings();
-        let workspace = Workspace::new(&settings.workspace_root).map_err(|error| {
+    pub fn build<H: RegistryHost>(runtime: &H, context: RegistryContext) -> HarnessResult<Self> {
+        let workspace_root: PathBuf = runtime.workspace_root().to_path_buf();
+        let workspace = Workspace::new(&workspace_root).map_err(|error| {
             HarnessError::invalid(format!(
                 "cannot use {} as the harness workspace: {error}",
-                settings.workspace_root.display()
+                workspace_root.display()
             ))
         })?;
         let mut config = ToolConfig::from_env().with_role(context.role.clone());
-        config.brain_dir = settings.brain_dir.clone();
+        config.brain_dir = runtime.brain_dir().to_path_buf();
         let native = Arc::new(NativeTools::new(
             workspace,
             config,
@@ -84,18 +125,9 @@ impl HarnessRegistry {
             .collect();
         let registered: BTreeSet<String> =
             tools.iter().map(|tool| tool.descriptor().name).collect();
-        let catalog: Arc<dyn lattice_agent::tools::catalog::ToolCatalog> = Arc::new(
-            crate::gateway::agent_catalog::PlatformCatalog::new(runtime.skills_dir())
-                .with_extra_dir(lattice_core::task_spec::skill::task_skills_dir(
-                    runtime.data_dir(),
-                )),
-        );
-        tools.extend(super::catalog_tools::catalog_tools(
-            catalog,
-            &context.scope,
-            &registered,
-        ));
-        let root = settings.workspace_root.to_string_lossy().into_owned();
+        let catalog = runtime.tool_catalog();
+        tools.extend(catalog_tools(catalog, &context.scope, &registered));
+        let root = workspace_root.to_string_lossy().into_owned();
         for (kind, client) in [
             (RoleToolKind::SandboxExec, runtime.sandbox_client()),
             (RoleToolKind::ApplyPatch, runtime.sandbox_client()),

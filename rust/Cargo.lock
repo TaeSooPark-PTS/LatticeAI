@@ -2139,6 +2139,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-harness-support"
+version = "15.4.0"
+dependencies = [
+ "lattice-agent",
+ "lattice-core",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-ipc",
+ "lattice-resource",
+ "lattice-sys",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-hnsw"
 version = "15.4.0"
 dependencies = [
@@ -2171,6 +2187,7 @@ dependencies = [
  "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-harness-support",
  "lattice-inference",
  "lattice-ingest",
  "lattice-ipc",

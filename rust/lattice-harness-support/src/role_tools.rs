@@ -12,7 +12,7 @@ use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use lattice_ipc::IpcClient;
 use serde_json::{json, Value};
 
-use super::native::render_value;
+use crate::native::render_value;
 
 pub const SANDBOX_EXEC: &str = "sandbox_exec";
 pub const APPLY_PATCH: &str = "apply_patch";

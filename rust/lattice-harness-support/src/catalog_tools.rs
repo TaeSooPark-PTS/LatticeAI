@@ -10,7 +10,7 @@ use lattice_harness_api::tool::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
-use super::native::{parameters, render_value};
+use crate::native::{parameters, render_value};
 
 pub struct CatalogTool {
     entry: CatalogEntry,
@@ -102,26 +102,56 @@ impl Tool for CatalogTool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gateway::agent_catalog::PlatformCatalog;
+    use lattice_agent::tools::catalog::{ArgSpec, EntryKind};
+    use lattice_agent::tools::ToolFuture;
     use lattice_harness_api::ids::{RunId, ToolCallId};
-    use serde_json::json;
+    use serde_json::{json, Map, Value};
 
-    fn skills_dir() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("handoff_table");
-        std::fs::create_dir_all(&path).expect("dir");
-        std::fs::write(
-            path.join("SKILL.md"),
-            "name: handoff_table\ndescription: Fill the handoff table.\n\nOwner is 미정 unless assigned.\n",
-        )
-        .expect("skill");
-        dir
+    #[derive(Debug)]
+    struct StubCatalog;
+
+    impl ToolCatalog for StubCatalog {
+        fn entries(&self) -> Vec<CatalogEntry> {
+            vec![
+                CatalogEntry {
+                    name: "skill.handoff_table".into(),
+                    kind: EntryKind::Skill,
+                    summary: "Fill the handoff table.".into(),
+                    required: Vec::<ArgSpec>::new(),
+                },
+                CatalogEntry {
+                    name: "mcp.read_file".into(),
+                    kind: EntryKind::Mcp,
+                    summary: "Duplicate native tool".into(),
+                    required: Vec::new(),
+                },
+                CatalogEntry {
+                    name: "mcp.knowledge_search".into(),
+                    kind: EntryKind::Mcp,
+                    summary: "Search knowledge".into(),
+                    required: Vec::new(),
+                },
+            ]
+        }
+
+        fn execute<'a>(
+            &'a self,
+            name: &'a str,
+            _args: &'a Map<String, Value>,
+            _scope: &'a CallScope,
+        ) -> ToolFuture<'a> {
+            Box::pin(async move {
+                ToolOutcome::Result(json!({
+                    "tool": name,
+                    "body": "Owner is 미정 unless assigned."
+                }))
+            })
+        }
     }
 
     #[tokio::test]
     async fn installed_skills_reach_the_harness_as_read_only_tools() {
-        let dir = skills_dir();
-        let catalog: Arc<dyn ToolCatalog> = Arc::new(PlatformCatalog::new(dir.path()));
+        let catalog: Arc<dyn ToolCatalog> = Arc::new(StubCatalog);
         let registered: BTreeSet<String> = ["read_file".to_string()].into_iter().collect();
         let scope = CallScope {
             user_email: Some("a@x".into()),

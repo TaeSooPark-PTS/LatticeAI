@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-host`의 L0–L2 전용 하네스 지원 모듈(`catalog_tools`, `memory`, `native`, `registry`, `role_tools`, `summary`, `verifier`, 1,636줄)을 `RegistryHost` 트레이트로 분리해 병렬 L3 크레이트 `lattice-harness-support`로 추출(`lattice_host::gateway::harness::*` 재수출 유지)했습니다. 줄 수 기준 임계 경로가 71,581줄에서 **69,972줄**(23.0%, 50개 크레이트 `cargo xtask layers` 경고 0건)로 70,000줄 미만으로 내려갔습니다.
+
 - `lattice-core`의 규칙·LLM 개념/트리플 추출 엔진(`extract/`, 1,723줄)을 병렬 L1 크레이트 `lattice-extract`로 분리(공용 DTO 4종 `ConceptSpec`·`TripleSpec`·`SemanticSpec`·`ExtractReply`는 `lattice-base::extract_types`로 이동 후 `lattice-core::graph_write::types`에서 재수출 유지)했습니다. 줄 수 기준 임계 경로가 72,682줄에서 **71,581줄**(23.5%, 49개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
 
 - `lattice-host`의 워커 감독자 핵심부(`backoff`, `command`, `health`, `lazy`, `monitor`, `port`, `process`, `status`, `worker_env`)와 순수 리버스 프록시 도우미(`proxy`, 약 3.1K줄)를 병렬 L3 크레이트 `lattice-supervisor`로 분리(`lattice_host::supervisor::*`·`lattice_host::gateway::proxy::*` 재수출 유지)했습니다. 줄 수 기준 임계 경로가 75,788줄에서 **72,682줄**(23.9%, 48개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.

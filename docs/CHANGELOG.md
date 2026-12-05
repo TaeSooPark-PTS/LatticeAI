@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Extracted the L0–L2-only harness support modules (`catalog_tools`, `memory`, `native`, `registry`, `role_tools`, `summary`, `verifier`, 1,636 lines) out of `lattice-host` into the parallel L3 crate `lattice-harness-support` (decoupled from `HarnessRuntime` via the `RegistryHost` trait, re-exported at `lattice_host::gateway::harness::*`). Lowered the line-count critical path below 70,000 lines from 71,581 to **69,972 lines** (23.0%, 50 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Extracted the rule-based and LLM-assisted concept/triple extraction engine (`extract/`, 1,723 lines) out of `lattice-core` into the parallel L1 crate `lattice-extract` (moving its four shared DTOs `ConceptSpec`, `TripleSpec`, `SemanticSpec`, and `ExtractReply` into `lattice-base::extract_types` with re-exports preserved in `lattice-core::graph_write::types`). Lowered the line-count critical path from 72,682 to **71,581 lines** (23.5%, 49 workspace crates checked with 0 warnings in `cargo xtask layers`).
 
 - Extracted the worker supervisor and pure reverse-proxy primitives (`backoff`, `command`, `health`, `lazy`, `monitor`, `port`, `process`, `status`, `worker_env`, and pure `proxy` helpers, ~3.1K lines) out of `lattice-host` into the parallel L3 crate `lattice-supervisor` (re-exported at `lattice_host::supervisor::*` and `lattice_host::gateway::proxy::*`). Lowered the line-count critical path from 75,788 to **72,682 lines** (23.9%, 48 workspace crates checked with 0 warnings in `cargo xtask layers`).
