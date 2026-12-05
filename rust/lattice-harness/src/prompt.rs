@@ -2,7 +2,9 @@ use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability, To
 use lattice_harness_api::model::{ChatMessage, Role, ToolSpec};
 use lattice_harness_api::{HarnessError, HarnessResult};
 
-use crate::runtime::{canonical_json, sha256_hex};
+use sha2::{Digest, Sha256};
+
+use crate::runtime::canonical_json;
 
 pub const COMPACTION_TRIGGER_PCT: u32 = 75;
 pub const COMPACTION_TARGET_PCT: u32 = 40;
@@ -19,50 +21,26 @@ pub struct CompiledPrompt {
 pub struct PromptCompiler;
 
 impl PromptCompiler {
-    pub fn compile(segments: Vec<PromptSegment>) -> HarnessResult<Vec<ChatMessage>> {
-        Ok(Self::compile_with_report(segments)?.messages)
+    pub fn compile(mut segments: Vec<PromptSegment>) -> HarnessResult<Vec<ChatMessage>> {
+        order_segments(&mut segments)?;
+        Ok(into_messages(segments))
     }
 
     pub fn compile_with_report(mut segments: Vec<PromptSegment>) -> HarnessResult<CompiledPrompt> {
-        if !segments.is_sorted_by_key(|segment| segment.stability) {
-            if cfg!(debug_assertions) {
-                return Err(HarnessError::invalid(
-                    "prompt segments violate stability order",
-                ));
-            }
-            eprintln!("lattice: restoring prompt stability order");
-            segments.sort_by_key(|segment| segment.stability);
-        }
-        let stable_prefix_messages = segments
-            .iter()
-            .take_while(|segment| segment.stability < Stability::TurnVolatile)
-            .count();
-        let static_session_parts: Vec<String> = segments
-            .iter()
-            .filter(|segment| {
-                matches!(
-                    segment.stability,
-                    Stability::Static | Stability::SessionStable
-                )
-            })
-            .map(segment_fingerprint_part)
-            .collect();
-        let prefix_parts: Vec<String> = segments
-            .iter()
-            .take(stable_prefix_messages)
-            .map(segment_fingerprint_part)
-            .collect();
-        let static_session_refs: Vec<&str> =
-            static_session_parts.iter().map(String::as_str).collect();
-        let prefix_refs: Vec<&str> = prefix_parts.iter().map(String::as_str).collect();
-        let static_session_hash = sha256_hex(&static_session_refs);
-        let prefix_hash = sha256_hex(&prefix_refs);
-        let messages = segments
-            .into_iter()
-            .map(|segment| segment.message)
-            .collect();
+        order_segments(&mut segments)?;
+        let stable_prefix_messages =
+            segments.partition_point(|segment| segment.stability < Stability::TurnVolatile);
+        let stable_prefix = &segments[..stable_prefix_messages];
+        let session_len =
+            stable_prefix.partition_point(|segment| segment.stability <= Stability::SessionStable);
+        let (session, remaining) = stable_prefix.split_at(session_len);
+        let mut hasher = Sha256::new();
+        hash_segments(&mut hasher, session);
+        let static_session_hash = lattice_base::runtime::hex_lower(&hasher.clone().finalize());
+        hash_segments(&mut hasher, remaining);
+        let prefix_hash = lattice_base::runtime::hex_lower(&hasher.finalize());
         Ok(CompiledPrompt {
-            messages,
+            messages: into_messages(segments),
             stable_prefix_messages,
             static_session_hash,
             prefix_hash,
@@ -238,6 +216,33 @@ impl PromptCompiler {
     }
 }
 
+fn order_segments(segments: &mut [PromptSegment]) -> HarnessResult<()> {
+    if !segments.is_sorted_by_key(|segment| segment.stability) {
+        if cfg!(debug_assertions) {
+            return Err(HarnessError::invalid(
+                "prompt segments violate stability order",
+            ));
+        }
+        eprintln!("lattice: restoring prompt stability order");
+        segments.sort_by_key(|segment| segment.stability);
+    }
+    Ok(())
+}
+
+fn into_messages(segments: Vec<PromptSegment>) -> Vec<ChatMessage> {
+    segments
+        .into_iter()
+        .map(|segment| segment.message)
+        .collect()
+}
+
+fn hash_segments(hasher: &mut Sha256, segments: &[PromptSegment]) {
+    for segment in segments {
+        hasher.update(segment_fingerprint_part(segment).as_bytes());
+        hasher.update([0]);
+    }
+}
+
 fn segment_fingerprint_part(segment: &PromptSegment) -> String {
     format!(
         "{:?}|{:?}|{:?}|{}",
@@ -258,6 +263,7 @@ fn total_tokens(segments: &[PromptSegment], counter: &dyn TokenCounter) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::sha256_hex;
     use serde_json::json;
 
     struct WordCounter;
@@ -265,6 +271,41 @@ mod tests {
     impl TokenCounter for WordCounter {
         fn count(&self, text: &str) -> u32 {
             u32::try_from(text.split_whitespace().count()).unwrap_or(u32::MAX)
+        }
+    }
+
+    #[test]
+    fn plain_and_reported_compilation_agree_with_persisted_prefix_hashes() {
+        let segments = [
+            (Stability::Static, "policy"),
+            (Stability::SessionStable, "session"),
+            (Stability::History, "history"),
+            (Stability::Turn, "turn"),
+            (Stability::TurnVolatile, "tail"),
+        ]
+        .map(|(stability, text)| PromptSegment {
+            stability,
+            category: ContextCategory::History,
+            message: ChatMessage::text(Role::User, text),
+        });
+        let parts = [
+            "Static|History|User|policy",
+            "SessionStable|History|User|session",
+            "History|History|User|history",
+            "Turn|History|User|turn",
+        ];
+        for start in 0..=segments.len() {
+            for end in start..=segments.len() {
+                let input = &segments[start..end];
+                let report = PromptCompiler::compile_with_report(input.to_vec()).expect("ordered");
+                let messages = PromptCompiler::compile(input.to_vec()).expect("ordered");
+                assert_eq!(messages, report.messages);
+                let stable = &parts[start.min(4)..end.min(4)];
+                let session = &parts[start.min(2)..end.min(2)];
+                assert_eq!(report.stable_prefix_messages, stable.len());
+                assert_eq!(report.static_session_hash, sha256_hex(session));
+                assert_eq!(report.prefix_hash, sha256_hex(stable));
+            }
         }
     }
 

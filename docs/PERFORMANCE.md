@@ -212,6 +212,8 @@ The arm64 Linux reference was measured on the product tree at `17aa37c5`, before
 
 The HNSW layer search used to track visited nodes in a `HashSet<usize>` with the standard random hasher. Its instruction count then depended on the per-process seed, and two runs of the same tree differed by 3.2%, past the 1% tolerance. The search now marks visited slots in a bitset sized to the graph (`native_hnsw/visited.rs`). Two consecutive runs both report 554,747 instructions for the 5,000-vector query, down from 1,548,424, and the layout parity test confirms the same results and snapshot bytes. Only that entry of the baseline was re-recorded.
 
+The two prompt fixtures compile the same 15 segments. With the previous compiler at `3c1c2114`, message-only compilation took 84,558 instructions and compilation with a report took 89,495. Skipping unused hashes brings the message-only path to 5,385 instructions (−93.6%). The inference gateway needs both hashes for tracing. It hashes the session once and continues from that digest state for the full stable prefix, taking 72,639 instructions (−18.8%). The fixtures measure CPU work in prompt assembly. Engine cache reuse and first-token latency are measured separately.
+
 ## Historical Reference Baselines (Retired Python Harnesses)
 
 > **Dated snapshots (not runnable today).** Preserved for cross-era context

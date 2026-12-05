@@ -4,7 +4,8 @@
   "target": "aarch64-unknown-linux-gnu",
   "tolerance_percent": 1.0,
   "benchmarks": {
-    "instructions::agent::compile_prompt segments_15": 84558,
+    "instructions::agent::compile_prompt segments_15": 5385,
+    "instructions::agent::compile_reported_prompt segments_15": 72639,
     "instructions::agent::parse_actions samples_100": 11159441,
     "instructions::agent::parse_sse events_2k": 24088516,
     "instructions::ingest::chunk_markdown markdown_1mb": 455212650,

@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- The inference gateway computes its session and prefix hashes in a single pass over stable messages. Message-only prompt compilation skips fingerprinting. Both paths preserve message order and existing trace hashes.
+
 - The host now mounts the knowledge routes from `lattice-platform-knowledge`. Sharing, workspace membership and the review queue use one workspace store in `lattice-platform-state`. Existing Rust callers retain their imports and default hardening report. The database and archive formats require no migration.
 
 - Moved the worker seam client (`worker`), the provider chat transports (`llm_http`) and the embedding index contract out of `lattice-core` into the new L0 crate `lattice-inference`, the crate `cargo xtask harness-boundary` already names as the home of model endpoints and HTTP clients. `lattice-core` re-exports all three, and `sha256_bytes`, `sha256_text` and `hex_lower` moved to `lattice_base::runtime`. `lattice-agent` no longer depends on `lattice-core`, so the agent compiles in parallel with the graph kernel. The line-count critical path fell from 110,407 to 105,136 lines, and harness-boundary reports 51 tracked warnings instead of 52.

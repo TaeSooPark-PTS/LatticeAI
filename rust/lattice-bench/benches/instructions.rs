@@ -85,11 +85,23 @@ fn compile_prompt(segments: Vec<PromptSegment>) -> usize {
     )
 }
 
+#[library_benchmark]
+#[bench::segments_15(lattice_bench::prompt_segments())]
+fn compile_reported_prompt(segments: Vec<PromptSegment>) -> usize {
+    let report = PromptCompiler::compile_with_report(black_box(segments)).expect("ordered fixture");
+    black_box(report).messages.len()
+}
+
 library_benchmark_group!(name = retrieval, benchmarks = [bm25_query, hnsw_query]);
 library_benchmark_group!(name = ingest, benchmarks = [chunk_markdown]);
 library_benchmark_group!(
     name = agent,
-    benchmarks = [parse_actions, parse_sse, compile_prompt]
+    benchmarks = [
+        parse_actions,
+        parse_sse,
+        compile_prompt,
+        compile_reported_prompt
+    ]
 );
 
 main!(library_benchmark_groups = retrieval, ingest, agent);

@@ -392,6 +392,10 @@ mod tests {
             .decisions
             .contains(&DecisionCode::LoopGuardTriggered));
         assert_eq!(events[0].prompt_tokens, 100);
+        assert_eq!(
+            events[0].template_hash,
+            "add72d404fa34a01a83f8927c4d470266ffa7a6ef0e4cb34e80f6eb40b337a60"
+        );
     }
 
     #[tokio::test]
