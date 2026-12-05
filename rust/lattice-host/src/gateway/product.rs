@@ -1,22 +1,22 @@
 use std::sync::Arc;
 
 use axum::Router;
-use lattice_platform::adminops::{admin, funnel_metrics, security_dashboard};
 use lattice_platform::governance::{
     automation, change_proposals, hooks, review_queue, workflow_designer,
 };
-use lattice_platform::modelops::{models_catalog, setup};
-use lattice_platform::shell::static_ui::{
-    GpuFuture, GpuReading, GpuSource, StaticUiConfig, SysinfoState,
-};
-use lattice_platform::shell::{static_ui, ui_redirects};
 use lattice_platform::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
 };
-use lattice_platform::workspaceos::permissions::{
+use lattice_platform_core::adminops::{admin, funnel_metrics, security_dashboard};
+use lattice_platform_core::modelops::{models_catalog, setup};
+use lattice_platform_core::shell::static_ui::{
+    GpuFuture, GpuReading, GpuSource, StaticUiConfig, SysinfoState,
+};
+use lattice_platform_core::shell::{static_ui, ui_redirects};
+use lattice_platform_core::workspaceos::permissions::{
     LocalTokenPending, LocalTokenSnapshot, LocalTokenStatus, LocalTokenTable,
 };
-use lattice_platform::workspaceos::{
+use lattice_platform_core::workspaceos::{
     features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
 };
 use lattice_platform_knowledge::{network, network_boundary, portability, voice};
@@ -281,7 +281,7 @@ fn platform_router_with_files(
     workspace_state.deps.providers.indexing_control =
         Some(Arc::new(move |id, user, scope, enabled| {
             use lattice_ingest::local_files_api::IndexingError;
-            use lattice_platform::workspaceos::workspace::deps::IndexingControlError;
+            use lattice_platform_core::workspaceos::workspace::deps::IndexingControlError;
             lattice_ingest::local_files_api::set_indexing_watch(
                 &local_files,
                 id,

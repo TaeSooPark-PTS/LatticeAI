@@ -9,11 +9,16 @@ use serde_json::{json, Value};
 use crate::workspace::store::{StoreError, WorkspaceOsStore};
 
 pub mod clock;
+pub mod http;
 pub mod os;
 pub mod store;
 pub mod workflows;
 
-use clock::now_iso;
+pub use http::{
+    gate_read, gate_write, http_detail, into_value, json_ok, json_status, language, map_str,
+    now_iso, parse_object, parse_object_optional, require_admin, require_field, require_user,
+    sha256_text, string_field, string_field_or,
+};
 pub use store::{
     create_review_item, list_review_items, load_review_item, review_item_raw_view,
     transition_dismiss, update_review_item, ReviewError,

@@ -33,6 +33,7 @@ lattice-agent = { workspace = true }
 # One Door (v11.6.0): native identity, platform routes, chat orchestration.
 lattice-auth = { workspace = true }
 lattice-platform = { workspace = true }
+lattice-platform-core = { workspace = true }
 lattice-platform-knowledge = { workspace = true }
 lattice-chat = { workspace = true }
 lattice-harness = { workspace = true }

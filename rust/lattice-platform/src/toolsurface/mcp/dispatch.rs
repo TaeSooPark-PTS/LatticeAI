@@ -6,7 +6,7 @@ use crate::toolsurface::tools::fs::{run_grep, run_list_dir, run_read_file, run_w
 use crate::toolsurface::tools::knowledge::{run_knowledge_search, run_knowledge_tree};
 use crate::toolsurface::tools::shell::run_git_status;
 use crate::toolsurface::tools::{check_governance, ToolExecError, ToolsState};
-use crate::workspaceos::workspace::skills::{self, InstalledSkill};
+use lattice_platform_state::workspace::skills::{self, InstalledSkill};
 
 pub const NATIVE_TOOLS: &[NativeTool] = &[
     NativeTool {

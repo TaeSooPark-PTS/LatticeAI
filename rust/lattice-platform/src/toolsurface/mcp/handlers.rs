@@ -12,7 +12,7 @@ use super::http::{
 };
 use super::{McpState, EXPLICIT_CONSENT, MCP_TOOL_DESCRIPTIONS};
 use crate::toolsurface::tools;
-use crate::workspaceos::workspace;
+use lattice_platform_state::workspace;
 
 pub(crate) fn public_item(item: &Value, installed_state: &Value) -> OrderedMap {
     let id = item.get("id").and_then(Value::as_str).unwrap_or("");

@@ -1,5 +1,5 @@
 pub use lattice_platform_state::workspace::{
-    constants, memories, orgs, pyutil, service, state, store,
+    constants, memories, orgs, pyutil, service, skills, state, store,
 };
 
 pub mod computer;
@@ -14,7 +14,6 @@ pub mod relationships;
 pub mod reqbody;
 pub mod routes;
 pub mod runs;
-pub mod skills;
 pub mod snapshots;
 pub mod timeline;
 

@@ -169,10 +169,13 @@ impl McpState {
     }
 
     pub fn skill_home(&self, name: &str) -> &Path {
-        let taught = crate::workspaceos::workspace::skills::scan_installed_skills(&self.skills_dir)
-            .iter()
-            .all(|skill| skill.name != name)
-            && crate::workspaceos::workspace::skills::scan_installed_skills(&self.task_skills_dir)
+        let taught =
+            lattice_platform_state::workspace::skills::scan_installed_skills(&self.skills_dir)
+                .iter()
+                .all(|skill| skill.name != name)
+                && lattice_platform_state::workspace::skills::scan_installed_skills(
+                    &self.task_skills_dir,
+                )
                 .iter()
                 .any(|skill| skill.name == name);
         if taught {

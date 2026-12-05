@@ -3,13 +3,13 @@ use std::collections::HashMap;
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_platform::adminops::admin::{
-    append_audit_event, audit_log_path, router as admin_router, AdminState,
-};
 use lattice_platform::governance::workflow_designer::{
     router as workflow_router, WorkflowDesignerState,
 };
 use lattice_platform::toolsurface::tools::{router as tools_router, ToolsState};
+use lattice_platform_core::adminops::admin::{
+    append_audit_event, audit_log_path, router as admin_router, AdminState,
+};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::net::TcpListener;

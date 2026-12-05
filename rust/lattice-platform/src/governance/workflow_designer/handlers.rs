@@ -277,7 +277,7 @@ pub(crate) async fn run_definition(
         .users()
         .load()
         .user_id_for_email(Some(&user.email));
-    if !crate::workspaceos::workspace::orgs::has_permission(
+    if !lattice_platform_state::workspace::orgs::has_permission(
         &state.store.os,
         &scope,
         user_id.as_deref(),

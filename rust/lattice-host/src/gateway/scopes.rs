@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use lattice_platform::workspaceos::workspace::WorkspaceService;
+use lattice_platform_core::workspaceos::workspace::WorkspaceService;
 use lattice_retrieval::search_api::AllowedScopes;
 use serde_json::Value;
 

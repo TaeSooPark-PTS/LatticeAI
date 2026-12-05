@@ -3,7 +3,7 @@ use std::sync::Arc;
 use lattice_agent::kernel::proposals::{
     install_document_writer, DocumentWriter, JsonProposalStore, NewReviewItem, ProposalStore,
 };
-use lattice_platform::workspaceos::workspace::WorkspaceOsStore;
+use lattice_platform_core::workspaceos::workspace::WorkspaceOsStore;
 use serde_json::{json, Value};
 
 struct Owner(Arc<WorkspaceOsStore>);

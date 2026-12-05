@@ -4,7 +4,7 @@ use std::sync::Arc;
 use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::AuthAuditSink;
 use lattice_chat::{AuditSink, EgressAudit, ReviewSink};
-use lattice_platform::adminops::admin::{append_audit_event, audit_log_path};
+use lattice_platform_core::adminops::admin::{append_audit_event, audit_log_path};
 use serde_json::{json, Value};
 
 pub struct PlatformReview {

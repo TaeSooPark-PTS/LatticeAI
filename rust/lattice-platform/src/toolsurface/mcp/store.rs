@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use crate::workspaceos::workspace::store::{StoreError, WorkspaceOsStore};
+use lattice_platform_state::workspace::store::{StoreError, WorkspaceOsStore};
 
 use super::http::{json_hash, now_iso_seconds};
 

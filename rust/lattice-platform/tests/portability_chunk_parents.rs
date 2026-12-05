@@ -11,7 +11,7 @@ use lattice_core::graph_write::chunk_parents::{
 };
 use lattice_core::graph_write::types::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
 use lattice_core::graph_write::GraphWriter;
-use lattice_platform::knowledge::portability::{self, PortabilityState};
+use lattice_platform_core::knowledge::portability::{self, PortabilityState};
 use serde_json::{json, Map, Value};
 
 struct Install {

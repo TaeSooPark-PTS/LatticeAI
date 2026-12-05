@@ -40,9 +40,9 @@ adminops/      설치 환경 운영 및 감사
 
 호스트는 `lattice-platform-knowledge`에서 아카이브, 공유, 네트워크 경계, 음성 라우트를 가져와 등록합니다. 이 크레이트는 공유 전에 조직 정책을 적용하고, 가져오기 요청을 검토 대기열에 보관한 뒤 승인되면 기존 그래프 작성자를 호출합니다. 데이터베이스 복원 후에는 호스트가 주입한 캐시 무효화 훅을 호출합니다. 아카이브 형식, 키 파일과 사이드카 위치는 기존 배치를 사용합니다.
 
-`lattice-platform-state`가 워크스페이스 저장소와 권한 확인, 검토 원장을 소유합니다. 지식 라우트와 검토 처리기가 같은 타입을 사용하므로 동일 데이터 디렉터리의 작성자를 공유합니다. 공통 HTTP 응답 도우미는 `lattice-auth`에 있습니다. 관리 보안 상태 보고서는 기본 설정에서 지식 크레이트의 저장소·백업·기기 식별 정보를 읽습니다.
+`lattice-platform-state`가 워크스페이스 저장소, 스킬 등록부 도우미, 권한 확인, 검토 원장 및 검토 HTTP 도우미를 소유합니다. 지식 라우트와 검토 처리기가 같은 타입을 사용하므로 동일 데이터 디렉터리의 작성자를 공유합니다. 공통 HTTP 응답 도우미는 `lattice-auth`에 있습니다. 관리 보안 상태 보고서는 기본 설정에서 지식 크레이트의 저장소·백업·기기 식별 정보를 읽습니다.
 
-`lattice-platform-core`는 워크스페이스·관리·셸·모델 라우트를 소유하고 옮긴 모듈을 다시 내보냅니다. 기존 `lattice_platform::knowledge`와 `lattice_platform_core::knowledge` 경로도 사용할 수 있습니다. 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기는 `lattice-platform`에 있습니다.
+`lattice-platform-core`는 워크스페이스·관리·셸·모델 라우트를 소유하고 옮긴 지식·상태 모듈을 다시 내보냅니다(`lattice_platform_core::knowledge` 경로는 계속 동작합니다). 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기는 `lattice-platform`에 있으며, `lattice-platform`은 `lattice-platform-state`에 직접 의존하고 컴파일 시점에 `lattice-platform-core`에 의존하지 않습니다.
 
 ## 제품 표면(Product surface) vs 커널(Kernel) vs 진실(Truth)
 
@@ -68,6 +68,6 @@ adminops/      설치 환경 운영 및 감사
 
 ## 공개 API 표면 (14.1.1)
 
-`src/lib.rs`는 7개의 정본 도메인 모듈(`adminops`, `governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)과 `VERSION`만 공개합니다. 호출자는 정본 도메인 경로(`lattice_platform::adminops::admin`, `lattice_platform::workspaceos::workspace` 등)에서 가져올 수 있습니다.
+`lattice-platform`의 `src/lib.rs`는 자체 `governance`와 `toolsurface` 도메인 모듈 및 `VERSION`만 공개합니다. 에이전트 독립 도메인 모듈(`adminops`, `knowledge`, `modelops`, `shell`, `workspaceos`)은 `lattice-platform-core`(지식 라우트는 `lattice-platform-knowledge`)에서 직접 가져옵니다.
 
 공유 HTTP JSON 응답, FastAPI 422 검증 엔벌로프, 지역화된 메시지 상세 정보, UTC 타임스탬프 헬퍼는 `lattice_auth::http_reply`에 위치하여 `knowledge/`와 `toolsurface/`가 전송 포맷팅을 위해 `workspaceos::project_sessions`를 옆으로 참조하지 않도록 합니다.

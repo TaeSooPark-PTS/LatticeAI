@@ -7,7 +7,7 @@ use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::{AuthConfig, AuthState, Identity};
 use lattice_platform::governance::change_proposals;
 use lattice_platform::governance::review_queue::GovernanceState;
-use lattice_platform::workspaceos::workspace::WorkspaceOsStore;
+use lattice_platform_core::workspaceos::workspace::WorkspaceOsStore;
 use serde_json::json;
 
 fn test_governance() -> (

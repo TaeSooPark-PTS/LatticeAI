@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
-use lattice_platform::knowledge::portability::{self, PortabilityState};
+use lattice_platform_core::knowledge::portability::{self, PortabilityState};
 use serde_json::{json, Value};
 
 const ARCHIVE: &str = "/api/knowledge-graph/archive";

@@ -14,7 +14,9 @@ use lattice_platform::governance::workflow_designer::{
 
 use super::agent_catalog::{self, PlatformCatalog};
 use lattice_platform::governance::review_queue::GovernanceState;
-use lattice_platform::workspaceos::workspace::{WorkspaceDeps, WorkspaceService, WorkspaceState};
+use lattice_platform_core::workspaceos::workspace::{
+    WorkspaceDeps, WorkspaceService, WorkspaceState,
+};
 
 use super::harness::retrieval_models::{self, RetrievalModels};
 use super::pointer::NativePointer;
@@ -150,7 +152,9 @@ impl OneDoorState {
 
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
-                seam: lattice_platform::workspaceos::workspace::GraphSeam::Native(graph.clone()),
+                seam: lattice_platform_core::workspaceos::workspace::GraphSeam::Native(
+                    graph.clone(),
+                ),
                 ..WorkspaceDeps::default()
             })
             .with_worker(seam.clone());
@@ -270,7 +274,7 @@ fn probe_conn_graph_stats(
     }))
 }
 
-struct SharedStateWriter(Arc<lattice_platform::workspaceos::workspace::WorkspaceOsStore>);
+struct SharedStateWriter(Arc<lattice_platform_core::workspaceos::workspace::WorkspaceOsStore>);
 
 impl SharedStateWriter {
     fn apply(&self, body: &mut dyn FnMut(&mut serde_json::Value)) -> Result<(), String> {
@@ -323,7 +327,7 @@ pub fn resolve_static_root(explicit: Option<&Path>) -> PathBuf {
         .into_iter()
         .find(|candidate| candidate.join("static").is_dir())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    lattice_platform::shell::static_ui::resolve_static_dir(explicit, &base, None)
+    lattice_platform_core::shell::static_ui::resolve_static_dir(explicit, &base, None)
 }
 
 fn base_dir_candidates() -> Vec<PathBuf> {

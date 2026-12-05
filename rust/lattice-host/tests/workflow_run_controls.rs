@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode};
 use lattice_agent::kernel::workflow::DurableWorkflowStore;
 use lattice_auth::stable_user_id;
 use lattice_host::gateway::product::product_router;
-use lattice_platform::workspaceos::workspace::orgs;
+use lattice_platform_core::workspaceos::workspace::orgs;
 use serde_json::json;
 
 use product_controls::{product, request};

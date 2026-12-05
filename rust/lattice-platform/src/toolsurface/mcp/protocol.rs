@@ -3,7 +3,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{json, Value};
 
-use crate::workspaceos::workspace::skills;
+use lattice_platform_state::workspace::skills;
 
 use super::dispatch::{
     dispatch, is_native_tool, mcp_text_content, parse_skill_name, skill_tool_name, DispatchError,

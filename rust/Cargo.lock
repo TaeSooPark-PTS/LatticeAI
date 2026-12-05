@@ -2044,6 +2044,7 @@ dependencies = [
  "lattice-jobs",
  "lattice-memory",
  "lattice-platform",
+ "lattice-platform-core",
  "lattice-platform-knowledge",
  "lattice-rag",
  "lattice-resource",
@@ -2198,6 +2199,7 @@ dependencies = [
  "lattice-inference",
  "lattice-ipc",
  "lattice-platform-core",
+ "lattice-platform-state",
  "lattice-render",
  "lattice-resource",
  "lattice-retrieval-engine",
@@ -2281,6 +2283,7 @@ dependencies = [
  "lattice-core",
  "lattice-governance-core",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
 ]

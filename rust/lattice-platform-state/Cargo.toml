@@ -10,11 +10,22 @@ lattice-auth.workspace = true
 lattice-core.workspace = true
 lattice-governance-core.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 lattice-base.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 
-[lints]
-workspace = true
+[lints.clippy]
+result_large_err = "allow"
+large_futures = "warn"
+large_types_passed_by_value = "warn"
+needless_pass_by_value = "warn"
+large_stack_arrays = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+rc_buffer = "warn"
+inefficient_to_string = "warn"
+format_collect = "warn"
+trivially_copy_pass_by_ref = "warn"

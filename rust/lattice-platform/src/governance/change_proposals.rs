@@ -7,13 +7,13 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Value};
 
-use crate::adminops::admin;
 use crate::governance::review_queue;
 use crate::governance::review_queue::{
     create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
     parse_object_optional, require_user, review_item_raw_view, sha256_text, GovernanceState,
     ReviewError,
 };
+use lattice_audit::audit as admin;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/proposals"),

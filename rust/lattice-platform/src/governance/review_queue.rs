@@ -1,7 +1,7 @@
 use axum::routing::{get, post};
 use axum::Router;
 
-pub use lattice_platform_core::governance::review_queue::*;
+pub use lattice_platform_state::review_queue::*;
 
 mod handlers;
 
