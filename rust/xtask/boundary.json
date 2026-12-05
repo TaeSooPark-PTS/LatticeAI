@@ -17,14 +17,7 @@
         "rust/lattice-host/src/perf/",
         "rust/lattice-host/src/gateway/proxy/"
       ],
-      "warn_only_prefixes": [
-        "rust/lattice-core/src/",
-        "rust/lattice-chat/src/",
-        "rust/lattice-rag/src/",
-        "rust/lattice-agent/src/",
-        "rust/lattice-platform/src/",
-        "rust/lattice-host/src/"
-      ]
+      "warn_only_prefixes": []
     },
     {
       "id": "R2",
@@ -40,10 +33,7 @@
         "rust/lattice-host/src/supervisor/",
         "rust/lattice-host/src/perf/"
       ],
-      "warn_only_prefixes": [
-        "rust/lattice-platform/src/",
-        "rust/lattice-host/src/"
-      ]
+      "warn_only_prefixes": []
     },
     {
       "id": "R3",
@@ -100,9 +90,7 @@
       "allowed_prefixes": [
         "rust/lattice-host/src/gateway/"
       ],
-      "warn_only_prefixes": [
-        "rust/"
-      ]
+      "warn_only_prefixes": []
     },
     {
       "id": "R7",

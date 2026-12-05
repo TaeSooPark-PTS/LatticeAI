@@ -250,6 +250,12 @@ pip install --upgrade ltcai
   While it is on, `/agent/llm` and document extraction pass through the
   inference gateway, which retries once with adjusted sampling when it detects
   a repetition loop.
+- `/host/metrics` reports `lattice_inference_calls_total{surface, path}` for
+  the native runtime (`surface="runtime"`) and chat (`surface="chat"`). With
+  the harness on, every call lands on `path="gateway"`; a non-zero
+  `path="direct"` means the harness is off or a call bypassed the gateway.
+  Image questions to MLX models and cloud providers signed in through a CLI
+  (`cli_oauth`) are included.
 - On first start the host copies `agent_profile_probe.json` and
   `backend_profile_probe.json` into `capability_store.json` in the data
   directory. The old files stay readable.

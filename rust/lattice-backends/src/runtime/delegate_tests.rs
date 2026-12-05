@@ -147,6 +147,11 @@ async fn routed_generation_sends_the_same_bytes_and_returns_the_same_text() {
     let events = runtime.inference_events();
     assert_eq!(events.len(), count);
     assert!(events.iter().all(|event| event.engine == "llamacpp"));
+    let coverage = runtime.gateway_coverage();
+    assert_eq!(
+        (coverage.gateway, coverage.direct),
+        (count as u64, count as u64)
+    );
 }
 
 #[tokio::test]
@@ -314,4 +319,198 @@ async fn streaming_and_generation_engage_cpu_governor_decode_guard() {
     assert!(!observed_prefetch);
     assert!(!governor.is_decoding_interactive());
     assert!(governor.prefetch_allowed());
+}
+
+type MlxSeen = Arc<Mutex<Vec<(Value, Option<(u32, u32)>)>>>;
+
+fn observe(record: &MlxSeen, body: &Value) {
+    let dims = body["image_path"]
+        .as_str()
+        .and_then(|path| ::image::open(path).ok())
+        .map(|image| (image.width(), image.height()));
+    record.lock().unwrap().push((body.clone(), dims));
+}
+
+async fn mlx_recording_server() -> (String, MlxSeen) {
+    let seen: MlxSeen = Arc::default();
+    let on_generate = Arc::clone(&seen);
+    let on_stream = Arc::clone(&seen);
+    let app = axum::Router::new()
+        .route(
+            "/mlx/generate",
+            post(move |axum::Json(body): axum::Json<Value>| {
+                let record = Arc::clone(&on_generate);
+                async move {
+                    observe(&record, &body);
+                    axum::Json(json!({"text": "A red square."}))
+                }
+            }),
+        )
+        .route(
+            "/mlx/stream",
+            post(move |axum::Json(body): axum::Json<Value>| {
+                let record = Arc::clone(&on_stream);
+                async move {
+                    observe(&record, &body);
+                    (
+                        [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                        "data: {\"text\":\"A red \"}\n\ndata: {\"text\":\"square.\"}\n\ndata: [DONE]\n\n",
+                    )
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (format!("http://{addr}"), seen)
+}
+
+fn mlx_runtime(home: &std::path::Path, origin: String) -> Arc<ModelRuntime> {
+    let env: SharedEnv = Arc::new(|_: &str| None);
+    let client = reqwest::Client::new();
+    let mlx = MlxClient::new(
+        client.clone(),
+        Arc::new(move || Some(origin.clone())),
+        "token",
+    );
+    let runtime = Arc::new(ModelRuntime::new(
+        RuntimeConfig {
+            home: home.to_path_buf(),
+            scratch_dir: home.join("scratch"),
+            env: Arc::clone(&env),
+            host: HostFacts {
+                os: "macos",
+                arch: "aarch64",
+                ram_gb: 32.0,
+                available_ram_gb: None,
+            },
+            mlx_ready: Arc::new(|| true),
+            user_keys: None,
+        },
+        client,
+        mlx,
+    ));
+    runtime.registry().insert(
+        "mlx:vision::global",
+        LoadedModel::Mlx {
+            model_id: "vision".into(),
+            loader_kind: "mlx_vlm".into(),
+        },
+    );
+    runtime
+}
+
+fn png_data_url(width: u32, height: u32) -> String {
+    use base64::Engine as _;
+    let picture = ::image::DynamicImage::ImageRgb8(::image::RgbImage::new(width, height));
+    let mut bytes = Vec::new();
+    picture
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
+}
+
+fn image_requests() -> Vec<Generation> {
+    let mut vision = Generation::chat("What is in the picture?");
+    vision.image_data = Some(png_data_url(3, 2));
+    let mut follow_up = vision.clone();
+    follow_up.context = Some("[1] colour guide".into());
+    follow_up.context_in_turn = true;
+    follow_up.messages = vec![
+        remote::WireMessage {
+            role: "user".into(),
+            content: "Describe it.".into(),
+        },
+        remote::WireMessage {
+            role: "assistant".into(),
+            content: "It is small.".into(),
+        },
+    ];
+    let mut document = vision.clone();
+    document.document = true;
+    document.cite_sources = false;
+    vec![vision, follow_up, document]
+}
+
+async fn run_image_requests(runtime: &ModelRuntime) -> Vec<String> {
+    let mut outputs = Vec::new();
+    for request in image_requests() {
+        outputs.push(runtime.generate(&request).await.unwrap());
+        let mut streamed = String::new();
+        runtime
+            .stream(&request, |chunk| {
+                streamed.push_str(&chunk);
+                true
+            })
+            .await
+            .unwrap();
+        outputs.push(streamed);
+    }
+    outputs
+}
+
+fn without_image_path(seen: &[(Value, Option<(u32, u32)>)]) -> Vec<(Value, Option<(u32, u32)>)> {
+    seen.iter()
+        .map(|(body, dims)| {
+            let mut body = body.clone();
+            let attached = body["image_path"].is_string();
+            body["image_path"] = json!(attached);
+            (body, *dims)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn image_bearing_mlx_requests_route_through_the_gateway_with_the_same_bytes() {
+    let (origin, seen) = mlx_recording_server().await;
+    let home = tempfile::tempdir().unwrap();
+    let runtime = mlx_runtime(home.path(), origin);
+    let direct = run_image_requests(&runtime).await;
+    install(&runtime);
+    let routed = run_image_requests(&runtime).await;
+    assert_eq!(direct, routed);
+    let calls = image_requests().len() * 2;
+    let recorded = seen.lock().unwrap().clone();
+    assert_eq!(recorded.len(), calls * 2);
+    let normalized = without_image_path(&recorded);
+    assert_eq!(normalized[..calls], normalized[calls..]);
+    let dims: Vec<Option<(u32, u32)>> = recorded.iter().map(|(_, dims)| *dims).collect();
+    let expected = [
+        Some((3, 2)),
+        Some((3, 2)),
+        Some((3, 2)),
+        Some((3, 2)),
+        None,
+        None,
+    ];
+    assert_eq!(dims[..calls], expected);
+    assert_eq!(dims[calls..], expected);
+    assert!(recorded
+        .iter()
+        .all(|(body, _)| !body["message"].as_str().unwrap().contains("[image")));
+    let scratch = home.path().join("scratch");
+    let leftovers = std::fs::read_dir(&scratch)
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(leftovers, 0);
+    let events = runtime.inference_events();
+    assert_eq!(events.len(), calls);
+    assert!(events.iter().all(|event| event.engine == "mlx"));
+    let coverage = runtime.gateway_coverage();
+    assert_eq!(
+        (coverage.gateway, coverage.direct),
+        (calls as u64, calls as u64)
+    );
+    let mut unloaded = Generation::chat("anyone?");
+    unloaded.model_id = Some("ghost".into());
+    assert!(runtime.generate(&unloaded).await.is_err());
+    assert_eq!(runtime.gateway_coverage(), coverage);
 }

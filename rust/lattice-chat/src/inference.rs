@@ -13,8 +13,10 @@ use lattice_harness_api::exec::{
 };
 use lattice_harness_api::ids::{ModelId, RunId};
 use lattice_harness_api::model::{
-    BackendKind, ChatMessage, ModelLocality, Role, SamplingIntent, SamplingParams, TaskClass,
+    BackendKind, ChatMessage, ModelBackend, ModelLocality, Role, SamplingIntent, SamplingParams,
+    TaskClass,
 };
+use lattice_harness_api::HarnessError;
 
 use backend::{LlmHttpBackend, WireTurn};
 pub use stream::GatewayStream;
@@ -247,6 +249,23 @@ impl ChatInference {
         let mut stream = GatewayStream::start(port, ctx, request, signal);
         stream.connected().await?;
         Ok(stream)
+    }
+
+    pub async fn complete(
+        &self,
+        backend: Arc<dyn ModelBackend>,
+        request: InferenceRequest,
+        caller: &ChatCaller,
+    ) -> Result<String, String> {
+        let port = self.factory.port_for(backend);
+        let ctx = self.context(Arc::clone(&port), caller, "chat");
+        port.infer(&ctx, request, None)
+            .await
+            .map(|response| response.text)
+            .map_err(|error| match error {
+                HarnessError::Backend { detail, .. } => detail,
+                other => other.to_string(),
+            })
     }
 }
 

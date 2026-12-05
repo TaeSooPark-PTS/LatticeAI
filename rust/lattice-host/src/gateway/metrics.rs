@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::{IncomingStream, Listener};
 use axum::Router;
+use lattice_harness_api::coverage::{CallPath, CoverageSnapshot};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -358,6 +359,13 @@ async fn scrape(
         metrics.upgrades.load(Relaxed),
     );
     if let Some(product) = state.product() {
+        render_inference_calls(
+            &mut out,
+            &[
+                ("runtime", product.native_runtime.models.gateway_coverage()),
+                ("chat", product.chat_coverage.snapshot()),
+            ],
+        );
         let store = product.graph.store();
         let _ = write!(
             out,
@@ -377,6 +385,20 @@ async fn scrape(
         out,
     )
         .into_response()
+}
+
+fn render_inference_calls(out: &mut String, surfaces: &[(&str, CoverageSnapshot)]) {
+    out.push_str("# TYPE lattice_inference_calls_total counter\n");
+    for (surface, snapshot) in surfaces {
+        for path in [CallPath::Gateway, CallPath::Direct] {
+            let _ = writeln!(
+                out,
+                "lattice_inference_calls_total{{surface=\"{surface}\",path=\"{}\"}} {}",
+                path.label(),
+                snapshot.count(path)
+            );
+        }
+    }
 }
 
 pub const MOUNTED: &[(&str, &str)] = &[("GET", "/host/metrics")];
@@ -447,6 +469,38 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| panic!("missing metric {line}"));
+    }
+
+    #[test]
+    fn inference_calls_render_one_counter_per_surface_and_path() {
+        let mut out = String::new();
+        render_inference_calls(
+            &mut out,
+            &[
+                (
+                    "runtime",
+                    CoverageSnapshot {
+                        gateway: 7,
+                        direct: 0,
+                    },
+                ),
+                (
+                    "chat",
+                    CoverageSnapshot {
+                        gateway: 2,
+                        direct: 1,
+                    },
+                ),
+            ],
+        );
+        assert_eq!(
+            out,
+            "# TYPE lattice_inference_calls_total counter\n\
+             lattice_inference_calls_total{surface=\"runtime\",path=\"gateway\"} 7\n\
+             lattice_inference_calls_total{surface=\"runtime\",path=\"direct\"} 0\n\
+             lattice_inference_calls_total{surface=\"chat\",path=\"gateway\"} 2\n\
+             lattice_inference_calls_total{surface=\"chat\",path=\"direct\"} 1\n"
+        );
     }
 
     #[tokio::test]

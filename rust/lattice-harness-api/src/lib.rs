@@ -2,6 +2,7 @@ pub mod actionable;
 pub mod code;
 pub mod computer;
 pub mod context;
+pub mod coverage;
 pub mod engine;
 pub mod error;
 pub mod eval;

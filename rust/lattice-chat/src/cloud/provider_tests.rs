@@ -257,6 +257,102 @@ async fn a_nonzero_cli_exit_is_an_honest_error() {
     assert!(error.contains("boom"), "{error}");
 }
 
+fn gateway() -> crate::inference::ChatInference {
+    crate::inference::ChatInference::new(std::sync::Arc::new(
+        lattice_harness::gateway_factory::GatewayFactory::new(),
+    ))
+}
+
+#[tokio::test]
+async fn a_gated_cli_answers_through_the_gateway_with_the_same_pieces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (program, args) = fixture_cli(
+        dir.path(),
+        "echo canned-from-cli",
+        "[Console]::Out.WriteLine('canned-from-cli')",
+    );
+    let provider = CloudProvider::cli_oauth(
+        &program,
+        args,
+        "gemini",
+        AGY_DEFAULT_MODEL,
+        Duration::from_secs(5),
+    );
+    let inference = gateway();
+    let caller = crate::inference::ChatCaller::new(Some("a@example.com"), Some("ws"));
+    let mut direct = Vec::new();
+    provider
+        .stream("sys", "q", "ctx", &mut |piece| {
+            direct.push(piece.to_string());
+            true
+        })
+        .await
+        .unwrap();
+    let mut gated = Vec::new();
+    provider
+        .stream_gated(
+            Some(ChatGate {
+                inference: &inference,
+                caller: &caller,
+            }),
+            "sys",
+            "q",
+            "ctx",
+            &mut |piece| {
+                gated.push(piece.to_string());
+                true
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(direct, gated);
+    let events = inference.events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].engine, "gemini");
+    assert_eq!(
+        events[0].task,
+        lattice_harness_api::model::TaskClass::GroundedAnswer
+    );
+}
+
+#[tokio::test]
+async fn a_gated_cli_failure_keeps_the_honest_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (program, args) = fixture_cli(
+        dir.path(),
+        "echo boom >&2; exit 3",
+        "[Console]::Error.WriteLine('boom'); exit 3",
+    );
+    let provider = CloudProvider::cli_oauth(
+        &program,
+        args,
+        "xai",
+        GROK_DEFAULT_MODEL,
+        Duration::from_secs(5),
+    );
+    let inference = gateway();
+    let caller = crate::inference::ChatCaller::local();
+    let direct = provider
+        .stream("s", "u", "", &mut |_| true)
+        .await
+        .unwrap_err();
+    let gated = provider
+        .stream_gated(
+            Some(ChatGate {
+                inference: &inference,
+                caller: &caller,
+            }),
+            "s",
+            "u",
+            "",
+            &mut |_| true,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(direct, gated);
+    assert!(inference.events().is_empty());
+}
+
 #[test]
 fn status_none_matches_the_ui_contract() {
     let value = CloudStatus::none().to_value();

@@ -10,6 +10,7 @@ use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
 use crate::inference::{ChatCaller, ChatInference};
 use crate::worker::ChatWorker;
+use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
 pub const AUTO_READ_ENV: &str = "LATTICEAI_AUTO_READ_CHAT_PATHS";
@@ -112,6 +113,7 @@ pub struct ChatState {
     pub document_sessions: Arc<DocumentSessions>,
     pub cloud_provider: Option<Arc<CloudProvider>>,
     pub inference: Option<Arc<ChatInference>>,
+    pub coverage: Arc<GatewayCoverage>,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -131,6 +133,7 @@ impl std::fmt::Debug for ChatState {
             .field("traces", &self.traces.is_some())
             .field("cloud_provider", &self.cloud_provider.is_some())
             .field("inference", &self.inference.is_some())
+            .field("coverage", &self.coverage.snapshot())
             .field("document_sessions", &self.document_sessions.len())
             .finish()
     }
@@ -155,15 +158,30 @@ impl ChatState {
             document_sessions,
             cloud_provider: None,
             inference: None,
+            coverage: Arc::default(),
         }
     }
 
     pub fn with_worker(mut self, worker: ChatWorker) -> Self {
+        let worker = worker.with_coverage(Arc::clone(&self.coverage));
         self.worker = Some(match self.inference.as_ref() {
             Some(inference) => worker.with_inference(Arc::clone(inference)),
             None => worker,
         });
         self
+    }
+
+    pub fn with_coverage(mut self, coverage: Arc<GatewayCoverage>) -> Self {
+        self.worker = self
+            .worker
+            .take()
+            .map(|worker| worker.with_coverage(Arc::clone(&coverage)));
+        self.coverage = coverage;
+        self
+    }
+
+    pub fn record_call(&self, routed: bool) {
+        self.coverage.record(CallPath::routed(routed));
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {

@@ -280,6 +280,7 @@ pub struct ModelRuntime {
     inference: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::InferencePort>>,
     inference_events: Arc<delegate::RecentInferenceEvents>,
     inference_runs: std::sync::atomic::AtomicU64,
+    coverage: lattice_harness_api::coverage::GatewayCoverage,
     cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
 }
 
@@ -309,6 +310,7 @@ impl ModelRuntime {
             inference: std::sync::OnceLock::new(),
             inference_events: Arc::default(),
             inference_runs: std::sync::atomic::AtomicU64::new(0),
+            coverage: lattice_harness_api::coverage::GatewayCoverage::default(),
             cpu_governor: std::sync::OnceLock::new(),
         }
     }
@@ -459,6 +461,16 @@ impl ModelRuntime {
         }
     }
 
+    fn bound_image<'a>(model: &LoadedModel, request: &'a Generation) -> Option<&'a str> {
+        if request.document || !matches!(model, LoadedModel::Mlx { .. }) {
+            return None;
+        }
+        request
+            .image_data
+            .as_deref()
+            .filter(|raw| !raw.trim().is_empty())
+    }
+
     fn image(&self, request: &Generation) -> Option<image::PreparedImage> {
         let raw = request
             .image_data
@@ -481,15 +493,13 @@ impl ModelRuntime {
             .get()
             .map(|governor| governor.begin_interactive_decode());
         let stops = request.stops();
-        let image_bound = matches!(model, LoadedModel::Mlx { .. })
-            && !request.document
-            && request
-                .image_data
-                .as_deref()
-                .is_some_and(|raw| !raw.trim().is_empty());
+        self.record_call();
         let routed = match self.inference.get() {
-            Some(port) if !image_bound => Some(self.generate_routed(port, &key, request).await?),
-            _ => None,
+            Some(port) => Some(
+                self.generate_routed(port, &key, request, Self::bound_image(&model, request))
+                    .await?,
+            ),
+            None => None,
         };
         let raw = match (routed, model) {
             (Some(text), _) => text,
@@ -563,14 +573,11 @@ impl ModelRuntime {
                 on_text(normalized.into_owned())
             }
         };
-        let image_bound = matches!(model, LoadedModel::Mlx { .. })
-            && !request.document
-            && request
-                .image_data
-                .as_deref()
-                .is_some_and(|raw| !raw.trim().is_empty());
-        let outcome = if let Some(port) = self.inference.get().filter(|_| !image_bound) {
-            self.stream_routed(port, &key, request, &mut forward).await
+        self.record_call();
+        let outcome = if let Some(port) = self.inference.get() {
+            let image = Self::bound_image(&model, request);
+            self.stream_routed(port, &key, request, image, &mut forward)
+                .await
         } else {
             match model {
                 LoadedModel::Remote {

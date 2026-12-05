@@ -433,7 +433,8 @@ fn knowledge_router_with_files(
     .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)
     .with_review(review)
     .with_egress(egress)
-    .with_audit(audit);
+    .with_audit(audit)
+    .with_coverage(Arc::clone(&state.chat_coverage));
     let chat = match chat_inference(super::harness::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,

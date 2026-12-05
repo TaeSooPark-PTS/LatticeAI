@@ -48,6 +48,7 @@ pub struct OneDoorState {
     pub retrieval_models: Arc<RetrievalModels>,
     pub text_models: TextModels,
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
+    pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
 }
 
 impl OneDoorState {
@@ -206,6 +207,7 @@ impl OneDoorState {
             retrieval_models,
             text_models,
             native_runtime,
+            chat_coverage: Arc::default(),
         })
     }
 

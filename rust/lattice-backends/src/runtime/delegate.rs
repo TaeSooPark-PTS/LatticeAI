@@ -3,20 +3,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
+use lattice_harness_api::coverage::{CallPath, CoverageSnapshot};
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InferenceEvent, InferencePort,
     InferenceRequest, Ports, Principal, Priority, TraceSink, WorkspaceScope,
 };
 use lattice_harness_api::ids::{ModelId, RunId};
 use lattice_harness_api::model::{
-    BackendHealth, BackendKind, GenerationRequest, GenerationResponse, ModelBackend,
+    BackendHealth, BackendKind, ContentPart, GenerationRequest, GenerationResponse, ModelBackend,
     ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier, PrewarmReport, PromptCaching,
-    RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage, ToolCallingMode,
+    Role, RoutingDecision, RoutingRequest, StopReason, TokenSink, TokenUsage, ToolCallingMode,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde_json::{json, Value};
 
-use super::gateway_wire::chat_turn;
+use super::gateway_wire::{chat_turn, turn_image};
+use super::image;
 use super::mlx::MlxPrompt;
 use super::prompt::apply_stop_strings;
 use super::registry::LoadedModel;
@@ -220,6 +222,10 @@ impl TraceSink for RecentInferenceEvents {
     }
 }
 
+fn image_path(image: Option<&image::PreparedImage>) -> Option<String> {
+    image.map(|image| image.path.to_string_lossy().into_owned())
+}
+
 struct BridgeTokenSink {
     queue: Arc<Mutex<VecDeque<String>>>,
     notify: Arc<tokio::sync::Notify>,
@@ -263,6 +269,22 @@ fn drain_stream_queue(
     }
 }
 
+pub fn attach_image(request: &mut InferenceRequest, raw: &str) -> bool {
+    let Some(turn) = request
+        .segments
+        .iter_mut()
+        .rev()
+        .find(|segment| segment.message.role == Role::User)
+    else {
+        return false;
+    };
+    turn.message.parts.push(ContentPart::Image {
+        media_type: image::media_type(raw),
+        handle: raw.trim().to_string(),
+    });
+    true
+}
+
 impl ModelRuntime {
     pub fn install_inference(
         &self,
@@ -279,6 +301,15 @@ impl ModelRuntime {
         self.inference_events.snapshot()
     }
 
+    pub fn gateway_coverage(&self) -> CoverageSnapshot {
+        self.coverage.snapshot()
+    }
+
+    pub(crate) fn record_call(&self) {
+        self.coverage
+            .record(CallPath::routed(self.inference.get().is_some()));
+    }
+
     pub(crate) fn loaded(&self, requested: Option<&str>) -> Option<(String, LoadedModel)> {
         self.resolve(requested).ok().flatten()
     }
@@ -291,6 +322,7 @@ impl ModelRuntime {
             return Err(RuntimeError::new(400, "No model."));
         };
         let turn = chat_turn(request);
+        let attached = self.turn_image(&model, request);
         match model {
             LoadedModel::Remote {
                 model, endpoint, ..
@@ -310,7 +342,7 @@ impl ModelRuntime {
                     max_tokens: turn.max_tokens,
                     temperature: turn.temperature,
                     stop: turn.stop.clone(),
-                    image_path: None,
+                    image_path: image_path(attached.as_ref()),
                     sampling: turn.sampling.clone(),
                 };
                 let text = self
@@ -318,6 +350,7 @@ impl ModelRuntime {
                     .generate(&prompt)
                     .await
                     .map_err(|detail| RuntimeError::new(503, detail))?;
+                drop(attached);
                 Ok(apply_stop_strings(&text, &turn.stop))
             }
         }
@@ -332,6 +365,7 @@ impl ModelRuntime {
             return Err(RuntimeError::new(400, "No model."));
         };
         let mut turn = chat_turn(request);
+        let attached = self.turn_image(&model, request);
         turn.prefix = None;
         turn.stop.clear();
         let mut collected = String::new();
@@ -361,13 +395,14 @@ impl ModelRuntime {
                     max_tokens: turn.max_tokens,
                     temperature: turn.temperature,
                     stop: Vec::new(),
-                    image_path: None,
+                    image_path: image_path(attached.as_ref()),
                     sampling: turn.sampling,
                 };
                 self.mlx
                     .stream(&prompt, &mut forward)
                     .await
                     .map_err(|detail| RuntimeError::new(503, detail))?;
+                drop(attached);
                 Ok(collected)
             }
         }
@@ -378,9 +413,13 @@ impl ModelRuntime {
         port: &Arc<dyn InferencePort>,
         key: &str,
         request: &Generation,
+        image: Option<&str>,
     ) -> Result<String, RuntimeError> {
         let mut inference = InferenceRequest::from(request);
         inference.model = Some(ModelId::new(key));
+        if let Some(raw) = image {
+            attach_image(&mut inference, raw);
+        }
         let ctx = self.exec_context(Arc::clone(port));
         port.infer(&ctx, inference, None)
             .await
@@ -393,10 +432,14 @@ impl ModelRuntime {
         port: &Arc<dyn InferencePort>,
         key: &str,
         request: &Generation,
+        image: Option<&str>,
         forward: &mut impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
         let mut inference = InferenceRequest::from(request);
         inference.model = Some(ModelId::new(key));
+        if let Some(raw) = image {
+            attach_image(&mut inference, raw);
+        }
         inference.prefill.clear();
         inference.stop.clear();
         if let lattice_harness_api::model::SamplingIntent::Override(ref mut params) =
@@ -436,6 +479,18 @@ impl ModelRuntime {
             Err(HarnessError::Cancelled { .. }) if stopped.load(Ordering::Acquire) => Ok(()),
             Err(error) => Err(decode_error(error)),
         }
+    }
+
+    fn turn_image(
+        &self,
+        model: &LoadedModel,
+        request: &GenerationRequest,
+    ) -> Option<image::PreparedImage> {
+        if !matches!(model, LoadedModel::Mlx { .. }) {
+            return None;
+        }
+        let raw = turn_image(request).filter(|raw| !raw.trim().is_empty())?;
+        image::prepare_image(raw, &self.config.scratch_dir).ok()
     }
 
     fn exec_context(&self, port: Arc<dyn InferencePort>) -> ExecContext {

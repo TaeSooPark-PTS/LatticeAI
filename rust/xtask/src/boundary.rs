@@ -233,4 +233,39 @@ mod tests {
         );
         assert!(factory.is_empty());
     }
+
+    #[test]
+    fn endpoints_engines_and_raw_routes_block_outside_their_owners() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("boundary.json");
+        let rules = load_rules(&root).expect("rules");
+        for (id, path, snippet) in [
+            (
+                "R1",
+                "rust/lattice-chat/src/worker.rs",
+                "let url = \"/v1/chat/completions\";",
+            ),
+            (
+                "R2",
+                "rust/lattice-platform/src/toolsurface/mod.rs",
+                "let bin = \"llama-server\";",
+            ),
+            (
+                "R6",
+                "rust/lattice-agent/src/surface/looproutes.rs",
+                "let app = axum::Router::route(app, \"/x\", get(handler));",
+            ),
+        ] {
+            let rule = rules.iter().find(|rule| rule.id == id).expect("rule");
+            assert!(rule.warn_only_prefixes.is_empty(), "{id}");
+            let findings = scan_text(path, snippet, &rules);
+            assert_eq!(findings.len(), 1, "{id}");
+            assert!(!findings[0].warn_only, "{id}");
+        }
+        let owner = scan_text(
+            "rust/lattice-inference/src/llm_http/openai.rs",
+            "let url = \"/v1/chat/completions\";",
+            &rules,
+        );
+        assert!(owner.is_empty());
+    }
 }

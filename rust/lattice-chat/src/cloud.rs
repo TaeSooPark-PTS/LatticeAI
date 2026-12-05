@@ -10,6 +10,7 @@ pub const HYBRID_SYSTEM_PROMPT: &str =
 
 mod adapter;
 mod budget;
+mod cli_backend;
 mod context;
 mod expansion;
 pub mod keyref;

@@ -1,4 +1,6 @@
-use lattice_harness_api::model::{ChatMessage, GenerationRequest, Role, SamplingParams};
+use lattice_harness_api::model::{
+    ChatMessage, ContentPart, GenerationRequest, Role, SamplingParams,
+};
 
 use super::remote::{ChatTurn, WireMessage};
 
@@ -25,6 +27,37 @@ pub fn explicit_sampling(params: &SamplingParams) -> Option<SamplingParams> {
     (*params != implied).then(|| params.clone())
 }
 
+pub fn turn_text(message: &ChatMessage) -> String {
+    if !message
+        .parts
+        .iter()
+        .any(|part| matches!(part, ContentPart::Image { .. }))
+    {
+        return message.joined_text();
+    }
+    ChatMessage {
+        parts: message
+            .parts
+            .iter()
+            .filter(|part| !matches!(part, ContentPart::Image { .. }))
+            .cloned()
+            .collect(),
+        ..message.clone()
+    }
+    .joined_text()
+}
+
+pub fn turn_image(request: &GenerationRequest) -> Option<&str> {
+    let last = request
+        .messages
+        .last()
+        .filter(|message| message.role == Role::User)?;
+    last.parts.iter().find_map(|part| match part {
+        ContentPart::Image { handle, .. } => Some(handle.as_str()),
+        _ => None,
+    })
+}
+
 fn is_compact(messages: &[ChatMessage]) -> bool {
     let roles: Vec<Role> = messages.iter().map(|message| message.role).collect();
     matches!(roles.as_slice(), [Role::User] | [Role::System, Role::User])
@@ -35,12 +68,12 @@ pub fn chat_turn(request: &GenerationRequest) -> ChatTurn {
     let system = messages
         .first()
         .filter(|message| message.role == Role::System)
-        .map(ChatMessage::joined_text)
+        .map(turn_text)
         .unwrap_or_default();
     let message = messages
         .last()
         .filter(|message| message.role == Role::User)
-        .map(ChatMessage::joined_text)
+        .map(turn_text)
         .unwrap_or_default();
     let wire = if is_compact(messages) {
         Vec::new()
@@ -49,7 +82,7 @@ pub fn chat_turn(request: &GenerationRequest) -> ChatTurn {
             .iter()
             .map(|message| WireMessage {
                 role: role_name(message.role).into(),
-                content: message.joined_text(),
+                content: turn_text(message),
             })
             .collect()
     };

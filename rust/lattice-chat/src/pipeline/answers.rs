@@ -457,6 +457,7 @@ pub(crate) async fn hybrid_response(
             inference,
             caller: &caller,
         });
+        state.record_call(gate.is_some());
         let call = provider.stream_gated(
             gate,
             &system,
@@ -659,6 +660,7 @@ async fn hybrid_json(
         inference,
         caller: &caller,
     });
+    state.record_call(gate.is_some());
     let result = provider
         .stream_gated(
             gate,

@@ -25,6 +25,16 @@ fn strip_data_url(raw: &str) -> &str {
     }
 }
 
+pub fn media_type(raw: &str) -> String {
+    raw.trim()
+        .strip_prefix("data:")
+        .and_then(|rest| rest.split_once(";base64,"))
+        .map(|(head, _)| head.trim())
+        .filter(|head| head.starts_with("image/"))
+        .unwrap_or("image/unknown")
+        .to_string()
+}
+
 pub fn decode_base64_image(raw: &str) -> Result<image::DynamicImage, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(strip_data_url(raw.trim()).as_bytes())
@@ -95,6 +105,13 @@ mod tests {
         assert_eq!(reread.color(), image::ColorType::Rgb8);
         drop(prepared);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn media_type_reads_data_urls_and_defaults_for_bare_base64() {
+        assert_eq!(media_type(" data:image/jpeg;base64,AAAA"), "image/jpeg");
+        assert_eq!(media_type("data:text/plain;base64,AAAA"), "image/unknown");
+        assert_eq!(media_type("iVBORw0KGgo="), "image/unknown");
     }
 
     #[test]

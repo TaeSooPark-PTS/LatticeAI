@@ -8,6 +8,7 @@ use lattice_harness_api::model::TaskClass;
 use serde_json::{json, Value};
 
 use crate::inference::{ChatCaller, ChatInference, ChatRoute, GatewayStream};
+use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 
 pub const LLM_STREAM_PATH: &str = "/worker/llm/stream";
 pub const MODELS_PATH: &str = "/models";
@@ -38,6 +39,7 @@ pub struct ChatWorker {
     client: WorkerSeamClient,
     inference: Option<Arc<ChatInference>>,
     caller: ChatCaller,
+    coverage: Arc<GatewayCoverage>,
 }
 
 struct LocalLlm {
@@ -160,6 +162,7 @@ impl ChatWorker {
             client: WorkerSeamClient::new(origin)?,
             inference: None,
             caller: ChatCaller::local(),
+            coverage: Arc::default(),
         })
     }
 
@@ -168,12 +171,22 @@ impl ChatWorker {
             client: WorkerSeamClient::with_client(client, origin),
             inference: None,
             caller: ChatCaller::local(),
+            coverage: Arc::default(),
         }
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
         self.inference = Some(inference);
         self
+    }
+
+    pub fn with_coverage(mut self, coverage: Arc<GatewayCoverage>) -> Self {
+        self.coverage = coverage;
+        self
+    }
+
+    pub fn coverage(&self) -> &Arc<GatewayCoverage> {
+        &self.coverage
     }
 
     pub fn inference(&self) -> Option<&Arc<ChatInference>> {
@@ -368,6 +381,8 @@ impl ChatWorker {
             temperature: prompt.temperature,
             image_data: prompt.image_data,
         };
+        self.coverage
+            .record(CallPath::routed(self.inference.is_some()));
         if let Some(inference) = self.inference.as_ref() {
             let route = ChatRoute::local(local.transport, &local.provider);
             return inference
@@ -597,6 +612,8 @@ mod tests {
         assert_eq!(frames[0], frames[1]);
         assert_eq!(frames[0].len(), 2);
         assert_eq!(gate.events().len(), 1);
+        assert_eq!(direct.coverage().snapshot().direct, 1);
+        assert_eq!(gated.coverage().snapshot().gateway, 1);
         let missing = gated
             .native_stream(local(), TaskClass::Chat, None, prompt())
             .await

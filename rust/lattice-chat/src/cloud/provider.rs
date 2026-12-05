@@ -8,11 +8,14 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 use super::adapter::OpenAiCompatibleAdapter;
+use super::cli_backend::{cli_request, CliBackend};
 use super::{
     CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV, DEFAULT_CLOUD_BASE_URL,
     DEFAULT_CLOUD_MODEL,
 };
 use crate::inference::ChatGate;
+use lattice_harness_api::model::TaskClass;
+use std::sync::Arc;
 
 pub const CLOUD_PROVIDER_FILE: &str = "cloud_provider.json";
 
@@ -123,11 +126,11 @@ enum CloudBackend {
 }
 
 #[derive(Debug, Clone)]
-struct CliSpec {
+pub(crate) struct CliSpec {
     bin: PathBuf,
     args: Vec<String>,
     effort: String,
-    timeout: Duration,
+    pub(crate) timeout: Duration,
 }
 
 impl CloudProvider {
@@ -256,7 +259,25 @@ impl CloudProvider {
             }
             CloudBackend::Cli(spec) => {
                 let prompt = compose_prompt(system, user, context);
-                let answer = run_cli(spec, &prompt, &self.model).await?;
+                let answer = match gate {
+                    Some(gate) => {
+                        let task = if context.trim().is_empty() {
+                            TaskClass::Chat
+                        } else {
+                            TaskClass::GroundedAnswer
+                        };
+                        let backend =
+                            Arc::new(CliBackend::new(spec.clone(), &self.name, &self.model));
+                        gate.inference
+                            .complete(
+                                backend,
+                                cli_request(&prompt, task, spec.timeout),
+                                gate.caller,
+                            )
+                            .await?
+                    }
+                    None => run_cli(spec, &prompt, &self.model).await?,
+                };
                 if !answer.is_empty() {
                     let _ = on_piece(&answer);
                 }
@@ -593,7 +614,7 @@ async fn spawn_retrying_etxtbsy(cmd: &mut Command) -> std::io::Result<tokio::pro
     cmd.spawn()
 }
 
-async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result<String, String> {
+pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result<String, String> {
     let cwd = tempfile::tempdir().map_err(|error| format!("cloud CLI temp dir: {error}"))?;
     let args: Vec<String> = spec
         .args
