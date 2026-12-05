@@ -270,7 +270,7 @@ async fn serve(brain: &Brain) -> (String, String, String, tokio::task::JoinHandl
         .create(&lattice_auth::stable_user_id(BOB), Some(BOB));
     let runtime = RuntimeConfig::resolve(brain.dir.path().to_str(), None, None, None);
     let state = BrainState::new(auth, runtime, brain.store.clone()).with_graph(brain.graph.clone());
-    let router = lattice_retrieval::brain_api::router(state);
+    let router = lattice_api_brain::brain_api::router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

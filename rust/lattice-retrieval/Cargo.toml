@@ -8,6 +8,7 @@ license.workspace = true
 lattice-core = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
+lattice-retrieval-state = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip: without it serde_json's fast decimal path lands 1 ULP
 # off on long literals, and a golden compared with == would fail on a
@@ -25,6 +26,7 @@ fancy-regex = "0.20"
 sha2 = { workspace = true }
 
 [dev-dependencies]
+lattice-api-brain = { workspace = true }
 tempfile = { workspace = true }
 # Fixture replay talks to a real loopback listener (WP-R5/R6).
 reqwest = { workspace = true }

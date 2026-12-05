@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-eval", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-retrieval-eval", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -26,6 +26,8 @@ lattice-audit = { path = "lattice-audit" }
 lattice-core = { path = "lattice-core" }
 lattice-retrieval = { path = "lattice-retrieval" }
 lattice-retrieval-engine = { path = "lattice-retrieval-engine" }
+lattice-retrieval-state = { path = "lattice-retrieval-state" }
+lattice-api-brain = { path = "lattice-api-brain" }
 lattice-retrieval-eval = { path = "lattice-retrieval-eval" }
 lattice-host = { path = "lattice-host" }
 lattice-perf = { path = "lattice-perf" }

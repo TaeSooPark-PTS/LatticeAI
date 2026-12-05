@@ -30,6 +30,8 @@
     "lattice-rag": { "layer": "L3", "enforce": true },
     "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
+    "lattice-retrieval-state": { "layer": "L2", "enforce": true },
+    "lattice-api-brain": { "layer": "L3", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
     "lattice-platform-core": { "layer": "L3", "enforce": true },
@@ -92,6 +94,11 @@
       "from": "lattice-platform",
       "to": "lattice-platform-knowledge",
       "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
+    },
+    {
+      "from": "lattice-retrieval",
+      "to": "lattice-api-brain",
+      "reason": "integration parity tests exercise brain, chronicle, garden, and evidence routes alongside memory and command center surfaces"
     }
   ]
 }

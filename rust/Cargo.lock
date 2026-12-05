@@ -1785,6 +1785,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-api-brain"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-core",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-audit"
 version = "15.4.0"
 dependencies = [
@@ -2032,6 +2050,7 @@ dependencies = [
  "http-body",
  "image",
  "lattice-agent",
+ "lattice-api-brain",
  "lattice-auth",
  "lattice-backends",
  "lattice-chat",
@@ -2051,6 +2070,7 @@ dependencies = [
  "lattice-resource",
  "lattice-retrieval",
  "lattice-retrieval-eval",
+ "lattice-retrieval-state",
  "lattice-sandbox",
  "lattice-sys",
  "libc",
@@ -2373,9 +2393,11 @@ version = "15.4.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
+ "lattice-api-brain",
  "lattice-auth",
  "lattice-core",
  "lattice-retrieval-engine",
+ "lattice-retrieval-state",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2412,6 +2434,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "lattice-retrieval-state"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

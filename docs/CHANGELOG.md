@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Split `lattice-retrieval` (25.2K lines) by extracting its shared L2 state (`BrainState`, `wsos`, `kg`, `graph_native`, `service`, `desk`, `pytime`, `pyutil`) into `lattice-retrieval-state` (compiling in parallel with `lattice-retrieval-engine`) and extracting `brain_api`, `chronicle_api`, `garden_api`, and `evidence_api` into the L3 crate `lattice-api-brain`. `lattice-retrieval` drops out of the critical path entirely, lowering the line-count critical path from 98,386 to **93,670 lines** (30.8%, 41 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Extracted the RAG evaluation gates (`rag_eval*`, 2,892 lines) into the `Dev` crate `lattice-retrieval-eval` and the performance benchmark harness (`perf/`, `examples/perf_bench.rs`, 3,262 lines) into the `Dev` crate `lattice-perf`. Both `lattice-retrieval` and `lattice-host` drop their dev/benchmark code from production builds, reducing the line-count critical path from 104,550 to **98,386 lines** (32.4%, 39 workspace crates checked with 0 warnings in `cargo xtask layers`).
 
 - Severed the last L3-to-L3 compile dependency (`lattice-platform-core` → `lattice-platform-knowledge`) by moving `org_policy.rs` into `lattice-audit` and moving `DeviceIdentity` and the storage/backup health probes (`sqlite_capabilities`, `postgres_capabilities`, `backup_health_payload`, and bounded ZIP manifest readers) into `lattice-platform-state` with re-exports preserved at their existing paths. `cargo xtask layers` now passes with **0 warning violations** across all 37 workspace crates.

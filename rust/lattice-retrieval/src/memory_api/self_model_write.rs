@@ -6,18 +6,15 @@ use lattice_core::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::brain_api::desk;
-use crate::memory_api::shared::{BrainState, SeamRefusal};
 use crate::self_model::{kind_label, SELF_ID_PREFIX, SELF_ROOT_ID};
+use lattice_retrieval_state::desk;
+use lattice_retrieval_state::shared::{BrainState, SeamRefusal, WRITE_ENGINE_UNCONFIGURED};
 
 pub const SELF_MODEL_KIND: &str = "self_model_fact";
 
 const MAX_FACT_CHARS: usize = 120;
 
 const TRAILING: &str = " .。!?！？,、;:\n\t\"'\u{201c}\u{201d}\u{2018}\u{2019}()[]{}";
-
-const KEEP_OLD: &str = "keep_old";
-const REPLACE: &str = "replace";
 
 pub fn node_type_for(kind: &str) -> Option<&'static str> {
     match kind {
@@ -369,55 +366,6 @@ fn delete(graph: &GraphWriter, args: &Value, now: &str) -> Result<Value, SeamRef
     Ok(json!({"status": "ok", "id": node_id, "deleted_at": now}))
 }
 
-type TemporalEdit<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>);
-
-fn stamp_contradiction(graph: &GraphWriter, args: &Value) -> Result<Value, SeamRefusal> {
-    let older = args
-        .get("older_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let newer = args
-        .get("newer_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let moment = args.get("at").and_then(Value::as_str).unwrap_or_default();
-    let resolution = args
-        .get("resolution")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let plan: Vec<TemporalEdit<'_>> = match resolution {
-        KEEP_OLD => vec![(newer, None, Some(moment), Some(older))],
-        REPLACE => vec![
-            (older, None, Some(moment), Some(newer)),
-            (newer, Some(moment), None, None),
-        ],
-        _ => vec![
-            (older, None, Some(moment), None),
-            (newer, Some(moment), None, None),
-        ],
-    };
-    let mut applied: Vec<Value> = Vec::new();
-    for (node_id, valid_from, valid_to, superseded_by) in plan {
-        let updated = graph
-            .stamp_node_validity(node_id, valid_from, valid_to, superseded_by)
-            .map_err(internal)?;
-        let mut stamp = Map::new();
-        stamp.insert("node_id".into(), json!(node_id));
-        if let Some(value) = valid_to {
-            stamp.insert("valid_to".into(), json!(value));
-        }
-        if let Some(value) = superseded_by {
-            stamp.insert("superseded_by".into(), json!(value));
-        }
-        if let Some(value) = valid_from {
-            stamp.insert("valid_from".into(), json!(value));
-        }
-        stamp.insert("updated".into(), json!(updated));
-        applied.push(Value::Object(stamp));
-    }
-    Ok(Value::Array(applied))
-}
-
 async fn propose(state: &BrainState, args: &Value) -> Result<Value, SeamRefusal> {
     let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
     let source = args
@@ -606,15 +554,25 @@ pub async fn dispatch(
             let graph = graph.clone();
             blocking(move || delete(&graph, &args, &now)).await
         }
-        "stamp_contradiction" => {
-            let graph = graph.clone();
-            blocking(move || stamp_contradiction(&graph, &args)).await
-        }
         other => Err(SeamRefusal {
             status: 400,
             detail: format!("graph mutation op not allowed: {other}"),
         }),
     }
+}
+
+pub(crate) async fn dispatch_state(
+    state: &BrainState,
+    op: &str,
+    args: Value,
+) -> Result<Value, SeamRefusal> {
+    let Some(graph) = state.graph().cloned() else {
+        return Err(SeamRefusal {
+            status: 503,
+            detail: WRITE_ENGINE_UNCONFIGURED.to_string(),
+        });
+    };
+    dispatch(state, &graph, op, args).await
 }
 
 async fn blocking<F>(work: F) -> Result<Value, SeamRefusal>

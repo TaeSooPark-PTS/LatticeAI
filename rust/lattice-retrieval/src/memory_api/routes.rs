@@ -91,7 +91,11 @@ async fn snapshot(state: &BrainState, caller: &Caller) -> Result<Snapshot, Respo
     let email = caller.email.clone();
     let scope = caller.scope.clone();
     state
-        .read(move |conn| Snapshot::read(conn, &data_dir, graph, &email, scope.as_deref()))
+        .read(move |conn| {
+            let history =
+                crate::history::history(conn, None, None, &crate::history::HistoryScope::owner())?;
+            Snapshot::read_with_history(conn, &data_dir, graph, &email, scope.as_deref(), history)
+        })
         .await
 }
 
@@ -516,7 +520,7 @@ async fn self_model_upsert(State(state): State<BrainState>, request: Request) ->
     let args = serde_json::json!({
         "kind": kind, "text": text, "workspace_id": caller.scope,
     });
-    match state.mutate_detailed("self_model_upsert", args).await {
+    match super::self_model_write::dispatch_state(&state, "self_model_upsert", args).await {
         Ok(result) => ok_json(&result),
         Err(refusal) => self_model::seam_error(&refusal.detail, caller.lang),
     }
@@ -534,9 +538,12 @@ async fn self_model_delete(
     if !node_id.starts_with(crate::self_model::SELF_ID_PREFIX) {
         return self_model::error_response("not_self_model", caller.lang);
     }
-    match state
-        .mutate_detailed("self_model_delete", serde_json::json!({"node_id": node_id}))
-        .await
+    match super::self_model_write::dispatch_state(
+        &state,
+        "self_model_delete",
+        serde_json::json!({"node_id": node_id}),
+    )
+    .await
     {
         Ok(result) => ok_json(&result),
         Err(refusal) => self_model::seam_error(&refusal.detail, caller.lang),
@@ -562,7 +569,7 @@ async fn self_model_propose(State(state): State<BrainState>, request: Request) -
         "workspace_id": caller.scope,
         "max_proposals": body_int(&payload, "max_proposals", 5),
     });
-    match state.mutate_detailed("self_model_propose", args).await {
+    match super::self_model_write::dispatch_state(&state, "self_model_propose", args).await {
         Ok(result) => ok_json(&result),
         Err(refusal) => self_model::seam_error(&refusal.detail, caller.lang),
     }
@@ -584,7 +591,7 @@ async fn self_model_apply(State(state): State<BrainState>, request: Request) -> 
         Err(refusal) => return refusal,
     };
     let args = serde_json::json!({"item_id": item_id, "workspace_id": caller.scope});
-    match state.mutate_detailed("self_model_apply", args).await {
+    match super::self_model_write::dispatch_state(&state, "self_model_apply", args).await {
         Ok(result) => ok_json(&result),
         Err(refusal) => {
             let detail = refusal.detail;
