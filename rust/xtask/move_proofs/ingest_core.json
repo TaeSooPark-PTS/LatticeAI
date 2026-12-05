@@ -1,0 +1,8 @@
+{
+  "0->1 parse_bytes e619af6a0873882764d58bb848e4f544236028b6e3625fa8bb5c65d65a584a17": "ext moves into Value::String instead of json!(ext); same JSON value, avoids a clone flagged by the new crate lints",
+  "0->1 pump_os_events 973b35b27727280314d093ca5a8f3a946dcf46225df910c71fc7e4c65fe703b1": "ingest_notify_event now borrows the notify Event; behavior unchanged",
+  "0->1 read_sheet 0185331eac21ce4ccf5a7e248def96c8b3efd49ca182df4cbc2622e70300ca2a": "display_cell now borrows the Cell; behavior unchanged",
+  "1->0 parse_bytes 3df4e034274d235f3c98ba316ce583898bcb2d31c778d51ebafd6c5c58c94047": "ext moves into Value::String instead of json!(ext); same JSON value, avoids a clone flagged by the new crate lints",
+  "1->0 pump_os_events 7d4c1335c844083f6b6a57ee35ebc5275218445baaacdd7d511a2707be5c0154": "ingest_notify_event now borrows the notify Event; behavior unchanged",
+  "1->0 read_sheet 73d927458b16d3313d5c754270139cb0868094a5974a2ab8a91044211dff944f": "display_cell now borrows the Cell; behavior unchanged"
+}
