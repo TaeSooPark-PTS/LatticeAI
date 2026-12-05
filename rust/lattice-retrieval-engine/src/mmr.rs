@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
-use crate::bm25::tokenize_bm25_cjk;
 use crate::context_parents::parent_id_of;
 use crate::shape::parent_node_id;
+use lattice_core::bm25_stats::tokenize_bm25_cjk;
 
 pub const MMR_ENV: &str = "LATTICEAI_MMR";
 pub const MMR_LAMBDA_ENV: &str = "LATTICEAI_MMR_LAMBDA";

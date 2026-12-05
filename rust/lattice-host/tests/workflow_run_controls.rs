@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode};
 use lattice_agent::kernel::workflow::DurableWorkflowStore;
 use lattice_auth::stable_user_id;
 use lattice_host::gateway::product::product_router;
-use lattice_platform_core::workspaceos::workspace::orgs;
+use lattice_platform_state::workspace::orgs;
 use serde_json::json;
 
 use product_controls::{product, request};
@@ -259,7 +259,7 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
     std::fs::create_dir_all(&local_root).unwrap();
     let local_origin = "http://127.0.0.1:1";
     let local_state = lattice_host::gateway::onedoor::OneDoorState::open_with_auth(
-        lattice_core::db::RuntimeConfig::resolve(
+        lattice_store::RuntimeConfig::resolve(
             local_dir.path().to_str(),
             None,
             Some(local_origin),

@@ -415,7 +415,7 @@ impl WorkerClient {
         }
         match value.get("text") {
             Some(Value::String(text)) => Ok(text.clone()),
-            Some(other) => Ok(crate::parse::pystr::py_str(other)),
+            Some(other) => Ok(lattice_agent_parse::parse::pystr::py_str(other)),
             None => Err(WorkerError(
                 "worker seam /agent/llm returned no text field".into(),
             )),
@@ -425,8 +425,8 @@ impl WorkerClient {
 
 fn detail_of(value: &Value) -> String {
     match value.get("detail") {
-        Some(detail) => crate::parse::pystr::py_str(detail),
-        None => crate::parse::pystr::py_str(value),
+        Some(detail) => lattice_agent_parse::parse::pystr::py_str(detail),
+        None => lattice_agent_parse::parse::pystr::py_str(value),
     }
 }
 

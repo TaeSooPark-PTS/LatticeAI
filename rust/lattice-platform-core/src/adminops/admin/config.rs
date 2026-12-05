@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use lattice_auth::OrderedMap;
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 
 use super::internal::now_iso;

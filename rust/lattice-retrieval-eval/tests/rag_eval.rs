@@ -20,12 +20,12 @@ impl Drop for EnvClearGuard {
 }
 
 use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval::bm25::{
+use lattice_retrieval_engine::bm25::{
     bm25f_search, bm25f_search_with_options, cached_sidecar_stats, hybrid_bm25_vector_graph_search,
     load_scoped_corpus, Bm25fParams, GraphRagOptions, SidecarCachePool, DEFAULT_MAX_CACHE_BYTES,
 };
-use lattice_retrieval::service::Scope;
-use lattice_retrieval::vector::{
+use lattice_retrieval_engine::service::Scope;
+use lattice_retrieval_engine::vector::{
     vector_search, vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
 use lattice_retrieval_eval::rag_eval::run_default_rag_evaluation;
@@ -167,7 +167,7 @@ fn workspace_scope_sql_filter_prevents_newer_other_workspace_crowding_out_old_kn
 
     let mut allowed = BTreeSet::new();
     allowed.insert("ws-target".to_string());
-    let kw = lattice_retrieval::keyword::search(
+    let kw = lattice_retrieval_engine::keyword::search(
         &conn,
         "Quantum Lattice Consensus",
         10,

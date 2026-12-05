@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::governance::review_queue::{into_value, now_iso};
 use lattice_auth::OrderedMap;
+use lattice_platform_state::review_queue::{into_value, now_iso};
 
 const MIN_PATTERN_COUNT: i64 = 2;
 const MAX_HISTORY: i64 = 4000;
@@ -121,11 +121,11 @@ impl Mining {
 }
 
 pub(crate) fn mine(data_dir: &Path, workspace_id: Option<&str>) -> Mining {
-    let path = data_dir.join(lattice_core::DB_FILE_NAME);
+    let path = data_dir.join(lattice_base::paths::DB_FILE_NAME);
     if !path.exists() {
         return Mining::empty();
     }
-    let Ok(conn) = lattice_core::open_read_only(&path) else {
+    let Ok(conn) = lattice_store::open_read_only(&path) else {
         return Mining::empty();
     };
     mine_conn(&conn, workspace_id)

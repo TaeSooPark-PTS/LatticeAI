@@ -7,7 +7,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 
 use crate::adminops::admin;

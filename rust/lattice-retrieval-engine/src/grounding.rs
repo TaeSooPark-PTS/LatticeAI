@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-pub use lattice_core::numeric::ComputedReceipt;
+use lattice_core::numeric::ComputedReceipt;
 use lattice_core::LocalEmbeddingModel;
 use serde::{Deserialize, Serialize};
 
-use crate::bm25::tokenize_bm25_cjk;
+use lattice_core::bm25_stats::tokenize_bm25_cjk;
 
 pub const DEFAULT_MIN_QUERY_ALIGNMENT: f64 = 0.25;
 

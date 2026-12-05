@@ -4,7 +4,8 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::OrderedMap;
-use lattice_core::messages::{self, LANGUAGE_HEADER};
+use lattice_base::messages;
+use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_retrieval_engine::history::{
     conversation_messages, conversation_title, group_conversations, history as read_history,
     search_history, HistoryScope,
@@ -205,11 +206,11 @@ impl ChatState {
     }
 
     pub(crate) fn read_conn(&self) -> Option<Connection> {
-        lattice_core::open_read_only(self.config.graph()?).ok()
+        lattice_store::open_read_only(self.config.graph()?).ok()
     }
 
     pub(crate) fn write_conn(&self) -> Option<Connection> {
-        lattice_core::db::open_read_write(self.config.graph()?).ok()
+        lattice_store::open_read_write(self.config.graph()?).ok()
     }
 }
 

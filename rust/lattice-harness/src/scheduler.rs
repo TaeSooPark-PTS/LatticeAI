@@ -19,7 +19,8 @@ use tokio::task::JoinSet;
 
 use crate::breaker::signature;
 use crate::compaction::OutputCompactor;
-use crate::runtime::{now_ms, CancelToken, TrajectoryRecorder};
+use crate::{runtime::CancelToken, runtime::TrajectoryRecorder};
+use lattice_base::runtime::now_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchedulerConfig {
@@ -606,7 +607,7 @@ mod tests {
     use super::*;
     use crate::context::HeuristicTokenCounter;
     use crate::mock::{mock_tool, AllowAllPolicy, StaticRegistry};
-    use crate::policy::{DefaultPolicyEngine, PolicyConfig};
+    use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
     use lattice_harness_api::ids::ToolCallId;
     use lattice_harness_api::security::RiskLevel;
     use std::sync::Mutex;
@@ -700,7 +701,7 @@ mod tests {
         let registry = StaticRegistry::default()
             .with(
                 mock_tool("read", RiskLevel::ReadOnly, move |invocation| {
-                    crate::runtime::lock(&read_log)
+                    lattice_base::runtime::lock(&read_log)
                         .push(format!("read {}", invocation.arguments["path"]));
                     Ok("contents".to_string())
                 })
@@ -708,7 +709,7 @@ mod tests {
             )
             .with(
                 mock_tool("write", RiskLevel::Additive, move |invocation| {
-                    crate::runtime::lock(&write_log)
+                    lattice_base::runtime::lock(&write_log)
                         .push(format!("write {}", invocation.arguments["tag"]));
                     Ok("written".to_string())
                 })
@@ -731,7 +732,7 @@ mod tests {
         assert_eq!(waves, vec![0, 0, 0, 1]);
         assert_eq!(report.waves, 2);
         assert!(report.nodes.iter().all(|node| node.report.is_ok()));
-        let log = crate::runtime::lock(&log).clone();
+        let log = lattice_base::runtime::lock(&log).clone();
         let first = log.iter().position(|entry| entry == "write 1").expect("w1");
         let second = log.iter().position(|entry| entry == "write 2").expect("w2");
         assert!(first < second);

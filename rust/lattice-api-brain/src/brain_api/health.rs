@@ -504,7 +504,7 @@ mod tests {
     }
 
     fn now_stamp(offset_days: f64) -> String {
-        let secs = sampling::now_utc_secs() - offset_days * 86_400.0;
+        let secs = lattice_retrieval_state::shared::now_utc_secs() - offset_days * 86_400.0;
         let days = (secs / 86_400.0).floor() as i64;
         let rest = secs - days as f64 * 86_400.0;
         let (year, month, day) = civil_from_days(days);
@@ -540,7 +540,7 @@ mod tests {
             &sample,
             Some(&status(1.0, 10, 10, 0, "ready")),
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::from(100)));
         assert_eq!(report.get("grade"), Some(&Value::from("excellent")));
@@ -566,7 +566,7 @@ mod tests {
             &empty,
             Some(&status(1.0, 0, 0, 0, "ready")),
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::Null));
         assert_eq!(report.get("grade"), Some(&Value::Null));
@@ -597,13 +597,18 @@ mod tests {
             &Sample::default(),
             Some(&status),
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         assert_eq!(
             report.get("dimensions").expect("dimensions")["embedding_coverage"]["reason"],
             "this knowledge store does not report vector index coverage"
         );
-        let none = build_health_report(&Sample::default(), None, "@ts", sampling::now_utc_secs());
+        let none = build_health_report(
+            &Sample::default(),
+            None,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(
             none.get("dimensions").expect("dimensions")["embedding_coverage"]["status"],
             "unavailable"
@@ -627,7 +632,7 @@ mod tests {
             &sample,
             Some(&status(0.5, 10, 5, 5, "needs_reindex")),
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         let actions = report
             .get("recommended_actions")
@@ -667,7 +672,12 @@ mod tests {
             edges: Vec::new(),
             available: true,
         };
-        let report = build_health_report(&sample, None, "@ts", sampling::now_utc_secs());
+        let report = build_health_report(
+            &sample,
+            None,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         let dims = report.get("dimensions").expect("dimensions");
         assert_eq!(
             dims["consistency"]["reason"],
@@ -709,7 +719,7 @@ mod tests {
             &empty,
             Some(&status(1.0, 10, 10, 0, "ready")),
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::Null));
         assert_eq!(report.get("grade"), Some(&Value::Null));
@@ -728,7 +738,12 @@ mod tests {
             edges: Vec::new(),
             available: true,
         };
-        let report = build_health_report(&sample, None, "@ts", sampling::now_utc_secs());
+        let report = build_health_report(
+            &sample,
+            None,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(report.get("overall_score"), Some(&Value::from(50)));
         assert_eq!(report.get("grade"), Some(&Value::from("attention")));
         assert_ne!(report.get("grade"), Some(&Value::from("excellent")));

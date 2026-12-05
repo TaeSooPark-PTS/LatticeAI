@@ -8,9 +8,9 @@ use lattice_retrieval_engine::self_rag::{assess, is_evidence, Sufficiency};
 use lattice_retrieval_engine::ContextRequest;
 use serde_json::{json, Value};
 
-use crate::boundary::strip_cloud_prefix;
-use crate::pyvalue::field;
 use crate::state::ChatState;
+use lattice_chat_core::boundary::strip_cloud_prefix;
+use lattice_chat_core::pyvalue::field;
 
 pub(crate) const CHAT_KNOWLEDGE_LIMIT: i64 = 5;
 const HISTORY_MESSAGES: usize = 6;

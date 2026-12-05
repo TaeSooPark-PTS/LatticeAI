@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::graph_write::types::NodeSpec;
 use lattice_core::graph_write::GraphWriter;
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievalQuery, Retriever};
 use lattice_rag::{query_scope, GraphSource, HybridRetriever};
+use lattice_store::Store;
 use serde_json::{json, Map};
 
 fn node(id: &str, owner: &str, visibility: Option<&str>, summary: &str) -> NodeSpec {
@@ -27,7 +27,7 @@ fn node(id: &str, owner: &str, visibility: Option<&str>, summary: &str) -> NodeS
 }
 
 fn seed(dir: &std::path::Path) {
-    let store = Arc::new(Store::open(&dir.join(lattice_core::DB_FILE_NAME)).expect("store"));
+    let store = Arc::new(Store::open(&dir.join(lattice_base::paths::DB_FILE_NAME)).expect("store"));
     let writer = GraphWriter::open(store, dir.join("blobs")).expect("writer");
     writer
         .upsert_nodes(&[

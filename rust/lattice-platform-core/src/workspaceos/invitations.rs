@@ -15,11 +15,11 @@ use lattice_auth::AuthState;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::adminops::admin::append_audit_event;
-use crate::workspaceos::workspace::pyutil::{iso_seconds_for, now_iso};
 use crate::workspaceos::workspace::reqbody::{self, field, Kind};
-use crate::workspaceos::workspace::store::StoreError;
 use crate::workspaceos::workspace::{WorkspaceService, WorkspaceState};
+use lattice_audit::audit::append_audit_event;
+use lattice_platform_state::workspace::pyutil::{iso_seconds_for, now_iso};
+use lattice_platform_state::workspace::store::StoreError;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/invitations"),
@@ -44,7 +44,7 @@ pub struct InvitationStore {
 impl InvitationStore {
     pub fn open(data_dir: &Path) -> Self {
         Self {
-            path: data_dir.join(lattice_core::db::tables::state_files::INVITATIONS),
+            path: data_dir.join(lattice_store::tables::state_files::INVITATIONS),
             lock: Mutex::new(()),
         }
     }
@@ -343,7 +343,7 @@ async fn create_invitation(
             Some(identity.email.as_str())
         });
     if let Some(workspace_id) = parsed.opt_str("workspace_id") {
-        match crate::workspaceos::workspace::orgs::require_permission(
+        match lattice_platform_state::workspace::orgs::require_permission(
             match state
                 .workspace
                 .store()
@@ -409,7 +409,7 @@ async fn create_invitation(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+            .join(lattice_store::tables::state_files::AUDIT_LOG),
         "invitation_created",
         payload,
     );
@@ -490,7 +490,7 @@ async fn accept_invitation(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+            .join(lattice_store::tables::state_files::AUDIT_LOG),
         "invitation_accepted",
         payload,
     );

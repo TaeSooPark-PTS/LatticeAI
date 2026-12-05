@@ -3,11 +3,11 @@ use std::sync::Arc;
 use rusqlite::Connection;
 
 use super::*;
-use crate::db::Store;
 use crate::graph_write::types::IngestContentRequest;
 use crate::graph_write::GraphWriter;
 use crate::graph_write::RevisionReplace;
-use crate::pytext::parse_iso;
+use lattice_base::pytext::parse_iso;
+use lattice_store::Store;
 
 fn request(text: &str) -> IngestContentRequest {
     IngestContentRequest {

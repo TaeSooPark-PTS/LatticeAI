@@ -13,7 +13,7 @@ pub mod scopes;
 pub mod search;
 pub mod sinks;
 
-pub use lattice_gateway_core::{allowlist, exec_layer, identity, params, pointer, runtime_api};
+use lattice_gateway_core::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
 use std::fmt;
 use std::future::Future;
@@ -27,7 +27,7 @@ use axum::Router;
 use lattice_jobs::Scheduler;
 use tokio::net::TcpListener;
 
-use crate::supervisor::{
+use lattice_supervisor::{
     http_client, probe_health, proxy_client, Supervisor, WorkerMode, WorkerStatus,
 };
 use posture::{Posture, POSTURE_TTL};
@@ -92,7 +92,7 @@ impl GatewayState {
             provider,
             client,
             proxy_client,
-            db_path: lattice_core::graph_db_path(),
+            db_path: lattice_base::paths::graph_db_path(),
             agent_root: mounts::default_agent_root(),
             agent_runs_dir: None,
             jobs: None,
@@ -100,7 +100,7 @@ impl GatewayState {
             observed_posture: Mutex::new(None),
             product: None,
             allowlist: None,
-            harness_enabled: harness::flag_from_env(),
+            harness_enabled: lattice_gateway_core::settings::flag_from_env(),
             harness: None,
             supervisor: None,
             exec: Arc::new(exec_layer::RequestExecState::new()),
@@ -226,10 +226,10 @@ impl GatewayState {
         self
     }
 
-    fn proposal_store(&self) -> Arc<dyn lattice_agent::kernel::proposals::ProposalStore> {
+    fn proposal_store(&self) -> Arc<dyn lattice_governance_core::proposals::ProposalStore> {
         match self.product() {
             Some(product) => Arc::new(product.governance.clone()),
-            None => Arc::new(lattice_agent::kernel::proposals::JsonProposalStore::from_env()),
+            None => Arc::new(lattice_governance_core::proposals::JsonProposalStore::from_env()),
         }
     }
 

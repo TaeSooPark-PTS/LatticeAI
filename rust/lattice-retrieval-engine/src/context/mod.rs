@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::pytext::truncate_chars;
+use lattice_base::tokens::{estimate_tokens, truncate_to_tokens};
 use lattice_core::graph_write::chunk_parents::ChunkParentRow;
-use lattice_core::pytext::truncate_chars;
-use lattice_core::tokens::{estimate_tokens, truncate_to_tokens};
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

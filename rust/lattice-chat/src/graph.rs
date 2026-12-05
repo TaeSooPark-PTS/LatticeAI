@@ -8,7 +8,7 @@ use lattice_retrieval_engine::temporal::ranked_hybrid_search;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
-use crate::pyvalue::field;
+use lattice_chat_core::pyvalue::field;
 
 pub const TRACE_LIMIT: i64 = 8;
 const EDGE_SEED_MATCHES: usize = 5;
@@ -233,7 +233,7 @@ pub fn build_graph_trace(
         "source_files": source_files,
         "graph_nodes": matches,
         "graph_edges": edges,
-        "confidence": lattice_core::pytext::round4(confidence),
+        "confidence": lattice_base::pytext::round4(confidence),
         "retrieval_metadata": {
             "query": question,
             "matched_nodes": matches.len(),
@@ -251,7 +251,7 @@ fn json_hash(values: &[Value]) -> String {
         .map(|value| serde_json::to_string(value).unwrap_or_else(|_| "null".into()))
         .collect();
     let payload = format!("[{}]", rendered.join(", "));
-    lattice_core::graph_write::pyaux::sha256_text(&payload)
+    lattice_base::runtime::sha256_text(&payload)
 }
 
 pub fn trace_record(

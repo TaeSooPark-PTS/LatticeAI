@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use lattice_core::pytext::{parse_iso, recency_score, round6};
+use lattice_base::pytext::{parse_iso, recency_score, round6};
 use lattice_core::read::filter_scoped_nodes;
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -77,7 +78,7 @@ fn stale_embedder(conn: &Connection, model: &LocalEmbeddingModel) -> bool {
         )
         .ok();
     let Some(raw) = recorded else { return false };
-    let payload = lattice_core::pytext::safe_loads(Some(raw.as_str()));
+    let payload = lattice_base::pytext::safe_loads(Some(raw.as_str()));
     let Some(model_id) = payload.get("model_id").filter(|v| truthy(v)).map(py_str) else {
         return false;
     };
@@ -297,7 +298,7 @@ pub fn hybrid_search(
                 );
                 row.insert(
                     "metadata".into(),
-                    Value::Object(lattice_core::pytext::safe_loads(
+                    Value::Object(lattice_base::pytext::safe_loads(
                         hit.node.metadata_json.as_deref(),
                     )),
                 );

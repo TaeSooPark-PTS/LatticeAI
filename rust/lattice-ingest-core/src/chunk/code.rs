@@ -1,5 +1,5 @@
 use super::{line_starts, make_chunk, plain_windows, Chunk};
-use crate::pystr::is_py_space;
+use lattice_base::pytext::is_py_space;
 
 const CODE_DECLARATION_PREFIXES: [&str; 7] = [
     "def ",

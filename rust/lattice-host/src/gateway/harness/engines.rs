@@ -6,11 +6,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use lattice_backends::engine_adapters::LlamaCppEngine;
 use lattice_backends::runtime::ModelRuntime;
-use lattice_harness::engines::EngineController;
 use lattice_harness_api::engine::{
     Engine, EngineCommand, EngineHosting, EngineId, EngineState, EngineStatus,
 };
 use lattice_harness_api::{ActionCode, ActionableError, BoxFuture, HarnessError, HarnessResult};
+use lattice_resource::engines::EngineController;
 use serde_json::{json, Value};
 
 use super::actionable::respond_as;
@@ -18,8 +18,8 @@ use super::media_runtime::MediaRuntime;
 use super::retrieval_models::RetrievalModels;
 use super::run::refuse;
 use super::HarnessRuntime;
-use crate::gateway::runtime_api::NativeRuntime;
-use crate::supervisor::Supervisor;
+use lattice_gateway_core::runtime_api::NativeRuntime;
+use lattice_supervisor::Supervisor;
 
 const RETRIEVAL_EMBED_ESTIMATE_BYTES: u64 = 380 * 1024 * 1024;
 const RETRIEVAL_VISION_ESTIMATE_BYTES: u64 = 520 * 1024 * 1024;

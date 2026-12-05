@@ -4,10 +4,10 @@ use serde_json::Value;
 
 use super::layout::{turns_with_recordings, ExecutorLayout, ExecutorTurns, NEXT_STEP};
 use crate::kernel::agentloop::{RunRequest, Runtime};
-use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::AgentRunContext;
 use crate::kernel::transcript::{compact_transcript, files_written};
-use crate::parse::pystr::py_str;
+use lattice_agent_parse::parse::pystr::py_str;
+use lattice_agent_parse::profile::AgentProfile;
 
 pub struct ExecutorFrame {
     pub policy: String,

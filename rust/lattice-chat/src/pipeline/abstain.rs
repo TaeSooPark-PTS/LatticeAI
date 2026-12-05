@@ -4,12 +4,12 @@ use axum::response::Response;
 use lattice_auth::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::contracts::ChatRequest;
 use crate::history::json_body;
 use crate::intents::HistoryMeta;
-use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use crate::stream::frame_channel;
+use lattice_chat_core::contracts::ChatRequest;
+use lattice_chat_core::sse::{data_frame, stream_response, DONE};
+use lattice_chat_core::stream::frame_channel;
 
 use super::answers::persist_answer;
 

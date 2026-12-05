@@ -1,20 +1,19 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
-use lattice_core::graph_write::types::{
-    ChunkPiece, ConceptSpec, IngestContentRequest, IngestFileRequest,
-};
+use lattice_base::extract_types::ConceptSpec;
+use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::viewer_scope::workspace_scope;
 use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval::bm25::{bm25f_search, Bm25fParams};
 use lattice_retrieval::knowledge_graph_api::{
     filter_scoped, list_documents, neighbors, scoped_documents,
 };
-use lattice_retrieval::service::Scope;
-use lattice_retrieval::vector_alignment::{
+use lattice_retrieval_engine::bm25::{bm25f_search, Bm25fParams};
+use lattice_retrieval_engine::service::Scope;
+use lattice_retrieval_engine::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
+use lattice_store::Store;
 use serde_json::{json, Value};
 
 const ALICE: &str = "alice@acme.test";
@@ -118,7 +117,7 @@ fn private_documents_are_isolated_from_workspace_peers_and_never_dedup_across_ow
     let _ = writer.write_vectors(&alice_note.node_id);
     let _ = writer.write_vectors(&team_note.node_id);
 
-    let conn = lattice_core::db::open_read_only(store.path()).expect("read");
+    let conn = lattice_store::open_read_only(store.path()).expect("read");
     let alice_scope = scope_for(ALICE);
     let bob_scope = scope_for(BOB);
 

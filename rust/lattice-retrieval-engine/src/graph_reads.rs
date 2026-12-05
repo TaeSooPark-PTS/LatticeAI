@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
-use lattice_core::pytext::safe_loads;
+use lattice_base::pytext::safe_loads;
 use lattice_core::read::{column_json, filter_scoped_nodes, read_tables};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

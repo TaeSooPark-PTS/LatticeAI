@@ -2,8 +2,8 @@
 mod product_controls;
 
 use axum::http::{Method, StatusCode};
-use lattice_core::db::tables::state_files;
 use lattice_host::gateway::product::product_router;
+use lattice_store::tables::state_files;
 use product_controls::{product, request};
 use serde_json::json;
 

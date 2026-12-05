@@ -6,10 +6,10 @@ use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use serde_json::Value;
 
-use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
-use crate::inference::{ChatCaller, ChatInference};
-use crate::worker::ChatWorker;
+use lattice_chat_core::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
+use lattice_chat_core::inference::{ChatCaller, ChatInference};
+use lattice_chat_core::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 use lattice_harness_api::exec::ExecContext;
 
@@ -274,7 +274,10 @@ impl ChatState {
         }
         let data_dir = self.config.data_dir.as_path();
         if data_dir.as_os_str().is_empty() {
-            return CloudProvider::resolve_with(data_dir, &crate::cloud::ResolveInput::from_env());
+            return CloudProvider::resolve_with(
+                data_dir,
+                &lattice_chat_core::cloud::ResolveInput::from_env(),
+            );
         }
         CloudProvider::resolve(data_dir)
     }
@@ -463,7 +466,7 @@ mod tests {
     fn every_builder_binds_its_seam() {
         let dir = tempfile::tempdir().unwrap();
         let state = ChatState::new(auth(dir.path()), ChatConfig::default())
-            .with_worker(crate::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
+            .with_worker(lattice_chat_core::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
         assert!(state.worker.is_some());
         assert!(format!("{state:?}").contains("127.0.0.1:9"));
         let extracted: Arc<AuthState> = axum::extract::FromRef::from_ref(&state);

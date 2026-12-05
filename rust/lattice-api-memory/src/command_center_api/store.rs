@@ -1,11 +1,12 @@
-use lattice_core::pytext::{self, parse_iso, strip, truncate_chars};
-use lattice_core::CoreError;
+use lattice_base::pytext;
+use lattice_base::pytext::{parse_iso, strip, truncate_chars};
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::memory_api::wsos;
-use crate::shape::{py_str, truthy};
+use lattice_retrieval_engine::shape::{py_str, truthy};
+use lattice_retrieval_state::wsos;
 
 const LAST_NOISE_CURATE_KEY: &str = "last_noise_curate_at";
 

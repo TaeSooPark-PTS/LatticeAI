@@ -20,6 +20,7 @@ objc2 = "=0.6.5"
 block2 = "=0.6.2"
 
 [dev-dependencies]
+lattice-governance-core = { workspace = true }
 lattice-harness = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }

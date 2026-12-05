@@ -12,12 +12,11 @@ use lattice_auth::OrderedMap;
 use lattice_core::graph_write::share_import::SharedSubgraphImport;
 use serde_json::{json, Value};
 
-use crate::org_policy::{
+use lattice_audit::org_policy::{
     load_org_governance_policy, normalize_tenant_scope, validate_tenant_scope,
 };
-use lattice_auth::http_reply::{
-    self, detail, json_ok, message_detail, missing_body, parse_json_object,
-};
+use lattice_auth::http_reply;
+use lattice_auth::http_reply::{detail, json_ok, message_detail, missing_body, parse_json_object};
 use lattice_platform_state::review_queue::store::{
     create_review_item, load_review_item, transition_approve, ReviewError,
 };
@@ -69,7 +68,7 @@ pub(crate) async fn share_status(
     if enabled {
         map.insert("detail", Value::Null);
     } else {
-        let detail = lattice_core::messages::text(
+        let detail = lattice_base::messages::text(
             "portability.brain_network_disabled",
             http_reply::language_of(&headers),
             &[],

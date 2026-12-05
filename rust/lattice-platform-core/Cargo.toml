@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-inference = { workspace = true }
+lattice-store = { workspace = true }
 lattice-platform-state.workspace = true
 lattice-resource = { workspace = true }
 serde = { workspace = true }

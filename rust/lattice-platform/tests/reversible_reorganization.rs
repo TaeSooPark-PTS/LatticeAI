@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
-use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::{AuthConfig, AuthState, Identity};
+use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use lattice_platform::governance::change_proposals;
-use lattice_platform::governance::review_queue::GovernanceState;
 use lattice_platform_core::workspaceos::workspace::WorkspaceOsStore;
+use lattice_platform_state::review_queue::GovernanceState;
 use serde_json::json;
 
 fn test_governance() -> (

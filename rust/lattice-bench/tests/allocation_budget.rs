@@ -5,8 +5,8 @@ use lattice_core::NodeRow;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
+use lattice_hnsw::NativeHnswGraph;
 use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
-use lattice_retrieval_engine::native_hnsw::NativeHnswGraph;
 
 struct CountingAlloc;
 

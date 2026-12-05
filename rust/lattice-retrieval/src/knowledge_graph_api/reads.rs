@@ -1,14 +1,14 @@
 use lattice_auth::OrderedMap;
-use lattice_core::pytext::{round_to, safe_loads};
+use lattice_base::pytext::{round_to, safe_loads};
 use lattice_core::read::{column_json, read_tables};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
 use crate::knowledge_graph_api::view::naive_local_iso_seconds;
 use crate::knowledge_graph_api::{DEFAULT_EMBED_DIM, GRAPH_SCHEMA_VERSION, KG_SCHEMA_V2_VERSION};
-use crate::service::Scope;
 use lattice_core::read::filter_scoped_nodes;
+use lattice_retrieval_engine::service::Scope;
 
 pub fn filter_scoped(
     conn: &Connection,
@@ -244,7 +244,7 @@ pub fn list_documents(conn: &Connection, limit: i64) -> Result<Value, CoreError>
         document.insert(
             "filename",
             match metadata.get("filename") {
-                Some(value) if crate::shape::truthy(value) => value.clone(),
+                Some(value) if lattice_retrieval_engine::shape::truthy(value) => value.clone(),
                 _ => title,
             },
         );
@@ -430,7 +430,7 @@ pub fn pending_promotions(conn: &Connection) -> Result<Vec<Value>, CoreError> {
             entry
                 .as_object()
                 .and_then(|object| object.get("id"))
-                .is_some_and(crate::shape::truthy)
+                .is_some_and(lattice_retrieval_engine::shape::truthy)
         })
         .collect())
 }

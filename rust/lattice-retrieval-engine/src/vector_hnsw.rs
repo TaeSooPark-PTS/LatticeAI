@@ -1,5 +1,6 @@
 use lattice_core::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -47,13 +48,8 @@ pub(crate) fn candidates(
     vector: &[f64],
     limit: i64,
 ) -> Result<(Vec<String>, usize), String> {
-    let (ids, size) = crate::native_hnsw::query_native_hnsw(
-        conn,
-        model_id,
-        dim,
-        vector,
-        candidate_k(limit) as usize,
-    )?;
+    let (ids, size) =
+        lattice_hnsw::query_native_hnsw(conn, model_id, dim, vector, candidate_k(limit) as usize)?;
     if ids.is_empty() {
         return Err("native HNSW returned no candidates".into());
     }

@@ -118,7 +118,7 @@ impl Generation {
         if self.document {
             self.context.clone().unwrap_or_default()
         } else if self.context_in_turn {
-            lattice_core::chat_layout::turn_system(self.cite_sources)
+            lattice_base::chat_layout::turn_system(self.cite_sources)
         } else {
             system_for(self.context.as_deref(), self.cite_sources)
         }
@@ -170,7 +170,7 @@ impl Generation {
     fn user_turn(&self) -> String {
         if self.context_in_turn && !self.document {
             let context = normalize_branding(self.context.as_deref());
-            lattice_core::chat_layout::compose_turn(&context, &self.message)
+            lattice_base::chat_layout::compose_turn(&context, &self.message)
         } else {
             self.message.clone()
         }

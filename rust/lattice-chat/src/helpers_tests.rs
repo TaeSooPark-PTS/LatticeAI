@@ -244,8 +244,8 @@ fn recent_chat_messages_apply_the_stepped_history_window() {
         })
         .collect();
     let messages = build_recent_chat_messages(&rows, "next", true, None, Some("c-1"), None);
-    assert!(messages.len() <= lattice_core::chat_layout::HISTORY_WINDOW_MAX);
-    assert!(messages.len() > lattice_core::chat_layout::HISTORY_WINDOW_STEP);
+    assert!(messages.len() <= lattice_base::chat_layout::HISTORY_WINDOW_MAX);
+    assert!(messages.len() > lattice_base::chat_layout::HISTORY_WINDOW_STEP);
     assert_eq!(messages.last().map(|m| m.content.as_str()), Some("a19"));
     assert_eq!(messages.first().map(|m| m.role.as_str()), Some("user"));
 }

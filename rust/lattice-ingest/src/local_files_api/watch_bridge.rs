@@ -7,8 +7,8 @@ use lattice_core::graph_write::{Clock, SystemClock};
 use serde_json::{json, Map, Value};
 
 use super::LocalFilesState;
-use crate::watch::{interval_from_env, Snapshot, WatchConfig, WatchScanner};
 use crate::worker::NoteIngestor;
+use lattice_ingest_core::watch::{interval_from_env, Snapshot, WatchConfig, WatchScanner};
 
 #[path = "watch_deliver.rs"]
 mod watch_deliver;
@@ -396,8 +396,9 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
     let interval = interval_from_env();
     let event_tick = std::time::Duration::from_secs(2).min(interval);
     lattice_resource::tasks::spawn("ingest.watch", async move {
-        let engines: Arc<Mutex<HashMap<String, crate::incremental_watch::DebouncedWatchEngine>>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        let engines: Arc<
+            Mutex<HashMap<String, lattice_ingest_core::incremental_watch::DebouncedWatchEngine>>,
+        > = Arc::new(Mutex::new(HashMap::new()));
         let mut last_reconcile = std::time::Instant::now();
         loop {
             tokio::select! {
@@ -409,7 +410,7 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
                 () = tokio::time::sleep(event_tick) => {
                     let data_dir = state.config.data_dir().to_path_buf();
                     let engines_ref = Arc::clone(&engines);
-                    let batches: Vec<(String, crate::incremental_watch::WatchBatch)> =
+                    let batches: Vec<(String, lattice_ingest_core::incremental_watch::WatchBatch)> =
                         tokio::task::spawn_blocking(move || {
                             let now_ms = std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
@@ -478,7 +479,7 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
 
 fn sync_os_watch_engines(
     data_dir: &Path,
-    engines: &mut HashMap<String, crate::incremental_watch::DebouncedWatchEngine>,
+    engines: &mut HashMap<String, lattice_ingest_core::incremental_watch::DebouncedWatchEngine>,
 ) {
     let active_watches = stored_watches(data_dir);
     let mut active_ids = std::collections::BTreeSet::new();
@@ -504,11 +505,13 @@ fn sync_os_watch_engines(
                 .get("recursive")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let cfg = crate::incremental_watch::DebouncedWatchConfig {
+            let cfg = lattice_ingest_core::incremental_watch::DebouncedWatchConfig {
                 watch: watch_config(recursive),
-                ..crate::incremental_watch::DebouncedWatchConfig::default()
+                ..lattice_ingest_core::incremental_watch::DebouncedWatchConfig::default()
             };
-            let mut engine = crate::incremental_watch::DebouncedWatchEngine::new(root, cfg, now_ms);
+            let mut engine = lattice_ingest_core::incremental_watch::DebouncedWatchEngine::new(
+                root, cfg, now_ms,
+            );
             let _ = engine.start_os_watcher();
             engines.insert(id.to_string(), engine);
         }

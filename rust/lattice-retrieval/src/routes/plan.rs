@@ -1,21 +1,24 @@
 use std::path::Path;
 
-use lattice_core::{open_read_only, CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::{open_read_only, CoreError};
 use serde_json::{Map, Value};
 
 use super::params::{ParamError, RequestParams};
-use crate::context::{assemble_context, ContextRequest, RecentRequest};
-use crate::docgen_context::{
+use lattice_retrieval_engine::context::{assemble_context, ContextRequest, RecentRequest};
+use lattice_retrieval_engine::docgen_context::{
     retrieve_context_for_generation, DocumentContextRequest, DEFAULT_DOCUMENT_CONTEXT_BUDGET,
 };
-use crate::graph_reads::{relationship_search, traverse, RelationshipQuery, TraverseOptions};
-use crate::history::{
+use lattice_retrieval_engine::graph_reads::{
+    relationship_search, traverse, RelationshipQuery, TraverseOptions,
+};
+use lattice_retrieval_engine::history::{
     conversation_messages, group_conversations, history, search_history, HistoryScope,
 };
-use crate::self_model::DEFAULT_SUMMARY_TOKENS;
-use crate::service::{graph_search, GraphSearchOptions, Scope};
-use crate::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
-use crate::temporal::{ranked_search, TemporalRanking};
+use lattice_retrieval_engine::self_model::DEFAULT_SUMMARY_TOKENS;
+use lattice_retrieval_engine::service::{graph_search, GraphSearchOptions, Scope};
+use lattice_retrieval_engine::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_retrieval_engine::temporal::{ranked_search, TemporalRanking};
 
 pub const MAX_LIMIT: i64 = 500;
 
@@ -224,7 +227,7 @@ impl Plan {
                 temporal: params.temporal_ranking()?,
                 as_of: params
                     .optional_instant("as_of")?
-                    .map(crate::temporal::calendar::iso),
+                    .map(lattice_retrieval_engine::temporal::calendar::iso),
                 ..ContextRequest::default()
             }))),
             Endpoint::ContextDocument => {
@@ -416,7 +419,7 @@ mod tests {
         };
         assert_eq!(
             ranking.expect("ranked").sort_by,
-            crate::temporal::SortBy::Newest
+            lattice_retrieval_engine::temporal::SortBy::Newest
         );
         assert_eq!(
             Plan::build(Endpoint::ServiceHybrid, &bag("?q=hi&sort_by=oldest"))

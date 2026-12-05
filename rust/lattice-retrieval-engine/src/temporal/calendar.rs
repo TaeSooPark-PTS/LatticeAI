@@ -1,5 +1,5 @@
+use lattice_base::pytext::days_from_civil;
 use lattice_core::graph_write::clock::{civil_from_days, iso_seconds_for};
-use lattice_core::pytext::days_from_civil;
 
 pub const DAY_SECS: f64 = 86_400.0;
 
@@ -57,7 +57,7 @@ pub fn iso(epoch: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_core::parse_iso;
+    use lattice_base::pytext::parse_iso;
 
     fn at(stamp: &str) -> f64 {
         parse_iso(Some(stamp)).unwrap()

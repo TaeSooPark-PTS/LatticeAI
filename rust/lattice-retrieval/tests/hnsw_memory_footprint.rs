@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use lattice_retrieval::native_hnsw::{load_snapshot, save_snapshot, NativeHnswGraph};
+use lattice_hnsw::{load_snapshot, save_snapshot, NativeHnswGraph};
 use rusqlite::Connection;
 
 struct TrackingAlloc;

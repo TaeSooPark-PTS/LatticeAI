@@ -4,10 +4,10 @@ use gungraun::prelude::*;
 use lattice_backends::http::sse_data;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::PromptSegment;
+use lattice_hnsw::NativeHnswGraph;
 use lattice_ingest_core::chunk::ChunkingConfig;
 use lattice_ingest_core::chunk_pieces::chunk_set_with;
 use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
-use lattice_retrieval_engine::native_hnsw::NativeHnswGraph;
 
 #[library_benchmark]
 #[bench::corpus_2k(lattice_bench::bm25_index())]
@@ -55,7 +55,9 @@ fn parse_actions(samples: &'static [String]) -> usize {
 fn count_valid_actions(samples: &[String]) -> usize {
     samples
         .iter()
-        .filter(|raw| lattice_agent::parse::action::extract_action_details(black_box(raw)).is_ok())
+        .filter(|raw| {
+            lattice_agent_parse::parse::action::extract_action_details(black_box(raw)).is_ok()
+        })
         .count()
 }
 

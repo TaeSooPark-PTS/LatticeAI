@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use lattice_host::supervisor::command::{dedup_preserving_order, find_in_path, python_candidates};
-use lattice_host::supervisor::{resolve_worker_command, CommandOrigin, ResolveError, StaticProbe};
+use lattice_supervisor::command::{dedup_preserving_order, find_in_path, python_candidates};
+use lattice_supervisor::{resolve_worker_command, CommandOrigin, ResolveError, StaticProbe};
 
 #[cfg(not(windows))]
 const PATH_DIR: &str = "/aaa/bin";

@@ -5,9 +5,11 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::store::{clip, py_text};
-use crate::history::{self, HistoryScope};
-use crate::service::{self, Scope};
-use crate::temporal::{ranked_search, TemporalRanking};
+use lattice_retrieval_engine::history;
+use lattice_retrieval_engine::history::HistoryScope;
+use lattice_retrieval_engine::service;
+use lattice_retrieval_engine::service::Scope;
+use lattice_retrieval_engine::temporal::{ranked_search, TemporalRanking};
 
 const SEARCH_HISTORY_LIMIT: i64 = 2000;
 

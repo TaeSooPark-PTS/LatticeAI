@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::embed_http::Embedder as ConfiguredEmbedder;
-use crate::embedding_contract::EmbeddingIndexContract;
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
 
 pub type ModelFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 

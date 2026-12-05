@@ -165,7 +165,7 @@ fn attempts_are_tagged_with_the_file_they_were_for() {
 
 #[test]
 fn the_manifest_briefs_are_read_by_path() {
-    let manifest = lattice_agent::parse::inference::infer_project_manifest(
+    let manifest = lattice_agent_parse::parse::inference::infer_project_manifest(
         "html css js 로 간단한 todo 웹페이지 만들어줘",
     )
     .expect("a web project");
@@ -242,7 +242,7 @@ async fn a_streamed_success_is_the_shared_three_frame_shape() {
     let text = String::from_utf8(body.to_vec()).expect("utf8");
     assert_eq!(
         text,
-        crate::sse::agent_payload_stream(
+        lattice_chat_core::sse::agent_payload_stream(
             "page.html 파일을 만들었습니다.",
             &json!({"status": "ok"}),
             "demo"

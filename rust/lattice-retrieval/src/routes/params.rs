@@ -4,7 +4,7 @@ use axum::extract::Query;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use lattice_core::parse_iso;
+use lattice_base::pytext::parse_iso;
 use serde_json::{Map, Value};
 
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
@@ -117,9 +117,11 @@ impl RequestParams {
         }
     }
 
-    pub fn temporal_ranking(&self) -> Result<Option<crate::temporal::TemporalRanking>, ParamError> {
-        crate::temporal::ranking_from_lookup(|key| {
-            crate::temporal::TEMPORAL_PARAM_KEYS
+    pub fn temporal_ranking(
+        &self,
+    ) -> Result<Option<lattice_retrieval_engine::temporal::TemporalRanking>, ParamError> {
+        lattice_retrieval_engine::temporal::ranking_from_lookup(|key| {
+            lattice_retrieval_engine::temporal::TEMPORAL_PARAM_KEYS
                 .iter()
                 .find(|known| **known == key)
                 .and_then(|known| self.first(&[known]))

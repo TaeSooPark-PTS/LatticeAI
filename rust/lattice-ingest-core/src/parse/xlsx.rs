@@ -1,5 +1,5 @@
+use lattice_base::pytext::days_from_civil;
 use lattice_core::graph_write::clock::civil_from_days;
-use lattice_core::pytext::days_from_civil;
 
 use super::ooxml::{attribute, relationship_id, required, visit, Package, Xml};
 use super::{ParseError, TextOutput};

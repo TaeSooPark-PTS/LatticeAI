@@ -1,4 +1,4 @@
-use lattice_core::graph_write::pyaux::sha256_text;
+use lattice_base::runtime::sha256_text;
 use lattice_core::graph_write::types::{ChunkPiece, EdgeSpec, NodeSpec};
 use serde_json::{json, Map, Value};
 

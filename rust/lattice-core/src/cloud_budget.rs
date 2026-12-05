@@ -153,8 +153,8 @@ enum Change {
 }
 
 impl BudgetLedger {
-    pub fn open(path: &Path) -> Result<Self, crate::CoreError> {
-        let connection = crate::db::open_read_write(path)?;
+    pub fn open(path: &Path) -> Result<Self, lattice_store::CoreError> {
+        let connection = lattice_store::open_read_write(path)?;
         connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS cloud_budget_ledger (
                 scope_key TEXT PRIMARY KEY,
@@ -291,7 +291,7 @@ fn normalized_scope(key: &str) -> &str {
 fn change_budget(key: &str, change: Change) -> Result<(TokenBudget, i64), String> {
     let key = normalized_scope(key);
     let ledger = BudgetLedger {
-        path: crate::graph_db_path(),
+        path: lattice_base::paths::graph_db_path(),
     };
     let use_ledger = if ledger.path.is_file() {
         let check = || -> rusqlite::Result<bool> {

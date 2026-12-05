@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_core::pytext::safe_loads;
+use lattice_base::pytext::safe_loads;
 use rusqlite::Connection;
 
 use crate::context::approx_tokens;

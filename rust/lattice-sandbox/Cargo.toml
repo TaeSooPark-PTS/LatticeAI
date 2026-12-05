@@ -5,9 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-base = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-core = { workspace = true }
 lattice-content = { workspace = true }
 lattice-governance-core = { workspace = true }
 lattice-resource = { workspace = true }

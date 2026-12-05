@@ -12,7 +12,8 @@ use super::super::reqbody::{self, field, Kind};
 use super::super::routes::WorkspaceState;
 use super::super::store::StoreError;
 use super::super::{memories, snapshots, timeline};
-use crate::adminops::admin::{append_audit_event, load_audit_log, load_chat_history};
+use crate::adminops::admin::load_chat_history;
+use lattice_audit::audit::{append_audit_event, load_audit_log};
 
 const SNAPSHOT: &[reqbody::Field] = &[field("name", Kind::StrDefault("Workspace snapshot"))];
 const COMPARE: &[reqbody::Field] = &[
@@ -101,7 +102,7 @@ pub async fn snapshots_create(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+                    .join(lattice_store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot",
                 payload,
             );
@@ -197,7 +198,7 @@ pub async fn snapshots_export(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+                    .join(lattice_store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot_export",
                 payload,
             );
@@ -253,7 +254,7 @@ pub async fn snapshots_restore(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+                    .join(lattice_store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot_restore",
                 payload,
             );
@@ -281,7 +282,7 @@ pub async fn time_machine(
     let audit = load_audit_log(
         &state
             .data_dir
-            .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+            .join(lattice_store::tables::state_files::AUDIT_LOG),
     );
     ok(&timeline::timeline(
         &state.store,

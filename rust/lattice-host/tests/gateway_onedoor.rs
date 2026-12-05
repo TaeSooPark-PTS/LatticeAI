@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
-use lattice_core::db::RuntimeConfig;
-use lattice_host::gateway::allowlist::Allowlist;
-use lattice_host::gateway::exec_layer::{is_exempt, EXEMPT_ROUTES, RUN_ID_HEADER};
+use lattice_gateway_core::allowlist::Allowlist;
+use lattice_gateway_core::exec_layer::{is_exempt, EXEMPT_ROUTES, RUN_ID_HEADER};
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::product;
 use lattice_host::gateway::GatewayState;
+use lattice_store::RuntimeConfig;
 use serde_json::Value;
 
 const KNOWN_STRANDED_SEAM_CALLS: [&str; 0] = [];
@@ -137,7 +137,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(std::sync::Arc::new(
-            lattice_agent::kernel::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,

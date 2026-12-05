@@ -1,7 +1,8 @@
 use lattice_auth::OrderedMap;
 use serde_json::Value;
 
-use lattice_retrieval_state::service::{self, Snapshot};
+use lattice_retrieval_state::service;
+use lattice_retrieval_state::service::Snapshot;
 use lattice_retrieval_state::shared::BrainState;
 
 use super::proactive;
@@ -20,7 +21,7 @@ pub async fn contradictions(
         .enumerate()
         .filter_map(|(index, memory)| {
             let content = pyutil::field_text(memory, "content");
-            if lattice_core::pytext::strip(&content).is_empty() {
+            if lattice_base::pytext::strip(&content).is_empty() {
                 return None;
             }
             let id = match memory.get("id") {
@@ -166,7 +167,7 @@ pub async fn consolidate(
         .enumerate()
         .filter_map(|(index, memory)| {
             let content = pyutil::field_text(memory, "content");
-            if lattice_core::pytext::strip(&content).is_empty() {
+            if lattice_base::pytext::strip(&content).is_empty() {
                 return None;
             }
             let id = match memory.get("id") {
@@ -209,11 +210,11 @@ pub async fn consolidate(
                 let email = email.clone();
                 let scope = scope.clone();
                 move |conn| {
-                    let history = crate::history::history(
+                    let history = lattice_retrieval_engine::history::history(
                         conn,
                         None,
                         None,
-                        &crate::history::HistoryScope::owner(),
+                        &lattice_retrieval_engine::history::HistoryScope::owner(),
                     )?;
                     Snapshot::read_with_history(
                         conn,

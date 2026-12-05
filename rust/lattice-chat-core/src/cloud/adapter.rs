@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use lattice_core::llm_http::{Completion, LlmHttp, Provider};
-use lattice_core::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
 use lattice_harness_api::model::TaskClass;
+use lattice_inference::llm_http::{Completion, LlmHttp, Provider};
+use lattice_inference::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
 use serde_json::{json, Map, Value};
 
 use crate::boundary::NetworkMode;

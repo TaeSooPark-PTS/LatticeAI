@@ -1,12 +1,12 @@
 pub mod communities;
 pub mod consistency;
-pub use lattice_retrieval_state::desk;
+use lattice_retrieval_state::desk;
 pub mod digest;
 pub mod extensions;
 pub mod health;
 pub mod proactive;
 pub mod proposals;
-pub use lattice_retrieval_state::pyutil;
+use lattice_retrieval_state::pyutil;
 pub mod quality;
 pub mod routes;
 pub mod sampling;
@@ -17,7 +17,7 @@ pub use routes::{router, MOUNTED};
 
 use axum::extract::Request;
 use axum::response::Response;
-use lattice_core::db::CoreError;
+use lattice_store::CoreError;
 use serde_json::{json, Value};
 
 use lattice_retrieval_state::shared::{detail_response, BrainState};

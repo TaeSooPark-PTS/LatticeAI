@@ -189,7 +189,7 @@ impl AgentRunStore {
             summaries.push(json!({
                 "run_id": record.get("run_id").cloned().unwrap_or(Value::Null),
                 "user": record.get("user").cloned().unwrap_or(Value::Null),
-                "goal": crate::parse::pystr::char_slice(goal, 200),
+                "goal": lattice_agent_parse::parse::pystr::char_slice(goal, 200),
                 "expires_at": record.get("expires_at").cloned().unwrap_or(Value::Null),
             }));
         }

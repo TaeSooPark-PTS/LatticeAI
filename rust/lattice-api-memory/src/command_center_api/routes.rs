@@ -3,10 +3,10 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 
-use crate::memory_api::shared::{ok_json, BrainState, Query};
-use crate::memory_api::wsos;
-use crate::temporal::{SortBy, TemporalRanking};
+use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
 use lattice_retrieval_state::shared::{literal_error, SORT_BY_EXPECTED};
+use lattice_retrieval_state::shared::{ok_json, BrainState, Query};
+use lattice_retrieval_state::wsos;
 
 use super::briefing;
 use super::search::{self, SearchRequest};
@@ -74,7 +74,7 @@ async fn command_search(State(state): State<BrainState>, request: Request) -> Re
         Ok(caller) => caller,
         Err(refusal) => return refusal,
     };
-    let query = lattice_core::pytext::strip(&q);
+    let query = lattice_base::pytext::strip(&q);
     let now = state.now();
     if query.is_empty() {
         return ok_json(&search::empty_body(&now));
@@ -84,8 +84,8 @@ async fn command_search(State(state): State<BrainState>, request: Request) -> Re
     let viewer = state.graph_viewer(&caller.email);
     let doc = wsos::load(state.store(), state.data_dir());
     let enable_graph = state.graph_enabled();
-    let now_secs =
-        lattice_core::parse_iso(Some(&now)).unwrap_or_else(crate::clock::naive_local_now);
+    let now_secs = lattice_base::pytext::parse_iso(Some(&now))
+        .unwrap_or_else(lattice_retrieval_engine::clock::naive_local_now);
     let ranking = TemporalRanking::from_env().with_request(sort_by, false, None, None);
     match state
         .read(move |conn| {

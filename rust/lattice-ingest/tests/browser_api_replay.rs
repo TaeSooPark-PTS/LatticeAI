@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_core::db::RuntimeConfig;
 use lattice_core::text_models::{FnEmbedder, TextModels};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_store::RuntimeConfig;
 
 fn hash_models() -> TextModels {
     let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();

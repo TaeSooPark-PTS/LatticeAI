@@ -223,7 +223,7 @@ impl Sufficiency {
         json!({
             "sufficient": self.sufficient,
             "reason": self.reason,
-            "term_coverage": lattice_core::pytext::round4(self.term_coverage),
+            "term_coverage": lattice_base::pytext::round4(self.term_coverage),
             "passages": self.passages,
         })
     }

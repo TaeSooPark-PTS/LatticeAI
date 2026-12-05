@@ -1,15 +1,14 @@
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::content::pydiff::{splitlines, unified_diff};
 use crate::kernel::governor::{classify_tool_call, Classification, CHANGE_ADDITIVE};
 use crate::kernel::policy::ToolPolicy;
-use crate::parse::pystr::{char_slice, is_truthy, py_str};
 use crate::tools::sandbox::Workspace;
+use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
+use lattice_content::pydiff::{splitlines, unified_diff};
 
-pub use lattice_governance_core::proposals::{
-    document_writer, install_document_writer, DocumentWriter, JsonProposalStore, NewReviewItem,
-    ProposalStore, MAX_DIFF_LINES, MAX_STAGED_BYTES, SMALL_TIER_DIFF_LINES,
+use lattice_governance_core::proposals::{
+    NewReviewItem, ProposalStore, MAX_DIFF_LINES, MAX_STAGED_BYTES, SMALL_TIER_DIFF_LINES,
 };
 
 pub const GOVERNED_TOOLS: [&str; 2] = ["edit_file", "write_file"];

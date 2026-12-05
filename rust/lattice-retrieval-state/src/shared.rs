@@ -6,11 +6,11 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity, OrderedMap, ScopeMode};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
-use lattice_core::worker::WorkerSeamClient;
-use lattice_core::CoreError;
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_store::CoreError;
+use lattice_store::{RuntimeConfig, Store};
 
 use crate::graph_native;
 use crate::wsos;
@@ -329,7 +329,7 @@ fn local_iso(utc_secs: i64) -> Option<String> {
 }
 
 pub fn lang_of(headers: &HeaderMap) -> &'static str {
-    lattice_core::messages::resolve_language_from_headers(
+    lattice_base::messages::resolve_language_from_headers(
         headers
             .iter()
             .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str(), v))),
@@ -351,7 +351,7 @@ pub fn detail_response(status: u16, detail: &str) -> Response {
 }
 
 pub fn message_response(status: u16, id: &str, lang: &str, args: &[(&str, &str)]) -> Response {
-    detail_response(status, &lattice_core::messages::text(id, lang, args))
+    detail_response(status, &lattice_base::messages::text(id, lang, args))
 }
 
 pub fn validation_response(kind: &str, loc: Value, msg: &str, input: Value) -> Response {

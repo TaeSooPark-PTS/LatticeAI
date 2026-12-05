@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use lattice_chat::redact::{normalize_branding, redact_for_role, redact_secret_text};
+use lattice_base::redact::redact_secret_text;
+use lattice_chat_core::redact::{normalize_branding, redact_for_role};
 use serde_json::Value;
 
 fn fixture() -> Value {

@@ -110,10 +110,11 @@ async fn the_json_prompt_names_the_whole_catalog_and_leads_with_what_was_asked_f
     harness.request.message =
         "code_review 스킬을 참고해서 notes/review_note.md에 리뷰 체크리스트를 써줘".into();
     let ctx = harness.context();
-    let context =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::COMPACT);
+    let context = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::COMPACT,
+    );
     assert!(
         context.contains("- skill.code_review"),
         "a skill the run can actually call must be a named action: {context}"
@@ -141,7 +142,7 @@ async fn the_json_prompt_names_the_whole_catalog_and_leads_with_what_was_asked_f
 #[test]
 fn an_mcp_row_is_rendered_with_the_arguments_of_the_tool_it_resolves_to() {
     let lines = crate::prompts::executor_prompt(
-        crate::kernel::profile::COMPACT,
+        lattice_agent_parse::profile::COMPACT,
         &["mcp.read_file".to_string(), "skill.code_review".to_string()],
         &[],
     );
@@ -166,7 +167,7 @@ async fn a_json_dial_call_with_no_path_takes_the_default_the_tool_documents() {
         .policies
         .tools
         .insert("list_dir".into(), ToolPolicy::read_only());
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.message =
         "이 폴더에 어떤 파일이 있는지 list_dir로 확인하고 파일 개수를 알려줘".into();
     let mut ctx = harness.context();
@@ -206,7 +207,7 @@ async fn a_json_dial_call_missing_a_default_less_argument_is_refused_with_a_sent
         .policies
         .tools
         .insert("grep".into(), ToolPolicy::read_only());
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     ctx.state = AgentState::Executing;
     harness
@@ -275,9 +276,9 @@ async fn the_probe_chooses_how_a_turn_is_phrased_and_never_which_guards_exist() 
     }
 
     for profile in [
-        crate::kernel::profile::COMPACT,
-        crate::kernel::profile::GUIDED,
-        crate::kernel::profile::STANDARD,
+        lattice_agent_parse::profile::COMPACT,
+        lattice_agent_parse::profile::GUIDED,
+        lattice_agent_parse::profile::STANDARD,
     ] {
         let mut dial = harness(&[]).await;
         dial.runtime.deps.agent_profile = Some(profile);
@@ -397,7 +398,7 @@ async fn a_weak_dial_that_finishes_before_it_runs_anything_is_told_to_run_someth
         FINAL,
     ])
     .await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     ctx.state = crate::kernel::state::AgentState::Executing;
     ctx.plan = json!({"steps": [{"action": "read_file", "args": {"path": "README.md"}}]})
@@ -430,10 +431,10 @@ async fn a_weak_dial_that_finishes_before_it_runs_anything_is_told_to_run_someth
 async fn a_standard_dial_and_a_planless_run_still_finish_on_the_first_word() {
     for (profile, plan) in [
         (
-            crate::kernel::profile::STANDARD,
+            lattice_agent_parse::profile::STANDARD,
             json!({"steps": [{"action": "read_file", "args": {"path": "README.md"}}]}),
         ),
-        (crate::kernel::profile::COMPACT, json!({"steps": []})),
+        (lattice_agent_parse::profile::COMPACT, json!({"steps": []})),
     ] {
         let mut harness = harness(&[FINAL]).await;
         harness.runtime.deps.agent_profile = Some(profile);
@@ -508,7 +509,7 @@ async fn a_json_dial_path_the_tool_says_is_not_there_is_repaired_with_the_defaul
         .policies
         .tools
         .insert("list_dir".into(), ToolPolicy::read_only());
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.message =
         "이 폴더에 어떤 파일이 있는지 list_dir로 확인하고 파일 개수를 알려줘".into();
     {
@@ -678,7 +679,7 @@ async fn a_skill_the_request_names_is_consulted_first_and_chooses_nothing() {
     .to_string();
     let mut harness = harness(&[&write, FINAL]).await;
     harness.runtime.deps.external = Some(catalog.clone());
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.permission_mode = Some("trusted".into());
     harness.request.message = SKILL_REQUEST.into();
     let mut ctx = harness.context();

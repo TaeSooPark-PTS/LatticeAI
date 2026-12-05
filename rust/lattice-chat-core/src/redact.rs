@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-pub use lattice_core::redact::redact_secret_text;
+use lattice_base::redact::redact_secret_text;
 
 pub const BRAND_NAME: &str = "Lattice AI";
 

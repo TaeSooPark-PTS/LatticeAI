@@ -12,8 +12,8 @@ use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use lattice_auth::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::network::DeviceIdentity;
 use lattice_auth::http_reply;
+use lattice_platform_state::device_identity::DeviceIdentity;
 
 pub(super) use super::kdf::{
     ct_eq, hkdf_sha256, hmac_sha256, pbkdf2_hmac_sha256, scrypt_kdf, sha256_hex,

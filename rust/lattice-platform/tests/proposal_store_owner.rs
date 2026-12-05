@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use lattice_agent::kernel::proposals::{
+use lattice_governance_core::proposals::{
     install_document_writer, DocumentWriter, JsonProposalStore, NewReviewItem, ProposalStore,
 };
 use lattice_platform_core::workspaceos::workspace::WorkspaceOsStore;

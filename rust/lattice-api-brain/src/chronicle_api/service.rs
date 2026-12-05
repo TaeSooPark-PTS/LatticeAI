@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -17,7 +17,7 @@ pub const LANES: [&str; 4] = ["sources", "entities", "connections", "conversatio
 
 fn tag_pattern() -> &'static fancy_regex::Regex {
     static TAG: std::sync::OnceLock<fancy_regex::Regex> = std::sync::OnceLock::new();
-    TAG.get_or_init(|| crate::build_pattern(r"<[^>]*>"))
+    TAG.get_or_init(|| lattice_retrieval_engine::build_pattern(r"<[^>]*>"))
 }
 
 fn splitlines(text: &str) -> Vec<String> {
@@ -57,13 +57,13 @@ pub fn preview(text: &Value) -> String {
     let flat = tag_pattern().replace_all(&raw, " ");
     let first = splitlines(&flat)
         .into_iter()
-        .map(|line| lattice_core::pytext::strip(&line))
+        .map(|line| lattice_base::pytext::strip(&line))
         .find(|line| !line.is_empty())
         .unwrap_or_default();
-    let collapsed = lattice_core::clean_text(&first);
+    let collapsed = lattice_base::pytext::clean_text(&first);
     if collapsed.chars().count() > PREVIEW_LIMIT {
         let head: String = collapsed.chars().take(PREVIEW_LIMIT - 1).collect();
-        return format!("{}…", lattice_core::pytext::rstrip(&head));
+        return format!("{}…", lattice_base::pytext::rstrip(&head));
     }
     collapsed
 }

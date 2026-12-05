@@ -10,10 +10,10 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
+use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };
-use lattice_harness::policy::DefaultPolicyEngine;
 use lattice_harness::runtime::CancelToken;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::eval::{TrajectoryRecord, TrajectorySink};
@@ -140,7 +140,7 @@ pub fn plan_run(
     let approvals: Arc<dyn ApprovalBroker> = Arc::new(broker);
     let registry = HarnessRegistry::build(
         runtime,
-        RegistryContext {
+        &RegistryContext {
             scope: CallScope {
                 user_email: (!email.is_empty()).then(|| email.to_string()),
                 workspace_id: caller.workspace_id.clone(),
@@ -184,7 +184,7 @@ pub fn plan_run(
     }
     let run_id = lattice_agent::kernel::runs::token_urlsafe(12)
         .map(|token| format!("harness-{token}"))
-        .unwrap_or_else(|_| format!("harness-{}", lattice_harness::runtime::now_ms()));
+        .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
     let mut request = TaskRequest::new(RunId::new(run_id), body.task.trim());
     request.session = body
         .session

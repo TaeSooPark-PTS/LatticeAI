@@ -9,12 +9,14 @@ name = "lattice_platform_tools"
 path = "src/lib.rs"
 
 [dependencies]
+lattice-content = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 futures-core = { workspace = true }
 getrandom = { workspace = true }
 lattice-agent = { workspace = true }
-lattice-audit = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-core = { workspace = true }
 lattice-harness-api = { workspace = true }

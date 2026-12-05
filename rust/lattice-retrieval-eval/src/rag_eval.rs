@@ -1,16 +1,17 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::bm25::{
-    hybrid_bm25_vector_graph_search, tokenize_bm25_cjk, GraphRagConfig, GraphRagOptions,
-    QueryVectorOverride,
+use lattice_core::bm25_stats::tokenize_bm25_cjk;
+use lattice_retrieval_engine::bm25::{
+    hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
 };
-use crate::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RagEvalCase {

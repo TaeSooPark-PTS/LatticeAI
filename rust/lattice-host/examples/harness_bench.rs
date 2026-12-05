@@ -4,13 +4,13 @@ use std::time::Instant;
 
 use lattice_agent::kernel::agentloop::{LoopDeps, RunRequest, Runtime};
 use lattice_agent::kernel::probe::ProbeConfig;
-use lattice_agent::kernel::profile::STANDARD;
-use lattice_agent::kernel::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::vault::scope_root;
 use lattice_agent::tools::{NativeTools, ToolConfig};
+use lattice_agent_parse::profile::STANDARD;
+use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_host::gateway::agent_bind::product_policy_table;
 use serde_json::{json, Value};
 

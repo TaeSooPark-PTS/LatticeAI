@@ -1,4 +1,4 @@
-use lattice_core::llm_http::Provider;
+use lattice_inference::llm_http::Provider;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;

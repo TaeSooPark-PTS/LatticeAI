@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use lattice_core::correction_signals::{
     active_correction_signals, ActiveCorrection, CitationVerdict,
 };
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 

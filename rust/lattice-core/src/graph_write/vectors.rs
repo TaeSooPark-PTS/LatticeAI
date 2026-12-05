@@ -1,13 +1,14 @@
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
-use crate::embeddings::EmbeddingIndexContract;
-use crate::pytext::{clean_text, round_to, safe_loads};
+use lattice_base::pytext::{clean_text, round_to, safe_loads};
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_store::CoreError;
 
 use super::primitives::vector_text_for_node;
-use super::pyaux::{json_of, py_float_repr, sha256_text};
 use super::types::{RebuildRequest, VectorItem};
 use super::GraphWriter;
+use super::{pyaux::json_of, pyaux::py_float_repr};
+use lattice_base::runtime::sha256_text;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RebuildOutcome {
@@ -380,7 +381,7 @@ impl GraphWriter {
         items: &[VectorItem],
         supplied: &[(String, super::types::SuppliedVector)],
     ) -> Vec<PreparedVectorItem> {
-        use crate::pytext::truncate_chars;
+        use lattice_base::pytext::truncate_chars;
         items
             .iter()
             .map(|item| {

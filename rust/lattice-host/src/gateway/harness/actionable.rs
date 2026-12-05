@@ -14,7 +14,7 @@ pub fn with_recommendations(mut error: ActionableError) -> ActionableError {
     error
 }
 
-pub use lattice_supervisor::proxy::actionable_body as body;
+use lattice_supervisor::proxy::actionable_body as body;
 
 pub fn respond_as(status: StatusCode, legacy: &str, error: ActionableError) -> Response {
     let error = with_recommendations(error);

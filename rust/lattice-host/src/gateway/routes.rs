@@ -53,7 +53,7 @@ pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Respons
     let redacted_error = status
         .last_error
         .as_deref()
-        .map(lattice_core::redact_pii_and_secrets);
+        .map(lattice_base::redact::redact_pii_and_secrets);
     let db_path = state.db_path().to_path_buf();
     let db_size_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
     let integrity_summary = tokio::task::spawn_blocking(move || {
@@ -74,12 +74,12 @@ pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Respons
                 }),
                 Err(err) => serde_json::json!({
                     "present": true,
-                    "error": lattice_core::redact_pii_and_secrets(&err.to_string()),
+                    "error": lattice_base::redact::redact_pii_and_secrets(&err.to_string()),
                 }),
             },
             Err(err) => serde_json::json!({
                 "present": true,
-                "error": lattice_core::redact_pii_and_secrets(&err.to_string()),
+                "error": lattice_base::redact::redact_pii_and_secrets(&err.to_string()),
             }),
         }
     })
@@ -171,7 +171,7 @@ pub async fn gateway_fallback(state: State<Arc<GatewayState>>, request: Request)
     if !state.allowlist().allows(request.method(), &path) {
         return not_found();
     }
-    if state.worker_mode() == crate::supervisor::WorkerMode::Disabled {
+    if state.worker_mode() == lattice_supervisor::WorkerMode::Disabled {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({"error": "worker_disabled"})),

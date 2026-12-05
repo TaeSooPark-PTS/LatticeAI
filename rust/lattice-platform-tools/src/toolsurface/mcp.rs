@@ -5,7 +5,7 @@ use crate::toolsurface::tools;
 use axum::routing::{delete, get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::Value;
 
 include!(concat!(

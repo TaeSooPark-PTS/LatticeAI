@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
-use lattice_core::{round6, NodeRow};
+use lattice_base::pytext::round6;
+use lattice_core::NodeRow;
 use serde::Serialize;
 
 use super::graph_rag::GraphStructuralHit;

@@ -8,7 +8,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_chat::{router, ChatConfig, ChatState, CloudProvider, OpenAiCompatibleAdapter};
+use lattice_chat::{router, ChatConfig, ChatState};
+use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -152,7 +153,7 @@ async fn install(
         .expect("adapter");
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let graph_db = data.path().join("knowledge_graph.sqlite");
-    let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+    let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
     let graph = lattice_core::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
@@ -484,7 +485,7 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
     .unwrap();
 
     let graph_db = data.path().join("knowledge_graph.sqlite");
-    let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+    let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
     let graph = lattice_core::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),

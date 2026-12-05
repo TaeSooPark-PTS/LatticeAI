@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
+use lattice_audit::audit::{append_audit_event, audit_log_path};
 use lattice_auth::AuthAuditSink;
-use lattice_chat::{AuditSink, EgressAudit, ReviewSink};
-use lattice_platform_core::adminops::admin::{append_audit_event, audit_log_path};
+use lattice_chat::AuditSink;
+use lattice_chat_core::cloud::{EgressAudit, ReviewSink};
+use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use serde_json::{json, Value};
 
 pub struct PlatformReview {
@@ -133,9 +134,9 @@ pub struct EngineTemporalRanker;
 impl EngineTemporalRanker {
     fn to_ranking(
         sort: lattice_platform_tools::toolsurface::tools::TemporalSort,
-    ) -> lattice_retrieval::temporal::TemporalRanking {
+    ) -> lattice_retrieval_engine::temporal::TemporalRanking {
         use lattice_platform_tools::toolsurface::tools::TemporalSort;
-        use lattice_retrieval::temporal::{SortBy, TemporalRanking};
+        use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
         let sort_by = match sort {
             TemporalSort::Auto => SortBy::Auto,
             TemporalSort::Relevance => SortBy::Relevance,
@@ -152,9 +153,9 @@ impl lattice_platform_tools::toolsurface::tools::TemporalRanker for EngineTempor
         sort: lattice_platform_tools::toolsurface::tools::TemporalSort,
     ) -> String {
         let ranking = Self::to_ranking(sort);
-        lattice_retrieval::temporal::search_text_for(
+        lattice_retrieval_engine::temporal::search_text_for(
             query,
-            lattice_retrieval::clock::naive_local_now(),
+            lattice_retrieval_engine::clock::naive_local_now(),
             &ranking,
         )
     }
@@ -171,7 +172,7 @@ impl lattice_platform_tools::toolsurface::tools::TemporalRanker for EngineTempor
         let mapped: Vec<_> = candidates
             .iter()
             .map(|c| {
-                lattice_retrieval::temporal::external::candidate(
+                lattice_retrieval_engine::temporal::external::candidate(
                     c.slot,
                     &c.id,
                     c.score,
@@ -179,10 +180,10 @@ impl lattice_platform_tools::toolsurface::tools::TemporalRanker for EngineTempor
                 )
             })
             .collect();
-        let ranked = lattice_retrieval::temporal::rank_candidates(
+        let ranked = lattice_retrieval_engine::temporal::rank_candidates(
             None,
             query,
-            lattice_retrieval::clock::naive_local_now(),
+            lattice_retrieval_engine::clock::naive_local_now(),
             &ranking,
             mapped,
             max_results,
@@ -192,7 +193,7 @@ impl lattice_platform_tools::toolsurface::tools::TemporalRanker for EngineTempor
             .matches
             .iter()
             .filter_map(|entry| {
-                let slot = lattice_retrieval::temporal::external::slot_of(entry)?;
+                let slot = lattice_retrieval_engine::temporal::external::slot_of(entry)?;
                 let status = entry.get("status").cloned().unwrap_or(Value::Null);
                 Some(TemporalRankedEntry { slot, status })
             })

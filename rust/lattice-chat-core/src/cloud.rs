@@ -8,17 +8,12 @@ pub const HYBRID_SYSTEM_PROMPT: &str =
     "You are assisting a user whose private Knowledge Graph lives on their machine.      Use only the provided context. If the context is insufficient, say so honestly.";
 
 mod adapter;
-mod budget;
 mod cli_backend;
 mod expansion;
 pub mod keyref;
 mod provider;
 
 pub use adapter::{cloud_egress_event, CloudTurnResult, EgressAudit, OpenAiCompatibleAdapter};
-pub use budget::{
-    budget_for, record_budget, reset_budget, scope_key, settle_budget, try_reserve_budget,
-    TokenBudget, MAX_BUDGET_SCOPES,
-};
 pub use expansion::{
     extract_candidates, ingest_expansion, plan_kg_expansion, plan_kg_expansion_rich, ExpansionPlan,
     ReviewSink,

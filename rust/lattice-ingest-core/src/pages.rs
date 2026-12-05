@@ -1,7 +1,5 @@
 use serde_json::Value;
 
-pub use lattice_core::pytext::citation_locator;
-
 pub fn pdf_page_offsets(structure: &Value) -> Vec<i64> {
     let Some(object) = structure.as_object() else {
         return Vec::new();
@@ -49,6 +47,7 @@ pub fn page_for_offset(page_offsets: &[i64], offset: i64) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_base::pytext::citation_locator;
     use serde_json::json;
 
     #[test]

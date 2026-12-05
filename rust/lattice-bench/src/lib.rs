@@ -1,8 +1,8 @@
 use lattice_core::read::NodeRow;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
+use lattice_hnsw::NativeHnswGraph;
 use lattice_retrieval_engine::bm25::Bm25SidecarIndex;
-use lattice_retrieval_engine::native_hnsw::NativeHnswGraph;
 
 pub const CORPUS_NODES: usize = 2_000;
 pub const VECTOR_COUNT: usize = 5_000;

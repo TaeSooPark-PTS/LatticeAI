@@ -300,8 +300,7 @@ pub(crate) async fn write_file(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let (content, _sanitize) =
-        lattice_agent::content::sanitize::sanitize_write_content(path, content, "");
+    let (content, _sanitize) = lattice_content::sanitize::sanitize_write_content(path, content, "");
     if content.len() as u64 > MAX_FILE_BYTES {
         return tool_err("Content is too large to write.");
     }

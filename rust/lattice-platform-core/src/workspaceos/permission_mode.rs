@@ -12,7 +12,7 @@ use lattice_auth::messages::detail_error;
 use lattice_auth::pyjson::{dumps_indent2, OrderedMap};
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

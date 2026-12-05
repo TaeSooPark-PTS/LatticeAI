@@ -3,8 +3,8 @@ use std::sync::Arc;
 use lattice_computer::capture::RegionCapturer;
 use lattice_computer::stub::{ScriptedDesktop, SyntheticScreen};
 use lattice_computer::AtomicKillSwitch;
+use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_harness::computer::ComputerUseDriver;
-use lattice_harness::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{
     ComputerStep, DisplayInfo, InputEvent, InputInjector, KillSwitch, LogicalPoint, LogicalRect,

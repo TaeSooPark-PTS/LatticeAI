@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
-use lattice_core::db::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 async fn product_gateway(name: &str) -> (TestGateway, PathBuf, PathBuf) {
@@ -44,7 +44,7 @@ async fn product_gateway(name: &str) -> (TestGateway, PathBuf, PathBuf) {
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_agent::kernel::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,
@@ -146,7 +146,7 @@ async fn trusted_owner_redeems_a_folder_ingest_token_at_permissions_approve() {
     assert!(body["ingested"].as_u64().unwrap_or(0) >= 1, "{body}");
 
     let db = scratch.join("data").join("knowledge_graph.sqlite");
-    let conn = lattice_core::db::open_read_only(&db).expect("ro");
+    let conn = lattice_store::open_read_only(&db).expect("ro");
     let found: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE summary LIKE ?",

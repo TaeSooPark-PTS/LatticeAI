@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::kernel::state::AgentState;
-use crate::parse::pystr::{char_len, char_slice, is_truthy, py_str};
+use lattice_agent_parse::parse::pystr::{char_len, char_slice, is_truthy, py_str};
 
 mod counts;
 pub use counts::*;
@@ -484,7 +484,10 @@ pub fn result_digest(result: &Value) -> Option<String> {
     if let Some(text) = result.get("text").and_then(Value::as_str) {
         let text = text.trim();
         if !text.is_empty() {
-            return Some(format!("\"{}\"", crate::parse::pystr::char_slice(text, 80)));
+            return Some(format!(
+                "\"{}\"",
+                lattice_agent_parse::parse::pystr::char_slice(text, 80)
+            ));
         }
     }
     result
@@ -574,19 +577,20 @@ pub fn requirement_coverage(
         .iter()
         .map(|path| path_name(path).to_lowercase())
         .collect();
-    let mut declared: Vec<String> = crate::parse::inference::infer_project_manifest(user_message)
-        .and_then(|manifest| manifest["files"].as_array().cloned())
-        .map(|files| {
-            files
-                .iter()
-                .map(|spec| match spec.get("path") {
-                    Some(path) if is_truthy(path) => py_str(path),
-                    _ => String::new(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    for path in crate::parse::inference::requested_output_paths(user_message) {
+    let mut declared: Vec<String> =
+        lattice_agent_parse::parse::inference::infer_project_manifest(user_message)
+            .and_then(|manifest| manifest["files"].as_array().cloned())
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|spec| match spec.get("path") {
+                        Some(path) if is_truthy(path) => py_str(path),
+                        _ => String::new(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    for path in lattice_agent_parse::parse::inference::requested_output_paths(user_message) {
         let already = declared
             .iter()
             .any(|known| path_name(known).eq_ignore_ascii_case(path_name(&path)));

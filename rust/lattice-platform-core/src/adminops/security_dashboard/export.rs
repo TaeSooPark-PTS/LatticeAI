@@ -3,9 +3,9 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use serde_json::{json, Map, Value};
 
-use crate::adminops::admin::{
-    build_sensitivity_report, detail_status, now_iso, redact_secret_text, redact_structure,
-};
+use crate::{adminops::admin::detail_status, adminops::admin::now_iso};
+use lattice_audit::audit::build_sensitivity_report;
+use lattice_base::redact::{redact_secret_text, redact_structure};
 
 use super::*;
 

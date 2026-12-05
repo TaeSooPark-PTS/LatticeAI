@@ -6,15 +6,7 @@ pub use context::{
     build_minimal_context_with_policy_and_query, extract_keywords, rough_token_estimate,
     MinimalContext,
 };
-pub use lattice_chat_core::cloud::{
-    budget_for, cloud_egress_event, compose_prompt, extract_candidates, ingest_expansion,
-    plan_kg_expansion, plan_kg_expansion_rich, record_budget, reset_budget, scope_key,
-    settle_budget, try_reserve_budget, CloudMode, CloudProvider, CloudStatus, CloudTurnResult,
-    EgressAudit, ExpansionPlan, OpenAiCompatibleAdapter, ResolveInput, ReviewSink, TokenBudget,
-    AGY_DEFAULT_MODEL, CLI_TIMEOUT, CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV,
-    CLOUD_PROVIDER_FILE, DEFAULT_CLOUD_BASE_URL, DEFAULT_CLOUD_MODEL, GROK_DEFAULT_MODEL,
-    HYBRID_SYSTEM_PROMPT, MAX_BUDGET_SCOPES,
-};
+use lattice_chat_core::cloud::{compose_prompt, HYBRID_SYSTEM_PROMPT};
 
 pub(crate) fn hybrid_system_prompt(context: &str) -> String {
     if context.is_empty() {
@@ -27,7 +19,7 @@ pub(crate) fn hybrid_system_prompt(context: &str) -> String {
 }
 
 pub fn estimated_prompt_tokens(question: &str, context: &str) -> i64 {
-    let question = lattice_core::redact_pii_and_secrets(question);
+    let question = lattice_base::redact::redact_pii_and_secrets(question);
     let prompt = compose_prompt(&hybrid_system_prompt(context), &question, context);
     rough_token_estimate(&prompt).max(rough_token_estimate(context))
 }
@@ -35,7 +27,14 @@ pub fn estimated_prompt_tokens(question: &str, context: &str) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boundary::NetworkMode;
+    use lattice_chat_core::boundary::NetworkMode;
+    use lattice_chat_core::cloud::{
+        cloud_egress_event, extract_candidates, ingest_expansion, plan_kg_expansion,
+        plan_kg_expansion_rich, CloudTurnResult, OpenAiCompatibleAdapter, ReviewSink,
+    };
+    use lattice_core::cloud_budget::{
+        budget_for, record_budget, reset_budget, scope_key, TokenBudget,
+    };
     use serde_json::{json, Value};
 
     #[test]

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lattice_harness::policy::PolicyConfig;
+use lattice_governance_core::policy::PolicyConfig;
 
 pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
 pub const LEGACY_INFERENCE_ENV: &str = "LATTICEAI_LEGACY_INFERENCE";

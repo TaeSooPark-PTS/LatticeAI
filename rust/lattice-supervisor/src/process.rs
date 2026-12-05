@@ -149,13 +149,9 @@ mod tests {
                 .expect("test executable")
                 .to_string_lossy()
                 .into_owned(),
-            args: [
-                "--exact",
-                "supervisor::process::tests::worker_fixture",
-                "--nocapture",
-            ]
-            .map(str::to_string)
-            .into(),
+            args: ["--exact", "process::tests::worker_fixture", "--nocapture"]
+                .map(str::to_string)
+                .into(),
             cwd: None,
             python_root: None,
             origin: CommandOrigin::EnvOverride,

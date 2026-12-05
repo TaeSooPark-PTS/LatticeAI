@@ -199,7 +199,8 @@ async fn run_workload(
                 result.sample.quality = quality.get(index).map(|case| case.score(&result));
                 if !replay.is_empty() {
                     result.sample.action_parsed = Some(
-                        lattice_agent::parse::action::extract_action_details(&result.text).is_ok(),
+                        lattice_agent_parse::parse::action::extract_action_details(&result.text)
+                            .is_ok(),
                     );
                     result.sample.action_latency_ms =
                         Some(started.elapsed().as_secs_f64() * 1000.0);

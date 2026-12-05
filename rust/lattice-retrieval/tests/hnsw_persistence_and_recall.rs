@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use lattice_retrieval::native_hnsw::{
+use lattice_hnsw::{
     cache_stats, decode_snapshot, encode_snapshot, invalidate_db, load_snapshot, query_native_hnsw,
     vector_watermark, watermark_token, NativeHnswGraph, SNAPSHOT_MAGIC,
 };

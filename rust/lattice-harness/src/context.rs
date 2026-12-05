@@ -10,7 +10,7 @@ use lattice_harness_api::model::{ChatMessage, Role};
 use lattice_harness_api::{HarnessError, HarnessResult};
 
 use crate::compaction::fit_prefix;
-use crate::runtime::sha256_hex;
+use lattice_base::runtime::sha256_hex;
 
 const MIN_TRUNCATED_TOKENS: u32 = 48;
 const TRUNCATION_MARKER: &str = "\n[...truncated]";

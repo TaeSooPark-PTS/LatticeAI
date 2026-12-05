@@ -1,8 +1,8 @@
-use lattice_agent::content::untrusted::guard_untrusted_content;
 use lattice_agent::tools::command;
 use lattice_agent::tools::files;
 use lattice_agent::tools::safe_io;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_content::untrusted::guard_untrusted_content;
 use serde_json::{json, Map};
 
 #[test]

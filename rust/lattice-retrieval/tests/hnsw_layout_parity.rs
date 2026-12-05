@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use lattice_retrieval::native_hnsw::{decode_snapshot, encode_snapshot, NativeHnswGraph};
+use lattice_hnsw::{decode_snapshot, encode_snapshot, NativeHnswGraph};
 use sha2::{Digest, Sha256};
 
 const ENCODED_SHA256: &str = "74a98ef29c228bfdaa2c42f6789ed92f41208a0e24d4edec14babed30358033c";

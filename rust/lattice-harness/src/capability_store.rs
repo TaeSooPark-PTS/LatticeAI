@@ -327,7 +327,7 @@ mod tests {
         let unique = format!(
             "lattice-cap-store-{}-{}",
             std::process::id(),
-            crate::runtime::now_ms()
+            lattice_base::runtime::now_ms()
         );
         let dir = std::env::temp_dir().join(unique);
         fs::create_dir_all(&dir).expect("mkdir");

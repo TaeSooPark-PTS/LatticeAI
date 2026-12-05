@@ -23,9 +23,7 @@ pub use handoff::{
 };
 pub use provenance::compute_idempotency_key;
 pub use recovery::{StepReceipt, WorkflowRunRecord, WorkflowStepState};
-pub use sqlite_store::{
-    status_label, WorkflowRunSummary, DATABASE_FILE_NAME, MIGRATED_SUFFIX, RUNS_TABLE_SQL,
-};
+pub use sqlite_store::{status_label, WorkflowRunSummary, MIGRATED_SUFFIX, RUNS_TABLE_SQL};
 pub use store::DurableWorkflowStore;
 
 pub(crate) fn sha256_hex(input: &str) -> String {

@@ -1,4 +1,4 @@
-pub use lattice_core::pytext::is_py_space;
+use lattice_base::pytext::is_py_space;
 
 pub fn py_strip(text: &str) -> &str {
     text.trim_matches(is_py_space)
@@ -31,7 +31,7 @@ pub fn decode_utf8_ignore(bytes: &[u8]) -> String {
 }
 
 pub fn round3(value: f64) -> f64 {
-    lattice_core::pytext::round_to(value, 3)
+    lattice_base::pytext::round_to(value, 3)
 }
 
 #[cfg(test)]

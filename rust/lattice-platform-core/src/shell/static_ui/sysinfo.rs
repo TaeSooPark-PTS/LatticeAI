@@ -7,7 +7,7 @@ use axum::http::{header, HeaderValue, Response};
 use axum::Router;
 use serde_json::{json, Map, Value};
 
-use lattice_core::worker::{WorkerSeamClient, WorkerSeamError};
+use lattice_inference::worker::{WorkerSeamClient, WorkerSeamError};
 
 use super::*;
 
@@ -103,8 +103,8 @@ pub async fn probe_host_capacity(gpu: &dyn GpuSource) -> Value {
     let ram = lattice_sys::memory().used_percent();
     match (cpu, ram) {
         (Some(cpu), Some(ram)) => {
-            cpu_pct = lattice_core::pytext::round_to(cpu, 1);
-            ram_pct = lattice_core::pytext::round_to(ram, 1);
+            cpu_pct = lattice_base::pytext::round_to(cpu, 1);
+            ram_pct = lattice_base::pytext::round_to(ram, 1);
         }
         (None, _) => error = Some("CPU load is unavailable on this platform".into()),
         (_, None) => error = Some("memory use is unavailable on this platform".into()),

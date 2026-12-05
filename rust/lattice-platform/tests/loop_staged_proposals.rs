@@ -4,12 +4,11 @@ mod review_queue_harness;
 use std::sync::Arc;
 
 use lattice_agent::kernel::policy::ToolPolicy;
-use lattice_agent::kernel::proposals::{
-    Governor, JsonProposalStore, NewReviewItem, ProposalStore, Verdict,
-};
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent::{kernel::proposals::Governor, kernel::proposals::Verdict};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_platform::governance::review_queue::GovernanceState;
+use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
+use lattice_platform_state::review_queue::GovernanceState;
 use review_queue_harness::Install;
 use serde_json::{json, Value};
 

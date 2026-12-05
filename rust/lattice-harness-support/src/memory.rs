@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use lattice_core::db::Store;
 use lattice_resource::{
     ConsumerClass, LedgerSnapshot, MemoryConsumer, MemoryLedger, PressureLevel,
 };
+use lattice_store::Store;
 use tokio::task::JoinHandle;
 
 pub const RECONCILE_INTERVAL: Duration = Duration::from_secs(5);

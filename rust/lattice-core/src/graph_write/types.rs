@@ -89,7 +89,7 @@ pub struct ChunkParentPiece {
     pub fields: Map<String, Value>,
 }
 
-pub use lattice_base::extract_types::{ConceptSpec, ExtractReply, SemanticSpec, TripleSpec};
+use lattice_base::extract_types::{ConceptSpec, SemanticSpec, TripleSpec};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct IngestContentRequest {

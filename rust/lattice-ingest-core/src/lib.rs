@@ -24,8 +24,7 @@ pub use document_structure::{
     OcrVisionObservation, OcrVisionProvider,
 };
 pub use hashes::{
-    chunk_id, content_id, file_content_hash, identity_hash, sha256_bytes, sha256_text,
-    text_content_hash, vector_text_hash,
+    chunk_id, content_id, file_content_hash, identity_hash, text_content_hash, vector_text_hash,
 };
 pub use incremental_sync::{
     reconcile_deleted_uris, sync_document_incremental, IncrementalSyncReceipt,
@@ -34,8 +33,8 @@ pub use incremental_sync::{
 pub use incremental_watch::{
     DebouncedWatchConfig, DebouncedWatchEngine, DetectedMove, RawFsChange, WatchBatch,
 };
-pub use pages::{citation_locator, page_for_offset, pdf_page_offsets};
-pub use pystr::{is_py_space, py_strip, py_suffix};
+pub use pages::{page_for_offset, pdf_page_offsets};
+pub use pystr::{py_strip, py_suffix};
 pub use sections::{build_overlay, section_id, OverlayScope, SectionOverlay};
 pub use strategy::chunk_strategy_for;
 pub use watch::{ScanDiff, WatchConfig, WatchScanner, MAX_FILES_PER_SCAN};

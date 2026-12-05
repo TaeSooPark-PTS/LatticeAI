@@ -9,10 +9,10 @@ use common::{client, FixedProvider, TestGateway};
 use lattice_agent::tools::sandbox::{resolve_isolated_agent_root, IsolatedRootSpec};
 use lattice_auth::password::hash_password;
 use lattice_auth::{AuthConfig, Users};
-use lattice_core::db::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Map, Value};
 
 async fn post_json(
@@ -138,7 +138,7 @@ async fn multi_user_gateway_isolates_agent_tools_mcp_skills_cu_automation_and_te
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_agent::kernel::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,

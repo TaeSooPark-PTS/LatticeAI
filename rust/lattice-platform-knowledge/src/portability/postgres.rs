@@ -150,7 +150,7 @@ fn plan_sqlite_tables(path: &Path) -> Vec<OrderedMap> {
     if !path.exists() {
         return tables;
     }
-    let Ok(conn) = lattice_core::db::open_read_only(path) else {
+    let Ok(conn) = lattice_store::open_read_only(path) else {
         return tables;
     };
     let Ok(mut stmt) = conn.prepare(

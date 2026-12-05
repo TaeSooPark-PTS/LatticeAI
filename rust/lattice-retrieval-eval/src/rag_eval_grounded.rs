@@ -1,14 +1,15 @@
 use std::collections::HashMap;
 
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use serde::{Deserialize, Serialize};
 
-use crate::bm25::{
+use crate::rag_eval::{jaccard_at_k, ndcg_at_k, recall_at_k};
+use lattice_retrieval_engine::bm25::{
     hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
 };
-use crate::grounding::{verify_grounding_and_abstention, EvidencePassage};
-use crate::rag_eval::{jaccard_at_k, ndcg_at_k, recall_at_k};
-use crate::service::Scope;
+use lattice_retrieval_engine::grounding::{verify_grounding_and_abstention, EvidencePassage};
+use lattice_retrieval_engine::service::Scope;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

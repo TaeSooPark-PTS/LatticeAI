@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use lattice_auth::OrderedMap;
 use serde_json::{json, Map, Value};
 
-use crate::http_reply::json_from_ordered;
 use crate::modelops::models_catalog::{
     command_exists, recommend_from_catalog, HostProbe, WorkerCatalog,
 };
+use lattice_auth::http_reply::json_from_ordered;
 
 pub(crate) fn scan_environment(probe: &HostProbe, catalog: &WorkerCatalog) -> OrderedMap {
     let mlx = catalog

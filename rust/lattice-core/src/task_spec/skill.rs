@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use super::{SpecRevision, TaskSpec};
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub const TASK_SKILLS_DIR: &str = "task_skills";
 

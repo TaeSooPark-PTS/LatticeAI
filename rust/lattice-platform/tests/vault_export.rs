@@ -7,9 +7,9 @@ use std::time::Duration;
 use lattice_auth::password::hash_password;
 use lattice_auth::users::ensure_user_identity;
 use lattice_auth::{stable_user_id, AuthConfig, AuthState, Clock, Users};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_platform_knowledge::portability::{self, PortabilityState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Map, Value};
 
 const ADMIN: &str = "admin@lattice.test";

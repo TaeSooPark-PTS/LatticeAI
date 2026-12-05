@@ -11,9 +11,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use lattice_auth::response::json_response;
 use lattice_auth::{atomic, AuthState, OrderedMap};
-use lattice_core::db::tables::state_files;
-use lattice_core::db::RuntimeConfig;
-use lattice_core::messages;
+use lattice_base::messages;
+use lattice_store::tables::state_files;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[

@@ -94,7 +94,7 @@ impl HarnessRegistry {
         Self { tools }
     }
 
-    pub fn build<H: RegistryHost>(runtime: &H, context: RegistryContext) -> HarnessResult<Self> {
+    pub fn build<H: RegistryHost>(runtime: &H, context: &RegistryContext) -> HarnessResult<Self> {
         let workspace_root: PathBuf = runtime.workspace_root().to_path_buf();
         let workspace = Workspace::new(&workspace_root).map_err(|error| {
             HarnessError::invalid(format!(
@@ -126,7 +126,7 @@ impl HarnessRegistry {
         let registered: BTreeSet<String> =
             tools.iter().map(|tool| tool.descriptor().name).collect();
         let catalog = runtime.tool_catalog();
-        tools.extend(catalog_tools(catalog, &context.scope, &registered));
+        tools.extend(catalog_tools(&catalog, &context.scope, &registered));
         let root = workspace_root.to_string_lossy().into_owned();
         for (kind, client) in [
             (RoleToolKind::SandboxExec, runtime.sandbox_client()),

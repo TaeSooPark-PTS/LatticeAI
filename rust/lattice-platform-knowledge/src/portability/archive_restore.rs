@@ -49,7 +49,7 @@ impl PreparedRestore {
                 .map_err(|err| err.to_string())?;
             copy_entry(entry, file, MAX_ENTRY_BYTES)?;
             check_sqlite_integrity(&path)?;
-            let conn = lattice_core::db::open_read_only(&path).map_err(|err| err.to_string())?;
+            let conn = lattice_store::open_read_only(&path).map_err(|err| err.to_string())?;
             for table in ["nodes", "edges", "chunks"] {
                 conn.prepare(&format!("SELECT id FROM {table} LIMIT 0"))
                     .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;
@@ -162,7 +162,7 @@ impl PreparedRestore {
                 .len();
             check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
             let mut conn =
-                lattice_core::db::open_read_write(&stage_db).map_err(|err| err.to_string())?;
+                lattice_store::open_read_write(&stage_db).map_err(|err| err.to_string())?;
             let data = self.json.as_ref().ok_or("Archive graph data is missing.")?;
             merge = restore_tables_transactionally(&mut conn, data, replace)
                 .map_err(|err| format!("Transactional archive restore failed: {err}"))?;
@@ -217,7 +217,7 @@ impl PreparedRestore {
             if !replace && result.merge.additions == result.blobs {
                 return Ok(());
             }
-            lattice_core::db::restore_database(staged, &live).map_err(|err| err.to_string())
+            lattice_store::restore_database(staged, &live).map_err(|err| err.to_string())
         });
         if let Err(err) = apply {
             if let Err(rollback) = changes.rollback(&dest) {

@@ -4,12 +4,12 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_store::{RuntimeConfig, Store};
 
-use crate::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/embeddings/status"),
@@ -52,7 +52,7 @@ pub struct RetrievalApiState {
     text_models: TextModels,
     scopes: Option<Arc<dyn AllowedScopes>>,
     pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
-    pub(crate) graph_layout: Arc<crate::graph_layout::LayoutCache>,
+    pub(crate) graph_layout: Arc<lattice_retrieval_engine::graph_layout::LayoutCache>,
 }
 
 impl std::fmt::Debug for RetrievalApiState {
@@ -188,7 +188,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use graph::*;
 use hybrid::*;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
     use axum::http::StatusCode;
     use axum::response::Response;
-    use lattice_core::CoreError;
+    use lattice_store::CoreError;
     use serde_json::json;
 
     fn body_of(response: Response) -> String {

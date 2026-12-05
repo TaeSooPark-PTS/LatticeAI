@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use lattice_core::db::CoreError;
-use lattice_core::embeddings::{EmbeddingIndexContract, LocalEmbeddingModel};
+use lattice_base::pytext::clean_text;
+use lattice_base::runtime::sha256_text;
+use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::graph_write::chunk_parents::chunk_index_text_json;
-use lattice_core::graph_write::pyaux::sha256_text;
 use lattice_core::graph_write::types::{ChunkParentPiece, ChunkPiece, SuppliedVector};
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::pytext::clean_text;
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_store::CoreError;
 use rusqlite::params;
 use serde_json::{json, Value};
 

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-inference = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 axum = { workspace = true }
 fancy-regex = { workspace = true }
 lattice-auth = { workspace = true }

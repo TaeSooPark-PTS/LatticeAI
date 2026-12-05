@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 struct Install {
@@ -131,7 +131,7 @@ async fn trusted_local_owner_can_ingest_a_folder() {
         "{body}"
     );
 
-    let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let conn = lattice_store::open_read_only(&install.db).expect("ro");
     let found: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE summary LIKE ?",
@@ -205,7 +205,7 @@ async fn interrupted_folder_jobs_resume_from_their_page_cursor() {
     assert_eq!(resumed["remaining"], 4);
     let mut finished = Value::Null;
     for _ in 0..100 {
-        let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+        let conn = lattice_store::open_read_only(&install.db).expect("ro");
         let state: String = conn
             .query_row(
                 "SELECT status FROM ingestion_jobs WHERE job_id = ?1",
@@ -220,7 +220,7 @@ async fn interrupted_folder_jobs_resume_from_their_page_cursor() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(finished, json!("completed"));
-    let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let conn = lattice_store::open_read_only(&install.db).expect("ro");
     let delta: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE summary LIKE '%delta note%'",

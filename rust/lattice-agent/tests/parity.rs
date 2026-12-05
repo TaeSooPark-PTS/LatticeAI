@@ -14,13 +14,13 @@ use lattice_agent::kernel::mode::{
 };
 use lattice_agent::kernel::permission::{block_reason_for_tool, non_auto_plan_steps, PlanStep};
 use lattice_agent::kernel::policy::{PolicyTable, ToolPolicy};
-use lattice_agent::parse::pyshlex;
 use lattice_agent::tools::command::{
     validate, ALLOWED_COMMANDS, ALLOWED_GIT_SUBCOMMANDS, BLOCKED_COMMANDS, BLOCKED_FIND_FLAGS,
     BLOCKED_RG_FLAGS, SHELL_OPERATORS,
 };
 use lattice_agent::tools::exec::{sandbox_env, SAFE_EXECUTABLE_PATH};
 use lattice_agent::tools::sandbox::{MAX_COMMAND_OUTPUT, MAX_COMMAND_SECONDS, MAX_FILE_BYTES};
+use lattice_agent_parse::parse::pyshlex;
 use serde_json::{json, Map, Value};
 
 const GOLDEN_MODES: &[&str] = &["strict"];

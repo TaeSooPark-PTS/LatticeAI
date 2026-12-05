@@ -9,11 +9,11 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::db::{tables, RuntimeConfig};
 use lattice_core::graph_write::types::IngestContentRequest;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_store::{tables, RuntimeConfig};
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::http::{
@@ -289,7 +289,8 @@ async fn ingest_current_tab(
             .as_ref()
             .and_then(crate::local_files_api::enrich::SeamEmbedOutcome::batch),
     );
-    let chunk_set = crate::chunk_pieces::chunk_set_for(&text, &title, "text/html", &title);
+    let chunk_set =
+        lattice_ingest_core::chunk_pieces::chunk_set_for(&text, &title, "text/html", &title);
     let parents = chunk_set.parents.clone();
     let chunk_texts: Vec<String> = chunk_set.embedding_inputs();
     let mut chunks = chunk_set.children;
@@ -374,7 +375,7 @@ async fn ingest_current_tab(
                 .ok()
                 .flatten()
                 .or(incoming_contract);
-            Ok::<_, lattice_core::CoreError>((
+            Ok::<_, lattice_store::CoreError>((
                 outcome,
                 title,
                 prior_mismatch || vec_reindex,

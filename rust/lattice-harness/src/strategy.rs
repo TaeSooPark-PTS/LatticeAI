@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::guided::{menu_text, parse_guided, GuidedTurn};
 use crate::repair::{extract_json_object, strip_think_blocks};
-use crate::runtime::canonical_json;
+use lattice_base::runtime::canonical_json;
 
 pub const JSON_PREFILL: &str = "{\"thoughts\": \"";
 pub const REACT_STOP: &str = "\nObservation:";

@@ -4,7 +4,6 @@ use axum::extract::{Path, Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::db::CoreError;
 use lattice_core::embedding_registry::{
     cutover_shadow_generation, list_embedding_models, list_shadow_jobs, rollback_index_generation,
 };
@@ -21,6 +20,7 @@ use lattice_core::temporal::query_temporal_timeline;
 use lattice_graph_integrity::{
     check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
 };
+use lattice_store::CoreError;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 

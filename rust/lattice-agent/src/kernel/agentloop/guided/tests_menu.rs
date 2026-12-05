@@ -4,11 +4,11 @@ use serde_json::{json, Map, Value};
 
 use super::*;
 use crate::kernel::agentloop::harness::harness;
-use crate::kernel::profile::GUIDED;
 use crate::kernel::state::AgentState;
 use crate::seam::worker::ToolOutcome;
 use crate::tools::catalog::{ArgSpec, CatalogEntry, EntryKind, ToolCatalog};
 use crate::tools::{CallScope, ToolFuture};
+use lattice_agent_parse::profile::GUIDED;
 
 #[test]
 fn a_menu_answer_is_read_from_anywhere_a_digit_appears() {

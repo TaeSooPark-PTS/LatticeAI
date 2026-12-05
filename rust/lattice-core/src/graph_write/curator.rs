@@ -278,7 +278,7 @@ pub fn plan_concept_noise_reduction(
 }
 
 fn round4(value: f64) -> Value {
-    Value::from(crate::pytext::round_to(value, 4))
+    Value::from(lattice_base::pytext::round_to(value, 4))
 }
 
 #[cfg(test)]

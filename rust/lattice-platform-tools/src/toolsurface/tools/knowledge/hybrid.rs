@@ -499,10 +499,10 @@ pub(super) fn search_notes_with_options(
             "preview": note.content.chars().take(500).collect::<String>(),
         });
         if rich_mode {
-            item["score"] = json!(lattice_core::round6(score));
-            item["bm25_score"] = json!(lattice_core::round6(bm25_scores[idx]));
-            item["vector_score"] = json!(lattice_core::round6(vec_scores[idx]));
-            item["graph_score"] = json!(lattice_core::round6(graph_scores[idx]));
+            item["score"] = json!(lattice_base::pytext::round6(score));
+            item["bm25_score"] = json!(lattice_base::pytext::round6(bm25_scores[idx]));
+            item["vector_score"] = json!(lattice_base::pytext::round6(vec_scores[idx]));
+            item["graph_score"] = json!(lattice_base::pytext::round6(graph_scores[idx]));
             item["wikilinks"] = json!(note.wikilinks);
             item["tags"] = json!(note.tags);
             item["graph_hop"] = json!(note_hops[idx]);

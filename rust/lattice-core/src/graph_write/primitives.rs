@@ -1,13 +1,14 @@
 use rusqlite::Transaction;
 use serde_json::{Map, Value};
 
-use crate::db::CoreError;
-use crate::pytext::{clean_text, truncate_chars};
+use lattice_base::pytext::{clean_text, truncate_chars};
+use lattice_store::CoreError;
 
-use super::pyaux::{json_of, py_str, sha256_text, truthy};
 use super::taxonomy::edge_type_from_legacy;
 use super::types::{EdgeSpec, NodeSpec, VectorItem};
 use super::GraphWriter;
+use super::{pyaux::json_of, pyaux::py_str, pyaux::truthy};
+use lattice_base::runtime::sha256_text;
 
 pub(crate) use super::projection_v2::{
     delete_nodes_v2, project_edge_v2, project_node_v2, EdgeProjection, NodeProjection,
@@ -334,11 +335,12 @@ impl GraphWriter {
         let mut metadata_buf;
         let (embedding, metadata_ref) = match supplied {
             Some(vector) => {
-                let contract = crate::embeddings::EmbeddingIndexContract::from_parts(
-                    None,
-                    model,
-                    dim as usize,
-                );
+                let contract =
+                    lattice_inference::embedding_contract::EmbeddingIndexContract::from_parts(
+                        None,
+                        model,
+                        dim as usize,
+                    );
                 metadata_buf = item.metadata.clone();
                 metadata_buf.insert(
                     "embedding_grade".into(),
@@ -439,10 +441,10 @@ pub(crate) fn vector_text_for_node(
 #[cfg(test)]
 mod supplied_vector_door {
     use super::*;
-    use crate::db::Store;
     use crate::embeddings::LocalEmbeddingModel;
     use crate::graph_write::types::SuppliedVector;
     use crate::graph_write::{GraphWriter, SystemClock};
+    use lattice_store::Store;
     use std::sync::Arc;
 
     fn writer() -> (tempfile::TempDir, GraphWriter) {
@@ -471,7 +473,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(crate::db::CoreError::Sqlite)
+                .map_err(lattice_store::CoreError::Sqlite)
             })
             .expect("hashed row");
         assert_eq!(hashed, native, "the default door is the hash model");
@@ -501,7 +503,7 @@ mod supplied_vector_door {
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
-                .map_err(crate::db::CoreError::Sqlite)
+                .map_err(lattice_store::CoreError::Sqlite)
             })
             .expect("supplied row");
         assert_eq!(model, "openai:text-embedding-3-small");
@@ -534,7 +536,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(crate::db::CoreError::Sqlite)
+                .map_err(lattice_store::CoreError::Sqlite)
             })
             .expect("row");
         assert_eq!(workspace.as_deref(), Some("personal"));
@@ -567,7 +569,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(crate::db::CoreError::Sqlite)
+                .map_err(lattice_store::CoreError::Sqlite)
             })
             .expect("row");
         assert_eq!(workspace, None);

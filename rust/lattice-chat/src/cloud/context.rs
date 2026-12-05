@@ -15,8 +15,10 @@ use lattice_retrieval_engine::temporal::{
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use crate::boundary::{blocked_reason, blocked_reason_for_policy, HybridPolicy, NetworkMode};
-use crate::pyvalue::{field, text as py_text};
+use lattice_chat_core::boundary::{
+    blocked_reason, blocked_reason_for_policy, HybridPolicy, NetworkMode,
+};
+use lattice_chat_core::pyvalue::{field, text as py_text};
 
 const PREFERRED_TYPES: [&str; 8] = [
     "Decision", "Concept", "Task", "Document", "File", "CodeFile", "Person", "Feature",
@@ -229,7 +231,7 @@ fn planned_search(
     chat: ChatSearch<'_>,
     options: &HybridOptions,
     ranking: &TemporalRanking,
-) -> Result<Value, lattice_core::CoreError> {
+) -> Result<Value, lattice_store::CoreError> {
     let plan = chat.plan;
     ranked_search(
         conn,
@@ -398,7 +400,7 @@ fn build_minimal_context_inner(
         );
     }
 
-    let compact = lattice_core::redact_pii_and_secrets(&lines.join("\n"));
+    let compact = lattice_base::redact::redact_pii_and_secrets(&lines.join("\n"));
     let token_estimate = rough_token_estimate(&compact);
     MinimalContext {
         quality: quality.unwrap_or_else(|| {

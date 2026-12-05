@@ -4,7 +4,7 @@ use std::sync::Arc;
 use lattice_agent::seam::worker::ToolOutcome;
 use lattice_agent::tools::catalog::{ArgSpec, CatalogEntry, EntryKind, ToolCatalog};
 use lattice_agent::tools::{CallScope, ToolFuture};
-use lattice_platform_core::workspaceos::workspace::skills::scan_installed_skills;
+use lattice_platform_state::workspace::skills::scan_installed_skills;
 use serde_json::{json, Map, Value};
 
 pub const MCP_TOOLS: &[(&str, &str, &str)] = &[
@@ -44,9 +44,7 @@ impl PlatformCatalog {
         &self.skills_dir
     }
 
-    fn installed(
-        &self,
-    ) -> Vec<lattice_platform_core::workspaceos::workspace::skills::InstalledSkill> {
+    fn installed(&self) -> Vec<lattice_platform_state::workspace::skills::InstalledSkill> {
         scan_all(&self.skills_dir, &self.extra_dirs)
     }
 
@@ -70,7 +68,7 @@ impl PlatformCatalog {
 fn scan_all(
     primary: &Path,
     extra: &[PathBuf],
-) -> Vec<lattice_platform_core::workspaceos::workspace::skills::InstalledSkill> {
+) -> Vec<lattice_platform_state::workspace::skills::InstalledSkill> {
     let mut found = scan_installed_skills(primary);
     for dir in extra {
         for skill in scan_installed_skills(dir) {

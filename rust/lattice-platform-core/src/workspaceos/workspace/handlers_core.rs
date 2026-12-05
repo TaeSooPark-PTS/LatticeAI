@@ -12,10 +12,11 @@ use super::onboarding::{self, Account};
 use super::reqbody::{self, field, Kind};
 use super::routes::WorkspaceState;
 use super::{indexing, timeline};
-use crate::adminops::admin::{append_audit_event, json_from_ordered};
+use crate::adminops::admin::json_from_ordered;
 use crate::modelops::models_catalog;
 use crate::modelops::models_catalog::{fetch_worker_catalog, probe_host, recommend_from_catalog};
 use crate::modelops::setup;
+use lattice_audit::audit::append_audit_event;
 
 const STEP: &[reqbody::Field] = &[
     field("step", Kind::RequiredStr),
@@ -131,7 +132,7 @@ pub async fn onboarding_complete(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_core::db::tables::state_files::AUDIT_LOG),
+            .join(lattice_store::tables::state_files::AUDIT_LOG),
         "onboarding_complete",
         payload,
     );

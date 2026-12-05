@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
-use lattice_agent::kernel::proposals::ProposalStore;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_governance_core::proposals::ProposalStore;
 use lattice_ingest::IngestApiConfig;
 use lattice_jobs::{parse_flag, Scheduler, SchedulerConfig};
 
@@ -21,7 +21,7 @@ pub fn resolve_agent_root(env_value: Option<&str>, home: Option<&Path>) -> PathB
     }
     match home {
         Some(home) => home
-            .join(lattice_core::paths::DEFAULT_DATA_DIR_NAME)
+            .join(lattice_base::paths::DEFAULT_DATA_DIR_NAME)
             .join(DESKTOP_AGENT_ROOT[0])
             .join(DESKTOP_AGENT_ROOT[1]),
         None => PathBuf::from(DESKTOP_AGENT_ROOT[1]),
@@ -183,7 +183,7 @@ mod tests {
     fn a_scheduler_is_built_stopped() {
         let scheduler = scheduler(
             "http://127.0.0.1:4825/",
-            crate::supervisor::http_client().expect("client"),
+            lattice_supervisor::http_client().expect("client"),
         );
         assert!(!scheduler.is_running(), "mounting is not starting");
         assert_eq!(scheduler.config().worker_origin, "http://127.0.0.1:4825");
@@ -194,8 +194,8 @@ mod tests {
             runs_dir: dir.join("rust_agent_runs"),
             ..agent_loop_config(
                 "http://127.0.0.1:1",
-                crate::supervisor::http_client().expect("client"),
-                Arc::new(lattice_agent::kernel::proposals::JsonProposalStore::new(
+                lattice_supervisor::http_client().expect("client"),
+                Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
                     dir.join("proposals"),
                 )),
             )
@@ -215,8 +215,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let config = agent_loop_config(
             "http://127.0.0.1:4899",
-            crate::supervisor::http_client().expect("client"),
-            Arc::new(lattice_agent::kernel::proposals::JsonProposalStore::new(
+            lattice_supervisor::http_client().expect("client"),
+            Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
                 dir.path(),
             )),
         );
@@ -232,12 +232,12 @@ mod tests {
     #[test]
     fn the_loop_stages_into_the_store_the_caller_named() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store = Arc::new(lattice_agent::kernel::proposals::JsonProposalStore::new(
+        let store = Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
             dir.path().join("named"),
         ));
         let config = agent_loop_config(
             "http://127.0.0.1:4899",
-            crate::supervisor::http_client().expect("client"),
+            lattice_supervisor::http_client().expect("client"),
             store.clone(),
         );
         let bound = config
@@ -255,7 +255,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let jobs = scheduler(
             "http://127.0.0.1:1",
-            crate::supervisor::http_client().expect("client"),
+            lattice_supervisor::http_client().expect("client"),
         );
         let _router = native_router(
             dir.path().join("knowledge_graph.sqlite"),

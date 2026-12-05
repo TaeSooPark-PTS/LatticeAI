@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
-use lattice_core::pytext;
+use lattice_base::pytext;
 use rusqlite::Connection;
 use serde_json::Value;
 
 use super::json::Json;
-use crate::shape::{py_str, truthy};
+use lattice_retrieval_engine::shape::{py_str, truthy};
 use lattice_retrieval_state::kg;
 
 pub const EXCERPT_CHARS: usize = 600;

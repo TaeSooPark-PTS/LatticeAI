@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::graph_write::identity::upload_source_uri;
 use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
 use lattice_core::graph_write::{GraphWriter, RevisionReplace};
 use lattice_core::temporal_state::node_temporal_states;
+use lattice_store::Store;
 use serde_json::{json, Map};
 
 fn writer(dir: &std::path::Path) -> GraphWriter {

@@ -4,7 +4,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 
 use sha2::{Digest, Sha256};
 
-use crate::runtime::canonical_json;
+use lattice_base::runtime::canonical_json;
 
 pub const COMPACTION_TRIGGER_PCT: u32 = 75;
 pub const COMPACTION_TARGET_PCT: u32 = 40;
@@ -263,7 +263,7 @@ fn total_tokens(segments: &[PromptSegment], counter: &dyn TokenCounter) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::sha256_hex;
+    use lattice_base::runtime::sha256_hex;
     use serde_json::json;
 
     struct WordCounter;

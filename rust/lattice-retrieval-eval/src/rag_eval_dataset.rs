@@ -1,18 +1,18 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-use lattice_api_memory::memory_api;
 use lattice_core::graph_write::schema::bootstrap;
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::bm25::{
-    hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
-};
 use crate::rag_eval::{ndcg_at_k, recall_at_k};
 use crate::rag_eval_grounded::{EvalExecutionMode, EvalModelStatus, EvalRunMetadata};
-use crate::service::Scope;
+use lattice_retrieval_engine::bm25::{
+    hybrid_bm25_vector_graph_search, GraphRagConfig, GraphRagOptions, QueryVectorOverride,
+};
+use lattice_retrieval_engine::service::Scope;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RagEvalDatasetDocument {
@@ -148,7 +148,11 @@ fn document_metadata(doc: &RagEvalDatasetDocument) -> serde_json::Map<String, se
 }
 
 pub fn eval_passage_text(doc: &RagEvalDatasetDocument) -> String {
-    memory_api::kg::vector_text_for_node(&doc.title, &doc.text, &document_metadata(doc))
+    lattice_retrieval_state::kg::vector_text_for_node(
+        &doc.title,
+        &doc.text,
+        &document_metadata(doc),
+    )
 }
 
 pub fn seed_versioned_dataset(
@@ -413,7 +417,7 @@ mod tests {
 
     #[test]
     fn the_seeded_vector_lane_answers_every_query() {
-        use crate::vector_alignment::{
+        use lattice_retrieval_engine::vector_alignment::{
             vector_search_aligned, VectorQueryInput, VectorSearchOptions,
         };
 
@@ -493,7 +497,7 @@ mod tests {
         );
         assert_eq!(
             eval_passage_text(&ds.documents[0]),
-            lattice_core::clean_text(&format!(
+            lattice_base::pytext::clean_text(&format!(
                 "{}\n{}\n",
                 ds.documents[0].title, ds.documents[0].text
             ))

@@ -1,6 +1,6 @@
 use super::*;
-use lattice_core::db::Store;
 use lattice_core::embeddings::LocalEmbeddingModel;
+use lattice_store::Store;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -143,7 +143,7 @@ fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_pa
 mod ownership_tests {
     use std::sync::Arc;
 
-    use lattice_core::db::Store;
+    use lattice_store::Store;
 
     use super::*;
 

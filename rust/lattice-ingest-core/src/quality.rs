@@ -288,7 +288,7 @@ pub fn capture_quality_verdict(quality: Option<&ExtractionQuality>) -> Value {
 }
 
 pub fn content_hash_text(text: &str) -> String {
-    lattice_core::sha256_bytes(text.as_bytes())
+    lattice_base::runtime::sha256_bytes(text.as_bytes())
 }
 
 #[cfg(test)]

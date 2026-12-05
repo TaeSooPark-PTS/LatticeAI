@@ -6,9 +6,8 @@ use axum::extract::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_chat::{
-    router, ChatConfig, ChatState, ChatWorker, CloudProvider, OpenAiCompatibleAdapter,
-};
+use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
+use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
 use lattice_core::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
@@ -122,7 +121,7 @@ impl Rig {
         .await;
 
         let graph_db = data.path().join("knowledge_graph.sqlite");
-        let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
         let blobs = data.path().join("blobs");
         let graph = GraphWriter::open(store.clone(), blobs.clone()).expect("graph");
         let mut state = ChatState::new(

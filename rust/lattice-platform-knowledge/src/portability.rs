@@ -4,10 +4,10 @@ use std::sync::Arc;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::db::tables::state_files;
-use lattice_core::db::RuntimeConfig;
+use lattice_store::tables::state_files;
+use lattice_store::RuntimeConfig;
 
-use crate::network::DeviceIdentity;
+use lattice_platform_state::device_identity::DeviceIdentity;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/brain/storage"),
@@ -111,7 +111,6 @@ use share::{
     share_accept, share_archive, share_export, share_import, share_recipient_key, share_status,
 };
 use status::{backup_health, brain_storage, portability_status, provenance};
-pub use status::{backup_health_payload, postgres_capabilities, sqlite_capabilities};
 use vault::export_vault;
 
 pub fn router(state: PortabilityState) -> Router {

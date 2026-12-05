@@ -9,6 +9,8 @@ name = "lattice_gateway_core"
 path = "src/lib.rs"
 
 [dependencies]
+lattice-governance-core = { workspace = true }
+lattice-base = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 futures-core = { workspace = true }

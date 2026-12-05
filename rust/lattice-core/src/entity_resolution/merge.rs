@@ -1,5 +1,5 @@
 use super::*;
-use crate::graph_write::pyaux::sha256_text;
+use lattice_base::runtime::sha256_text;
 
 pub(super) fn node_effective_workspace(
     conn: &Connection,

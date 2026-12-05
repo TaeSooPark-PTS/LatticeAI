@@ -6,8 +6,10 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 
 use super::{detail, ok, optional, required, run, FieldSpec, Kind, Model, RetrievalApiState};
-use crate::communities::global_search::{DEFAULT_MAX_COMMUNITIES, MAX_COMMUNITIES_CAP};
-use crate::communities::{communities_for, global_search, GlobalSearchRequest};
+use lattice_retrieval_engine::communities::global_search::{
+    DEFAULT_MAX_COMMUNITIES, MAX_COMMUNITIES_CAP,
+};
+use lattice_retrieval_engine::communities::{communities_for, global_search, GlobalSearchRequest};
 use lattice_retrieval_state::shared::now_iso;
 
 pub(crate) const GLOBAL_REQUEST: &[FieldSpec] = &[

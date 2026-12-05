@@ -6,7 +6,7 @@ use lattice_agent::tools::{CallScope, HookSink};
 use serde_json::{json, Value};
 
 use super::HooksStore;
-use crate::governance::review_queue::now_iso;
+use lattice_platform_state::review_queue::now_iso;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -235,7 +235,7 @@ fn run_command(
     context_json: &str,
     timeout: Duration,
 ) -> Outcome {
-    let argv = match lattice_agent::parse::pyshlex::split(command) {
+    let argv = match lattice_agent_parse::parse::pyshlex::split(command) {
         Ok(argv) => argv,
         Err(error) => return Outcome::error(format!("invalid command: {}", error.message())),
     };

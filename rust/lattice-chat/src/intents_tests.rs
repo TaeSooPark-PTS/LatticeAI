@@ -43,8 +43,8 @@ async fn clear_writes_the_audit_event_through_graph_writer() {
     use std::sync::Arc;
 
     use lattice_auth::AuthConfig;
-    use lattice_core::db::Store;
     use lattice_core::graph_write::GraphWriter;
+    use lattice_store::Store;
 
     use crate::state::{ChatConfig, ChatState};
 
@@ -106,8 +106,8 @@ fn brain_state(
     use std::sync::Arc;
 
     use lattice_auth::AuthConfig;
-    use lattice_core::db::Store;
     use lattice_core::graph_write::GraphWriter;
+    use lattice_store::Store;
 
     use crate::state::{ChatConfig, ChatState};
 

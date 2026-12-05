@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use lattice_core::pytext::{round6, truncate_chars};
+use lattice_base::pytext::{round6, truncate_chars};
 use lattice_core::text_models::{TextModelError, TextModels};
 use serde_json::{json, Map, Value};
 

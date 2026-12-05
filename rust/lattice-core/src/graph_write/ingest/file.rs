@@ -1,15 +1,16 @@
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
-use crate::pytext::truncate_chars;
+use lattice_base::pytext::truncate_chars;
+use lattice_store::CoreError;
 
 use super::super::chunk_parents::purge_stale_chunks;
-use super::super::pyaux::{
-    scoped_hash_id, scoped_slug_id, sha256_bytes, sha256_text, stamp_sensitivity,
-};
 use super::super::types::{normalize_visibility, EdgeSpec, IngestFileRequest, NodeSpec};
 use super::super::GraphWriter;
+use super::{
+    super::pyaux::scoped_hash_id, super::pyaux::scoped_slug_id, super::pyaux::stamp_sensitivity,
+};
 use super::{extension_of, IngestOutcome};
+use lattice_base::runtime::{sha256_bytes, sha256_text};
 
 impl GraphWriter {
     pub fn ingest_file(&self, request: &IngestFileRequest) -> Result<IngestOutcome, CoreError> {
@@ -368,7 +369,9 @@ impl GraphWriter {
                     vector.model_id.clone()
                 };
                 let contract =
-                    crate::embeddings::EmbeddingIndexContract::from_parts(None, model_id, dim);
+                    lattice_inference::embedding_contract::EmbeddingIndexContract::from_parts(
+                        None, model_id, dim,
+                    );
                 let _ = Self::record_index_contract_in_txn(txn, &contract)?;
             }
             Ok((source_node_id, duplicate))

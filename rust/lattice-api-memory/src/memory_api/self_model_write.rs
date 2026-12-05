@@ -6,7 +6,7 @@ use lattice_core::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::self_model::{kind_label, SELF_ID_PREFIX, SELF_ROOT_ID};
+use lattice_retrieval_engine::self_model::{kind_label, SELF_ID_PREFIX, SELF_ROOT_ID};
 use lattice_retrieval_state::desk;
 use lattice_retrieval_state::shared::{BrainState, SeamRefusal, WRITE_ENGINE_UNCONFIGURED};
 

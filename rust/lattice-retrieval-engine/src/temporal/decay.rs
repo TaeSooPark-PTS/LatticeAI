@@ -1,4 +1,4 @@
-use lattice_core::pytext::{parse_iso, recency_score, round6};
+use lattice_base::pytext::{parse_iso, recency_score, round6};
 use serde_json::{json, Value};
 
 use crate::policy::RECENCY_HALF_LIFE_DAYS;

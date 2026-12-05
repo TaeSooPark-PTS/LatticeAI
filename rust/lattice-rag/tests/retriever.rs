@@ -15,7 +15,7 @@ use rusqlite::Connection;
 const DIM: usize = 64;
 
 fn seed(dir: &Path) {
-    let conn = Connection::open(dir.join(lattice_core::DB_FILE_NAME)).expect("db");
+    let conn = Connection::open(dir.join(lattice_base::paths::DB_FILE_NAME)).expect("db");
     common::schema(&conn);
     let model = LocalEmbeddingModel::new(DIM);
     common::insert_node(

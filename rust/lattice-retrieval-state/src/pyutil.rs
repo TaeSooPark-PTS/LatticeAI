@@ -9,7 +9,7 @@ pub fn py_round(value: f64) -> i64 {
 }
 
 pub fn round_to(value: f64, digits: usize) -> f64 {
-    lattice_core::pytext::round_to(value, digits)
+    lattice_base::pytext::round_to(value, digits)
 }
 
 pub fn truthy(value: &Value) -> bool {
@@ -57,7 +57,7 @@ pub fn field_text(record: &Value, key: &str) -> String {
 }
 
 pub fn head(text: &str, n: usize) -> String {
-    lattice_core::pytext::truncate_chars(text, n)
+    lattice_base::pytext::truncate_chars(text, n)
 }
 
 pub fn parse_ts(value: Option<&Value>) -> Option<f64> {
@@ -65,13 +65,13 @@ pub fn parse_ts(value: Option<&Value>) -> Option<f64> {
 }
 
 pub fn parse_ts_str(raw: &str) -> Option<f64> {
-    let text = lattice_core::pytext::strip(raw);
+    let text = lattice_base::pytext::strip(raw);
     if text.is_empty() {
         return None;
     }
     let text = text.replace('Z', "+00:00");
     let (naive, offset) = split_offset(&text);
-    let base = lattice_core::parse_iso(Some(&naive))?;
+    let base = lattice_base::pytext::parse_iso(Some(&naive))?;
     Some(base - offset)
 }
 
@@ -116,13 +116,13 @@ fn offset_seconds(tail: &str) -> Option<f64> {
 }
 
 pub fn local_epoch(raw: &str) -> Option<f64> {
-    let text = lattice_core::pytext::strip(raw);
+    let text = lattice_base::pytext::strip(raw);
     if text.is_empty() {
         return None;
     }
     let text = text.replace('Z', "+00:00");
     let (naive, offset) = split_offset(&text);
-    let base = lattice_core::parse_iso(Some(&naive))?;
+    let base = lattice_base::pytext::parse_iso(Some(&naive))?;
     if naive.len() != text.len() {
         return Some(base - offset);
     }
@@ -150,7 +150,7 @@ pub fn word_tokens(text: &str) -> Vec<String> {
 }
 
 pub fn normalised_words(text: &str) -> String {
-    text.split(lattice_core::pytext::is_py_space)
+    text.split(lattice_base::pytext::is_py_space)
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")

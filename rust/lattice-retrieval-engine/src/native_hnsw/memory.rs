@@ -35,7 +35,7 @@ impl MemoryConsumer for GlobalHnswMemoryConsumer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_hnsw::query_native_hnsw;
+    use lattice_hnsw::query_native_hnsw;
 
     #[test]
     fn the_cache_reports_its_graphs_and_evicts_them_under_pressure() {

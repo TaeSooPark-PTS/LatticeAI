@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
-use crate::parse::pystr::char_slice;
+use lattice_agent_parse::parse::pystr::char_slice;
 
 const MAX_EVENTS: usize = 500;
 

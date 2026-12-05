@@ -25,9 +25,9 @@ pub fn latest_recall_query(
     workspace_id: Option<&str>,
 ) -> String {
     for memory in &snapshot.workspace_memories {
-        let content = lattice_core::pytext::strip(text_or(memory, "content", ""));
+        let content = lattice_base::pytext::strip(text_or(memory, "content", ""));
         if !content.is_empty() {
-            return lattice_core::truncate_chars(&content, 96);
+            return lattice_base::pytext::truncate_chars(&content, 96);
         }
     }
     let target = workspace_id.unwrap_or(super::wsos::DEFAULT_WORKSPACE_ID);
@@ -53,9 +53,9 @@ pub fn latest_recall_query(
             if workspace != target {
                 continue;
             }
-            let content = lattice_core::pytext::strip(text_or(message, "content", ""));
+            let content = lattice_base::pytext::strip(text_or(message, "content", ""));
             if !content.is_empty() {
-                return lattice_core::truncate_chars(&content, 96);
+                return lattice_base::pytext::truncate_chars(&content, 96);
             }
         }
     }
@@ -402,7 +402,7 @@ fn focus(
         );
         out.insert(
             "detail",
-            Value::String(lattice_core::truncate_chars(
+            Value::String(lattice_base::pytext::truncate_chars(
                 text_or(memory, "content", ""),
                 240,
             )),
@@ -419,7 +419,7 @@ fn focus(
             .and_then(|messages| {
                 messages.iter().rev().find(|message| {
                     message.is_object()
-                        && !lattice_core::pytext::strip(text_or(message, "content", "")).is_empty()
+                        && !lattice_base::pytext::strip(text_or(message, "content", "")).is_empty()
                 })
             })
             .cloned()
@@ -434,7 +434,7 @@ fn focus(
         );
         out.insert(
             "detail",
-            Value::String(lattice_core::truncate_chars(
+            Value::String(lattice_base::pytext::truncate_chars(
                 text_or(&last_message, "content", ""),
                 240,
             )),

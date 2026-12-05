@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lattice_harness::runtime::lock;
+use lattice_base::runtime::lock;
 use lattice_harness_api::ActionableError;
 use lattice_rag::onnx::{ModelKind, SetupObserver, SetupPhase};
 use serde::Serialize;

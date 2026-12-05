@@ -1,12 +1,13 @@
 use rusqlite::{OptionalExtension, Transaction};
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
-use super::pyaux::{json_of, py_str, sha256_text, truthy};
 use super::types::{EdgeSpec, ImportRequest, IngestionRecord, NodeSpec, RebuildRequest};
 use super::vectors::RebuildOutcome;
 use super::GraphWriter;
+use super::{pyaux::json_of, pyaux::py_str, pyaux::truthy};
+use lattice_base::runtime::sha256_text;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenanceReceipt {
@@ -212,10 +213,10 @@ impl GraphWriter {
                         node_type: text_of(node, "type"),
                         title: optional_text(node, "title").unwrap_or_default(),
                         summary: optional_text(node, "summary").unwrap_or_default(),
-                        metadata: crate::pytext::safe_loads(
+                        metadata: lattice_base::pytext::safe_loads(
                             node.get("metadata_json").and_then(Value::as_str),
                         ),
-                        raw: crate::pytext::safe_loads(
+                        raw: lattice_base::pytext::safe_loads(
                             node.get("raw_json").and_then(Value::as_str),
                         ),
                         owner: None,
@@ -235,15 +236,18 @@ impl GraphWriter {
                     &text_of(chunk, "id"),
                     &text_of(chunk, "source_node"),
                     &optional_text(chunk, "text").unwrap_or_default(),
-                    &crate::pytext::safe_loads(chunk.get("metadata_json").and_then(Value::as_str)),
+                    &lattice_base::pytext::safe_loads(
+                        chunk.get("metadata_json").and_then(Value::as_str),
+                    ),
                 )?;
             }
             for edge in &edges {
                 let Some(edge) = edge.as_object() else {
                     continue;
                 };
-                let meta =
-                    crate::pytext::safe_loads(edge.get("metadata_json").and_then(Value::as_str));
+                let meta = lattice_base::pytext::safe_loads(
+                    edge.get("metadata_json").and_then(Value::as_str),
+                );
                 let legacy_label = meta
                     .get("legacy_label")
                     .filter(|value| truthy(value))
@@ -340,10 +344,10 @@ impl GraphWriter {
             return Ok(());
         };
         let mut metadata =
-            crate::pytext::safe_loads(chunk.get("metadata_json").and_then(Value::as_str));
+            lattice_base::pytext::safe_loads(chunk.get("metadata_json").and_then(Value::as_str));
         metadata.insert("source_node".into(), json!(source_node));
         if let Some(workspace) =
-            crate::pytext::safe_loads(Some(&document_metadata)).get("workspace_id")
+            lattice_base::pytext::safe_loads(Some(&document_metadata)).get("workspace_id")
         {
             metadata.insert("workspace_id".into(), workspace.clone());
         }
@@ -355,7 +359,7 @@ impl GraphWriter {
                 id: chunk_id.clone(),
                 node_type: "Chunk".into(),
                 title: format!("{title} chunk {position}"),
-                summary: crate::pytext::truncate_chars(&text, 500),
+                summary: lattice_base::pytext::truncate_chars(&text, 500),
                 metadata,
                 owner: owner.map(str::to_string),
                 workspace_id: workspace_id.map(str::to_string),

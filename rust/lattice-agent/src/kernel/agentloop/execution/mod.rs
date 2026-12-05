@@ -4,12 +4,12 @@ use serde_json::{json, Map, Value};
 
 use super::gates::Call;
 use super::{RunRequest, Runtime};
-use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::{AgentRunContext, AgentState, SentTurn};
 use crate::kernel::transcript::{complete_counted_and_summarized, complete_created_files};
-use crate::parse::action::extract_action_details;
-use crate::parse::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
 use crate::seam::worker::{Completion, ToolOutcome, WorkerError};
+use lattice_agent_parse::parse::action::extract_action_details;
+use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
+use lattice_agent_parse::profile::AgentProfile;
 
 pub mod layout;
 pub mod prompt;
@@ -179,7 +179,7 @@ impl Runtime {
                         if self.note_parse_failure(ctx, &raw, &error.0, slip, profile) {
                             if self.demote_to_guided(ctx, req, profile) {
                                 return self
-                                    .execute_guided(ctx, req, crate::kernel::profile::GUIDED)
+                                    .execute_guided(ctx, req, lattice_agent_parse::profile::GUIDED)
                                     .await;
                             }
                             if self
@@ -210,7 +210,7 @@ impl Runtime {
             let final_message = action.get("message").cloned();
 
             if name == "final"
-                && profile.name != crate::kernel::profile::STANDARD.name
+                && profile.name != lattice_agent_parse::profile::STANDARD.name
                 && !Self::has_execution_evidence(ctx)
                 && !ctx.steps().is_empty()
             {
@@ -236,7 +236,7 @@ step has not been carried out — send that tool call instead of finishing.";
                 if parse_failures >= parse_budget {
                     if self.demote_to_guided(ctx, req, profile) {
                         return self
-                            .execute_guided(ctx, req, crate::kernel::profile::GUIDED)
+                            .execute_guided(ctx, req, lattice_agent_parse::profile::GUIDED)
                             .await;
                     }
                     if self
@@ -307,7 +307,7 @@ Choose one of these exact names: {known}."
                 if parse_failures >= parse_budget {
                     if self.demote_to_guided(ctx, req, profile) {
                         return self
-                            .execute_guided(ctx, req, crate::kernel::profile::GUIDED)
+                            .execute_guided(ctx, req, lattice_agent_parse::profile::GUIDED)
                             .await;
                     }
                     if self
@@ -391,15 +391,15 @@ Choose one of these exact names: {known}."
             "profile",
             &[("profile", json!({"profile": "guided", "source": decision}))],
         );
-        self.set_resolved_profile(crate::kernel::profile::GUIDED);
+        self.set_resolved_profile(lattice_agent_parse::profile::GUIDED);
         if let Some(config) = &self.deps.probe {
             if let Some(model_id) = ctx
                 .executing_model
                 .as_deref()
                 .or(req.executing_model.as_deref())
             {
-                let verdict = crate::kernel::probe::verdict_for(
-                    crate::kernel::probe::ActionScore::Failed,
+                let verdict = lattice_agent_parse::probe::verdict_for(
+                    lattice_agent_parse::probe::ActionScore::Failed,
                     true,
                 );
                 crate::kernel::probe::store(config, model_id, crate::VERSION, &verdict);

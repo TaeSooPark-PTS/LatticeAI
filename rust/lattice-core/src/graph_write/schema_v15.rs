@@ -1,6 +1,6 @@
 use rusqlite::Transaction;
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub const V15_TABLES: [&str; 5] = [
     "hnsw_snapshots",

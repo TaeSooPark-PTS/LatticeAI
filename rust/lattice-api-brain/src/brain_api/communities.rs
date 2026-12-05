@@ -5,7 +5,7 @@ use axum::response::Response;
 use serde_json::{json, Value};
 
 use super::auth_scope;
-use crate::communities::{
+use lattice_retrieval_engine::communities::{
     communities_for, communities_payload, persist_communities, CommunityResult, PersistOutcome,
 };
 use lattice_retrieval_state::shared::{detail_response, now_iso, ok_json, BrainState, Query};
@@ -100,7 +100,10 @@ pub(super) async fn brain_topic_clusters(
         Ok(pair) => pair,
         Err(response) => return response,
     };
-    let nodes: std::collections::HashMap<&str, &crate::communities::CommunityNode> = result
+    let nodes: std::collections::HashMap<
+        &str,
+        &lattice_retrieval_engine::communities::CommunityNode,
+    > = result
         .input
         .nodes
         .iter()

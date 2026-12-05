@@ -144,8 +144,8 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
 #[cfg(unix)]
 fn request_shutdown(pid: u32) {
     assert_eq!(
-        lattice_host::supervisor::process::terminate(pid),
-        lattice_host::supervisor::SignalOutcome::Delivered
+        lattice_supervisor::process::terminate(pid),
+        lattice_supervisor::SignalOutcome::Delivered
     );
 }
 

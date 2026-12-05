@@ -1,6 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lattice_core::parse_iso;
+use lattice_base::pytext::parse_iso;
 
 pub fn naive_local_now() -> f64 {
     let since_epoch = SystemTime::now()

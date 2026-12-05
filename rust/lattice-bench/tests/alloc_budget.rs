@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use lattice_backends::runtime::prompt::BrandingNormalizer;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::model::{Role, ToolSpec};
-use lattice_retrieval_engine::native_hnsw::arena::{VectorArena, VectorPrecision};
+use lattice_hnsw::arena::{VectorArena, VectorPrecision};
 use serde_json::json;
 
 struct CountingAlloc;

@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use common::{client, FixedProvider, TestGateway};
 use lattice_auth::{stable_user_id, Users};
-use lattice_harness::policy::DefaultPolicyEngine;
+use lattice_gateway_core::settings::HarnessSettings;
+use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::security::{PolicyEngine, SecretStore};
 use lattice_host::gateway::harness::media_runtime::{MediaRuntime, OnnxMediaLoader};
 use lattice_host::gateway::harness::setup_jobs::SetupJobs;
-use lattice_host::gateway::harness::{HarnessRuntime, HarnessSettings};
+use lattice_host::gateway::harness::HarnessRuntime;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::GatewayState;
 use lattice_ipc::MemorySecretStore;
@@ -391,7 +392,7 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
     assert_eq!(status["available"], true);
     assert_eq!(status["state"], "ready");
 
-    let slots = Arc::new(lattice_harness::slots::UnifiedMemorySlots::new(
+    let slots = Arc::new(lattice_resource::slots::UnifiedMemorySlots::new(
         8_192, 1_024,
     ));
     let env: lattice_host::gateway::harness::retrieval_models::EnvReader = Arc::new(|_| None);

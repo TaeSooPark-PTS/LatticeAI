@@ -37,7 +37,6 @@ lattice-gateway-core = { path = "lattice-gateway-core" }
 lattice-supervisor = { path = "lattice-supervisor" }
 lattice-harness-support = { path = "lattice-harness-support" }
 lattice-host = { path = "lattice-host" }
-lattice-perf = { path = "lattice-perf" }
 # Phase 2-4 crates. `lattice-host` mounts each one's router factory ahead of
 # the reverse-proxy fallthrough; nothing here depends on `lattice-host`, so the
 # dependency graph stays a tree (host → {core, retrieval, ingest, jobs, agent}).

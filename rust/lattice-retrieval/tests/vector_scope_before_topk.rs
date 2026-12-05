@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use lattice_core::graph_write::schema::bootstrap;
 use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval::hybrid::{hybrid_search, HybridOptions};
-use lattice_retrieval::service::{vector_search, Scope};
-use lattice_retrieval::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
+use lattice_retrieval_engine::service::{vector_search, Scope};
+use lattice_retrieval_engine::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 

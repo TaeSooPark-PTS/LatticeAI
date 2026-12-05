@@ -1,4 +1,4 @@
-use lattice_core::parse_iso;
+use lattice_base::pytext::parse_iso;
 use serde_json::Value;
 
 use super::{SortBy, TemporalRanking};

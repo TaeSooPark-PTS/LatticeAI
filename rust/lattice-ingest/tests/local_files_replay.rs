@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::Value;
 
 fn fixture() -> Value {

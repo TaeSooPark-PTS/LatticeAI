@@ -10,7 +10,9 @@ use lattice_base::runtime::lock;
 use lattice_harness_api::security::{AuditEvent, AuditSink};
 use lattice_harness_api::{HarnessError, HarnessResult};
 
-use crate::fsutil::{ensure_private_dir, open_private_append, storage, PRIVATE_DIR_MODE};
+use lattice_ipc_proto::fsutil::{
+    ensure_private_dir, open_private_append, storage, PRIVATE_DIR_MODE,
+};
 
 pub const AUDIT_FILE: &str = "audit.jsonl";
 pub const DEFAULT_AUDIT_CAPACITY: usize = 4096;
@@ -34,7 +36,7 @@ impl JsonlAuditSink {
     }
 
     pub fn with_capacity(dir: &Path, capacity: usize) -> HarnessResult<Self> {
-        ensure_private_dir(dir, PRIVATE_DIR_MODE, crate::current_uid())?;
+        ensure_private_dir(dir, PRIVATE_DIR_MODE, lattice_ipc_proto::current_uid())?;
         let path = dir.join(AUDIT_FILE);
         let file = open_private_append(&path)
             .map_err(|error| storage(&format!("open {}", path.display()), error))?;

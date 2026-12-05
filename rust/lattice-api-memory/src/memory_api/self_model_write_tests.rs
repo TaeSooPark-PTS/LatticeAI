@@ -59,7 +59,7 @@ fn extraction_is_deterministic_deduplicated_and_ordered() {
 
 #[test]
 fn every_kind_has_a_node_type_and_nothing_else_does() {
-    for kind in crate::self_model::KIND_ORDER {
+    for kind in lattice_retrieval_engine::self_model::KIND_ORDER {
         assert!(node_type_for(kind).is_some(), "{kind}");
         assert!(!kind_label(kind).is_empty(), "{kind}");
     }

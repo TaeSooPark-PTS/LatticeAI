@@ -6,12 +6,12 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
-use crate::adminops::admin::{
+use crate::{adminops::admin::load_chat_history, adminops::admin::today_str};
+use lattice_audit::audit::{
     append_audit_event, audit_log_path, classify_sensitive_message, load_audit_log,
-    load_chat_history, today_str,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[

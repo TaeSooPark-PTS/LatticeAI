@@ -12,8 +12,8 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::intents::HistoryMeta;
-use crate::redact::redact_for_role;
 use crate::state::ChatState;
+use lattice_chat_core::redact::redact_for_role;
 
 const PIPELINE_NAME: &str = "unified-ingestion";
 const SOURCE_TYPE: &str = "chat_message";
@@ -282,7 +282,7 @@ impl Persist {
         }
 
         let stored = match self.conversation_db.as_ref() {
-            Some(path) => match lattice_core::db::open_read_write(path) {
+            Some(path) => match lattice_store::open_read_write(path) {
                 Ok(conn) => store_item(&conn, &self.item).is_ok(),
                 Err(_) => false,
             },
@@ -418,7 +418,7 @@ async fn vector_identity(
 
 fn plain_chunk_pieces(text: &str) -> Vec<ChunkPiece> {
     let cleaned: Vec<char> = text
-        .trim_matches(lattice_core::pytext::is_py_space)
+        .trim_matches(lattice_base::pytext::is_py_space)
         .chars()
         .collect();
     let mut pieces = Vec::new();

@@ -29,7 +29,7 @@ impl CatalogTool {
 }
 
 pub fn catalog_tools(
-    catalog: Arc<dyn ToolCatalog>,
+    catalog: &Arc<dyn ToolCatalog>,
     scope: &CallScope,
     registered: &BTreeSet<String>,
 ) -> Vec<Arc<dyn Tool>> {
@@ -44,7 +44,7 @@ pub fn catalog_tools(
                 .is_none_or(|bare| !registered.contains(bare))
         })
         .map(|entry| {
-            Arc::new(CatalogTool::new(entry, Arc::clone(&catalog), scope.clone())) as Arc<dyn Tool>
+            Arc::new(CatalogTool::new(entry, Arc::clone(catalog), scope.clone())) as Arc<dyn Tool>
         })
         .collect()
 }
@@ -157,7 +157,7 @@ mod tests {
             user_email: Some("a@x".into()),
             workspace_id: Some("team".into()),
         };
-        let tools = catalog_tools(catalog, &scope, &registered);
+        let tools = catalog_tools(&catalog, &scope, &registered);
         let names: Vec<String> = tools.iter().map(|tool| tool.descriptor().name).collect();
         assert!(
             names.contains(&"skill.handoff_table".to_string()),

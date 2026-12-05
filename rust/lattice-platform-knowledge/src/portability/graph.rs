@@ -10,13 +10,14 @@ use lattice_auth::OrderedMap;
 use lattice_core::archive_limits::{
     check_size, copy_bounded, ArchiveBudget, MAX_ENTRY_BYTES, MAX_METADATA_BYTES,
 };
-use lattice_core::db::tables::state_files;
 use lattice_core::graph_write::chunk_parents::export_chunk_parents;
+use lattice_store::tables::state_files;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use lattice_auth::http_reply::{self, detail, json_ok, parse_json_object};
+use lattice_auth::http_reply;
+use lattice_auth::http_reply::{detail, json_ok, parse_json_object};
 
 use super::archive::ArchiveMode;
 use super::archive_restore::PreparedRestore;
@@ -75,7 +76,7 @@ pub(super) fn export_parents(path: &Path) -> Vec<Value> {
     if !path.exists() {
         return Vec::new();
     }
-    lattice_core::db::open_read_only(path)
+    lattice_store::open_read_only(path)
         .ok()
         .and_then(|conn| export_chunk_parents(&conn).ok())
         .unwrap_or_default()
@@ -85,7 +86,7 @@ fn export_rows(path: &Path) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
     if !path.exists() {
         return (Vec::new(), Vec::new(), Vec::new());
     }
-    let Ok(conn) = lattice_core::db::open_read_only(path) else {
+    let Ok(conn) = lattice_store::open_read_only(path) else {
         return (Vec::new(), Vec::new(), Vec::new());
     };
     (
@@ -159,7 +160,7 @@ pub(super) fn table_count(conn: &Connection, table: &str) -> u64 {
 }
 
 pub(super) fn snapshot_counts(path: &Path) -> (u64, u64, u64) {
-    let Ok(conn) = lattice_core::db::open_read_only(path) else {
+    let Ok(conn) = lattice_store::open_read_only(path) else {
         return (0, 0, 0);
     };
     (
@@ -389,7 +390,7 @@ pub(super) fn snapshot_live_db(db: &Path, dest: &Path) -> Result<bool, String> {
     if !db.exists() {
         return Ok(false);
     }
-    let conn = lattice_core::db::open_read_write(db).map_err(|err| err.to_string())?;
+    let conn = lattice_store::open_read_write(db).map_err(|err| err.to_string())?;
     let page_count: u64 = conn
         .pragma_query_value(None, "page_count", |row| row.get::<_, i64>(0))
         .map_err(|err| err.to_string())? as u64;
@@ -398,8 +399,7 @@ pub(super) fn snapshot_live_db(db: &Path, dest: &Path) -> Result<bool, String> {
         .map_err(|err| err.to_string())? as u64;
     check_size(page_count.saturating_mul(page_size), MAX_ENTRY_BYTES)
         .map_err(|err| err.to_string())?;
-    lattice_core::graph_write::schema::backup_database(&conn, dest)
-        .map_err(|err| err.to_string())?;
+    lattice_store::backup_database(&conn, dest).map_err(|err| err.to_string())?;
     Ok(true)
 }
 

@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::store::{parse_ts, py_round_int, py_text};
-use crate::memory_api::kg;
-use crate::shape::{py_str, truthy};
+use lattice_retrieval_engine::shape::{py_str, truthy};
+use lattice_retrieval_state::kg;
 
 const STALE_DAYS: i64 = 45;
 pub(crate) const GRAPH_SAMPLE_LIMIT: i64 = 800;
@@ -271,7 +271,7 @@ fn consistency_dimension(sample: &GraphSample) -> Dimension {
             duplicates += 1;
         }
     }
-    let dup_rate = lattice_core::pytext::round_to(duplicates as f64 / total as f64, 3);
+    let dup_rate = lattice_base::pytext::round_to(duplicates as f64 / total as f64, 3);
     let contradictions = sample
         .edges
         .iter()
@@ -292,7 +292,7 @@ fn consistency_dimension(sample: &GraphSample) -> Dimension {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_core::pytext::parse_iso;
+    use lattice_base::pytext::parse_iso;
     use serde_json::json;
 
     fn sample(nodes: Vec<Value>, edges: Vec<Value>) -> GraphSample {

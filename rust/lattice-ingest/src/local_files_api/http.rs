@@ -2,7 +2,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::response::json_response;
 use lattice_auth::OrderedMap;
-use lattice_core::messages::{self, LANGUAGE_HEADER};
+use lattice_base::messages;
+use lattice_base::messages::LANGUAGE_HEADER;
 use serde_json::{json, Map, Value};
 
 pub fn ok(value: &Value) -> Response {

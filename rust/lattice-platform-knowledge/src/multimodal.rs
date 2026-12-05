@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::network_boundary::{BoundaryStore, PolicyStore};
-use crate::org_policy::{
+use lattice_audit::org_policy::{
     emit_sanitized_governance_audit, load_org_governance_policy, normalize_tenant_scope,
 };
 
@@ -329,7 +329,7 @@ pub fn validate_speech_audio_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::org_policy::{save_org_governance_policy, OrganizationGovernancePolicy};
+    use lattice_audit::org_policy::{save_org_governance_policy, OrganizationGovernancePolicy};
 
     #[test]
     fn multimodal_contracts_validate_mime_size_boundary_and_org_policy() {

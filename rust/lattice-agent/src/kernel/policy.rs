@@ -148,7 +148,7 @@ impl PolicyTable {
     pub fn policy_for(&self, name: &str, args: &Map<String, Value>) -> ToolPolicy {
         if PREFIX_CHECKED_WRITERS.binary_search(&name).is_ok() {
             let path = match args.get("path") {
-                Some(value) => crate::parse::pystr::py_str(value),
+                Some(value) => lattice_agent_parse::parse::pystr::py_str(value),
                 None => String::new(),
             }
             .replace('\\', "/");

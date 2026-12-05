@@ -4,8 +4,8 @@ use super::*;
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::result_digest;
-use crate::parse::pystr::py_str;
 use crate::seam::worker::{Completion, WorkerError};
+use lattice_agent_parse::parse::pystr::py_str;
 
 impl Runtime {
     pub(in crate::kernel::agentloop) async fn guided_verdict(
@@ -135,7 +135,7 @@ impl Runtime {
                     (None, Some(error)) => {
                         format!(
                             "failed ({})",
-                            crate::parse::pystr::char_slice(&py_str(error), 80)
+                            lattice_agent_parse::parse::pystr::char_slice(&py_str(error), 80)
                         )
                     }
                     _ => "-".to_string(),
@@ -168,7 +168,7 @@ impl Runtime {
                 .and_then(|result| result.get("text"))
                 .and_then(Value::as_str)
             {
-                notes.push(crate::parse::pystr::char_slice(text, 1200).to_string());
+                notes.push(lattice_agent_parse::parse::pystr::char_slice(text, 1200).to_string());
             }
         }
         notes.join("\n\n")

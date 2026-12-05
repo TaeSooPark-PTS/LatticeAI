@@ -1,6 +1,6 @@
 use rusqlite::Transaction;
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub const KG_DB_FORMAT_VERSION: i64 = 4;
 pub const KG_DB_FORMAT_KEY: &str = "db_format_version";
@@ -687,5 +687,3 @@ pub fn schema_versions() -> serde_json::Value {
     map.insert("embed_dim".into(), embed_dim().into());
     serde_json::Value::Object(map)
 }
-
-pub use lattice_store::backup_database;

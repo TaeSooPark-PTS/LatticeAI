@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use lattice_core::read::read_tables;
 use lattice_core::viewer_scope::{foreign_conversation_ids, retain_visible_to_viewer};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

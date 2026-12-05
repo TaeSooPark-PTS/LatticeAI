@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 
 use fancy_regex::Regex;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::{json_from_ordered, now_iso, value_as_string};
-use lattice_core::redact::redact_secrets;
+use lattice_base::redact::redact_secrets;
 
 const AUDIT_CAP: usize = 5000;
 const AUDIT_PUBLIC_KEYS: &[&str] = &[

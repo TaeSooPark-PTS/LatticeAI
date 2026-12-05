@@ -1,8 +1,8 @@
-use lattice_core::tokens::TokenPrefix;
+use lattice_base::tokens::TokenPrefix;
 
 use super::ast::{ast_segments, CodeLanguage};
 
-pub use lattice_code_grammar::ast::Segment;
+use lattice_code_grammar::ast::Segment;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segmentation {

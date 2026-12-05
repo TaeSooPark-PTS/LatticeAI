@@ -379,7 +379,7 @@ pub fn default_product_hardening_probed(
     out.insert("desktop", json_from_ordered(&desktop));
     out.insert("first_run", json_from_ordered(&first_run));
     out.insert("privacy", json_from_ordered(&privacy));
-    let exports = data_dir.join(lattice_core::db::tables::state_files::WORKSPACE_EXPORTS);
+    let exports = data_dir.join(lattice_store::tables::state_files::WORKSPACE_EXPORTS);
     let backup = portability::backup_health_payload(&exports);
     let mut storage = OrderedMap::new();
     storage.insert("available", json!(true));
@@ -394,7 +394,7 @@ pub fn default_product_hardening_probed(
     out.insert("storage", json_from_ordered(&storage));
     out.insert("backup", json!(backup));
     let identity = DeviceIdentity::load_or_create(
-        &data_dir.join(lattice_core::db::tables::state_files::DEVICE_IDENTITY),
+        &data_dir.join(lattice_store::tables::state_files::DEVICE_IDENTITY),
     );
     out.insert("device_identity", json!(identity.describe()));
     out.insert("permissions", json_from_ordered(&permissions));

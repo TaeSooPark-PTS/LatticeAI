@@ -4,7 +4,6 @@ mod stream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use lattice_core::llm_http::{Completion, LlmHttp, Provider};
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InferenceEvent, InferencePort,
@@ -17,6 +16,7 @@ use lattice_harness_api::model::{
     TaskClass,
 };
 use lattice_harness_api::HarnessError;
+use lattice_inference::llm_http::{Completion, LlmHttp, Provider};
 
 use backend::{LlmHttpBackend, WireTurn};
 pub use stream::GatewayStream;
@@ -191,8 +191,8 @@ pub fn chat_request(completion: &Completion<'_>, task: TaskClass) -> InferenceRe
     ));
     segments.extend(completion.history.iter().map(|message| {
         let role = match message.role {
-            lattice_core::chat_layout::HistoryRole::User => Role::User,
-            lattice_core::chat_layout::HistoryRole::Assistant => Role::Assistant,
+            lattice_base::chat_layout::HistoryRole::User => Role::User,
+            lattice_base::chat_layout::HistoryRole::Assistant => Role::Assistant,
         };
         segment(
             ContextCategory::History,

@@ -38,8 +38,8 @@ pub struct AuditFilter {
 }
 
 pub fn filter_audit_timeline(audit_events: &[Value], filter: &AuditFilter) -> Value {
-    let since = lattice_core::parse_iso(filter.since.as_deref());
-    let until = lattice_core::parse_iso(filter.until.as_deref());
+    let since = lattice_base::pytext::parse_iso(filter.since.as_deref());
+    let until = lattice_base::pytext::parse_iso(filter.until.as_deref());
     let lower = |value: &Option<String>| {
         value
             .as_deref()
@@ -52,7 +52,7 @@ pub fn filter_audit_timeline(audit_events: &[Value], filter: &AuditFilter) -> Va
 
     let mut filtered: Vec<Value> = Vec::new();
     for event in audit_events {
-        let stamp = lattice_core::parse_iso(event.get("timestamp").and_then(Value::as_str));
+        let stamp = lattice_base::pytext::parse_iso(event.get("timestamp").and_then(Value::as_str));
         if let Some(needle) = &user {
             let who = event
                 .get("user_email")

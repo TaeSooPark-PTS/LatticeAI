@@ -6,14 +6,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Extension;
 use lattice_auth::requested_workspace;
-use lattice_core::messages::{self, LANGUAGE_HEADER};
+use lattice_base::messages;
+use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
 use serde_json::{json, Value};
 
-use crate::boundary::{
-    escalation_reason, request_network_mode, resolve_hybrid_policy, NetworkMode,
-};
-use crate::contracts::parse_chat_request;
 use crate::helpers::{
     build_recent_chat_context, is_clear_command, is_current_url_request, is_file_action_request,
     is_network_status_request,
@@ -21,6 +18,10 @@ use crate::helpers::{
 use crate::history::{error_body, history_scope, json_body};
 use crate::intents::{self, current_url, direct_file_action, no_model_response, HistoryMeta};
 use crate::state::ChatState;
+use lattice_chat_core::boundary::{
+    escalation_reason, request_network_mode, resolve_hybrid_policy, NetworkMode,
+};
+use lattice_chat_core::contracts::parse_chat_request;
 use lattice_harness_api::exec::ExecContext;
 
 mod abstain;
@@ -208,7 +209,7 @@ pub(crate) fn recent_messages(
     conversation_id: Option<&str>,
     workspace_id: Option<&str>,
     include_image_missing: bool,
-) -> Vec<lattice_core::chat_layout::HistoryMessage> {
+) -> Vec<lattice_base::chat_layout::HistoryMessage> {
     let Some(rows) = recent_rows(state, user_email, workspace_id) else {
         return Vec::new();
     };
@@ -266,7 +267,7 @@ async fn request_model(
 ) -> Result<Option<String>, String> {
     let snapshot = match state.worker.as_ref() {
         Some(worker) => worker.models().await.unwrap_or_default(),
-        None => crate::worker::ModelSnapshot::default(),
+        None => lattice_chat_core::worker::ModelSnapshot::default(),
     };
     if let Some(model) = requested.filter(|id| !id.is_empty()) {
         if !snapshot.is_loaded(model) {

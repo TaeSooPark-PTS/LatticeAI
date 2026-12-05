@@ -1,4 +1,6 @@
-use lattice_core::{clean_text, CoreError, NodeRow};
+use lattice_base::pytext::clean_text;
+use lattice_core::NodeRow;
+use lattice_store::CoreError;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::service::Scope;

@@ -6,7 +6,7 @@ pub const MOUNTED: &[(&str, &str)] = &[("POST", "/api/capture/voice")];
 pub struct VoiceState {
     pub auth: Option<std::sync::Arc<lattice_auth::AuthState>>,
     pub graph: Option<lattice_core::graph_write::GraphWriter>,
-    pub seam: Option<lattice_core::worker::WorkerSeamClient>,
+    pub seam: Option<lattice_inference::worker::WorkerSeamClient>,
 }
 
 pub fn router() -> axum::Router {

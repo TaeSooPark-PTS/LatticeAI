@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use lattice_core::{parse_iso, CoreError};
+use lattice_base::pytext::parse_iso;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 

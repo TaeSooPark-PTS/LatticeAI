@@ -11,10 +11,10 @@ use axum::routing::{get, post};
 use axum::Router;
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::tables::state_files;
-use lattice_core::db::RuntimeConfig;
-pub use lattice_platform_state::device_identity::DeviceIdentity;
+use lattice_platform_state::device_identity::DeviceIdentity;
 use lattice_platform_state::device_identity::{decode_b64, fingerprint_of_raw, hex_sha256};
+use lattice_store::tables::state_files;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, missing_fields, now_iso_utc, parse_json_object};

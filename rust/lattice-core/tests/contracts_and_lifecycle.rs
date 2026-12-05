@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
-use lattice_core::embeddings::EmbeddingIndexContract;
 use lattice_core::graph_write::types::{
     ChunkPiece, EdgeSpec, IngestContentRequest, IngestionRecord, NodeSpec, SuppliedVector,
 };
 use lattice_core::graph_write::{
     read_lifecycle_from_metadata, GraphWriter, KnowledgeLifecycleState, KnowledgeLifecycleUpdate,
 };
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_store::Store;
 use serde_json::{Map, Value};
 
 fn open_writer(dir: &std::path::Path) -> (Arc<Store>, GraphWriter) {

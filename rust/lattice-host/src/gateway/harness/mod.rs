@@ -10,9 +10,7 @@ pub mod retrieval_models;
 pub mod run;
 pub mod setup_jobs;
 
-pub use lattice_harness_support::{
-    catalog_tools, memory, native, registry, role_tools, summary, verifier,
-};
+use lattice_harness_support::{memory, registry, summary, verifier};
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -20,18 +18,18 @@ use std::sync::{Arc, OnceLock};
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_agent::kernel::proposals::ProposalStore;
 use lattice_agent::surface::worker::WorkerClient;
 use lattice_auth::AuthState;
 use lattice_computer::AtomicKillSwitch;
+use lattice_governance_core::policy::DefaultPolicyEngine;
+use lattice_governance_core::proposals::ProposalStore;
 use lattice_harness::orchestrator::OrchestratorConfig;
-use lattice_harness::policy::DefaultPolicyEngine;
-use lattice_harness::slots::UnifiedMemorySlots;
 use lattice_harness_api::model::ModelRouter;
 use lattice_harness_api::security::{PolicyEngine, ProcessRole, SecretStore};
 use lattice_ipc::{IpcClient, KeychainSecretStore};
 use lattice_memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
+use lattice_resource::slots::UnifiedMemorySlots;
 
 use super::onedoor::OneDoorState;
 use crate::supervisor::roles::{RoleServerState, RoleServers};
@@ -40,10 +38,7 @@ use media_runtime::{generation_enabled, MediaLoader, MediaRuntime, OnnxMediaLoad
 use retrieval_models::{BackendStatus, RetrievalModels};
 use setup_jobs::SetupJobs;
 
-pub use lattice_gateway_core::settings::{
-    flag_from_env, flag_value, harness_enabled_from_values, physical_memory_mb, HarnessSettings,
-    HARNESS_ENV, LEGACY_INFERENCE_ENV,
-};
+use lattice_gateway_core::settings::{physical_memory_mb, HarnessSettings};
 
 pub struct HarnessRuntime {
     settings: HarnessSettings,
@@ -72,7 +67,7 @@ pub struct HarnessRuntime {
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
     setup_jobs: Arc<SetupJobs>,
-    engines: lattice_harness::engines::EngineController,
+    engines: lattice_resource::engines::EngineController,
     resolver: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
 }
 
@@ -130,10 +125,10 @@ impl HarnessRuntime {
         let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
         let memory_monitor = memory::MemoryMonitor::new(Arc::clone(&ledger));
         let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval::GlobalBm25MemoryConsumer);
+            Arc::new(lattice_retrieval_engine::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
         let hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval::native_hnsw::GlobalHnswMemoryConsumer);
+            Arc::new(lattice_retrieval_engine::native_hnsw::GlobalHnswMemoryConsumer);
         ledger.register(&hnsw_consumer);
         let cpu_governor = Arc::clone(lattice_resource::CpuGovernor::process());
         let slots = Arc::new(UnifiedMemorySlots::new(
@@ -150,7 +145,7 @@ impl HarnessRuntime {
             Arc::clone(&slots),
             generation_enabled(&env),
         ));
-        let engines = lattice_harness::engines::EngineController::builder()
+        let engines = lattice_resource::engines::EngineController::builder()
             .register(Arc::new(engines::OrtEngine::new(
                 Arc::clone(&retrieval),
                 Arc::clone(&media),
@@ -202,7 +197,7 @@ impl HarnessRuntime {
         product: &OneDoorState,
         worker_origin: &str,
         client: reqwest::Client,
-        supervisor: Option<crate::supervisor::Supervisor>,
+        supervisor: Option<lattice_supervisor::Supervisor>,
     ) -> Self {
         let mut runtime = Self::assemble(
             HarnessSettings::new(&product.data_dir, &product.agent_root)
@@ -232,11 +227,11 @@ impl HarnessRuntime {
         runtime
     }
 
-    pub fn engines(&self) -> &lattice_harness::engines::EngineController {
+    pub fn engines(&self) -> &lattice_resource::engines::EngineController {
         &self.engines
     }
 
-    pub fn with_engines(mut self, engines: lattice_harness::engines::EngineController) -> Self {
+    pub fn with_engines(mut self, engines: lattice_resource::engines::EngineController) -> Self {
         self.engines = engines;
         self
     }

@@ -102,7 +102,7 @@ impl Gateway {
             .map(str::to_owned)
             .or_else(|| env("LATTICEAI_HOST_PORT"))
             .or_else(|| env("LATTICEAI_PORT"))
-            .unwrap_or_else(|| lattice_host::supervisor::DEFAULT_PORT.to_string());
+            .unwrap_or_else(|| lattice_supervisor::DEFAULT_PORT.to_string());
         let port = port
             .parse::<u16>()
             .ok()

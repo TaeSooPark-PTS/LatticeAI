@@ -8,7 +8,7 @@ use axum::Router;
 use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::json;
 
 mod contract;
@@ -110,7 +110,7 @@ impl WorkflowDesignerState {
             trigger_tz: std::env::var("LATTICE_TZ").unwrap_or_else(|_| "UTC".into()),
             trigger_tick_seconds: tick,
             tools: None,
-            graph_db: data_dir.as_ref().join(lattice_core::db::tables::GRAPH_DB),
+            graph_db: data_dir.as_ref().join(lattice_store::tables::GRAPH_DB),
             events_tx: stream::channel(),
         }
     }
@@ -132,7 +132,7 @@ impl WorkflowDesignerState {
 
     pub fn with_governance(
         mut self,
-        governance: crate::governance::review_queue::GovernanceState,
+        governance: lattice_platform_state::review_queue::GovernanceState,
     ) -> Self {
         self.triggers = Arc::new(
             TriggerEngine::new(Arc::clone(&self.store), self.trigger_tick_seconds)

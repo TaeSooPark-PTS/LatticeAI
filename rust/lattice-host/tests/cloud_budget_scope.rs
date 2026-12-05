@@ -3,9 +3,9 @@ mod product_controls;
 
 use axum::http::{Method, StatusCode};
 use lattice_auth::stable_user_id;
-use lattice_chat::cloud::{budget_for, record_budget, scope_key};
+use lattice_core::cloud_budget::{budget_for, record_budget, scope_key};
 use lattice_host::gateway::product::product_router;
-use lattice_platform_core::workspaceos::workspace::orgs;
+use lattice_platform_state::workspace::orgs;
 use serde_json::json;
 
 use product_controls::{product, request};

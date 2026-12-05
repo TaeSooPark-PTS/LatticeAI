@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

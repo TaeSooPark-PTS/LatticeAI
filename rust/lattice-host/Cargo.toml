@@ -15,6 +15,15 @@ name = "lattice-host"
 path = "src/main.rs"
 
 [dependencies]
+lattice-hnsw = { workspace = true }
+lattice-audit = { workspace = true }
+lattice-ipc-proto = { workspace = true }
+lattice-governance-core = { workspace = true }
+lattice-chat-core = { workspace = true }
+lattice-platform-state = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -71,6 +80,8 @@ libc = { workspace = true }
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
+lattice-agent-parse = { workspace = true }
+lattice-ingest-core = { workspace = true }
 image = { workspace = true }
 lattice-retrieval-eval = { workspace = true }
 

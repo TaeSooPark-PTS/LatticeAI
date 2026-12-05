@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_core::db::Store;
-use lattice_core::embedding_contract::EmbeddingIndexContract;
+use lattice_base::pytext::clean_text;
 use lattice_core::embeddings::QueryEmbeddingPlan;
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::pytext::clean_text;
 use lattice_core::text_models::{TextModelError, TextModels, TextPurpose};
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_store::Store;
 use rusqlite::Connection;
 
 use crate::bm25::QueryVectorOverride;

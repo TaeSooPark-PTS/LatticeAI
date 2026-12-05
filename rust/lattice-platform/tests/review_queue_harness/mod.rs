@@ -7,11 +7,12 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use lattice_platform::governance::automation;
 use lattice_platform::governance::change_proposals;
 use lattice_platform::governance::hooks::{self, HooksState};
-use lattice_platform::governance::review_queue::{self, GovernanceState};
+use lattice_platform::governance::review_queue;
+use lattice_platform_state::review_queue::GovernanceState;
 use serde_json::{json, Value};
 
 pub const FIXTURE: &str = "review_proposals.json";

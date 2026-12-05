@@ -1,4 +1,3 @@
-pub use lattice_harness_api::model::{load_recommended_sampling, parse_generation_config};
 use lattice_harness_api::model::{DecisionCode, SamplingIntent, SamplingParams, TaskClass};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +168,7 @@ impl SamplingResolver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_harness_api::model::parse_generation_config;
     use lattice_harness_api::model::DryParams;
 
     #[test]

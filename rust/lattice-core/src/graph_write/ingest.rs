@@ -3,12 +3,14 @@ use std::path::Path;
 use rusqlite::Transaction;
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
-use crate::pytext::{round_to, truncate_chars};
+use lattice_base::pytext::{round_to, truncate_chars};
+use lattice_store::CoreError;
 
-use super::pyaux::{json_of, scoped_slug_id, sha256_text};
-use super::types::{ChunkPiece, ConceptSpec, EdgeSpec, NodeSpec, StructureChild, TripleSpec};
 use super::GraphWriter;
+use super::{pyaux::json_of, pyaux::scoped_slug_id};
+use super::{types::ChunkPiece, types::EdgeSpec, types::NodeSpec, types::StructureChild};
+use lattice_base::extract_types::{ConceptSpec, TripleSpec};
+use lattice_base::runtime::sha256_text;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct IngestOutcome {

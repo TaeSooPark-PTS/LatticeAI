@@ -2,7 +2,6 @@ use axum::extract::{Path, Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::db::CoreError;
 use lattice_core::learning_loop::{
     record_knowledge_correction, CorrectionStatus, CorrectionTargetKind, RecordCorrectionRequest,
 };
@@ -14,6 +13,7 @@ use lattice_core::task_spec::{
     adjudicate, draft_rule_from_correction, merge_retry, run_trial, skill, Adjudication,
     FieldCorrection, ProposedField, SpecBody, TaskSpec, TrialCase,
 };
+use lattice_store::CoreError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

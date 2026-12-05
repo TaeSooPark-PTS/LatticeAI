@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

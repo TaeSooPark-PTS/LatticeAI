@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
+use lattice_base::pytext::clean_text;
 use lattice_core::bm25_stats::QueryTerm;
-use lattice_core::{clean_text, CoreError};
+use lattice_store::CoreError;
 use rusqlite::Connection;
 
 use crate::service::Scope;
@@ -14,7 +15,7 @@ use super::scoring::{
     Bm25fScoredNode,
 };
 use super::sidecar::{Bm25SidecarIndex, SidecarCacheStats};
-use super::tokenizer::extract_query_terms;
+use lattice_core::bm25_stats::extract_query_terms;
 
 pub const MAX_CACHED_SIDECARS: usize = 64;
 pub const DEFAULT_MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;

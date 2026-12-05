@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity, OrderedMap};
-use lattice_core::messages;
+use lattice_base::messages;
 use serde_json::{json, Value};
 
 pub(crate) fn now_iso_seconds() -> String {
@@ -196,7 +196,7 @@ pub(crate) fn dump_indent2(value: &Value) -> String {
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    lattice_core::graph_write::pyaux::sha256_bytes(bytes)
+    lattice_base::runtime::sha256_bytes(bytes)
 }
 
 pub(crate) fn json_hash(value: &Value) -> String {

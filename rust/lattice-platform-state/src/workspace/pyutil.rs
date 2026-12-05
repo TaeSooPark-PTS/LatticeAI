@@ -253,7 +253,7 @@ mod tests {
         assert_eq!(iso_seconds_for(1_786_000_000), "2026-08-06T07:06:40");
         let stamp = now_iso();
         assert_eq!(stamp.len(), 19, "{stamp}");
-        assert!(lattice_core::parse_iso(Some(&stamp)).is_some());
+        assert!(lattice_base::pytext::parse_iso(Some(&stamp)).is_some());
     }
 
     #[test]

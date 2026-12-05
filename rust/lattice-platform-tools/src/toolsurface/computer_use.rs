@@ -12,7 +12,7 @@ use lattice_agent::tools::{desktop, native_readonly};
 use lattice_auth::{AuthState, OrderedMap};
 use serde_json::{json, Value};
 
-use crate::http_reply::{detail, json_ok, missing_fields, parse_json_object};
+use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_object};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/tools/chrome_status"),

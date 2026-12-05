@@ -1,4 +1,4 @@
-pub use lattice_base::runtime::{hex_lower, sha256_bytes, sha256_text};
+use lattice_base::runtime::sha256_text;
 use serde_json::{Map, Value};
 
 pub fn py_dumps(value: &Value) -> String {
@@ -164,7 +164,7 @@ fn write_py_string(out: &mut String, text: &str) {
 }
 
 pub fn slug(text: &str, max_len: usize) -> String {
-    let collapsed = crate::pytext::clean_text(text).to_lowercase();
+    let collapsed = lattice_base::pytext::clean_text(text).to_lowercase();
     let mut replaced = String::with_capacity(collapsed.len());
     let mut in_run = false;
     for ch in collapsed.chars() {
@@ -182,7 +182,7 @@ pub fn slug(text: &str, max_len: usize) -> String {
     } else {
         stripped
     };
-    crate::pytext::truncate_chars(value, max_len)
+    lattice_base::pytext::truncate_chars(value, max_len)
 }
 
 fn is_slug_char(ch: char) -> bool {

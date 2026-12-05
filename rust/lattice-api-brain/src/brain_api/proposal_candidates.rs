@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::brain_api::pyutil;
 use crate::brain_api::quality::content_signature;
 use crate::brain_api::sampling;
+use lattice_retrieval_state::pyutil;
 
 use super::{COMMON_TOKEN_RATIO, EDGE_SIMILARITY, MIN_CLUSTER_MEMBERS, MIN_SHARED_TOKENS};
 
@@ -126,7 +126,7 @@ pub(super) fn unlinked_pairs(nodes: &[Value], edges: &[Value]) -> Vec<Value> {
 }
 
 pub(super) fn title_of(node: &Value) -> String {
-    let title = lattice_core::pytext::strip(&pyutil::field_text(node, "title"));
+    let title = lattice_base::pytext::strip(&pyutil::field_text(node, "title"));
     if title.is_empty() {
         pyutil::text_of(node.get("id"))
     } else {

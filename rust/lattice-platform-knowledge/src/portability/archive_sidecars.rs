@@ -30,7 +30,7 @@ pub(super) const LEDGER_TABLES: [&str; 6] = [
 
 pub(super) fn ledger_counts(snapshot: &Path) -> Value {
     let mut counts = Map::new();
-    if let Ok(conn) = lattice_core::db::open_read_only(snapshot) {
+    if let Ok(conn) = lattice_store::open_read_only(snapshot) {
         for table in LEDGER_TABLES {
             counts.insert(table.to_string(), json!(table_count(&conn, table)));
         }
@@ -108,7 +108,7 @@ pub(super) fn apply(
         if !live.exists() {
             std::fs::copy(&sidecar.path, &live).map_err(|err| err.to_string())?;
         } else {
-            lattice_core::db::restore_database(&sidecar.path, &live)
+            lattice_store::restore_database(&sidecar.path, &live)
                 .map_err(|err| format!("Restoring {} failed: {err}", sidecar.file_name))?;
         }
         restored.push(sidecar.file_name.to_string());

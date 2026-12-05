@@ -99,16 +99,15 @@ pub fn slim(node: &Value) -> lattice_auth::OrderedMap {
 }
 
 pub fn node_text(node: &Value) -> String {
-    let title = lattice_core::pytext::strip(&pyutil::field_text(node, "title"));
-    let summary = lattice_core::pytext::strip(&pyutil::field_text(node, "summary"));
-    lattice_core::pytext::strip(&format!("{title} {summary}"))
+    let title = lattice_base::pytext::strip(&pyutil::field_text(node, "title"));
+    let summary = lattice_base::pytext::strip(&pyutil::field_text(node, "summary"));
+    lattice_base::pytext::strip(&format!("{title} {summary}"))
 }
-
-pub use lattice_retrieval_state::shared::now_utc_secs;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_retrieval_state::shared::now_utc_secs;
 
     #[test]
     fn an_edge_keeps_both_spellings_of_its_endpoints() {

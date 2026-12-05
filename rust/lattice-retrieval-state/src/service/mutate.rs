@@ -115,7 +115,7 @@ pub fn compact(state: &BrainState, snapshot: &Snapshot) -> OrderedMap {
     for item in snapshot.owned_memories.iter().rev() {
         let key = (
             nonempty_or(item, "kind", ""),
-            lattice_core::pytext::strip(text_or(item, "content", "")),
+            lattice_base::pytext::strip(text_or(item, "content", "")),
         );
         if seen.contains(&key) {
             if let Some(id) = item

@@ -1,7 +1,7 @@
-use lattice_core::tokens::TokenPrefix;
+use lattice_base::tokens::TokenPrefix;
 
 use super::budget::TokenBudget;
-use super::segments::Segment;
+use lattice_code_grammar::ast::Segment;
 
 const PROSE_TERMINATORS: [char; 7] = ['.', '!', '?', '。', '！', '？', '…'];
 

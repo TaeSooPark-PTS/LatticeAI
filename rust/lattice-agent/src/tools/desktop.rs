@@ -322,7 +322,9 @@ pub async fn computer_open_app(args: &Map<String, Value>) -> Result<Value, ToolE
 
 pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolError> {
     let raw = args::required(args, "url")?;
-    let url = crate::parse::pystr::py_str(raw).trim().to_string();
+    let url = lattice_agent_parse::parse::pystr::py_str(raw)
+        .trim()
+        .to_string();
     let app = args::defaulted_str(args, "app", "Google Chrome")
         .trim()
         .to_string();

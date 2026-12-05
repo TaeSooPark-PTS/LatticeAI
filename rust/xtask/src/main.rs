@@ -1,6 +1,7 @@
 mod boundary;
 mod layers;
 mod move_proof;
+mod reexports;
 
 use std::env;
 use std::fs;
@@ -320,7 +321,8 @@ fn dispatch(args: &[String]) -> Result<(), String> {
         Some("release-check") => run_release_check(&root),
         Some("layers") => {
             let strict = args.iter().skip(1).any(|arg| arg == "--strict");
-            layers::run(&root, strict)
+            layers::run(&root, strict)?;
+            reexports::run(&root)
         }
         Some("harness-boundary") => {
             let strict = args.iter().skip(1).any(|arg| arg == "--strict");

@@ -1,6 +1,6 @@
 use super::*;
 use crate::entity_resolution::{canonical_entity_key, ENTITY_NODE_TYPES};
-use crate::pytext::parse_iso;
+use lattice_base::pytext::parse_iso;
 use std::collections::{HashMap, HashSet};
 
 pub fn normalized_levenshtein(a: &str, b: &str) -> f64 {

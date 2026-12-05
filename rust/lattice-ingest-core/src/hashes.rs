@@ -1,5 +1,5 @@
-use lattice_core::clean_text;
-pub use lattice_core::{sha256_bytes, sha256_text};
+use lattice_base::pytext::clean_text;
+use lattice_base::runtime::{sha256_bytes, sha256_text};
 
 pub const ID_DIGEST_CHARS: usize = 24;
 

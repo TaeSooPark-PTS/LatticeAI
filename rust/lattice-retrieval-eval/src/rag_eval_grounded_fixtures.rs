@@ -1,6 +1,7 @@
 use lattice_core::entity_resolution::{apply_entity_consolidation, EntityAliasBook};
 use lattice_core::temporal::stamp_temporal_fact;
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::{params, Connection};
 use serde_json::json;
 

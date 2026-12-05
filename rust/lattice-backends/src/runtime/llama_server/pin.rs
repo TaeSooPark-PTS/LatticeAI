@@ -92,8 +92,8 @@ pub fn engine_root(home: &Path, env: EnvLookup<'_>) -> PathBuf {
         .filter(|value| !value.trim().is_empty())
         .map(|value| PathBuf::from(value.trim()))
         .unwrap_or_else(|| {
-            let data = env(lattice_core::paths::DATA_DIR_ENV);
-            lattice_core::paths::resolve_data_dir(data.as_deref(), Some(home)).join("engines")
+            let data = env(lattice_base::paths::DATA_DIR_ENV);
+            lattice_base::paths::resolve_data_dir(data.as_deref(), Some(home)).join("engines")
         })
         .join("llama-server")
 }

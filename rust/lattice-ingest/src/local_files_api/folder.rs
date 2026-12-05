@@ -8,9 +8,10 @@ use serde_json::{json, Value};
 use super::ingest::{next_job_id, now_stamp, write_job};
 use super::jobs_checkpoint::{self, ActiveJob, Checkpoint, Cursor, JobPlan};
 use super::{enrich, LocalFilesState};
-use crate::fingerprint::{self, SkipDecision};
-use crate::watch::{walk_folder, ScannedFile, WatchConfig};
 use crate::worker::{NoteIngestor, NoteSubmission};
+use lattice_ingest_core::fingerprint;
+use lattice_ingest_core::fingerprint::SkipDecision;
+use lattice_ingest_core::watch::{walk_folder, ScannedFile, WatchConfig};
 
 pub(super) struct FolderOutcome {
     pub ingested: usize,
@@ -145,8 +146,8 @@ pub(super) struct Resume {
 }
 
 pub(super) async fn with_store<T: Send + 'static>(
-    store: &Arc<lattice_core::db::Store>,
-    work: impl FnOnce(&rusqlite::Connection) -> Result<T, lattice_core::CoreError> + Send + 'static,
+    store: &Arc<lattice_store::Store>,
+    work: impl FnOnce(&rusqlite::Connection) -> Result<T, lattice_store::CoreError> + Send + 'static,
 ) -> Result<T, String> {
     let store = Arc::clone(store);
     tokio::task::spawn_blocking(move || store.with_write_conn(|conn| work(conn)))
@@ -293,7 +294,7 @@ type FolderJoin = (usize, String, Result<FileResult, String>);
 
 async fn checkpoint(
     state: &Arc<LocalFilesState>,
-    store: &Arc<lattice_core::db::Store>,
+    store: &Arc<lattice_store::Store>,
     job_id: &str,
     files: &[ScannedFile],
     cursor: &mut Cursor,
@@ -416,8 +417,8 @@ pub(super) async fn resume_folder_job(
 
 async fn ingest_one_folder_file(
     ingestor: &NoteIngestor,
-    store: &lattice_core::db::Store,
-    seam: Option<&lattice_core::worker::WorkerSeamClient>,
+    store: &lattice_store::Store,
+    seam: Option<&lattice_inference::worker::WorkerSeamClient>,
     file: &ScannedFile,
     owner: Option<&str>,
     workspace_id: Option<&str>,

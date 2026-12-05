@@ -8,7 +8,6 @@ license.workspace = true
 axum = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-inference = { workspace = true }
-lattice-resource = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -23,3 +22,6 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_
 [dev-dependencies]
 tempfile = { workspace = true }
 tower = { version = "0.5", default-features = false }
+
+[lints]
+workspace = true

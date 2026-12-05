@@ -162,7 +162,7 @@ fn plain_chunk_pieces(text: &str) -> Vec<ChunkPiece> {
     const SIZE: usize = 1200;
     const OVERLAP: usize = 160;
     let cleaned: Vec<char> = text
-        .trim_matches(lattice_core::pytext::is_py_space)
+        .trim_matches(lattice_base::pytext::is_py_space)
         .chars()
         .collect();
     if cleaned.is_empty() {
@@ -288,7 +288,7 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
             metadata,
             ..Default::default()
         });
-        Ok::<_, lattice_core::CoreError>((outcome, receipt.ok().map(|row| row.id)))
+        Ok::<_, lattice_store::CoreError>((outcome, receipt.ok().map(|row| row.id)))
     })
     .await
     {

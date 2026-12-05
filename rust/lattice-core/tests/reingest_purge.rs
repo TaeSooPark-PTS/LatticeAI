@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::graph_write::chunk_parents::PARENT_INDEX_FIELD;
 use lattice_core::graph_write::types::{
     ChunkParentPiece, ChunkPiece, IngestContentRequest, IngestFileRequest,
 };
 use lattice_core::graph_write::GraphWriter;
+use lattice_store::Store;
 use serde_json::{json, Map};
 
 fn writer(dir: &tempfile::TempDir) -> GraphWriter {

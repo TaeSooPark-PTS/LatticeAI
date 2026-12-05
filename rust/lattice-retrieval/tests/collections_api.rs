@@ -2,9 +2,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::db::{restore_database, RuntimeConfig, Store};
-use lattice_core::graph_write::{schema, types::IngestContentRequest, GraphWriter};
+use lattice_core::graph_write::types::IngestContentRequest;
+use lattice_core::graph_write::{schema, GraphWriter};
 use lattice_retrieval::search_api::{AllowedScopes, RetrievalApiState};
+use lattice_store::{restore_database, RuntimeConfig, Store};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
 
@@ -169,8 +170,8 @@ async fn saved_searches_have_owner_limits_and_survive_local_snapshot_replacement
     assert_eq!(pinned["pinned"], true);
     assert_eq!(pinned["revision"], 1);
     let snapshot = install.dir.path().join("snapshot.sqlite");
-    let writer = lattice_core::db::open_read_write(db.path()).unwrap();
-    schema::backup_database(&writer, &snapshot).unwrap();
+    let writer = lattice_store::open_read_write(db.path()).unwrap();
+    lattice_store::backup_database(&writer, &snapshot).unwrap();
     drop(writer);
     assert_eq!(
         install
@@ -483,7 +484,7 @@ async fn graph_view_applies_edge_limit_after_workspace_scope_filtering() {
         .graph
         .store()
         .with_write_txn(|txn| {
-            for idx in 0..=lattice_retrieval::graph_layout::MAX_EDGES {
+            for idx in 0..=lattice_retrieval_engine::graph_layout::MAX_EDGES {
                 let id = format!("edge-bob-{idx}");
                 let kind = format!("RELATES_{idx}");
                 txn.execute(

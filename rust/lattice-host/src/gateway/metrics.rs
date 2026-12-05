@@ -293,7 +293,7 @@ async fn observe(
         let guard = ActiveStream::new(&metrics.sse);
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
-        let (sink, stream) = lattice_chat::stream::frame_channel();
+        let (sink, stream) = lattice_chat_core::stream::frame_channel();
         lattice_resource::tasks::spawn("host.metrics_stream", async move {
             let _guard = guard;
             loop {
@@ -341,7 +341,7 @@ async fn scrape(
             route.render(&mut out, path);
         }
     }
-    let cache = lattice_retrieval::native_hnsw::cache_stats();
+    let cache = lattice_hnsw::cache_stats();
     let worker = state.status();
     let _ = write!(
         out,
@@ -448,7 +448,7 @@ mod tests {
     use tokio::time::{sleep, timeout, Duration};
 
     use crate::gateway::StatusProvider;
-    use crate::supervisor::WorkerStatus;
+    use lattice_supervisor::WorkerStatus;
 
     struct IdleWorker;
 
@@ -583,7 +583,7 @@ mod tests {
         let app = Router::new().route(
             "/host/status",
             get(|| async {
-                let (sink, stream) = lattice_chat::stream::frame_channel();
+                let (sink, stream) = lattice_chat_core::stream::frame_channel();
                 tokio::spawn(async move {
                     sink.send("data: active\n\n").await;
                     sink.closed().await;

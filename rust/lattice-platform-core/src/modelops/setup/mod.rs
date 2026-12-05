@@ -7,13 +7,13 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::pyjson::dumps_spaced;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::http_reply::{json_from_ordered, json_ok, language_of, message_error};
 use crate::modelops::models_catalog::{fetch_worker_catalog, probe_host};
+use lattice_auth::http_reply::{json_from_ordered, json_ok, language_of, message_error};
 
 mod demo;
 mod install;

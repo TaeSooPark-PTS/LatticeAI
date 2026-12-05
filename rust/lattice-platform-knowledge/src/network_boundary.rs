@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
 use lattice_core::cloud_budget::{budget_for, scope_key};
-use lattice_core::db::RuntimeConfig;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_object};
@@ -305,7 +305,7 @@ async fn preview(
         allowed_workspaces.as_ref(),
         &resolved_policy,
     );
-    let compact: String = lattice_core::redact::redact_secret_text(
+    let compact: String = lattice_base::redact::redact_secret_text(
         &nodes
             .iter()
             .map(|n| {

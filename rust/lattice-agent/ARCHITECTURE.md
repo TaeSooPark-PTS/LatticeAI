@@ -19,7 +19,7 @@ kernel/    the agent loop, and every decision that can refuse
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── lattice-agent-parse   untrusted model text in, typed values out
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── lattice-content   the bytes a run is about to write (re-exported as content/)
+   ├── lattice-content   the bytes a run is about to write (imported directly)
    │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
    └── tools/    what a tool does, and the ground it may do it on
                  catalog · host · sandbox · command · exec · authorize · documents
@@ -35,11 +35,11 @@ the argument list is wrong, not the layering.
 
 The executor builds an `ExecutorFrame` from the active profile, session, plan, corrections and bounded transcript. The live loop renders its established text layout. The local performance example can replay the same recorded inputs and measure a multi-message layout without dispatching the actions a model predicts. Both renderers consume the same frame.
 
-The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Existing callers can continue to import `lattice_agent::parse` and the kernel profile and probe paths.
+The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Callers import `lattice_agent_parse::parse` directly; the kernel profile and probe modules keep only the agent-owned parts.
 
 Source documents enter the graph through the ingestion routes. File format parsing and incremental chunk sync belong in `lattice-ingest-core`. The shared code AST used during ingestion and retrieval lives in `lattice-code-grammar`.
 
-The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine that `lattice-harness::policy` re-exports. `lattice_agent::content` and `kernel::proposals` re-export their parts, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
+The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine. Callers import `lattice_content` and `lattice_governance_core` directly, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
 
 The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
 
@@ -211,8 +211,9 @@ steps may run next.
 
 ## Public API Surface (14.1.1)
 
-`src/lib.rs` exposes only the canonical domain groups (`content`, `kernel`,
-`parse`, `prompts`, `seam`, `surface`, `tools`) and `VERSION`. Every internal
+`src/lib.rs` exposes only the canonical domain groups (`kernel`, `prompts`,
+`seam`, `surface`, `tools`) and `VERSION`; `content` and `parse` are the
+`lattice-content` and `lattice-agent-parse` crates. Every internal
 and external caller imports directly from canonical paths (e.g.,
 `lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`,
 `lattice_agent::surface::looproutes`).

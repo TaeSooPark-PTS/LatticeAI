@@ -6,16 +6,14 @@ license.workspace = true
 
 [dependencies]
 lattice-base = { workspace = true }
-lattice-governance-core = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-ipc-proto = { workspace = true }
-lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+lattice-governance-core = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

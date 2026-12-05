@@ -39,7 +39,7 @@ fn every_action_sample_parses() {
     assert_eq!(samples.len(), ACTION_SAMPLES);
     let failures: Vec<&String> = samples
         .iter()
-        .filter(|raw| lattice_agent::parse::action::extract_action_details(raw).is_err())
+        .filter(|raw| lattice_agent_parse::parse::action::extract_action_details(raw).is_err())
         .collect();
     assert!(failures.is_empty(), "{failures:?}");
 }

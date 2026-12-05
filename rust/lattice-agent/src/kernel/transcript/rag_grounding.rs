@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use crate::kernel::state::AgentState;
-use crate::parse::pystr::{char_len, char_slice, is_truthy};
+use lattice_agent_parse::parse::pystr::{char_len, char_slice, is_truthy};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidencePassage {

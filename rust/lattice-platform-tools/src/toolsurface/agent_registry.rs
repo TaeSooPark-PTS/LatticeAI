@@ -9,7 +9,7 @@ use axum::routing::get;
 use axum::Router;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{

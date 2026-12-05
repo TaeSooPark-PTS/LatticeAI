@@ -274,8 +274,9 @@ impl ComputerUseDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::policy::{DefaultPolicyEngine, PolicyConfig};
-    use crate::runtime::{lock, CancelToken};
+    use crate::runtime::CancelToken;
+    use lattice_base::runtime::lock;
+    use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
     use lattice_harness_api::computer::{
         DisplayInfo, LogicalPoint, LogicalRect, MouseButton, UiElement,
     };

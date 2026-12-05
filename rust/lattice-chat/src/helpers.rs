@@ -1,11 +1,11 @@
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_core::chat_layout::{history_window, HistoryMessage, HistoryRole};
-use lattice_core::pytext::strip;
+use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
+use lattice_base::pytext::strip;
 use serde_json::{json, Map, Value};
 
-use crate::pyvalue::field;
+use lattice_chat_core::pyvalue::field;
 
 fn compile(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))
@@ -581,7 +581,7 @@ pub fn assess_answer_grounding(
             cited.push(json!({
                 "id": source.id,
                 "title": source.title,
-                "overlap": lattice_core::pytext::round4(ratio),
+                "overlap": lattice_base::pytext::round4(ratio),
                 "explicit": explicit,
             }));
         }
@@ -620,9 +620,9 @@ pub fn assess_answer_grounding(
         .filter(|c| c.polarity_mismatch)
         .count();
     let claim_verification = json!({
-        "claim_support_ratio": lattice_core::pytext::round4(claim_verdict.claim_support_ratio),
-        "citation_precision": lattice_core::pytext::round4(claim_verdict.citation_precision),
-        "citation_recall": lattice_core::pytext::round4(claim_verdict.citation_recall),
+        "claim_support_ratio": lattice_base::pytext::round4(claim_verdict.claim_support_ratio),
+        "citation_precision": lattice_base::pytext::round4(claim_verdict.citation_precision),
+        "citation_recall": lattice_base::pytext::round4(claim_verdict.citation_recall),
         "superseded_citation_leaks": claim_verdict.superseded_citation_leaks,
         "numeric_mismatches": numeric_mismatches,
         "polarity_mismatches": polarity_mismatches,
@@ -635,7 +635,7 @@ pub fn assess_answer_grounding(
             "label": "근거 있음",
             "source_ids": source_ids,
             "cited": cited,
-            "overlap": lattice_core::pytext::round4(best_overlap),
+            "overlap": lattice_base::pytext::round4(best_overlap),
             "reason": Value::Null,
             "claim_verification": claim_verification,
         });
@@ -645,7 +645,7 @@ pub fn assess_answer_grounding(
         "label": "근거 없음",
         "source_ids": [],
         "cited": [],
-        "overlap": lattice_core::pytext::round4(best_overlap),
+        "overlap": lattice_base::pytext::round4(best_overlap),
         "reason": "답변이 검색된 출처의 내용을 사용하지 않았습니다",
         "claim_verification": claim_verification,
     })

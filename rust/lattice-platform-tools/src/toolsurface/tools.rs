@@ -141,7 +141,7 @@ pub struct ToolsState {
     pub workspace: Workspace,
     pub brain_dir: PathBuf,
     pub require_auth: bool,
-    pub worker: Option<lattice_core::worker::WorkerSeamClient>,
+    pub worker: Option<lattice_inference::worker::WorkerSeamClient>,
     pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
 }
 
@@ -157,7 +157,7 @@ impl ToolsState {
         }
     }
 
-    pub fn with_worker(mut self, worker: lattice_core::worker::WorkerSeamClient) -> Self {
+    pub fn with_worker(mut self, worker: lattice_inference::worker::WorkerSeamClient) -> Self {
         self.worker = Some(worker);
         self
     }

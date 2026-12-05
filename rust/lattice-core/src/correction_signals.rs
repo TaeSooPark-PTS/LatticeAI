@@ -4,8 +4,8 @@ use rusqlite::{params_from_iter, Connection};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::db::CoreError;
 use crate::learning_loop::{node_effective_workspace, CorrectionTargetKind};
+use lattice_store::CoreError;
 
 pub const FEEDBACK_FIELD: &str = "feedback";
 const ID_BATCH: usize = 400;

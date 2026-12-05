@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use lattice_core::round6;
+use lattice_base::pytext::round6;
 use serde_json::{json, Value};
 
 use crate::bm25::reasoning_paths::{

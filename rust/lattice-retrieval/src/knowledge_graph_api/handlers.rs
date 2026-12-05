@@ -106,7 +106,7 @@ pub(crate) async fn graph_route(
     };
     let now = crate::routes::naive_local_now();
     let layout = (query.raw("layout") == Some("precomputed")).then(|| state.graph_layout.clone());
-    let dim = crate::graph_layout::LayoutDim::from_query(query.raw("dim"));
+    let dim = lattice_retrieval_engine::graph_layout::LayoutDim::from_query(query.raw("dim"));
     match read(&state, move |conn| {
         graph_view_with_layout(conn, limit, &scope, now, layout.as_deref(), dim)
     })
@@ -162,7 +162,7 @@ pub(crate) async fn search_route(
         return ok(&serde_json::to_value(payload).unwrap_or(Value::Null));
     }
     match read(&state, move |conn| {
-        let mut payload = crate::keyword::search(
+        let mut payload = lattice_retrieval_engine::keyword::search(
             conn,
             &q,
             limit,

@@ -12,7 +12,6 @@ pub use audit::JsonlAuditSink;
 pub use client::IpcClient;
 pub use keychain::{secret_ref_from_json, KeychainSecretStore};
 pub use lattice_harness_api::API_VERSION;
-pub use lattice_ipc_proto::{current_uid, fsutil};
 pub use migration::{
     migrate_plaintext_secrets, restore_plaintext_secrets, MigratedSecret, MigrationReport,
     RestoreReport, SecretLocation, MIGRATION_RECORD_FILE, SECRET_SERVICE,

@@ -2,7 +2,7 @@ use lattice_core::graph_write::types::{
     CurateNoiseRequest, CurateRequest, ImportRequest, IngestEventRequest, RebuildRequest,
 };
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use serde_json::{json, Map, Value};
 
 pub fn is_writer_op(op: &str) -> bool {

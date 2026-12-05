@@ -27,7 +27,7 @@ impl IpcServerConfig {
         Self {
             socket_path: socket_path(data_dir, role),
             role,
-            expected_uid: crate::current_uid(),
+            expected_uid: lattice_ipc_proto::current_uid(),
         }
     }
 
@@ -35,7 +35,7 @@ impl IpcServerConfig {
         Self {
             socket_path: socket_path.into(),
             role,
-            expected_uid: crate::current_uid(),
+            expected_uid: lattice_ipc_proto::current_uid(),
         }
     }
 
@@ -92,7 +92,7 @@ impl IpcServer {
 
     pub async fn start(self) -> HarnessResult<IpcServerHandle> {
         let path = self.config.socket_path.clone();
-        let listener = Listener::bind(&path, crate::current_uid())?;
+        let listener = Listener::bind(&path, lattice_ipc_proto::current_uid())?;
         let shared = Arc::new(Shared {
             role: self.config.role,
             expected_uid: self.config.expected_uid,

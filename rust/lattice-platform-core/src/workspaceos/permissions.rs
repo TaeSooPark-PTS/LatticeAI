@@ -75,7 +75,7 @@ impl PermissionGateway {
     pub fn open(data_dir: &Path) -> Self {
         Self {
             approvals: Arc::new(Mutex::new(HashMap::new())),
-            queue_file: data_dir.join(lattice_core::db::tables::state_files::PERMISSION_QUEUE),
+            queue_file: data_dir.join(lattice_store::tables::state_files::PERMISSION_QUEUE),
             queue_lock: Arc::new(Mutex::new(())),
             monitor_secret: std::env::var("LATTICEAI_PERMISSION_SECRET")
                 .ok()

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-agent-parse = { workspace = true }
 axum = { workspace = true }
 getrandom = { workspace = true }
 lattice-agent = { workspace = true }

@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
 use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval::bm25::{
+use lattice_retrieval_engine::bm25::{
     hybrid_bm25_vector_graph_search, GraphRagOptions, QueryVectorOverride,
 };
-use lattice_retrieval::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 use lattice_retrieval_eval::rag_eval_dataset::{
     seed_versioned_dataset, UpdatedAtMode, VersionedRagDataset,
 };

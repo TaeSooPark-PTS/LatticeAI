@@ -5,10 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-inference = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 lattice-core = { workspace = true }
 lattice-extract = { workspace = true }
 lattice-hnsw = { workspace = true }
-lattice-auth = { workspace = true }
 lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }

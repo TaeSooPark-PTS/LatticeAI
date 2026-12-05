@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use lattice_harness_api::tool::{BreakerAction, FailureSignature};
 use serde_json::Value;
 
-use crate::runtime::{canonical_json, sha256_hex};
+use lattice_base::runtime::{canonical_json, sha256_hex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BreakerConfig {

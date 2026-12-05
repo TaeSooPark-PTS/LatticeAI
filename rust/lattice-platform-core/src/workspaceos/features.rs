@@ -9,13 +9,14 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::body::{optional, parse_model, required};
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::messages;
+use lattice_base::messages;
 use serde_json::{json, Map, Value};
 
 use crate::adminops::admin;
-use crate::adminops::admin::{
-    append_audit_event, audit_log_path, json_ok, language_from, message_error,
+use crate::{
+    adminops::admin::json_ok, adminops::admin::language_from, adminops::admin::message_error,
 };
+use lattice_audit::audit::{append_audit_event, audit_log_path};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/features"),

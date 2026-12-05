@@ -71,7 +71,7 @@ pub fn build_insights(sample: &Sample, generated_at: &str, now_utc: f64) -> Orde
         .iter()
         .take(3)
         .filter_map(|node| {
-            let title = lattice_core::pytext::strip(&pyutil::field_text(node, "title"));
+            let title = lattice_base::pytext::strip(&pyutil::field_text(node, "title"));
             if title.is_empty() {
                 return None;
             }
@@ -360,7 +360,7 @@ mod tests {
     }
 
     fn stamp(days_ago: f64) -> String {
-        let secs = sampling::now_utc_secs() - days_ago * 86_400.0;
+        let secs = lattice_retrieval_state::shared::now_utc_secs() - days_ago * 86_400.0;
         iso_of(secs).to_string()
     }
 
@@ -401,7 +401,11 @@ mod tests {
 
     #[test]
     fn the_digest_counts_windows_and_grounds_its_questions_in_real_titles() {
-        let digest = build_insights(&sample(), "@ts", sampling::now_utc_secs());
+        let digest = build_insights(
+            &sample(),
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(digest.get("window_days"), Some(&Value::from(7)));
         let activity = digest.get("activity").expect("activity");
         assert_eq!(activity["recent_nodes"], 5);
@@ -433,13 +437,21 @@ mod tests {
             edges: Vec::new(),
             available: true,
         };
-        let digest = build_insights(&sample, "@ts", sampling::now_utc_secs());
+        let digest = build_insights(
+            &sample,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(
             digest.get("suggested_questions"),
             Some(&serde_json::json!([]))
         );
         assert_eq!(digest.get("graph_available"), Some(&Value::Bool(true)));
-        let empty = build_insights(&Sample::default(), "@ts", sampling::now_utc_secs());
+        let empty = build_insights(
+            &Sample::default(),
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(empty.get("graph_available"), Some(&Value::Bool(false)));
         assert_eq!(empty.get("activity").expect("activity")["recent_nodes"], 0);
     }
@@ -451,7 +463,7 @@ mod tests {
             &[serde_json::json!({"kind": "x"})],
             5,
             "@ts",
-            sampling::now_utc_secs(),
+            lattice_retrieval_state::shared::now_utc_secs(),
         );
         let beds = garden.get("beds").expect("beds");
         assert_eq!(beds["recent"]["count"], 4, "the Chunk is not a plant");
@@ -469,10 +481,22 @@ mod tests {
 
     #[test]
     fn an_explicit_zero_limit_clamps_to_one_rather_than_re_expanding() {
-        let garden = build_garden(&sample(), &[], 0, "@ts", sampling::now_utc_secs());
+        let garden = build_garden(
+            &sample(),
+            &[],
+            0,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         let beds = garden.get("beds").expect("beds");
         assert_eq!(beds["recent"]["items"].as_array().expect("items").len(), 1);
-        let wide = build_garden(&sample(), &[], 500, "@ts", sampling::now_utc_secs());
+        let wide = build_garden(
+            &sample(),
+            &[],
+            500,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(
             wide.get("beds").expect("beds")["recent"]["items"]
                 .as_array()
@@ -480,7 +504,13 @@ mod tests {
                 .len(),
             4
         );
-        let negative = build_garden(&sample(), &[], -9, "@ts", sampling::now_utc_secs());
+        let negative = build_garden(
+            &sample(),
+            &[],
+            -9,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(
             negative.get("beds").expect("beds")["stale"]["items"]
                 .as_array()
@@ -492,7 +522,13 @@ mod tests {
 
     #[test]
     fn an_unavailable_graph_produces_empty_beds_and_says_so() {
-        let garden = build_garden(&Sample::default(), &[], 8, "@ts", sampling::now_utc_secs());
+        let garden = build_garden(
+            &Sample::default(),
+            &[],
+            8,
+            "@ts",
+            lattice_retrieval_state::shared::now_utc_secs(),
+        );
         assert_eq!(garden.get("available"), Some(&Value::Bool(false)));
         let beds = garden.get("beds").expect("beds");
         for name in ["recent", "contradictions", "stale", "frequent"] {

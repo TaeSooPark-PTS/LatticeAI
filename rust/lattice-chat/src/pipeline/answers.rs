@@ -7,11 +7,14 @@ use lattice_auth::OrderedMap;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
-use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
-use crate::cloud::{
-    budget_for, cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, scope_key,
-    settle_budget, try_reserve_budget, CloudProvider, CloudTurnResult, MinimalContext,
+use crate::cloud::MinimalContext;
+use lattice_chat_core::boundary::{
+    resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode,
 };
+use lattice_chat_core::cloud::{
+    cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
+};
+use lattice_core::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
 
 fn token_frame(piece: String, model: &str) -> Value {
     let mut token = OrderedMap::new();
@@ -50,15 +53,15 @@ impl Drop for BudgetReservation {
         }
     }
 }
-use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
 use crate::history::json_body;
-use crate::inference::ChatGate;
 use crate::intents::{persist_entry, HistoryMeta};
-use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use crate::stream::frame_channel;
+use lattice_chat_core::contracts::ChatRequest;
+use lattice_chat_core::inference::ChatGate;
+use lattice_chat_core::sse::{data_frame, stream_response, DONE};
+use lattice_chat_core::stream::frame_channel;
 
 use super::model::collect_completion;
 use super::{now_secs, utc_now};
@@ -130,7 +133,7 @@ pub(crate) async fn document_response(
                 temperature,
                 None,
                 true,
-                crate::worker::ChatLayout::Legacy,
+                lattice_chat_core::worker::ChatLayout::Legacy,
             )
             .await;
             if !full.is_empty() {
@@ -227,7 +230,7 @@ pub(crate) async fn document_response(
         temperature,
         None,
         true,
-        crate::worker::ChatLayout::Legacy,
+        lattice_chat_core::worker::ChatLayout::Legacy,
     )
     .await;
     if !footnote.is_empty() {
@@ -349,7 +352,7 @@ pub(crate) async fn hybrid_response(
         return None;
     }
     let key = scope_key(effective_email, workspace_id);
-    let cloud_question = lattice_core::redact_pii_and_secrets(&question);
+    let cloud_question = lattice_base::redact::redact_pii_and_secrets(&question);
     let token_estimate = crate::cloud::estimated_prompt_tokens(&question, &minimal.compact_text);
     let (budget, reservation) = match try_reserve_budget(&key, token_estimate) {
         Ok((budget, reserved)) => (budget, BudgetReservation::new(&key, reserved)),
@@ -547,7 +550,7 @@ pub(crate) async fn hybrid_response(
 
 fn hybrid_context_frame(
     minimal: &MinimalContext,
-    budget: &crate::cloud::TokenBudget,
+    budget: &lattice_core::cloud_budget::TokenBudget,
     reason: EscalationReason,
 ) -> OrderedMap {
     let mut context_frame = OrderedMap::new();

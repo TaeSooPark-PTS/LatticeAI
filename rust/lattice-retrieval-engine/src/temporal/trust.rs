@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use lattice_base::pytext::safe_loads;
 use lattice_core::correction_signals::CorrectionSignals;
 use lattice_core::graph_write::frontmatter::FRONTMATTER_FIELD;
-use lattice_core::{safe_loads, CoreError};
+use lattice_store::CoreError;
 use rusqlite::{params_from_iter, Connection};
 use serde_json::{json, Map, Value};
 

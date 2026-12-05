@@ -346,7 +346,7 @@ pub fn content_terms(text: &str) -> Vec<String> {
         if STOPWORDS.contains(&lower.as_str()) {
             continue;
         }
-        let stem = crate::concepts::strip_korean_particle(token);
+        let stem = lattice_extract::concepts::strip_korean_particle(token);
         let stem_lower = stem.to_lowercase();
         if STOPWORDS.contains(&stem_lower.as_str()) {
             continue;
@@ -408,7 +408,7 @@ pub fn is_follow_up(message: &str) -> bool {
     let korean_ellipsis = ["은", "는", "은요", "는요"]
         .iter()
         .any(|tail| bare.ends_with(tail))
-        && bare.chars().any(crate::concepts::is_hangul);
+        && bare.chars().any(lattice_extract::concepts::is_hangul);
     if korean_ellipsis && terms <= FOLLOW_UP_MAX_TERMS {
         return true;
     }

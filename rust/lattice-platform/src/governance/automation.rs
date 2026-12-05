@@ -1,21 +1,21 @@
-use crate::governance::review_queue;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{Identity, OrderedMap};
+use lattice_platform_state::review_queue;
 use serde_json::{json, Value};
 
 mod mining;
 
-use crate::governance::review_queue::{
+use crate::governance::workflow_designer::{self, ToolContext};
+use lattice_platform_state::review_queue::{
     create_workflow, daily_memory_digest_definition, gate_read, gate_write, get_workflow,
     http_detail, json_ok, list_agent_runs, list_workflow_runs, list_workflows, now_iso,
     parse_object, require_field, require_user, string_field, update_workflow_metadata,
     GovernanceState, ReviewError,
 };
-use crate::governance::workflow_designer::{self, ToolContext};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/activity/runs"),

@@ -5,11 +5,12 @@ use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_core::redact::redact_secret_text;
+use lattice_base::redact::redact_secret_text;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
-use lattice_auth::http_reply::{self, detail, parse_json_object};
+use lattice_auth::http_reply;
+use lattice_auth::http_reply::{detail, parse_json_object};
 
 use super::share::{
     belongs_to_other_workspace, emit_portability_audit, foreign_conversation_nodes,
@@ -414,7 +415,7 @@ fn collect(
 
 fn build_vault(db: &Path, scope: &Scope) -> Result<(Vec<u8>, VaultCounts), String> {
     let (notes, links, counts) = if db.exists() {
-        let conn = lattice_core::db::open_read_only(db).map_err(|e| e.to_string())?;
+        let conn = lattice_store::open_read_only(db).map_err(|e| e.to_string())?;
         let snapshot = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         collect(&snapshot, scope, LIMITS)?
     } else {

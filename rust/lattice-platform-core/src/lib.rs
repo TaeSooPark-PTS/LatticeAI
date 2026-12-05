@@ -2,7 +2,6 @@
 
 pub mod adminops;
 pub mod governance;
-pub use lattice_auth::http_reply;
 pub mod modelops;
 pub mod shell;
 pub mod workspaceos;

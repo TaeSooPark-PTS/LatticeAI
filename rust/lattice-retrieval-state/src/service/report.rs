@@ -182,7 +182,7 @@ fn recent_memories(snapshot: &Snapshot, limit: usize) -> Value {
         row.insert("kind", Value::String(nonempty_or(item, "kind", "memory")));
         row.insert(
             "content",
-            Value::String(lattice_core::truncate_chars(
+            Value::String(lattice_base::pytext::truncate_chars(
                 text_or(item, "content", ""),
                 320,
             )),

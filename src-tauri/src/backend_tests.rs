@@ -1,6 +1,6 @@
 use super::*;
 use crate::topology::{DIRECT_ENV, NO_BACKEND_ENV, ORIGIN_ENV, PORT_ENV};
-use lattice_host::supervisor::StaticProbe;
+use lattice_supervisor::StaticProbe;
 
 fn backend(probe: StaticProbe) -> DesktopBackend {
     DesktopBackend::with_probe(Arc::new(probe)).expect("backend")

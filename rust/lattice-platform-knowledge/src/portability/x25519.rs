@@ -1,7 +1,7 @@
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 
-use crate::network::DeviceIdentity;
+use lattice_platform_state::device_identity::DeviceIdentity;
 
 type FieldElem = [i64; 16];
 

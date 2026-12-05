@@ -13,7 +13,7 @@ use super::run::{self, Acknowledgement, CompletedRun};
 use super::runs_store;
 use super::store::{self, Change, Create, Owner, Update};
 use crate::search_api::{detail, engine_error, RetrievalApiState};
-use crate::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/collections"),

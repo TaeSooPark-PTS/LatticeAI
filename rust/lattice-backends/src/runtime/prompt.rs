@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 
 pub const BRAND_NAME: &str = "Lattice AI";
 
-pub use lattice_core::chat_layout::SYSTEM_PROMPT;
+use lattice_base::chat_layout::SYSTEM_PROMPT;
 
 pub const CITATION_INSTRUCTION: &str = "The Context section above contains retrieved sources.
 Ground your claims in those sources and cite them inline as [1], [2], ... matching the order they appear in the Context.

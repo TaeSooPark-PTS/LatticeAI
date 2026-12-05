@@ -1,4 +1,4 @@
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 

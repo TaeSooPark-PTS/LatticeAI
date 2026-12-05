@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{Connection, Row, ToSql};
 use serde_json::Value;
@@ -307,7 +307,7 @@ pub fn changed_edges_for(
 }
 
 pub fn messages(conn: &Connection, user_email: &str, workspace: Option<&str>) -> Vec<MessageRow> {
-    let user = lattice_core::pytext::strip(user_email);
+    let user = lattice_base::pytext::strip(user_email);
     let user: Option<String> = (!user.is_empty()).then_some(user);
     let params: [(&str, &dyn ToSql); 2] = [(":workspace", &workspace), (":user", &user)];
     read(conn, MESSAGES_SQL, &params, |row| {

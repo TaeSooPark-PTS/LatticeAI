@@ -3,8 +3,8 @@ use std::sync::{Arc, OnceLock};
 
 use lattice_agent::tools::pointer::{PointerActuator, PointerFuture};
 use lattice_computer::{AtomicKillSwitch, ComputerUse, TccState};
+use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness::computer::ComputerUseDriver;
-use lattice_harness::policy::DefaultPolicyEngine;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{ComputerStep, InputEvent, KillSwitch, PostCondition};
 use lattice_harness_api::ids::RunId;

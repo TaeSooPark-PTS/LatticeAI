@@ -324,7 +324,7 @@ fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
     assert_eq!(wire[0].role, "system");
     assert_eq!(
         wire[0].content,
-        lattice_core::chat_layout::turn_system(true)
+        lattice_base::chat_layout::turn_system(true)
     );
     assert_eq!(wire[1].role, "user");
     assert_eq!(
@@ -374,7 +374,7 @@ fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
 
 #[test]
 fn consecutive_chat_turns_extend_the_previous_prompt_without_rewriting_it() {
-    use lattice_core::chat_layout::{history_window, HistoryMessage, HistoryRole};
+    use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
 
     let mut stored: Vec<HistoryMessage> = Vec::new();
     let mut previous: Option<Vec<WireMessage>> = None;

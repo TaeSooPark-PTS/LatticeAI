@@ -1,15 +1,15 @@
 use std::collections::{BTreeSet, HashSet};
 
-use lattice_core::pytext::{clean_text, recency_score, round4, safe_loads, truncate_chars};
+use lattice_base::pytext::{clean_text, recency_score, round4, safe_loads, truncate_chars};
 use lattice_core::read::{filter_scoped_nodes, node_row_from, read_tables, NodeRow};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
-use crate::concepts::topic_candidates;
 use crate::keyword::search;
 use crate::service::Scope;
 use crate::shape::{haystack, json_opt};
+use lattice_extract::concepts::topic_candidates;
 
 const DOCGEN_TYPES_SQL: &str = "'Document', 'File', 'CodeFile', 'SlideDeck', \
      'Spreadsheet', 'Image', 'ImageText', 'Audio', \
@@ -476,7 +476,7 @@ mod tests {
     }
 
     fn now() -> f64 {
-        lattice_core::parse_iso(Some("2026-08-01T12:00:00")).unwrap()
+        lattice_base::pytext::parse_iso(Some("2026-08-01T12:00:00")).unwrap()
     }
 
     #[test]

@@ -32,7 +32,7 @@ impl SandboxConfig {
     }
 
     pub fn from_env() -> Self {
-        Self::new(lattice_core::paths::data_dir())
+        Self::new(lattice_base::paths::data_dir())
     }
 
     pub fn with_tool_dirs(mut self, dirs: Vec<PathBuf>) -> Self {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lattice_host::gateway::{bind_loopback, serve_gateway, GatewayState};
-use lattice_host::supervisor::{StaticProbe, Supervisor, SupervisorConfig, WorkerMode};
+use lattice_supervisor::{StaticProbe, Supervisor, SupervisorConfig, WorkerMode};
 
 async fn gateway(supervisor: &Supervisor) -> (String, tokio::task::JoinHandle<()>) {
     let listener = bind_loopback("127.0.0.1:0".parse().unwrap()).await.unwrap();

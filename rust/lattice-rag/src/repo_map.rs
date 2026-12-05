@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use lattice_core::tokens::{char_token_quarters, quarters_to_tokens};
+use lattice_base::tokens::{char_token_quarters, quarters_to_tokens};
 use lattice_harness_api::retrieval::{RepoMap, RepoMapRequest, SymbolRef};
 
 use crate::code_graph::{normalize_relative, RepoIndex};

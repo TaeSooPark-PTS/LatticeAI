@@ -1,4 +1,5 @@
 use super::*;
+use lattice_core::bm25_stats::tokenize_bm25_cjk;
 use lattice_core::LocalEmbeddingModel;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -302,10 +303,10 @@ fn sidecar_cache_reuses_unchanged_nodes_and_handles_incremental_updates() {
 
 #[test]
 fn graph_writer_persists_bm25_node_stats_and_read_only_sidecar_hydrates_without_retokenizing() {
-    use lattice_core::db::Store;
     use lattice_core::graph_write::types::{EdgeSpec, NodeSpec};
     use lattice_core::graph_write::GraphWriter;
-    use lattice_core::open_read_only;
+    use lattice_store::open_read_only;
+    use lattice_store::Store;
     use std::sync::Arc;
 
     let dir = tempfile::tempdir().unwrap();
@@ -452,7 +453,7 @@ fn sidecar_works_on_readonly_db_without_bm25_node_stats_table() {
         .unwrap();
     }
 
-    let ro = lattice_core::open_read_only(&db_path).unwrap();
+    let ro = lattice_store::open_read_only(&db_path).unwrap();
     let hits = bm25f_search(
         &ro,
         "Frozen Golden",

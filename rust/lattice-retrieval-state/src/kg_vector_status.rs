@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lattice_auth::OrderedMap;
-use lattice_core::{safe_loads, CoreError};
+use lattice_base::pytext::safe_loads;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -66,8 +67,8 @@ fn embedder_status(conn: &Connection, model_id: &str, dim: i64) -> OrderedMap {
 
 pub fn index_status(conn: &Connection, db_path: &str) -> Result<OrderedMap, CoreError> {
     let model = lattice_core::LocalEmbeddingModel::from_env();
-    let explicit_contract: Option<lattice_core::embedding_contract::EmbeddingIndexContract> = conn
-        .query_row(
+    let explicit_contract: Option<lattice_inference::embedding_contract::EmbeddingIndexContract> =
+        conn.query_row(
             "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
             [],
             |row| row.get::<_, String>(0),
@@ -194,7 +195,7 @@ pub fn index_status(conn: &Connection, db_path: &str) -> Result<OrderedMap, Core
     let coverage_ratio = if items.is_empty() {
         1.0
     } else {
-        lattice_core::pytext::round_to(ready as f64 / items.len() as f64, 6)
+        lattice_base::pytext::round_to(ready as f64 / items.len() as f64, 6)
     };
     let operations = recent_operations(conn)?;
     let embedder = embedder_status(conn, &model_id, dim);
@@ -205,7 +206,7 @@ pub fn index_status(conn: &Connection, db_path: &str) -> Result<OrderedMap, Core
     scale.insert("coverage_ratio", Value::from(coverage_ratio));
     scale.insert(
         "coverage_percent",
-        Value::from(lattice_core::pytext::round_to(coverage_ratio * 100.0, 2)),
+        Value::from(lattice_base::pytext::round_to(coverage_ratio * 100.0, 2)),
     );
     scale.insert("source_items", Value::from(items.len() as i64));
     scale.insert("ready_items", Value::from(ready));
@@ -340,11 +341,11 @@ fn latency_budget(operations: &[Value]) -> Value {
             let total = row.get("items_total").and_then(Value::as_i64).unwrap_or(0);
             budget.insert(
                 "last_rebuild_duration_ms",
-                Value::from(lattice_core::pytext::round_to(duration, 2)),
+                Value::from(lattice_base::pytext::round_to(duration, 2)),
             );
             budget.insert(
                 "last_items_per_second",
-                Value::from(lattice_core::pytext::round_to(
+                Value::from(lattice_base::pytext::round_to(
                     total as f64 / (duration / 1000.0),
                     2,
                 )),

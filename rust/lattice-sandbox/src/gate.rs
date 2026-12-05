@@ -10,7 +10,7 @@ use crate::checkers::{self, Checker};
 use crate::config::SandboxConfig;
 use crate::fsutil::{blocking, canonical_dir, relative_to, resolve_in_root};
 
-pub use lattice_code_grammar::CodeLanguage as GrammarLanguage;
+use lattice_code_grammar::CodeLanguage as GrammarLanguage;
 
 #[derive(Debug, Clone)]
 pub struct TreeSitterGate {

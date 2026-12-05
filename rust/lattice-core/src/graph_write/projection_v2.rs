@@ -1,11 +1,12 @@
 use rusqlite::{ToSql, Transaction};
 use serde_json::Value;
 
-use crate::db::CoreError;
-use crate::pytext::safe_loads;
+use lattice_base::pytext::safe_loads;
+use lattice_store::CoreError;
 
-use super::pyaux::{py_dumps, py_str, sha256_text, truthy};
 use super::taxonomy::{edge_type_from_legacy, node_type_from_legacy};
+use super::{pyaux::py_dumps, pyaux::py_str, pyaux::truthy};
+use lattice_base::runtime::sha256_text;
 
 pub(crate) struct NodeProjection<'a> {
     pub node_id: &'a str,

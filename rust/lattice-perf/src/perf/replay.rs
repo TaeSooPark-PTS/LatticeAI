@@ -1,9 +1,9 @@
 use lattice_agent::kernel::agentloop::execution::prompt::ExecutorFrame;
 use lattice_agent::kernel::agentloop::{LoopDeps, RunRequest, Runtime};
-use lattice_agent::kernel::profile::STANDARD;
 use lattice_agent::kernel::state::AgentRunContext;
 use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent_parse::profile::STANDARD;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::ids::ToolCallId;

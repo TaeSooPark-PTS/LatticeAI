@@ -4,7 +4,7 @@ use axum::extract::Query;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use lattice_core::parse_iso;
+use lattice_base::pytext::parse_iso;
 use serde_json::{Map, Value};
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;

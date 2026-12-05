@@ -60,11 +60,11 @@ mod tests {
 
     use std::sync::Arc;
 
-    use lattice_core::db::Store;
     use lattice_core::graph_write::chunk_parents::PARENT_INDEX_FIELD;
     use lattice_core::graph_write::types::{ChunkParentPiece, ChunkPiece, IngestContentRequest};
     use lattice_core::graph_write::GraphWriter;
     use lattice_core::LocalEmbeddingModel;
+    use lattice_store::Store;
     use serde_json::Map;
 
     use crate::context::{assemble_context, ContextRequest};

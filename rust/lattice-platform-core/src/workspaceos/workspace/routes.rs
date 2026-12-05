@@ -5,7 +5,7 @@ use axum::extract::FromRef;
 use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 
 use super::computer::VsCodePresence;
 use super::deps::WorkspaceDeps;

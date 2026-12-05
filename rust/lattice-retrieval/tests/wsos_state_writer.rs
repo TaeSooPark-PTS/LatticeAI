@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use lattice_api_memory::memory_api::wsos::{
+use lattice_retrieval_state::wsos::{
     delete_memory, install_state_writer, mutate_state, record_review_event, save_state,
     state_writer, StateWriter, REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT,
     REVIEW_TIMELINE_AREA,
@@ -53,9 +53,8 @@ fn every_state_write_goes_through_the_installed_owner() {
     );
 
     let scratch = tempfile::tempdir().expect("tempdir");
-    let store = Arc::new(
-        lattice_core::db::Store::open(&scratch.path().join("unused.sqlite")).expect("store"),
-    );
+    let store =
+        Arc::new(lattice_store::Store::open(&scratch.path().join("unused.sqlite")).expect("store"));
     let dir = scratch.path();
 
     assert!(delete_memory(&store, dir, "m1").expect("delete"));

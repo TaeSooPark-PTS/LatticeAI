@@ -7,7 +7,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_ipc_proto::{SOCKET_DIR_MODE, SOCKET_MODE};
 use tokio::net::{UnixListener, UnixStream};
 
-use crate::fsutil::{ensure_private_dir, storage};
+use lattice_ipc_proto::fsutil::{ensure_private_dir, storage};
 
 pub(crate) type Stream = UnixStream;
 

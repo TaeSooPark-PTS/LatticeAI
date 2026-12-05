@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::{RunRequest, Runtime, GIT_ROLLBACK_TIMEOUT_SECS};
 use crate::kernel::state::{AgentRunContext, AgentState};
-use crate::parse::pystr::{is_truthy, py_list_repr, py_str};
+use lattice_agent_parse::parse::pystr::{is_truthy, py_list_repr, py_str};
 
 impl Runtime {
     fn snapshot_for(ctx: &AgentRunContext, path: &str) -> Option<Value> {
@@ -60,7 +60,7 @@ impl Runtime {
             Ok(Ok(output)) => json!({
                 "path": path,
                 "ok": output.status.success(),
-                "stderr": crate::parse::pystr::char_slice(
+                "stderr": lattice_agent_parse::parse::pystr::char_slice(
                     &String::from_utf8_lossy(&output.stderr), 200,
                 ),
             }),

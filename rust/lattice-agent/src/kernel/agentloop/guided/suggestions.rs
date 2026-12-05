@@ -3,8 +3,8 @@ use serde_json::Value;
 use super::*;
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::{AgentRunContext, AgentState};
-use crate::parse::pystr::{is_truthy, py_str};
 use crate::tools::catalog::{ArgKind, CatalogEntry};
+use lattice_agent_parse::parse::pystr::{is_truthy, py_str};
 
 impl Runtime {
     pub(in crate::kernel::agentloop::guided) fn suggested_arg(

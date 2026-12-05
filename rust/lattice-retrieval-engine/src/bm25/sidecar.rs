@@ -6,7 +6,8 @@ use lattice_core::bm25_stats::{
     NodeBm25Stats,
 };
 use lattice_core::intern::{Symbol, SymbolTable};
-use lattice_core::{CoreError, NodeRow};
+use lattice_core::NodeRow;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 
 use crate::service::Scope;

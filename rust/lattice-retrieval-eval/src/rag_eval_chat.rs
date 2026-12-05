@@ -1,41 +1,43 @@
 use std::collections::BTreeMap;
 
-use lattice_core::{parse_iso, CoreError, LocalEmbeddingModel};
+use lattice_base::pytext::parse_iso;
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::bm25::QueryVectorOverride;
-use crate::context::{
-    fetch_limit_for, finalize_knowledge, knowledge_search_ranked, ContextRequest,
-};
-use crate::mmr::{diversify, DiversityConfig};
-use crate::query_plan::{plan_query, QueryPlan};
 use crate::rag_eval::{ndcg_at_k, recall_at_k};
 use crate::rag_eval_dataset::{
     eval_passage_text, seed_versioned_dataset_with, EvalEmbeddings, UpdatedAtMode,
     VersionedRagDataset,
 };
-use crate::rerank::{
+use lattice_retrieval_engine::bm25::QueryVectorOverride;
+use lattice_retrieval_engine::context::{
+    fetch_limit_for, finalize_knowledge, knowledge_search_ranked, ContextRequest,
+};
+use lattice_retrieval_engine::mmr::{diversify, DiversityConfig};
+use lattice_retrieval_engine::query_plan::{plan_query, QueryPlan};
+use lattice_retrieval_engine::rerank::{
     apply_rerank_scores, rerank_candidate_count, rerank_candidate_documents, RerankConfig,
 };
-use crate::self_rag::{assess, is_evidence, requires_grounding};
-use crate::temporal::TemporalRanking;
+use lattice_retrieval_engine::self_rag::{assess, is_evidence, requires_grounding};
+use lattice_retrieval_engine::temporal::TemporalRanking;
 
 pub const CHAT_EVAL_NOW: &str = "2026-11-27T00:00:00";
 pub const CHAT_EVAL_LIMIT: usize = 5;
 pub const FIRST_PASS: &str = "first";
 pub const EXPANDED_PASS: &str = "expanded";
 pub const PROCESS_FLAGS: [&str; 9] = [
-    crate::expansion::GRAPH_EXPANSION_ENV,
-    crate::expansion::FUSION_RRF_ENV,
-    crate::bm25::BM25F_ENV,
+    lattice_retrieval_engine::expansion::GRAPH_EXPANSION_ENV,
+    lattice_retrieval_engine::expansion::FUSION_RRF_ENV,
+    lattice_retrieval_engine::bm25::BM25F_ENV,
     "LATTICEAI_FUSION_STRATEGY",
-    crate::policy::QUERY_REWRITE_ENV,
-    crate::rerank::RERANK_ENV,
-    crate::rerank::RERANK_CANDIDATES_ENV,
-    crate::rerank::RERANK_PROMOTE_ENV,
-    crate::self_rag::SELF_RAG_ENV,
+    lattice_retrieval_engine::policy::QUERY_REWRITE_ENV,
+    lattice_retrieval_engine::rerank::RERANK_ENV,
+    lattice_retrieval_engine::rerank::RERANK_CANDIDATES_ENV,
+    lattice_retrieval_engine::rerank::RERANK_PROMOTE_ENV,
+    lattice_retrieval_engine::self_rag::SELF_RAG_ENV,
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -176,8 +178,10 @@ pub fn chat_query_plan(
     ranking: &TemporalRanking,
 ) -> (QueryPlan, String) {
     let plan = plan_query(query, &[]);
-    let search_text = crate::temporal::search_text_for(&plan.standalone, now_secs, ranking);
-    let embed_text = crate::query_embed::effective_hybrid_query(&search_text, false);
+    let search_text =
+        lattice_retrieval_engine::temporal::search_text_for(&plan.standalone, now_secs, ranking);
+    let embed_text =
+        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
     (plan, embed_text)
 }
 
@@ -315,7 +319,7 @@ impl ChatEvalRun<'_> {
     }
 
     fn sufficient(&self, plan: &QueryPlan, request: &ContextRequest, found: &Found) -> bool {
-        let parents = crate::context_parents::parents_for_payload(
+        let parents = lattice_retrieval_engine::context_parents::parents_for_payload(
             self.conn,
             &found.payload,
             found.matches().len() as i64,

@@ -1,8 +1,8 @@
-use lattice_core::db::CoreError;
-use lattice_core::embeddings::EmbeddingIndexContract;
-use lattice_core::graph_write::pyaux::sha256_text;
+use lattice_base::runtime::sha256_text;
 use lattice_core::graph_write::types::{IngestContentRequest, IngestionRecord, SuppliedVector};
 use lattice_core::graph_write::{GraphWriter, RevisionReplace};
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_store::CoreError;
 use rusqlite::params;
 use serde_json::{json, Map, Value};
 

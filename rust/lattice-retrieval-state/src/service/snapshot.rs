@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use lattice_auth::OrderedMap;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -46,7 +46,7 @@ impl Snapshot {
         let snapshots = wsos::list_memory_snapshots(&state, workspace_id, 200);
         let conversations = conversations_from(history);
         let scoped_conversations = scoped_conversations(&conversations, user_email, workspace_id);
-        let db_path = data_dir.join(lattice_core::DB_FILE_NAME);
+        let db_path = data_dir.join(lattice_base::paths::DB_FILE_NAME);
         let db_display = db_path.display().to_string();
         let (stats, index) = if graph_enabled {
             (

@@ -1,19 +1,18 @@
 use std::path::Path;
 
-use lattice_core::embeddings::EmbeddingIndexContract;
 use lattice_core::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
-use lattice_core::worker::WorkerSeamClient;
 use lattice_core::IngestStatus;
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};
 
-pub use lattice_core::worker::DEFAULT_TIMEOUT;
-pub use lattice_ingest_core::incremental_sync::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
+use lattice_ingest_core::incremental_sync::{NOTE_SOURCE_TYPE, PIPELINE_NAME};
 pub const INGEST_INFLIGHT: usize = 4;
 
 #[derive(Debug)]
@@ -212,8 +211,12 @@ impl NoteIngestor {
         }
         let enrichment = note.enrichment_text();
         let mime = enrich::mime_hint(&note.title).unwrap_or_default();
-        let chunk_set =
-            crate::chunk_pieces::chunk_set_for(&note.content, &note.title, &mime, &note.title);
+        let chunk_set = lattice_ingest_core::chunk_pieces::chunk_set_for(
+            &note.content,
+            &note.title,
+            &mime,
+            &note.title,
+        );
         let parents = chunk_set.parents.clone();
         let mut embed_texts = Vec::with_capacity(chunk_set.children.len() + 1);
         embed_texts.push(enrichment.clone());
@@ -250,11 +253,11 @@ impl NoteIngestor {
             } else {
                 graph.ingest_content_superseding(&request)?
             };
-            let overlay = crate::sections::build_overlay(
+            let overlay = lattice_ingest_core::sections::build_overlay(
                 &outline_chunks,
                 &outcome.chunk_ids,
                 &outcome.node_id,
-                crate::sections::OverlayScope::new(
+                lattice_ingest_core::sections::OverlayScope::new(
                     request.owner.as_deref(),
                     request.workspace_id.as_deref(),
                 )
@@ -320,7 +323,7 @@ impl NoteIngestor {
                 })
                 .ok()
                 .map(|row| row.id);
-            Ok::<_, lattice_core::CoreError>(NoteReceipt {
+            Ok::<_, lattice_store::CoreError>(NoteReceipt {
                 node_id: outcome.node_id,
                 chunk_count: outcome.chunk_count,
                 duplicate: outcome.duplicate,

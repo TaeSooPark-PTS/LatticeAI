@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::{Connection, OptionalExtension, Params};
 use serde::Serialize;
 use serde_json::Value;
@@ -220,7 +220,7 @@ impl MergeScopes {
 }
 
 pub(super) fn permits_parent(conn: &Connection, row: &Value) -> Result<bool, CoreError> {
-    let metadata = lattice_core::pytext::safe_loads(row["metadata_json"].as_str());
+    let metadata = lattice_base::pytext::safe_loads(row["metadata_json"].as_str());
     let key = lattice_core::graph_write::chunk_parents::PARENT_ID_FIELD;
     let Some(parent) = metadata.get(key).and_then(Value::as_str) else {
         return Ok(true);

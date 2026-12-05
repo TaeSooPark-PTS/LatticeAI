@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use lattice_core::pytext::{parse_iso, recency_score, round6};
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_base::pytext::{parse_iso, recency_score, round6};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
@@ -150,7 +151,7 @@ fn node_row_to_item(node: &lattice_core::read::NodeRow) -> Map<String, Value> {
     );
     item.insert(
         "metadata".into(),
-        Value::Object(lattice_core::pytext::safe_loads(
+        Value::Object(lattice_base::pytext::safe_loads(
             node.metadata_json.as_deref(),
         )),
     );
@@ -333,7 +334,7 @@ pub fn service_hybrid_search(
     if use_bm25_graphrag || rescue_empty {
         let bm25_params = crate::bm25::Bm25fParams::default();
         let graph_cfg = crate::bm25::GraphRagConfig::default();
-        let clean_q = lattice_core::clean_text(&search_query);
+        let clean_q = lattice_base::pytext::clean_text(&search_query);
         if !clean_q.is_empty() {
             let take = options.keyword_limit.max(1) as usize;
             if let Ok((bm25_hits, ghits)) = crate::bm25::score_and_expand_with_sidecar(

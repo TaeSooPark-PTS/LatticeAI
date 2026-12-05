@@ -106,7 +106,10 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("platform::portability", portability::MOUNTED),
         ("platform::project_sessions", project_sessions::MOUNTED),
         ("platform::realtime", realtime::MOUNTED),
-        ("platform::review_queue", review_queue::MOUNTED),
+        (
+            "platform::review_queue",
+            lattice_platform_state::review_queue::MOUNTED,
+        ),
         ("platform::security_dashboard", security_dashboard::MOUNTED),
         ("platform::setup", setup::MOUNTED),
         ("platform::tools", tools::MOUNTED),
@@ -268,8 +271,7 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
-    portability_state.on_database_restored =
-        Some(Arc::new(lattice_retrieval::native_hnsw::invalidate_db));
+    portability_state.on_database_restored = Some(Arc::new(lattice_hnsw::invalidate_db));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
@@ -391,7 +393,7 @@ fn knowledge_router_with_files(
     let auth = || Arc::clone(&state.auth);
     let store = Some(Arc::clone(&state.store));
 
-    let brain = lattice_api_memory::memory_api::BrainState::new(
+    let brain = lattice_retrieval_state::BrainState::new(
         auth(),
         state.config.clone(),
         Arc::clone(&state.store),
@@ -437,7 +439,7 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
-    let chat = match chat_inference(super::harness::flag_from_env()) {
+    let chat = match chat_inference(lattice_gateway_core::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,
     };
@@ -477,9 +479,11 @@ pub fn product_router(state: &OneDoorState) -> Router {
         .merge(knowledge_router_with_files(state, local_files))
 }
 
-pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::ChatInference>> {
+pub(crate) fn chat_inference(
+    enabled: bool,
+) -> Option<Arc<lattice_chat_core::inference::ChatInference>> {
     enabled.then(|| {
-        Arc::new(lattice_chat::ChatInference::new(Arc::new(
+        Arc::new(lattice_chat_core::inference::ChatInference::new(Arc::new(
             lattice_harness::gateway_factory::GatewayFactory::new(),
         )))
     })

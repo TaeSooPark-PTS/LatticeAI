@@ -1,6 +1,6 @@
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-pub use lattice_base::messages::{DEFAULT_LANGUAGE, LANGUAGE_HEADER};
+use lattice_base::messages::LANGUAGE_HEADER;
 use serde_json::json;
 
 use crate::response::json_response;
@@ -67,8 +67,8 @@ mod tests {
         for id in AUTH_IDS {
             let ko = translate(id, "ko");
             let en = translate(id, "en");
-            assert_ne!(ko, *id, "{id} missing ko in lattice_core::messages");
-            assert_ne!(en, *id, "{id} missing en in lattice_core::messages");
+            assert_ne!(ko, *id, "{id} missing ko in lattice_base::messages");
+            assert_ne!(en, *id, "{id} missing en in lattice_base::messages");
             assert!(!ko.is_empty());
             assert!(!en.is_empty());
         }

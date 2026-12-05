@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use rusqlite::{params, Transaction};
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
 use crate::viewer_scope::{CONVERSATION_NODE_TYPES, CONVERSATION_SOURCE_PREFIXES};
+use lattice_store::CoreError;
 
 use super::provenance::{array_of, insert_provenance_row, optional_text, text_of, ImportOutcome};
 use super::taxonomy::node_type_from_legacy;
@@ -176,7 +176,7 @@ fn object_rows(data: &Map<String, Value>, key: &str) -> Vec<Map<String, Value>> 
 }
 
 fn loads(row: &Map<String, Value>, key: &str) -> Map<String, Value> {
-    crate::pytext::safe_loads(row.get(key).and_then(Value::as_str))
+    lattice_base::pytext::safe_loads(row.get(key).and_then(Value::as_str))
 }
 
 struct Tally {

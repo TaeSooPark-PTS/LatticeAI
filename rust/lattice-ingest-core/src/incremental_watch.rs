@@ -7,8 +7,8 @@ use notify::{
     Config as NotifyConfig, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
 };
 
-use crate::hashes::sha256_bytes;
 use crate::watch::{ScanDiff, WatchConfig, WatchScanner};
+use lattice_base::runtime::sha256_bytes;
 
 #[derive(Debug, Clone)]
 pub struct DebouncedWatchConfig {

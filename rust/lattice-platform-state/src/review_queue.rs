@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use lattice_auth::AuthState;
-use lattice_core::worker::WorkerSeamClient;
 use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
 use crate::workspace::store::{StoreError, WorkspaceOsStore};
@@ -17,7 +17,7 @@ pub mod workflows;
 pub use http::{
     gate_read, gate_write, http_detail, into_value, json_ok, json_status, language, map_str,
     now_iso, parse_object, parse_object_optional, require_admin, require_field, require_user,
-    sha256_text, string_field, string_field_or,
+    string_field, string_field_or,
 };
 pub use store::{
     create_review_item, list_review_items, load_review_item, review_item_raw_view,

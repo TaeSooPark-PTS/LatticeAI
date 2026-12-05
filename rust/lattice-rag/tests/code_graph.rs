@@ -137,7 +137,7 @@ async fn repo_map_ranks_by_references_and_is_byte_identical_across_runs() {
     assert!(!first.truncated);
     assert_eq!(
         first.tokens,
-        lattice_core::tokens::estimate_tokens(&first.text) as u32
+        lattice_base::tokens::estimate_tokens(&first.text) as u32
     );
 }
 
@@ -220,8 +220,8 @@ async fn symbol_channel_surfaces_definitions_through_the_retriever() {
     let dir = tempfile::tempdir().expect("tempdir");
     seed(dir.path());
     let data = tempfile::tempdir().expect("data");
-    let conn =
-        rusqlite::Connection::open(data.path().join(lattice_core::DB_FILE_NAME)).expect("db");
+    let conn = rusqlite::Connection::open(data.path().join(lattice_base::paths::DB_FILE_NAME))
+        .expect("db");
     conn.execute_batch(
         "CREATE TABLE nodes (id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, metadata_json TEXT NOT NULL DEFAULT '{}', created_at TEXT, updated_at TEXT);",
     )

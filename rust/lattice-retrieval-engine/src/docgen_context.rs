@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use lattice_core::pytext::{clean_text, rstrip, strip, truncate_chars};
-use lattice_core::CoreError;
+use lattice_base::pytext::{clean_text, rstrip, strip, truncate_chars};
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

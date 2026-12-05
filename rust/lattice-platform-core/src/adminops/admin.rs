@@ -5,20 +5,12 @@ use axum::routing::{get, patch};
 use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
 use serde_json::{json, Value};
-
-pub(crate) mod audit;
-pub(crate) mod audit_sqlite;
 pub(crate) mod config;
 pub(crate) mod enterprise;
 pub(crate) mod handlers;
 pub(crate) mod http;
 pub(crate) mod internal;
-pub(crate) mod redact;
 
-pub use audit::{
-    append_audit_event, audit_log_path, build_admin_audit_report, build_sensitivity_report,
-    classify_sensitive_message, load_audit_log, prune_audit_events_before,
-};
 pub use config::{
     default_sso_redirect, default_vpc_config, load_chat_history, load_sso_config, load_vpc_config,
     matches_workspace_scope, public_sso_config, save_sso_config, save_vpc_config,
@@ -31,12 +23,6 @@ pub use http::{
     workspace_from_headers,
 };
 pub use internal::{json_from_ordered, now_iso, today_str, tz_name};
-pub use lattice_audit::org_policy::{
-    emit_sanitized_governance_audit, load_org_governance_policy, normalize_tenant_scope,
-    sanitize_audit_payload, save_org_governance_policy, validate_tenant_scope,
-    OrganizationGovernancePolicy,
-};
-pub use redact::{redact_secret_text, redact_secrets, redact_structure};
 
 use handlers::{
     admin_audit, admin_delete_user, admin_enterprise, admin_enterprise_siem, admin_health_summary,

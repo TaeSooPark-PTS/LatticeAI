@@ -88,7 +88,7 @@ pub(super) fn suggested_questions(
     graph_concepts: i64,
     conversations: i64,
 ) -> Vec<Value> {
-    let focus_title = lattice_core::pytext::strip(
+    let focus_title = lattice_base::pytext::strip(
         focus
             .get("title")
             .and_then(Value::as_str)
@@ -171,7 +171,7 @@ pub(super) fn proactive_actions(
     vector_items: i64,
     healthy_sources: i64,
 ) -> Vec<Value> {
-    let raw_title = lattice_core::pytext::strip(
+    let raw_title = lattice_base::pytext::strip(
         focus
             .get("title")
             .and_then(Value::as_str)
@@ -182,7 +182,7 @@ pub(super) fn proactive_actions(
     } else {
         raw_title
     };
-    let focus_detail = lattice_core::pytext::strip(
+    let focus_detail = lattice_base::pytext::strip(
         focus
             .get("detail")
             .and_then(Value::as_str)
@@ -265,9 +265,9 @@ pub(super) fn proactive_actions(
             "review",
             "brain.proactive.review",
             None,
-            lattice_core::pytext::strip(&format!(
+            lattice_base::pytext::strip(&format!(
                 "Create a reviewable task from Brain's current focus: {focus_title}. {}",
-                lattice_core::truncate_chars(&focus_detail, 240)
+                lattice_base::pytext::truncate_chars(&focus_detail, 240)
             )),
             90,
             Some(context),

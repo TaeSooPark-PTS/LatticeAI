@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use lattice_auth::WorkspaceResolver;
-use lattice_core::db::Store;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
+use lattice_store::Store;
 use serde_json::{Map, Value};
 
 pub const DEFAULT_WORKSPACE_ID: &str = "personal";
@@ -252,7 +252,7 @@ pub const REVIEW_ITEM_UPDATED_EVENT: &str = "review_item_updated";
 pub fn review_snooze_expiry_secs(until: &str) -> Option<f64> {
     let parsed = crate::pytime::parse_iso(until)?;
     let naive = parsed.naive;
-    let days = lattice_core::pytext::days_from_civil(naive.year as i64, naive.month, naive.day);
+    let days = lattice_base::pytext::days_from_civil(naive.year as i64, naive.month, naive.day);
     let local = days as f64 * 86_400.0
         + naive.hour as f64 * 3_600.0
         + naive.minute as f64 * 60.0

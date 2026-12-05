@@ -1,8 +1,9 @@
 use std::cmp::Ordering;
 
-use lattice_core::pytext::round6;
+use lattice_base::pytext::parse_iso;
+use lattice_base::pytext::round6;
 use lattice_core::temporal_state::node_temporal_states;
-use lattice_core::{parse_iso, CoreError};
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 

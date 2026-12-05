@@ -300,7 +300,7 @@ async fn an_identical_failing_dispatch_stops_the_run_and_takes_the_escape_hatch(
     let refused =
         json!({"action": "run_command", "args": {"command": "npm run build"}}).to_string();
     let mut harness = harness(&[&refused, &refused, "# 체크리스트\n\n- 읽고 나서 고친다\n"]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.permission_mode = Some("bypass".into());
     harness.runtime.deps.tool_names.push("run_command".into());
     harness

@@ -1,4 +1,4 @@
-use lattice_core::parse_iso;
+use lattice_base::pytext::parse_iso;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 

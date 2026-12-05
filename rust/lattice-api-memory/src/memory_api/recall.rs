@@ -1,14 +1,14 @@
 use std::collections::{BTreeSet, HashMap};
 
 use lattice_auth::OrderedMap;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
 use super::service::{text_or, MAX_RECALL_THUMBNAIL_CHARS};
 use super::wsos;
-use crate::temporal::external::{candidate, slot_of};
-use crate::temporal::{rank_candidates, TemporalRanking};
+use lattice_retrieval_engine::temporal::external::{candidate, slot_of};
+use lattice_retrieval_engine::temporal::{rank_candidates, TemporalRanking};
 
 type Row = OrderedMap;
 
@@ -37,14 +37,14 @@ fn lexical_score(tokens: &[String], matched: &[String]) -> f64 {
     if tokens.is_empty() {
         return 0.0;
     }
-    lattice_core::pytext::round4(matched.len() as f64 / tokens.len() as f64)
+    lattice_base::pytext::round4(matched.len() as f64 / tokens.len() as f64)
 }
 
 fn visual_fields(hit: &Value, row: &mut Row) {
     let Some(metadata) = hit.get("metadata").and_then(Value::as_object) else {
         return;
     };
-    let caption = lattice_core::pytext::strip(
+    let caption = lattice_base::pytext::strip(
         metadata
             .get("caption")
             .and_then(Value::as_str)
@@ -53,7 +53,7 @@ fn visual_fields(hit: &Value, row: &mut Row) {
     if !caption.is_empty() {
         row.insert(
             "caption",
-            Value::String(lattice_core::truncate_chars(&caption, 400)),
+            Value::String(lattice_base::pytext::truncate_chars(&caption, 400)),
         );
     }
     let thumbnail = metadata
@@ -68,7 +68,7 @@ fn visual_fields(hit: &Value, row: &mut Row) {
 }
 
 fn snippet(text: &str) -> Value {
-    Value::String(lattice_core::truncate_chars(text, 240))
+    Value::String(lattice_base::pytext::truncate_chars(text, 240))
 }
 
 fn terms(matched: &[String]) -> Value {
@@ -113,13 +113,13 @@ pub fn recall_with_query_vector(
     workspace_id: Option<&str>,
     viewer: Option<&str>,
     limit: i64,
-    query_embedding: Option<&crate::bm25::QueryVectorOverride>,
+    query_embedding: Option<&lattice_retrieval_engine::bm25::QueryVectorOverride>,
     semantic_degraded: Option<&str>,
 ) -> Result<OrderedMap, CoreError> {
-    let q = lattice_core::pytext::strip(query);
-    let now_secs = crate::clock::naive_local_now();
+    let q = lattice_base::pytext::strip(query);
+    let now_secs = lattice_retrieval_engine::clock::naive_local_now();
     let ranking = TemporalRanking::from_env();
-    let search_q = crate::temporal::search_text_for(&q, now_secs, &ranking);
+    let search_q = lattice_retrieval_engine::temporal::search_text_for(&q, now_secs, &ranking);
     let tokens = query_tokens(&search_q);
     let mut results: Vec<Row> = Vec::new();
     let mut errors: Vec<Failure> = Vec::new();
@@ -170,7 +170,13 @@ pub fn recall_with_query_vector(
         }),
     };
     if graph_enabled && !q.is_empty() {
-        match crate::keyword::search(conn, &search_q, limit, allowed.as_ref(), false) {
+        match lattice_retrieval_engine::keyword::search(
+            conn,
+            &search_q,
+            limit,
+            allowed.as_ref(),
+            false,
+        ) {
             Ok(payload) => {
                 let hits = payload
                     .get("matches")
@@ -230,22 +236,22 @@ pub fn recall_with_query_vector(
             Err(CoreError::InvalidRequest(reason.to_string()))
         } else {
             let query_input = match query_embedding {
-                Some(ovr) => crate::vector::VectorQueryInput::Precomputed {
+                Some(ovr) => lattice_retrieval_engine::vector::VectorQueryInput::Precomputed {
                     model_id: &ovr.model_id,
                     vector: &ovr.vector,
                     is_hash_fallback: ovr.is_hash_fallback,
                 },
-                None => crate::vector::VectorQueryInput::Model(&model),
+                None => lattice_retrieval_engine::vector::VectorQueryInput::Model(&model),
             };
-            let vector_scope = crate::service::Scope {
+            let vector_scope = lattice_retrieval_engine::service::Scope {
                 allowed_workspaces: allowed.clone(),
                 include_legacy_global: false,
             };
-            crate::vector::vector_search_aligned(
+            lattice_retrieval_engine::vector::vector_search_aligned(
                 conn,
                 query_input,
                 &search_q,
-                &crate::vector::VectorSearchOptions {
+                &lattice_retrieval_engine::vector::VectorSearchOptions {
                     limit,
                     min_score: 0.0,
                     scope: Some(&vector_scope),
@@ -285,7 +291,7 @@ pub fn recall_with_query_vector(
         for (index, row) in results.iter().enumerate() {
             if row.get("source") == Some(&Value::String("graph".to_string())) {
                 by_node_id.insert(
-                    crate::shape::py_str(row.get("id").unwrap_or(&Value::Null)),
+                    lattice_retrieval_engine::shape::py_str(row.get("id").unwrap_or(&Value::Null)),
                     index,
                 );
             }
@@ -294,7 +300,7 @@ pub fn recall_with_query_vector(
             let node_id = {
                 let raw = text_or(hit, "node_id", "");
                 if raw.is_empty() {
-                    crate::shape::py_str(hit.get("id").unwrap_or(&Value::Null))
+                    lattice_retrieval_engine::shape::py_str(hit.get("id").unwrap_or(&Value::Null))
                 } else {
                     raw.to_string()
                 }
@@ -304,7 +310,7 @@ pub fn recall_with_query_vector(
             } else {
                 node_id
             };
-            let similarity = lattice_core::pytext::round4(
+            let similarity = lattice_base::pytext::round4(
                 hit.get("score").and_then(Value::as_f64).unwrap_or(0.0),
             );
             if similarity <= 0.0 {
@@ -327,7 +333,7 @@ pub fn recall_with_query_vector(
                     existing.insert("vector_score", Value::from(previous_vector.max(similarity)));
                     let previous = existing.get("score").and_then(Value::as_f64).unwrap_or(0.0);
                     let blended = previous.max(0.4 * previous + 0.6 * similarity);
-                    existing.insert("score", Value::from(lattice_core::pytext::round4(blended)));
+                    existing.insert("score", Value::from(lattice_base::pytext::round4(blended)));
                     if !locator.is_empty()
                         && existing
                             .get("locator")
@@ -364,7 +370,7 @@ pub fn recall_with_query_vector(
                     );
                     row.insert(
                         "score",
-                        Value::from(lattice_core::pytext::round4(
+                        Value::from(lattice_base::pytext::round4(
                             lexical_score(&tokens, &matched).max(0.6 * similarity),
                         )),
                     );
@@ -428,7 +434,7 @@ pub fn recall_with_query_vector(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let cap = limit.clamp(1, 100) as usize;
-    let ranking = ranking.with_scope(crate::service::Scope {
+    let ranking = ranking.with_scope(lattice_retrieval_engine::service::Scope {
         allowed_workspaces: allowed,
         include_legacy_global: false,
     });
@@ -507,7 +513,7 @@ fn temporal_order(
         .iter()
         .enumerate()
         .map(|(slot, row)| {
-            let id = crate::shape::py_str(row.get("id").unwrap_or(&Value::Null));
+            let id = lattice_retrieval_engine::shape::py_str(row.get("id").unwrap_or(&Value::Null));
             candidate(
                 slot,
                 &id,
@@ -518,7 +524,7 @@ fn temporal_order(
         .collect();
     let total = candidates.len();
     let mut ranked = rank_candidates(Some(conn), query, now_secs, ranking, candidates, total)?;
-    if ranked.sort == crate::temporal::SortBy::Newest {
+    if ranked.sort == lattice_retrieval_engine::temporal::SortBy::Newest {
         ranked.matches.truncate(cap);
     }
     let mut slots: Vec<Option<Row>> = rows.into_iter().map(Some).collect();

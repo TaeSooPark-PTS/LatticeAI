@@ -2,13 +2,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use lattice_base::runtime::lock;
 use lattice_computer::AtomicKillSwitch;
-use lattice_harness::ipc::{
-    socket_path, IpcGuard, RouteTable, UidPeerAuthenticator, SOCKET_DIR_MODE,
-};
-use lattice_harness::runtime::lock;
 use lattice_harness_api::security::{AuditSink, IpcHandler, PolicyEngine, ProcessRole};
-use lattice_ipc::{current_uid, IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
+use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
+use lattice_ipc_proto::current_uid;
+use lattice_ipc_proto::{socket_path, IpcGuard, RouteTable, UidPeerAuthenticator, SOCKET_DIR_MODE};
 
 use crate::gateway::harness::retrieval_models::RetrievalModels;
 
@@ -38,16 +37,16 @@ pub fn prepare_socket_dir(data_dir: &Path) -> std::io::Result<PathBuf> {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| data_dir.join("ipc"));
-    lattice_ipc::fsutil::ensure_private_dir(&dir, SOCKET_DIR_MODE, current_uid())
+    lattice_ipc_proto::fsutil::ensure_private_dir(&dir, SOCKET_DIR_MODE, current_uid())
         .map_err(std::io::Error::other)?;
     Ok(dir)
 }
 
 pub fn bootstrap_socket_dir_from_env() -> Option<std::io::Result<PathBuf>> {
-    if !crate::gateway::harness::flag_from_env() {
+    if !lattice_gateway_core::settings::flag_from_env() {
         return None;
     }
-    let config = lattice_core::db::RuntimeConfig::from_env();
+    let config = lattice_store::RuntimeConfig::from_env();
     Some(prepare_socket_dir(config.data_dir()))
 }
 

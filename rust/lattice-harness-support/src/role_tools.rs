@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_harness::runtime::now_ms;
+use lattice_base::runtime::now_ms;
 use lattice_harness_api::computer::{ComputerStep, ComputerStepReport, InputEvent, PostCondition};
 use lattice_harness_api::security::{AutonomyMode, ProcessRole, RiskLevel};
 use lattice_harness_api::tool::{

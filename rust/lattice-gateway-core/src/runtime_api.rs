@@ -433,7 +433,7 @@ struct StreamLlmBody {
 fn stream_generation(body: StreamLlmBody) -> Generation {
     let document = body.mode.as_deref() == Some("document");
     let context_in_turn =
-        !document && body.layout.as_deref() == Some(lattice_core::chat_layout::TURN_CONTEXT_LAYOUT);
+        !document && body.layout.as_deref() == Some(lattice_base::chat_layout::TURN_CONTEXT_LAYOUT);
     Generation {
         model_id: body.model_id,
         message: body.message,

@@ -3,7 +3,7 @@ use std::path::Path;
 use base64::engine::general_purpose::STANDARD as B64_STANDARD;
 use base64::Engine;
 use lattice_core::graph_write::chunk_parents::{clear_chunk_parents, CHUNK_PARENTS_SQL};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde_json::{json, Value};
 
@@ -65,7 +65,7 @@ pub(super) fn check_sqlite_integrity(path: &Path) -> Result<String, String> {
     if !path.exists() {
         return Err("SQLite database file missing during integrity check.".into());
     }
-    let conn = lattice_core::db::open_read_only(path).map_err(|e| e.to_string())?;
+    let conn = lattice_store::open_read_only(path).map_err(|e| e.to_string())?;
     conn.execute_batch("PRAGMA trusted_schema=OFF")
         .map_err(|err| err.to_string())?;
     let status: String = conn
@@ -78,7 +78,7 @@ pub(super) fn check_sqlite_integrity(path: &Path) -> Result<String, String> {
 }
 
 pub(super) fn query_live_counts(path: &Path) -> Result<LiveTableCounts, String> {
-    let conn = lattice_core::db::open_read_only(path).map_err(|e| e.to_string())?;
+    let conn = lattice_store::open_read_only(path).map_err(|e| e.to_string())?;
     Ok(LiveTableCounts {
         nodes: table_count(&conn, "nodes"),
         edges: table_count(&conn, "edges"),
@@ -105,7 +105,7 @@ pub(super) fn export_full_tables(path: &Path) -> Value {
             "edges_v2": [],
         });
     }
-    let Ok(conn) = lattice_core::db::open_read_only(path) else {
+    let Ok(conn) = lattice_store::open_read_only(path) else {
         return json!({});
     };
     let nodes = query_values(

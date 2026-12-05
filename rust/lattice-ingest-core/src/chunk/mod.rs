@@ -1,4 +1,4 @@
-pub use lattice_code_grammar::ast;
+use lattice_code_grammar::ast;
 pub mod budget;
 pub mod code;
 pub mod contextual;

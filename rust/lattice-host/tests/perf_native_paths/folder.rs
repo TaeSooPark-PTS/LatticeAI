@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 use axum::body::{to_bytes, Body};
 use axum::http::{HeaderMap, Request};
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 

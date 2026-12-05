@@ -92,8 +92,12 @@ async fn snapshot(state: &BrainState, caller: &Caller) -> Result<Snapshot, Respo
     let scope = caller.scope.clone();
     state
         .read(move |conn| {
-            let history =
-                crate::history::history(conn, None, None, &crate::history::HistoryScope::owner())?;
+            let history = lattice_retrieval_engine::history::history(
+                conn,
+                None,
+                None,
+                &lattice_retrieval_engine::history::HistoryScope::owner(),
+            )?;
             Snapshot::read_with_history(conn, &data_dir, graph, &email, scope.as_deref(), history)
         })
         .await
@@ -171,10 +175,14 @@ async fn proof_of(
         let wsos_state = snapshot.state.clone();
         let text = query.clone();
         let resolution = if graph {
-            crate::query_embed::resolve_query_embedding(state.store(), state.text_models(), &text)
-                .await
+            lattice_retrieval_engine::query_embed::resolve_query_embedding(
+                state.store(),
+                state.text_models(),
+                &text,
+            )
+            .await
         } else {
-            crate::query_embed::QueryEmbedResolution::default()
+            lattice_retrieval_engine::query_embed::QueryEmbedResolution::default()
         };
         state
             .read(move |conn| {
@@ -312,10 +320,14 @@ async fn memory_recall(State(state): State<BrainState>, request: Request) -> Res
     let viewer = state.graph_viewer(&caller.email);
     let wsos_state = snapshot.state;
     let resolution = if graph && !query.trim().is_empty() {
-        crate::query_embed::resolve_query_embedding(state.store(), state.text_models(), &query)
-            .await
+        lattice_retrieval_engine::query_embed::resolve_query_embedding(
+            state.store(),
+            state.text_models(),
+            &query,
+        )
+        .await
     } else {
-        crate::query_embed::QueryEmbedResolution::default()
+        lattice_retrieval_engine::query_embed::QueryEmbedResolution::default()
     };
     match state
         .read(move |conn| {
@@ -535,7 +547,7 @@ async fn self_model_delete(
         Ok(caller) => caller,
         Err(refusal) => return refusal,
     };
-    if !node_id.starts_with(crate::self_model::SELF_ID_PREFIX) {
+    if !node_id.starts_with(lattice_retrieval_engine::self_model::SELF_ID_PREFIX) {
         return self_model::error_response("not_self_model", caller.lang);
     }
     match super::self_model_write::dispatch_state(

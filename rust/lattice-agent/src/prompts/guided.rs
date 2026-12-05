@@ -165,7 +165,10 @@ pub fn argument_block(
     for (key, value) in decided {
         let shown = match value.as_str() {
             Some(text) if text.chars().count() > 120 => {
-                format!("{}…", crate::parse::pystr::char_slice(text, 120))
+                format!(
+                    "{}…",
+                    lattice_agent_parse::parse::pystr::char_slice(text, 120)
+                )
             }
             Some(text) => text.to_string(),
             None => value.to_string(),

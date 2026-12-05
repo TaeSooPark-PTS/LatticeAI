@@ -16,7 +16,7 @@ kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
    ├── lattice-agent-parse   신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── lattice-content   실행이 기록하려는 바이트 데이터 정제 및 검증 (content/로 재수출)
+   ├── lattice-content   실행이 기록하려는 바이트 데이터 정제 및 검증 (직접 임포트)
    │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
    └── tools/    도구의 동작과 도구가 작동할 수 있는 작업 영역
                  catalog · host · sandbox · command · exec · authorize · documents
@@ -29,11 +29,11 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 화살표는 오직 아래쪽으로만 향합니다. `kernel`은 절대 `surface`를 임포트하지 않으며, `parse`, `content`, `tools`는 절대 `kernel`을 임포트하지 않습니다. 변경 작업 중 위쪽을 향하는 화살표가 필요해졌다면 계층 구조가 아니라 인자 목록이 잘못된 것입니다.
 
 실행기는 활성 프로필, 세션, 계획, 교정 및 길이가 제한된 기록으로 `ExecutorFrame`을 구성한다. 실제 루프는 기존 텍스트 형식으로 렌더링한다. 로컬 성능 예제는 같은 기록을 여러 메시지로 변환해 측정할 수 있다. 두 렌더러는 같은 프레임을 사용하며 재생 중 모델이 예측한 도구는 실행하지 않는다.
-파서 구현은 `rust/lattice-agent-parse/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 기존 호출자는 `lattice_agent::parse`와 커널의 프로필 및 프로브 경로를 계속 사용할 수 있습니다.
+파서 구현은 `rust/lattice-agent-parse/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 호출자는 `lattice_agent_parse::parse`를 직접 임포트하며, 커널의 프로필과 프로브 모듈에는 에이전트가 소유한 부분만 남습니다.
 
 원본 문서는 수집 라우트를 거쳐 그래프에 들어갑니다. 파일 형식별 파싱과 증분 청크 동기화는 `lattice-ingest-core`가 담당합니다. 수집과 검색에 쓰이는 공용 코드 구문 트리 처리는 `lattice-code-grammar`에 있습니다.
 
-쓰기 정제기, Python diff, 신뢰할 수 없는 텍스트 도우미는 `rust/lattice-content/`에, 변경 제안 저장소는 `lattice-harness::policy`가 재수출하는 기본 정책 엔진과 함께 `rust/lattice-governance-core/`에 있습니다. `lattice_agent::content`와 `kernel::proposals`가 각 부분을 재수출하므로 `lattice-sandbox`와 `lattice-ipc`는 이 크레이트에 의존하지 않고 제안 저장소를 사용합니다.
+쓰기 정제기, Python diff, 신뢰할 수 없는 텍스트 도우미는 `rust/lattice-content/`에, 변경 제안 저장소는 기본 정책 엔진과 함께 `rust/lattice-governance-core/`에 있습니다. 호출자는 `lattice_content`와 `lattice_governance_core`를 직접 임포트하므로 `lattice-sandbox`와 `lattice-ipc`는 이 크레이트에 의존하지 않고 제안 저장소를 사용합니다.
 
 파서는 내장 정규식의 컴파일 결과를 캐시한다. 필수 정규식을 구성할 수 없으면 행동 디코딩은 오류를 반환하며 선택적 형식 복구는 일치를 거절할 수 있다. 호출자는 채택한 행동에 적용된 복구 목록을 계속 받는다.
 
@@ -83,4 +83,4 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 ## 공개 API 표면 (14.1.1)
 
-`src/lib.rs`는 정본 도메인 그룹(`content`, `kernel`, `parse`, `prompts`, `seam`, `surface`, `tools`)과 `VERSION`만 공개합니다. 모든 내부·외부 호출자는 정본 경로(`lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`, `lattice_agent::surface::looproutes` 등)에서 직접 임포트합니다.
+`src/lib.rs`는 정본 도메인 그룹(`kernel`, `prompts`, `seam`, `surface`, `tools`)과 `VERSION`만 공개합니다. `content`와 `parse`는 각각 `lattice-content`와 `lattice-agent-parse` 크레이트입니다. 모든 내부·외부 호출자는 정본 경로(`lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`, `lattice_agent::surface::looproutes` 등)에서 직접 임포트합니다.

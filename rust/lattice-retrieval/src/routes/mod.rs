@@ -9,9 +9,9 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodRouter};
 use axum::{Json, Router};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 
-pub use crate::clock::naive_local_now;
+pub(crate) use lattice_retrieval_engine::clock::naive_local_now;
 use params::{ParamError, RequestParams, MAX_BODY_BYTES};
 use plan::{Endpoint, Plan};
 

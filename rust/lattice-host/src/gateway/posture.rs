@@ -9,7 +9,7 @@ use axum::Json;
 use serde_json::Value;
 
 use super::GatewayState;
-use crate::supervisor::HealthReport;
+use lattice_supervisor::HealthReport;
 
 pub const POSTURE_TTL: Duration = Duration::from_secs(5);
 

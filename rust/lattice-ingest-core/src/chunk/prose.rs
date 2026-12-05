@@ -1,5 +1,5 @@
 use super::{make_chunk, Chunk};
-use crate::pystr::is_py_space;
+use lattice_base::pytext::is_py_space;
 
 const PROSE_TERMINATORS: [char; 7] = ['.', '!', '?', '。', '！', '？', '…'];
 const PROSE_CLOSERS: [char; 8] = ['"', '\'', '”', '’', '」', '』', ')', ']'];

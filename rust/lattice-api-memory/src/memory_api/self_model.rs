@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use lattice_auth::OrderedMap;
-use lattice_core::{safe_loads, CoreError};
+use lattice_base::pytext::safe_loads;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -9,7 +10,7 @@ use super::shared::{detail_response, message_response};
 
 pub const KIND_ORDER: [&str; 5] = ["trait", "preference", "habit", "decision", "relationship"];
 
-pub const SUMMARY_TOKENS: i64 = crate::self_model::DEFAULT_SUMMARY_TOKENS;
+pub const SUMMARY_TOKENS: i64 = lattice_retrieval_engine::self_model::DEFAULT_SUMMARY_TOKENS;
 
 pub fn message_id(code: &str) -> &'static str {
     match code {
@@ -99,8 +100,8 @@ pub fn read_facts(
          FROM nodes WHERE id LIKE ? AND id != ? ORDER BY id ASC",
     )?;
     let mut rows = stmt.query(rusqlite::params![
-        format!("{}%", crate::self_model::SELF_ID_PREFIX),
-        crate::self_model::SELF_ROOT_ID
+        format!("{}%", lattice_retrieval_engine::self_model::SELF_ID_PREFIX),
+        lattice_retrieval_engine::self_model::SELF_ROOT_ID
     ])?;
     let mut facts: Vec<OrderedMap> = Vec::new();
     while let Some(row) = rows.next()? {
@@ -211,7 +212,7 @@ pub fn profile(
     out.insert("generated_at", Value::String(now.to_string()));
     out.insert(
         "summary",
-        Value::String(crate::self_model::summary_for_prompt(
+        Value::String(lattice_retrieval_engine::self_model::summary_for_prompt(
             conn,
             SUMMARY_TOKENS,
             allowed.as_ref(),

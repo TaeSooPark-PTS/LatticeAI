@@ -10,7 +10,7 @@ use super::super::crypto::decode_b64_key32;
 use super::super::status::schema_versions;
 use super::super::{PortabilityState, SUBGRAPH_FORMAT};
 use crate::network_boundary::{HARD_BLOCK_METADATA_FLAGS, HARD_BLOCK_NODE_TYPES};
-use crate::org_policy::emit_sanitized_governance_audit;
+use lattice_audit::org_policy::emit_sanitized_governance_audit;
 use lattice_auth::http_reply;
 
 pub(super) struct ShareViewer {
@@ -51,7 +51,7 @@ pub(super) fn build_subgraph_bundle(
     }
 
     let db_path = state.config.graph_db_path();
-    let conn = lattice_core::db::open_read_only(&db_path).ok();
+    let conn = lattice_store::open_read_only(&db_path).ok();
     let column_workspaces = conn.as_ref().map(v2_workspaces).unwrap_or_default();
     let ws_of = |node: &Value| node_workspace(node, &column_workspaces);
     let export = export_full_tables(&db_path);

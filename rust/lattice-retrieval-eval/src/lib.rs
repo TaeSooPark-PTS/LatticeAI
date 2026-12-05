@@ -1,5 +1,3 @@
-pub use lattice_retrieval_engine::*;
-
 pub mod rag_eval;
 pub mod rag_eval_chat;
 pub mod rag_eval_dataset;

@@ -63,7 +63,7 @@ pub(super) async fn agent_status(
         Some(store) => match store
             .read(|conn| {
                 conn.query_row("SELECT 1", [], |_| Ok(()))
-                    .map_err(lattice_core::CoreError::from)
+                    .map_err(lattice_store::CoreError::from)
             })
             .await
         {
@@ -84,7 +84,7 @@ pub(super) async fn agent_status(
                         row.get(0)
                     })
                     .unwrap_or(0);
-                Ok::<_, lattice_core::CoreError>(count)
+                Ok::<_, lattice_store::CoreError>(count)
             })
             .await
             .unwrap_or_else(|error| {

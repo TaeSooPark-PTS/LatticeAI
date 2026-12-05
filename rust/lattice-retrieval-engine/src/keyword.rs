@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 
-use lattice_core::pytext::safe_loads;
+use lattice_base::pytext::safe_loads;
 use lattice_core::read::{filter_scoped_nodes, read_tables, NodeRow};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 use serde_json::{Map, Value};
 
 use crate::bm25::scoring::{build_node_scope_sql, detect_nodes_v2_schema};
-use crate::concepts::{ranking_terms, topic_candidates, weighted_ranking_terms};
 use crate::service::Scope;
 use crate::shape::{haystack, json_opt};
+use lattice_extract::concepts::{ranking_terms, topic_candidates, weighted_ranking_terms};
 
 pub const TYPE_BOOST: [&str; 12] = [
     "Decision",

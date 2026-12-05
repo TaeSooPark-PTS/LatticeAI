@@ -1,14 +1,14 @@
 use lattice_auth::OrderedMap;
-use lattice_core::pytext::{clean_text, recency_score, round_to, safe_loads};
+use lattice_base::pytext::{clean_text, recency_score, round_to, safe_loads};
 use lattice_core::read::{column_json, read_tables};
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use crate::graph_layout::{CommunityGroup, LayoutCache, LayoutDim};
 use crate::knowledge_graph_api::reads::{filter_scoped, list_documents, scope_sql, stats};
 use crate::knowledge_graph_api::GRAPH_VISIBLE_TYPES;
-use crate::service::Scope;
+use lattice_retrieval_engine::graph_layout::{CommunityGroup, LayoutCache, LayoutDim};
+use lattice_retrieval_engine::service::Scope;
 
 pub fn graph_view(
     conn: &Connection,
@@ -28,7 +28,7 @@ pub(super) fn graph_view_with_layout(
     dim: LayoutDim,
 ) -> Result<Value, CoreError> {
     let max_limit = if layout.is_some() {
-        crate::graph_layout::MAX_NODES
+        lattice_retrieval_engine::graph_layout::MAX_NODES
     } else {
         2000
     };
@@ -78,7 +78,9 @@ pub(super) fn graph_view_with_layout(
     let edge_limit = if scope.allowed_workspaces.is_some() {
         -1
     } else {
-        layout.map_or(-1, |_| crate::graph_layout::MAX_EDGES as i64)
+        layout.map_or(-1, |_| {
+            lattice_retrieval_engine::graph_layout::MAX_EDGES as i64
+        })
     };
     let mut edges: Vec<Value> = Vec::new();
     if !nodes.is_empty() {
@@ -132,7 +134,7 @@ pub(super) fn graph_view_with_layout(
         });
     }
     if layout.is_some() {
-        edges.truncate(crate::graph_layout::MAX_EDGES);
+        edges.truncate(lattice_retrieval_engine::graph_layout::MAX_EDGES);
     }
     let mut hulls: Option<Value> = None;
     if let Some(layout) = layout {
@@ -268,8 +270,9 @@ fn attach_spatial(
         })
         .collect();
     let weighted: Vec<(usize, usize, f64)> = pairs.iter().map(|(a, b)| (*a, *b, 1.0)).collect();
-    let graph = crate::communities::WeightedGraph::from_edges(ids.len(), &weighted);
-    let assignment = crate::communities::leiden(&graph, 1.0);
+    let graph =
+        lattice_retrieval_engine::communities::WeightedGraph::from_edges(ids.len(), &weighted);
+    let assignment = lattice_retrieval_engine::communities::leiden(&graph, 1.0);
     let groups_count = assignment.iter().copied().max().map_or(0, |m| m + 1);
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); groups_count];
     for (node, group) in assignment.iter().enumerate() {
@@ -371,8 +374,8 @@ pub fn format_context(matches: &[Value], limit: i64) -> String {
             let pick = |key: &str| {
                 metadata
                     .and_then(|object| object.get(key))
-                    .filter(|value| crate::shape::truthy(value))
-                    .map(crate::shape::py_str)
+                    .filter(|value| lattice_retrieval_engine::shape::truthy(value))
+                    .map(lattice_retrieval_engine::shape::py_str)
             };
             let source = pick("relative_path")
                 .or_else(|| pick("filename"))
@@ -380,15 +383,15 @@ pub fn format_context(matches: &[Value], limit: i64) -> String {
                 .or_else(|| pick("source"))
                 .unwrap_or_else(|| {
                     item.get("id")
-                        .map(crate::shape::py_str)
+                        .map(lattice_retrieval_engine::shape::py_str)
                         .unwrap_or_else(|| "None".into())
                 });
-            let summary = lattice_core::pytext::truncate_chars(
+            let summary = lattice_base::pytext::truncate_chars(
                 &clean_text(
                     &item
                         .get("summary")
-                        .filter(|value| crate::shape::truthy(value))
-                        .map(crate::shape::py_str)
+                        .filter(|value| lattice_retrieval_engine::shape::truthy(value))
+                        .map(lattice_retrieval_engine::shape::py_str)
                         .unwrap_or_default(),
                 ),
                 700,
@@ -404,7 +407,7 @@ pub fn format_context(matches: &[Value], limit: i64) -> String {
 fn render(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => "None".into(),
-        Some(value) => crate::shape::py_str(value),
+        Some(value) => lattice_retrieval_engine::shape::py_str(value),
     }
 }
 
@@ -414,7 +417,7 @@ pub fn context_for_query(
     limit: i64,
     scope: &Scope,
 ) -> Result<String, CoreError> {
-    let payload = crate::keyword::search(
+    let payload = lattice_retrieval_engine::keyword::search(
         conn,
         query,
         limit,
@@ -472,7 +475,8 @@ pub fn pipeline_payload(conn: &Connection, scope: &Scope, now: f64) -> Result<Va
             documents
                 .iter()
                 .filter(|doc| {
-                    doc.get("indexed").is_some_and(crate::shape::truthy)
+                    doc.get("indexed")
+                        .is_some_and(lattice_retrieval_engine::shape::truthy)
                         || doc.get("chunks").and_then(Value::as_i64).unwrap_or(0) > 0
                 })
                 .count() as i64,

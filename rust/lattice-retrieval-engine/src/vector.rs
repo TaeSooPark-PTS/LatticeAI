@@ -1,6 +1,7 @@
-use lattice_core::pytext::{citation_locator, clean_text, round6, safe_loads, truncate_chars};
+use lattice_base::pytext::{citation_locator, clean_text, round6, safe_loads, truncate_chars};
 use lattice_core::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
-use lattice_core::{CoreError, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

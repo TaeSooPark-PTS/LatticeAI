@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use lattice_core::db::Store;
 use lattice_core::graph_write::GraphWriter;
+use lattice_store::Store;
 use serde_json::{json, Map, Value};
 
 use crate::hashes::file_content_hash;

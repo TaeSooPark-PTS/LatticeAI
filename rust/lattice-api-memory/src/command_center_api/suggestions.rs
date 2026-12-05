@@ -2,12 +2,13 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_core::pytext::{round_to, strip, truncate_chars};
+use lattice_base::pytext::{round_to, strip, truncate_chars};
 use rusqlite::Connection;
 use serde_json::Value;
 
 use super::store::{py_text, stable_id};
-use crate::history::{self, HistoryScope};
+use lattice_retrieval_engine::history;
+use lattice_retrieval_engine::history::HistoryScope;
 
 const MIN_PATTERN_COUNT: i64 = 2;
 const MAX_HISTORY: i64 = 4000;
@@ -204,7 +205,7 @@ fn kg_related_count(conn: &Connection, text: &str, request: &Request<'_>) -> Opt
     let allowed = request
         .workspace_id
         .map(|id| BTreeSet::from([id.to_string()]));
-    let report = crate::keyword::search(
+    let report = lattice_retrieval_engine::keyword::search(
         conn,
         &truncate_chars(text, 200),
         KG_GROUNDING_LIMIT,
@@ -357,21 +358,21 @@ fn is_stopword(token: &str) -> bool {
 
 fn token_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| crate::build_pattern(TOKEN_PATTERN))
+    PATTERN.get_or_init(|| lattice_retrieval_engine::build_pattern(TOKEN_PATTERN))
 }
 
 fn question_hint() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| crate::build_pattern(QUESTION_HINT))
+    PATTERN.get_or_init(|| lattice_retrieval_engine::build_pattern(QUESTION_HINT))
 }
 
 fn intent_rules() -> &'static [Regex; 3] {
     static PATTERNS: OnceLock<[Regex; 3]> = OnceLock::new();
     PATTERNS.get_or_init(|| {
         [
-            crate::build_pattern(INTENT_RULES[0].1),
-            crate::build_pattern(INTENT_RULES[1].1),
-            crate::build_pattern(INTENT_RULES[2].1),
+            lattice_retrieval_engine::build_pattern(INTENT_RULES[0].1),
+            lattice_retrieval_engine::build_pattern(INTENT_RULES[1].1),
+            lattice_retrieval_engine::build_pattern(INTENT_RULES[2].1),
         ]
     })
 }

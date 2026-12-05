@@ -17,14 +17,15 @@ use serde_json::{json, Map, Value};
 
 use crate::kernel::mode::{normalize_mode, PermissionMode};
 use crate::kernel::policy::PolicyTable;
-use crate::kernel::profile::{profile_for_model, AgentProfile};
-use crate::kernel::proposals::{JsonProposalStore, ProposalStore};
+use crate::kernel::profile::profile_for_model;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
 use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
+use lattice_agent_parse::profile::AgentProfile;
+use lattice_governance_core::proposals::{JsonProposalStore, ProposalStore};
 
 pub const SNAPSHOT_MAX_BYTES: u64 = 512 * 1024;
 
@@ -550,7 +551,7 @@ pub(crate) mod tests {
             Runtime::new(deps.clone()).profile(Some("qwen-1.5b")).name,
             "compact"
         );
-        deps.agent_profile = Some(crate::kernel::profile::STANDARD);
+        deps.agent_profile = Some(lattice_agent_parse::profile::STANDARD);
         assert_eq!(
             Runtime::new(deps).profile(Some("qwen-1.5b")).name,
             "standard"

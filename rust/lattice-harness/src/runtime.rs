@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-pub use lattice_base::runtime::{canonical_json, lock, now_ms, sha256_hex};
+use lattice_base::runtime::now_ms;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::eval::{TrajectoryEvent, TrajectoryRecord, TrajectorySink};
 use lattice_harness_api::ids::RunId;
@@ -74,6 +74,7 @@ impl TrajectoryRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lattice_base::runtime::{canonical_json, sha256_hex};
     use serde_json::json;
 
     #[test]

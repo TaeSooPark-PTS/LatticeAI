@@ -179,7 +179,7 @@ evaluated; changes to them must keep these invariants:
   snapshots on terminal failure, and emit `USED_BY_AGENT` / `GENERATED_BY`
   Brain provenance edges.
 - Stateless worker compute retries opt into `WorkerSeamClient::post_idempotent_json`
-  (`rust/lattice-inference/src/worker.rs`, re-exported as `lattice_core::worker`) paired with `latticeai/api/worker_resilience.py`
+  (`rust/lattice-inference/src/worker.rs`, imported directly as `lattice_inference::worker`) paired with `latticeai/api/worker_resilience.py`
   (`x-lattice-idempotency-key` coalescing + unary timeout isolation), while
   `rust/lattice-host/tests/roadmap_section16_suite.rs` locks Section 16.1–16.4
   end-to-end RAG, bi-temporal evolution, cloud secret-file boundary, and fault
@@ -197,19 +197,23 @@ evaluated; changes to them must keep these invariants:
   looked like one.
 - Since 12.0.0 the two largest crates are grouped by purpose, and a change
   belongs in the group that names its subject: `lattice-agent` is
-  `kernel` / `content` / `tools` / `surface` / `prompts`, and
+  `kernel` / `tools` / `surface` / `prompts` (write sanitizing lives in the
+  `lattice-content` crate), and
   `lattice-platform` is `workspaceos` / `toolsurface` / `governance` /
   `adminops` / `knowledge` / `modelops` / `shell`. Read the group's `mod.rs`
   before adding a file — it states what belongs there and what must never.
   The host mounts knowledge routes from `lattice-platform-knowledge`. Keep
   workspace membership and review storage in `lattice-platform-state`.
-  `lattice-platform-core` owns workspace, admin, model and shell routes and
-  preserves the public module paths. All three crates are agent-free.
+  `lattice-platform-core` owns workspace, admin, model and shell routes;
+  callers import it directly. All three crates are agent-free.
+  Cross-crate `pub use lattice_*` re-exports are retired: import from the
+  owning crate. `cargo xtask layers` fails on a new one; only
+  `lattice_harness_api::API_VERSION` and `lattice_harness_api as api` stay.
 
   The crate maps are `rust/lattice-agent/ARCHITECTURE.md` and
   `rust/lattice-platform/ARCHITECTURE.md`; the contributor path is
   `docs/DEVELOPMENT.md` and open gaps live in `docs/ROADMAP.md`.
-- The agent and backend probes share the decoder and score functions in `lattice-agent-parse`. The runtime re-exports its previous public paths. Keep transport, caching and execution in their owning crates.
+- The agent and backend probes share the decoder and score functions in `lattice-agent-parse`. Callers import `lattice_agent_parse` directly. Keep transport, caching and execution in their owning crates.
 - The agent profile (`standard` / `compact` / `guided`) is **measured** by
   `kernel/probe.rs`, not inferred from a model name. Do not add a per-model
   branch anywhere in the loop: a new tolerance must work for any model that

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::pytext::safe_loads;
 use lattice_core::read::NodeRow;
-use lattice_core::safe_loads;
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievedChunk};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_retrieval_engine::bm25::{

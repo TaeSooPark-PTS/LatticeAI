@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use lattice_core::db::tables::{self, state_files};
+use lattice_store::tables;
+use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 
 use super::constants::{
@@ -104,7 +105,7 @@ impl WorkspaceOsStore {
     }
 
     fn connect(&self) -> Result<rusqlite::Connection, String> {
-        let connection = lattice_core::db::open_read_write(&self.sqlite_path)
+        let connection = lattice_store::open_read_write(&self.sqlite_path)
             .map_err(|error| format!("{error:?}"))?;
         connection
             .execute_batch(

@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use lattice_core::pytext;
+use lattice_base::pytext;
 use serde::Serialize;
 
 pub const STRUCTURE: [(&str, &str); 5] = [

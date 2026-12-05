@@ -2,12 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::*;
-use crate::db::Store;
-use crate::graph_write::types::{
-    ChunkPiece, ConceptSpec, IngestContentRequest, IngestMessageRequest, SemanticSpec,
-};
 use crate::graph_write::GraphWriter;
 use crate::read::{filter_scoped_nodes, workspace_membership_sql, DEFAULT_WORKSPACE_ID};
+use crate::{
+    graph_write::types::ChunkPiece, graph_write::types::IngestContentRequest,
+    graph_write::types::IngestMessageRequest,
+};
+use lattice_base::extract_types::{ConceptSpec, SemanticSpec};
+use lattice_store::Store;
 
 const ALICE: &str = "alice@acme.test";
 const BOB: &str = "bob@acme.test";
@@ -83,7 +85,7 @@ fn fixture() -> Fixture {
 }
 
 fn all_ids(fixture: &Fixture) -> Vec<(String, String, Option<String>)> {
-    let conn = crate::db::open_read_only(fixture.store.path()).unwrap();
+    let conn = lattice_store::open_read_only(fixture.store.path()).unwrap();
     let mut stmt = conn
         .prepare("SELECT id, COALESCE(NULLIF(legacy_type, ''), type), owner_id FROM nodes_v2 ORDER BY id")
         .unwrap();
@@ -100,7 +102,7 @@ fn personal(viewer: Option<&str>) -> BTreeSet<String> {
 #[test]
 fn another_users_conversation_nodes_are_hidden_and_shared_content_is_not() {
     let fixture = fixture();
-    let conn = crate::db::open_read_only(fixture.store.path()).unwrap();
+    let conn = lattice_store::open_read_only(fixture.store.path()).unwrap();
     let rows = all_ids(&fixture);
     let ids: Vec<String> = rows.iter().map(|(id, _, _)| id.clone()).collect();
     let hidden = foreign_conversation_ids(&conn, &ids, BOB).unwrap();
@@ -169,7 +171,7 @@ fn another_users_conversation_nodes_are_hidden_and_shared_content_is_not() {
 #[test]
 fn the_shared_filters_apply_the_viewer_and_leave_unviewed_scopes_alone() {
     let fixture = fixture();
-    let conn = crate::db::open_read_only(fixture.store.path()).unwrap();
+    let conn = lattice_store::open_read_only(fixture.store.path()).unwrap();
     let ids: Vec<String> = all_ids(&fixture).into_iter().map(|(id, _, _)| id).collect();
     let id_of = |id: &String| id.clone();
 
@@ -255,7 +257,7 @@ fn the_viewer_marker_is_never_a_workspace_and_cannot_be_forged() {
 #[test]
 fn an_empty_viewer_hides_every_owned_conversation_and_nothing_else() {
     let fixture = fixture();
-    let conn = crate::db::open_read_only(fixture.store.path()).unwrap();
+    let conn = lattice_store::open_read_only(fixture.store.path()).unwrap();
     let ids = vec![
         fixture.message.clone(),
         fixture.document.clone(),

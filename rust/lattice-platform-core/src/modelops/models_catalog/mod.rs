@@ -12,8 +12,8 @@ use lattice_auth::messages::detail_error;
 use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::messages;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_base::messages;
+use lattice_inference::worker::WorkerSeamClient;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

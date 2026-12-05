@@ -78,7 +78,7 @@ pub fn day_of(value: &str) -> Option<String> {
 }
 
 pub fn strip(text: &str) -> String {
-    lattice_core::pytext::strip(text)
+    lattice_base::pytext::strip(text)
 }
 
 pub fn parse_day(value: &str) -> Option<String> {

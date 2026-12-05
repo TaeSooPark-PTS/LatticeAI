@@ -4,10 +4,10 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::OrderedMap;
-use lattice_core::db::RuntimeConfig;
-pub use lattice_platform_state::storage_status::{
+use lattice_platform_state::storage_status::{
     backup_health_payload, postgres_capabilities, sqlite_capabilities,
 };
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{json_ok, message_detail};
@@ -81,7 +81,7 @@ fn count_graph(
     if !path.exists() {
         return (nodes, edges);
     }
-    let Ok(conn) = lattice_core::db::open_read_only(path) else {
+    let Ok(conn) = lattice_store::open_read_only(path) else {
         return (nodes, edges);
     };
     if let Ok(mut stmt) = conn.prepare("SELECT type, COUNT(*) FROM nodes GROUP BY type") {

@@ -9,13 +9,13 @@ use super::http::{
     admin, detail, email_of, gate_read, gate_write, internal_error, map_store, ok, query_i64,
     query_str, user, GRAPH_DISABLED,
 };
-use super::redact::redact_secret_text;
 use super::reqbody::{self, field, Kind};
 use super::routes::WorkspaceState;
 use super::runs::{self, AgentRunRequest};
 use super::store::StoreError;
 use super::{computer, relationships, skills, timeline};
-use crate::adminops::admin::{append_audit_event, load_audit_log};
+use lattice_audit::audit::{append_audit_event, load_audit_log};
+use lattice_base::redact::redact_secret_text;
 
 const AGENT_RUN: &[reqbody::Field] = &[
     field("agent_id", Kind::StrDefault("agent:executor")),
@@ -73,7 +73,7 @@ pub use handlers_orgs::*;
 fn audit_path(state: &WorkspaceState) -> std::path::PathBuf {
     state
         .data_dir
-        .join(lattice_core::db::tables::state_files::AUDIT_LOG)
+        .join(lattice_store::tables::state_files::AUDIT_LOG)
 }
 
 fn audit(state: &WorkspaceState, event_type: &str, fields: &[(&str, Value)]) {

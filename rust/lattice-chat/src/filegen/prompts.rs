@@ -1,4 +1,4 @@
-use lattice_agent::content::sanitize::ext_of;
+use lattice_content::sanitize::ext_of;
 
 pub const SYSTEM: &str = "You are writing one file, not a chat reply.
 

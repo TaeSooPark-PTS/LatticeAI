@@ -7,13 +7,13 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Value};
 
-use crate::governance::review_queue;
-use crate::governance::review_queue::{
-    create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
-    parse_object_optional, require_user, review_item_raw_view, sha256_text, GovernanceState,
-    ReviewError,
-};
 use lattice_audit::audit as admin;
+use lattice_base::runtime::sha256_text;
+use lattice_platform_state::review_queue;
+use lattice_platform_state::review_queue::{
+    create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
+    parse_object_optional, require_user, review_item_raw_view, GovernanceState, ReviewError,
+};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/proposals"),
@@ -28,7 +28,7 @@ const ALREADY_HINT: &str = "이미 처리된 제안입니다. 다시 적용할 �
 
 const REORG_KIND: &str = "folder_reorganization";
 
-const MAX_STAGED_BYTES: usize = lattice_agent::kernel::proposals::MAX_STAGED_BYTES;
+const MAX_STAGED_BYTES: usize = lattice_governance_core::proposals::MAX_STAGED_BYTES;
 
 #[derive(Debug)]
 pub enum ProposalConflict {

@@ -193,7 +193,7 @@ impl AgentRunContext {
                 .unwrap_or(0) as u32,
             state_history: list("state_history")
                 .iter()
-                .map(crate::parse::pystr::py_str)
+                .map(lattice_agent_parse::parse::pystr::py_str)
                 .collect(),
             corrections: list("corrections"),
             final_message: text("final_message").unwrap_or_default().to_string(),
@@ -202,7 +202,7 @@ impl AgentRunContext {
             reviewing_model: text("reviewing_model").map(String::from),
             approved_by_human: payload
                 .get("approved_by_human")
-                .is_some_and(crate::parse::pystr::is_truthy),
+                .is_some_and(lattice_agent_parse::parse::pystr::is_truthy),
             permission_mode: text("permission_mode")
                 .filter(|mode| !mode.is_empty())
                 .map(String::from),

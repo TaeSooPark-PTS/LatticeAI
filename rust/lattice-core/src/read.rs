@@ -4,7 +4,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub fn sql_json(value: ValueRef<'_>) -> Value {
     match value {

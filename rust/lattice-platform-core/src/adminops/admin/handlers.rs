@@ -8,10 +8,6 @@ use lattice_auth::policy::capabilities_for_role;
 use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Map, Value};
 
-use super::audit::{
-    append_audit_event, audit_log_path, build_admin_audit_report, build_sensitivity_report,
-    load_audit_log,
-};
 use super::config::{
     load_chat_history, load_sso_config, load_vpc_config, matches_workspace_scope,
     public_sso_config, save_sso_config, save_vpc_config,
@@ -23,6 +19,10 @@ use super::internal::{
     query_bound_error,
 };
 use super::AdminState;
+use lattice_audit::audit::{
+    append_audit_event, audit_log_path, build_admin_audit_report, build_sensitivity_report,
+    load_audit_log,
+};
 
 fn require_admin(
     state: &AdminState,
@@ -691,7 +691,7 @@ pub(crate) async fn admin_enterprise_siem(
     let mut events = scoped_audit(&state, &headers);
     if events.is_empty() {
         let scope = workspace_from_headers(&headers);
-        events = super::audit_sqlite::query_events(&state.data_dir, limit)
+        events = lattice_audit::audit_sqlite::query_events(&state.data_dir, limit)
             .into_iter()
             .filter(|item| matches_workspace_scope(item, scope.as_deref()))
             .collect();

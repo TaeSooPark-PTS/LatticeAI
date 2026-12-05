@@ -318,7 +318,7 @@ pub struct DocumentPreparation {
 
 impl DocumentPreparation {
     pub fn graph_markdown(&self) -> String {
-        crate::pyvalue::field(
+        lattice_chat_core::pyvalue::field(
             self.retrieval.as_ref().unwrap_or(&Value::Null),
             "context_markdown",
         )
@@ -337,14 +337,14 @@ impl DocumentPreparation {
         self.retrieval
             .as_ref()
             .and_then(|retrieval| retrieval.get("context_quality"))
-            .filter(|quality| crate::pyvalue::truthy(quality))
+            .filter(|quality| lattice_chat_core::pyvalue::truthy(quality))
     }
 
     pub fn assembly_trace(&self) -> Option<&Value> {
         self.retrieval
             .as_ref()
             .and_then(|retrieval| retrieval.get("trace"))
-            .filter(|trace| crate::pyvalue::truthy(trace))
+            .filter(|trace| lattice_chat_core::pyvalue::truthy(trace))
     }
 }
 
@@ -402,7 +402,7 @@ pub fn prepare_for(
     else {
         return prepared;
     };
-    let graph_context = crate::pyvalue::field(&retrieval, "context_markdown");
+    let graph_context = lattice_chat_core::pyvalue::field(&retrieval, "context_markdown");
     if !graph_context.is_empty() {
         prepared
             .context

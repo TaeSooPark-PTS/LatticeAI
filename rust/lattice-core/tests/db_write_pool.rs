@@ -3,7 +3,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lattice_core::db::{open_read_write, Access, CoreError, Pool, Store};
+use lattice_store::{open_read_write, Access, CoreError, Pool, Store};
 
 fn scratch(name: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("tempdir");

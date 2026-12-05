@@ -73,7 +73,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
                     .to_string()
             }
         } else {
-            let stripped = match crate::parse::channel::channel_payload(&raw) {
+            let stripped = match lattice_agent_parse::parse::channel::channel_payload(&raw) {
                 Some(payload) => crate::kernel::agentloop::guided::strip_control_tokens(&payload),
                 None => crate::kernel::agentloop::guided::strip_control_tokens(&raw),
             };
@@ -148,7 +148,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
             return;
         };
         ctx.trace.llm_call("execute", model_id);
-        let candidate = match crate::parse::channel::channel_payload(&raw) {
+        let candidate = match lattice_agent_parse::parse::channel::channel_payload(&raw) {
             Some(payload) => crate::kernel::agentloop::guided::strip_control_tokens(&payload),
             None => crate::kernel::agentloop::guided::strip_control_tokens(&raw),
         }
