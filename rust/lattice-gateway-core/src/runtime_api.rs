@@ -59,13 +59,20 @@ impl NativeRuntime {
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
     ) -> Self {
+        let scratch_dir = data_dir.join("scratch");
+        let whisper_model =
+            selected_whisper_model(std::env::var("LATTICEAI_WHISPER_MODEL").ok().as_deref());
+        let whisper = Arc::new(WhisperTranscriber::new(
+            whisper_model,
+            &whisper_dir(&data_dir),
+        ));
+        let pdfium = Arc::new(PdfiumParser::new(&data_dir.join("pdfium")));
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|path| !path.as_os_str().is_empty())
-            .unwrap_or_else(|| data_dir.clone());
-        let scratch_dir = data_dir.join("scratch");
+            .unwrap_or(data_dir);
         let env: SharedEnv = Arc::new(|name| std::env::var(name).ok());
-        let ram_bytes = Some(super::harness::physical_memory_mb().saturating_mul(1024 * 1024));
+        let ram_bytes = Some(crate::settings::physical_memory_mb().saturating_mul(1024 * 1024));
         let host = HostFacts::current(ram_bytes);
         let token = std::env::var(WORKER_TOKEN_ENV).unwrap_or_default();
         let mlx = MlxClient::new(client.clone(), mlx_origin, token);
@@ -81,16 +88,9 @@ impl NativeRuntime {
             client,
             mlx,
         ));
-        if super::harness::flag_from_env() {
+        if crate::settings::flag_from_env() {
             install_runtime_gateway(&models);
         }
-        let whisper_model =
-            selected_whisper_model(std::env::var("LATTICEAI_WHISPER_MODEL").ok().as_deref());
-        let whisper = Arc::new(WhisperTranscriber::new(
-            whisper_model,
-            &whisper_dir(&data_dir),
-        ));
-        let pdfium = Arc::new(PdfiumParser::new(&data_dir.join("pdfium")));
         Self {
             auth,
             models,
@@ -156,7 +156,7 @@ pub fn router(state: Arc<NativeRuntime>) -> Router {
         .with_state(state)
 }
 
-fn runtime_error_response(error: RuntimeError) -> Response {
+fn runtime_error_response(error: &RuntimeError) -> Response {
     let status = StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     (status, Json(json!({"detail": error.detail}))).into_response()
 }
@@ -242,7 +242,7 @@ async fn load_model(
     };
     match state.models.prepare_and_load(&request, None).await {
         Ok(reply) => Json(reply).into_response(),
-        Err(error) => runtime_error_response(error),
+        Err(error) => runtime_error_response(&error),
     }
 }
 
@@ -287,7 +287,7 @@ async fn prepare_model(
     };
     match state.models.prepare_and_load(&request, None).await {
         Ok(reply) => Json(reply).into_response(),
-        Err(error) => runtime_error_response(error),
+        Err(error) => runtime_error_response(&error),
     }
 }
 
@@ -405,7 +405,7 @@ async fn agent_llm(
             "model": state.models.current_model(),
         }))
         .into_response(),
-        Err(error) => runtime_error_response(error),
+        Err(error) => runtime_error_response(&error),
     }
 }
 
@@ -708,7 +708,7 @@ async fn worker_parse(
             .into_response();
         }
     }
-    match lattice_ingest::parse::native_parse(&body.filename, &bytes).await {
+    match lattice_ingest_core::parse::native_parse(&body.filename, &bytes).await {
         Ok(Some(object)) => Json(Value::Object(object)).into_response(),
         Ok(None) => (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -777,9 +777,9 @@ mod tests {
         let state = test_state(dir.path());
         assert_eq!(
             state.models.inference_installed(),
-            super::super::harness::flag_from_env()
+            crate::settings::flag_from_env()
         );
-        assert!(!install_runtime_gateway(&state.models) || !super::super::harness::flag_from_env());
+        assert!(!install_runtime_gateway(&state.models) || !crate::settings::flag_from_env());
         assert!(state.models.inference_installed());
     }
     use lattice_auth::AuthConfig;

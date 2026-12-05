@@ -39,6 +39,7 @@
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
+    "lattice-gateway-core": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
     "lattice-bench": { "layer": "Dev", "enforce": true },
     "lattice-perf": { "layer": "Dev", "enforce": true },

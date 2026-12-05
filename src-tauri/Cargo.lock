@@ -3051,6 +3051,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-gateway-core"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "futures-core",
+ "http-body",
+ "lattice-agent",
+ "lattice-auth",
+ "lattice-backends",
+ "lattice-computer",
+ "lattice-core",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-ingest-core",
+ "lattice-resource",
+ "lattice-retrieval-engine",
+ "lattice-sys",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "lattice-governance-core"
 version = "15.4.0"
 dependencies = [
@@ -3108,6 +3134,7 @@ dependencies = [
  "lattice-chat",
  "lattice-computer",
  "lattice-core",
+ "lattice-gateway-core",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",

@@ -1,23 +1,19 @@
 pub mod agent_bind;
 pub mod agent_catalog;
-pub mod allowlist;
-pub mod exec_layer;
 pub mod harness;
-pub mod identity;
 pub mod isolation;
 pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
-pub mod params;
-pub mod pointer;
 pub mod posture;
 pub mod product;
 pub mod proxy;
 pub mod routes;
-pub mod runtime_api;
 pub mod scopes;
 pub mod search;
 pub mod sinks;
+
+pub use lattice_gateway_core::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
 use std::fmt;
 use std::future::Future;
