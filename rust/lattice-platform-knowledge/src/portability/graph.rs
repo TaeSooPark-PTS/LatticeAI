@@ -478,12 +478,6 @@ pub(super) fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(lattice_base::runtime::hex_lower(&digest.finalize()))
 }
 
-pub(super) fn peek_backup_manifest(path: &Path) -> Option<Value> {
-    let mut archive = open_archive(path).ok()?;
-    let bytes = read_entry(&mut archive, "manifest.json", MAX_METADATA_BYTES).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
 pub(crate) async fn restore_graph(
     State(state): State<PortabilityState>,
     headers: HeaderMap,

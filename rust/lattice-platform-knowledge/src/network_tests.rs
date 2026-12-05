@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 fn headers(identity: &DeviceIdentity, timestamp: u64, nonce: &str, body: &[u8]) -> HeaderMap {

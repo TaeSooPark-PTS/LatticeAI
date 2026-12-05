@@ -183,8 +183,8 @@ pub fn emit_sanitized_governance_audit(
     if let Some(ws) = workspace_id.filter(|s| !s.is_empty()) {
         sanitized.insert("workspace_id".into(), json!(ws));
     }
-    lattice_audit::audit::append_audit_event(
-        &lattice_audit::audit::audit_log_path(data_dir),
+    crate::audit::append_audit_event(
+        &crate::audit::audit_log_path(data_dir),
         event_type,
         sanitized,
     );

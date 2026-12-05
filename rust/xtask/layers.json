@@ -32,7 +32,7 @@
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
-    "lattice-platform-core": { "layer": "L3", "enforce": true, "warn_dependencies": ["lattice-platform-knowledge"] },
+    "lattice-platform-core": { "layer": "L3", "enforce": true },
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
@@ -80,7 +80,12 @@
     {
       "from": "lattice-platform",
       "to": "lattice-platform-core",
-      "reason": "integration parity tests exercise governance and toolsurface routes alongside core workspace, admin, and knowledge surfaces"
+      "reason": "integration parity tests exercise governance and toolsurface routes alongside core workspace and admin surfaces"
+    },
+    {
+      "from": "lattice-platform",
+      "to": "lattice-platform-knowledge",
+      "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
     }
   ]
 }

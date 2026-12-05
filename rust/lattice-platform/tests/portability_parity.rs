@@ -6,12 +6,12 @@ use harness::{
     assert_mounted_matches_fragment, family_cases, load_fixture, openapi_fragment, Install,
 };
 use lattice_platform::toolsurface::computer_use::MOUNTED as COMPUTER_USE_MOUNTED;
-use lattice_platform_core::knowledge::network::MOUNTED as NETWORK_MOUNTED;
-use lattice_platform_core::knowledge::network_boundary::MOUNTED as NETWORK_BOUNDARY_MOUNTED;
-use lattice_platform_core::knowledge::portability::MOUNTED as PORTABILITY_MOUNTED;
-use lattice_platform_core::knowledge::voice::{KEEP as VOICE_KEEP, MOUNTED as VOICE_MOUNTED};
 use lattice_platform_core::workspaceos::project_sessions::MOUNTED as PROJECT_SESSIONS_MOUNTED;
 use lattice_platform_core::workspaceos::realtime::MOUNTED as REALTIME_MOUNTED;
+use lattice_platform_knowledge::network::MOUNTED as NETWORK_MOUNTED;
+use lattice_platform_knowledge::network_boundary::MOUNTED as NETWORK_BOUNDARY_MOUNTED;
+use lattice_platform_knowledge::portability::MOUNTED as PORTABILITY_MOUNTED;
+use lattice_platform_knowledge::voice::{KEEP as VOICE_KEEP, MOUNTED as VOICE_MOUNTED};
 
 #[tokio::test]
 async fn portability_fixtures_replay() {

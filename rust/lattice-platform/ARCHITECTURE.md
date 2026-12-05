@@ -51,9 +51,9 @@ The model catalog obtains memory, CPU topology and OS identity from one `lattice
 
 The host mounts archive, sharing, network-boundary and voice routes from `lattice-platform-knowledge`. The crate applies organization policy before sharing, stages imports in the review queue, and calls the existing graph writer on approval. After restoring a database it calls the host's cache invalidation hook. Archive formats, key files and sidecar locations use the existing layout.
 
-`lattice-platform-state` owns the shared workspace store, skill registry helpers, permission resolver, review ledger and review HTTP helpers. Both the knowledge routes and the review handlers use these types, so they share the same writer for a data directory. The common HTTP response helpers live in `lattice-auth`. The admin hardening report uses the knowledge crate's storage, backup and device-identity probes by default.
+`lattice-platform-state` owns the shared workspace store, skill registry helpers, permission resolver, review ledger, review HTTP helpers, device identity, and storage/backup health probes. Organization governance policies (`org_policy`) live in `lattice-audit`, and the common HTTP response helpers live in `lattice-auth`. Both the knowledge routes and the review/admin handlers use these lower-layer crates directly, so they share the same writer and probes for a data directory without L3-to-L3 dependencies.
 
-`lattice-platform-core` owns workspace, admin, shell and model routes and re-exports the moved knowledge and state modules (`lattice_platform_core::knowledge` continues to work). The tool surface and agent-backed governance handlers remain in `lattice-platform`, which depends on `lattice-platform-state` directly and no longer depends on `lattice-platform-core` at compile time.
+`lattice-platform-core` owns workspace, admin, shell and model routes and no longer depends on `lattice-platform-knowledge` at compile time. The tool surface and agent-backed governance handlers remain in `lattice-platform`, which depends on `lattice-platform-state` directly and no longer depends on `lattice-platform-core` at compile time.
 
 ## Product surface vs kernel vs truth
 
@@ -103,4 +103,4 @@ rather than growing writers of their own.
 
 ## Public API Surface (14.1.1)
 
-`lattice-platform`'s `src/lib.rs` exposes its own `governance` and `toolsurface` domain modules and `VERSION`. The agent-free domain modules (`adminops`, `knowledge`, `modelops`, `shell`, `workspaceos`) are imported directly from `lattice-platform-core` (or `lattice-platform-knowledge` for knowledge routes). Shared HTTP JSON reply, FastAPI 422 validation envelope, localized message detail, and UTC timestamp helpers live in `lattice_auth::http_reply`.
+`lattice-platform`'s `src/lib.rs` exposes its own `governance` and `toolsurface` domain modules and `VERSION`. The agent-free domain modules (`adminops`, `modelops`, `shell`, `workspaceos`) are imported directly from `lattice-platform-core`, and the knowledge routes (`multimodal`, `network`, `network_boundary`, `portability`, `voice`) are imported directly from `lattice-platform-knowledge`. Shared HTTP JSON reply, FastAPI 422 validation envelope, localized message detail, and UTC timestamp helpers live in `lattice_auth::http_reply`.

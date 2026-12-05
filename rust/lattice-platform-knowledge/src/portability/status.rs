@@ -1,10 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::OrderedMap;
 use lattice_core::db::RuntimeConfig;
+pub use lattice_platform_state::storage_status::{
+    backup_health_payload, postgres_capabilities, sqlite_capabilities,
+};
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{json_ok, message_detail};
@@ -40,52 +43,6 @@ pub(crate) fn schema_versions() -> OrderedMap {
     map.insert("kg_v2_schema_version", json!(KG_V2_SCHEMA_VERSION));
     map.insert("projection_version", json!(PROJECTION_VERSION));
     map.insert("embed_dim", json!(embed_dim()));
-    map
-}
-
-pub fn sqlite_capabilities(db_path: &Path) -> OrderedMap {
-    let mut metadata = OrderedMap::new();
-    metadata.insert("db_path", json!(db_path.to_string_lossy().to_string()));
-    metadata.insert("sqlite_vec_loaded", json!(false));
-    metadata.insert("sqlite_vec_ann_available", json!(false));
-    metadata.insert("vector_mode", json!("fallback"));
-    metadata.insert("degraded", json!(true));
-    metadata.insert(
-        "honest_fallback",
-        json!("Vector search is available through the deterministic brute-force cosine backend. sqlite-vec ANN is unavailable."),
-    );
-    let mut map = OrderedMap::new();
-    map.insert("engine", json!("sqlite"));
-    map.insert("available", json!(true));
-    map.insert(
-        "reason",
-        json!("sqlite-vec Python package not installed: No module named 'sqlite_vec'; using real brute-force cosine fallback, not sqlite-vec ANN"),
-    );
-    map.insert("vector_backend", json!("bruteforce-cosine"));
-    map.insert("vector_available", json!(true));
-    map.insert("backup_restore", json!(true));
-    map.insert("migrations", json!(true));
-    map.insert("encrypted_archives", json!(true));
-    map.insert("metadata", json!(metadata));
-    map
-}
-
-pub fn postgres_capabilities() -> OrderedMap {
-    let mut metadata = OrderedMap::new();
-    metadata.insert("schema", json!("lattice_brain"));
-    let mut map = OrderedMap::new();
-    map.insert("engine", json!("postgres"));
-    map.insert("available", json!(false));
-    map.insert(
-        "reason",
-        json!("Postgres storage requires LATTICEAI_POSTGRES_DSN; no SQLite fallback is attempted."),
-    );
-    map.insert("vector_backend", json!("pgvector"));
-    map.insert("vector_available", json!(false));
-    map.insert("backup_restore", json!(false));
-    map.insert("migrations", json!(false));
-    map.insert("encrypted_archives", json!(false));
-    map.insert("metadata", json!(metadata));
     map
 }
 
@@ -154,87 +111,6 @@ fn uppercase_keys(
     map.iter()
         .map(|(k, v)| (k.to_ascii_uppercase(), *v))
         .collect()
-}
-
-pub fn backup_health_payload(dir: &Path) -> OrderedMap {
-    let _ = std::fs::create_dir_all(dir);
-    let mut backups: Vec<PathBuf> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && matches!(
-                    p.extension().and_then(|e| e.to_str()),
-                    Some("zip") | Some("latticebrain")
-                )
-        })
-        .collect();
-    backups.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
-    backups.reverse();
-    let latest = backups.first();
-    let mut map = OrderedMap::new();
-    map.insert("available", json!(true));
-    map.insert("directory", json!(dir.to_string_lossy().to_string()));
-    map.insert("count", json!(backups.len()));
-    map.insert(
-        "latest",
-        json!(latest.map(|p| p.to_string_lossy().to_string())),
-    );
-    map.insert(
-        "latest_bytes",
-        json!(latest
-            .and_then(|p| std::fs::metadata(p).ok())
-            .map(|m| m.len())
-            .unwrap_or(0)),
-    );
-    map.insert(
-        "encrypted_archives",
-        json!(backups
-            .iter()
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("latticebrain"))
-            .count()),
-    );
-    map.insert(
-        "zip_backups",
-        json!(backups
-            .iter()
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("zip"))
-            .count()),
-    );
-    if let Some(latest) = latest {
-        if let Some(manifest) = super::graph::peek_backup_manifest(latest) {
-            map.insert(
-                "has_blobs",
-                json!(manifest
-                    .get("has_blobs")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)),
-            );
-            map.insert(
-                "snapshot",
-                json!(manifest
-                    .get("snapshot")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")),
-            );
-            map.insert(
-                "latest_nodes",
-                json!(manifest.get("nodes").and_then(Value::as_u64).unwrap_or(0)),
-            );
-            map.insert(
-                "latest_edges",
-                json!(manifest.get("edges").and_then(Value::as_u64).unwrap_or(0)),
-            );
-            map.insert(
-                "latest_chunks",
-                json!(manifest.get("chunks").and_then(Value::as_u64).unwrap_or(0)),
-            );
-            map.insert("latest_manifest", manifest);
-        }
-    }
-    map
 }
 
 pub(crate) async fn portability_status(

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,12 +9,12 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use lattice_auth::{AuthState, OrderedMap};
 use lattice_core::db::tables::state_files;
 use lattice_core::db::RuntimeConfig;
+pub use lattice_platform_state::device_identity::DeviceIdentity;
+use lattice_platform_state::device_identity::{decode_b64, fingerprint_of_raw, hex_sha256};
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, missing_fields, now_iso_utc, parse_json_object};
@@ -236,92 +236,6 @@ async fn network_receive(
     }
 }
 
-pub struct DeviceIdentity {
-    signing: SigningKey,
-    storage: &'static str,
-}
-
-impl DeviceIdentity {
-    pub fn load_or_create(key_file: &Path) -> Self {
-        let raw = if key_file.exists() {
-            std::fs::read_to_string(key_file)
-                .ok()
-                .and_then(|text| decode_b64(text.trim()))
-                .filter(|bytes| bytes.len() == 32)
-        } else {
-            None
-        };
-        let (bytes, created) = match raw {
-            Some(bytes) => {
-                let mut arr = [0u8; 32];
-                arr.copy_from_slice(&bytes);
-                (arr, false)
-            }
-            None => {
-                let mut arr = [0u8; 32];
-                let _ = getrandom::fill(&mut arr);
-                if let Some(parent) = key_file.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::write(key_file, encode_b64(&arr));
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ =
-                        std::fs::set_permissions(key_file, std::fs::Permissions::from_mode(0o600));
-                }
-                (arr, true)
-            }
-        };
-        let _ = created;
-        Self {
-            signing: SigningKey::from_bytes(&bytes),
-            storage: "file",
-        }
-    }
-
-    pub fn public_key_b64(&self) -> String {
-        encode_b64(self.signing.verifying_key().as_bytes())
-    }
-
-    pub fn fingerprint(&self) -> String {
-        fingerprint_of_raw(self.signing.verifying_key().as_bytes())
-    }
-
-    pub fn describe(&self) -> OrderedMap {
-        let mut map = OrderedMap::new();
-        map.insert("fingerprint", json!(self.fingerprint()));
-        map.insert("public_key", json!(self.public_key_b64()));
-        map.insert("algorithm", json!("ed25519"));
-        map.insert("storage", json!(self.storage));
-        map
-    }
-
-    pub fn share_device(&self) -> OrderedMap {
-        let mut map = OrderedMap::new();
-        map.insert("fingerprint", json!(self.fingerprint()));
-        map.insert("public_key", json!(self.public_key_b64()));
-        map.insert("algorithm", json!("ed25519"));
-        map
-    }
-
-    pub fn sign(&self, payload: &[u8]) -> String {
-        encode_b64(&self.signing.sign(payload).to_bytes())
-    }
-
-    pub(crate) fn x25519_secret_scalar(&self) -> [u8; 32] {
-        self.signing.to_scalar_bytes()
-    }
-
-    pub fn x25519_public_bytes(&self) -> [u8; 32] {
-        self.signing.verifying_key().to_montgomery().to_bytes()
-    }
-
-    pub fn x25519_public_key_b64(&self) -> String {
-        encode_b64(&self.x25519_public_bytes())
-    }
-}
-
 pub const PEERS_FILE: &str = "brain_peers.json";
 
 pub struct PeerRegistry {
@@ -485,43 +399,6 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 fn signing_payload(body: &[u8], timestamp: &str, nonce: &str) -> Vec<u8> {
     let digest = hex_sha256(body);
     format!("{digest}|{timestamp}|{nonce}").into_bytes()
-}
-
-fn hex_sha256(bytes: &[u8]) -> String {
-    lattice_base::runtime::sha256_bytes(bytes)
-}
-
-fn encode_b64(bytes: &[u8]) -> String {
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-fn decode_b64(text: &str) -> Option<Vec<u8>> {
-    let text = text.trim();
-    if let Ok(raw) = URL_SAFE_NO_PAD.decode(text) {
-        return Some(raw);
-    }
-    let pad = (4 - text.len() % 4) % 4;
-    let mut padded = text.to_string();
-    padded.extend(std::iter::repeat_n('=', pad));
-    base64::engine::general_purpose::URL_SAFE
-        .decode(&padded)
-        .ok()
-        .or_else(|| {
-            base64::engine::general_purpose::STANDARD
-                .decode(padded)
-                .ok()
-        })
-}
-
-fn fingerprint_of_raw(raw: &[u8]) -> String {
-    let digest = hex_sha256(raw);
-    digest
-        .as_bytes()
-        .chunks(4)
-        .take(4)
-        .map(|c| std::str::from_utf8(c).unwrap_or("0000"))
-        .collect::<Vec<_>>()
-        .join(":")
 }
 
 fn fingerprint_of(public_key_b64: &str) -> Result<String, String> {

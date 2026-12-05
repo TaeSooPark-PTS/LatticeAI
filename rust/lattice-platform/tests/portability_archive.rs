@@ -13,11 +13,11 @@ use lattice_platform_core::adminops::admin::{
     load_audit_log, load_org_governance_policy, save_org_governance_policy, validate_tenant_scope,
     OrganizationGovernancePolicy,
 };
-use lattice_platform_core::knowledge::multimodal::{
+use lattice_platform_knowledge::multimodal::{
     validate_multimodal_contract, Modality, MultimodalContractRequest,
 };
-use lattice_platform_core::knowledge::portability::{self, PortabilityState};
-use lattice_platform_core::knowledge::voice::{self, VoiceState};
+use lattice_platform_knowledge::portability::{self, PortabilityState};
+use lattice_platform_knowledge::voice::{self, VoiceState};
 use rusqlite::params;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

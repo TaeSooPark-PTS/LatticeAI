@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 
 use super::internal::json_from_ordered;
 use super::COMMUNITY_NOTICE;
-use crate::knowledge::portability;
+use lattice_platform_state::device_identity::DeviceIdentity;
+use lattice_platform_state::storage_status as portability;
 
 pub fn poc_overview() -> OrderedMap {
     let mut edition = OrderedMap::new();
@@ -392,7 +393,7 @@ pub fn default_product_hardening_probed(
     storage.insert("backup_health", json!(backup.clone()));
     out.insert("storage", json_from_ordered(&storage));
     out.insert("backup", json!(backup));
-    let identity = crate::knowledge::network::DeviceIdentity::load_or_create(
+    let identity = DeviceIdentity::load_or_create(
         &data_dir.join(lattice_core::db::tables::state_files::DEVICE_IDENTITY),
     );
     out.insert("device_identity", json!(identity.describe()));

@@ -31,7 +31,7 @@ pub use http::{
     workspace_from_headers,
 };
 pub use internal::{json_from_ordered, now_iso, today_str, tz_name};
-pub use lattice_platform_knowledge::org_policy::{
+pub use lattice_audit::org_policy::{
     emit_sanitized_governance_audit, load_org_governance_policy, normalize_tenant_scope,
     sanitize_audit_payload, save_org_governance_policy, validate_tenant_scope,
     OrganizationGovernancePolicy,

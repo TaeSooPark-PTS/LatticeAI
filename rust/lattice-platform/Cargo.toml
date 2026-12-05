@@ -45,6 +45,7 @@ tempfile = { workspace = true }
 
 [dev-dependencies]
 lattice-platform-core = { workspace = true }
+lattice-platform-knowledge = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
 

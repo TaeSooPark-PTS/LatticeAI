@@ -1792,6 +1792,7 @@ dependencies = [
  "lattice-auth",
  "lattice-core",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -2199,6 +2200,7 @@ dependencies = [
  "lattice-inference",
  "lattice-ipc",
  "lattice-platform-core",
+ "lattice-platform-knowledge",
  "lattice-platform-state",
  "lattice-render",
  "lattice-resource",
@@ -2233,7 +2235,6 @@ dependencies = [
  "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc",
- "lattice-platform-knowledge",
  "lattice-platform-state",
  "lattice-render",
  "lattice-resource",
@@ -2278,6 +2279,9 @@ name = "lattice-platform-state"
 version = "15.4.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
  "lattice-auth",
  "lattice-base",
  "lattice-core",
@@ -2286,6 +2290,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "zip",
 ]
 
 [[package]]
