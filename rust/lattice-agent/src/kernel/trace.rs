@@ -38,7 +38,7 @@ impl LoopTrace {
         event.insert("at".into(), json!(self.now()));
         for (key, value) in details {
             if !value.is_null() {
-                let safe = lattice_core::redact_pii_and_secrets_value(value);
+                let safe = lattice_base::redact::redact_pii_and_secrets_value(value);
                 event.insert((*key).into(), safe);
             }
         }
@@ -53,7 +53,7 @@ impl LoopTrace {
             "redacted": true,
             "truncated": self.truncated,
             "summary": self.summary(),
-            "events": self.events.iter().map(lattice_core::redact_pii_and_secrets_value).collect::<Vec<_>>(),
+            "events": self.events.iter().map(lattice_base::redact::redact_pii_and_secrets_value).collect::<Vec<_>>(),
         })
     }
 

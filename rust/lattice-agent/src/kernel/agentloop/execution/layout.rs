@@ -25,7 +25,7 @@ pub enum ExecutorLayout {
 
 impl ExecutorLayout {
     pub fn from_flag(raw: Option<&str>) -> Self {
-        if lattice_core::chat_layout::legacy_layout_requested(raw) {
+        if lattice_base::chat_layout::legacy_layout_requested(raw) {
             Self::Legacy
         } else {
             Self::Stable

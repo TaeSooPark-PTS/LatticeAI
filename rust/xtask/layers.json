@@ -9,7 +9,7 @@
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
     "lattice-agent-parse": { "layer": "L0", "enforce": true },
     "lattice-core": { "layer": "L1", "enforce": true },
-    "lattice-store": { "layer": "L1", "enforce": true },
+    "lattice-store": { "layer": "L0", "enforce": true },
     "lattice-auth": { "layer": "L1", "enforce": true },
     "lattice-governance-core": { "layer": "L1", "enforce": true },
     "lattice-content": { "layer": "L1", "enforce": true },

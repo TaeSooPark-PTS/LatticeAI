@@ -28,7 +28,7 @@ pub struct WorkflowRunSummary {
 
 macro_rules! connect {
     ($db:expr) => {{
-        let conn = lattice_core::db::open_read_write($db).map_err(|e| e.to_string())?;
+        let conn = lattice_store::open_read_write($db).map_err(|e| e.to_string())?;
         conn.execute_batch(RUNS_TABLE_SQL)
             .map_err(|e| e.to_string())?;
         conn

@@ -222,7 +222,7 @@ impl MultiAgentSession {
         self.private_scratchpads
             .entry(role.as_str().to_string())
             .or_default()
-            .push(lattice_core::redact_pii_and_secrets(note));
+            .push(lattice_base::redact::redact_pii_and_secrets(note));
     }
 
     pub fn private_notes(&self, role: AgentRole) -> &[String] {
@@ -284,7 +284,7 @@ impl MultiAgentSession {
             version: next_ver,
             author_role,
             kind: kind.to_string(),
-            content: lattice_core::redact_pii_and_secrets_value(&content),
+            content: lattice_base::redact::redact_pii_and_secrets_value(&content),
             provenance_sources,
         };
         self.blackboard.push(artifact.clone());

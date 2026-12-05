@@ -2838,6 +2838,7 @@ dependencies = [
  "lattice-governance-core",
  "lattice-harness-api",
  "lattice-render",
+ "lattice-store",
  "libc",
  "reqwest",
  "serde",
@@ -2933,6 +2934,8 @@ dependencies = [
 name = "lattice-base"
 version = "15.4.0"
 dependencies = [
+ "fancy-regex 0.20.2",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -3016,6 +3019,7 @@ dependencies = [
  "futures-util",
  "icu_normalizer",
  "lattice-base",
+ "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3339,6 +3343,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-store"
+version = "15.4.0"
+dependencies = [
+ "lattice-base",
+ "rusqlite",
+ "tokio",
 ]
 
 [[package]]

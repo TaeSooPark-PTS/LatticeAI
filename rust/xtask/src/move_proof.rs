@@ -47,7 +47,7 @@ impl VisitMut for Normalize<'_> {
         }
         for mapping in self.0 {
             let len = mapping.from.segments.len();
-            if path.segments.len() <= len {
+            if path.segments.len() < len {
                 continue;
             }
             if mapping
@@ -266,6 +266,28 @@ mod tests {
         assert_ne!(
             collect("fn f(){g(\"crate::old\");}"),
             collect("fn f(){g(\"crate::new\");}")
+        );
+    }
+
+    #[test]
+    fn a_mapping_can_name_a_reexported_item_exactly() {
+        let item = |text: &str| {
+            let mut counts = Counts::new();
+            Bodies {
+                counts: &mut counts,
+                maps: &[Mapping::parse("core::f=base::redact::f").unwrap()],
+            }
+            .read("fixture.rs", text)
+            .unwrap();
+            counts
+        };
+        assert_eq!(
+            item("fn g(){core::f(1);}"),
+            item("fn g(){base::redact::f(1);}")
+        );
+        assert_ne!(
+            item("fn g(){core::fx(1);}"),
+            item("fn g(){base::redact::fx(1);}")
         );
     }
 

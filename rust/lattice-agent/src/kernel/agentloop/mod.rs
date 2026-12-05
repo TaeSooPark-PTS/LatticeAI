@@ -216,7 +216,7 @@ pub(crate) fn localized_run_message(key: &str, hint: &str) -> String {
     } else {
         "en"
     };
-    lattice_core::messages::text(key, language, &[])
+    lattice_base::messages::text(key, language, &[])
 }
 
 pub type StepObserver = Box<dyn Fn(Value) + Send + Sync>;
