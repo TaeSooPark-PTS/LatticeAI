@@ -46,8 +46,8 @@ pub(crate) async fn run_model_turn(
     );
     let semantic_contract = state
         .read_conn()
-        .and_then(|conn| lattice_retrieval::query_embed::active_semantic_contract(&conn));
-    let query_plan = lattice_retrieval::query_plan::plan_query(
+        .and_then(|conn| lattice_retrieval_engine::query_embed::active_semantic_contract(&conn));
+    let query_plan = lattice_retrieval_engine::query_plan::plan_query(
         strip_cloud_prefix(&req.message),
         &prior_user_messages(
             &state,
@@ -56,21 +56,21 @@ pub(crate) async fn run_model_turn(
             workspace_id.as_deref(),
         ),
     );
-    let grounding_required = lattice_retrieval::self_rag::enabled()
+    let grounding_required = lattice_retrieval_engine::self_rag::enabled()
         && req.context.as_deref().is_none_or(str::is_empty)
         && req.image_data.is_none()
         && !documents::detect_document_intent(&req.message)
-        && lattice_retrieval::self_rag::requires_grounding(&query_plan.original);
+        && lattice_retrieval_engine::self_rag::requires_grounding(&query_plan.original);
     let turn_now = now_secs();
-    let temporal_ranking = lattice_retrieval::temporal::TemporalRanking::from_env();
-    let search_text = lattice_retrieval::temporal::search_text_for(
+    let temporal_ranking = lattice_retrieval_engine::temporal::TemporalRanking::from_env();
+    let search_text = lattice_retrieval_engine::temporal::search_text_for(
         &query_plan.standalone,
         turn_now,
         &temporal_ranking,
     );
     let effective_query =
-        lattice_retrieval::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_retrieval::query_embed::resolve_query_embedding_with_contract(
+        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
+    let query_embed = lattice_retrieval_engine::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
         &state.text_models,
         &effective_query,
@@ -80,8 +80,9 @@ pub(crate) async fn run_model_turn(
         .as_deref()
         .and_then(|email| state.auth.graph_viewer(email));
     let mut context_trace = None;
-    let context_budget = lattice_retrieval::context_budget::ContextBudget::from_env(req.max_tokens);
-    let mut context_request = lattice_retrieval::ContextRequest {
+    let context_budget =
+        lattice_retrieval_engine::context_budget::ContextBudget::from_env(req.max_tokens);
+    let mut context_request = lattice_retrieval_engine::ContextRequest {
         query: query_plan.standalone.clone(),
         sub_queries: query_plan.sub_queries.clone(),
         annotate_temporal: true,
@@ -114,9 +115,11 @@ pub(crate) async fn run_model_turn(
     }
     if let Some(conn) = state.read_conn() {
         let request = context_request;
-        if let Ok(assembled) =
-            lattice_retrieval::assemble_context(&conn, &LocalEmbeddingModel::default(), &request)
-        {
+        if let Ok(assembled) = lattice_retrieval_engine::assemble_context(
+            &conn,
+            &LocalEmbeddingModel::default(),
+            &request,
+        ) {
             context_trace = assembled.get("trace").cloned().map(|mut trace| {
                 if let Some(object) = trace.as_object_mut() {
                     object.insert(

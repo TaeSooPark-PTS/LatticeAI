@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Split the search engines into `lattice-retrieval-engine`: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, context assembly, history, and document-generation context. `lattice-retrieval` keeps the HTTP surfaces and the RAG evaluation gates and re-exports every engine module, so existing `lattice_retrieval::` imports still work. `lattice-platform`, `lattice-chat`, `lattice-rag`, and `lattice-bench` now depend on the engine alone. `cargo xtask move-proof` matches all 2,038 moved function bodies with no edits, `cargo xtask layers` reports no warnings (`lattice-retrieval` and `lattice-rag` are L3), and the line-count critical path fell from 157,057 to 143,269 lines.
+
 - Corrected the Callgrind measurement boundary for action parsing and SSE frames. The arm64 Linux reference measures six workloads on the pre-split product build with the existing 1% tolerance.
 
 - Split document parsing, chunking, folder watching, and incremental graph sync into `lattice-ingest-core`. Existing `lattice_ingest` imports still work. RAG now segments code using the AST implementation in `lattice-code-grammar`, so it can build without the ingestion routes or document parsers.

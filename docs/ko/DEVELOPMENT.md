@@ -8,7 +8,11 @@
 
 ## 크레이트 이동 검증
 
-수집 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-ingest-core -p lattice-ingest -p lattice-code-grammar -p lattice-rag`를 실행합니다. 코어 시험은 파싱과 변경 사항 대조를, 라우트 시험은 기존 공개 경로와 권한 검사, 그래프 쓰기를 검증합니다. 수집과 RAG는 `lattice_code_grammar::ast`에서 코드 분할을 공유합니다. CI에서 `cargo xtask layers`를 실행합니다. 검색 엔진을 분리할 때까지 RAG에서 `lattice-retrieval`로 향하는 기존 의존 하나만 경고로 표시합니다. 수집 크레이트 중 하나를 RAG의 의존성에 다시 추가하면 검사가 실패합니다.
+수집 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-ingest-core -p lattice-ingest -p lattice-code-grammar -p lattice-rag`를 실행합니다. 코어 시험은 파싱과 변경 사항 대조를, 라우트 시험은 기존 공개 경로와 권한 검사, 그래프 쓰기를 검증합니다. 수집과 RAG는 `lattice_code_grammar::ast`에서 코드 분할을 공유합니다. CI에서 `cargo xtask layers`를 실행하며, 이제 경고가 하나도 없습니다. 수집 크레이트 중 하나를 RAG의 의존성에 다시 추가하면 검사가 실패합니다.
+
+검색 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-retrieval-engine -p lattice-retrieval -p lattice-rag -p lattice-chat`를 실행합니다. `lattice-retrieval-engine`(L2)이 BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립 엔진을 가지며 HTTP 의존성이 없습니다. `lattice-retrieval`(L3)은 기억·브레인·연대기·명령 센터·컬렉션·근거·정원·지식 그래프·검색 라우트와 RAG 평가 게이트를 유지하고, 모든 엔진 모듈을 예전 `lattice_retrieval::` 경로로 다시 내보냅니다. `lattice-platform`, `lattice-chat`, `lattice-rag`, `lattice-bench`는 엔진에 직접 의존하므로 라우트를 고쳐도 다시 컴파일되지 않습니다. `lattice-rag`는 엔진을 조합하고 호스트만 쓰는 L3 기능 크레이트이며, 재현율 시험은 개발 의존성으로 `lattice_retrieval::rag_eval`을 씁니다.
+
+수집과 검색 이동에는 기록된 증명이 있습니다. `cargo xtask move-proof 680dfe59 --map lattice_ingest=lattice_ingest_core --map lattice_core::tokens=lattice_base::tokens --allow rust/xtask/move_proofs/ingest_core.json -- …`와 `cargo xtask move-proof 369859c3 --map lattice_retrieval=lattice_retrieval_engine -- rust/lattice-retrieval/src rust/lattice-retrieval-engine/src`입니다.
 
 저장소 루트에서 `cargo xtask move-proof BASE -- OLD_PATH NEW_PATH`를 실행합니다. 메서드를 옮긴 원본 파일과 대상 크레이트를 모두 지정합니다. 기준 커밋과 미추적 Rust 파일을 포함한 현재 트리에서 함수 이름 및 토큰화한 본문의 SHA-256별 개수를 비교합니다. 메서드와 트레이트 기본 구현도 대상입니다. Rust 경로의 모듈 접두사가 바뀌면 `--map old::module=new::module`을 지정합니다. 본문을 의도적으로 변경한 경우 `--allow FILE`로 각 차이와 사유를 연결한 JSON 객체를 제공할 수 있습니다. 쓰이지 않은 예외도 검사 실패로 처리합니다.
 

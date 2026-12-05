@@ -84,7 +84,7 @@ pub(crate) async fn document_response(
         req.conversation_id.as_deref(),
         &graph_markdown,
     );
-    let footnote = lattice_retrieval::format_sources_footnote(&prepared.sources());
+    let footnote = lattice_retrieval_engine::format_sources_footnote(&prepared.sources());
     let mut seed = trace_seed.clone();
     if let Some(object) = seed.as_object_mut() {
         if let Some(quality) = prepared.context_quality() {
@@ -264,7 +264,7 @@ pub(crate) async fn document_response(
 }
 
 pub(crate) struct CloudRetrieval<'a> {
-    pub plan: &'a lattice_retrieval::query_plan::QueryPlan,
+    pub plan: &'a lattice_retrieval_engine::query_plan::QueryPlan,
     pub grounding_required: bool,
     pub historical: bool,
 }
@@ -295,15 +295,15 @@ pub(crate) async fn hybrid_response(
     };
     let semantic_contract = state
         .read_conn()
-        .and_then(|conn| lattice_retrieval::query_embed::active_semantic_contract(&conn));
-    let search_text = lattice_retrieval::temporal::search_text_for(
+        .and_then(|conn| lattice_retrieval_engine::query_embed::active_semantic_contract(&conn));
+    let search_text = lattice_retrieval_engine::temporal::search_text_for(
         &retrieval.plan.standalone,
         now_secs(),
-        &lattice_retrieval::temporal::TemporalRanking::from_env(),
+        &lattice_retrieval_engine::temporal::TemporalRanking::from_env(),
     );
     let effective_query =
-        lattice_retrieval::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_retrieval::query_embed::resolve_query_embedding_with_contract(
+        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
+    let query_embed = lattice_retrieval_engine::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
         &state.text_models,
         &effective_query,
@@ -337,7 +337,7 @@ pub(crate) async fn hybrid_response(
     };
     if retrieval.grounding_required
         && (minimal.node_ids.is_empty()
-            || !lattice_retrieval::self_rag::assess(
+            || !lattice_retrieval_engine::self_rag::assess(
                 &retrieval.plan.standalone,
                 &minimal.nodes,
                 &Default::default(),

@@ -4,11 +4,13 @@ use lattice_core::read::NodeRow;
 use lattice_core::safe_loads;
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievedChunk};
 use lattice_harness_api::{HarnessError, HarnessResult};
-use lattice_retrieval::bm25::{
+use lattice_retrieval_engine::bm25::{
     bm25f_search, expand_knowledge_graph, load_scoped_corpus, Bm25fParams, GraphRagConfig,
 };
-use lattice_retrieval::service::Scope;
-use lattice_retrieval::vector::{vector_search_aligned, VectorQueryInput, VectorSearchOptions};
+use lattice_retrieval_engine::service::Scope;
+use lattice_retrieval_engine::vector::{
+    vector_search_aligned, VectorQueryInput, VectorSearchOptions,
+};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

@@ -386,19 +386,20 @@ pub fn prepare_for(
             )
         }),
     };
-    let request = lattice_retrieval::docgen_context::DocumentContextRequest {
+    let request = lattice_retrieval_engine::docgen_context::DocumentContextRequest {
         query: message.to_string(),
         max_results: 10,
         max_hops: 2,
-        scope: lattice_retrieval::service::Scope {
+        scope: lattice_retrieval_engine::service::Scope {
             allowed_workspaces,
             include_legacy_global: false,
         },
         now_secs,
-        temporal: Some(lattice_retrieval::temporal::TemporalRanking::from_env()),
+        temporal: Some(lattice_retrieval_engine::temporal::TemporalRanking::from_env()),
         ..Default::default()
     };
-    let Ok(retrieval) = lattice_retrieval::retrieve_context_for_generation(conn, &request) else {
+    let Ok(retrieval) = lattice_retrieval_engine::retrieve_context_for_generation(conn, &request)
+    else {
         return prepared;
     };
     let graph_context = crate::pyvalue::field(&retrieval, "context_markdown");

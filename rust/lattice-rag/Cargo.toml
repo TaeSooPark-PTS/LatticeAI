@@ -9,7 +9,7 @@ lattice-code-grammar = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-core = { workspace = true }
 lattice-resource = { workspace = true }
-lattice-retrieval = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true }
@@ -27,6 +27,7 @@ ort = { workspace = true, features = ["coreml"] }
 ort = { workspace = true, features = ["directml"] }
 
 [dev-dependencies]
+lattice-retrieval = { workspace = true }
 tempfile = { workspace = true }
 axum = { workspace = true }
 

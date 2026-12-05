@@ -7,7 +7,7 @@ use lattice_harness_api::retrieval::{
     RetrievedChunk, Retriever,
 };
 use lattice_harness_api::{BoxFuture, HarnessResult};
-use lattice_retrieval::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 
 use crate::channels::{search, DenseQuery, SearchPlan};
 use crate::chunk::{apply_token_budget, Candidate};

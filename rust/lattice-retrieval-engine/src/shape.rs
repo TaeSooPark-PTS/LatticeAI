@@ -24,6 +24,34 @@ pub fn json_opt(value: &Option<String>) -> Value {
 pub const DEFAULT_EXPANSION_CAP: i64 = 5;
 pub const MULTIMODAL_NODE_TYPES: [&str; 2] = ["Image", "ImageText"];
 
+pub const GRAPH_VISIBLE_TYPES: &[&str] = &[
+    "Computer",
+    "Drive",
+    "Folder",
+    "File",
+    "Chat",
+    "Document",
+    "CodeFile",
+    "Spreadsheet",
+    "SlideDeck",
+    "Image",
+    "ImageText",
+    "Audio",
+    "Concept",
+    "Person",
+    "Error",
+    "Code",
+    "Feature",
+    "Task",
+    "Decision",
+    "Source",
+    "Repository",
+    "Meeting",
+    "Organization",
+    "Workflow",
+    "Agent",
+];
+
 pub fn parent_node_id(item: &Map<String, Value>) -> String {
     if item.get("type").and_then(Value::as_str) == Some("Chunk") {
         if let Some(Value::Object(meta)) = item.get("metadata") {

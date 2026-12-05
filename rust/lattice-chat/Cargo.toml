@@ -19,7 +19,7 @@ lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a
 # second copy of them (plan §설계 결정 6), and reuses the agent kernel's
 # workspace sandbox + file-target inference for the direct file-action branch.
-lattice-retrieval = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }

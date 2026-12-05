@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 lattice-core = { workspace = true }
 lattice-auth = { workspace = true }
-lattice-resource = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip: without it serde_json's fast decimal path lands 1 ULP
 # off on long literals, and a golden compared with == would fail on a
@@ -22,8 +22,6 @@ tokio = { workspace = true }
 # and negative lookahead (`(?<![A-Za-z0-9_])`, `(?![\s\-]*…)`), and its
 # backtracking leftmost-first semantics are the ones `re` has.
 fancy-regex = "0.20"
-# WP-R5: the vector index keys freshness on sha256(clean_text(item)); the
-# port has to compute the same digest to tell "indexed" from "stale".
 sha2 = { workspace = true }
 
 [dev-dependencies]

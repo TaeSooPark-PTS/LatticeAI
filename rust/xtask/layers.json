@@ -27,8 +27,8 @@
     "lattice-ipc": { "layer": "L2", "enforce": true },
     "lattice-jobs": { "layer": "L2", "enforce": true },
     "lattice-memory": { "layer": "L2", "enforce": true },
-    "lattice-rag": { "layer": "L2", "enforce": true, "warn_dependencies": ["lattice-retrieval"] },
-    "lattice-retrieval": { "layer": "L2", "enforce": true },
+    "lattice-rag": { "layer": "L3", "enforce": true },
+    "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
@@ -39,6 +39,11 @@
     "xtask": { "layer": "Dev", "enforce": true }
   },
   "allow_dev": [
+    {
+      "from": "lattice-rag",
+      "to": "lattice-retrieval",
+      "reason": "recall tests build the default RAG evaluation fixture from lattice-retrieval::rag_eval"
+    },
     {
       "from": "lattice-agent",
       "to": "lattice-harness",

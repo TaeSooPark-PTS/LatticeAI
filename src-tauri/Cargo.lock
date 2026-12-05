@@ -2951,7 +2951,7 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-render",
- "lattice-retrieval",
+ "lattice-retrieval-engine",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3201,7 +3201,7 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-render",
- "lattice-retrieval",
+ "lattice-retrieval-engine",
  "lattice-sys",
  "libc",
  "reqwest",
@@ -3225,7 +3225,7 @@ dependencies = [
  "lattice-core",
  "lattice-harness-api",
  "lattice-resource",
- "lattice-retrieval",
+ "lattice-retrieval-engine",
  "ort",
  "rusqlite",
  "serde",
@@ -3263,6 +3263,21 @@ name = "lattice-retrieval"
 version = "15.4.0"
 dependencies = [
  "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-core",
+ "lattice-retrieval-engine",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-retrieval-engine"
+version = "15.4.0"
+dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-core",

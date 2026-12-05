@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use axum::response::Response;
-use lattice_retrieval::temporal::TemporalRanking;
+use lattice_retrieval_engine::temporal::TemporalRanking;
 use serde_json::{json, Value};
 
 use super::super::ToolsState;

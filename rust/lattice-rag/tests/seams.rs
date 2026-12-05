@@ -12,7 +12,7 @@ use lattice_harness_api::retrieval::{
 };
 use lattice_harness_api::HarnessError;
 use lattice_rag::{HashEmbedder, HttpEmbedding, IndexedEmbedder, ModelsReranker};
-use lattice_retrieval::rerank::RerankConfig;
+use lattice_retrieval_engine::rerank::RerankConfig;
 use serde_json::{json, Value};
 
 async fn serve(router: Router) -> String {

@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -23,6 +23,7 @@ lattice-resource = { path = "lattice-resource" }
 lattice-audit = { path = "lattice-audit" }
 lattice-core = { path = "lattice-core" }
 lattice-retrieval = { path = "lattice-retrieval" }
+lattice-retrieval-engine = { path = "lattice-retrieval-engine" }
 # Phase 2-4 crates. `lattice-host` mounts each one's router factory ahead of
 # the reverse-proxy fallthrough; nothing here depends on `lattice-host`, so the
 # dependency graph stays a tree (host → {core, retrieval, ingest, jobs, agent}).

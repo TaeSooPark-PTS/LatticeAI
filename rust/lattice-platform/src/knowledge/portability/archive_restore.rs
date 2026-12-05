@@ -241,7 +241,7 @@ impl PreparedRestore {
             }
             return Err(err);
         }
-        lattice_retrieval::native_hnsw::invalidate_db(&live);
+        lattice_retrieval_engine::native_hnsw::invalidate_db(&live);
         Ok(result)
     }
 

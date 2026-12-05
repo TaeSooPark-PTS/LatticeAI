@@ -51,7 +51,7 @@ fn field(item: &Value, key: &str) -> Value {
     item.get(key).cloned().unwrap_or(Value::Null)
 }
 
-pub(crate) fn scope_matches(
+pub fn scope_matches(
     conn: &Connection,
     matches: Vec<Value>,
     scope: &Scope,

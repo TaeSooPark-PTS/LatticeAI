@@ -549,7 +549,7 @@ pub async fn write_chat_turn(
 }
 
 pub fn naive_local_iso() -> String {
-    let now = lattice_retrieval::routes::naive_local_now();
+    let now = lattice_retrieval_engine::clock::naive_local_now();
     let seconds = now.floor();
     let micros = ((now - seconds) * 1_000_000.0) as i64;
     let stamp = civil_iso(seconds as i64);

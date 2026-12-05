@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 1. **자료 추가.** `lattice-ingest`가 가져오기 요청을 받고 워크스페이스 범위를 확인합니다. `lattice-ingest-core`는 문서를 파싱해 출처 위치를 가진 청크를 만들고, 다시 가져올 때 바뀌지 않은 청크를 재사용합니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
-2. **검색.** `lattice-retrieval`은 로컬에서 BM25F 키워드 검색을 처리합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
+2. **검색.** `lattice-retrieval-engine`이 로컬에서 BM25F 키워드 검색을 처리하며 벡터·하이브리드·시간 순위·재순위·근거 검증·문맥 조립 엔진을 함께 가집니다. `lattice-retrieval`은 그 위에서 HTTP 표면을 제공합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
 3. **질문.** `lattice-chat`이 문맥을 찾고 설정된 모델로 답변을 생성합니다. 근거 검사는 답변의 주장과 출처를 대조합니다. 화면에 표시된 인용을 열면 근거를 확인할 수 있습니다.
 
 ## 수정할 코드 찾기
@@ -40,7 +40,8 @@ flowchart LR
 | API 라우팅과 워커 실행 | [`lattice-host`](../../rust/lattice-host/) |
 | 파일 가져오기 라우트와 권한 검사 | [`lattice-ingest`](../../rust/lattice-ingest/) |
 | 문서 파싱, 청크 분할, 폴더 감시와 증분 동기화 | [`lattice-ingest-core`](../../rust/lattice-ingest-core/) |
-| 검색, 인용, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
+| 검색 엔진: BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립 | [`lattice-retrieval-engine`](../../rust/lattice-retrieval-engine/) |
+| 검색·기억·브레인·지식 그래프 HTTP 표면, RAG 평가, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
 | 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice-jobs`](../../rust/lattice-jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
 | 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |

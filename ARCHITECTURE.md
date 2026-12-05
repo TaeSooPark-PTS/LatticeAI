@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 1. **Add a source.** `lattice-ingest` accepts the import and checks its workspace scope. `lattice-ingest-core` parses the document, produces chunks with source locations, and reuses unchanged chunks on repeat imports. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
-2. **Find it.** `lattice-retrieval` can answer a keyword query with BM25F locally. Hybrid search can also use embeddings and graph relationships. `lattice-jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
+2. **Find it.** `lattice-retrieval-engine` answers a keyword query with BM25F locally and holds the vector, hybrid, temporal, reranking, grounding, and context-assembly engines; `lattice-retrieval` serves the HTTP surfaces on top of it. Hybrid search can also use embeddings and graph relationships. `lattice-jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
 3. **Ask about it.** `lattice-chat` retrieves context and generates an answer through the configured model. Grounding checks evaluate claims against sources. The UI displays citations so the reader can inspect the evidence.
 
 ## Where to change code
@@ -40,7 +40,8 @@ flowchart LR
 | API routing or worker startup | [`lattice-host`](rust/lattice-host/) |
 | File import routes and authorization | [`lattice-ingest`](rust/lattice-ingest/) |
 | Parsing, chunking, folder watching, and incremental sync | [`lattice-ingest-core`](rust/lattice-ingest-core/) |
-| Search, citations, and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
+| Search engines: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, context assembly | [`lattice-retrieval-engine`](rust/lattice-retrieval-engine/) |
+| Search, memory, brain, and knowledge-graph HTTP surfaces, RAG evaluation, and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
 | Graph writes, storage, or indexing jobs | [`lattice-core`](rust/lattice-core/) · [`lattice-jobs`](rust/lattice-jobs/) |
 | Agent execution and durable workflows | [`lattice-agent` map](rust/lattice-agent/ARCHITECTURE.md) |
 | Harness contracts, the inference gateway, and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |

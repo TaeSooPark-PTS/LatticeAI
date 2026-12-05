@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- 검색 엔진을 `lattice-retrieval-engine`으로 분리했습니다. BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립, 대화 기록, 문서 생성 문맥이 여기에 있습니다. `lattice-retrieval`은 HTTP 표면과 RAG 평가 게이트를 유지하고 모든 엔진 모듈을 다시 내보내므로 기존 `lattice_retrieval::` 경로를 그대로 쓸 수 있습니다. `lattice-platform`, `lattice-chat`, `lattice-rag`, `lattice-bench`는 이제 엔진에만 의존합니다. `cargo xtask move-proof`가 옮긴 함수 본문 2,038개를 변경 없이 대조했고, `cargo xtask layers` 경고는 0건이며(`lattice-retrieval`과 `lattice-rag`는 L3), 줄 수 기준 임계 경로는 157,057줄에서 143,269줄로 줄었습니다.
+
 - Callgrind에서 행동 파싱과 SSE 프레임 처리의 계측 경계를 수정했습니다. 수집 크레이트 분리 전 빌드에서 arm64 Linux 작업 여섯 개의 기준을 측정했으며 허용 오차는 기존 1%를 사용합니다.
 
 - 문서 파싱, 청크 분할, 폴더 감시, 증분 그래프 동기화를 `lattice-ingest-core`로 옮겼습니다. 기존 `lattice_ingest` 경로를 계속 쓸 수 있습니다. RAG는 `lattice-code-grammar`에서 코드 구문 트리를 분할하므로 수집 라우트와 문서 파서 없이 빌드할 수 있습니다.

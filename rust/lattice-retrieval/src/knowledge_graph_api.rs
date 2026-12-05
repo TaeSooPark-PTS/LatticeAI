@@ -33,33 +33,7 @@ pub const GRAPH_SCHEMA_VERSION: i64 = 1;
 pub const KG_SCHEMA_V2_VERSION: i64 = 2;
 pub const DEFAULT_EMBED_DIM: i64 = 1024;
 
-pub const GRAPH_VISIBLE_TYPES: &[&str] = &[
-    "Computer",
-    "Drive",
-    "Folder",
-    "File",
-    "Chat",
-    "Document",
-    "CodeFile",
-    "Spreadsheet",
-    "SlideDeck",
-    "Image",
-    "ImageText",
-    "Audio",
-    "Concept",
-    "Person",
-    "Error",
-    "Code",
-    "Feature",
-    "Task",
-    "Decision",
-    "Source",
-    "Repository",
-    "Meeting",
-    "Organization",
-    "Workflow",
-    "Agent",
-];
+pub use crate::shape::GRAPH_VISIBLE_TYPES;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()

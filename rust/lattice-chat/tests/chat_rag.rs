@@ -237,7 +237,7 @@ async fn a_local_turn_sends_labelled_evidence_and_reports_the_plan() {
         .await;
     let context = rig.local_context();
     assert!(
-        context.contains(lattice_retrieval::context::EVIDENCE_RULES),
+        context.contains(lattice_retrieval_engine::context::EVIDENCE_RULES),
         "{context}"
     );
     assert!(context.contains("[updated: 2"), "{context}");

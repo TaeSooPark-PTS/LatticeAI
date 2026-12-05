@@ -1,0 +1,21 @@
+[package]
+name = "lattice-retrieval-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-core = { workspace = true }
+lattice-auth = { workspace = true }
+lattice-resource = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+fancy-regex = "0.20"
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]

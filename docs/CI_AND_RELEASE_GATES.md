@@ -55,7 +55,7 @@ After `frontend` and `test` pass, both run in parallel:
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
-- **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run` + `cargo test --doc` for `lattice-core`, `lattice-retrieval`, `lattice-ingest`, `lattice-ingest-core`, `lattice-code-grammar`, `lattice-base`, `lattice-jobs`, and `lattice-auth`.
+- **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run` + `cargo test --doc` for `lattice-core`, `lattice-retrieval-engine`, `lattice-retrieval`, `lattice-ingest`, `lattice-ingest-core`, `lattice-code-grammar`, `lattice-base`, `lattice-jobs`, and `lattice-auth`.
 - **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `cargo nextest run` + `cargo test --doc` for `lattice-agent`, `lattice-platform`, `lattice-chat`, and `lattice-host`.
 
 ### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)

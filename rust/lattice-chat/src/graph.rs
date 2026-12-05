@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::read::read_tables;
-use lattice_retrieval::hybrid::HybridOptions;
-use lattice_retrieval::shape::{context_quality_signal, multimodal_signal};
-use lattice_retrieval::temporal::ranked_hybrid_search;
+use lattice_retrieval_engine::hybrid::HybridOptions;
+use lattice_retrieval_engine::shape::{context_quality_signal, multimodal_signal};
+use lattice_retrieval_engine::temporal::ranked_hybrid_search;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
@@ -43,7 +43,7 @@ pub fn build_context_quality_with_query(
     allowed_workspaces: Option<&BTreeSet<String>>,
     limit: i64,
     now_secs: f64,
-    query_embedding: Option<lattice_retrieval::QueryVectorOverride>,
+    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
     semantic_degraded: Option<String>,
 ) -> Value {
     let query = query.trim();
@@ -63,7 +63,7 @@ pub fn build_context_quality_with_query(
         semantic_degraded,
         ..Default::default()
     };
-    let ranking = lattice_retrieval::temporal::TemporalRanking::from_env();
+    let ranking = lattice_retrieval_engine::temporal::TemporalRanking::from_env();
     match ranked_hybrid_search(conn, model, query, &options, &ranking) {
         Ok(result) => {
             let matches: Vec<Value> = result
@@ -153,7 +153,7 @@ pub fn build_graph_trace(
     let Some(conn) = conn else {
         return traceless(question, context);
     };
-    let (matches, search_error) = match lattice_retrieval::keyword::search(
+    let (matches, search_error) = match lattice_retrieval_engine::keyword::search(
         conn,
         question,
         limit,

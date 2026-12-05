@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::requested_workspace;
 use lattice_core::messages::{self, LANGUAGE_HEADER};
-use lattice_retrieval::history::{history as read_history, HistoryScope};
+use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
 use serde_json::{json, Value};
 
 use crate::boundary::{

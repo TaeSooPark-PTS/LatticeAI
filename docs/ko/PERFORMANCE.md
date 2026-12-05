@@ -61,7 +61,7 @@ Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 
 
 ### 1. 사전 토큰화된 BM25F 사이드카 (`Bm25SidecarIndex` & `bm25_node_stats`)
 
-- **사전 토큰화된 역색인 포스팅 리스트** (`rust/lattice-retrieval/src/bm25/sidecar.rs`):
+- **사전 토큰화된 역색인 포스팅 리스트** (`rust/lattice-retrieval-engine/src/bm25/sidecar.rs`):
   `Bm25SidecarIndex`는 역색인 포스팅 리스트(`term -> Vec<PostingEntry>`), O(1) 문서 빈도 `df(t)` 조회, 사전 집계된 평균 필드 길이(`avgdl_title`, `avgdl_tags`, `avgdl_body`, `avgdl_meta`), 그리고 캐시된 위키링크, 해시태그, 제목, 엣지 인접 맵(`MAX_CACHED_EDGES = 50_000`)을 유지합니다.
 - **영속적 필드 통계 하이드레이션 (`bm25_node_stats`)**: `bm25_node_stats` 테이블이 존재하면 사이드카가 사전 토큰화된 노드 필드 통계를 직접 로드하며, `bm25_node_stats`가 없는 읽기 전용 골든 픽스처에서는 스키마를 변경하지 않고 메모리에서 투명하게 통계를 계산합니다.
 - **증분 동기화(Incremental sync)**: 쿼리마다 전체 코퍼스를 다시 토큰화하는 대신 `(node_id, updated_at, content_hash)`를 기준으로 변경된 노드만 증분 조정합니다.
@@ -69,7 +69,7 @@ Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 
 
 ### 2. 동시성 사이드카 스냅샷 캐시 (`SidecarCachePool`)
 
-`rust/lattice-retrieval/src/bm25/sidecar_cache.rs`에 구현되어 있습니다.
+`rust/lattice-retrieval-engine/src/bm25/sidecar_cache.rs`에 구현되어 있습니다.
 
 - **공유 읽기 동시성**: 각 캐시 엔트리는 `RwLock<Arc<Bm25SidecarIndex>>`를 저장합니다. 동시 쿼리 및 GraphRAG 리더들은 `Arc<Bm25SidecarIndex>` 스냅샷을 복제(clone)하여 순회나 점수 계산 동안 쓰기 락을 잡지 않고 병렬로 실행됩니다.
 - **용량 제한 및 LRU 축출(Eviction)**:
@@ -79,7 +79,7 @@ Python 워커(`latticeai/worker_app.py`)는 같은 6개 허용 목록 라우트 
 
 ### 3. GraphRAG 1-Hop 및 2-Hop 구조적 확장 (`graph_rag.rs`)
 
-`rust/lattice-retrieval/src/bm25/graph_rag.rs`에 구현되어 있습니다.
+`rust/lattice-retrieval-engine/src/bm25/graph_rag.rs`에 구현되어 있습니다.
 
 - **스냅샷 안전 확장**: `expand_knowledge_graph_with_snapshot`은 불변 `Bm25SidecarIndex` 스냅샷에서 직접 엣지 인접성을 읽고, 캐시되지 않은 노드 행은 SQL 수준의 워크스페이스 스코프 및 `KnowledgeLifecycleStatus` 필터를 통해 가져옵니다.
 - **기본 순회 파라미터** (`GraphRagConfig::default()`):

@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 lattice-core = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-retrieval = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 
 [features]
 allocator-mimalloc = ["dep:mimalloc"]

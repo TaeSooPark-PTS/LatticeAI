@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::knowledge_graph_api::GRAPH_VISIBLE_TYPES;
+use crate::shape::GRAPH_VISIBLE_TYPES;
 
 pub use global_search::{global_search, GlobalSearchRequest};
 pub use leiden::{hierarchy, leiden, modularity, HierarchyLevel, WeightedGraph, LEVEL_RESOLUTIONS};

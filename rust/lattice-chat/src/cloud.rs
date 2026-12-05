@@ -40,7 +40,7 @@ pub(crate) fn hybrid_system_prompt(context: &str) -> String {
     }
     format!(
         "{HYBRID_SYSTEM_PROMPT} {}",
-        lattice_retrieval::context::EVIDENCE_RULES
+        lattice_retrieval_engine::context::EVIDENCE_RULES
     )
 }
 

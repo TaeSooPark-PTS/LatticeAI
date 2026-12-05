@@ -65,7 +65,7 @@ Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_con
 
 ### 1. Pre-Tokenized BM25F Sidecar (`Bm25SidecarIndex` & `bm25_node_stats`)
 
-- **Pre-tokenized inverted posting lists** (`rust/lattice-retrieval/src/bm25/sidecar.rs`):
+- **Pre-tokenized inverted posting lists** (`rust/lattice-retrieval-engine/src/bm25/sidecar.rs`):
   `Bm25SidecarIndex` maintains inverted posting lists (`term -> Vec<PostingEntry>`),
   O(1) document frequency `df(t)` lookups, pre-aggregated average field lengths
   (`avgdl_title`, `avgdl_tags`, `avgdl_body`, `avgdl_meta`), and cached wikilink,
@@ -84,7 +84,7 @@ Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_con
 
 ### 2. Concurrent Sidecar Snapshot Cache (`SidecarCachePool`)
 
-Implemented in `rust/lattice-retrieval/src/bm25/sidecar_cache.rs`:
+Implemented in `rust/lattice-retrieval-engine/src/bm25/sidecar_cache.rs`:
 
 - **Shared-read concurrency**: Each cache entry stores `RwLock<Arc<Bm25SidecarIndex>>`.
   Concurrent query and GraphRAG readers clone the `Arc<Bm25SidecarIndex>`
@@ -100,7 +100,7 @@ Implemented in `rust/lattice-retrieval/src/bm25/sidecar_cache.rs`:
 
 ### 3. GraphRAG 1-Hop & 2-Hop Structural Expansion (`graph_rag.rs`)
 
-Implemented in `rust/lattice-retrieval/src/bm25/graph_rag.rs`:
+Implemented in `rust/lattice-retrieval-engine/src/bm25/graph_rag.rs`:
 
 - **Snapshot-safe expansion**: `expand_knowledge_graph_with_snapshot` reads
   edge adjacency directly from an immutable `Bm25SidecarIndex` snapshot, while
