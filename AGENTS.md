@@ -179,7 +179,7 @@ evaluated; changes to them must keep these invariants:
   snapshots on terminal failure, and emit `USED_BY_AGENT` / `GENERATED_BY`
   Brain provenance edges.
 - Stateless worker compute retries opt into `WorkerSeamClient::post_idempotent_json`
-  (`rust/lattice-core/src/worker.rs`) paired with `latticeai/api/worker_resilience.py`
+  (`rust/lattice-inference/src/worker.rs`, re-exported as `lattice_core::worker`) paired with `latticeai/api/worker_resilience.py`
   (`x-lattice-idempotency-key` coalescing + unary timeout isolation), while
   `rust/lattice-host/tests/roadmap_section16_suite.rs` locks Section 16.1–16.4
   end-to-end RAG, bi-temporal evolution, cloud secret-file boundary, and fault

@@ -19,7 +19,7 @@
     "lattice-agent-tools": { "layer": "L2", "enforce": true },
     "lattice-backends": { "layer": "L2", "enforce": true },
     "lattice-engine": { "layer": "L2", "enforce": true },
-    "lattice-inference": { "layer": "L2", "enforce": true },
+    "lattice-inference": { "layer": "L0", "enforce": true },
     "lattice-computer": { "layer": "L2", "enforce": true },
     "lattice-harness": { "layer": "L2", "enforce": true },
     "lattice-ingest": { "layer": "L3", "enforce": true },

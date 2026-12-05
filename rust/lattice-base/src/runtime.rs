@@ -69,3 +69,20 @@ fn write_canonical(value: &Value, out: &mut String) {
         other => out.push_str(&other.to_string()),
     }
 }
+
+pub fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+pub fn sha256_text(text: &str) -> String {
+    hex_lower(&Sha256::digest(text.as_bytes()))
+}
+
+pub fn sha256_bytes(data: &[u8]) -> String {
+    hex_lower(&Sha256::digest(data))
+}

@@ -93,7 +93,7 @@ impl std::error::Error for TransportError {}
 pub struct Completion<'a> {
     pub model: &'a str,
     pub system: &'a str,
-    pub history: &'a [crate::chat_layout::HistoryMessage],
+    pub history: &'a [lattice_base::chat_layout::HistoryMessage],
     pub user: &'a str,
     pub max_tokens: i64,
     pub temperature: f64,
@@ -205,7 +205,7 @@ impl LlmHttp {
     }
 }
 
-pub(crate) fn provider_client() -> Result<Client, TransportError> {
+pub fn provider_client() -> Result<Client, TransportError> {
     Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -214,7 +214,7 @@ pub(crate) fn provider_client() -> Result<Client, TransportError> {
         .map_err(|_| TransportError::Connection)
 }
 
-pub(crate) fn parse_endpoint(raw: &str) -> Result<Url, TransportError> {
+pub fn parse_endpoint(raw: &str) -> Result<Url, TransportError> {
     let url = Url::parse(raw).map_err(|_| TransportError::Endpoint)?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host().is_none()
@@ -228,7 +228,7 @@ pub(crate) fn parse_endpoint(raw: &str) -> Result<Url, TransportError> {
     Ok(url)
 }
 
-pub(crate) fn append(endpoint: &Url, segments: &[&str]) -> Result<Url, TransportError> {
+pub fn append(endpoint: &Url, segments: &[&str]) -> Result<Url, TransportError> {
     let mut url = endpoint.clone();
     url.path_segments_mut()
         .map_err(|_| TransportError::Endpoint)?
@@ -237,10 +237,7 @@ pub(crate) fn append(endpoint: &Url, segments: &[&str]) -> Result<Url, Transport
     Ok(url)
 }
 
-pub(crate) async fn send(
-    request: RequestBuilder,
-    timeout: Duration,
-) -> Result<Response, TransportError> {
+pub async fn send(request: RequestBuilder, timeout: Duration) -> Result<Response, TransportError> {
     let response = tokio::time::timeout(timeout, request.send())
         .await
         .map_err(|_| TransportError::HeadersTimeout)?
@@ -251,7 +248,7 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-pub(crate) async fn json_response(
+pub async fn json_response(
     mut response: Response,
     timeout: Duration,
 ) -> Result<Value, TransportError> {

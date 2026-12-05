@@ -118,7 +118,7 @@
         ".complete(completion)"
       ],
       "allowed_prefixes": [
-        "rust/lattice-core/src/llm_http/",
+        "rust/lattice-inference/src/llm_http/",
         "rust/lattice-chat/src/inference/",
         "rust/lattice-agent/src/seam/gateway_wire.rs"
       ],

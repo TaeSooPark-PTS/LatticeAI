@@ -2834,9 +2834,9 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-content",
- "lattice-core",
  "lattice-governance-core",
  "lattice-harness-api",
+ "lattice-inference",
  "lattice-render",
  "lattice-store",
  "libc",
@@ -3019,6 +3019,7 @@ dependencies = [
  "futures-util",
  "icu_normalizer",
  "lattice-base",
+ "lattice-inference",
  "lattice-store",
  "reqwest",
  "rusqlite",
@@ -3097,6 +3098,21 @@ dependencies = [
  "tokio",
  "tower",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-inference"
+version = "15.4.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-util",
+ "lattice-base",
+ "lattice-store",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

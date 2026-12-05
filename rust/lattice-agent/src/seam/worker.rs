@@ -281,7 +281,7 @@ impl CompletionTransport for OpenAiCompatTransport {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    transport: lattice_core::worker::WorkerSeamClient,
+    transport: lattice_inference::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
 }
@@ -289,7 +289,7 @@ pub struct WorkerClient {
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
         Self {
-            transport: lattice_core::worker::WorkerSeamClient::new(origin)
+            transport: lattice_inference::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
@@ -298,7 +298,7 @@ impl WorkerClient {
 
     pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
         Self {
-            transport: lattice_core::worker::WorkerSeamClient::with_client(client, origin),
+            transport: lattice_inference::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
             direct: None,
         }

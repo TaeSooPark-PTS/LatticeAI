@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 lattice-base = { workspace = true }
 lattice-store = { workspace = true }
+lattice-inference = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip: without it serde_json's fast decimal path lands 1 ULP
 # off on long literals, and a golden compared with == would fail on a
