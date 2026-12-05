@@ -43,6 +43,7 @@ libc = { workspace = true }
 tempfile = { workspace = true }
 
 [dev-dependencies]
+lattice-platform-tools = { workspace = true }
 lattice-platform-core = { workspace = true }
 lattice-platform-knowledge = { workspace = true }
 tokio-tungstenite = { workspace = true }

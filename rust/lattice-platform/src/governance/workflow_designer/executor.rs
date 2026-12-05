@@ -5,7 +5,7 @@ use axum::http::HeaderMap;
 use lattice_auth::Identity;
 use serde_json::{json, Value};
 
-use crate::toolsurface::tools::ToolsState;
+use lattice_platform_state::review_queue::WorkflowToolExecutor;
 
 use super::store::WorkflowStore;
 
@@ -16,7 +16,7 @@ use steps::{execute_graph, execute_notification, execute_output, execute_tool};
 pub(super) use steps::{output_writes_timeline, tool_is_read_only};
 
 pub(crate) struct ToolContext<'a> {
-    pub tools: &'a ToolsState,
+    pub tools: &'a dyn WorkflowToolExecutor,
     pub identity: &'a Identity,
     pub headers: &'a HeaderMap,
 }

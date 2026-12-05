@@ -91,7 +91,7 @@ pub struct WorkflowDesignerState {
     pub(crate) triggers: Arc<TriggerEngine>,
     pub(crate) trigger_tz: String,
     pub(crate) trigger_tick_seconds: f64,
-    tools: Option<crate::toolsurface::tools::ToolsState>,
+    tools: Option<Arc<dyn lattice_platform_state::review_queue::WorkflowToolExecutor>>,
     graph_db: std::path::PathBuf,
     pub(crate) events_tx: tokio::sync::broadcast::Sender<stream::WorkflowStreamEvent>,
 }
@@ -117,7 +117,7 @@ impl WorkflowDesignerState {
 
     pub fn with_execution(
         mut self,
-        tools: crate::toolsurface::tools::ToolsState,
+        tools: Arc<dyn lattice_platform_state::review_queue::WorkflowToolExecutor>,
         graph_db: std::path::PathBuf,
     ) -> Self {
         self.tools = Some(tools);

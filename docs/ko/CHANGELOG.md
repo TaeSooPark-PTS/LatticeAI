@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-platform`(20.6K줄)의 `toolsurface/`(`agent_registry`, `agents`, `computer_use`, `generated_catalogs`, `marketplace`, `mcp`, `plugins`, `tools`, 11.1K줄)를 병렬 L3 크레이트 `lattice-platform-tools`로 분리하고 `GovernanceState`·`WorkflowDesignerState`의 `WorkflowToolExecutor` 포트로 `governance/`와 결합을 끊었습니다. 에이전트·플랫폼 사슬이 약 74.5K줄로 내려가 임계 경로에서 빠지며 전체 줄 수 기준 임계 경로가 84,038줄에서 **82,415줄**(27.1%, 44개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
+
 - `lattice-host`의 독립 게이트웨이 기반 모듈(`runtime_api`, `exec_layer`, `allowlist`, `params`, `pointer`, `identity`, `settings`, 약 2,530줄)을 L3 크레이트 `lattice-gateway-core`로 분리하고 기존 `lattice_host::gateway::` 경로에서 재수출했습니다. 줄 수 기준 임계 경로가 86,568줄에서 **84,038줄**(27.6%, 43개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.
 
 - 네이티브 HNSW 벡터 색인(`native_hnsw`: 평탄 블록 행, 0층 이웃, 비트셋 방문 집합, 양자화 `VectorArena`, 스트리밍 v1·페이지 정렬 v2 스냅샷, 약 2,800줄)을 `lattice-retrieval-engine`에서 독립 L0 크레이트 `lattice-hnsw`로 분리(`lattice-base`·`lattice-core`와 병렬 컴파일)하고 `lattice-retrieval-engine::native_hnsw`에서 재수출했습니다. 줄 수 기준 임계 경로가 87,719줄에서 **86,568줄**(28.5%, 42개 크레이트 `cargo xtask layers` 경고 0건)로 줄었습니다.

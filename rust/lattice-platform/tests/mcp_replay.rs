@@ -1,12 +1,12 @@
 #[allow(dead_code)]
 mod mcp_harness;
 
-use lattice_platform::toolsurface::agent_registry;
-use lattice_platform::toolsurface::agents;
-use lattice_platform::toolsurface::marketplace;
-use lattice_platform::toolsurface::mcp;
-use lattice_platform::toolsurface::plugins;
-use lattice_platform::toolsurface::tools;
+use lattice_platform_tools::toolsurface::agent_registry;
+use lattice_platform_tools::toolsurface::agents;
+use lattice_platform_tools::toolsurface::marketplace;
+use lattice_platform_tools::toolsurface::mcp;
+use lattice_platform_tools::toolsurface::plugins;
+use lattice_platform_tools::toolsurface::tools;
 use serde_json::{json, Value};
 
 use mcp_harness::{

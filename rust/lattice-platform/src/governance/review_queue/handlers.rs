@@ -273,19 +273,14 @@ pub(crate) async fn run_now_item(
             }
         };
     let user_email = Some(user.email.as_str());
-    let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
-    let tools = workspace.map(|ws| {
-        crate::toolsurface::tools::ToolsState::new(
-            std::sync::Arc::clone(&state.auth),
-            ws,
-            &state.data_dir,
-        )
-    });
-    let ctx = tools.as_ref().map(|tools| workflow_designer::ToolContext {
-        tools,
-        identity: &user,
-        headers: &headers,
-    });
+    let ctx = state
+        .tool_executor
+        .as_deref()
+        .map(|tools| workflow_designer::ToolContext {
+            tools,
+            identity: &user,
+            headers: &headers,
+        });
     let run = workflow_designer::execute_workflow_now(
         &state.data_dir,
         &workflow,

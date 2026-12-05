@@ -130,7 +130,7 @@ impl ToolCatalog for PlatformCatalog {
             let Some(skill_name) = name.strip_prefix(lattice_agent::tools::catalog::SKILL_PREFIX)
             else {
                 let identity = identity_from_scope(scope);
-                return match lattice_platform::toolsurface::mcp::dispatch_for_agent(
+                return match lattice_platform_tools::toolsurface::mcp::dispatch_for_agent(
                     None,
                     &self.skills_dir,
                     &identity,
@@ -170,7 +170,7 @@ impl ToolCatalog for PlatformCatalog {
 }
 
 pub fn skills_dir_for(auth: Arc<lattice_auth::AuthState>, data_dir: &Path) -> PathBuf {
-    lattice_platform::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
+    lattice_platform_tools::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
 }
 
 #[cfg(test)]

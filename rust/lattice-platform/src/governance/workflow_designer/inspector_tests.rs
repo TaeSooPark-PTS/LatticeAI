@@ -1,7 +1,7 @@
 use super::*;
-use crate::toolsurface::tools::ToolsState;
 use axum::http::HeaderMap;
 use lattice_auth::{AuthConfig, AuthState, Identity};
+use lattice_platform_tools::toolsurface::tools::ToolsState;
 
 fn workflow(nodes: Value) -> Value {
     json!({"id": "wf", "name": "Inspection", "nodes": nodes})

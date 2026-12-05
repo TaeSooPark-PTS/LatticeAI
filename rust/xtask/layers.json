@@ -35,6 +35,7 @@
     "lattice-api-brain": { "layer": "L3", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
+    "lattice-platform-tools": { "layer": "L3", "enforce": true },
     "lattice-platform-core": { "layer": "L3", "enforce": true },
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
@@ -86,6 +87,11 @@
       "from": "lattice-backends",
       "to": "lattice-harness",
       "reason": "backend contract tests use harness mock and strategy helpers"
+    },
+    {
+      "from": "lattice-platform",
+      "to": "lattice-platform-tools",
+      "reason": "workflow designer inspector and integration parity tests exercise toolsurface alongside governance"
     },
     {
       "from": "lattice-platform",

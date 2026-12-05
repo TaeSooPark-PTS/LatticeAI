@@ -8,6 +8,8 @@ existed at that release.
 
 ## [Unreleased]
 
+- Split `lattice-platform` (20.6K lines) by extracting `toolsurface/` (`agent_registry`, `agents`, `computer_use`, `generated_catalogs`, `marketplace`, `mcp`, `plugins`, `tools`, 11.1K lines) into the parallel L3 crate `lattice-platform-tools`, decoupled from `governance/` via the `WorkflowToolExecutor` port on `GovernanceState` and `WorkflowDesignerState`. `lattice-platform` and `lattice-agent` drop out of the critical path (now 74.5K lines on the agent/platform chain), lowering the overall line-count critical path from 84,038 to **82,415 lines** (27.1%, 44 workspace crates checked with 0 warnings in `cargo xtask layers`).
+
 - Extracted the self-contained gateway primitives (`runtime_api`, `exec_layer`, `allowlist`, `params`, `pointer`, `identity`, and `settings`, ~2,530 lines) out of `lattice-host` into the L3 crate `lattice-gateway-core` (re-exported at their existing `lattice_host::gateway::` paths). Lowered the line-count critical path from 86,568 to **84,038 lines** (27.6%, 43 workspace crates checked with 0 warnings in `cargo xtask layers`).
 
 - Extracted the native HNSW vector index (`native_hnsw`: flat block rows, layer-0 links, bitset visited slots, quantized `VectorArena`, streaming v1 and page-aligned v2 snapshots, ~2,800 lines) out of `lattice-retrieval-engine` into the standalone L0 crate `lattice-hnsw` (compiling in parallel with `lattice-base` and `lattice-core`), re-exported from `lattice-retrieval-engine::native_hnsw`. Lowered the line-count critical path from 87,719 to **86,568 lines** (28.5%, 42 workspace crates checked with 0 warnings in `cargo xtask layers`).

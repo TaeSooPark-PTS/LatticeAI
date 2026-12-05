@@ -132,9 +132,9 @@ pub struct EngineTemporalRanker;
 
 impl EngineTemporalRanker {
     fn to_ranking(
-        sort: lattice_platform::toolsurface::tools::TemporalSort,
+        sort: lattice_platform_tools::toolsurface::tools::TemporalSort,
     ) -> lattice_retrieval::temporal::TemporalRanking {
-        use lattice_platform::toolsurface::tools::TemporalSort;
+        use lattice_platform_tools::toolsurface::tools::TemporalSort;
         use lattice_retrieval::temporal::{SortBy, TemporalRanking};
         let sort_by = match sort {
             TemporalSort::Auto => SortBy::Auto,
@@ -145,11 +145,11 @@ impl EngineTemporalRanker {
     }
 }
 
-impl lattice_platform::toolsurface::tools::TemporalRanker for EngineTemporalRanker {
+impl lattice_platform_tools::toolsurface::tools::TemporalRanker for EngineTemporalRanker {
     fn search_text(
         &self,
         query: &str,
-        sort: lattice_platform::toolsurface::tools::TemporalSort,
+        sort: lattice_platform_tools::toolsurface::tools::TemporalSort,
     ) -> String {
         let ranking = Self::to_ranking(sort);
         lattice_retrieval::temporal::search_text_for(
@@ -162,11 +162,11 @@ impl lattice_platform::toolsurface::tools::TemporalRanker for EngineTemporalRank
     fn rank(
         &self,
         query: &str,
-        sort: lattice_platform::toolsurface::tools::TemporalSort,
-        candidates: Vec<lattice_platform::toolsurface::tools::TemporalCandidate>,
+        sort: lattice_platform_tools::toolsurface::tools::TemporalSort,
+        candidates: Vec<lattice_platform_tools::toolsurface::tools::TemporalCandidate>,
         max_results: usize,
-    ) -> Result<lattice_platform::toolsurface::tools::TemporalRanked, String> {
-        use lattice_platform::toolsurface::tools::{TemporalRanked, TemporalRankedEntry};
+    ) -> Result<lattice_platform_tools::toolsurface::tools::TemporalRanked, String> {
+        use lattice_platform_tools::toolsurface::tools::{TemporalRanked, TemporalRankedEntry};
         let ranking = Self::to_ranking(sort);
         let mapped: Vec<_> = candidates
             .iter()

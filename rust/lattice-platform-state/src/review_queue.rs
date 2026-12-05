@@ -75,12 +75,25 @@ pub const REVIEW_ITEM_KEYS: &[&str] = &[
     "updated_at",
 ];
 
+pub trait WorkflowToolExecutor: Send + Sync {
+    fn is_native_tool(&self, name: &str) -> bool;
+
+    fn dispatch(
+        &self,
+        identity: &lattice_auth::Identity,
+        headers: &axum::http::HeaderMap,
+        name: &str,
+        args: &Value,
+    ) -> Result<Value, String>;
+}
+
 #[derive(Clone)]
 pub struct GovernanceState {
     pub auth: Arc<AuthState>,
     pub data_dir: PathBuf,
     pub agent_root: PathBuf,
     pub worker: Option<WorkerSeamClient>,
+    pub tool_executor: Option<Arc<dyn WorkflowToolExecutor>>,
     os: Arc<WorkspaceOsStore>,
 }
 
@@ -113,8 +126,14 @@ impl GovernanceState {
             data_dir: os.data_dir().to_path_buf(),
             agent_root,
             worker,
+            tool_executor: None,
             os,
         }
+    }
+
+    pub fn with_tool_executor(mut self, executor: Arc<dyn WorkflowToolExecutor>) -> Self {
+        self.tool_executor = Some(executor);
+        self
     }
 
     pub fn store(&self) -> &Arc<WorkspaceOsStore> {

@@ -392,7 +392,7 @@ async fn transition(
         {
             tool_headers.insert("x-workspace-id", workspace);
         }
-        let tools = state.tools.as_ref().map(|tools| ToolContext {
+        let tools = state.tools.as_deref().map(|tools| ToolContext {
             tools,
             identity: &identity,
             headers: &tool_headers,

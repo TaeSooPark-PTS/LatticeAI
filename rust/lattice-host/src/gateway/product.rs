@@ -4,9 +4,6 @@ use axum::Router;
 use lattice_platform::governance::{
     automation, change_proposals, hooks, review_queue, workflow_designer,
 };
-use lattice_platform::toolsurface::{
-    agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
-};
 use lattice_platform_core::adminops::{admin, funnel_metrics, security_dashboard};
 use lattice_platform_core::modelops::{models_catalog, setup};
 use lattice_platform_core::shell::static_ui::{
@@ -20,6 +17,9 @@ use lattice_platform_core::workspaceos::{
     features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
 };
 use lattice_platform_knowledge::{network, network_boundary, portability, voice};
+use lattice_platform_tools::toolsurface::{
+    agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
+};
 
 use super::onedoor::OneDoorState;
 use super::scopes::WorkspaceScopes;
@@ -271,7 +271,13 @@ fn platform_router_with_files(
     portability_state.on_database_restored =
         Some(Arc::new(lattice_retrieval::native_hnsw::invalidate_db));
 
-    let governance = state.governance.clone();
+    let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
+        .with_worker(state.seam.clone())
+        .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
+    let governance = state
+        .governance
+        .clone()
+        .with_tool_executor(Arc::new(tools_state.clone()));
 
     let mut workspace_state = state.workspace_state.clone();
     let files = Arc::clone(&local_files);
@@ -323,14 +329,10 @@ fn platform_router_with_files(
             governance,
             state.hooks.clone(),
         )))
-        .merge({
-            let tools_state =
-                tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
-                    .with_worker(state.seam.clone())
-                    .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker));
+        .merge(
             mcp::router(mcp::McpState::new(auth(), &data_dir).with_tools(tools_state.clone()))
-                .merge(tools::router(tools_state))
-        })
+                .merge(tools::router(tools_state.clone())),
+        )
         .merge(marketplace::router(marketplace::MarketplaceState::new(
             auth(),
             &data_dir,
@@ -371,12 +373,10 @@ fn platform_router_with_files(
             permission_mode::PermissionModeState::new(auth(), &data_dir),
         ))
         .merge(workflow_designer::router(
-            state.workflow_designer.clone().with_execution(
-                tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
-                    .with_worker(state.seam.clone())
-                    .with_temporal_ranker(Arc::new(super::sinks::EngineTemporalRanker)),
-                state.config.graph_db_path(),
-            ),
+            state
+                .workflow_designer
+                .clone()
+                .with_execution(Arc::new(tools_state), state.config.graph_db_path()),
         ))
 }
 

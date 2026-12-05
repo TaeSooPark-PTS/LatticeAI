@@ -286,3 +286,27 @@ pub(crate) fn resolve(ws: &Workspace, path: &str) -> Result<PathBuf, Response> {
 pub(crate) fn relative(ws: &Workspace, path: &Path) -> String {
     ws.relative(path)
 }
+
+impl lattice_platform_state::review_queue::WorkflowToolExecutor for ToolsState {
+    fn is_native_tool(&self, name: &str) -> bool {
+        crate::toolsurface::mcp::is_native_tool(name)
+    }
+
+    fn dispatch(
+        &self,
+        identity: &lattice_auth::Identity,
+        headers: &axum::http::HeaderMap,
+        name: &str,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        crate::toolsurface::mcp::dispatch(
+            Some(self),
+            std::path::Path::new(""),
+            identity,
+            headers,
+            name,
+            args,
+        )
+        .map_err(|error| format!("{error:?}"))
+    }
+}

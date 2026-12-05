@@ -3145,6 +3145,7 @@ dependencies = [
  "lattice-platform",
  "lattice-platform-core",
  "lattice-platform-knowledge",
+ "lattice-platform-tools",
  "lattice-rag",
  "lattice-resource",
  "lattice-retrieval",
@@ -3375,6 +3376,31 @@ dependencies = [
  "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "lattice-platform-tools"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "futures-core",
+ "getrandom 0.4.3",
+ "lattice-agent",
+ "lattice-audit",
+ "lattice-auth",
+ "lattice-core",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-platform-state",
+ "lattice-render",
+ "lattice-resource",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
 ]
 
 [[package]]

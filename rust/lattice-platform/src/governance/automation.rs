@@ -252,15 +252,7 @@ fn run_workflow_now(
 ) -> Value {
     let resolved = scope.unwrap_or("personal");
     let user_email = Some(user.email.as_str());
-    let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
-    let tools = workspace.map(|ws| {
-        crate::toolsurface::tools::ToolsState::new(
-            std::sync::Arc::clone(&state.auth),
-            ws,
-            &state.data_dir,
-        )
-    });
-    let ctx = tools.as_ref().map(|tools| ToolContext {
+    let ctx = state.tool_executor.as_deref().map(|tools| ToolContext {
         tools,
         identity: user,
         headers,

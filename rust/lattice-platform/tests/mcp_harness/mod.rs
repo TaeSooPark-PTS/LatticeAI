@@ -8,12 +8,12 @@ use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_platform::toolsurface::agent_registry::{self, AgentRegistryState};
-use lattice_platform::toolsurface::agents::{self, AgentsState};
-use lattice_platform::toolsurface::marketplace::{self, MarketplaceState};
-use lattice_platform::toolsurface::mcp::{self, McpState};
-use lattice_platform::toolsurface::plugins::{self, PluginsState};
-use lattice_platform::toolsurface::tools::{self, ToolsState};
+use lattice_platform_tools::toolsurface::agent_registry::{self, AgentRegistryState};
+use lattice_platform_tools::toolsurface::agents::{self, AgentsState};
+use lattice_platform_tools::toolsurface::marketplace::{self, MarketplaceState};
+use lattice_platform_tools::toolsurface::mcp::{self, McpState};
+use lattice_platform_tools::toolsurface::plugins::{self, PluginsState};
+use lattice_platform_tools::toolsurface::tools::{self, ToolsState};
 use serde_json::{json, Value};
 
 const OWNER_EMAIL: &str = "owner@lattice.test";

@@ -296,7 +296,7 @@ pub(crate) async fn run_definition(
         if let Ok(workspace) = scope.parse() {
             tool_headers.insert("x-workspace-id", workspace);
         }
-        let tools = state.tools.as_ref().map(|tools| ToolContext {
+        let tools = state.tools.as_deref().map(|tools| ToolContext {
             tools,
             identity: &user,
             headers: &tool_headers,

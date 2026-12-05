@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 use super::super::store::WorkflowStore;
 use super::super::DEFAULT_WORKSPACE_ID;
 use super::{step_id, ToolContext};
-use crate::toolsurface::mcp;
 
 fn tool_name<'a>(step: &'a Value, config: &'a Value) -> &'a str {
     config
@@ -54,7 +53,7 @@ pub(super) fn execute_tool(
             "detail": format!("tool '{name}' has no governed dispatch attached to this process"),
         });
     };
-    if !mcp::is_native_tool(name) {
+    if !ctx.tools.is_native_tool(name) {
         return json!({
             "status": "manual",
             "detail": format!("tool '{name}' has no native executor"),
@@ -70,14 +69,7 @@ pub(super) fn execute_tool(
             dst.entry(key.clone()).or_insert(value.clone());
         }
     }
-    match mcp::dispatch(
-        Some(ctx.tools),
-        Path::new(""),
-        ctx.identity,
-        ctx.headers,
-        name,
-        &args,
-    ) {
+    match ctx.tools.dispatch(ctx.identity, ctx.headers, name, &args) {
         Ok(result) => json!({
             "status": "ok",
             "detail": format!("ran governed tool '{name}'"),
@@ -85,7 +77,7 @@ pub(super) fn execute_tool(
         }),
         Err(error) => json!({
             "status": "failed",
-            "detail": format!("tool '{name}': {error:?}"),
+            "detail": format!("tool '{name}': {error}"),
         }),
     }
 }

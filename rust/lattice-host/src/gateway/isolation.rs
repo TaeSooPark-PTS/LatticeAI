@@ -13,7 +13,7 @@ use lattice_agent::tools::sandbox::{
     IsolatedRootSpec, Workspace,
 };
 use lattice_auth::{requested_tenant, AuthState, Identity, WorkspaceResolver};
-use lattice_platform::toolsurface::{computer_use, mcp, tools};
+use lattice_platform_tools::toolsurface::{computer_use, mcp, tools};
 use serde_json::{json, Value};
 use tower::util::ServiceExt;
 

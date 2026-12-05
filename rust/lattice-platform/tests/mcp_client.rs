@@ -4,7 +4,7 @@ use axum::extract::State as AxumState;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_platform::toolsurface::mcp::{router, McpState};
+use lattice_platform_tools::toolsurface::mcp::{router, McpState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
