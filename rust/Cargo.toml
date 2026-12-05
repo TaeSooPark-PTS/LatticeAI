@@ -4,7 +4,7 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -49,6 +49,7 @@ lattice-platform-tools = { path = "lattice-platform-tools" }
 lattice-platform-core = { path = "lattice-platform-core" }
 lattice-platform-knowledge = { path = "lattice-platform-knowledge" }
 lattice-platform-state = { path = "lattice-platform-state" }
+lattice-chat-core = { path = "lattice-chat-core" }
 lattice-chat = { path = "lattice-chat" }
 lattice-render = { path = "lattice-render" }
 lattice-harness-api = { path = "lattice-harness-api" }

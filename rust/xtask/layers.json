@@ -39,6 +39,7 @@
     "lattice-platform-core": { "layer": "L3", "enforce": true },
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
+    "lattice-chat-core": { "layer": "L2", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
     "lattice-gateway-core": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
@@ -107,6 +108,11 @@
       "from": "lattice-retrieval",
       "to": "lattice-api-brain",
       "reason": "integration parity tests exercise brain, chronicle, garden, and evidence routes alongside memory and command center surfaces"
+    },
+    {
+      "from": "lattice-chat-core",
+      "to": "lattice-harness",
+      "reason": "unit tests route chat turns and cloud providers through GatewayFactory"
     },
     {
       "from": "lattice-hnsw",

@@ -99,12 +99,12 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-inference/src/llm_http/",
-        "rust/lattice-chat/src/inference/",
+        "rust/lattice-chat-core/src/inference/",
         "rust/lattice-agent/src/seam/gateway_wire.rs"
       ],
       "warn_only_prefixes": [
-        "rust/lattice-chat/src/worker.rs",
-        "rust/lattice-chat/src/cloud/adapter.rs"
+        "rust/lattice-chat-core/src/worker.rs",
+        "rust/lattice-chat-core/src/cloud/adapter.rs"
       ]
     },
     {

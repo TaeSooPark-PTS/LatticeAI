@@ -1905,6 +1905,7 @@ dependencies = [
  "lattice-agent",
  "lattice-audit",
  "lattice-auth",
+ "lattice-chat-core",
  "lattice-core",
  "lattice-harness",
  "lattice-harness-api",
@@ -1913,6 +1914,29 @@ dependencies = [
  "lattice-render",
  "lattice-resource",
  "lattice-retrieval-engine",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-chat-core"
+version = "15.4.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "fancy-regex 0.20.2",
+ "futures-core",
+ "lattice-auth",
+ "lattice-core",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-resource",
  "reqwest",
  "rusqlite",
  "serde",

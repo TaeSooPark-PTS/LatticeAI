@@ -143,6 +143,9 @@ impl std::fmt::Debug for ChatState {
 
 impl ChatState {
     pub fn new(auth: Arc<AuthState>, config: ChatConfig) -> Self {
+        lattice_chat_core::cloud::keyref::install_key_lookup(
+            crate::cloud::keyref::stored_cloud_key,
+        );
         let document_sessions = Arc::new(DocumentSessions::with_data_dir(&config.data_dir));
         Self {
             auth,
