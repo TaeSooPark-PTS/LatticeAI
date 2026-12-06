@@ -64,6 +64,7 @@ pub struct HarnessRuntime {
     sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
     memory_monitor: Arc<memory::MemoryMonitor>,
     kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
+    capability_store: Arc<lattice_harness::capability_store::CapabilityStore>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
@@ -152,8 +153,10 @@ impl HarnessRuntime {
                 Arc::clone(&media),
             )))
             .build();
-        let _ = lattice_harness::capability_store::CapabilityStore::new(&settings.data_dir)
-            .migrate_legacy();
+        let capability_store = Arc::new(lattice_harness::capability_store::CapabilityStore::new(
+            &settings.data_dir,
+        ));
+        let _ = capability_store.migrate_legacy();
         let kv_store = Arc::new(lattice_harness::kv_store::KvSessionStore::new(
             &settings.data_dir,
             lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
@@ -167,6 +170,7 @@ impl HarnessRuntime {
             sqlite_consumer: None,
             memory_monitor,
             kv_store,
+            capability_store,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
             engines,
@@ -381,6 +385,40 @@ impl HarnessRuntime {
 
     pub fn kv_store(&self) -> Arc<lattice_harness::kv_store::KvSessionStore> {
         Arc::clone(&self.kv_store)
+    }
+
+    pub fn capability_store(&self) -> Arc<lattice_harness::capability_store::CapabilityStore> {
+        Arc::clone(&self.capability_store)
+    }
+
+    pub fn check_model_drift(
+        &self,
+        events: &[lattice_harness_api::exec::InferenceEvent],
+        baseline_repair_rate: f32,
+        baseline_needs_review_rate: f32,
+        baseline_loop_rate: f32,
+    ) -> lattice_harness::capability_probe::DriftVerdict {
+        let total = events.len().max(1) as f32;
+        let repair_rate = events.iter().filter(|e| !e.repairs.is_empty()).count() as f32 / total;
+        let loop_rate = events
+            .iter()
+            .filter(|e| {
+                e.decisions
+                    .contains(&lattice_harness_api::model::DecisionCode::LoopGuardTriggered)
+            })
+            .count() as f32
+            / total;
+        let baseline = lattice_harness::capability_probe::DriftBaseline {
+            repairs_rate: baseline_repair_rate,
+            needs_review_rate: baseline_needs_review_rate,
+            loop_guard_rate: baseline_loop_rate,
+        };
+        let observed = lattice_harness::capability_probe::DriftBaseline {
+            repairs_rate: repair_rate,
+            needs_review_rate: baseline_needs_review_rate,
+            loop_guard_rate: loop_rate,
+        };
+        lattice_harness::capability_probe::check_drift(baseline, observed, 0.15)
     }
 
     pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {

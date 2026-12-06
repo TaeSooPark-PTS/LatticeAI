@@ -67,6 +67,7 @@ impl NativeRuntime {
             &whisper_dir(&data_dir),
         ));
         let pdfium = Arc::new(PdfiumParser::new(&data_dir.join("pdfium")));
+        let capability_dir = data_dir.clone();
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|path| !path.as_os_str().is_empty())
@@ -89,7 +90,7 @@ impl NativeRuntime {
             mlx,
         ));
         if crate::settings::flag_from_env() {
-            install_runtime_gateway(&models);
+            install_runtime_gateway_with_data_dir(&models, Some(&capability_dir));
         }
         Self {
             auth,
@@ -101,25 +102,61 @@ impl NativeRuntime {
 }
 
 pub fn install_runtime_gateway(models: &Arc<ModelRuntime>) -> bool {
+    install_runtime_gateway_with_data_dir(models, None)
+}
+
+pub fn install_runtime_gateway_with_data_dir(
+    models: &Arc<ModelRuntime>,
+    data_dir: Option<&std::path::Path>,
+) -> bool {
     use lattice_backends::runtime::delegate::{RuntimeModelBackend, RuntimeRouter};
+    use lattice_harness::capability_store::CapabilityStore;
     use lattice_harness::gateway::{GatewayMetadata, InferenceGateway, MetadataProvider};
     use lattice_harness::reasoning::ReasoningPlanner;
+    use lattice_harness::template::derive_stop_strings;
     use lattice_harness_api::model::{ModelBackend, ModelRouter};
 
     let backend: Arc<dyn ModelBackend> = Arc::new(RuntimeModelBackend::new(Arc::downgrade(models)));
     let router: Arc<dyn ModelRouter> = Arc::new(RuntimeRouter::new(backend));
     let weak = Arc::downgrade(models);
+    let capability_store = data_dir.map(|dir| Arc::new(CapabilityStore::new(dir)));
     let provider: MetadataProvider = Arc::new(move |model_id| {
-        let runtime = weak.upgrade()?;
-        let loaded = runtime.model_metadata(model_id.as_str())?;
+        let loaded = weak
+            .upgrade()
+            .and_then(|runtime| runtime.model_metadata(model_id.as_str()));
+        let profile = capability_store
+            .as_ref()
+            .and_then(|store| store.get_by_model(model_id.as_str()).ok().flatten());
+        if loaded.is_none() && profile.is_none() {
+            return None;
+        }
         let thinking_delimiters = loaded
-            .chat_template
-            .as_deref()
+            .as_ref()
+            .and_then(|m| m.chat_template.as_deref())
             .and_then(ReasoningPlanner::detect_from_template);
+        let derived_stop_strings = loaded
+            .as_ref()
+            .and_then(|m| m.chat_template.as_deref())
+            .map(derive_stop_strings)
+            .unwrap_or_default();
+        let recommended_sampling = loaded
+            .as_ref()
+            .and_then(|m| m.recommended_sampling.clone())
+            .or_else(|| {
+                profile
+                    .as_ref()
+                    .and_then(|p| p.recommended_sampling.clone())
+            });
         Some(GatewayMetadata {
-            model_digest: loaded.model_digest,
-            recommended_sampling: loaded.recommended_sampling,
+            model_digest: loaded.map(|m| m.model_digest).unwrap_or_default(),
+            plan_hash: profile
+                .as_ref()
+                .map(|p| p.plan_hash.clone())
+                .unwrap_or_default(),
+            recommended_sampling,
+            estimated_decode_tps: profile.and_then(|p| p.measured_decode_tps),
             thinking_delimiters,
+            derived_stop_strings,
             ..GatewayMetadata::default()
         })
     });

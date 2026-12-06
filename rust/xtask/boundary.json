@@ -121,6 +121,16 @@
         "rust/lattice-supervisor/src/lazy.rs"
       ],
       "warn_only_prefixes": []
+    },
+    {
+      "id": "R9",
+      "name": "unbounded-channel",
+      "patterns": [
+        "mpsc::unbounded_channel(",
+        "tokio::sync::mpsc::unbounded_channel("
+      ],
+      "allowed_prefixes": [],
+      "warn_only_prefixes": []
     }
   ]
 }
