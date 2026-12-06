@@ -1,0 +1,150 @@
+name: Phase 0 D5 Allocator Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      documents:
+        description: "Documents for primary D5 run (1..=5000)"
+        required: false
+        default: "5000"
+      settle_seconds:
+        description: "Post-release settle window in seconds"
+        required: false
+        default: "60"
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  bench-linux:
+    name: Allocator D5 (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: rust
+          key: bench-allocator-linux
+
+      - name: Run Linux allocator benchmarks (system, mimalloc, jemalloc)
+        working-directory: rust
+        env:
+          DOCS: ${{ inputs.documents || '5000' }}
+          SETTLE: ${{ inputs.settle_seconds || '60' }}
+        run: |
+          mkdir -p ../bench-results/linux
+          cargo run --release -p lattice-bench --example allocator_system -- --documents "$DOCS" --settle-seconds "$SETTLE" | tee ../bench-results/linux/system.jsonl
+          cargo run --release -p lattice-bench --features allocator-mimalloc --example allocator_mimalloc -- --documents "$DOCS" --settle-seconds "$SETTLE" | tee ../bench-results/linux/mimalloc.jsonl
+          cargo run --release -p lattice-bench --features allocator-jemalloc --example allocator_jemalloc -- --documents "$DOCS" --settle-seconds "$SETTLE" | tee ../bench-results/linux/jemalloc.jsonl
+          cargo run --release -p lattice-bench --example allocator_system -- --documents 1000 --settle-seconds 5 --mixed-seconds 30 | tee ../bench-results/linux/system-soak.jsonl
+          cargo run --release -p lattice-bench --features allocator-mimalloc --example allocator_mimalloc -- --documents 1000 --settle-seconds 5 --mixed-seconds 30 | tee ../bench-results/linux/mimalloc-soak.jsonl
+          cargo run --release -p lattice-bench --features allocator-jemalloc --example allocator_jemalloc -- --documents 1000 --settle-seconds 5 --mixed-seconds 30 | tee ../bench-results/linux/jemalloc-soak.jsonl
+
+      - name: Summarize Linux D5 results
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          print("### Phase 0 D5 — Linux (`ubuntu-latest`)\n")
+          print("| Allocator | Idle (MiB) | Live Peak (MiB) | Released (MiB) | Settled (MiB) | Ingest (s) | BM25 (qps) | Soak Cycles / Drift |")
+          print("|---|---:|---:|---:|---:|---:|---:|---|")
+          mib = 1024 * 1024
+          for name in ("system", "mimalloc", "jemalloc"):
+              rows = [json.loads(line) for line in pathlib.Path(f"bench-results/linux/{name}.jsonl").read_text().splitlines() if line.strip()]
+              by = {r["event"]: r for r in rows}
+              idle = by["start"]["idle"]["bytes"] / mib
+              work = by["batch"]["work"]
+              peak = max(work["sampled_ingest_peak_bytes"], work["live"]["bytes"]) / mib
+              rel = by["batch"]["released"]["bytes"] / mib
+              settle = by["settled"]["memory"]["bytes"] / mib
+              soak_rows = [json.loads(line) for line in pathlib.Path(f"bench-results/linux/{name}-soak.jsonl").read_text().splitlines() if line.strip()]
+              mixed = [r["released"]["bytes"] for r in soak_rows if r["event"] == "mixed"]
+              drift = f"{len(mixed)} cycles ({mixed[0]/mib:.2f} -> {mixed[-1]/mib:.2f} MiB)" if mixed else "0 cycles"
+              print(f"| `{name}` | {idle:.2f} | {peak:.2f} | {rel:.2f} | {settle:.2f} | {work['ingest_seconds']:.2f} | {work['queries_per_second']:.2f} | {drift} |")
+          PY
+
+      - name: Upload Linux D5 artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: allocator-d5-linux
+          path: bench-results/linux/
+          retention-days: 14
+
+  bench-windows:
+    name: Allocator D5 (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: rust
+          key: bench-allocator-windows
+
+      - name: Run Windows allocator benchmarks (system, mimalloc)
+        working-directory: rust
+        shell: pwsh
+        env:
+          DOCS: ${{ inputs.documents || '5000' }}
+          SETTLE: ${{ inputs.settle_seconds || '60' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force -Path ..\bench-results\windows | Out-Null
+          cargo run --release -p lattice-bench --example allocator_system -- --documents $env:DOCS --settle-seconds $env:SETTLE | Tee-Object -FilePath ..\bench-results\windows\system.jsonl
+          cargo run --release -p lattice-bench --features allocator-mimalloc --example allocator_mimalloc -- --documents $env:DOCS --settle-seconds $env:SETTLE | Tee-Object -FilePath ..\bench-results\windows\mimalloc.jsonl
+          cargo run --release -p lattice-bench --example allocator_system -- --documents 1000 --settle-seconds 5 --mixed-seconds 30 | Tee-Object -FilePath ..\bench-results\windows\system-soak.jsonl
+          cargo run --release -p lattice-bench --features allocator-mimalloc --example allocator_mimalloc -- --documents 1000 --settle-seconds 5 --mixed-seconds 30 | Tee-Object -FilePath ..\bench-results\windows\mimalloc-soak.jsonl
+
+      - name: Summarize Windows D5 results
+        shell: pwsh
+        run: |
+          @'
+          import json, os, pathlib
+          out = [
+              "### Phase 0 D5 — Windows (`windows-latest`)\n",
+              "| Allocator | Idle (MiB) | Live Peak (MiB) | Released (MiB) | Settled (MiB) | Ingest (s) | BM25 (qps) | Soak Cycles / Drift |",
+              "|---|---:|---:|---:|---:|---:|---:|---|",
+          ]
+          mib = 1024 * 1024
+          for name in ("system", "mimalloc"):
+              rows = [json.loads(line) for line in pathlib.Path(f"bench-results/windows/{name}.jsonl").read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+              by = {r["event"]: r for r in rows}
+              idle = by["start"]["idle"]["bytes"] / mib
+              work = by["batch"]["work"]
+              peak = max(work["sampled_ingest_peak_bytes"], work["live"]["bytes"]) / mib
+              rel = by["batch"]["released"]["bytes"] / mib
+              settle = by["settled"]["memory"]["bytes"] / mib
+              soak_rows = [json.loads(line) for line in pathlib.Path(f"bench-results/windows/{name}-soak.jsonl").read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+              mixed = [r["released"]["bytes"] for r in soak_rows if r["event"] == "mixed"]
+              drift = f"{len(mixed)} cycles ({mixed[0]/mib:.2f} -> {mixed[-1]/mib:.2f} MiB)" if mixed else "0 cycles"
+              out.append(f"| `{name}` | {idle:.2f} | {peak:.2f} | {rel:.2f} | {settle:.2f} | {work['ingest_seconds']:.2f} | {work['queries_per_second']:.2f} | {drift} |")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(out) + "\n")
+          '@ | python -
+
+      - name: Upload Windows D5 artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: allocator-d5-windows
+          path: bench-results/windows/
+          retention-days: 14
