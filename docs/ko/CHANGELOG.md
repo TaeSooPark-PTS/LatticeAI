@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- `lattice-harness::gateway::InferenceGateway`에 WP2.4·WP3.3 제어기를 배선했습니다. `GatewayMetadata`에 `thinking_delimiters`와 `constraint_strategy`를 추가해 `InferenceGateway::infer`가 `ReasoningControl::Budget`을 `ReasoningPlanner::execute_budget_forced`로 강제(`InferenceEvent`에 `DecisionCode::ThinkBudgetForced`와 `think_tokens` 기록)하고 `ConstraintStrategy::PromptAndRepair` 폴백을 적용하도록 했으며, `EngineArbiter::select` 기반 `select_engine_candidate`와 `ComputeController` 기반 `infer_with_compute`(공유 컴파일 접두사 `best_of_n` / `self_consistency`, 실패 시 `ComputeVerdict::NeedsReview` 닫힘)를 추가했습니다.
+
 - `mlx_vlm` 자동 접두사 캐시(`latticeai/mlx_prefix_cache.py` `VlmPrefixCaches`, 모델 토큰당 KV 바이트와 프롬프트 캐시 예산으로 `apc_block_count` 계산, `MlxRuntime._vlm_pieces`·`relieve`·`unload`·`cache_stats` 연결)를 추가하고, `lattice-perf`(`perf_bench`, 스키마, `mlx_tests.rs`)에 MLX 워커 다회차 재사용률 측정 경로(`--worker-url`, `worker_metrics`)를 추가했습니다(WP1.4).
 
 - GGUF·safetensors·`config.json` 헤더 파서를 `lattice-backends`에서 의존성이 가벼운 새 L0 크레이트 `lattice-model-manifest`(`lattice-harness-api`, `serde`, `serde_json`, `sha2`)로 옮기고 퍼징 대상으로 만들었습니다(WP1.6, 계획 5.3절). `KvDtype::to_llama_cache_type`은 `lattice-backends`의 `impl From<KvDtype> for KvCacheType`이 되어, 새 크레이트가 llama.cpp 인자 컴파일러를 거꾸로 참조하지 않습니다. `safetensors::inspect_header_prefix`와 `safetensors::inspect_config`는 바이트에서 헤더나 설정을 파싱합니다. `rust/fuzz`는 `gguf_header`·`safetensors_header`·`model_config` 대상을 담은 별도 `cargo-fuzz` 워크스페이스입니다. 대상은 층 수 1,024개 상한을 단언하고 가장 큰 문맥에서 KV 크기 계산을 돌리며, 새 `Rust (model header fuzzing)` CI 작업이 nightly와 AddressSanitizer로 대상마다 60초씩 돌립니다. 안정 툴체인의 `tests/mutation.rs`는 시드마다 모든 잘린 입력과 시드 변이 18,000개를 0.1초 안에 다시 돌립니다. 로컬에서 대상마다 120초씩 돌린 결과 각각 약 1,100만~1,300만 입력을 실행했고 충돌은 없었습니다. `ba84d608` 기준 `cargo xtask move-proof`는 의도한 변경 9건을 빼고 옮긴 함수가 모두 일치합니다.

@@ -7,14 +7,20 @@ use lattice_harness_api::exec::{
 };
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
-    BackendKind, DecisionCode, Difficulty, GenerationRequest, GenerationResponse, ModelBackend,
-    ModelRouter, ReasoningControl, RepairKind, RoutingRequest, SamplingParams, StopReason,
-    TaskClass, TaskKind, TokenSink,
+    BackendKind, Constraint, DecisionCode, Difficulty, GenerationRequest, GenerationResponse,
+    ModelBackend, ModelRouter, ReasoningControl, RepairKind, RoutingRequest, SamplingParams,
+    StopReason, TaskClass, TaskKind, TokenSink,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
+use crate::arbiter::{ArbiterObjective, EngineArbiter, EngineCandidate};
+use crate::compute_controller::{
+    CandidateVerifier, ComputeController, ComputeVerdict, VerificationOutcome,
+};
+use crate::constraint_planner::ConstraintStrategy;
 use crate::output_guard::OutputGuard;
 use crate::prompt::PromptCompiler;
+use crate::reasoning::{ReasoningPlanner, ThinkingDelimiters};
 use crate::sampling::{EngineSamplingCaps, SamplingResolver};
 
 #[derive(Clone, Default)]
@@ -24,6 +30,8 @@ pub struct GatewayMetadata {
     pub plan_hash: String,
     pub recommended_sampling: Option<SamplingParams>,
     pub estimated_decode_tps: Option<f32>,
+    pub thinking_delimiters: Option<ThinkingDelimiters>,
+    pub constraint_strategy: Option<ConstraintStrategy>,
 }
 
 pub struct InferenceGateway {
@@ -48,6 +56,120 @@ impl InferenceGateway {
 
     pub fn call_count(&self) -> u64 {
         self.calls.load(Ordering::Acquire)
+    }
+
+    pub fn select_engine_candidate(
+        candidates: &[EngineCandidate],
+        objective: ArbiterObjective,
+    ) -> Option<EngineCandidate> {
+        EngineArbiter::select(candidates, objective).cloned()
+    }
+
+    pub async fn infer_with_compute(
+        &self,
+        ctx: &ExecContext,
+        request: InferenceRequest,
+        difficulty: f32,
+        area_capability: f32,
+        controller: &ComputeController,
+        verifier: Option<&dyn CandidateVerifier>,
+    ) -> HarnessResult<ComputeVerdict> {
+        ctx.check()?;
+        let deadline_allows = ctx.remaining_wall().is_none_or(|d| d.as_secs() >= 4);
+        if !controller.should_scale(difficulty, area_capability, deadline_allows) {
+            let resp = self.infer(ctx, request, None).await?;
+            return Ok(match verifier {
+                Some(v) => match v.verify(&resp.text) {
+                    VerificationOutcome::Pass { score } => ComputeVerdict::Verified {
+                        text: resp.text,
+                        score,
+                        attempts: 1,
+                        passed_attempts: 1,
+                    },
+                    VerificationOutcome::Fail { reason } => ComputeVerdict::NeedsReview {
+                        attempts: 1,
+                        reasons: vec![reason],
+                    },
+                },
+                None => ComputeVerdict::Verified {
+                    text: resp.text,
+                    score: 1.0,
+                    attempts: 1,
+                    passed_attempts: 1,
+                },
+            });
+        }
+        let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
+        let call_id = format!("{}-compute-{call_seq}", ctx.ids().run_id.as_str());
+        let (model_id, backend) = self.resolve_backend(&request)?;
+        let profile = backend.profile();
+        let compiled = PromptCompiler::compile_with_report(request.segments)?;
+        let mut resolved = SamplingResolver::resolve(
+            request.task,
+            &request.sampling,
+            None,
+            self.metadata.recommended_sampling.as_ref(),
+            engine_caps(profile.backend),
+        );
+        resolved.params.max_tokens = request.max_tokens;
+        if !request.stop.is_empty() {
+            resolved.params.stop = request.stop;
+        }
+        let constraint = match self.metadata.constraint_strategy {
+            Some(ConstraintStrategy::PromptAndRepair) => Constraint::None,
+            _ => request.constraint,
+        };
+        let base_req = GenerationRequest {
+            model: model_id,
+            messages: compiled.messages,
+            tools: request.tools,
+            constraint,
+            sampling: resolved.params,
+            prefill: request.prefill,
+            cache_key: request.cache_key,
+            stable_prefix_messages: compiled.stable_prefix_messages,
+            run_id: Some(ctx.ids().run_id.clone()),
+            timeout_ms: request.timeout_ms,
+        };
+        let started = Instant::now();
+        let verdict = match verifier {
+            Some(v) => {
+                controller
+                    .best_of_n(backend.as_ref(), base_req, 3, v)
+                    .await?
+            }
+            None => {
+                controller
+                    .self_consistency(backend.as_ref(), base_req, 3)
+                    .await?
+            }
+        };
+        let elapsed_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        let decode_tokens = match &verdict {
+            ComputeVerdict::Verified { text, .. } => u32::try_from(text.len() / 4).unwrap_or(0),
+            ComputeVerdict::NeedsReview { .. } => 0,
+        };
+        ctx.record_inference(InferenceEvent {
+            call_id,
+            task: request.task,
+            model_digest: self.metadata.model_digest.clone(),
+            engine: engine_label(profile.backend).to_string(),
+            engine_build: self.metadata.engine_build.clone(),
+            template_hash: compiled.static_session_hash,
+            plan_hash: self.metadata.plan_hash.clone(),
+            prompt_tokens: 0,
+            cached_tokens: 0,
+            cached_tokens_estimated: false,
+            prefill_ms: 0,
+            ttft_ms: elapsed_ms,
+            decode_tokens,
+            decode_ms: elapsed_ms,
+            think_tokens: 0,
+            repairs: Vec::new(),
+            stop: StopReason::EndTurn,
+            decisions: resolved.decisions,
+        });
+        Ok(verdict)
     }
 
     fn resolve_backend(
@@ -232,11 +354,15 @@ impl InferencePort for InferenceGateway {
             };
 
             let started = Instant::now();
+            let effective_constraint = match self.metadata.constraint_strategy {
+                Some(ConstraintStrategy::PromptAndRepair) => Constraint::None,
+                _ => request.constraint,
+            };
             let mut gen_req = GenerationRequest {
-                model: model_id,
+                model: model_id.clone(),
                 messages: compiled.messages,
                 tools: request.tools,
-                constraint: request.constraint,
+                constraint: effective_constraint,
                 sampling: resolved.params,
                 prefill: request.prefill,
                 cache_key: request.cache_key,
@@ -245,6 +371,7 @@ impl InferencePort for InferenceGateway {
                 timeout_ms: request.timeout_ms,
             };
 
+            let mut think_tokens: u32 = 0;
             let (response, stream_ttft_ms) = if let Some(inner_sink) = sink {
                 let guarded = Arc::new(StreamingGuardSink::new(
                     inner_sink,
@@ -261,6 +388,27 @@ impl InferencePort for InferenceGateway {
                     resp.stop_reason = StopReason::Cancelled;
                 }
                 (resp, guarded.ttft_ms())
+            } else if let (Some(budget), Some(delimiters)) =
+                (max_think, self.metadata.thinking_delimiters.as_ref())
+            {
+                let forced = ReasoningPlanner::execute_budget_forced(
+                    backend.as_ref(),
+                    gen_req,
+                    delimiters,
+                    budget,
+                )
+                .await?;
+                decisions.extend(forced.decisions);
+                think_tokens = u32::try_from(forced.think_trace.len() / 4).unwrap_or(u32::MAX);
+                let resp = GenerationResponse {
+                    model: model_id,
+                    text: forced.answer,
+                    tool_calls: Vec::new(),
+                    stop_reason: StopReason::EndTurn,
+                    usage: lattice_harness_api::model::TokenUsage::default(),
+                    latency_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                };
+                (resp, None)
             } else {
                 let mut resp = backend.generate(gen_req.clone(), None).await?;
                 let mut guard = OutputGuard::new(max_think);
@@ -296,7 +444,7 @@ impl InferencePort for InferenceGateway {
                 ttft_ms: stream_ttft_ms.unwrap_or(elapsed_ms),
                 decode_tokens: u32::try_from(response.usage.output).unwrap_or(u32::MAX),
                 decode_ms: elapsed_ms,
-                think_tokens: 0,
+                think_tokens,
                 repairs,
                 stop: response.stop_reason,
                 decisions,
@@ -656,5 +804,106 @@ mod tests {
             .await
             .expect("stream");
         assert_eq!(collector.joined(), "one two ");
+    }
+
+    #[tokio::test]
+    async fn gateway_enforces_thinking_budget_and_records_think_tokens() {
+        let profile = mock_profile("think-gw", ModelTier::Mid);
+        let scripted = ScriptedBackend::new(profile);
+        scripted.push_text("<think>deep reasoning exceeding budget without close");
+        scripted.push_text("final verified answer");
+        let backend: Arc<dyn ModelBackend> = Arc::new(scripted);
+        let router: Arc<dyn ModelRouter> =
+            Arc::new(CascadeRouter::new(RouterConfig::default()).with_backend(backend));
+        let gateway = Arc::new(
+            InferenceGateway::new(router).with_metadata(GatewayMetadata {
+                thinking_delimiters: Some(ThinkingDelimiters::default()),
+                constraint_strategy: Some(ConstraintStrategy::PromptAndRepair),
+                ..GatewayMetadata::default()
+            }),
+        );
+        let trace = Arc::new(InMemoryTraceSink::new());
+        let ctx = ExecContext::new(ExecContextInit {
+            ids: ExecIds {
+                run_id: RunId::new("run-think"),
+                session_id: "sess-think".into(),
+                label: "think".into(),
+            },
+            principal: Principal::local_owner(),
+            workspace: WorkspaceScope {
+                workspace_id: "ws-1".into(),
+                root: None,
+            },
+            priority: Priority::Interactive,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: trace.clone(),
+            ports: Arc::new(Ports {
+                inference: Some(gateway.clone()),
+                ..Ports::default()
+            }),
+        });
+        let mut req = InferenceRequest::new(
+            TaskClass::AgentPlan,
+            vec![PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, "Plan migration"),
+            }],
+        );
+        req.reasoning = ReasoningControl::Budget {
+            max_think_tokens: 32,
+        };
+        let resp = gateway.infer(&ctx, req, None).await.expect("infer");
+        assert_eq!(resp.text, "final verified answer");
+        let events = trace.snapshot();
+        assert!(events[0]
+            .decisions
+            .contains(&DecisionCode::ThinkBudgetForced));
+        assert!(events[0].think_tokens > 0);
+    }
+
+    struct ExactVerifier;
+
+    impl CandidateVerifier for ExactVerifier {
+        fn verify(&self, candidate: &str) -> VerificationOutcome {
+            if candidate.trim() == "42" {
+                VerificationOutcome::Pass { score: 1.0 }
+            } else {
+                VerificationOutcome::Fail {
+                    reason: "wrong answer".into(),
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn gateway_infer_with_compute_scales_and_fails_closed() {
+        let (gateway, trace, ctx) =
+            make_gateway(vec!["wrong".into(), "42".into(), "wrong2".into()]);
+        let controller =
+            ComputeController::new(crate::compute_controller::ComputePolicy::default());
+        let req = InferenceRequest::new(
+            TaskClass::GroundedAnswer,
+            vec![PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, "6*7?"),
+            }],
+        );
+        let verdict = gateway
+            .infer_with_compute(&ctx, req, 0.9, 0.4, &controller, Some(&ExactVerifier))
+            .await
+            .expect("compute");
+        assert!(matches!(
+            verdict,
+            ComputeVerdict::Verified {
+                ref text,
+                attempts: 3,
+                passed_attempts: 1,
+                ..
+            } if text == "42"
+        ));
+        assert_eq!(trace.snapshot().len(), 1);
     }
 }
