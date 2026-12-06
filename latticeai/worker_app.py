@@ -26,6 +26,7 @@ from latticeai.mlx_options import (
     select_loader,
     vlm_sampling_kwargs,
 )
+from latticeai.mlx_prefix_cache import VlmPrefixCaches
 from latticeai.mlx_prompt_cache import MlxCacheOps, PromptCacheStore
 
 WORKER_TOKEN_HEADER = "x-lattice-worker-token"
@@ -166,6 +167,7 @@ class MlxRuntime:
         self._env: Dict[str, str] = dict(os.environ if env is None else env)
         self._caches: Dict[str, PromptCacheStore] = {}
         self._budget = prompt_cache_budget(self._env, physical_memory())
+        self._prefixes = VlmPrefixCaches(self._budget)
         self.memory: Dict[str, Any] = {}
 
     def loaded_ids(self) -> List[str]:
@@ -204,6 +206,7 @@ class MlxRuntime:
         with self.metal:
             removed = self._loaded.pop(model_id, None) is not None
             self._caches.pop(model_id, None)
+            self._prefixes.drop(model_id)
             if removed:
                 _clear_mlx_cache()
             return removed
@@ -212,6 +215,7 @@ class MlxRuntime:
         with self.metal:
             self._loaded.clear()
             self._caches.clear()
+            self._prefixes.drop_all()
             _clear_mlx_cache()
 
     def relieve(self, level: str) -> Dict[str, Any]:
@@ -222,8 +226,13 @@ class MlxRuntime:
         freed = 0
         for store in self._caches.values():
             freed += store.clear() if level == "critical" else store.shrink(1)
+        cleared = self._prefixes.clear()
         _clear_mlx_cache()
-        outcome = {"level": level, "freed_prompt_cache_bytes": freed}
+        outcome = {
+            "level": level,
+            "freed_prompt_cache_bytes": freed,
+            "cleared_prefix_caches": cleared,
+        }
         self.relief = (self.relief + [outcome])[-8:]
         return outcome
 
@@ -234,7 +243,12 @@ class MlxRuntime:
         return self._relieve("critical" if level == "critical" else "moderate")
 
     def cache_stats(self) -> Dict[str, Any]:
-        return {model: store.describe() for model, store in self._caches.items()}
+        stats: Dict[str, Any] = {
+            model: store.describe() for model, store in self._caches.items()
+        }
+        for model, snapshot in self._prefixes.describe().items():
+            stats[model] = {**stats.get(model, {}), "prefix_cache": snapshot}
+        return stats
 
     def _load_with(
         self, loader: str, path: str, draft_path: Optional[str]
@@ -325,6 +339,11 @@ class MlxRuntime:
         from mlx_vlm import stream_generate as vlm_stream
 
         step = _vlm_step() or vlm_stream
+        manager = None
+        if req.prompt_cache:
+            manager = self._prefixes.manager(req.model_id, handle.model, handle.config)
+        reuse: Dict[str, Any] = {} if manager is None else {"apc_manager": manager}
+        matched = self._prefixes.matched(manager)
         last = None
         try:
             for piece in vlm_stream(
@@ -333,6 +352,7 @@ class MlxRuntime:
                 prompt,
                 image=req.image_path,
                 max_tokens=req.max_tokens,
+                **reuse,
                 **vlm_sampling_kwargs(req, step),
             ):
                 last = piece
@@ -341,8 +361,13 @@ class MlxRuntime:
                     yield str(text)
         finally:
             metrics.update(_response_metrics(last))
-            metrics["cached_tokens"] = 0
-            metrics["prompt_tokens"] = getattr(last, "prompt_tokens", None)
+            prompt_tokens = getattr(last, "prompt_tokens", None)
+            cached = self._prefixes.matched(manager) - matched
+            if isinstance(prompt_tokens, int):
+                cached = min(cached, prompt_tokens)
+                metrics["prefilled_tokens"] = prompt_tokens - cached
+            metrics["cached_tokens"] = cached
+            metrics["prompt_tokens"] = prompt_tokens
 
     def _lm_pieces(
         self,

@@ -364,6 +364,7 @@ async fn measure_and_save(
             max_tokens: config.options.max_tokens,
             thinking: config.options.thinking,
             session_nonce: config.session_nonce.clone(),
+            prompt_cache: config.options.prompt_cache,
             ballast_bytes: config.ballast_bytes,
             notes: config.notes.clone(),
         },
@@ -397,7 +398,8 @@ async fn measure(
         &config.model_id,
         api_key,
         config.request_timeout,
-    )?;
+    )?
+    .speaking(super::client::Protocol::for_kind(&engine.kind));
     let nonce = config
         .session_nonce
         .clone()

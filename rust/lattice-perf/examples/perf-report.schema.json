@@ -54,6 +54,7 @@
         "max_tokens": {"type": "integer", "minimum": 0},
         "thinking": {"type": "boolean"},
         "session_nonce": {"type": "string", "pattern": "^[A-Za-z0-9-]{1,32}$"},
+        "prompt_cache": {"type": "boolean"},
         "ballast_bytes": {"type": "integer", "minimum": 0},
         "notes": {"type": "array", "items": {"type": "string"}}
       }

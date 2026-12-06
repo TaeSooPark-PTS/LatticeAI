@@ -9,7 +9,7 @@ use super::workloads::WorkloadKind;
 pub const USAGE: &str = "usage:
   perf_bench run (--base-url URL [--engine-kind KIND] | --llama-server BIN --model-file GGUF [--ctx N] [--engine-arg ARG]...)
                  [--draft-model GGUF --draft-sha256 HEX] [--model-id ID] [--workloads w1,chat-legacy,chat-turn,prefill,d1-legacy,d1-stable,d1-retry-legacy,d1-retry-stable,kv-restore,spec-code,needle-16k,needle-32k,rag-answers] [--repetitions N] [--max-tokens N] [--prefill-tokens N]
-                 [--temperature T] [--seed N] [--thinking on|off] [--ballast-gib G | --target-ram-gib G] [--out DIR] [--api-key-env NAME] [--model-sha256 HEX]
+                 [--temperature T] [--seed N] [--thinking on|off] [--prompt-cache on|off] [--ballast-gib G | --target-ram-gib G] [--out DIR] [--api-key-env NAME] [--model-sha256 HEX]
                  [--no-bandwidth] [--ready-timeout-secs N] [--request-timeout-secs N] [--note TEXT]... [--session-nonce ID]
   perf_bench quality-feed MODEL_DIRECTORY SNAPSHOT_SHA256
   perf_bench schema
@@ -121,6 +121,7 @@ fn parse_run(
         seed: 42,
         max_tokens: 64,
         thinking: None,
+        prompt_cache: true,
     };
     let mut prefill_tokens = 2048u32;
     let mut ballast_bytes = None;
@@ -166,6 +167,13 @@ fn parse_run(
                     "on" => Some(true),
                     "off" => Some(false),
                     _ => return Err("--thinking takes on or off".into()),
+                }
+            }
+            "--prompt-cache" => {
+                options.prompt_cache = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("--prompt-cache takes on or off".into()),
                 }
             }
             "--ballast-gib" => ballast_bytes = Some(gib(&flag, &value)?),

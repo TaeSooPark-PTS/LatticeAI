@@ -15,6 +15,8 @@ pub mod stats;
 pub mod workloads;
 
 #[cfg(test)]
+mod mlx_tests;
+#[cfg(test)]
 mod spec_tests;
 #[cfg(test)]
 mod tests;

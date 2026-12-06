@@ -6,12 +6,33 @@ use sha2::{Digest as _, Sha256};
 
 use super::schema::{StepSample, TimingSource};
 
+pub const MLX_WORKER_KIND: &str = "mlx-worker";
+const MLX_WORKER_TOKEN_HEADER: &str = "x-lattice-worker-token";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Protocol {
+    #[default]
+    OpenAi,
+    MlxWorker,
+}
+
+impl Protocol {
+    pub fn for_kind(kind: &str) -> Self {
+        if kind == MLX_WORKER_KIND {
+            Self::MlxWorker
+        } else {
+            Self::OpenAi
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ChatClient {
     http: reqwest::Client,
     base_url: String,
     model: String,
     api_key: Option<String>,
+    protocol: Protocol,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,6 +41,7 @@ pub struct SampleOptions {
     pub seed: u64,
     pub max_tokens: u32,
     pub thinking: Option<bool>,
+    pub prompt_cache: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -185,7 +207,13 @@ impl ChatClient {
             base_url: base_url.trim_end_matches('/').to_string(),
             model: model.to_string(),
             api_key,
+            protocol: Protocol::OpenAi,
         })
+    }
+
+    pub fn speaking(mut self, protocol: Protocol) -> Self {
+        self.protocol = protocol;
+        self
     }
 
     pub fn base_url(&self) -> &str {
@@ -201,12 +229,23 @@ impl ChatClient {
             "temperature": options.temperature,
             "seed": options.seed,
             "max_tokens": options.max_tokens,
-            "cache_prompt": true,
+            "cache_prompt": options.prompt_cache,
         });
         if let Some(thinking) = options.thinking {
             body["chat_template_kwargs"] = json!({"enable_thinking": thinking});
         }
         body
+    }
+
+    pub fn mlx_body(&self, messages: &[Value], options: SampleOptions) -> Value {
+        json!({
+            "model_id": self.model,
+            "messages": messages,
+            "temperature": options.temperature,
+            "seed": options.seed,
+            "max_tokens": options.max_tokens,
+            "prompt_cache": options.prompt_cache,
+        })
     }
 
     pub(super) async fn native(&self, path: &str, payload: &Value) -> Result<Value, String> {
@@ -233,10 +272,22 @@ impl ChatClient {
         messages: &[Value],
         options: SampleOptions,
     ) -> Result<ChatTurn, String> {
-        let url = format!("{}/v1/chat/completions", self.base_url);
-        let mut request = self.http.post(&url).json(&self.body(messages, options));
+        let (url, body) = match self.protocol {
+            Protocol::OpenAi => (
+                format!("{}/v1/chat/completions", self.base_url),
+                self.body(messages, options),
+            ),
+            Protocol::MlxWorker => (
+                format!("{}/mlx/stream", self.base_url),
+                self.mlx_body(messages, options),
+            ),
+        };
+        let mut request = self.http.post(&url).json(&body);
         if let Some(key) = &self.api_key {
-            request = request.bearer_auth(key);
+            request = match self.protocol {
+                Protocol::OpenAi => request.bearer_auth(key),
+                Protocol::MlxWorker => request.header(MLX_WORKER_TOKEN_HEADER, key),
+            };
         }
         let started = Instant::now();
         let mut response = request
@@ -260,11 +311,11 @@ impl ChatClient {
             .map_err(|err| format!("stream: {err}"))?
         {
             for line in lines.push(&bytes) {
-                feed_line(&mut state, &line, elapsed(started))?;
+                feed_line(&mut state, &line, elapsed(started), self.protocol)?;
             }
         }
         if let Some(line) = lines.finish() {
-            feed_line(&mut state, &line, elapsed(started))?;
+            feed_line(&mut state, &line, elapsed(started), self.protocol)?;
         }
         let mut turn = state.finish(step, elapsed(started))?;
         turn.sample.prompt_sha256 = Some(prompt_digest(messages));
@@ -286,15 +337,45 @@ pub fn output_digest(reasoning: &str, content: &str) -> String {
     lattice_backends::assets::hex(&hasher.finalize())
 }
 
-fn feed_line(state: &mut StreamState, line: &str, elapsed_ms: f64) -> Result<(), String> {
+pub fn mlx_frame_chunk(frame: &Value) -> Value {
+    if let Some(text) = frame.get("text").and_then(Value::as_str) {
+        return json!({"choices": [{"delta": {"content": text}}]});
+    }
+    let Some(metrics) = frame.get("metrics").filter(|m| m.is_object()) else {
+        return frame.clone();
+    };
+    let count = |key: &str| metrics.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let finish = metrics
+        .get("finish_reason")
+        .and_then(Value::as_str)
+        .unwrap_or("stop");
+    json!({
+        "choices": [{"delta": {}, "finish_reason": finish}],
+        "usage": {
+            "prompt_tokens": count("prompt_tokens"),
+            "completion_tokens": count("generation_tokens"),
+            "prompt_tokens_details": {"cached_tokens": count("cached_tokens")},
+        },
+    })
+}
+
+fn feed_line(
+    state: &mut StreamState,
+    line: &str,
+    elapsed_ms: f64,
+    protocol: Protocol,
+) -> Result<(), String> {
     let Some(data) = sse_data(line) else {
         return Ok(());
     };
     if data.trim() == "[DONE]" {
         return Ok(());
     }
-    let chunk: Value =
+    let mut chunk: Value =
         serde_json::from_str(data).map_err(|e| format!("invalid completion event: {e}"))?;
+    if protocol == Protocol::MlxWorker {
+        chunk = mlx_frame_chunk(&chunk);
+    }
     if chunk.get("error").is_some_and(|e| !e.is_null()) {
         return Err("engine reported a streaming error".into());
     }

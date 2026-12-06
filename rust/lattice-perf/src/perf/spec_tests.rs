@@ -138,6 +138,7 @@ fn thinking_switch_reaches_the_chat_template_only_when_set() {
         seed: 1,
         max_tokens: 8,
         thinking: None,
+        prompt_cache: true,
     };
     assert!(client
         .body(&[], options)

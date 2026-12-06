@@ -51,6 +51,11 @@ pub struct Conditions {
     pub thinking: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_nonce: Option<String>,
+    #[serde(
+        default = "prompt_cache_default",
+        skip_serializing_if = "is_prompt_cache_default"
+    )]
+    pub prompt_cache: bool,
     pub ballast_bytes: u64,
     pub notes: Vec<String>,
 }
@@ -211,4 +216,12 @@ pub fn utc_date(epoch_ms: u64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn prompt_cache_default() -> bool {
+    true
+}
+
+fn is_prompt_cache_default(enabled: &bool) -> bool {
+    *enabled
 }
