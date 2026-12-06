@@ -56,6 +56,15 @@ pub enum EngineCommand {
         sampling: SamplingParams,
         allowed_tokens: Option<Vec<u32>>,
     },
+    Tokenize {
+        text: String,
+        add_special: bool,
+    },
+    DecodeSample {
+        seq_id: u64,
+        sampling: SamplingParams,
+        allowed_tokens: Option<Vec<u32>>,
+    },
     SaveSeqState {
         seq_id: u64,
         path: PathBuf,
@@ -93,6 +102,7 @@ pub struct EngineMemoryReport {
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum EngineReply {
     Ready { version: u32 },
+    Tokenized { tokens: Vec<u32> },
     SeqCreated { seq_id: u64, len: usize },
     SeqUpdated { seq_id: u64, len: usize },
     Sampled { seq_id: u64, token: u32, len: usize },

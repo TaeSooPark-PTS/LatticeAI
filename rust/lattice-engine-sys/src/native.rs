@@ -69,6 +69,9 @@ pub struct LlamaModel {
     vocab_size: usize,
 }
 
+unsafe impl Send for LlamaModel {}
+unsafe impl Sync for LlamaModel {}
+
 impl Drop for LlamaModel {
     fn drop(&mut self) {
         unsafe {
@@ -135,6 +138,49 @@ impl LlamaModel {
         let len = usize::try_from(count).map_err(|_| LlamaError::TokenizeFailed(count))?;
         out.truncate(len);
         Ok(out)
+    }
+
+    pub fn token_to_piece(&self, token: i32, special: bool) -> Result<String, LlamaError> {
+        let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
+        if vocab.is_null() {
+            return Err(LlamaError::TokenizeFailed(-1));
+        }
+        let mut buf = vec![0u8; 64];
+        let mut count = unsafe {
+            ffi::llama_token_to_piece(
+                vocab,
+                token,
+                buf.as_mut_ptr().cast(),
+                i32::try_from(buf.len()).unwrap_or(64),
+                0,
+                special,
+            )
+        };
+        if count < 0 {
+            if count == i32::MIN {
+                return Err(LlamaError::TokenizeFailed(count));
+            }
+            let needed = usize::try_from(-count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            let needed_i32 =
+                i32::try_from(needed).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            buf.resize(needed, 0);
+            count = unsafe {
+                ffi::llama_token_to_piece(
+                    vocab,
+                    token,
+                    buf.as_mut_ptr().cast(),
+                    needed_i32,
+                    0,
+                    special,
+                )
+            };
+        }
+        if count < 0 {
+            return Err(LlamaError::TokenizeFailed(count));
+        }
+        let len = usize::try_from(count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+        buf.truncate(len);
+        Ok(String::from_utf8_lossy(&buf).into_owned())
     }
 
     pub fn new_context(&self, config: LlamaContextConfig) -> Result<LlamaContext<'_>, LlamaError> {
@@ -231,6 +277,8 @@ pub struct LlamaContext<'m> {
     n_seq_max: u32,
     _model: PhantomData<&'m LlamaModel>,
 }
+
+unsafe impl Send for LlamaContext<'_> {}
 
 impl Drop for LlamaContext<'_> {
     fn drop(&mut self) {

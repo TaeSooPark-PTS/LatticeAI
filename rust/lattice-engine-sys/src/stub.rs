@@ -39,6 +39,10 @@ impl LlamaModel {
         Err(LlamaError::Unavailable)
     }
 
+    pub fn token_to_piece(&self, _token: i32, _special: bool) -> Result<String, LlamaError> {
+        Err(LlamaError::Unavailable)
+    }
+
     pub fn new_context(&self, _config: LlamaContextConfig) -> Result<LlamaContext<'_>, LlamaError> {
         Err(LlamaError::Unavailable)
     }

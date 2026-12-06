@@ -53,6 +53,7 @@ fn generate_native_bindings() {
         .allowlist_function("llama_model_get_vocab")
         .allowlist_function("llama_vocab_n_tokens")
         .allowlist_function("llama_tokenize")
+        .allowlist_function("llama_token_to_piece")
         .allowlist_function("llama_batch_init")
         .allowlist_function("llama_batch_free")
         .allowlist_function("llama_decode")
