@@ -130,6 +130,8 @@ pub struct LlamaServerPlan {
     pub speculative: Option<Speculative>,
     #[serde(default)]
     pub lazy_engram_cpu: bool,
+    #[serde(default)]
+    pub lora: Option<PathBuf>,
 }
 
 pub fn is_qwen4_engram_model(model_file: &Path, alias: &str) -> bool {
@@ -148,6 +150,17 @@ pub fn resolve_lazy_engram(model_file: &Path, alias: &str, env: EnvLookup<'_>) -
         Some("0" | "false" | "off" | "no") => false,
         Some("1" | "true" | "on" | "yes") => true,
         _ => is_qwen4_engram_model(model_file, alias),
+    }
+}
+
+pub fn resolve_lora(detected: Option<PathBuf>, env: EnvLookup<'_>) -> Option<PathBuf> {
+    match env("LATTICEAI_LLAMACPP_LORA")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) if matches!(value.to_ascii_lowercase().as_str(), "off" | "none" | "0") => None,
+        Some(value) => Some(PathBuf::from(value)),
+        None => detected,
     }
 }
 
@@ -179,6 +192,7 @@ impl LlamaServerPlan {
             parallel: None,
             speculative: resolve_speculative(None, env),
             lazy_engram_cpu,
+            lora: resolve_lora(None, env),
         }
     }
 }
@@ -464,6 +478,13 @@ pub fn compile(
             "override_tensor",
             &["--override-tensor", "-ot"],
             Some("per_layer_token_embd=CPU".into()),
+        );
+    }
+    if let Some(lora) = &plan.lora {
+        out.optional(
+            "lora",
+            &["--lora"],
+            Some(lora.to_string_lossy().into_owned()),
         );
     }
     out.optional("jinja", &["--jinja"], None);

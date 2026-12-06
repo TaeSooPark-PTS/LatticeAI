@@ -296,6 +296,14 @@ fn is_secondary_gguf_shard(base: &str) -> bool {
     index.len() == 5 && index.bytes().all(|byte| byte.is_ascii_digit()) && index != "00001"
 }
 
+pub fn is_lora_gguf(filename: &str) -> bool {
+    let base = Path::new(filename)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    base.ends_with(".gguf") && base.contains("lora")
+}
+
 pub fn is_auxiliary_gguf(filename: &str) -> bool {
     let base = Path::new(filename)
         .file_name()
@@ -305,6 +313,7 @@ pub fn is_auxiliary_gguf(filename: &str) -> bool {
         .iter()
         .any(|prefix| base.starts_with(prefix))
         || base.contains("imatrix")
+        || is_lora_gguf(&base)
         || is_secondary_gguf_shard(&base)
 }
 
@@ -455,6 +464,12 @@ pub fn resolve_local_model(
 
 pub fn model_ready(home: &Path, repo_id: &str, provider: &str, env: EnvLookup<'_>) -> bool {
     resolve_local_model(home, repo_id, provider, env).is_some()
+}
+
+pub fn companion_lora(dir: &Path) -> Option<PathBuf> {
+    walk_files(dir)
+        .into_iter()
+        .find(|path| is_lora_gguf(&path.to_string_lossy()))
 }
 
 pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {

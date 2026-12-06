@@ -149,6 +149,7 @@ impl FitPlan {
             parallel: Some(self.slots),
             speculative,
             lazy_engram_cpu,
+            lora: None,
         }
     }
 }

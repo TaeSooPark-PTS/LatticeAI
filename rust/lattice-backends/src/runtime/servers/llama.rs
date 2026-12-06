@@ -221,6 +221,7 @@ pub(crate) fn plan_llama_launch(
     let (hw, budget_bytes) = constrain_to_ram(hw, ram_gb);
     let (gguf, mmproj) = crate::runtime::hf::preferred_gguf_for_budget(model_dir, budget_bytes)
         .ok_or_else(|| ServerError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다."))?;
+    let detected_lora = crate::runtime::hf::companion_lora(model_dir);
     match manifest::inspect_artifact(&gguf, "") {
         Ok(artifact) => {
             let request = fit_request(
@@ -231,6 +232,8 @@ pub(crate) fn plan_llama_launch(
             match plan_on_device(&hw, &artifact, &request) {
                 Ok(fit) => {
                     let mut plan = fit.to_llama_server_plan(gguf, model, port, mmproj);
+                    plan.lora =
+                        crate::runtime::llama_server::args::resolve_lora(detected_lora, env);
                     apply_env_overrides(&mut plan, env);
                     Ok((plan, Some(fit)))
                 }
@@ -241,10 +244,12 @@ pub(crate) fn plan_llama_launch(
                 )),
             }
         }
-        Err(_) => Ok((
-            LlamaServerPlan::from_environment(gguf, model, mmproj, ram_gb, port, env),
-            None,
-        )),
+        Err(_) => {
+            let mut plan =
+                LlamaServerPlan::from_environment(gguf, model, mmproj, ram_gb, port, env);
+            plan.lora = crate::runtime::llama_server::args::resolve_lora(detected_lora, env);
+            Ok((plan, None))
+        }
     }
 }
 
