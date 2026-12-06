@@ -100,6 +100,35 @@ struct Prepared {
     local_path: Option<PathBuf>,
 }
 
+fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelMetadata> {
+    let manifest = if path.is_file() {
+        lattice_model_manifest::inspect_artifact(path, String::new()).ok()?
+    } else if path.is_dir() {
+        if let Ok(m) = lattice_model_manifest::safetensors::inspect_directory(path, String::new()) {
+            m
+        } else {
+            let gguf = std::fs::read_dir(path)
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .and_then(|e| e.to_str())
+                            .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                })?;
+            lattice_model_manifest::inspect_artifact(&gguf, String::new()).ok()?
+        }
+    } else {
+        return None;
+    };
+    Some(super::LoadedModelMetadata {
+        model_digest: manifest.digest,
+        recommended_sampling: manifest.recommended_sampling,
+        chat_template: manifest.template.map(|t| t.raw),
+    })
+}
+
 impl ModelRuntime {
     fn downloads_allowed(&self, consent: bool) -> bool {
         let flag = |key: &str| {
@@ -716,6 +745,11 @@ impl ModelRuntime {
             .register(&prepared, owner, request.draft_model_id.as_deref())
             .await?;
         let current = self.registry.current();
+        if let (Some(key), Some(path)) = (&current, &prepared.local_path) {
+            if let Some(meta) = inspect_loaded_metadata(path) {
+                self.set_model_metadata(key, meta);
+            }
+        }
         emit(
             &progress,
             "smoke_test",

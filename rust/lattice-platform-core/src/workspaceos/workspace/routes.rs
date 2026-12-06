@@ -71,6 +71,8 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/workspace/workflows/:workflow_id/events"),
 ];
 
+pub type WorkspaceArchivedHook = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct WorkspaceState {
     pub auth: Arc<AuthState>,
@@ -79,6 +81,7 @@ pub struct WorkspaceState {
     pub vscode: VsCodePresence,
     pub data_dir: PathBuf,
     pub worker: Option<WorkerSeamClient>,
+    pub on_workspace_archived: Option<WorkspaceArchivedHook>,
 }
 
 impl WorkspaceState {
@@ -91,6 +94,7 @@ impl WorkspaceState {
             vscode: VsCodePresence::new(),
             data_dir,
             worker: None,
+            on_workspace_archived: None,
         }
     }
 
@@ -101,6 +105,11 @@ impl WorkspaceState {
 
     pub fn with_worker(mut self, worker: WorkerSeamClient) -> Self {
         self.worker = Some(worker);
+        self
+    }
+
+    pub fn with_workspace_archived_hook(mut self, hook: WorkspaceArchivedHook) -> Self {
+        self.on_workspace_archived = Some(hook);
         self
     }
 

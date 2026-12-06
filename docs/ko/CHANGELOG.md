@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- 모델별 매니페스트 메타데이터를 `InferenceGateway`에 동적 연결(WP1.2/WP2.4)하고 5.7절 `KvSessionStore` 워크스페이스 정리를 배선했습니다. `InferenceGateway::with_metadata_provider`가 라우팅된 `ModelId`별 `GatewayMetadata`를 실시간 조회하며, `ModelRuntime`은 모델 로드 시 `lattice-model-manifest`로 `LoadedModelMetadata`(`model_digest`, `generation_config.json` 권장 샘플링, `chat_template`)를 기록하고 언로드 시 비웁니다. `install_runtime_gateway`가 `recommended_sampling`과 `ReasoningPlanner::detect_from_template`을 제품 관문에 연결하고, `WorkspaceState::with_workspace_archived_hook`(`OneDoorState`에서 `KvSessionStore::purge_workspace` 주입, `HarnessRuntime::kv_store()` 노출)이 워크스페이스 아카이브 시 해당 KV 세션 디스크 슬롯을 정리합니다.
+
 - WP2.2 L3/L4 메모리 압력 백그라운드 일시정지와 9.12절 압력 모의 시험 게이트를 배선했습니다. `lattice-resource::MemoryLedger`에 `background_paused()`(`level >= L3Severe`)와 `with_ladder_config(...)`를 추가해 `L3Severe`·`L4Critical`에서 `Priority::Background` 예약을 일시정지하면서 `Priority::Interactive` 요청은 싼 캐시 우선 회수로 계속 허용하도록 했고, `lattice-jobs::Scheduler`에 `with_ledger(...)`(`lattice-host`가 `HarnessRuntime::ledger()` 주입)를 추가해 심각한 메모리 압력 시 실패 백오프 없이 백그라운드 드레인·자동 재개 틱을 건너뛰도록 연결했으며, `rust/lattice-resource/tests/pressure_simulation.rs`에서 L0→L1→L3→L4→L0 전체 압력 사다리 회수 순서·한/영 안내 문구·히스테리시스 체류·복귀를 검증합니다.
 
 - `lattice-harness::gateway::InferenceGateway`에 WP2.4·WP3.3 제어기를 배선했습니다. `GatewayMetadata`에 `thinking_delimiters`와 `constraint_strategy`를 추가해 `InferenceGateway::infer`가 `ReasoningControl::Budget`을 `ReasoningPlanner::execute_budget_forced`로 강제(`InferenceEvent`에 `DecisionCode::ThinkBudgetForced`와 `think_tokens` 기록)하고 `ConstraintStrategy::PromptAndRepair` 폴백을 적용하도록 했으며, `EngineArbiter::select` 기반 `select_engine_candidate`와 `ComputeController` 기반 `infer_with_compute`(공유 컴파일 접두사 `best_of_n` / `self_consistency`, 실패 시 `ComputeVerdict::NeedsReview` 닫힘)를 추가했습니다.

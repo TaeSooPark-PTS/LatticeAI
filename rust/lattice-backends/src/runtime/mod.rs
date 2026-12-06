@@ -271,6 +271,13 @@ impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LoadedModelMetadata {
+    pub model_digest: String,
+    pub recommended_sampling: Option<SamplingParams>,
+    pub chat_template: Option<String>,
+}
+
 pub struct ModelRuntime {
     config: RuntimeConfig,
     client: reqwest::Client,
@@ -283,6 +290,7 @@ pub struct ModelRuntime {
     inference_runs: std::sync::atomic::AtomicU64,
     coverage: lattice_harness_api::coverage::GatewayCoverage,
     cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
+    model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
@@ -313,7 +321,30 @@ impl ModelRuntime {
             inference_runs: std::sync::atomic::AtomicU64::new(0),
             coverage: lattice_harness_api::coverage::GatewayCoverage::default(),
             cpu_governor: std::sync::OnceLock::new(),
+            model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         }
+    }
+
+    pub fn set_model_metadata(&self, key: &str, metadata: LoadedModelMetadata) {
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(key.to_string(), metadata);
+    }
+
+    pub fn model_metadata(&self, key: &str) -> Option<LoadedModelMetadata> {
+        let guard = self
+            .model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(meta) = guard.get(key) {
+            return Some(meta.clone());
+        }
+        let scoped = format!("{key}::");
+        guard
+            .iter()
+            .find(|(k, _)| k.starts_with(&scoped))
+            .map(|(_, v)| v.clone())
     }
 
     pub fn install_cpu_governor(&self, governor: Arc<lattice_resource::CpuGovernor>) -> bool {
@@ -362,6 +393,10 @@ impl ModelRuntime {
 
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(model_id);
         let mut process_released = false;
         match self.registry.remove(model_id) {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
@@ -392,6 +427,10 @@ impl ModelRuntime {
     }
 
     pub async fn unload_all(&self) {
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
         let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
             match model {
@@ -420,7 +459,12 @@ impl ModelRuntime {
                 )
             })
             .collect();
+        let mut meta = self
+            .model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for key in keys {
+            meta.remove(&key);
             self.registry.remove(&key);
         }
     }

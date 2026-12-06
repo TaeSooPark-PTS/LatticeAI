@@ -181,6 +181,9 @@ pub async fn org_archive(
         .archive_workspace(&workspace_id, email_of(&identity))
     {
         Ok(workspace) => {
+            if let Some(hook) = &state.on_workspace_archived {
+                hook(&workspace_id);
+            }
             audit(
                 &state,
                 "workspace_archived",

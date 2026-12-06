@@ -150,6 +150,7 @@ impl OneDoorState {
                 }
             }));
 
+        let kv_data_dir = data_dir.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
                 seam: lattice_platform_core::workspaceos::workspace::GraphSeam::Native(
@@ -157,7 +158,14 @@ impl OneDoorState {
                 ),
                 ..WorkspaceDeps::default()
             })
-            .with_worker(seam.clone());
+            .with_worker(seam.clone())
+            .with_workspace_archived_hook(Arc::new(move |workspace_id| {
+                let store = lattice_harness::kv_store::KvSessionStore::new(
+                    &kv_data_dir,
+                    lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
+                );
+                let _ = store.purge_workspace(workspace_id);
+            }));
         let resolver = Arc::new(workspace_state.resolver());
         let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));

@@ -34,9 +34,12 @@ pub struct GatewayMetadata {
     pub constraint_strategy: Option<ConstraintStrategy>,
 }
 
+pub type MetadataProvider = Arc<dyn Fn(&ModelId) -> Option<GatewayMetadata> + Send + Sync>;
+
 pub struct InferenceGateway {
     router: Arc<dyn ModelRouter>,
     metadata: GatewayMetadata,
+    metadata_provider: Option<MetadataProvider>,
     calls: AtomicU64,
 }
 
@@ -45,6 +48,7 @@ impl InferenceGateway {
         Self {
             router,
             metadata: GatewayMetadata::default(),
+            metadata_provider: None,
             calls: AtomicU64::new(0),
         }
     }
@@ -52,6 +56,18 @@ impl InferenceGateway {
     pub fn with_metadata(mut self, metadata: GatewayMetadata) -> Self {
         self.metadata = metadata;
         self
+    }
+
+    pub fn with_metadata_provider(mut self, provider: MetadataProvider) -> Self {
+        self.metadata_provider = Some(provider);
+        self
+    }
+
+    fn effective_metadata(&self, model: &ModelId) -> GatewayMetadata {
+        self.metadata_provider
+            .as_ref()
+            .and_then(|provider| provider(model))
+            .unwrap_or_else(|| self.metadata.clone())
     }
 
     pub fn call_count(&self) -> u64 {
@@ -102,20 +118,21 @@ impl InferenceGateway {
         let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
         let call_id = format!("{}-compute-{call_seq}", ctx.ids().run_id.as_str());
         let (model_id, backend) = self.resolve_backend(&request)?;
+        let metadata = self.effective_metadata(&model_id);
         let profile = backend.profile();
         let compiled = PromptCompiler::compile_with_report(request.segments)?;
         let mut resolved = SamplingResolver::resolve(
             request.task,
             &request.sampling,
             None,
-            self.metadata.recommended_sampling.as_ref(),
+            metadata.recommended_sampling.as_ref(),
             engine_caps(profile.backend),
         );
         resolved.params.max_tokens = request.max_tokens;
         if !request.stop.is_empty() {
             resolved.params.stop = request.stop;
         }
-        let constraint = match self.metadata.constraint_strategy {
+        let constraint = match metadata.constraint_strategy {
             Some(ConstraintStrategy::PromptAndRepair) => Constraint::None,
             _ => request.constraint,
         };
@@ -152,11 +169,11 @@ impl InferenceGateway {
         ctx.record_inference(InferenceEvent {
             call_id,
             task: request.task,
-            model_digest: self.metadata.model_digest.clone(),
+            model_digest: metadata.model_digest,
             engine: engine_label(profile.backend).to_string(),
-            engine_build: self.metadata.engine_build.clone(),
+            engine_build: metadata.engine_build,
             template_hash: compiled.static_session_hash,
-            plan_hash: self.metadata.plan_hash.clone(),
+            plan_hash: metadata.plan_hash,
             prompt_tokens: 0,
             cached_tokens: 0,
             cached_tokens_estimated: false,
@@ -321,13 +338,14 @@ impl InferencePort for InferenceGateway {
             let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
             let call_id = format!("{}-call-{call_seq}", ctx.ids().run_id.as_str());
             let (model_id, backend) = self.resolve_backend(&request)?;
+            let metadata = self.effective_metadata(&model_id);
             let profile = backend.profile();
             let compiled = PromptCompiler::compile_with_report(request.segments)?;
             let mut resolved = SamplingResolver::resolve(
                 request.task,
                 &request.sampling,
                 None,
-                self.metadata.recommended_sampling.as_ref(),
+                metadata.recommended_sampling.as_ref(),
                 engine_caps(profile.backend),
             );
             resolved.params.max_tokens = request.max_tokens;
@@ -337,7 +355,7 @@ impl InferencePort for InferenceGateway {
             let mut decisions: Vec<DecisionCode> = resolved.decisions;
             if let (Some(remaining), Some(decode_tps)) = (
                 ctx.remaining_wall(),
-                self.metadata
+                metadata
                     .estimated_decode_tps
                     .filter(|tps| tps.is_finite() && *tps > 0.0),
             ) {
@@ -354,7 +372,7 @@ impl InferencePort for InferenceGateway {
             };
 
             let started = Instant::now();
-            let effective_constraint = match self.metadata.constraint_strategy {
+            let effective_constraint = match metadata.constraint_strategy {
                 Some(ConstraintStrategy::PromptAndRepair) => Constraint::None,
                 _ => request.constraint,
             };
@@ -389,7 +407,7 @@ impl InferencePort for InferenceGateway {
                 }
                 (resp, guarded.ttft_ms())
             } else if let (Some(budget), Some(delimiters)) =
-                (max_think, self.metadata.thinking_delimiters.as_ref())
+                (max_think, metadata.thinking_delimiters.as_ref())
             {
                 let forced = ReasoningPlanner::execute_budget_forced(
                     backend.as_ref(),
@@ -432,11 +450,11 @@ impl InferencePort for InferenceGateway {
             let event = InferenceEvent {
                 call_id,
                 task: request.task,
-                model_digest: self.metadata.model_digest.clone(),
+                model_digest: metadata.model_digest,
                 engine: engine_label(profile.backend).to_string(),
-                engine_build: self.metadata.engine_build.clone(),
+                engine_build: metadata.engine_build,
                 template_hash: compiled.static_session_hash,
-                plan_hash: self.metadata.plan_hash.clone(),
+                plan_hash: metadata.plan_hash,
                 prompt_tokens: u32::try_from(response.usage.input).unwrap_or(u32::MAX),
                 cached_tokens: u32::try_from(response.usage.cache_read).unwrap_or(u32::MAX),
                 cached_tokens_estimated: false,
@@ -905,5 +923,65 @@ mod tests {
             } if text == "42"
         ));
         assert_eq!(trace.snapshot().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn gateway_uses_dynamic_metadata_provider_for_sampling_and_thinking() {
+        let profile = mock_profile("dyn-model", ModelTier::Mid);
+        let scripted = ScriptedBackend::new(profile);
+        scripted.push_text("<think>brief thought");
+        scripted.push_text("dynamic answer");
+        let backend: Arc<dyn ModelBackend> = Arc::new(scripted);
+        let router: Arc<dyn ModelRouter> =
+            Arc::new(CascadeRouter::new(RouterConfig::default()).with_backend(backend));
+        let provider: MetadataProvider = Arc::new(|id| {
+            (id.as_str() == "dyn-model").then(|| GatewayMetadata {
+                model_digest: "sha256:dyn".into(),
+                thinking_delimiters: ReasoningPlanner::detect_from_template(
+                    "{% if enable_thinking %}<think>{% endif %}",
+                ),
+                ..GatewayMetadata::default()
+            })
+        });
+        let gateway = Arc::new(InferenceGateway::new(router).with_metadata_provider(provider));
+        let trace = Arc::new(InMemoryTraceSink::new());
+        let ctx = ExecContext::new(ExecContextInit {
+            ids: ExecIds {
+                run_id: RunId::new("run-dyn"),
+                session_id: "sess-dyn".into(),
+                label: "dyn".into(),
+            },
+            principal: Principal::local_owner(),
+            workspace: WorkspaceScope {
+                workspace_id: "ws-1".into(),
+                root: None,
+            },
+            priority: Priority::Interactive,
+            deadline: None,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: trace.clone(),
+            ports: Arc::new(Ports {
+                inference: Some(gateway.clone()),
+                ..Ports::default()
+            }),
+        });
+        let mut req = InferenceRequest::new(
+            TaskClass::AgentPlan,
+            vec![PromptSegment {
+                category: ContextCategory::UserTurn,
+                stability: Stability::Turn,
+                message: ChatMessage::text(Role::User, "Solve"),
+            }],
+        );
+        req.reasoning = ReasoningControl::Budget {
+            max_think_tokens: 16,
+        };
+        let resp = gateway.infer(&ctx, req, None).await.expect("infer");
+        assert_eq!(resp.text, "dynamic answer");
+        let events = trace.snapshot();
+        assert_eq!(events[0].model_digest, "sha256:dyn");
+        assert!(events[0]
+            .decisions
+            .contains(&DecisionCode::ThinkBudgetForced));
     }
 }

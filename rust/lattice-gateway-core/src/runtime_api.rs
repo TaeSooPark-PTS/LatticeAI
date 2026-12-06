@@ -102,13 +102,30 @@ impl NativeRuntime {
 
 pub fn install_runtime_gateway(models: &Arc<ModelRuntime>) -> bool {
     use lattice_backends::runtime::delegate::{RuntimeModelBackend, RuntimeRouter};
+    use lattice_harness::gateway::{GatewayMetadata, InferenceGateway, MetadataProvider};
+    use lattice_harness::reasoning::ReasoningPlanner;
     use lattice_harness_api::model::{ModelBackend, ModelRouter};
 
     let backend: Arc<dyn ModelBackend> = Arc::new(RuntimeModelBackend::new(Arc::downgrade(models)));
     let router: Arc<dyn ModelRouter> = Arc::new(RuntimeRouter::new(backend));
-    models.install_inference(Arc::new(lattice_harness::gateway::InferenceGateway::new(
-        router,
-    )))
+    let weak = Arc::downgrade(models);
+    let provider: MetadataProvider = Arc::new(move |model_id| {
+        let runtime = weak.upgrade()?;
+        let loaded = runtime.model_metadata(model_id.as_str())?;
+        let thinking_delimiters = loaded
+            .chat_template
+            .as_deref()
+            .and_then(ReasoningPlanner::detect_from_template);
+        Some(GatewayMetadata {
+            model_digest: loaded.model_digest,
+            recommended_sampling: loaded.recommended_sampling,
+            thinking_delimiters,
+            ..GatewayMetadata::default()
+        })
+    });
+    models.install_inference(Arc::new(
+        InferenceGateway::new(router).with_metadata_provider(provider),
+    ))
 }
 
 struct ModelCompleter(Arc<ModelRuntime>);

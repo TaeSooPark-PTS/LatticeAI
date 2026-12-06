@@ -63,6 +63,7 @@ pub struct HarnessRuntime {
     hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
     sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
     memory_monitor: Arc<memory::MemoryMonitor>,
+    kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
@@ -153,6 +154,10 @@ impl HarnessRuntime {
             .build();
         let _ = lattice_harness::capability_store::CapabilityStore::new(&settings.data_dir)
             .migrate_legacy();
+        let kv_store = Arc::new(lattice_harness::kv_store::KvSessionStore::new(
+            &settings.data_dir,
+            lattice_harness::kv_store::DEFAULT_KV_CACHE_BUDGET_BYTES,
+        ));
         Self {
             slots,
             ledger,
@@ -161,6 +166,7 @@ impl HarnessRuntime {
             hnsw_consumer,
             sqlite_consumer: None,
             memory_monitor,
+            kv_store,
             media,
             setup_jobs: Arc::new(SetupJobs::default()),
             engines,
@@ -371,6 +377,10 @@ impl HarnessRuntime {
 
     pub fn memory_monitor(&self) -> Arc<memory::MemoryMonitor> {
         Arc::clone(&self.memory_monitor)
+    }
+
+    pub fn kv_store(&self) -> Arc<lattice_harness::kv_store::KvSessionStore> {
+        Arc::clone(&self.kv_store)
     }
 
     pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {
