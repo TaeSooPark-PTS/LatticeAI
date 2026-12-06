@@ -157,6 +157,13 @@ pub struct FitRefusal {
 }
 
 impl FitRefusal {
+    pub fn status(&self) -> u16 {
+        match self.error.code {
+            ActionCode::ModelTooLarge => 422,
+            _ => self.error.status_code(),
+        }
+    }
+
     pub fn detail(&self) -> serde_json::Value {
         let mut detail = serde_json::to_value(&self.error).unwrap_or_default();
         if let serde_json::Value::Object(map) = &mut detail {
@@ -616,6 +623,28 @@ fn build_refusal(manifest: &ModelManifest, request: &FitRequest, ceiling: u64) -
     let mut error = ActionableError::new(ActionCode::ModelTooLarge)
         .with_detail(explanation.en.clone())
         .with_explanation(explanation.clone());
+    if !request.recommendations.is_empty() {
+        error = error.with_models(request.recommendations.clone());
+    }
+    FitRefusal { error, explanation }
+}
+
+pub fn memory_busy_refusal(manifest: &ModelManifest, request: &FitRequest) -> FitRefusal {
+    let model_gib = manifest.bytes.total_weight_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    let budget_gib = request.model_budget_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    let explanation = LocalizedText {
+        key: "fit.refused.memory_busy".into(),
+        en: format!(
+            "Other apps are using memory right now, so only {budget_gib:.1} GiB is free for a model that needs ~{model_gib:.1} GiB. Close some apps and try again, or choose a smaller model."
+        ),
+        ko: format!(
+            "지금 다른 앱이 메모리를 쓰고 있어 약 {model_gib:.1} GiB가 필요한 모델에 {budget_gib:.1} GiB만 쓸 수 있습니다. 열린 앱을 닫고 다시 시도하거나 더 작은 모델을 선택해 주세요."
+        ),
+    };
+    let mut error = ActionableError::new(ActionCode::InsufficientMemory)
+        .with_detail(explanation.en.clone())
+        .with_explanation(explanation.clone())
+        .with_retryable(true);
     if !request.recommendations.is_empty() {
         error = error.with_models(request.recommendations.clone());
     }

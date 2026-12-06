@@ -213,7 +213,7 @@ impl ModelRuntime {
                 Ok(())
             }
             Ok(None) => Ok(()),
-            Err(refusal) => Err(RuntimeError::structured(422, refusal.detail())),
+            Err(refusal) => Err(RuntimeError::structured(refusal.status(), refusal.detail())),
         }
     }
 

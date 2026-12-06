@@ -1,12 +1,13 @@
 use std::path::Path;
 
 use lattice_harness_api::actionable::RecommendedModel;
-use lattice_sys::HardwareProfile;
+use lattice_sys::{HardwareProfile, MemoryPressure};
 use serde_json::Value;
 
 use crate::runtime::catalog;
 use crate::runtime::fit_planner::{
-    FitEngine, FitPlan, FitPlanner, FitRefusal, FitRequest, UserPreference, WorkloadKind,
+    memory_busy_refusal, FitEngine, FitPlan, FitPlanner, FitRefusal, FitRequest, UserPreference,
+    WorkloadKind,
 };
 use lattice_model_manifest::{self as manifest, ModelManifest};
 
@@ -114,7 +115,34 @@ pub fn plan_mlx_manifest(
         budget,
         catalog_recommendations("local_mlx", ram_gb, model),
     );
-    FitPlanner::plan(&hw, artifact, &request)
+    plan_on_device(&hw, artifact, &request)
+}
+
+pub fn plan_on_device(
+    hw: &HardwareProfile,
+    artifact: &ModelManifest,
+    request: &FitRequest,
+) -> Result<FitPlan, Box<FitRefusal>> {
+    let refusal = match FitPlanner::plan(hw, artifact, request) {
+        Ok(plan) => return Ok(plan),
+        Err(refusal) => refusal,
+    };
+    let mut idle = hw.clone();
+    idle.memory.available = None;
+    let device_budget =
+        lattice_resource::MemoryBudgetPlan::compute(&idle.memory, 0).model_budget_bytes;
+    if device_budget <= request.model_budget_bytes {
+        return Err(refusal);
+    }
+    let device_request = FitRequest {
+        model_budget_bytes: device_budget,
+        ..request.clone()
+    };
+    match FitPlanner::plan(&idle, artifact, &device_request) {
+        Ok(plan) if hw.memory.pressure == Some(MemoryPressure::Normal) => Ok(plan),
+        Ok(_) => Err(Box::new(memory_busy_refusal(artifact, request))),
+        Err(device_refusal) => Err(device_refusal),
+    }
 }
 
 #[cfg(test)]

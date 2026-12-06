@@ -8,8 +8,10 @@ use serde_json::{json, Value};
 use tokio::process::Command;
 
 use super::{Binaries, ServerError, ServerManager};
-use crate::runtime::fit_launch::{catalog_recommendations, constrain_to_ram, fit_request};
-use crate::runtime::fit_planner::{FitEngine, FitPlan, FitPlanner};
+use crate::runtime::fit_launch::{
+    catalog_recommendations, constrain_to_ram, fit_request, plan_on_device,
+};
+use crate::runtime::fit_planner::{FitEngine, FitPlan};
 use crate::runtime::llama_server::args::{resolve_speculative, GpuLayers};
 use crate::runtime::llama_server::{
     self, compile, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures, LOG_CAP_BYTES,
@@ -226,14 +228,14 @@ pub(crate) fn plan_llama_launch(
                 budget_bytes,
                 catalog_recommendations(LABEL, ram_gb, model),
             );
-            match FitPlanner::plan(&hw, &artifact, &request) {
+            match plan_on_device(&hw, &artifact, &request) {
                 Ok(fit) => {
                     let mut plan = fit.to_llama_server_plan(gguf, model, port, mmproj);
                     apply_env_overrides(&mut plan, env);
                     Ok((plan, Some(fit)))
                 }
                 Err(refusal) => Err(ServerError::structured(
-                    422,
+                    refusal.status(),
                     refusal.explanation.ko.clone(),
                     refusal.detail(),
                 )),

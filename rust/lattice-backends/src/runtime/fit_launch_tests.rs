@@ -142,3 +142,58 @@ fn recommendations_exclude_the_current_model_and_respect_ram() {
     assert!(without.iter().all(|model| model.id != first));
     assert!(catalog_recommendations("local_mlx", 0.5, "").is_empty());
 }
+
+#[test]
+fn a_model_that_fits_the_device_but_not_free_memory_asks_to_free_memory() {
+    let dir = mlx_dir(14);
+    let mut busy = apple(32);
+    busy.memory.available = Some(6 * GIB);
+    let refusal = plan_mlx(busy, dir.path(), "busy", 0.0)
+        .expect_err("refused while memory is taken")
+        .detail();
+    assert_eq!(refusal["code"], "insufficient_memory");
+    assert_eq!(refusal["action"], "free_memory");
+    assert_eq!(refusal["retryable"], true);
+    assert_eq!(refusal["explanation"]["key"], "fit.refused.memory_busy");
+    assert!(refusal["explanation"]["ko"]
+        .as_str()
+        .is_some_and(|text| text.contains("다른 앱")));
+    let busy_again = {
+        let mut hw = apple(32);
+        hw.memory.available = Some(6 * GIB);
+        hw
+    };
+    let status = plan_mlx(busy_again, dir.path(), "busy", 0.0)
+        .expect_err("refused")
+        .status();
+    assert_eq!(status, 503);
+    let idle = plan_mlx(apple(32), dir.path(), "busy", 0.0).expect("idle fits");
+    assert!(idle.is_some());
+}
+
+#[test]
+fn a_model_larger_than_the_device_stays_too_large_even_when_memory_is_busy() {
+    let dir = mlx_dir(40);
+    let mut busy = apple(16);
+    busy.memory.available = Some(2 * GIB);
+    let refusal = plan_mlx(busy, dir.path(), "huge", 0.0).expect_err("too large");
+    assert_eq!(refusal.status(), 422);
+    assert_eq!(refusal.detail()["code"], "model_too_large");
+}
+
+#[test]
+fn normal_memory_pressure_lets_a_device_fit_load_through_a_temporary_shortage() {
+    let dir = mlx_dir(14);
+    let mut switching = apple(32);
+    switching.memory.available = Some(6 * GIB);
+    switching.memory.pressure = Some(lattice_sys::MemoryPressure::Normal);
+    let plan = plan_mlx(switching, dir.path(), "switch", 0.0)
+        .expect("normal pressure loads")
+        .expect("manifest");
+    assert_eq!(plan.slots, 1);
+    let mut strained = apple(32);
+    strained.memory.available = Some(6 * GIB);
+    strained.memory.pressure = Some(lattice_sys::MemoryPressure::Warning);
+    let refusal = plan_mlx(strained, dir.path(), "switch", 0.0).expect_err("warning refuses");
+    assert_eq!(refusal.detail()["code"], "insufficient_memory");
+}
