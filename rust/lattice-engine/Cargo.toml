@@ -8,8 +8,13 @@ license.workspace = true
 name = "lattice-engine"
 path = "src/bin/lattice-engine.rs"
 
+[features]
+default = []
+native-llama = ["lattice-engine-sys/native-llama"]
+
 [dependencies]
 lattice-base = { workspace = true }
+lattice-engine-sys = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-resource = { workspace = true }

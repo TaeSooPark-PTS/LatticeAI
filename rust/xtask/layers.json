@@ -3,6 +3,7 @@
   "crates": {
     "lattice-harness-api": { "layer": "L0", "enforce": true },
     "lattice-sys": { "layer": "L0", "enforce": true },
+    "lattice-engine-sys": { "layer": "L0", "enforce": true },
     "lattice-render": { "layer": "L0", "enforce": true },
     "lattice-base": { "layer": "L0", "enforce": true },
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },

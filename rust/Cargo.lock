@@ -2057,6 +2057,7 @@ name = "lattice-engine"
 version = "15.4.0"
 dependencies = [
  "lattice-base",
+ "lattice-engine-sys",
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-resource",
@@ -2065,6 +2066,13 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-engine-sys"
+version = "15.4.0"
+dependencies = [
+ "bindgen",
 ]
 
 [[package]]

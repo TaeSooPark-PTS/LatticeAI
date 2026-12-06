@@ -187,6 +187,20 @@ HNSW 층 탐색은 방문한 노드를 표준 무작위 해셔를 쓰는 `HashSe
 
 방식별로 256회 예열한 뒤 개별 호출 10,000건을 시간순이 아닌 소요 시간 기준으로 정렬해 9,900번째 값(p99)을 출력하고 Criterion을 실행한다. Apple M5 32 GiB에서 컴파일된 메시지와 요청 옵션의 소유권을 백엔드로 옮겼을 때 단일 응답 p99는 13.08 µs, 한 조각 스트림은 10.17 µs였다. 둘 다 관문 예산 1,000 µs 이내다. 같은 픽스처에서 변경 전(`c151356c`) 값은 각각 13.96 µs, 7.79 µs였다. 스트림의 Criterion 중심 추정치는 7.76→7.00 µs로 줄었지만 이번 측정에서 p99는 증가했다. 단일 응답은 재시도에 쓸 백엔드 요청 사본 하나를 유지한다. 같은 장비에서 다시 실행하자 단일 응답 p99는 20.67 µs, 스트림 p99는 9.12 µs였고 Criterion 추정치는 7.74 µs와 7.46 µs였다. 개별 호출의 꼬리 지연은 실행마다 달라지므로 회귀 여부는 Criterion 중심 추정치로 비교하고, p99는 1,000 µs 예산 충족 여부 판단에만 쓴다.
 
+## 할당자 벤치마크 (D5)
+
+릴리스 모드로 `lattice-bench` 할당자 예제 세 가지(`allocator_system`, `--features allocator-mimalloc --example allocator_mimalloc`, `--features allocator-jemalloc --example allocator_jemalloc`)를 실행해 유휴 물리 점유량, 문서 5,000건 증분 수집·BM25 색인(10,000청크, 20,000노드) 중 피크 점유량, 해제 직후 및 60초 안정화 뒤 점유량, 수집 시간, BM25 처리량을 비교한다.
+
+**M5 32 GiB 실측(macOS arm64, AC 전원, 정상 열 상태).**
+
+| 할당자 | 유휴 `phys_footprint` | 피크 `phys_footprint` | 해제 직후 `phys_footprint` | 60초 후 `phys_footprint` | 5,000건 수집 | BM25 QPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `system` (`libmalloc`) | 2.92 MiB | 898.69 MiB | 9.88 MiB | 9.88 MiB | 62.00 s | 27.08 |
+| `mimalloc` (`0.1.52`) | 3.94 MiB | 1,026.55 MiB | 979.64 MiB | 979.64 MiB | 60.93 s | 36.97 |
+| `jemalloc` (`0.7.0`) | 4.09 MiB | 1,353.72 MiB | 1,272.13 MiB | 1,272.13 MiB | 62.14 s | 32.83 |
+
+macOS에서는 `system`(`libmalloc`)이 해제 직후 피크 물리 점유량의 98.9%를 즉시 OS에 반환(`898.69 MiB -> 9.88 MiB`)한 반면, `mimalloc`과 `jemalloc`은 명시적 퍼지 없이 60초 뒤에도 각각 979.64 MiB, 1,272.13 MiB를 유지했다. `system` 할당자로 이어서 실행한 5주기 혼합 수집·질의 시험(`--documents 1000 --settle-seconds 5 --mixed-seconds 30`)에서도 해제 직후 `phys_footprint`가 5주기 모두 정확히 `5.13 MiB`(`5,374,744 B`, 주기당 증가 `0 B`)로 유지되었다. 따라서 macOS에서는 로컬 LLM 가중치와 KV 캐시에 최대 통합 메모리를 남기기 위해 기본 시스템 할당자를 유지하며, Linux와 Windows의 D5 선택은 각 OS 실측 후 결정한다.
+
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 
 > **과거 시점의 스냅샷 (현재 실행 불가).** 세대 간 비교 맥락을 위해서만 보존됩니다. `scripts/profile_kg.py`(v9.6.0)와 `scripts/bench_vector_index.py`(v11.1.0)는 결정론적 해시 임베더와 합성 코퍼스를 사용하여 퇴역한 Python `lattice_brain` 스토어를 측정했습니다.

@@ -246,6 +246,20 @@ Run `cargo bench --locked --manifest-path rust/Cargo.toml -p lattice-bench --ben
 
 Each mode warms up for 256 calls, reports the nearest-rank p99 of 10,000 individually timed calls, then runs Criterion. On an Apple M5 with 32 GiB, moving the compiled messages and request options into the backend request gave a unary p99 of 13.08 µs and a one-chunk stream p99 of 10.17 µs. Both met the 1,000 µs gateway budget. With the same fixture at `c151356c`, p99 was 13.96 µs and 7.79 µs respectively. The streaming tail increased in this run even though Criterion's central estimate fell from 7.76 to 7.00 µs. Unary retries retain one copy of the backend request for replay. A repeat run on the same machine reported a unary p99 of 20.67 µs and a stream p99 of 9.12 µs, with Criterion estimates of 7.74 and 7.46 µs. Single-call tails vary between runs, so compare Criterion's central estimate when checking for regressions and use p99 only against the 1,000 µs budget.
 
+## Allocator benchmark (D5)
+
+Run the three `lattice-bench` allocator examples in release mode (`allocator_system`, `--features allocator-mimalloc --example allocator_mimalloc`, and `--features allocator-jemalloc --example allocator_jemalloc`) to compare idle physical footprint, peak footprint during 5,000-document incremental ingest and BM25 indexing (10,000 chunks, 20,000 indexed nodes), footprint immediately after release and after a 60-second settle window, ingest wall time, and BM25 throughput.
+
+**Measured on the M5 with 32 GiB (macOS arm64, AC power, nominal thermal state).**
+
+| Allocator | Idle `phys_footprint` | Live peak `phys_footprint` | Released `phys_footprint` | Settled (+60 s) `phys_footprint` | 5,000-doc ingest | BM25 QPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `system` (`libmalloc`) | 2.92 MiB | 898.69 MiB | 9.88 MiB | 9.88 MiB | 62.00 s | 27.08 |
+| `mimalloc` (`0.1.52`) | 3.94 MiB | 1,026.55 MiB | 979.64 MiB | 979.64 MiB | 60.93 s | 36.97 |
+| `jemalloc` (`0.7.0`) | 4.09 MiB | 1,353.72 MiB | 1,272.13 MiB | 1,272.13 MiB | 62.14 s | 32.83 |
+
+On macOS, `system` (`libmalloc`) immediately returned 98.9% of peak physical footprint on drop (`898.69 MiB -> 9.88 MiB`), whereas `mimalloc` and `jemalloc` retained 979.64 MiB and 1,272.13 MiB after 60 seconds without explicit purge. In a follow-up five-cycle mixed ingest-and-query soak (`--documents 1000 --settle-seconds 5 --mixed-seconds 30`) on `system`, post-release `phys_footprint` remained exactly `5.13 MiB` (`5,374,744 B`) across all five cycles (`0 B/cycle` drift). macOS therefore keeps the system allocator as its default to preserve maximum unified memory for local LLM weights and KV caches; Linux and Windows D5 selections remain to be measured on those operating systems.
+
 ## Historical Reference Baselines (Retired Python Harnesses)
 
 > **Dated snapshots (not runnable today).** Preserved for cross-era context
