@@ -258,7 +258,26 @@ Run the three `lattice-bench` allocator examples in release mode (`allocator_sys
 | `mimalloc` (`0.1.52`) | 3.94 MiB | 1,026.55 MiB | 979.64 MiB | 979.64 MiB | 60.93 s | 36.97 |
 | `jemalloc` (`0.7.0`) | 4.09 MiB | 1,353.72 MiB | 1,272.13 MiB | 1,272.13 MiB | 62.14 s | 32.83 |
 
-On macOS, `system` (`libmalloc`) immediately returned 98.9% of peak physical footprint on drop (`898.69 MiB -> 9.88 MiB`), whereas `mimalloc` and `jemalloc` retained 979.64 MiB and 1,272.13 MiB after 60 seconds without explicit purge. In a follow-up five-cycle mixed ingest-and-query soak (`--documents 1000 --settle-seconds 5 --mixed-seconds 30`) on `system`, post-release `phys_footprint` remained exactly `5.13 MiB` (`5,374,744 B`) across all five cycles (`0 B/cycle` drift). macOS therefore keeps the system allocator as its default to preserve maximum unified memory for local LLM weights and KV caches; Linux and Windows D5 selections remain to be measured on those operating systems.
+On macOS, `system` (`libmalloc`) immediately returned 98.9% of peak physical footprint on drop (`898.69 MiB -> 9.88 MiB`), whereas `mimalloc` and `jemalloc` retained 979.64 MiB and 1,272.13 MiB after 60 seconds without explicit purge. In a follow-up five-cycle mixed ingest-and-query soak (`--documents 1000 --settle-seconds 5 --mixed-seconds 30`) on `system`, post-release `phys_footprint` remained exactly `5.13 MiB` (`5,374,744 B`) across all five cycles (`0 B/cycle` drift). macOS therefore keeps the system allocator as its default to preserve maximum unified memory for local LLM weights and KV caches.
+
+**Measured on Linux (`ubuntu-latest`, x86_64, kernel `7.0.0-1020-azure`, AMD EPYC 9V74, 15.61 GiB RAM, 4 vCPU, metric `linux_pss`, GitHub Actions run `47618161450`).**
+
+| Allocator | Idle `linux_pss` | Live peak `linux_pss` | Released `linux_pss` | Settled (+60 s) `linux_pss` | 5,000-doc ingest | BM25 QPS | Mixed soak (`1,000` docs, `30 s`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `system` (`glibc`) | 1.32 MiB | 1,897.29 MiB | 1,642.11 MiB | 1,642.22 MiB | 140.19 s | 12.47 | 3 cycles (`354.76 -> 354.76 MiB`) |
+| `mimalloc` (`0.1.52`) | 5.70 MiB | 1,331.80 MiB | 1,082.15 MiB | 1,082.15 MiB | 140.28 s | 18.14 | 3 cycles (`252.58 -> 251.84 MiB`) |
+| `jemalloc` (`0.7.0`) | 2.09 MiB | 1,608.20 MiB | 1,313.26 MiB | 1,313.26 MiB | 141.51 s | 15.69 | 3 cycles (`234.42 -> 242.41 MiB`) |
+
+On Linux (`glibc`), `system` retained `1,642.22 MiB` after 60 seconds, while `mimalloc` lowered live peak PSS by `29.8%` (`1,897.29 -> 1,331.80 MiB`), lowered 60 s settled PSS by `34.1%` (`1,642.22 -> 1,082.15 MiB`), raised BM25 throughput by `45.5%` (`12.47 -> 18.14 qps`), and kept 3-cycle soak PSS bounded (`252.58 -> 251.84 MiB`). `mimalloc` is the clear Linux winner and is available via `--features allocator-mimalloc`.
+
+**Measured on Windows (`windows-latest`, x86_64, Windows 26100 24H2, AMD EPYC 9V45, 15.99 GiB RAM, 4 vCPU, metric `windows_private_commit`, GitHub Actions run `47618161450`).**
+
+| Allocator | Idle commit | Live peak commit | Released commit | Settled (+60 s) commit | 5,000-doc ingest | BM25 QPS | Mixed soak (`1,000` docs, `30 s`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `system` (Windows Heap) | 1.11 MiB | 1,243.72 MiB | 12.90 MiB | 12.90 MiB | 686.84 s | 11.91 | 1 cycle (`6.96 MiB`) |
+| `mimalloc` (`0.1.52`) | 4.62 MiB | 1,088.02 MiB | 1,043.91 MiB | 1,044.08 MiB | 643.95 s | 19.63 | 1 cycle (`229.13 MiB`) |
+
+On Windows, `system` immediately returned `99.0%` of peak private commit on drop (`1,243.72 MiB -> 12.90 MiB`, mixed soak `6.96 MiB`), whereas `mimalloc` retained `1,044.08 MiB` after 60 seconds without explicit purge despite lower peak commit (`−12.5%`) and higher BM25 throughput (`+64.8%`). Windows therefore keeps the `system` allocator as its default to preserve maximum host RAM for local LLM weights and KV caches.
 
 ## Real-device Metal GPU gate measurements (M5 32 GiB)
 
@@ -311,6 +330,19 @@ Measured with `scripts/benchmark_adaptive_harness.py` against pinned `llama-serv
 ### Sustained mixed-load memory soak (§9.13)
 
 Measured with `allocator_system --documents 2000 --settle-seconds 60 --mixed-seconds 180` on M5 32 GiB: idle `5.95 MiB`, initial 2,000-document (8,001-node) batch live peak `521.45 MiB`, post-release / 60 s settle `385.61 MiB`, followed by 12 continuous mixed ingest+BM25 cycles over `181.7 s` with post-release `phys_footprint` bounded at `115.16–161.66 MiB` (reclaiming to `131.84 MiB` on cycle 11), `0` OOMs, steady `87.0–95.7 qps`, and `0` static memory-reserve constants (`SYSTEM_RESERVE_MB` removed). Physical 8 GiB / 16 GiB 2-hour soak, 60-second return within +20% of idle, pre-plan idle −30% comparison, and 10-minute live host untracked drift remain open.
+
+### Qwen4-35B-A3B multimodal + Engram SSD offload (M5 32 GiB, `llama.cpp` 1.1.1 build 12977)
+
+Measured with `llama-server` 1.1.1 (`build 12977`, commit `1579b0254`), `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf` (2-shard, 32.0 GB total), `--mmproj mmproj-BF16.gguf` (902.8 MB), `--lora qwen4-35b-a3b-multilingual-fix.gguf` (14.5 MB, auto-detected via GGUF `general.type=adapter` / `adapter.type=lora` header), `--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU -fa on -ngl 99 -c 16384 --parallel 1 --jinja`, sampling `temperature=1.0`, `top_p=0.95`, `min_p=0.01` (no `presence_penalty`):
+
+| Check | Metric | Measured Result |
+| --- | --- | --- |
+| Startup | Ready time (`--load-mode mmap --lazy-mode on`) | `14.75 s` |
+| Korean long-form (2 prompts, 512 max tok each) | Hanzi / Simplified Chinese contamination | `0 / 2,184` chars (`1,112` + `1,072` chars), `34.71–34.91 tok/s` |
+| Multimodal VLM (128×128 red-left / blue-right PNG) | Visual accuracy & latency | Accurate Korean identification, `0` Hanzi, TTFT `458.5 ms`, `36.13 tok/s` |
+| Cold Turn 1 (`1,425` prompt tokens) | Cold TTFT / Prefill / Decode | `2,267.8 ms` / `630.2 tok/s` / `34.92 tok/s` |
+| Warm Turns 2–4 (`1,558–1,872` cached tokens) | Warm TTFT median / Decode median | **`266.9 ms`** (`261.7`, `319.3`, `266.9 ms`; −88.2% vs cold) / **`34.62 tok/s`** (`34.60–35.26 tok/s`) |
+| Process memory (`proc_pid_rusage`) | Peak `phys_footprint` / Resident RSS | `3.16 GB` (`3,156,633,232 B`) / `5.61 GB` (`5,613,322,240 B`) |
 
 ## Historical Reference Baselines (Retired Python Harnesses)
 

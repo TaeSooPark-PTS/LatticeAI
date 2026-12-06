@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 

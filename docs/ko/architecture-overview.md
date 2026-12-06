@@ -2,7 +2,7 @@
 
 # Lattice AI 하위 시스템
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 

@@ -5,7 +5,11 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
-## [Unreleased]
+## [15.5.0] - 2026-12-06
+
+- 고정 `llama.cpp`(`llama_server_pin.json`)와 옵트인 `lattice-engine-sys` FFI 바인딩을 `1.1.1`(빌드 `12977`, 커밋 `1579b0254`)으로 업그레이드하고, 멀티모달 **Qwen4 35B A3B**(`unsloth/Qwen4-35B-A3B-GGUF` / `mlx-community/Qwen4-35B-A3B-oQ4e-mtp`)를 `model_catalog.json`과 `models_catalog::probe`에 48 GB+ 플래그십 MoE 추천으로 편입했습니다(32 GB `Qwen3.8 27B` / `Gemma 4 26B A4B` 및 `Qwen3.6 35B A3B` 호환 유지). 분할 GGUF 보조 샤드 필터, Qwen4 Engram SSD 지연 오프로드(`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), GGUF 헤더 검증 동반 `--lora` 자동 감지(`general.type=adapter` / `adapter.type=lora`)를 추가했으며, M5 32 GiB(`UD-IQ4_XS` + `mmproj-BF16.gguf` + `qwen4-35b-a3b-multilingual-fix.gguf`)에서 한국어 장문 한자 `0/2,184`자, VLM 시각 추론 정확, 웜 TTFT 중앙값 `266.9 ms`(콜드 대비 −88.2%), 프리필 `630.2 tok/s`, 디코드 중앙값 `34.62 tok/s`, 최대 `phys_footprint` `3.16 GB`를 실측했습니다.
+
+- GitHub Actions 실행 `47618161450`으로 Linux(`ubuntu-latest`, `linux_pss`) 및 Windows(`windows-latest`, `windows_private_commit`) Phase 0 D5 할당자 벤치마크를 완료해 영·한 성능 문서(`docs/PERFORMANCE.md`, `docs/ko/PERFORMANCE.md`)에 반영했습니다. Linux에서는 `mimalloc`이 `system`(`glibc`)·`jemalloc` 대비 피크 PSS −29.8%(`1,897.29 -> 1,331.80 MiB`), 60초 안정화 PSS −34.1%(`1,642.22 -> 1,082.15 MiB`), BM25 QPS +45.5%(`12.47 -> 18.14`)로 가장 우수했고, Windows에서는 `system` 힙이 해제 직후 피크 커밋의 99.0%를 즉시 반환(`1,243.72 -> 12.90 MiB`)한 반면 `mimalloc`은 `1,044.08 MiB`를 유지(BM25 QPS +64.8%)해 macOS·Windows 기본값은 `system`, Linux 최우선 옵트인 선택은 `mimalloc`으로 확정했습니다.
 
 - Apple M5 Metal GPU 실기기 게이트 실측을 완료해 영·한 성능 문서(`docs/PERFORMANCE.md`, `docs/ko/PERFORMANCE.md`)에 반영했습니다. WP1.4 MLX 워커 다회차 프롬프트 캐시(`Llama-3.2-3B-Instruct-4bit` `mlx_lm` 웜 TTFT p50 `282.4 ms -> 116.3 ms` **−58.8%**·재사용률 94.1%, 하이브리드 VLM `Qwen3.8-27B-4bit` `mlx_vlm` APC −11.4%·재사용률 15.4% 한계 별도 기록)와 WP1.2 실모델 반복 루프율(`0/323` = `0.000%`, `< 0.5%`) 게이트를 통과했으며, Phase 0 D3 카탈로그 대조 및 D4 KV 양자화 행렬(`Qwen3.6-35B-A3B-Q4_K_M` GGUF 36,864 문맥 `q8_0`/`q4_0` 회귀 0건, `Llama-3.2-3B-Instruct-4bit` MLX `q8` 0/33 변동·최대 메모리 증가로 `f16` 기본값 근거 확보 및 `q4` RAG `12/27 -> 9/27` 회귀 확인), 25과제 적응형 하네스 행렬(`Qwen3.5-9B-Q4_K_M` `20/25 -> 21/25`·배치 재사용률 78.76%, `Qwen3.5-0.8B-Q4_K_M` `5/25 -> 10/25` +20.0pp), 12주기 §9.13 혼합 부하 메모리 실측(OOM `0`회, `115.16–161.66 MiB` 상한 유지, `87.0–95.7 qps`, 고정 예약 상수 `0`개)을 기록했습니다.
 

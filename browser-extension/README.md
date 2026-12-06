@@ -2,7 +2,7 @@
 
 # Lattice AI — Browser Extension (Manifest V3)
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 The Chrome and Edge extension connects to Lattice AI over loopback. It uses the local browser session or an optional Bearer token saved in this browser profile.
 

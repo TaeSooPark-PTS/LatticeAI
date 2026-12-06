@@ -504,6 +504,16 @@ const CATALOG_HINTS: &[(&str, CatalogHint)] = &[
         },
     ),
     (
+        "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+        CatalogHint {
+            family: "Qwen4",
+            min_ram_gb: 32.0,
+            recommended_ram_gb: 48.0,
+            recommended_default: false,
+            display_priority: 62,
+        },
+    ),
+    (
         "mlx-community/Qwen3.6-35B-A3B-4bit",
         CatalogHint {
             family: "Qwen3.6",
@@ -539,6 +549,12 @@ fn catalog_hints(id: &str) -> Option<&'static CatalogHint> {
         .find(|(known, _)| known.eq_ignore_ascii_case(&repo_norm))
     {
         return Some(hint);
+    }
+    if repo_norm.to_ascii_lowercase().contains("qwen4-35b-a3b") {
+        return CATALOG_HINTS
+            .iter()
+            .find(|(known, _)| *known == "mlx-community/Qwen4-35B-A3B-oQ4e-mtp")
+            .map(|(_, hint)| hint);
     }
     if repo_norm.to_ascii_lowercase().contains("qwen3.8-27b") {
         return CATALOG_HINTS

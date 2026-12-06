@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.4.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.5.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.4.x (latest) | Supported |
+| 15.5.x (latest) | Supported |
+| 15.4.x | Supported |
 | 15.3.x | Supported |
 | 15.1.x | Supported |
 | 14.9.x | Supported |

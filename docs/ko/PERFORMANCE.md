@@ -199,7 +199,26 @@ HNSW 층 탐색은 방문한 노드를 표준 무작위 해셔를 쓰는 `HashSe
 | `mimalloc` (`0.1.52`) | 3.94 MiB | 1,026.55 MiB | 979.64 MiB | 979.64 MiB | 60.93 s | 36.97 |
 | `jemalloc` (`0.7.0`) | 4.09 MiB | 1,353.72 MiB | 1,272.13 MiB | 1,272.13 MiB | 62.14 s | 32.83 |
 
-macOS에서는 `system`(`libmalloc`)이 해제 직후 피크 물리 점유량의 98.9%를 즉시 OS에 반환(`898.69 MiB -> 9.88 MiB`)한 반면, `mimalloc`과 `jemalloc`은 명시적 퍼지 없이 60초 뒤에도 각각 979.64 MiB, 1,272.13 MiB를 유지했다. `system` 할당자로 이어서 실행한 5주기 혼합 수집·질의 시험(`--documents 1000 --settle-seconds 5 --mixed-seconds 30`)에서도 해제 직후 `phys_footprint`가 5주기 모두 정확히 `5.13 MiB`(`5,374,744 B`, 주기당 증가 `0 B`)로 유지되었다. 따라서 macOS에서는 로컬 LLM 가중치와 KV 캐시에 최대 통합 메모리를 남기기 위해 기본 시스템 할당자를 유지하며, Linux와 Windows의 D5 선택은 각 OS 실측 후 결정한다.
+macOS에서는 `system`(`libmalloc`)이 해제 직후 피크 물리 점유량의 98.9%를 즉시 OS에 반환(`898.69 MiB -> 9.88 MiB`)한 반면, `mimalloc`과 `jemalloc`은 명시적 퍼지 없이 60초 뒤에도 각각 979.64 MiB, 1,272.13 MiB를 유지했다. `system` 할당자로 이어서 실행한 5주기 혼합 수집·질의 시험(`--documents 1000 --settle-seconds 5 --mixed-seconds 30`)에서도 해제 직후 `phys_footprint`가 5주기 모두 정확히 `5.13 MiB`(`5,374,744 B`, 주기당 증가 `0 B`)로 유지되었다. 따라서 macOS에서는 로컬 LLM 가중치와 KV 캐시에 최대 통합 메모리를 남기기 위해 기본 시스템 할당자를 유지한다.
+
+**Linux 실측(`ubuntu-latest`, x86_64, 커널 `7.0.0-1020-azure`, AMD EPYC 9V74, RAM 15.61 GiB, 4 vCPU, 지표 `linux_pss`, GitHub Actions 실행 `47618161450`).**
+
+| 할당자 | 유휴 `linux_pss` | 피크 `linux_pss` | 해제 직후 `linux_pss` | 60초 후 `linux_pss` | 5,000건 수집 | BM25 QPS | 혼합 부하 (`1,000`건, `30 s`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `system` (`glibc`) | 1.32 MiB | 1,897.29 MiB | 1,642.11 MiB | 1,642.22 MiB | 140.19 s | 12.47 | 3주기 (`354.76 -> 354.76 MiB`) |
+| `mimalloc` (`0.1.52`) | 5.70 MiB | 1,331.80 MiB | 1,082.15 MiB | 1,082.15 MiB | 140.28 s | 18.14 | 3주기 (`252.58 -> 251.84 MiB`) |
+| `jemalloc` (`0.7.0`) | 2.09 MiB | 1,608.20 MiB | 1,313.26 MiB | 1,313.26 MiB | 141.51 s | 15.69 | 3주기 (`234.42 -> 242.41 MiB`) |
+
+Linux(`glibc`)에서는 `system`이 60초 후에도 `1,642.22 MiB`를 유지한 반면, `mimalloc`은 피크 PSS를 `29.8%`(`1,897.29 -> 1,331.80 MiB`), 60초 안정화 PSS를 `34.1%`(`1,642.22 -> 1,082.15 MiB`) 낮추고 BM25 처리량을 `45.5%`(`12.47 -> 18.14 qps`) 높였으며 3주기 혼합 부하 PSS도 안정적(`252.58 -> 251.84 MiB`)으로 유지했다. Linux에서는 `mimalloc`이 가장 우수하며 `--features allocator-mimalloc`으로 선택할 수 있다.
+
+**Windows 실측(`windows-latest`, x86_64, Windows 26100 24H2, AMD EPYC 9V45, RAM 15.99 GiB, 4 vCPU, 지표 `windows_private_commit`, GitHub Actions 실행 `47618161450`).**
+
+| 할당자 | 유휴 커밋 | 피크 커밋 | 해제 직후 커밋 | 60초 후 커밋 | 5,000건 수집 | BM25 QPS | 혼합 부하 (`1,000`건, `30 s`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `system` (Windows Heap) | 1.11 MiB | 1,243.72 MiB | 12.90 MiB | 12.90 MiB | 686.84 s | 11.91 | 1주기 (`6.96 MiB`) |
+| `mimalloc` (`0.1.52`) | 4.62 MiB | 1,088.02 MiB | 1,043.91 MiB | 1,044.08 MiB | 643.95 s | 19.63 | 1주기 (`229.13 MiB`) |
+
+Windows에서는 `system`이 해제 직후 피크 프라이빗 커밋의 `99.0%`를 즉시 OS에 반환(`1,243.72 MiB -> 12.90 MiB`, 혼합 부하 `6.96 MiB`)한 반면, `mimalloc`은 피크 커밋(`−12.5%`)과 BM25 처리량(`+64.8%`)에서는 앞섰으나 명시적 퍼지 없이 60초 뒤에도 `1,044.08 MiB`를 유지했다. 따라서 Windows에서도 로컬 LLM 가중치와 KV 캐시에 최대 호스트 메모리를 남기기 위해 기본 `system` 할당자를 유지한다.
 
 ## 실기기 Metal GPU 게이트 실측 (M5 32 GiB)
 
@@ -252,6 +271,19 @@ MLX에서는 `q8`이 `f16`과 바이트 단위로 동일(0/33 변동)하지만 �
 ### 연속 혼합 부하 메모리 실측 (§9.13)
 
 M5 32 GiB에서 `allocator_system --documents 2000 --settle-seconds 60 --mixed-seconds 180`으로 측정했다. 유휴 `5.95 MiB`, 초기 2,000건(8,001노드) 배치 피크 `521.45 MiB`, 해제 직후 및 60초 안정화 `385.61 MiB`, 이어진 `181.7 s` 동안의 12주기 연속 혼합 수집+BM25 부하에서 해제 후 `phys_footprint`는 `115.16–161.66 MiB` 범위로 상한을 유지했고(11주기에서 `131.84 MiB`로 재수렴), OOM `0`회, BM25 `87.0–95.7 qps`, 고정 메모리 예약 상수 `0`개(`SYSTEM_RESERVE_MB` 제거)를 확인했다. 실물 8 GiB/16 GiB 2시간 혼합 부하, 60초 내 유휴 +20% 이내 복귀, 이전 기준선 대비 유휴 −30%, 10분 라이브 호스트 원장 미추적량 증가는 미측정으로 남긴다.
+
+### Qwen4-35B-A3B 멀티모달 + Engram SSD 오프로드 (M5 32 GiB, `llama.cpp` 1.1.1 빌드 12977)
+
+`llama-server` 1.1.1(빌드 `12977`, 커밋 `1579b0254`), `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`(2-샤드, 총 32.0 GB), `--mmproj mmproj-BF16.gguf`(902.8 MB), `--lora qwen4-35b-a3b-multilingual-fix.gguf`(14.5 MB, GGUF `general.type=adapter` / `adapter.type=lora` 헤더 기반 자동 감지), `--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU -fa on -ngl 99 -c 16384 --parallel 1 --jinja`, 샘플링 `temperature=1.0`, `top_p=0.95`, `min_p=0.01`(`presence_penalty` 미사용) 조건에서 실측했다.
+
+| 항목 | 지표 | 실측 결과 |
+| --- | --- | --- |
+| 기동 | 준비 시간 (`--load-mode mmap --lazy-mode on`) | `14.75 s` |
+| 한국어 장문 생성 (2개 프롬프트, 각 최대 512토큰) | 간체자·한자 혼입 | `0 / 2,184`자 (`1,112` + `1,072`자), `34.71–34.91 tok/s` |
+| 멀티모달 VLM (128×128 좌측 빨강·우측 파랑 PNG) | 시각 정확도 및 지연 | 한국어 색상·위치 정확 설명, 한자 `0`자, TTFT `458.5 ms`, `36.13 tok/s` |
+| 콜드 턴 1 (`1,425` 프롬프트 토큰) | 콜드 TTFT / 프리필 / 디코드 | `2,267.8 ms` / `630.2 tok/s` / `34.92 tok/s` |
+| 웜 턴 2–4 (`1,558–1,872` 캐시 토큰) | 웜 TTFT 중앙값 / 디코드 중앙값 | **`266.9 ms`** (`261.7`, `319.3`, `266.9 ms`; 콜드 대비 −88.2%) / **`34.62 tok/s`** (`34.60–35.26 tok/s`) |
+| 프로세스 메모리 (`proc_pid_rusage`) | 피크 `phys_footprint` / 상주 RSS | `3.16 GB` (`3,156,633,232 B`) / `5.61 GB` (`5,613,322,240 B`) |
 
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 

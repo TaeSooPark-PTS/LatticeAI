@@ -2,7 +2,7 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
 구현: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)

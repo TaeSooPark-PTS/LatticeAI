@@ -170,7 +170,8 @@ class MlxCacheOps:
     def trim(self, cache: Any, count: int) -> int:
         from mlx_lm.models.cache import trim_prompt_cache
 
-        return int(trim_prompt_cache(cache, count))
+        trimmed: Any = trim_prompt_cache(cache, count)
+        return int(trimmed) if isinstance(trimmed, int) else count
 
     def offset(self, cache: Any) -> Optional[int]:
         for layer in cache:

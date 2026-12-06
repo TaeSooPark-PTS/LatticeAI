@@ -14,15 +14,15 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.4.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.4.0/Lattice.AI_15.4.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+[**Lattice AI_15.5.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
 
-[화면 둘러보기](output/release/v15.4.0/SCREENSHOT_INDEX.md)
+[화면 둘러보기](output/release/v15.5.0/SCREENSHOT_INDEX.md)
 
 ## 로컬에서 실행하는 기능
 
 Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 재랭킹, 이미지 캡셔닝, 이미지 생성을 처리합니다. 전용 모델을 명시적으로 설치(SHA-256 검증)하고 기존 인덱스를 다시 만들어야 네이티브 벡터 검색을 쓸 수 있습니다. 텍스트 모델이 없어도 키워드 검색은 가능하며, 필요한 모델이 없을 때는 `ActionableErrorDialog`에서 원클릭 다운로드·검증·자동 재시도를 안내합니다.
 
-선택 기능인 Rust 하네스가 모델 백엔드, 검색·메모리, 샌드박스 실행, macOS 조작, IPC·승인과 평가를 조율합니다. 코드는 운영체제 샌드박스가 강제될 때만 실행됩니다. macOS는 Seatbelt, Linux는 bubblewrap과 seccomp, Windows는 Job Object와 AppContainer를 사용하며, 호스트가 샌드박스를 강제할 수 없으면 실행을 거부합니다([코드 샌드박스](docs/ko/SANDBOX.md)). Python 워커는 Apple Silicon의 MLX 추론에만 쓰이며 `LATTICEAI_ENABLE_MLX=1`일 때만 시작합니다. 그 밖의 플랫폼에서는 Python 프로세스가 하나도 뜨지 않습니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 직접 띄운 서버 프로세스도 종료해 메모리를 시스템에 돌려줍니다.
+이제 기본 활성화된 Rust 하네스(`ExecContext`, `InferenceGateway`, 봉인 `HarnessRouter`)가 모델 백엔드, 검색·메모리, 샌드박스 실행, macOS 조작, IPC·승인과 평가를 조율하며, 비상 복구 시에만 `LATTICEAI_LEGACY_INFERENCE=1`을 사용합니다. 로컬 추론은 `llama.cpp` 1.1.1(빌드 12977), 하드웨어 실측 기반 `FitPlanner`, `ngram-simple` 투기 디코딩, 멀티모달 **Qwen4 35B A3B**(Engram SSD 지연 오프로드·분할 GGUF 샤드 필터·동반 `--lora` 자동 감지), Apple Silicon MLX 프롬프트 캐시(`mlx_lm`·`mlx_vlm` APC)를 지원합니다. 코드는 운영체제 샌드박스가 강제될 때만 실행됩니다. macOS는 Seatbelt, Linux는 bubblewrap과 seccomp, Windows는 Job Object와 AppContainer를 사용하며, 호스트가 샌드박스를 강제할 수 없으면 실행을 거부합니다([코드 샌드박스](docs/ko/SANDBOX.md)). Python 워커는 Apple Silicon의 MLX 추론에만 쓰이며 `LATTICEAI_ENABLE_MLX=1`일 때만 시작합니다. 그 밖의 플랫폼에서는 Python 프로세스가 하나도 뜨지 않습니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 직접 띄운 서버 프로세스도 종료해 메모리를 시스템에 돌려줍니다.
 
 ## 예시로 업무 가르치기
 
@@ -35,7 +35,7 @@ Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.4.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.5.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -53,10 +53,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.4.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.5.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
 기본 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 정해진 규칙으로 동작하며 모델을 호출하지 않습니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.4.0 — Teach by Example**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.4.0.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.5.0 — Peak Local Engine**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.5.0.md) · [변경 이력](docs/ko/CHANGELOG.md)

@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](FEATURE_STATUS.md)
 
-# Lattice AI 기능 현황 (v15.4.0)
+# Lattice AI 기능 현황 (v15.5.0)
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 | 기능 | 현재 가능한 일 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 이미지, 오디오, 동영상 | 직접 켜서 사용합니다. OCR, 이미지 인식, 음성 전사, 동영상 처리에는 해당 모델이나 도구 설정이 필요합니다. |
 | 백업과 워크스페이스 | 데이터는 SQLite에 저장되며 암호화된 `.latticebrain` 파일로 백업과 복원이 가능하고, 이제 내구 워크플로·하네스 기억 데이터베이스와 장부 행 수도 함께 담습니다. 공유 워크스페이스에 올린 자료는 비공개로 지정할 수 있으며 기본 공개 범위는 해당 워크스페이스이고, 비공개 자료의 구조 노드도 비공개로 유지됩니다. |
 | 코드 실행 샌드박스 | 에이전트 코드는 운영체제 샌드박스가 강제될 때만 실행됩니다. macOS는 Seatbelt, Linux는 bubblewrap과 seccomp-bpf, Windows는 Job Object와 실행별 AppContainer를 사용합니다. 하네스는 격리할 수 없는 실행을 거부하며, `GET /harness/status`가 준비 상태를 보고합니다. [코드 샌드박스](SANDBOX.md)를 참고하세요. |
-| 엔진 켜기/끄기 | `mlx`, `llama_cpp`, `ort`, `whisper`, `pdfium` 엔진의 메모리 사용량을 보고 켜거나 끌 수 있습니다. 엔진을 로드하는 동안에도 상태 조회가 바로 응답하며, 토글에 실패하면 다시 시도할 수 있는 조치 안내가 열립니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 띄운 서버 프로세스도 종료됩니다. MLX 워커는 생성되는 대로 토큰을 흘려보내고 temperature·정지열·시스템 프롬프트를 반영합니다. |
+| 엔진 켜기/끄기 및 로컬 추론 | `mlx`, `llama_cpp`, `ort`, `whisper`, `pdfium` 엔진의 메모리 사용량을 보고 켜거나 끌 수 있으며, Rust 하네스(`ExecContext`, `InferenceGateway`, 봉인 `HarnessRouter`)가 기본 활성화됩니다. 로컬 `llama.cpp`는 빌드 12977(`1.1.1`), 하드웨어 실측 `FitPlanner`, 밀집 모델 `ngram-simple` 투기 디코딩, 멀티모달 Qwen4 35B A3B(Engram SSD 지연 오프로드·분할 GGUF 필터·헤더 검증 동반 `--lora`), `lattice-engine` FFI 사이드카를 지원합니다. MLX 워커는 `mlx_lm` 프롬프트 캐시(M5 웜 TTFT p50 −58.8%), `mlx_vlm` APC, 전체 샘플러를 지원합니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 띄운 서버 프로세스도 종료됩니다. |
 | 앱과 연동 | Apple Silicon(`.dmg`) 및 Windows x64(NSIS `.exe` · `.msi`) 데스크톱 앱, 로컬 웹 스튜디오, CLI, VS Code 및 브라우저 확장, 네이티브 MCP를 제공합니다. |
 
 구현은 [아키텍처](ARCHITECTURE.md), 하드웨어와 엔진 요구 사항은 [모델 가이드](MODEL_POLICY.md), 개발 계획은 [로드맵](ROADMAP.md)을 참고하세요.

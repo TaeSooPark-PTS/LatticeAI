@@ -187,3 +187,125 @@ fn recommend_embedding_for_host_tailors_to_ram_and_accounts_for_footprint() {
     );
     assert_eq!(emb_6["memory_footprint_gb"], json!(0.3));
 }
+
+#[test]
+fn qwen4_is_flagship_moe_on_48gb_and_preserves_32gb_and_qwen36_compatibility() {
+    let qwen4_hint = catalog_hints("llamacpp:unsloth/Qwen4-35B-A3B-GGUF").expect("qwen4 hint");
+    assert_eq!(qwen4_hint.family, "Qwen4");
+    assert_eq!(qwen4_hint.min_ram_gb, 32.0);
+    assert_eq!(qwen4_hint.recommended_ram_gb, 48.0);
+    let qwen36_hint = catalog_hints("mlx-community/Qwen3.6-35B-A3B-4bit").expect("qwen3.6 hint");
+    assert!(qwen4_hint.display_priority < qwen36_hint.display_priority);
+
+    let make_probe = |ram_gb: u64| HostProbe {
+        os: "macos".into(),
+        os_version: "15.0".into(),
+        arch: "aarch64".into(),
+        apple_silicon: true,
+        ram_bytes: Some(ram_gb * 1024 * 1024 * 1024),
+        ram_gb,
+        ram_mb: ram_gb * 1024,
+        cpu_model: "Apple M5".into(),
+        cpu_cores: 10,
+        cpu_logical_cores: 10,
+        disk_free_bytes: None,
+        disk_free_gb: 0,
+        disk_free_mb: 0,
+        package_manager: "brew".into(),
+        has_internet: true,
+    };
+    let catalog = WorkerCatalog {
+        reachable: true,
+        reason: None,
+        models: json!({
+            "engines": [{"id": "llamacpp", "installed": true}],
+            "recommended": [
+                {
+                    "id": "llamacpp:unsloth/Qwen4-35B-A3B-GGUF",
+                    "name": "Qwen4 35B A3B",
+                    "family": "Qwen4",
+                    "recommended_default": false,
+                    "hardware": {"min_ram_gb": 32.0, "recommended_ram_gb": 48.0}
+                },
+                {
+                    "id": "llamacpp:ggml-org/Qwen3.6-35B-A3B-GGUF",
+                    "name": "Qwen3.6 35B A3B",
+                    "family": "Qwen3.6",
+                    "recommended_default": false,
+                    "hardware": {"min_ram_gb": 28.0, "recommended_ram_gb": 48.0}
+                },
+                {
+                    "id": "mlx-community/Qwen3.8-27B-4bit",
+                    "name": "Qwen3.8 27B",
+                    "family": "Qwen3.8",
+                    "recommended_default": false,
+                    "hardware": {"min_ram_gb": 24.0, "recommended_ram_gb": 32.0}
+                },
+                {
+                    "id": "mlx-community/gemma-4-26b-a4b-it-4bit",
+                    "name": "Gemma 4 26B A4B Instruct",
+                    "family": "Gemma 4",
+                    "recommended_default": false,
+                    "hardware": {"min_ram_gb": 22.0, "recommended_ram_gb": 32.0}
+                }
+            ],
+            "registry": {"version": "5.2.0", "verified_count": 4, "verified": []}
+        }),
+        sysinfo: json!({}),
+    };
+
+    let (recs_64, _) = recommend_from_catalog(&make_probe(64), "llamacpp", &catalog);
+    let models_64 = recs_64
+        .get("models")
+        .and_then(Value::as_array)
+        .expect("models 64");
+    let status_of = |models: &[Value], id: &str| {
+        models
+            .iter()
+            .find(|m| m["id"] == id)
+            .and_then(|m| m["status"].as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    assert_eq!(
+        status_of(models_64, "llamacpp:unsloth/Qwen4-35B-A3B-GGUF"),
+        "recommended"
+    );
+    assert_eq!(
+        status_of(models_64, "llamacpp:ggml-org/Qwen3.6-35B-A3B-GGUF"),
+        "recommended"
+    );
+    let priority_of = |models: &[Value], id: &str| {
+        models
+            .iter()
+            .find(|m| m["id"] == id)
+            .and_then(|m| m["display_priority"].as_u64())
+            .expect("priority")
+    };
+    assert!(
+        priority_of(models_64, "llamacpp:unsloth/Qwen4-35B-A3B-GGUF")
+            < priority_of(models_64, "llamacpp:ggml-org/Qwen3.6-35B-A3B-GGUF")
+    );
+
+    let (recs_32, _) = recommend_from_catalog(&make_probe(32), "llamacpp", &catalog);
+    let models_32 = recs_32
+        .get("models")
+        .and_then(Value::as_array)
+        .expect("models 32");
+    assert_eq!(
+        status_of(models_32, "mlx-community/Qwen3.8-27B-4bit"),
+        "recommended"
+    );
+    assert_eq!(
+        status_of(models_32, "mlx-community/gemma-4-26b-a4b-it-4bit"),
+        "recommended"
+    );
+    assert_eq!(
+        status_of(models_32, "llamacpp:unsloth/Qwen4-35B-A3B-GGUF"),
+        "not_recommended"
+    );
+    assert_eq!(
+        status_of(models_32, "llamacpp:ggml-org/Qwen3.6-35B-A3B-GGUF"),
+        "compatible"
+    );
+}

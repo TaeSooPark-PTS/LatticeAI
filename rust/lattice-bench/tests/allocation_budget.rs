@@ -1,5 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use lattice_core::NodeRow;
 use lattice_harness::prompt::PromptCompiler;
@@ -12,6 +13,7 @@ struct CountingAlloc;
 
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 static ALLOC_BYTES: AtomicUsize = AtomicUsize::new(0);
+static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
@@ -48,6 +50,7 @@ fn measure<F: FnOnce()>(f: F) -> (usize, usize) {
 
 #[test]
 fn steady_state_token_forwarding_stays_within_one_allocation_per_token() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     use std::fmt::Write;
     let mut frame_buf = String::with_capacity(256);
     let tokens = ["Hello", " ", "world", "!", " ", "Lattice", " ", "AI"];
@@ -73,6 +76,7 @@ fn steady_state_token_forwarding_stays_within_one_allocation_per_token() {
 
 #[test]
 fn prompt_compiler_and_retrieval_stay_within_allocation_budgets() {
+    let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let segments = vec![
         PromptSegment {
             category: ContextCategory::SystemPolicy,

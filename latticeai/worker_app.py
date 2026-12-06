@@ -261,10 +261,12 @@ class MlxRuntime:
             return LoadedHandle("mlx_vlm", model, processor, config=load_config(path))
         from mlx_lm import load as lm_load
 
-        model, tokenizer = lm_load(path)
+        loaded: Any = lm_load(path)
+        model, tokenizer = loaded[0], loaded[1]
         draft_model = None
         if draft_path:
-            draft_model, _ = lm_load(draft_path)
+            draft_loaded: Any = lm_load(draft_path)
+            draft_model = draft_loaded[0]
         return LoadedHandle("mlx_lm", model, tokenizer, draft_model=draft_model)
 
     def _load_weights(self, path: str, draft_path: Optional[str]) -> LoadedHandle:

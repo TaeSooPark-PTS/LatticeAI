@@ -350,3 +350,92 @@ async fn engine_logs_rotate_cap_and_keep_a_tail() {
     assert!(path.with_extension("log.1").is_file());
     assert_eq!(std::fs::read_to_string(&path).expect("fresh"), "");
 }
+
+#[test]
+fn lazy_engram_cpu_and_lora_compile_flags_and_env_overrides() {
+    use crate::runtime::llama_server::args::{resolve_lazy_engram, resolve_lora};
+    let none = |_: &str| None;
+    assert!(resolve_lazy_engram(
+        Path::new("/models/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+        "unsloth/Qwen4-35B-A3B-GGUF",
+        &none
+    ));
+    assert!(!resolve_lazy_engram(
+        Path::new("/models/Qwen3.6-35B-A3B-Q4_K_M.gguf"),
+        "ggml-org/Qwen3.6-35B-A3B-GGUF",
+        &none
+    ));
+    let off_engram =
+        |key: &str| (key == "LATTICEAI_LLAMACPP_LAZY_ENGRAM").then(|| "off".to_string());
+    assert!(!resolve_lazy_engram(
+        Path::new("/models/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+        "unsloth/Qwen4-35B-A3B-GGUF",
+        &off_engram
+    ));
+    let detected = Some(PathBuf::from("/models/qwen4-35b-a3b-multilingual-fix.gguf"));
+    assert_eq!(resolve_lora(detected.clone(), &none), detected);
+    let off_lora = |key: &str| (key == "LATTICEAI_LLAMACPP_LORA").then(|| "off".to_string());
+    assert_eq!(resolve_lora(detected.clone(), &off_lora), None);
+    let custom_lora =
+        |key: &str| (key == "LATTICEAI_LLAMACPP_LORA").then(|| "/custom/fix.gguf".to_string());
+    assert_eq!(
+        resolve_lora(detected.clone(), &custom_lora),
+        Some(PathBuf::from("/custom/fix.gguf"))
+    );
+
+    let mut plan = LlamaServerPlan::from_environment(
+        PathBuf::from("/models/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+        "unsloth/Qwen4-35B-A3B-GGUF",
+        Some(PathBuf::from("/models/mmproj-BF16.gguf")),
+        32.0,
+        8081,
+        &none,
+    );
+    plan.lora = detected;
+    assert!(plan.lazy_engram_cpu);
+
+    let features_12977 = ServerFeatures::from_options([
+        "--model",
+        "--alias",
+        "--host",
+        "--port",
+        "--ctx-size",
+        "--api-key",
+        "--n-gpu-layers",
+        "--flash-attn",
+        "--cache-type-k",
+        "--cache-type-v",
+        "--mmproj",
+        "--load-mode",
+        "--lazy-mode",
+        "--override-tensor",
+        "--lora",
+        "--jinja",
+        "--offline",
+        "--no-ui",
+    ]);
+    let compiled = compile(&plan, &features_12977).expect("compiled");
+    let has_pair = |flag: &str, val: &str| {
+        compiled
+            .args
+            .windows(2)
+            .any(|pair| pair[0] == flag && pair[1] == val)
+    };
+    assert!(has_pair("--load-mode", "mmap"), "{:?}", compiled.args);
+    assert!(has_pair("--lazy-mode", "on"), "{:?}", compiled.args);
+    assert!(
+        has_pair("--override-tensor", "per_layer_token_embd=CPU"),
+        "{:?}",
+        compiled.args
+    );
+    assert!(
+        has_pair("--lora", "/models/qwen4-35b-a3b-multilingual-fix.gguf"),
+        "{:?}",
+        compiled.args
+    );
+    assert!(
+        has_pair("--mmproj", "/models/mmproj-BF16.gguf"),
+        "{:?}",
+        compiled.args
+    );
+}

@@ -11,11 +11,6 @@ on:
         description: "Post-release settle window in seconds"
         required: false
         default: "60"
-  push:
-    branches:
-      - multi_model_autonomous_pipeline
-    paths:
-      - .github/workflows/bench-allocator-d5.yml
 
 permissions:
   contents: read

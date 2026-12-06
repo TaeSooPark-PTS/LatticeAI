@@ -96,7 +96,7 @@ if "--help" in args:
     sys.stdout.write(open(HELP_PATH).read())
     sys.exit(0)
 if "--version" in args:
-    print("version: 9270 (7ea23ddf7)")
+    print("version: 1.1.1 (build 12977, commit 1579b0254)")
     sys.exit(0)
 if CRASH:
     print("fatal: model rejected by fake engine", file=sys.stderr)

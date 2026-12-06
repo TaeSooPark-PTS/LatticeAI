@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.4.0 — Teach by Example** follows the Rust host. On the host, sandboxed code execution now runs on every platform through one governed harness boundary (Seatbelt on macOS, bubblewrap plus seccomp-bpf on Linux, Job Object plus AppContainer on Windows), and engine loads can be cancelled cleanly. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.3.1 release notes](../docs/releases/RELEASE_NOTES_v15.4.0.md).
+**15.5.0 — Peak Local Engine** follows the Rust host. On the host, the Rust harness (`ExecContext`, `InferenceGateway`, sealed `HarnessRouter`) is now enabled by default, `llama.cpp` is upgraded to 1.1.1 (build 12977) with multimodal Qwen4 35B A3B (Engram SSD lazy offload and companion `--lora` auto-detection), and Apple Silicon MLX adds multi-turn prompt caching. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.5.0 release notes](../docs/releases/RELEASE_NOTES_v15.5.0.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

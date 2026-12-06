@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 
