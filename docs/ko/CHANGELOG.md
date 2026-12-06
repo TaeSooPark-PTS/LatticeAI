@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+- WP2.2 L3/L4 메모리 압력 백그라운드 일시정지와 9.12절 압력 모의 시험 게이트를 배선했습니다. `lattice-resource::MemoryLedger`에 `background_paused()`(`level >= L3Severe`)와 `with_ladder_config(...)`를 추가해 `L3Severe`·`L4Critical`에서 `Priority::Background` 예약을 일시정지하면서 `Priority::Interactive` 요청은 싼 캐시 우선 회수로 계속 허용하도록 했고, `lattice-jobs::Scheduler`에 `with_ledger(...)`(`lattice-host`가 `HarnessRuntime::ledger()` 주입)를 추가해 심각한 메모리 압력 시 실패 백오프 없이 백그라운드 드레인·자동 재개 틱을 건너뛰도록 연결했으며, `rust/lattice-resource/tests/pressure_simulation.rs`에서 L0→L1→L3→L4→L0 전체 압력 사다리 회수 순서·한/영 안내 문구·히스테리시스 체류·복귀를 검증합니다.
+
 - `lattice-harness::gateway::InferenceGateway`에 WP2.4·WP3.3 제어기를 배선했습니다. `GatewayMetadata`에 `thinking_delimiters`와 `constraint_strategy`를 추가해 `InferenceGateway::infer`가 `ReasoningControl::Budget`을 `ReasoningPlanner::execute_budget_forced`로 강제(`InferenceEvent`에 `DecisionCode::ThinkBudgetForced`와 `think_tokens` 기록)하고 `ConstraintStrategy::PromptAndRepair` 폴백을 적용하도록 했으며, `EngineArbiter::select` 기반 `select_engine_candidate`와 `ComputeController` 기반 `infer_with_compute`(공유 컴파일 접두사 `best_of_n` / `self_consistency`, 실패 시 `ComputeVerdict::NeedsReview` 닫힘)를 추가했습니다.
 
 - `mlx_vlm` 자동 접두사 캐시(`latticeai/mlx_prefix_cache.py` `VlmPrefixCaches`, 모델 토큰당 KV 바이트와 프롬프트 캐시 예산으로 `apc_block_count` 계산, `MlxRuntime._vlm_pieces`·`relieve`·`unload`·`cache_stats` 연결)를 추가하고, `lattice-perf`(`perf_bench`, 스키마, `mlx_tests.rs`)에 MLX 워커 다회차 재사용률 측정 경로(`--worker-url`, `worker_metrics`)를 추가했습니다(WP1.4).

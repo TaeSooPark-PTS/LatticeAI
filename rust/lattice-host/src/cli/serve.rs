@@ -314,8 +314,13 @@ async fn run(options: Options) -> Result<(), String> {
         .product()
         .ok_or_else(|| "product surface missing after open_product".to_string())?;
     let triggers = product.workflow_designer.triggers();
-    let scheduler =
-        mounts::scheduler_for_product(&supervisor.worker_origin(), supervisor.client(), product);
+    let ledger = state.harness().map(|runtime| runtime.ledger());
+    let scheduler = mounts::scheduler_for_product_with_ledger(
+        &supervisor.worker_origin(),
+        supervisor.client(),
+        product,
+        ledger,
+    );
     let state = Arc::new(state.with_jobs(Arc::clone(&scheduler)));
 
     if required {

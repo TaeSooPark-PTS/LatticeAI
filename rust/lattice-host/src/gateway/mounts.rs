@@ -56,11 +56,22 @@ pub fn scheduler_for_product(
     client: reqwest::Client,
     product: &super::onedoor::OneDoorState,
 ) -> Arc<Scheduler> {
-    Arc::new(
-        Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
-            .with_graph(product.graph.clone())
-            .with_text_models(product.text_models.clone()),
-    )
+    scheduler_for_product_with_ledger(worker_origin, client, product, None)
+}
+
+pub fn scheduler_for_product_with_ledger(
+    worker_origin: &str,
+    client: reqwest::Client,
+    product: &super::onedoor::OneDoorState,
+    ledger: Option<Arc<lattice_resource::MemoryLedger>>,
+) -> Arc<Scheduler> {
+    let mut scheduler = Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
+        .with_graph(product.graph.clone())
+        .with_text_models(product.text_models.clone());
+    if let Some(ledger) = ledger {
+        scheduler = scheduler.with_ledger(ledger);
+    }
+    Arc::new(scheduler)
 }
 
 pub fn agent_loop_config(

@@ -139,11 +139,18 @@ pub struct MemoryLedger {
 
 impl MemoryLedger {
     pub fn new(plan: MemoryBudgetPlan) -> Self {
+        Self::with_ladder_config(plan, crate::pressure::LadderConfig::default())
+    }
+
+    pub fn with_ladder_config(
+        plan: MemoryBudgetPlan,
+        config: crate::pressure::LadderConfig,
+    ) -> Self {
         Self {
             budget: RwLock::new(plan),
             consumers: RwLock::new(Vec::new()),
             reserved: Arc::new(std::array::from_fn(|_| AtomicU64::new(0))),
-            ladder: Arc::new(PressureLadder::default()),
+            ladder: Arc::new(PressureLadder::new(config)),
             baseline_untracked: AtomicU64::new(0),
             last_footprint: AtomicU64::new(0),
         }
@@ -192,6 +199,10 @@ impl MemoryLedger {
         self.ladder.level()
     }
 
+    pub fn background_paused(&self) -> bool {
+        self.ladder.level() >= PressureLevel::L3Severe
+    }
+
     pub fn pressure_notice(&self) -> Option<crate::pressure::PressureNotice> {
         self.ladder.level().user_notice()
     }
@@ -212,16 +223,26 @@ impl MemoryLedger {
 
     pub fn reserve(&self, class: ConsumerClass, bytes: u64, priority: Priority) -> Admission {
         let allowance = self.total_allowance();
-        if self.ladder.level() == PressureLevel::L4Critical
-            && priority == Priority::Background
-            && bytes > 0
-        {
+        if self.background_paused() && priority == Priority::Background && bytes > 0 {
+            let (key, en, ko) = if self.ladder.level() == PressureLevel::L4Critical {
+                (
+                    "ledger.denied.l4_background",
+                    "Background allocations are paused under critical memory pressure.",
+                    "심각한 메모리 압력 때문에 백그라운드 할당이 일시 중지되었습니다.",
+                )
+            } else {
+                (
+                    "ledger.denied.l3_background",
+                    "Background jobs are paused while memory pressure is severe.",
+                    "메모리가 부족해 백그라운드 작업을 잠시 멈췄어요.",
+                )
+            };
             return Admission::Denied {
                 shortfall: bytes,
                 suggestion: ReclaimSuggestion {
-                    key: "ledger.denied.l4_background".into(),
-                    en: "Background allocations are paused under critical memory pressure.".into(),
-                    ko: "심각한 메모리 압력 때문에 백그라운드 할당이 일시 중지되었습니다.".into(),
+                    key: key.into(),
+                    en: en.into(),
+                    ko: ko.into(),
                 },
             };
         }
