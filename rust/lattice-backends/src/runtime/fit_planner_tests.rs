@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::manifest::{
+use lattice_model_manifest::{
     ArchSpec, ArtifactFormat, BytesByClass, LayerKind, ModalityAssets, MoeSpec, SpeculativeAssets,
     TokenizerFacts,
 };

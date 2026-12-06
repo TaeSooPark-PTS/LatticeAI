@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 lattice-base = { workspace = true }
 lattice-harness-api = { workspace = true }
+lattice-model-manifest = { workspace = true }
 lattice-agent-parse = { workspace = true }
 lattice-sys = { workspace = true }
 serde = { workspace = true }

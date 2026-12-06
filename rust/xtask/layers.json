@@ -8,6 +8,7 @@
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
     "lattice-hnsw": { "layer": "L0", "enforce": true },
+    "lattice-model-manifest": { "layer": "L0", "enforce": true },
     "lattice-agent-parse": { "layer": "L0", "enforce": true },
     "lattice-core": { "layer": "L1", "enforce": true },
     "lattice-extract": { "layer": "L1", "enforce": true },

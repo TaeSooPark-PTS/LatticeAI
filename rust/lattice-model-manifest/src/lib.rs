@@ -7,8 +7,6 @@ use lattice_harness_api::model::SamplingParams;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use super::llama_server::args::KvCacheType;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestError {
     Io(String),
@@ -52,14 +50,6 @@ impl KvDtype {
             Self::F16 => 512,
             Self::Q8_0 => 272,
             Self::Q4_0 => 144,
-        }
-    }
-
-    pub const fn to_llama_cache_type(self) -> KvCacheType {
-        match self {
-            Self::F16 => KvCacheType::F16,
-            Self::Q8_0 => KvCacheType::Q8_0,
-            Self::Q4_0 => KvCacheType::Q4_0,
         }
     }
 

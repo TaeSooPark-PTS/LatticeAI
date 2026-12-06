@@ -10,7 +10,6 @@ pub mod hw_measure;
 pub mod image;
 pub mod llama_server;
 pub mod load;
-pub mod manifest;
 pub mod mlx;
 pub mod progress;
 pub mod prompt;

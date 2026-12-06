@@ -103,6 +103,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - **아카이브 가져오기 및 복원**: 암호화 아카이브의 기본 가져오기 모드는 병합입니다. 기존 행과 첨부 파일의 내용은 보존되며 충돌은 병합 보고서에 표시됩니다. 교체 적용에는 `confirm: true`가 필요합니다. 미리보기는 현재 저장소 기준의 예상 결과입니다. ZIP 읽기와 쓰기에는 크기 제한이 적용됩니다. 새 파일은 `workspace_exports` 또는 플랫폼 경로 목록 `LATTICEAI_ARCHIVE_EXPORT_ROOTS`에 지정한 기존 디렉터리에 저장됩니다. 복원할 그래프와 첨부 파일은 적용 전에 준비되며 복원 전 백업은 보존됩니다.
 - **데스크톱 및 확장 보안**: Tauri 프로덕션 빌드는 `PortPolicy::PinnedProduction`으로 `127.0.0.1:4825`를 고정해 포트 충돌 시 조용한 `4826+` 스캔 대신 실행 가능한 `gateway_error` 안내로 즉시 실패하며, 게이트웨이 생명주기를 직렬화하고 `'unsafe-inline'` 없는 CSP를 강제합니다. `vscode-extension`은 선택적 Bearer 인증과 TTL 단일 사용 승인 토큰 캐시를 적용하고, `browser-extension`은 포트 `4825` 한정 권한과 승인 결정 비노출 원칙을 유지합니다.
 - **정적 보안 분석 및 공급망 게이트**: Python CI는 Ruff `"BLE"`(포괄적 `except Exception` 금지), McCabe `max-complexity <= 20`, 프로덕션 `S608` SQL 규칙, 최소 범위 Bandit 파일별 예외(`S603`, `S105`, `S108`)를 강제합니다. 모든 GitHub Actions `uses:`는 불변 커밋 SHA로 고정되고, 멀티스테이지 `Dockerfile`은 모든 베이스 이미지를 SHA256 다이제스트로 고정합니다.
+- **신뢰할 수 없는 모델 헤더**: GGUF, safetensors, `config.json` 헤더는 의존성이 가벼운 `lattice-model-manifest` 크레이트가 파싱합니다. 이 크레이트는 할당하기 전에 키·텐서·문자열·배열·헤더 길이를 제한하고 층 수를 1,024개로 묶습니다. 파서는 `cargo-fuzz` 대상(`rust/fuzz`: `gguf_header`, `safetensors_header`, `model_config`)이며, CI가 AddressSanitizer와 디버그 단언을 켜고 대상마다 60초씩 돌립니다. 안정 툴체인의 변이 시험은 풀 리퀘스트마다 모든 잘린 입력과 시드 변이 18,000개를 다시 돌립니다.
 
 ### 에이전트 및 도구 안전성
 

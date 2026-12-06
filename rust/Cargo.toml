@@ -4,7 +4,8 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-harness-support", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+exclude = ["fuzz"]
+members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-harness-support", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -18,6 +19,7 @@ lattice-base = { path = "lattice-base" }
 lattice-store = { path = "lattice-store" }
 lattice-inference = { path = "lattice-inference" }
 lattice-hnsw = { path = "lattice-hnsw" }
+lattice-model-manifest = { path = "lattice-model-manifest" }
 lattice-code-grammar = { path = "lattice-code-grammar" }
 lattice-ipc-proto = { path = "lattice-ipc-proto" }
 lattice-content = { path = "lattice-content" }

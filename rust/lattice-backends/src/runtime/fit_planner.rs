@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::hf::GGUF_QUANT_PREFERENCE;
 use super::llama_server::args::{FlashAttention, GpuLayers, LlamaServerPlan, Speculative};
-use super::manifest::{KvDtype, ModelManifest};
+use lattice_model_manifest::{KvDtype, ModelManifest};
 
 const ENGINE_OVERHEAD_BYTES: u64 = 512 * 1024 * 1024;
 const CONTEXT_LADDER: [u32; 6] = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
@@ -140,8 +140,8 @@ impl FitPlan {
             ctx_tokens: self.context_tokens,
             gpu_layers,
             flash_attention: FlashAttention::On,
-            cache_type_k: Some(self.kv_k.to_llama_cache_type()),
-            cache_type_v: Some(self.kv_v.to_llama_cache_type()),
+            cache_type_k: Some(self.kv_k.into()),
+            cache_type_v: Some(self.kv_v.into()),
             mmproj,
             n_cpu_moe,
             parallel: Some(self.slots),

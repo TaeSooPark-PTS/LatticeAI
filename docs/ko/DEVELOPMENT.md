@@ -91,6 +91,19 @@ Python(`[tool.coverage.report] fail_under = 90`, `pyproject.toml`)은 **라인 �
 
 `npm run rust:lint`는 `rust/`에서 `cargo fmt --all -- --check`와 `cargo clippy --workspace --all-targets -- -D warnings`를 실행합니다. `npm run rust:test`(`scripts/run_rust_tests.mjs`)는 `cargo-nextest`가 설치되어 있으면 병렬 실행(+ doctests)하고, 없으면 `cargo test --workspace`로 폴백합니다.
 
+### 모델 헤더 퍼징
+
+`lattice-model-manifest`의 GGUF·safetensors·`config.json` 파서는 `rust/fuzz`에 `cargo-fuzz` 대상이 있습니다. 이 디렉터리는 별도 워크스페이스이며 nightly 툴체인이 필요합니다. 시드 말뭉치를 내보낸 뒤 원하는 만큼 퍼징합니다.
+
+```sh
+cd rust
+cargo test -p lattice-model-manifest --test mutation export_fuzz_seed_corpus -- --ignored
+cd fuzz
+cargo +nightly fuzz run gguf_header -- -max_total_time=600
+```
+
+나머지 대상은 `safetensors_header`와 `model_config`입니다. CI는 대상마다 60초씩 돌립니다. 풀 리퀘스트마다 `rust/lattice-model-manifest/tests/mutation.rs`의 안정 툴체인 변이 시험도 돕니다. 충돌 입력은 `rust/fuzz/artifacts/<대상>/`에 남습니다. 파서를 고치기 전에 그 입력을 이 시험의 사례로 옮기세요.
+
 ### 문서 검사
 
 영문과 한국어 문서를 함께 수정한 뒤 `npm run docs:check-links`와 `npm run docs:check-languages`를 실행합니다. 릴리스 노트와 배포 파일, README 스크린샷과 GIF는 `npm run docs:check-current`로 확인합니다.

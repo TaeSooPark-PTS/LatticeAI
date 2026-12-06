@@ -1,0 +1,36 @@
+[package]
+name = "lattice-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+lattice-model-manifest = { path = "../lattice-model-manifest" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "gguf_header"
+path = "fuzz_targets/gguf_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "safetensors_header"
+path = "fuzz_targets/safetensors_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "model_config"
+path = "fuzz_targets/model_config.rs"
+test = false
+doc = false
+bench = false

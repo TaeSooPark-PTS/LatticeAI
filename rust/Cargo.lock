@@ -1875,6 +1875,7 @@ dependencies = [
  "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-model-manifest",
  "lattice-resource",
  "lattice-sys",
  "pdfium-render",
@@ -2370,6 +2371,17 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-model-manifest"
+version = "15.4.0"
+dependencies = [
+ "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

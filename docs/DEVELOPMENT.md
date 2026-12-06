@@ -112,6 +112,25 @@ connector env vars (`LATTICEAI_TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_TOKEN`) so
 fixture parity tests stay deterministic, and falls back to
 `cargo test --workspace` when `cargo-nextest` is absent.
 
+### Fuzzing model headers
+
+The GGUF, safetensors and `config.json` parsers in `lattice-model-manifest` have
+`cargo-fuzz` targets in `rust/fuzz`, a separate workspace that needs a nightly
+toolchain. Export the seed corpus, then fuzz for as long as you like:
+
+```sh
+cd rust
+cargo test -p lattice-model-manifest --test mutation export_fuzz_seed_corpus -- --ignored
+cd fuzz
+cargo +nightly fuzz run gguf_header -- -max_total_time=600
+```
+
+The other targets are `safetensors_header` and `model_config`. CI runs each for
+60 seconds. Every pull request also runs the stable mutation test in
+`rust/lattice-model-manifest/tests/mutation.rs`. A crash input lands in
+`rust/fuzz/artifacts/<target>/`. Turn it into a case in that test before you
+fix the parser.
+
 ### Docs checks
 
 Run `npm run docs:check-links` and `npm run docs:check-languages` for both translations. Run `npm run docs:check-current` for release notes, artifact references, and README screenshots or GIFs.

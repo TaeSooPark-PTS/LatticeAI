@@ -144,7 +144,42 @@ fn inspect_safetensors_header(
     let mut raw = vec![0u8; header_usize];
     file.read_exact(&mut raw)
         .map_err(|e| ManifestError::InvalidHeader(format!("read header json: {e}")))?;
-    let doc: Value = serde_json::from_slice(&raw)
+    accumulate_header(&raw, bytes, total_elements)
+}
+
+pub fn inspect_header_prefix(data: &[u8]) -> Result<(BytesByClass, u64), ManifestError> {
+    let (len_bytes, rest) = data
+        .split_first_chunk::<8>()
+        .ok_or_else(|| ManifestError::InvalidHeader("read header len: short input".into()))?;
+    let header_len = u64::from_le_bytes(*len_bytes);
+    if header_len == 0 || header_len > MAX_SAFETENSORS_HEADER_BYTES {
+        return Err(ManifestError::LimitExceeded(format!(
+            "safetensors header length {header_len} exceeds {MAX_SAFETENSORS_HEADER_BYTES}"
+        )));
+    }
+    let raw = usize::try_from(header_len)
+        .ok()
+        .and_then(|len| rest.get(..len))
+        .ok_or_else(|| ManifestError::InvalidHeader("read header json: short input".into()))?;
+    let mut bytes = BytesByClass::default();
+    let mut total_elements = 0u64;
+    accumulate_header(raw, &mut bytes, &mut total_elements)?;
+    Ok((bytes, total_elements))
+}
+
+pub fn inspect_config(config: &[u8]) -> Result<ArchSpec, ManifestError> {
+    let config: Value = serde_json::from_slice(config)
+        .map_err(|e| ManifestError::InvalidHeader(format!("invalid config.json: {e}")))?;
+    let text_cfg = config.get("text_config").unwrap_or(&config);
+    Ok(parse_arch_from_config(text_cfg, &BytesByClass::default()))
+}
+
+fn accumulate_header(
+    raw: &[u8],
+    bytes: &mut BytesByClass,
+    total_elements: &mut u64,
+) -> Result<(), ManifestError> {
+    let doc: Value = serde_json::from_slice(raw)
         .map_err(|e| ManifestError::InvalidHeader(format!("parse safetensors header: {e}")))?;
     let Some(obj) = doc.as_object() else {
         return Err(ManifestError::InvalidHeader(

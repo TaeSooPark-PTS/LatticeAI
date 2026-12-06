@@ -14,8 +14,8 @@ use crate::runtime::llama_server::args::{resolve_speculative, GpuLayers};
 use crate::runtime::llama_server::{
     self, compile, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures, LOG_CAP_BYTES,
 };
-use crate::runtime::manifest;
 use crate::runtime::providers::EnvLookup;
+use lattice_model_manifest as manifest;
 
 pub const LABEL: &str = "llamacpp";
 pub const BASE_URL_ENV: &str = "LLAMACPP_BASE_URL";

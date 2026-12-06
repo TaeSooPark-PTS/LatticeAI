@@ -67,6 +67,16 @@ pub enum KvCacheType {
     Iq4Nl,
 }
 
+impl From<lattice_model_manifest::KvDtype> for KvCacheType {
+    fn from(dtype: lattice_model_manifest::KvDtype) -> Self {
+        match dtype {
+            lattice_model_manifest::KvDtype::F16 => Self::F16,
+            lattice_model_manifest::KvDtype::Q8_0 => Self::Q8_0,
+            lattice_model_manifest::KvDtype::Q4_0 => Self::Q4_0,
+        }
+    }
+}
+
 impl KvCacheType {
     fn value(self) -> &'static str {
         match self {

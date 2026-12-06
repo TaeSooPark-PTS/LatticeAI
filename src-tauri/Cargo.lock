@@ -2963,6 +2963,7 @@ dependencies = [
  "lattice-base",
  "lattice-extract",
  "lattice-harness-api",
+ "lattice-model-manifest",
  "lattice-resource",
  "lattice-sys",
  "pdfium-render",
@@ -3383,6 +3384,16 @@ version = "15.4.0"
 dependencies = [
  "lattice-harness-api",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lattice-model-manifest"
+version = "15.4.0"
+dependencies = [
+ "lattice-harness-api",
  "serde",
  "serde_json",
  "sha2",

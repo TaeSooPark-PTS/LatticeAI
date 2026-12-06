@@ -8,7 +8,7 @@ use crate::runtime::catalog;
 use crate::runtime::fit_planner::{
     FitEngine, FitPlan, FitPlanner, FitRefusal, FitRequest, UserPreference, WorkloadKind,
 };
-use crate::runtime::manifest::{self, ModelManifest};
+use lattice_model_manifest::{self as manifest, ModelManifest};
 
 pub fn constrain_to_ram(mut hw: HardwareProfile, ram_gb: f64) -> (HardwareProfile, u64) {
     if ram_gb.is_finite() && ram_gb > 0.0 {

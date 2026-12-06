@@ -163,6 +163,14 @@ responsibilities map to explicit domain addresses:
   `S105`, `S108`). All GitHub Actions `uses:` references are pinned to immutable
   commit SHAs, and the multi-stage `Dockerfile` pins every base image by SHA256
   digest.
+- **Untrusted model headers:** GGUF, safetensors and `config.json` headers are
+  parsed by the dependency-light `lattice-model-manifest` crate, which bounds
+  key, tensor, string, array and header lengths before it allocates and caps
+  layer counts at 1,024. Its parsers are `cargo-fuzz` targets
+  (`rust/fuzz`: `gguf_header`, `safetensors_header`, `model_config`) that CI
+  runs for 60 seconds each under AddressSanitizer with debug assertions, and a
+  stable mutation test replays every truncation and 18,000 seeded mutations on
+  each pull request.
 
 ### Agent & Tool Safety
 
