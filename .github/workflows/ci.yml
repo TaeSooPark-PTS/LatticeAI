@@ -292,15 +292,15 @@ jobs:
 
       - name: Fuzz GGUF headers
         working-directory: rust/fuzz
-        run: cargo fuzz run gguf_header -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu gguf_header -- -max_total_time=60 -rss_limit_mb=2048
 
       - name: Fuzz safetensors headers
         working-directory: rust/fuzz
-        run: cargo fuzz run safetensors_header -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu safetensors_header -- -max_total_time=60 -rss_limit_mb=2048
 
       - name: Fuzz model config.json
         working-directory: rust/fuzz
-        run: cargo fuzz run model_config -- -max_total_time=60 -rss_limit_mb=2048
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu model_config -- -max_total_time=60 -rss_limit_mb=2048
 
   rust-windows:
     name: Rust (Windows workspace tests)
