@@ -262,14 +262,21 @@ mod native_tests {
 
     #[test]
     fn native_llama_matches_pinned_llama_completion_greedy_output() {
-        let llama_completion =
-            PathBuf::from("/opt/homebrew/Cellar/llama.cpp/9270/bin/llama-completion");
+        let llama_completion = [
+            "/opt/homebrew/opt/llama.cpp/bin/llama-completion",
+            "/usr/local/opt/llama.cpp/bin/llama-completion",
+            "/opt/homebrew/Cellar/llama.cpp/1.1.1/bin/llama-completion",
+            "/opt/homebrew/Cellar/llama.cpp/9270/bin/llama-completion",
+        ]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|path| path.is_file());
+        let Some(llama_completion) = llama_completion else {
+            return;
+        };
         let Some(model_path) = local_test_gguf() else {
             return;
         };
-        if !llama_completion.is_file() {
-            return;
-        }
         let prompt = "The capital of France is";
         let n_predict = 6usize;
         let output = Command::new(&llama_completion)

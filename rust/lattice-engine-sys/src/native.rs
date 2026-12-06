@@ -41,8 +41,12 @@ impl LlamaRuntime {
             params.devices = no_devices.as_mut_ptr();
         }
         params.n_gpu_layers = config.n_gpu_layers;
-        params.use_mmap = config.use_mmap;
-        params.use_mlock = config.use_mlock;
+        params.load_mode = match (config.use_mmap, config.use_mlock) {
+            (true, true) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MMAP_MLOCK,
+            (true, false) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MMAP,
+            (false, true) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MLOCK,
+            (false, false) => ffi::llama_load_mode_LLAMA_LOAD_MODE_NONE,
+        };
         let ptr = unsafe { ffi::llama_model_load_from_file(c_path.as_ptr(), params) };
         let model = NonNull::new(ptr)
             .ok_or_else(|| LlamaError::ModelLoadFailed(path.display().to_string()))?;

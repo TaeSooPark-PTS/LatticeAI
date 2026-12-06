@@ -133,9 +133,11 @@ impl FitPlan {
             SpeculativeChoice::NgramSimple => Some(Speculative::NgramSimple),
             SpeculativeChoice::Mtp => Some(Speculative::Mtp),
         };
+        let alias = alias.into();
+        let lazy_engram_cpu = super::llama_server::args::is_qwen4_engram_model(&model_file, &alias);
         LlamaServerPlan {
             model_file,
-            alias: alias.into(),
+            alias,
             port,
             ctx_tokens: self.context_tokens,
             gpu_layers,
@@ -146,6 +148,7 @@ impl FitPlan {
             n_cpu_moe,
             parallel: Some(self.slots),
             speculative,
+            lazy_engram_cpu,
         }
     }
 }
@@ -657,7 +660,7 @@ pub struct GgufCandidate {
     pub size_bytes: Option<u64>,
 }
 
-const QUALITY_LADDER: [(&str, u32); 11] = [
+const QUALITY_LADDER: [(&str, u32); 12] = [
     ("q8_0", 100),
     ("q6_k", 92),
     ("q5_k_m", 86),
@@ -665,6 +668,7 @@ const QUALITY_LADDER: [(&str, u32); 11] = [
     ("q4_k_m", 78),
     ("mxfp4", 76),
     ("q4_k_s", 72),
+    ("iq4_xs", 70),
     ("q4_0", 68),
     ("q3_k_m", 55),
     ("q3_k_s", 48),

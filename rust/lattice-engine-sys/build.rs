@@ -11,7 +11,7 @@ fn generate_native_bindings() {
 
     let prefix = find_llama_prefix().unwrap_or_else(|| {
         panic!(
-            "llama.cpp build 9270 not found; set LATTICEAI_LLAMA_CPP_DIR to a prefix with include/llama.h and lib/"
+            "llama.cpp build 12977 not found; set LATTICEAI_LLAMA_CPP_DIR to a prefix with include/llama.h and lib/"
         )
     });
     let include_dir = prefix.join("include");
@@ -69,6 +69,7 @@ fn generate_native_bindings() {
         .allowlist_type("llama_vocab")
         .allowlist_type("llama_memory_t")
         .allowlist_type("llama_model_params")
+        .allowlist_type("llama_load_mode")
         .allowlist_type("llama_context_params")
         .allowlist_type("llama_batch")
         .allowlist_type("llama_token")
@@ -94,6 +95,9 @@ fn find_llama_prefix() -> Option<std::path::PathBuf> {
             candidates.push(PathBuf::from(explicit));
         }
     }
+    candidates.push(PathBuf::from("/opt/homebrew/opt/llama.cpp"));
+    candidates.push(PathBuf::from("/usr/local/opt/llama.cpp"));
+    candidates.push(PathBuf::from("/opt/homebrew/Cellar/llama.cpp/1.1.1"));
     candidates.push(PathBuf::from("/opt/homebrew/Cellar/llama.cpp/9270"));
     candidates.push(PathBuf::from("/usr/local/Cellar/llama.cpp/9270"));
 

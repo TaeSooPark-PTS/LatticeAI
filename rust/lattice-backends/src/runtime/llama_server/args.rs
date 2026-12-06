@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -128,6 +128,27 @@ pub struct LlamaServerPlan {
     pub parallel: Option<u32>,
     #[serde(default)]
     pub speculative: Option<Speculative>,
+    #[serde(default)]
+    pub lazy_engram_cpu: bool,
+}
+
+pub fn is_qwen4_engram_model(model_file: &Path, alias: &str) -> bool {
+    let name = model_file
+        .file_name()
+        .map(|part| part.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name.contains("qwen4") || alias.to_ascii_lowercase().contains("qwen4")
+}
+
+pub fn resolve_lazy_engram(model_file: &Path, alias: &str, env: EnvLookup<'_>) -> bool {
+    match env("LATTICEAI_LLAMACPP_LAZY_ENGRAM")
+        .map(|value| value.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("0" | "false" | "off" | "no") => false,
+        Some("1" | "true" | "on" | "yes") => true,
+        _ => is_qwen4_engram_model(model_file, alias),
+    }
 }
 
 impl LlamaServerPlan {
@@ -140,6 +161,7 @@ impl LlamaServerPlan {
         env: EnvLookup<'_>,
     ) -> Self {
         let read = |key: &str| env(key).filter(|value| !value.trim().is_empty());
+        let lazy_engram_cpu = resolve_lazy_engram(&model_file, alias, env);
         Self {
             model_file,
             alias: alias.to_string(),
@@ -156,6 +178,7 @@ impl LlamaServerPlan {
                 .and_then(|value| value.trim().parse().ok()),
             parallel: None,
             speculative: resolve_speculative(None, env),
+            lazy_engram_cpu,
         }
     }
 }
@@ -433,6 +456,15 @@ pub fn compile(
     }
     if let Some(speculative) = &plan.speculative {
         out.speculative(speculative)?;
+    }
+    if plan.lazy_engram_cpu {
+        out.optional("load_mode", &["--load-mode", "-lm"], Some("mmap".into()));
+        out.optional("lazy_mode", &["--lazy-mode", "-lzm"], Some("on".into()));
+        out.optional(
+            "override_tensor",
+            &["--override-tensor", "-ot"],
+            Some("per_layer_token_embd=CPU".into()),
+        );
     }
     out.optional("jinja", &["--jinja"], None);
     out.optional("offline", &["--offline"], None);

@@ -1,7 +1,7 @@
 {
   "schema": "lattice.llama-server.pin.v1",
   "repository": "https://github.com/ggml-org/llama.cpp.git",
-  "revision": "7ea23ddf7b7cb57e37275774f2d4b718db5c5c26",
-  "build": 9270,
+  "revision": "1579b02545274244eb159d204218d8dfab37baf0",
+  "build": 12977,
   "manifest_schema": "lattice.llama-server.build.v1"
 }

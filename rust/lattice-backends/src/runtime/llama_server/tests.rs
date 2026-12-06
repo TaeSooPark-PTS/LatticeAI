@@ -269,7 +269,7 @@ fn pinned_builds_are_located_and_verified_against_their_manifest() {
     let root = tempfile::tempdir().expect("root");
     let pinned = pin().expect("pin");
     assert_eq!(pinned.revision.len(), 40);
-    assert!(pinned.matches_version("9270 (7ea23ddf7)"));
+    assert!(pinned.matches_version("1.1.1 (build 12977, commit 1579b0254)"));
     assert!(!pinned.matches_version("9100 (0123456789)"));
     assert!(locate(root.path(), "macos-arm64", &pinned).is_none());
     let dir = write_build(

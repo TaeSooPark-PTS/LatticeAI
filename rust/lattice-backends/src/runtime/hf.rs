@@ -14,8 +14,8 @@ pub const HF_SHA256_ENV: &str = "LATTICEAI_HF_SHA256";
 pub const HF_REQUIRE_SHA256_ENV: &str = "LATTICEAI_HF_REQUIRE_SHA256";
 pub const MANAGED_REVISION_FILE: &str = ".lattice-hf-revision";
 pub const DEFAULT_HF_ENDPOINT: &str = "https://huggingface.co";
-pub const GGUF_QUANT_PREFERENCE: [&str; 7] = [
-    "q4_k_m", "q4_0", "mxfp4", "q4_k_s", "q3_k_m", "q2_k", "q8_0",
+pub const GGUF_QUANT_PREFERENCE: [&str; 8] = [
+    "q4_k_m", "q4_0", "iq4_xs", "mxfp4", "q4_k_s", "q3_k_m", "q2_k", "q8_0",
 ];
 const AUXILIARY_GGUF_PREFIXES: [&str; 4] = ["mmproj-", "mtp-", "dflash-", "eagle3-"];
 const WEIGHT_SUFFIXES: [&str; 4] = [".safetensors", ".bin", ".gguf", ".onnx"];
@@ -283,6 +283,19 @@ pub fn hf_model_dir(home: &Path, repo_id: &str, env: EnvLookup<'_>) -> PathBuf {
     }
 }
 
+fn is_secondary_gguf_shard(base: &str) -> bool {
+    let Some(stem) = base.strip_suffix(".gguf") else {
+        return false;
+    };
+    let Some((prefix, _total)) = stem.rsplit_once("-of-") else {
+        return false;
+    };
+    let Some((_, index)) = prefix.rsplit_once('-') else {
+        return false;
+    };
+    index.len() == 5 && index.bytes().all(|byte| byte.is_ascii_digit()) && index != "00001"
+}
+
 pub fn is_auxiliary_gguf(filename: &str) -> bool {
     let base = Path::new(filename)
         .file_name()
@@ -292,6 +305,7 @@ pub fn is_auxiliary_gguf(filename: &str) -> bool {
         .iter()
         .any(|prefix| base.starts_with(prefix))
         || base.contains("imatrix")
+        || is_secondary_gguf_shard(&base)
 }
 
 fn has_extension(dir: &Path, suffix: &str) -> bool {
@@ -664,6 +678,12 @@ mod tests {
         assert!(model.ends_with("model-Q4_K_M.gguf"));
         assert!(mmproj.is_some_and(|path| path.ends_with("mmproj-model-f16.gguf")));
         assert!(is_auxiliary_gguf("mtp-model.gguf"));
+        assert!(is_auxiliary_gguf(
+            "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+        ));
+        assert!(!is_auxiliary_gguf(
+            "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+        ));
     }
 
     #[test]
