@@ -14,10 +14,11 @@ use lattice_rag::VisionEncoder;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::actionable::{body, respond_as, with_recommendations};
+use super::actionable::{respond_as, with_recommendations};
 use super::retrieval_models::LoadedModels;
 use super::run::refuse;
 use super::HarnessRuntime;
+use lattice_supervisor::proxy::actionable_body;
 
 pub const MAX_IMAGES_PER_REQUEST: usize = 16;
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;
@@ -92,7 +93,7 @@ fn unavailable(loaded: &LoadedModels) -> Response {
             }),
         ),
     );
-    let mut body = body(&error.code.slug(), &error);
+    let mut body = actionable_body(&error.code.slug(), &error);
     if let Some(map) = body.as_object_mut() {
         map.insert("vision".into(), json!(loaded.vision));
     }

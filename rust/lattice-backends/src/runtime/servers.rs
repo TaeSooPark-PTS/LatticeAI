@@ -10,6 +10,13 @@ use tokio::sync::Mutex;
 
 use super::providers::{endpoint, EnvLookup};
 
+mod llama;
+
+pub use llama::{
+    free_loopback_port, parse_version, random_key, ready_timeout, LlamaBinary, PublishedEndpoints,
+    API_KEY_ENV as LLAMACPP_API_KEY_ENV, BASE_URL_ENV as LLAMACPP_BASE_URL_ENV,
+};
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostFacts {
     pub os: &'static str,
@@ -20,11 +27,13 @@ pub struct HostFacts {
 
 impl HostFacts {
     pub fn current(ram_bytes: Option<u64>) -> Self {
+        let memory = lattice_sys::memory();
+        let total = ram_bytes.or((memory.total > 0).then_some(memory.total));
         Self {
             os: std::env::consts::OS,
             arch: std::env::consts::ARCH,
-            ram_gb: ram_bytes.map_or(16.0, |bytes| bytes as f64 / 1024f64.powi(3)),
-            available_ram_gb: None,
+            ram_gb: total.map_or(16.0, |bytes| bytes as f64 / 1024f64.powi(3)),
+            available_ram_gb: memory.available.map(|bytes| bytes as f64 / 1024f64.powi(3)),
         }
     }
 
@@ -37,6 +46,7 @@ impl HostFacts {
 pub struct ServerError {
     pub status: u16,
     pub detail: String,
+    pub structured: Option<Value>,
 }
 
 impl ServerError {
@@ -44,6 +54,15 @@ impl ServerError {
         Self {
             status,
             detail: detail.into(),
+            structured: None,
+        }
+    }
+
+    pub fn structured(status: u16, detail: impl Into<String>, payload: Value) -> Self {
+        Self {
+            status,
+            detail: detail.into(),
+            structured: Some(payload),
         }
     }
 }
@@ -178,7 +197,10 @@ impl Binaries<'_> {
     }
 
     pub fn llama_server(&self) -> Option<PathBuf> {
-        self.local("llama-server")
+        self.llama_server_source().map(|source| match source {
+            LlamaBinary::Pinned(candidate) => candidate.binary,
+            LlamaBinary::External(path) => path,
+        })
     }
 
     pub fn vllm(&self) -> Option<PathBuf> {
@@ -217,57 +239,6 @@ impl Binaries<'_> {
             _ => false,
         }
     }
-}
-
-pub fn llamacpp_args(
-    model_file: &Path,
-    alias: &str,
-    mmproj: Option<&Path>,
-    ram_gb: f64,
-    env: EnvLookup<'_>,
-) -> Vec<String> {
-    let ctx = env("LATTICEAI_LLAMACPP_CTX_SIZE")
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| {
-            if ram_gb >= 48.0 {
-                "32768"
-            } else if ram_gb >= 24.0 {
-                "16384"
-            } else {
-                "8192"
-            }
-            .to_string()
-        });
-    let gpu_layers = env("LATTICEAI_LLAMACPP_GPU_LAYERS")
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "auto".into());
-    let mut args: Vec<String> = vec![
-        "-m".into(),
-        model_file.to_string_lossy().into_owned(),
-        "--alias".into(),
-        alias.into(),
-        "--host".into(),
-        "127.0.0.1".into(),
-        "--port".into(),
-        "8080".into(),
-        "-ngl".into(),
-        gpu_layers,
-        "-c".into(),
-        ctx,
-        "-fa".into(),
-        "on".into(),
-        "--cache-type-k".into(),
-        "q8_0".into(),
-        "--cache-type-v".into(),
-        "q8_0".into(),
-    ];
-    if let Some(mmproj) = mmproj {
-        args.push("--mmproj".into());
-        args.push(mmproj.to_string_lossy().into_owned());
-    }
-    args
 }
 
 pub fn omlx_args(port: u16, host: &HostFacts, home: &Path, env: EnvLookup<'_>) -> Vec<String> {
@@ -415,11 +386,21 @@ pub fn find_lmstudio_key(model: &str, models: &[Value]) -> Option<String> {
 
 type LmStudioCache = Arc<Mutex<Option<(Instant, Vec<Value>)>>>;
 
+pub type HardwareProbe = Arc<dyn Fn(&Path) -> lattice_sys::HardwareProfile + Send + Sync>;
+
+pub fn measured_hardware_probe() -> HardwareProbe {
+    let measured = Arc::new(crate::runtime::hw_measure::MeasuredHardware::default());
+    Arc::new(move |model_dir| measured.profile(model_dir))
+}
+
 #[derive(Clone)]
 pub struct ServerManager {
     client: reqwest::Client,
     processes: Arc<Mutex<BTreeMap<String, Child>>>,
     lmstudio_cache: LmStudioCache,
+    published: PublishedEndpoints,
+    log_dir: Option<PathBuf>,
+    hardware: HardwareProbe,
 }
 
 impl ServerManager {
@@ -428,7 +409,31 @@ impl ServerManager {
             client,
             processes: Arc::new(Mutex::new(BTreeMap::new())),
             lmstudio_cache: Arc::new(Mutex::new(None)),
+            published: PublishedEndpoints::default(),
+            log_dir: None,
+            hardware: measured_hardware_probe(),
         }
+    }
+
+    pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
+        let probe = Arc::clone(&self.hardware);
+        let dir = model_dir.to_path_buf();
+        match lattice_resource::tasks::spawn_cpu("runtime.hardware_probe", move || probe(&dir))
+            .await
+        {
+            Ok(profile) => profile,
+            Err(_) => lattice_sys::detect_for(Some(model_dir)),
+        }
+    }
+
+    pub fn with_hardware(mut self, probe: HardwareProbe) -> Self {
+        self.hardware = probe;
+        self
+    }
+
+    pub fn with_log_dir(mut self, log_dir: Option<PathBuf>) -> Self {
+        self.log_dir = log_dir;
+        self
     }
 
     async fn get_json(&self, url: &str, auth: Option<&str>, timeout: Duration) -> Option<Value> {
@@ -561,9 +566,11 @@ impl ServerManager {
         label: &str,
         program: &Path,
         args: &[String],
+        envs: &[(&str, String)],
     ) -> Result<(), ServerError> {
         let child = Command::new(program)
             .args(args)
+            .envs(envs.iter().map(|(key, value)| (*key, value.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -575,6 +582,7 @@ impl ServerManager {
     }
 
     async fn reap(&self, label: &str) -> Result<bool, ServerError> {
+        self.published.withdraw(label);
         let Some(mut child) = self.processes.lock().await.remove(label) else {
             return Ok(false);
         };
@@ -618,14 +626,24 @@ impl ServerManager {
         }
     }
 
-    pub async fn ensure_ollama(&self, binaries: &Binaries<'_>) -> Result<(), ServerError> {
+    pub async fn ensure_ollama(
+        &self,
+        binaries: &Binaries<'_>,
+        context_tokens: u32,
+    ) -> Result<(), ServerError> {
         let binary = binaries
             .ollama()
             .ok_or_else(|| ServerError::new(400, "Ollama가 설치되지 않았습니다."))?;
         if self.ollama_alive(binaries.env).await {
             return Ok(());
         }
-        self.spawn("ollama", &binary, &["serve".into()]).await?;
+        let envs: Vec<(&str, String)> = if (binaries.env)("OLLAMA_CONTEXT_LENGTH").is_some() {
+            Vec::new()
+        } else {
+            vec![("OLLAMA_CONTEXT_LENGTH", context_tokens.to_string())]
+        };
+        self.spawn("ollama", &binary, &["serve".into()], &envs)
+            .await?;
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if self.ollama_alive(binaries.env).await {
@@ -668,7 +686,7 @@ impl ServerManager {
                 "LM Studio CLI를 찾지 못했습니다. LM Studio를 설치한 뒤 다시 시도하세요.",
             )
         })?;
-        self.spawn("lmstudio", &cli, &["server".into(), "start".into()])
+        self.spawn("lmstudio", &cli, &["server".into(), "start".into()], &[])
             .await?;
         let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
@@ -730,6 +748,7 @@ impl ServerManager {
         &self,
         binaries: &Binaries<'_>,
         model: &str,
+        context_tokens: u32,
     ) -> Result<Value, ServerError> {
         self.ensure_lmstudio(binaries).await?;
         let env = binaries.env;
@@ -782,7 +801,7 @@ impl ServerManager {
         let outcome = self
             .post_json(
                 &format!("{base}/api/v1/models/load"),
-                &json!({"model": key, "context_length": 4096}),
+                &json!({"model": key, "context_length": context_tokens}),
                 &auth,
                 Duration::from_secs(120),
             )
@@ -839,43 +858,6 @@ impl ServerManager {
         ))
     }
 
-    pub async fn ensure_llamacpp(
-        &self,
-        binaries: &Binaries<'_>,
-        model: &str,
-        model_dir: &Path,
-        ram_gb: f64,
-    ) -> Result<(), ServerError> {
-        let env = binaries.env;
-        let served = self.served_models("llamacpp", env).await;
-        if served.iter().any(|item| item == model) {
-            return Ok(());
-        }
-        if !self.reap("llamacpp").await? && !served.is_empty() {
-            return Err(ServerError::new(
-                409,
-                "다른 llama.cpp 서버가 이미 실행 중입니다. 현재 서버를 종료한 뒤 다시 시도하세요.",
-            ));
-        }
-        let binary = binaries
-            .llama_server()
-            .ok_or_else(|| ServerError::new(400, "llama.cpp가 설치되지 않았습니다."))?;
-        let (gguf, mmproj) = super::hf::preferred_gguf(model_dir)
-            .ok_or_else(|| ServerError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다."))?;
-        let args = llamacpp_args(&gguf, model, mmproj.as_deref(), ram_gb, env);
-        self.spawn("llamacpp", &binary, &args).await?;
-        if !self
-            .wait_for_model("llamacpp", Some(model), Duration::from_secs(45), env)
-            .await
-        {
-            return Err(ServerError::new(
-                500,
-                "llama.cpp 서버가 모델을 자동 로드하지 못했습니다.",
-            ));
-        }
-        Ok(())
-    }
-
     pub async fn ensure_vllm(
         &self,
         binaries: &Binaries<'_>,
@@ -928,7 +910,7 @@ impl ServerManager {
             ),
             _ => return Err(ServerError::new(500, "vLLM 모델 파일을 찾지 못했습니다.")),
         };
-        self.spawn("vllm", &program, &args).await?;
+        self.spawn("vllm", &program, &args, &[]).await?;
         if !self
             .wait_for_model("vllm", Some(model), Duration::from_secs(90), env)
             .await
@@ -975,8 +957,13 @@ impl ServerManager {
             .and_then(|url| url.port())
             .unwrap_or(8000);
         if self.running("omlx").await.is_none() && served.is_empty() {
-            self.spawn("omlx", &binary, &omlx_args(port, host, binaries.home, env))
-                .await?;
+            self.spawn(
+                "omlx",
+                &binary,
+                &omlx_args(port, host, binaries.home, env),
+                &[],
+            )
+            .await?;
         }
         if !self
             .wait_for_model("omlx", Some(&served_name), Duration::from_secs(90), env)

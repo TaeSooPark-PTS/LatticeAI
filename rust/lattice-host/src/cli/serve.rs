@@ -5,7 +5,7 @@ use std::sync::Arc;
 use lattice_host::gateway::{
     bind_gateway, ensure_bind_allowed, mounts, serve_gateway_with_auth_guard, GatewayState,
 };
-use lattice_host::supervisor::{
+use lattice_supervisor::{
     find_free_port, preferred_port, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig,
     SystemProbe, WorkerMode, DEFAULT_PORT, DEFAULT_SCAN_ATTEMPTS,
 };
@@ -307,15 +307,20 @@ async fn run(options: Options) -> Result<(), String> {
     log(&format!(
         "serving {} product routes natively; {} paths proxy to the worker",
         lattice_host::gateway::product::mounted_route_count(),
-        lattice_host::gateway::allowlist::Allowlist::shared().len(),
+        lattice_gateway_core::allowlist::Allowlist::shared().len(),
     ));
 
     let product = state
         .product()
         .ok_or_else(|| "product surface missing after open_product".to_string())?;
     let triggers = product.workflow_designer.triggers();
-    let scheduler =
-        mounts::scheduler_for_product(&supervisor.worker_origin(), supervisor.client(), product);
+    let ledger = state.harness().map(|runtime| runtime.ledger());
+    let scheduler = mounts::scheduler_for_product_with_ledger(
+        &supervisor.worker_origin(),
+        supervisor.client(),
+        product,
+        ledger,
+    );
     let state = Arc::new(state.with_jobs(Arc::clone(&scheduler)));
 
     if required {
@@ -359,7 +364,7 @@ async fn run(options: Options) -> Result<(), String> {
 
     let starter = supervisor.clone();
     let start_task = (!required).then(|| {
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("host.serve_start", async move {
             match starter.start().await {
                 Ok(status) if status.healthy => {
                     if let Some(command) = &status.command {
@@ -426,7 +431,7 @@ pub async fn entry(args: Vec<String>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_host::supervisor::StaticProbe;
+    use lattice_supervisor::StaticProbe;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

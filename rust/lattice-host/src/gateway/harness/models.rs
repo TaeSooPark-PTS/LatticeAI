@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use lattice_backends::{ApiKey, HttpBackendConfig, OpenAiCompatBackend};
 use lattice_harness::router::{CascadeRouter, RouterConfig};
-use lattice_harness::slots::UnifiedMemorySlots;
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
     BackendKind, ModelBackend, ModelCapabilityProfile, ModelLocality, ModelRouter, ModelTier,
@@ -14,10 +13,11 @@ use lattice_harness_api::security::{
     PolicyEngine, ProcessRole, SecretRef, SecretStore, SecretValue,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_resource::slots::UnifiedMemorySlots;
 use serde_json::Value;
 
 use lattice_agent::surface::worker::{DIRECT_ENDPOINT_ENV, DIRECT_KEY_ENV, DIRECT_MODEL_ENV};
-use lattice_chat::cloud::{
+use lattice_chat_core::cloud::{
     CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV, CLOUD_PROVIDER_FILE,
     DEFAULT_CLOUD_BASE_URL, DEFAULT_CLOUD_MODEL,
 };
@@ -69,7 +69,9 @@ fn locality_for(base_url: &str) -> ModelLocality {
         key: None,
     };
     match lane.host() {
-        Some(host) if lattice_harness::policy::is_loopback_host(&host) => ModelLocality::Local,
+        Some(host) if lattice_governance_core::policy::is_loopback_host(&host) => {
+            ModelLocality::Local
+        }
         _ => ModelLocality::Cloud,
     }
 }

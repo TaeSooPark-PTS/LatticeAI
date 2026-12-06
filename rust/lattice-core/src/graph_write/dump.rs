@@ -4,8 +4,8 @@ use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
-use super::pyaux::{sha256_bytes, sha256_text};
-use crate::db::CoreError;
+use lattice_base::runtime::{sha256_bytes, sha256_text};
+use lattice_store::CoreError;
 
 pub const DUMP_TABLES: [&str; 14] = [
     "graph_meta",

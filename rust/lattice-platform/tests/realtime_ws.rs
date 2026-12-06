@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use lattice_auth::{AuthConfig, AuthState, OrderedMap};
-use lattice_platform::workspaceos::realtime::{router, RealtimeState};
+use lattice_platform_core::workspaceos::realtime::{router, RealtimeState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::{connect, Message};

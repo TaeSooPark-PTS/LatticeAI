@@ -13,7 +13,8 @@ use super::durable_runs::{self, Action, RunError};
 use super::executor::ToolContext;
 use super::handlers::parse_object;
 use super::{require_user, WorkflowDesignerState, DEFAULT_WORKSPACE_ID};
-use crate::workspaceos::workspace::{orgs, store::WorkspaceOsStore};
+use lattice_platform_state::workspace::orgs;
+use lattice_platform_state::workspace::store::WorkspaceOsStore;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Access {
@@ -162,7 +163,7 @@ fn visible_references(
     nodes.dedup();
     let allowed =
         lattice_core::workspace_scope(record.spec.workspace_id.as_deref(), Some(&viewer.email));
-    let Ok(conn) = lattice_core::open_read_only(&state.graph_db) else {
+    let Ok(conn) = lattice_store::open_read_only(&state.graph_db) else {
         return Vec::new();
     };
     lattice_core::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)
@@ -392,7 +393,7 @@ async fn transition(
         {
             tool_headers.insert("x-workspace-id", workspace);
         }
-        let tools = state.tools.as_ref().map(|tools| ToolContext {
+        let tools = state.tools.as_deref().map(|tools| ToolContext {
             tools,
             identity: &identity,
             headers: &tool_headers,

@@ -2,11 +2,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use lattice_base::runtime::lock;
 use lattice_core::embed_http::Protocol;
 use lattice_core::text_models::{
     ModelFuture, TextEmbedder, TextModelSource, TextModels, TextReranker,
 };
-use lattice_harness::runtime::lock;
 use lattice_harness_api::retrieval::{CodeGraph, Reranker};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_rag::embed::IndexedEmbedder;

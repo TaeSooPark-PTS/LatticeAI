@@ -1,0 +1,37 @@
+[package]
+name = "lattice-platform-state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+ed25519-dalek = "3"
+getrandom.workspace = true
+lattice-auth.workspace = true
+lattice-core.workspace = true
+lattice-inference.workspace = true
+lattice-governance-core.workspace = true
+lattice-store.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lattice-base.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints.clippy]
+result_large_err = "allow"
+large_futures = "warn"
+large_types_passed_by_value = "warn"
+needless_pass_by_value = "warn"
+large_stack_arrays = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+rc_buffer = "warn"
+inefficient_to_string = "warn"
+format_collect = "warn"
+trivially_copy_pass_by_ref = "warn"

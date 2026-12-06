@@ -3,9 +3,9 @@ use serde_json::{json, Value};
 use super::tests_menu::FakeCatalog;
 use super::*;
 use crate::kernel::agentloop::harness::harness;
-use crate::kernel::profile::GUIDED;
 use crate::kernel::state::AgentState;
 use crate::tools::catalog::{ArgSpec, CatalogEntry, EntryKind};
+use lattice_agent_parse::profile::GUIDED;
 
 #[tokio::test]
 async fn a_write_with_no_body_is_never_dispatched() {

@@ -4,7 +4,7 @@ mod product_controls;
 use axum::http::{Method, StatusCode};
 use lattice_host::gateway::product::product_router;
 use lattice_ingest::local_files_api::{set_indexing_watch, IndexingError, LocalFilesState};
-use lattice_platform::workspaceos::workspace::{self, deps::IndexingControlError};
+use lattice_platform_core::workspaceos::workspace::{self, deps::IndexingControlError};
 use serde_json::json;
 use std::sync::Arc;
 

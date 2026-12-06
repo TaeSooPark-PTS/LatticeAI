@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 struct Install {
@@ -132,7 +132,7 @@ async fn a_second_pass_over_an_unchanged_folder_skips_every_file() {
         second["processed"].as_f64().unwrap_or(1.0) / first["processed"].as_f64().unwrap_or(1.0);
     assert!(redo <= 0.05, "redo ratio {redo} from {second}");
 
-    let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let conn = lattice_store::open_read_only(&install.db).expect("ro");
     let nodes: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE type='Document'",
@@ -164,7 +164,7 @@ async fn a_changed_file_is_reingested_and_a_deleted_file_is_only_reported() {
         "{deleted:?}"
     );
 
-    let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let conn = lattice_store::open_read_only(&install.db).expect("ro");
     let docs: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE type='Document'",

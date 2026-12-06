@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use lattice_core::cloud_budget::BudgetLedger;
 use lattice_core::embed_http::{HttpEmbedder, Protocol};
-use lattice_core::llm_http::{Completion, LlmHttp, Provider, TransportError};
+use lattice_inference::llm_http::{Completion, LlmHttp, Provider, TransportError};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
@@ -22,6 +22,7 @@ fn completion() -> Completion<'static> {
     Completion {
         model: "test-model",
         system: "System instruction",
+        history: &[],
         user: "Test prompt",
         max_tokens: 30,
         temperature: 0.2,

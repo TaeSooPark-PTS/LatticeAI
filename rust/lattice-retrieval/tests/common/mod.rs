@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use lattice_core::open_read_only;
+use lattice_store::open_read_only;
 use rusqlite::Connection;
 use serde_json::Value;
 

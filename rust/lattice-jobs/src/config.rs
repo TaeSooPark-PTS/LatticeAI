@@ -33,7 +33,7 @@ impl SchedulerConfig {
             drain_limit: DEFAULT_DRAIN_LIMIT,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
             max_backoff: MAX_BACKOFF,
-            db_path: lattice_core::graph_db_path(),
+            db_path: lattice_base::paths::graph_db_path(),
             history: DEFAULT_HISTORY,
         }
     }
@@ -210,7 +210,7 @@ mod tests {
     fn the_default_store_is_the_one_the_product_reads() {
         assert_eq!(
             SchedulerConfig::new("http://x").db_path,
-            lattice_core::graph_db_path()
+            lattice_base::paths::graph_db_path()
         );
     }
 }

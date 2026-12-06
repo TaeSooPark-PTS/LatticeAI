@@ -26,8 +26,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::db::{CoreError, Store};
 use crate::embeddings::LocalEmbeddingModel;
+use lattice_store::{CoreError, Store};
 
 pub use clock::{Clock, FrozenClock, SystemClock};
 pub use lifecycle::{

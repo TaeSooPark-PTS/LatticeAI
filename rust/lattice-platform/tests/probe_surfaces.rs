@@ -5,12 +5,12 @@ use std::sync::Arc;
 use axum::extract::Json;
 use axum::routing::get;
 use axum::Router;
-use lattice_core::worker::WorkerSeamClient;
-use lattice_platform::modelops::models_catalog::{self, ModelsCatalogState};
-use lattice_platform::modelops::setup::{self, SetupState};
-use lattice_platform::toolsurface::agents::{self, AgentsState};
-use lattice_platform::toolsurface::computer_use::{self, ComputerUseState};
-use lattice_platform::workspaceos::workspace::{self, WorkspaceState};
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_platform_core::modelops::models_catalog::{self, ModelsCatalogState};
+use lattice_platform_core::modelops::setup::{self, SetupState};
+use lattice_platform_core::workspaceos::workspace::{self, WorkspaceState};
+use lattice_platform_tools::toolsurface::agents::{self, AgentsState};
+use lattice_platform_tools::toolsurface::computer_use::{self, ComputerUseState};
 use serde_json::{json, Value};
 
 #[allow(dead_code)]

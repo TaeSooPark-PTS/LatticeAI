@@ -7,7 +7,8 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use tokio::task::JoinHandle;
 
-use crate::governance::review_queue::{self, GovernanceState, REVIEW_ITEM_CREATED_EVENT};
+use lattice_platform_state::review_queue;
+use lattice_platform_state::review_queue::{GovernanceState, REVIEW_ITEM_CREATED_EVENT};
 
 use super::super::store::WorkflowStore;
 use super::super::time::{json_hash, now_epoch, now_iso};
@@ -365,7 +366,7 @@ impl TriggerEngine {
     {
         self.set_running(true);
         let period = Duration::from_secs_f64(self.tick_seconds.max(MIN_TICK_SECONDS));
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("workflow.triggers", async move {
             let mut interval = tokio::time::interval(period);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tokio::pin!(shutdown);

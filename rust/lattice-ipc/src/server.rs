@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lattice_harness::ipc::{read_frame, socket_path, write_frame, IpcGuard};
-use lattice_harness::runtime::{lock, now_ms};
+use lattice_base::runtime::{lock, now_ms};
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcReply, PeerAuthenticator, ProcessRole,
 };
 use lattice_harness_api::{ErrorClass, HarnessError, HarnessResult};
+use lattice_ipc_proto::{read_frame, socket_path, write_frame, IpcGuard};
 use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
@@ -27,7 +27,7 @@ impl IpcServerConfig {
         Self {
             socket_path: socket_path(data_dir, role),
             role,
-            expected_uid: crate::current_uid(),
+            expected_uid: lattice_ipc_proto::current_uid(),
         }
     }
 
@@ -35,7 +35,7 @@ impl IpcServerConfig {
         Self {
             socket_path: socket_path.into(),
             role,
-            expected_uid: crate::current_uid(),
+            expected_uid: lattice_ipc_proto::current_uid(),
         }
     }
 
@@ -92,7 +92,7 @@ impl IpcServer {
 
     pub async fn start(self) -> HarnessResult<IpcServerHandle> {
         let path = self.config.socket_path.clone();
-        let listener = Listener::bind(&path, crate::current_uid())?;
+        let listener = Listener::bind(&path, lattice_ipc_proto::current_uid())?;
         let shared = Arc::new(Shared {
             role: self.config.role,
             expected_uid: self.config.expected_uid,
@@ -103,7 +103,8 @@ impl IpcServer {
             live: Mutex::new(BTreeMap::new()),
         });
         let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(accept_loop(listener, shared, stopped));
+        let task =
+            lattice_resource::tasks::spawn("ipc.accept", accept_loop(listener, shared, stopped));
         Ok(IpcServerHandle {
             path,
             stop,

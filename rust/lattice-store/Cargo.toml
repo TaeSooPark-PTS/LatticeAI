@@ -1,0 +1,16 @@
+[package]
+name = "lattice-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-base = { workspace = true }
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

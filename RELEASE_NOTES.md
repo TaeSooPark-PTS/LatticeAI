@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.5.0 - Peak Local Engine] (2026-12-06)
+
+- Local LLM engine & multimodal Qwen4 35B A3B: upgraded pinned `llama.cpp` and `lattice-engine-sys` FFI to `1.1.1` (build `12977`, commit `1579b0254`), added multimodal **Qwen4 35B A3B** as the 48 GB+ flagship MoE recommendation (preserving 32 GB `Qwen3.8 27B` / `Gemma 4 26B A4B` and `Qwen3.6 35B A3B` compatibility), added split-GGUF secondary-shard filtering, automatic Engram SSD lazy offload (`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), and header-verified companion `--lora` detection (`0/2,184` Hanzi in Korean long-form, VLM verified, `266.9 ms` warm TTFT median, `630.2 tok/s` prefill, `34.62 tok/s` median decode, `3.16 GB` peak `phys_footprint` on M5 32 GiB).
+- Default-on Harness Kernel & `lattice-engine` FFI sidecar: `ExecContext`, `InferenceGateway`, sealed `HarnessRouter`, `CapabilityStore`, `ReasoningPlanner`, `ConstraintPlanner`, `EngineArbiter`, and `ComputeController` now govern the default inference path (`cargo xtask harness-boundary` 9 rules, 0 blocking violations), alongside the opt-in `lattice-engine-sys` (`--features native-llama`) FFI sidecar verified against `llama-completion` build 12977.
+- MLX prompt caching, fit planning & speculative decoding: verified M5 Metal GPU WP1.4 MLX prompt caching (`Llama-3.2-3B-Instruct-4bit` warm TTFT p50 −58.8%, 94.1% reuse; `mlx_vlm` APC added), `lattice-model-manifest` fuzz-hardened header parser, hardware-measured `FitPlanner` with bilingual 422/503 guidance, `ngram-simple` speculative decoding default (3.96× on code edits, 72/72 identical), and WP1.2 loop rate `0/323` (`0.000%`).
+- Memory governor, compact retrieval & 52-crate split: added `lattice-resource` (`MemoryBudgetPlan`, `PressureLadder`, `MemoryLedger`, `CpuGovernor::spawn_cpu`), compact HNSW/BM25 representations, and retired cross-crate re-export shims across 52 crates (critical path 70,106 lines / 22.7%, 0 layer warnings). Published Phase 0 D4 KV matrices and macOS/Linux/Windows Phase 0 D5 allocator benchmarks in `docs/PERFORMANCE.md`.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.5.0.md).
+
 # [v15.4.0 - Teach by Example] (2026-12-03)
 
 - Teach by example: `lattice-core::task_spec` stores versioned task specs (draft → trial → active → retired, owner-only edits, model-proposed rules refused), activates a revision only after its trial cases pass, pins the revision on every run, and rolls back to the previous active revision. The field adjudicator checks values against source sentences, reports unsupported owners as undecided, cross-checks amounts, refuses instructions found inside documents, and retries only the failed fields once. Nine `/api/brain/task-specs/*` routes ship with OpenAPI contracts, corrections are recorded in `knowledge_corrections`, and active rules are projected as `skill.*` packages under `data_dir/task_skills` for the agent catalog, the harness registry, and MCP (installed skills always win a name collision). The Web app adds **Work → Recipes → Taught tasks** with rollback.
@@ -255,10 +264,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.4.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.5.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.5.0 - Peak Local Engine](docs/releases/RELEASE_NOTES_v15.5.0.md)
 - [v15.4.0 - Teach by Example](docs/releases/RELEASE_NOTES_v15.4.0.md)
 - [v15.3.1 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.3.1.md)
 - [v15.3.0 - Native Runtime, Living Studio](docs/releases/RELEASE_NOTES_v15.3.0.md)

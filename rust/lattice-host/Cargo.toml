@@ -15,6 +15,15 @@ name = "lattice-host"
 path = "src/main.rs"
 
 [dependencies]
+lattice-hnsw = { workspace = true }
+lattice-audit = { workspace = true }
+lattice-ipc-proto = { workspace = true }
+lattice-governance-core = { workspace = true }
+lattice-chat-core = { workspace = true }
+lattice-platform-state = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -23,7 +32,16 @@ reqwest = { workspace = true }
 # The native lanes: the gateway answers them itself out of the read-only store
 # instead of proxying them to the Python worker.
 lattice-core = { workspace = true }
+lattice-extract = { workspace = true }
+lattice-graph-integrity = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-retrieval = { workspace = true }
+lattice-retrieval-state = { workspace = true }
+lattice-api-brain = { workspace = true }
+lattice-api-memory = { workspace = true }
+lattice-gateway-core = { workspace = true }
+lattice-supervisor = { workspace = true }
+lattice-harness-support = { workspace = true }
 # Mounted router factories (v11.5.0): ingestion dry runs, the background jobs
 # scheduler, and the agent safety kernel.
 lattice-ingest = { workspace = true }
@@ -32,6 +50,9 @@ lattice-agent = { workspace = true }
 # One Door (v11.6.0): native identity, platform routes, chat orchestration.
 lattice-auth = { workspace = true }
 lattice-platform = { workspace = true }
+lattice-platform-tools = { workspace = true }
+lattice-platform-core = { workspace = true }
+lattice-platform-knowledge = { workspace = true }
 lattice-chat = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-harness-api = { workspace = true }
@@ -41,10 +62,16 @@ lattice-memory = { workspace = true }
 lattice-sandbox = { workspace = true }
 lattice-computer = { workspace = true }
 lattice-ipc = { workspace = true }
+lattice-resource = { workspace = true }
+lattice-sys = { workspace = true }
 rusqlite = { workspace = true }
 tower = { version = "0.5", default-features = false }
+http-body = "1"
 futures-core = { workspace = true }
 base64 = { workspace = true }
+sha2 = { workspace = true }
+getrandom = { workspace = true }
+tempfile = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -53,5 +80,9 @@ libc = { workspace = true }
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
+lattice-agent-parse = { workspace = true }
+lattice-ingest-core = { workspace = true }
 image = { workspace = true }
-tempfile = { workspace = true }
+lattice-retrieval-eval = { workspace = true }
+
+[lints]

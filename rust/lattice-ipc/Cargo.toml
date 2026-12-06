@@ -5,9 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-base = { workspace = true }
+lattice-governance-core = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-harness = { workspace = true }
-lattice-agent = { workspace = true }
+lattice-ipc-proto = { workspace = true }
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true }
@@ -23,3 +25,5 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Security_Authorization",
 [dev-dependencies]
 tempfile = { workspace = true }
 tokio = { workspace = true }
+
+[lints]

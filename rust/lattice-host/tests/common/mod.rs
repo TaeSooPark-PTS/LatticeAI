@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lattice_host::gateway::allowlist::Allowlist;
+use lattice_gateway_core::allowlist::Allowlist;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::{bind_loopback, serve_gateway, GatewayState, StatusProvider};
-use lattice_host::supervisor::WorkerStatus;
+use lattice_supervisor::WorkerStatus;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;

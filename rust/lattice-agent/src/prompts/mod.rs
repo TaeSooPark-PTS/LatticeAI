@@ -1,6 +1,6 @@
 pub mod guided;
 
-use crate::kernel::profile::AgentProfile;
+use lattice_agent_parse::profile::AgentProfile;
 
 pub const CORE_TOOL_CATALOG: [(&str, &str); 5] = [
     ("write_file", "path, content"),
@@ -215,7 +215,7 @@ Available actions:\n{actions}\n\n\
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::profile::{COMPACT, STANDARD};
+    use lattice_agent_parse::profile::{COMPACT, STANDARD};
 
     fn names(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
@@ -422,8 +422,9 @@ mod tests {
 
     #[test]
     fn the_worked_example_is_itself_a_valid_action() {
-        let (action, repairs) = crate::parse::action::extract_action_details(WRITE_EXAMPLE)
-            .expect("the example must parse");
+        let (action, repairs) =
+            lattice_agent_parse::parse::action::extract_action_details(WRITE_EXAMPLE)
+                .expect("the example must parse");
         assert_eq!(repairs, Vec::<String>::new(), "and needs no repair");
         assert_eq!(action["action"], "write_file");
         let content = action["args"]["content"].as_str().expect("content");
@@ -440,10 +441,11 @@ mod tests {
             "the exported copy must be the bytes the example really shows — \
              it is what the loop refuses to write"
         );
-        let (ok, reason) = crate::content::sanitize::validate_file_content(content, "example.txt");
+        let (ok, reason) = lattice_content::sanitize::validate_file_content(content, "example.txt");
         assert!(ok, "{reason}");
         let (verdict, repairs) =
-            crate::parse::action::extract_action_details(VERDICT_EXAMPLE).expect("verdict example");
+            lattice_agent_parse::parse::action::extract_action_details(VERDICT_EXAMPLE)
+                .expect("verdict example");
         assert_eq!(repairs, Vec::<String>::new());
         assert_eq!(verdict["action"], "verdict");
         assert_eq!(verdict["verdict"], "PASS");

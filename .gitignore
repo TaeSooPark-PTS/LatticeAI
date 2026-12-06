@@ -99,6 +99,8 @@ openapi-artifacts/
 *.db-shm
 
 Plans.md
+plans.md
+plan261203.md
 
 # Release walkthrough media (keep off git history to prevent repo bloat)
 output/release/**/gifs/

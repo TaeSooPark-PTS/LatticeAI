@@ -13,6 +13,10 @@ pub fn hex(digest: &[u8]) -> String {
 }
 
 pub fn sha256_file(path: &Path) -> HarnessResult<String> {
+    sha256_file_digest(path).map(|digest| hex(&digest))
+}
+
+pub fn sha256_file_digest(path: &Path) -> HarnessResult<[u8; 32]> {
     let mut file = std::fs::File::open(path).map_err(|error| HarnessError::Storage {
         detail: format!("{}: {error}", path.display()),
     })?;
@@ -29,7 +33,7 @@ pub fn sha256_file(path: &Path) -> HarnessResult<String> {
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hex(&hasher.finalize()))
+    Ok(hasher.finalize().into())
 }
 
 pub fn installed_with_size(path: &Path, bytes: u64) -> Option<String> {

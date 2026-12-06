@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use lattice_core::db::tables::{state_files, Owner, GRAPH_DB, TABLES};
-use lattice_core::db::{open_read_only, RuntimeConfig};
+use lattice_store::tables::{state_files, Owner, GRAPH_DB, TABLES};
+use lattice_store::{open_read_only, RuntimeConfig};
 
 const FTS_SHADOW_SUFFIXES: [&str; 5] = ["_data", "_idx", "_content", "_docsize", "_config"];
 
@@ -81,7 +81,7 @@ fn the_fixture_proves_the_interesting_rows_are_real() {
 
 #[test]
 fn the_split_matches_the_plan() {
-    let rust_owned: BTreeSet<&str> = lattice_core::db::tables::rust_owned()
+    let rust_owned: BTreeSet<&str> = lattice_store::tables::rust_owned()
         .map(|row| row.table)
         .collect();
     let projections: BTreeSet<&str> = TABLES

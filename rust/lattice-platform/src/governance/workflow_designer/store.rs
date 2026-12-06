@@ -4,7 +4,7 @@ use std::sync::Arc;
 use lattice_auth::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::workspaceos::workspace::store::{StoreError, WorkspaceOsStore};
+use lattice_platform_state::workspace::store::{StoreError, WorkspaceOsStore};
 
 use super::contract::workflow_run_contract;
 use super::time::{dumps_sorted, json_hash, now_iso};

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lattice_core::messages::{http_error, resolve_language, text};
+use lattice_base::messages::{http_error, resolve_language, text};
 use serde_json::Value;
 
 fn fixture() -> Value {

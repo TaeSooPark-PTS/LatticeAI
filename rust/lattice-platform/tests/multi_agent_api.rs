@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_platform::toolsurface::agents::{router, AgentsState};
+use lattice_platform_tools::toolsurface::agents::{router, AgentsState};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 

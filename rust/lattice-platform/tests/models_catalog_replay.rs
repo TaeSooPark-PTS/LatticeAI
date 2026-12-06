@@ -8,10 +8,10 @@ use std::sync::Arc;
 use lattice_platform::governance::workflow_designer::{
     router as workflow_router, LocalGraphSink, WorkflowDesignerState, MOUNTED as WORKFLOW,
 };
-use lattice_platform::modelops::models_catalog::{
+use lattice_platform_core::modelops::models_catalog::{
     self, keep_worker_paths, router as catalog_router, ModelsCatalogState, MOUNTED as CATALOG,
 };
-use lattice_platform::workspaceos::permission_mode::{
+use lattice_platform_core::workspaceos::permission_mode::{
     router as permission_mode_router, PermissionModeState, MOUNTED as PERMISSION,
 };
 use serde_json::json;

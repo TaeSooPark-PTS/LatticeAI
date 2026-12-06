@@ -97,7 +97,7 @@ pub(crate) fn str_arg(args: &Map<String, Value>, key: &str, default: &str) -> St
     match args.get(key) {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Null) | None => default.to_string(),
-        Some(other) => crate::parse::pystr::py_str(other),
+        Some(other) => lattice_agent_parse::parse::pystr::py_str(other),
     }
 }
 

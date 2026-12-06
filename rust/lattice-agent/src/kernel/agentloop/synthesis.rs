@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use crate::kernel::state::AgentState;
 use crate::kernel::transcript::rag_grounding::extract_evidence_passages;
-use crate::parse::pystr::{char_len, char_slice, is_truthy};
+use lattice_agent_parse::parse::pystr::{char_len, char_slice, is_truthy};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceSource {

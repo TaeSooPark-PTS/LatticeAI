@@ -17,10 +17,10 @@ kernel/    the agent loop, and every decision that can refuse
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
-   ├── parse/    untrusted model text in, typed values out
+   ├── lattice-agent-parse   untrusted model text in, typed values out
    │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── content/  the bytes a run is about to write
-   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff
+   ├── lattice-content   the bytes a run is about to write (imported directly)
+   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
    └── tools/    what a tool does, and the ground it may do it on
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
@@ -33,6 +33,16 @@ Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
 and `tools` never import `kernel`. If a change needs an arrow pointing back up,
 the argument list is wrong, not the layering.
 
+The executor builds an `ExecutorFrame` from the active profile, session, plan, corrections and bounded transcript. The live loop renders its established text layout. The local performance example can replay the same recorded inputs and measure a multi-message layout without dispatching the actions a model predicts. Both renderers consume the same frame.
+
+The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Callers import `lattice_agent_parse::parse` directly; the kernel profile and probe modules keep only the agent-owned parts.
+
+Source documents enter the graph through the ingestion routes. File format parsing and incremental chunk sync belong in `lattice-ingest-core`. The shared code AST used during ingestion and retrieval lives in `lattice-code-grammar`.
+
+The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine. Callers import `lattice_content` and `lattice_governance_core` directly, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
+
+The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
+
 ## Kernel vs surface
 
 The kernel is what would still be worth having with no HTTP server attached: the
@@ -42,7 +52,7 @@ process reaches Python compute through. A handler that answers "is this allowed"
 itself has forked `kernel::permission`; a kernel module that knows how a caller
 phrased something has been handed the wrong argument.
 
-## Native tools and optional harness
+## Native tools and the harness
 
 `tools/host.rs` dispatches registered native tools after kernel policy. `tools/pointer.rs` uses the pointer actuator injected by the host; without one it refuses. `tools/safe_io.rs` keeps workspace I/O handle-confined on Unix and Windows. The model-agnostic execution orchestrator lives in `lattice-harness`; do not confuse it with the single-agent profile selection and guided tool loop described below.
 
@@ -168,7 +178,7 @@ through `tools::sandbox::Workspace::resolve`; every write passes
 `content::sanitize::sanitize_write_content`. Do **not** add a permission check —
 the kernel already said yes.
 
-**…a new parse rung?** `parse/action.rs` (or `parse/channel.rs` for a new
+**…a new parse rung?** `lattice-agent-parse/src/parse/action.rs` (or `lattice-agent-parse/src/parse/channel.rs` for a new
 model-family frame). Append it to the ordered chain — cheapest and most literal
 first — and **name it in the returned `repairs` list**. A rung that repairs
 silently is a bug: it hides exactly the weak-model regression the list exists to
@@ -201,8 +211,9 @@ steps may run next.
 
 ## Public API Surface (14.1.1)
 
-`src/lib.rs` exposes only the canonical domain groups (`content`, `kernel`,
-`parse`, `prompts`, `seam`, `surface`, `tools`) and `VERSION`. Every internal
+`src/lib.rs` exposes only the canonical domain groups (`kernel`, `prompts`,
+`seam`, `surface`, `tools`) and `VERSION`; `content` and `parse` are the
+`lattice-content` and `lattice-agent-parse` crates. Every internal
 and external caller imports directly from canonical paths (e.g.,
 `lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`,
 `lattice_agent::surface::looproutes`).

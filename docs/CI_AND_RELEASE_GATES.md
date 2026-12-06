@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-01. Current release: **15.4.0 — Teach by Example**.
+> **Status: canonical** — updated 2026-12-04. Current release: **15.5.0 — Peak Local Engine**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -55,8 +55,8 @@ After `frontend` and `test` pass, both run in parallel:
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
-- **`Rust (lint & core crates)` (`rust-core`)**: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run` + `cargo test --doc` for `lattice-core`, `lattice-retrieval`, `lattice-ingest`, `lattice-jobs`, and `lattice-auth`.
-- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `cargo nextest run` + `cargo test --doc` for `lattice-agent`, `lattice-platform`, `lattice-chat`, and `lattice-host`.
+- **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run` + `cargo test --doc` for `lattice-core`, `lattice-retrieval-engine`, `lattice-retrieval`, `lattice-ingest`, `lattice-ingest-core`, `lattice-code-grammar`, `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-jobs`, and `lattice-auth`.
+- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `cargo nextest run` + `cargo test --doc` for `lattice-agent`, `lattice-platform-state`, `lattice-platform-knowledge`, `lattice-platform-core`, `lattice-platform`, `lattice-chat`, and `lattice-host`.
 
 ### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
@@ -141,6 +141,6 @@ Advisory / scheduled checks:
   missing GitHub Release assets and reject digest conflicts.
 - Dependency audits rely on upstream advisory databases (OSV, npm registry); zero findings means no known advisories rather than formal proof of absence.
 
-The 15.1.0 validation toolchain is Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.
+CI uses Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.
 
 The Docker builder and runtime use digest-pinned Debian 13 (Trixie) images to match the glibc and libstdc++ ABI used by the native Linux ONNX Runtime build. The builder installs GCC 14 C++ development libraries. Smoke verifies shared-library resolution and the host version command in the final image.

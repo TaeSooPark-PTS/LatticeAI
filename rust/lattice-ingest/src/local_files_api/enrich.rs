@@ -1,10 +1,10 @@
-use lattice_core::embeddings::EmbeddingIndexContract;
 use lattice_core::graph_write::types::{ChunkPiece, SuppliedVector};
 use lattice_core::text_models::{TextModels, TextPurpose};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
-pub(crate) use lattice_core::extract::{ExtractKind, Extractor};
+pub(crate) use lattice_extract::{ExtractKind, Extractor};
 
 pub(crate) use super::upload_parse::{
     encode_base64, mime_hint, needs_parse, unwrap_upload_with_visibility,
@@ -16,8 +16,8 @@ pub(crate) async fn parse_document(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Result<Option<Map<String, Value>>, crate::parse::ParseError> {
-    let native = crate::parse::native_parse(filename, bytes).await?;
+) -> Result<Option<Map<String, Value>>, lattice_ingest_core::parse::ParseError> {
+    let native = lattice_ingest_core::parse::native_parse(filename, bytes).await?;
     if native.as_ref().is_some_and(|parsed| {
         parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
     }) {
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn chunk_pieces_carry_strategy_fields() {
-        let pieces = crate::chunk_pieces::chunk_set_for(
+        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
             "hello world from lattice",
             "note.md",
             "text/markdown",
@@ -326,9 +326,13 @@ mod tests {
 
     #[test]
     fn attach_accepts_semantic_provider_vectors_and_rejects_dim_mismatch() {
-        let pieces =
-            crate::chunk_pieces::chunk_set_for("hello world from lattice", "note.txt", "", "note")
-                .children;
+        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
+            "hello world from lattice",
+            "note.txt",
+            "",
+            "note",
+        )
+        .children;
         let semantic_batch = SeamEmbedBatch {
             contract: EmbeddingIndexContract::from_semantic(
                 "huggingface",

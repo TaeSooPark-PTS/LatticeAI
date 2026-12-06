@@ -1,12 +1,12 @@
 use std::path::Path;
 
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 
-use crate::incremental_sync::{
-    commit_incremental_sync, plan_incremental_sync, IncrementalSyncRequest,
-};
 use crate::local_files_api::enrich;
 use crate::worker::{NoteIngestor, NoteSubmission};
+use lattice_ingest_core::incremental_sync::{
+    commit_incremental_sync, plan_incremental_sync, IncrementalSyncRequest,
+};
 
 pub(super) enum Delivered {
     Ingested,
@@ -16,7 +16,7 @@ pub(super) enum Delivered {
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn deliver(
     ingestor: &NoteIngestor,
-    store: Option<&lattice_core::db::Store>,
+    store: Option<&lattice_store::Store>,
     seam: Option<&WorkerSeamClient>,
     root: &Path,
     relative_path: &str,
@@ -28,18 +28,24 @@ pub(super) async fn deliver(
     let uri = absolute.display().to_string();
     let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
     let size = metadata.len();
-    let mtime = crate::pystr::round3(mtime_seconds(&metadata));
-    let stored = store.and_then(|store| crate::fingerprint::lookup(store, &uri));
+    let mtime = lattice_ingest_core::pystr::round3(mtime_seconds(&metadata));
+    let stored = store.and_then(|store| lattice_ingest_core::fingerprint::lookup(store, &uri));
     if let Some(fp) = stored.as_ref() {
         if fp.stamp_matches(size, mtime) {
             return Ok(Delivered::Skipped);
         }
     }
     let bytes = std::fs::read(&absolute).map_err(|error| error.to_string())?;
-    let sha = crate::fingerprint::hash_bytes(&bytes);
+    let sha = lattice_ingest_core::fingerprint::hash_bytes(&bytes);
     if let Some(fp) = stored.as_ref() {
         if fp.hash_matches(&sha) {
-            let _ = crate::fingerprint::restamp(ingestor.graph(), &uri, size, mtime, &sha);
+            let _ = lattice_ingest_core::fingerprint::restamp(
+                ingestor.graph(),
+                &uri,
+                size,
+                mtime,
+                &sha,
+            );
             return Ok(Delivered::Skipped);
         }
     }
@@ -53,7 +59,7 @@ pub(super) async fn deliver(
     }
     let mut note = NoteSubmission::from_watched_file(root, relative_path, &text, Some(watch_id));
     note.metadata.extend(parsed);
-    crate::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
+    lattice_ingest_core::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
     if stored.is_some()
         && try_incremental_sync_async(ingestor, &note, &uri, None, owner, workspace_id).await
     {
@@ -98,8 +104,8 @@ pub(super) async fn deliver_moved_file(
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
-    let sha = crate::fingerprint::hash_bytes(&bytes);
-    crate::fingerprint::attach(&mut note.metadata, meta.len(), mtime, &sha);
+    let sha = lattice_ingest_core::fingerprint::hash_bytes(&bytes);
+    lattice_ingest_core::fingerprint::attach(&mut note.metadata, meta.len(), mtime, &sha);
     if try_incremental_sync_async(ingestor, &note, &uri, Some(&from_uri), owner, workspace_id).await
     {
         return Ok(Delivered::Ingested);

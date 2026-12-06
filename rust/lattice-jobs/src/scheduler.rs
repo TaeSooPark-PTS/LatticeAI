@@ -56,15 +56,18 @@ pub struct Scheduler {
     running: AtomicBool,
     graph: Option<GraphWriter>,
     text_models: TextModels,
+    ledger: Option<Arc<lattice_resource::MemoryLedger>>,
 }
 
 impl Scheduler {
     pub fn new(config: SchedulerConfig) -> Result<Self, JobsError> {
-        let client = Client::builder()
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5))
-            .build()
-            .map_err(|err| JobsError(err.to_string()))?;
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::LocalWorker,
+        )
+        .bypass_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|err| JobsError(err.to_string()))?;
         Ok(Self::with_client(config, client))
     }
 
@@ -82,6 +85,7 @@ impl Scheduler {
             running: AtomicBool::new(false),
             graph: None,
             text_models: TextModels::none(),
+            ledger: None,
         }
     }
 
@@ -92,6 +96,11 @@ impl Scheduler {
 
     pub fn with_text_models(mut self, models: TextModels) -> Self {
         self.text_models = models;
+        self
+    }
+
+    pub fn with_ledger(mut self, ledger: Arc<lattice_resource::MemoryLedger>) -> Self {
+        self.ledger = Some(ledger);
         self
     }
 
@@ -110,6 +119,20 @@ impl Scheduler {
     pub async fn tick(&self) -> TickReport {
         let started = Instant::now();
         let mut report = TickReport::started();
+        if self
+            .ledger
+            .as_ref()
+            .is_some_and(|ledger| ledger.background_paused())
+        {
+            report.ok = true;
+            report.drain = Some(DrainOutcome {
+                detail: Some("paused under memory pressure".into()),
+                ..DrainOutcome::default()
+            });
+            report.duration_ms = started.elapsed().as_millis() as u64;
+            self.record(report.clone());
+            return report;
+        }
         match self.drain().await {
             Ok(outcome) => {
                 report.ok = true;
@@ -263,7 +286,7 @@ impl Scheduler {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("jobs.scheduler", async move {
             self.running.store(true, Ordering::SeqCst);
             tokio::pin!(shutdown);
             loop {
@@ -429,5 +452,56 @@ mod tests {
         let err = JobsError("no client".into());
         assert_eq!(err.to_string(), "no client");
         assert!(format!("{err:?}").contains("JobsError"));
+    }
+
+    struct HeavyResident(u64);
+
+    impl lattice_resource::MemoryConsumer for HeavyResident {
+        fn name(&self) -> &'static str {
+            "heavy_resident"
+        }
+
+        fn class(&self) -> lattice_resource::ConsumerClass {
+            lattice_resource::ConsumerClass::ModelWeights
+        }
+
+        fn resident_bytes(&self) -> u64 {
+            self.0
+        }
+
+        fn reclaimable_bytes(&self) -> u64 {
+            0
+        }
+
+        fn reclaim(&self, _target_bytes: u64, _level: lattice_resource::PressureLevel) -> u64 {
+            0
+        }
+    }
+
+    #[tokio::test]
+    async fn scheduler_pauses_ticks_under_l3_pressure_without_backoff() {
+        let ledger = Arc::new(lattice_resource::MemoryLedger::for_host());
+        let allowance = ledger.total_allowance();
+        let resident: Arc<dyn lattice_resource::MemoryConsumer> =
+            Arc::new(HeavyResident(allowance));
+        ledger.register(&resident);
+        ledger.reconcile(allowance, None, Instant::now());
+        assert!(ledger.background_paused());
+
+        let scheduler = Scheduler::new(
+            SchedulerConfig::new("http://127.0.0.1:1")
+                .with_interval(Duration::from_secs(60))
+                .with_history(3),
+        )
+        .expect("scheduler")
+        .with_ledger(ledger);
+        let report = scheduler.tick().await;
+        assert!(report.ok);
+        assert_eq!(
+            report.drain.and_then(|d| d.detail).as_deref(),
+            Some("paused under memory pressure")
+        );
+        assert!(!scheduler.status(QueueCounts::unavailable("x")).backing_off);
+        drop(resident);
     }
 }

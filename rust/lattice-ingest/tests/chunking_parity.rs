@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use lattice_ingest::chunk::{chunk_meta_fields, typed_chunks};
-use lattice_ingest::hashes::{
-    chunk_id, content_id, file_content_hash, identity_hash, sha256_text, text_content_hash,
-    vector_text_hash,
+use lattice_base::pytext::citation_locator;
+use lattice_base::runtime::sha256_text;
+use lattice_ingest_core::chunk::{chunk_meta_fields, typed_chunks};
+use lattice_ingest_core::hashes::{
+    chunk_id, content_id, file_content_hash, identity_hash, text_content_hash, vector_text_hash,
 };
-use lattice_ingest::pages::{citation_locator, page_for_offset, pdf_page_offsets};
-use lattice_ingest::strategy::chunk_strategy_for;
+use lattice_ingest_core::pages::{page_for_offset, pdf_page_offsets};
+use lattice_ingest_core::strategy::chunk_strategy_for;
 use serde_json::{json, Value};
 
 fn golden_dir() -> PathBuf {
@@ -153,7 +154,7 @@ fn offsets_are_character_offsets_not_byte_offsets() {
         let cleaned: Vec<char> = golden["text"]
             .as_str()
             .expect("text")
-            .trim_matches(lattice_ingest::is_py_space)
+            .trim_matches(lattice_base::pytext::is_py_space)
             .chars()
             .collect();
         assert_eq!(

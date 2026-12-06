@@ -2,7 +2,7 @@ use axum::response::Response;
 use lattice_core::viewer_scope::{
     conversation_derived_sql, private_visibility_sql, NODES_V2_OWNER_COLUMNS,
 };
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 use super::store::{Collection, Owner, Sort, Visibility};
 use crate::search_api::handlers::{hybrid_report, HybridRequest};
 use crate::search_api::{detail, RetrievalApiState};
-use crate::service::{scope_matches, Scope};
-use crate::temporal::{SortBy, TemporalRanking};
+use lattice_retrieval_engine::service::{scope_matches, Scope};
+use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

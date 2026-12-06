@@ -421,6 +421,57 @@
     }
    },
    {
+    "architecture": "qwen4_moe",
+    "category": "chat",
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Qwen4",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 32.0,
+     "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+     "recommended_ram_gb": 48.0
+    },
+    "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "id": "llamacpp:unsloth/Qwen4-35B-A3B-GGUF",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "load_strategy": "mlx_vlm",
+    "modality": "multimodal",
+    "model_name": "Qwen4 35B A3B",
+    "name": "Qwen4 35B A3B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "실행 도구에서 관리",
+    "source_company": "Alibaba",
+    "source_country": "중국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-06",
+     "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+     "pipeline_tag": "image-text-to-text",
+     "verified": true
+    }
+   },
+   {
     "architecture": "qwen3_5_moe",
     "category": "chat",
     "download_strategy": "hf_hub",
@@ -1030,6 +1081,57 @@
      "hf_exists": true,
      "hf_last_checked": "2026-08-10",
      "notes": "library_name=mlx, ungated, 3 safetensors shards.",
+     "pipeline_tag": "image-text-to-text",
+     "verified": true
+    }
+   },
+   {
+    "architecture": "qwen4_moe",
+    "category": "chat",
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Qwen4",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 32.0,
+     "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+     "recommended_ram_gb": 48.0
+    },
+    "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "id": "lmstudio:unsloth/Qwen4-35B-A3B-GGUF",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "load_strategy": "mlx_vlm",
+    "modality": "multimodal",
+    "model_name": "Qwen4 35B A3B",
+    "name": "Qwen4 35B A3B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "실행 도구에서 관리",
+    "source_company": "Alibaba",
+    "source_country": "중국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-06",
+     "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
      "pipeline_tag": "image-text-to-text",
      "verified": true
     }
@@ -1696,6 +1798,57 @@
      "hf_last_checked": "2026-11-11",
      "notes": "library_name=mlx, ungated, 5 safetensors shards, mlx-optiq sensitivity-guided mixed 4/8-bit.",
      "pipeline_tag": "text-generation",
+     "verified": true
+    }
+   },
+   {
+    "architecture": "qwen4_moe",
+    "category": "chat",
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Qwen4",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 32.0,
+     "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+     "recommended_ram_gb": 48.0
+    },
+    "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "load_strategy": "mlx_vlm",
+    "modality": "multimodal",
+    "model_name": "Qwen4 35B A3B",
+    "name": "Qwen4 35B A3B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "35.2GB",
+    "source_company": "Alibaba",
+    "source_country": "중국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-06",
+     "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+     "pipeline_tag": "image-text-to-text",
      "verified": true
     }
    },
@@ -2928,6 +3081,57 @@
     }
    },
    {
+    "architecture": "qwen4_moe",
+    "category": "chat",
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Qwen4",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 32.0,
+     "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+     "recommended_ram_gb": 48.0
+    },
+    "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "id": "omlx:mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "load_strategy": "mlx_vlm",
+    "modality": "multimodal",
+    "model_name": "Qwen4 35B A3B",
+    "name": "Qwen4 35B A3B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "35.2GB",
+    "source_company": "Alibaba",
+    "source_country": "중국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-06",
+     "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+     "pipeline_tag": "image-text-to-text",
+     "verified": true
+    }
+   },
+   {
     "architecture": "qwen3_5_moe",
     "category": "chat",
     "download_strategy": "hf_hub",
@@ -3542,6 +3746,57 @@
     }
    },
    {
+    "architecture": "qwen4_moe",
+    "category": "chat",
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Qwen4",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 32.0,
+     "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+     "recommended_ram_gb": 48.0
+    },
+    "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+    "id": "vllm:Qwen/Qwen4-35B-A3B",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "load_strategy": "mlx_vlm",
+    "modality": "multimodal",
+    "model_name": "Qwen4 35B A3B",
+    "name": "Qwen4 35B A3B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "실행 도구에서 관리",
+    "source_company": "Alibaba",
+    "source_country": "중국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-06",
+     "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+     "pipeline_tag": "image-text-to-text",
+     "verified": true
+    }
+   },
+   {
     "architecture": "qwen3_5_moe",
     "category": "chat",
     "download_strategy": "hf_hub",
@@ -3801,6 +4056,7 @@
   "openai/gpt-oss-20b": "6cee5e81ee83917806bbde320786a8fb61efebee",
   "unsloth/Qwen3.5-9B-GGUF": "3885219b6810b007914f3a7950a8d1b469d598a5",
   "unsloth/Qwen3.8-27B-GGUF": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+  "unsloth/Qwen4-35B-A3B-GGUF": "85a51187d937d87d799be9a10fa30732ee31432c",
   "unsloth/gemma-4-26B-A4B-it-GGUF": "c099eb48e663fd284577b04978a94ffccb261841"
  },
  "hf_pinned_sha256": {},
@@ -4164,6 +4420,41 @@
    "ollama": "hf.co/ggml-org/Qwen3.8-27B-GGUF:Q4_K_M",
    "omlx": "mlx-community--Qwen3.8-27B-4bit",
    "vllm": "Qwen/Qwen3.8-27B"
+  },
+  "mlx-community--qwen4-35b-a3b-oq4e-mtp": {
+   "llamacpp": "unsloth/Qwen4-35B-A3B-GGUF",
+   "lmstudio": "unsloth/Qwen4-35B-A3B-GGUF",
+   "local_mlx": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "omlx": "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+   "vllm": "Qwen/Qwen4-35B-A3B"
+  },
+  "mlx-community/qwen4-35b-a3b-oq4e-mtp": {
+   "llamacpp": "unsloth/Qwen4-35B-A3B-GGUF",
+   "lmstudio": "unsloth/Qwen4-35B-A3B-GGUF",
+   "local_mlx": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "omlx": "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+   "vllm": "Qwen/Qwen4-35B-A3B"
+  },
+  "qwen4-35b-a3b": {
+   "llamacpp": "unsloth/Qwen4-35B-A3B-GGUF",
+   "lmstudio": "unsloth/Qwen4-35B-A3B-GGUF",
+   "local_mlx": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "omlx": "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+   "vllm": "Qwen/Qwen4-35B-A3B"
+  },
+  "qwen4-35b-a3b-4bit": {
+   "llamacpp": "unsloth/Qwen4-35B-A3B-GGUF",
+   "lmstudio": "unsloth/Qwen4-35B-A3B-GGUF",
+   "local_mlx": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "omlx": "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+   "vllm": "Qwen/Qwen4-35B-A3B"
+  },
+  "unsloth/qwen4-35b-a3b-gguf": {
+   "llamacpp": "unsloth/Qwen4-35B-A3B-GGUF",
+   "lmstudio": "unsloth/Qwen4-35B-A3B-GGUF",
+   "local_mlx": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "omlx": "mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+   "vllm": "Qwen/Qwen4-35B-A3B"
   }
  },
  "model_provenance_by_family": {
@@ -4951,6 +5242,57 @@
     "hf_last_checked": "2026-11-11",
     "notes": "library_name=mlx, ungated, 5 safetensors shards, mlx-optiq sensitivity-guided mixed 4/8-bit.",
     "pipeline_tag": "text-generation",
+    "verified": true
+   }
+  },
+  {
+   "architecture": "qwen4_moe",
+   "category": "chat",
+   "download_strategy": "hf_hub",
+   "execution_method": "내 컴퓨터에서만 실행",
+   "family": "Qwen4",
+   "hardware": {
+    "apple_silicon_pref": true,
+    "cuda_pref": false,
+    "min_ram_gb": 32.0,
+    "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+    "recommended_ram_gb": 48.0
+   },
+   "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+   "license": "apache-2.0",
+   "lifecycle": "recommended",
+   "load_strategy": "mlx_vlm",
+   "modality": "multimodal",
+   "model_name": "Qwen4 35B A3B",
+   "name": "Qwen4 35B A3B",
+   "pullable": true,
+   "quantization": "4bit",
+   "recommended_default": false,
+   "role": "chat",
+   "run_location": "내 컴퓨터에서만 실행",
+   "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+   "size": "35.2GB",
+   "source_company": "Alibaba",
+   "source_country": "중국",
+   "source_display_order": [
+    "source_country",
+    "source_company",
+    "execution_method",
+    "internet_requirement",
+    "model_name"
+   ],
+   "tag": "local-vlm",
+   "task": "chat",
+   "verification": {
+    "has_config": true,
+    "has_tokenizer": true,
+    "has_weights_hint": true,
+    "hf_exists": true,
+    "hf_last_checked": "2026-12-06",
+    "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+    "pipeline_tag": "image-text-to-text",
     "verified": true
    }
   },
@@ -7554,6 +7896,57 @@
    }
   },
   {
+   "architecture": "qwen4_moe",
+   "category": "chat",
+   "download_strategy": "hf_hub",
+   "execution_method": "내 컴퓨터에서만 실행",
+   "family": "Qwen4",
+   "hardware": {
+    "apple_silicon_pref": true,
+    "cuda_pref": false,
+    "min_ram_gb": 32.0,
+    "notes": "Qwen4 35B-A3B multimodal MoE (20B Engram + MTP); recommended for 48GB+ RAM, runs on 32GB with SSD Engram offload (UD-IQ4_XS / oQ4e-mtp) and llama.cpp b12977+.",
+    "recommended_ram_gb": 48.0
+   },
+   "hf_repo_id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "id": "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+   "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+   "license": "apache-2.0",
+   "lifecycle": "recommended",
+   "load_strategy": "mlx_vlm",
+   "modality": "multimodal",
+   "model_name": "Qwen4 35B A3B",
+   "name": "Qwen4 35B A3B",
+   "pullable": true,
+   "quantization": "4bit",
+   "recommended_default": false,
+   "role": "chat",
+   "run_location": "내 컴퓨터에서만 실행",
+   "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+   "size": "35.2GB",
+   "source_company": "Alibaba",
+   "source_country": "중국",
+   "source_display_order": [
+    "source_country",
+    "source_company",
+    "execution_method",
+    "internet_requirement",
+    "model_name"
+   ],
+   "tag": "local-vlm",
+   "task": "chat",
+   "verification": {
+    "has_config": true,
+    "has_tokenizer": true,
+    "has_weights_hint": true,
+    "hf_exists": true,
+    "hf_last_checked": "2026-12-06",
+    "notes": "Multimodal Qwen4 MoE (35B/3B active + 20B Engram + MTP); Apache-2.0.",
+    "pipeline_tag": "image-text-to-text",
+    "verified": true
+   }
+  },
+  {
    "architecture": "qwen3_5_moe",
    "category": "chat",
    "download_strategy": "hf_hub",
@@ -7766,6 +8159,11 @@
   "google/gemma-4-12b-it",
   "llamacpp:ggml-org/Qwen3.6-27B-GGUF",
   "llamacpp:ggml-org/Qwen3.6-35B-A3B-GGUF",
+  "llamacpp:unsloth/Qwen4-35B-A3B-GGUF",
+  "lmstudio:unsloth/Qwen4-35B-A3B-GGUF",
+  "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+  "omlx:mlx-community--Qwen4-35B-A3B-oQ4e-mtp",
+  "vllm:Qwen/Qwen4-35B-A3B",
   "llamacpp:ggml-org/Qwen3.8-27B-GGUF",
   "llamacpp:ggml-org/embeddinggemma-2-GGUF",
   "llamacpp:ggml-org/embeddinggemma-300m-GGUF",

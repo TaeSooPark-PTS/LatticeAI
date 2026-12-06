@@ -3,11 +3,11 @@ mod common;
 
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::graph_write::types::IngestContentRequest;
 use lattice_core::graph_write::{GraphWriter, RevisionReplace};
-use lattice_retrieval::temporal::TemporalRanking;
-use lattice_retrieval::{retrieve_context_for_generation, DocumentContextRequest};
+use lattice_retrieval_engine::temporal::TemporalRanking;
+use lattice_retrieval_engine::{retrieve_context_for_generation, DocumentContextRequest};
+use lattice_store::Store;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -212,7 +212,7 @@ fn document_context_runs_the_temporal_pipeline_only_when_asked() {
             &DocumentContextRequest {
                 query: query.into(),
                 include_self_model: false,
-                now_secs: lattice_core::parse_iso(Some("2026-11-26T12:00:00")).unwrap(),
+                now_secs: lattice_base::pytext::parse_iso(Some("2026-11-26T12:00:00")).unwrap(),
                 temporal,
                 ..DocumentContextRequest::default()
             },

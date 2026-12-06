@@ -53,7 +53,7 @@ POST /api/permission-mode
 | `rust/lattice-agent/src/kernel/mode.rs` | 네이티브 모드 결정표 |
 | `rust/lattice-agent/src/kernel/permission.rs` 및 `kernel/breaker.rs` | 순서가 정해진 승인 판단 및 모드 불변 서킷 브레이커 |
 | `rust/lattice-agent/src/kernel/agentloop/{planning.rs,gates.rs}` | 실행 계획 및 도구 게이트 |
-| `rust/lattice-platform/src/workspaceos/permission_mode.rs` | 설정 경로 및 `permission_mode.json` 원자적 저장 |
+| `rust/lattice-platform-core/src/workspaceos/permission_mode.rs` | 설정 경로 및 `permission_mode.json` 원자적 저장 |
 | `rust/lattice-platform/src/toolsurface/tools/shell.rs` | 명령 디스패치 전 커널 서킷 브레이커 적용 |
 | `frontend/src/components/PermissionModePanel.tsx` 및 `frontend/src/lib/permissionCopy.ts` | 설정 화면과 문구 |
 

@@ -1,0 +1,31 @@
+[package]
+name = "lattice-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lattice-engine"
+path = "src/bin/lattice-engine.rs"
+
+[features]
+default = []
+native-llama = ["lattice-engine-sys/native-llama"]
+
+[dependencies]
+lattice-base = { workspace = true }
+lattice-engine-sys = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-ipc-proto = { workspace = true }
+lattice-resource = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

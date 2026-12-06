@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use lattice_harness::policy::{DefaultPolicyEngine, PolicyConfig};
+use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_harness_api::security::PolicyEngine;
 
 pub fn policy(root: &Path) -> Arc<dyn PolicyEngine> {

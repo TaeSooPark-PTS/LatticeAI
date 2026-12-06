@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_harness::engines::{EmbeddedSlot, Loaded};
 use lattice_harness_api::engine::{Engine, EngineId};
 use lattice_harness_api::perception::{
     DocumentParseRequest, DocumentParser, PageLayout, ParsedDocument, TableGrid,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_resource::engines::{EmbeddedSlot, Loaded};
 use pdfium_render::prelude::*;
 
 use install::{locate, verify, LibrarySource, PDFIUM_LIBRARY_ENV};

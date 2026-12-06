@@ -10,9 +10,9 @@ use crate::kernel::permission::block_reason_for_tool;
 use crate::kernel::policy::{risk_level, ToolPolicy};
 use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
-use crate::parse::pystr::{is_truthy, py_str};
 use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
+use lattice_agent_parse::parse::pystr::{is_truthy, py_str};
 
 fn without_content(args: &Map<String, Value>) -> Value {
     Value::Object(
@@ -388,7 +388,7 @@ impl Runtime {
                         }
                     });
                 let (cleaned, meta) =
-                    crate::content::sanitize::sanitize_write_content(&target, content, &request);
+                    lattice_content::sanitize::sanitize_write_content(&target, content, &request);
                 if meta.sanitized {
                     let mut rewritten = args.clone();
                     rewritten.insert("content".into(), json!(cleaned));

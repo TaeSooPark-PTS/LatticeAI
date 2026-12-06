@@ -2,21 +2,21 @@ use serde_json::{json, Map, Value};
 
 use super::*;
 use crate::kernel::agentloop::{RunRequest, Runtime};
-use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::AgentRunContext;
 use crate::seam::worker::{Completion, WorkerError};
 use crate::tools::catalog::{ArgKind, CatalogEntry};
+use lattice_agent_parse::profile::AgentProfile;
 
 pub(super) fn clean_reply(text: &str) -> String {
-    match crate::parse::channel::channel_payload(text) {
+    match lattice_agent_parse::parse::channel::channel_payload(text) {
         Some(payload) => strip_control_tokens(&payload),
         None => strip_control_tokens(text),
     }
 }
 
 pub(super) fn usable_body(value: &str) -> bool {
-    !crate::content::sanitize::looks_like_reasoning_preamble(value)
-        && !crate::content::sanitize::looks_like_refusal(value)
+    !lattice_content::sanitize::looks_like_reasoning_preamble(value)
+        && !lattice_content::sanitize::looks_like_refusal(value)
 }
 
 pub(super) fn usable_line(value: &str, action: &str, arg: &str, request: &str) -> bool {
@@ -107,6 +107,7 @@ impl Runtime {
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: crate::prompts::guided::MENU_QUESTION,
                     context: &context,
                     max_tokens,
@@ -244,6 +245,7 @@ impl Runtime {
                     .worker
                     .llm(Completion {
                         model_id,
+                        history: &[],
                         message: &question,
                         context: &context,
                         max_tokens,
@@ -259,7 +261,7 @@ impl Runtime {
                 } else {
                     match spec.kind {
                         ArgKind::Line => parse_line(&reply),
-                        ArgKind::Text => crate::content::sanitize::extract_file_content(
+                        ArgKind::Text => lattice_content::sanitize::extract_file_content(
                             &reply,
                             args.get("path").and_then(Value::as_str).unwrap_or_default(),
                         ),
@@ -299,7 +301,7 @@ impl Runtime {
                             ("arg", json!(spec.name)),
                             (
                                 "answer",
-                                json!(crate::parse::pystr::char_slice(&cleaned, 60)),
+                                json!(lattice_agent_parse::parse::pystr::char_slice(&cleaned, 60)),
                             ),
                         ],
                     );
@@ -331,7 +333,10 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_defaulted",
-                        &[("answer", json!(crate::parse::pystr::char_slice(&value, 60)))],
+                        &[(
+                            "answer",
+                            json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                        )],
                     );
                     value = suggested.clone();
                 }
@@ -342,7 +347,10 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_from_request",
-                        &[("answer", json!(crate::parse::pystr::char_slice(&value, 60)))],
+                        &[(
+                            "answer",
+                            json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                        )],
                     );
                     value = suggested.clone();
                 }
@@ -374,7 +382,10 @@ impl Runtime {
                         ctx.trace.decision(
                             "execute",
                             "guided_term_from_request",
-                            &[("answer", json!(crate::parse::pystr::char_slice(&value, 60)))],
+                            &[(
+                                "answer",
+                                json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                            )],
                         );
                         value = term;
                     }
@@ -428,6 +439,7 @@ impl Runtime {
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: crate::prompts::guided::ARG_CHOICE_QUESTION,
                     context: &context,
                     max_tokens,

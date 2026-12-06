@@ -3,15 +3,15 @@ pub mod plan;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodRouter};
 use axum::{Json, Router};
-use lattice_core::{parse_iso, CoreError};
+use lattice_store::CoreError;
 
+pub(crate) use lattice_retrieval_engine::clock::naive_local_now;
 use params::{ParamError, RequestParams, MAX_BODY_BYTES};
 use plan::{Endpoint, Plan};
 
@@ -172,20 +172,6 @@ fn retrieval_failed(endpoint: Endpoint, detail: String) -> Response {
         })),
     )
         .into_response()
-}
-
-pub fn naive_local_now() -> f64 {
-    let since_epoch = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let utc_secs = since_epoch.as_secs() as i64;
-    let fraction = f64::from(since_epoch.subsec_nanos()) / 1e9;
-    naive_local_secs(utc_secs).unwrap_or(utc_secs as f64) + fraction
-}
-
-fn naive_local_secs(utc_secs: i64) -> Option<f64> {
-    let iso = lattice_core::graph_write::clock::local_iso_for(utc_secs)?;
-    parse_iso(Some(&iso))
 }
 
 #[cfg(test)]
@@ -434,22 +420,5 @@ mod tests {
         let (status, body) = call(&path, Method::GET, "/rust/history", "");
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, serde_json::json!([]));
-    }
-
-    #[test]
-    fn the_clock_lands_within_one_local_offset_of_utc() {
-        let now = naive_local_now();
-        let utc = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("epoch")
-            .as_secs_f64();
-        assert!(
-            (now - utc).abs() <= 14.0 * 3600.0 + 5.0,
-            "naive local now {now} is nowhere near utc {utc}"
-        );
-        assert!(now > 1_700_000_000.0);
-        let local = naive_local_secs(1_785_585_600).expect("unix hosts convert");
-        assert_eq!((local - 1_785_585_600.0) % 60.0, 0.0);
-        assert!(naive_local_secs(0).is_some());
     }
 }

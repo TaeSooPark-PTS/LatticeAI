@@ -9,7 +9,7 @@ use lattice_agent::tools::{CallScope, NativeCall, NativeTools, ToolConfig, ToolH
 use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_platform::governance::hooks::{self, HooksState, HooksStore, NativeHookSink};
-use lattice_platform::governance::review_queue::GovernanceState;
+use lattice_platform_state::review_queue::GovernanceState;
 use serde_json::{json, Value};
 
 const OWNER: &str = "owner@lattice.test";

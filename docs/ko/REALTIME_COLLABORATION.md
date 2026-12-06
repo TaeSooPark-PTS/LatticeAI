@@ -2,7 +2,7 @@
 
 # Lattice AI 실시간 협업 (Realtime Collaboration)
 
-실시간 협업(Realtime Collaboration)은 Lattice AI 워크스페이스에 라이브 **프레즌스(presence)** 레지스트리와 **활동 피드(activity feed)**를 제공하는 하위 시스템입니다. v2.2.0부터는 에이전트, 인계(handoff), 검토, 워크플로, 플러그인, 재시도, 실패에 대한 워크스페이스 스코프 실행 관측성도 함께 전달합니다. 이 기능은 11.6.0부터 Rust에서 네이티브로 구현된 인프로세스 pub/sub 버스인 [`RealtimeBus`](../../rust/lattice-platform/src/workspaceos/realtime.rs)를 통해 Server-Sent Events(SSE)로 전송됩니다.
+실시간 협업(Realtime Collaboration)은 Lattice AI 워크스페이스에 라이브 **프레즌스(presence)** 레지스트리와 **활동 피드(activity feed)**를 제공하는 하위 시스템입니다. v2.2.0부터는 에이전트, 인계(handoff), 검토, 워크플로, 플러그인, 재시도, 실패에 대한 워크스페이스 스코프 실행 관측성도 함께 전달합니다. 이 기능은 11.6.0부터 Rust에서 네이티브로 구현된 인프로세스 pub/sub 버스인 [`RealtimeBus`](../../rust/lattice-platform-core/src/workspaceos/realtime.rs)를 통해 Server-Sent Events(SSE)로 전송됩니다.
 
 설계 목표는 새로운 전송 프로토콜이나 외부 의존성, 혹은 두 번째 이벤트 시스템을 추가하지 않고도 "지금 워크스페이스에서 무슨 일이 일어나고 있는가"(워크스페이스 생성, 그래프 인덱싱, 에이전트 및 워크플로 실행, 플러그인 활성화, 현재 접속자)를 실시간으로 표면화하는 것입니다.
 

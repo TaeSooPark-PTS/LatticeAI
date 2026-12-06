@@ -6,20 +6,21 @@ use lattice_agent::kernel::agentloop::execution::{
 };
 use lattice_agent::kernel::agentloop::Runtime;
 use lattice_agent::kernel::policy::ToolPolicy;
-use lattice_agent::kernel::probe::{
-    cached, measure, score_action, store, verdict_for, ActionScore, ProbeConfig,
-};
-use lattice_agent::kernel::profile::{COMPACT, GUIDED, STANDARD};
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::kernel::transcript::rag_grounding::{
     build_evidence_card, extract_evidence_passages, verify_grounded_answer, GroundingDefect,
 };
 use lattice_agent::kernel::transcript::{compact_transcript, distill_step_result};
-use lattice_agent::parse::action::extract_action_details;
 use lattice_agent::prompts::signature;
 use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::catalog::{coerce_and_unwrap_args, entry_for, native_entries};
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent::{
+    kernel::probe::cached, kernel::probe::measure, kernel::probe::store, kernel::probe::ProbeConfig,
+};
+use lattice_agent_parse::parse::action::extract_action_details;
+use lattice_agent_parse::probe::{score_action, verdict_for, ActionScore};
+use lattice_agent_parse::profile::{COMPACT, GUIDED, STANDARD};
 use serde_json::{json, Map, Value};
 
 fn scratch(name: &str) -> tempfile::TempDir {

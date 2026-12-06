@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
@@ -191,8 +191,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 Implementation: since v11.6.0 the single entry point is Rust's native ingest
 door (`lattice-ingest` → `lattice_core::graph_write`), which normalizes files,
 local folders, URLs, browser tabs, and text into this shape.
-Routing constants, content hashing, and extraction quality scoring live in
-`lattice-ingest`; the Python `lattice_brain/` package was removed in 15.3.0.
+The HTTP routes live in `lattice-ingest`. The route handlers use content hashes and extraction quality scores from `lattice-ingest-core`. The Python `lattice_brain/` package was removed in 15.3.0.
 
 ---
 

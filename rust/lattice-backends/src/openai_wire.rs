@@ -211,6 +211,31 @@ pub fn build_body(
     if let Some(seed) = request.sampling.seed {
         body.insert("seed".into(), json!(seed));
     }
+    if let Some(presence_penalty) = request.sampling.presence_penalty {
+        body.insert("presence_penalty".into(), json!(presence_penalty));
+    }
+    if options.backend == "llamacpp" {
+        if let Some(top_k) = request.sampling.top_k {
+            body.insert("top_k".into(), json!(top_k));
+        }
+        if let Some(min_p) = request.sampling.min_p {
+            body.insert("min_p".into(), json!(min_p));
+        }
+        if let Some(repeat) = request.sampling.repeat_penalty {
+            body.insert("repeat_penalty".into(), json!(repeat.penalty));
+            if let Some(last_n) = repeat.last_n {
+                body.insert("repeat_last_n".into(), json!(last_n));
+            }
+        }
+        if let Some(dry) = request.sampling.dry {
+            body.insert("dry_multiplier".into(), json!(dry.multiplier));
+            body.insert("dry_base".into(), json!(dry.base));
+            body.insert("dry_allowed_length".into(), json!(dry.allowed_length));
+            if let Some(last_n) = dry.penalty_last_n {
+                body.insert("dry_penalty_last_n".into(), json!(last_n));
+            }
+        }
+    }
     if stream {
         body.insert("stream_options".into(), json!({"include_usage": true}));
     }
@@ -415,7 +440,7 @@ pub async fn execute(
                     return Ok(false);
                 }
                 accumulator.feed(&chunk, sink);
-                Ok(true)
+                Ok(sink.is_none_or(|s| s.should_continue()))
             }
             Err(error) => Err(HarnessError::backend(
                 core.backend,

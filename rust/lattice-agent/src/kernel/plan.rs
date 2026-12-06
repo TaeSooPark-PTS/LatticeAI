@@ -1,7 +1,7 @@
 use serde_json::{json, Map, Value};
 
-use crate::parse::inference::{infer_file_target, infer_project_manifest};
-use crate::parse::pystr::{char_slice, is_truthy, py_str};
+use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
+use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
 
 const FILE_CREATE_PLAN_ACTIONS: [&str; 2] = ["generate_file", "write_file"];
 

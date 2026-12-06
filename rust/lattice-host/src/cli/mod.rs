@@ -102,7 +102,7 @@ impl Gateway {
             .map(str::to_owned)
             .or_else(|| env("LATTICEAI_HOST_PORT"))
             .or_else(|| env("LATTICEAI_PORT"))
-            .unwrap_or_else(|| lattice_host::supervisor::DEFAULT_PORT.to_string());
+            .unwrap_or_else(|| lattice_supervisor::DEFAULT_PORT.to_string());
         let port = port
             .parse::<u16>()
             .ok()
@@ -110,13 +110,15 @@ impl Gateway {
             .ok_or_else(|| usage("port must be a number from 1 to 65535"))?;
         let origin = Url::parse(&format!("http://{host}:{port}"))
             .map_err(|_| usage("host must be a bare host"))?;
-        let client = Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(5))
-            .read_timeout(Duration::from_secs(120))
-            .build()
-            .map_err(failure)?;
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::LocalService,
+        )
+        .refuse_redirects()
+        .bypass_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .read_timeout(Duration::from_secs(120))
+        .build()
+        .map_err(failure)?;
         Ok(Self {
             client,
             origin,

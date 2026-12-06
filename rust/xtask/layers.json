@@ -1,0 +1,140 @@
+{
+  "schema": "lattice.layers.v1",
+  "crates": {
+    "lattice-harness-api": { "layer": "L0", "enforce": true },
+    "lattice-sys": { "layer": "L0", "enforce": true },
+    "lattice-engine-sys": { "layer": "L0", "enforce": true },
+    "lattice-render": { "layer": "L0", "enforce": true },
+    "lattice-base": { "layer": "L0", "enforce": true },
+    "lattice-ipc-proto": { "layer": "L0", "enforce": true },
+    "lattice-code-grammar": { "layer": "L0", "enforce": true },
+    "lattice-hnsw": { "layer": "L0", "enforce": true },
+    "lattice-model-manifest": { "layer": "L0", "enforce": true },
+    "lattice-agent-parse": { "layer": "L0", "enforce": true },
+    "lattice-core": { "layer": "L1", "enforce": true },
+    "lattice-extract": { "layer": "L1", "enforce": true },
+    "lattice-graph-integrity": { "layer": "L1", "enforce": true },
+    "lattice-store": { "layer": "L0", "enforce": true },
+    "lattice-auth": { "layer": "L1", "enforce": true },
+    "lattice-governance-core": { "layer": "L1", "enforce": true },
+    "lattice-content": { "layer": "L1", "enforce": true },
+    "lattice-resource": { "layer": "L1", "enforce": true },
+    "lattice-audit": { "layer": "L2", "enforce": true },
+    "lattice-agent": { "layer": "L2", "enforce": true },
+    "lattice-agent-tools": { "layer": "L2", "enforce": true },
+    "lattice-backends": { "layer": "L2", "enforce": true },
+    "lattice-engine": { "layer": "L2", "enforce": true },
+    "lattice-inference": { "layer": "L0", "enforce": true },
+    "lattice-computer": { "layer": "L2", "enforce": true },
+    "lattice-harness": { "layer": "L2", "enforce": true },
+    "lattice-ingest": { "layer": "L3", "enforce": true },
+    "lattice-ingest-core": { "layer": "L2", "enforce": true },
+    "lattice-ipc": { "layer": "L2", "enforce": true },
+    "lattice-jobs": { "layer": "L2", "enforce": true },
+    "lattice-memory": { "layer": "L2", "enforce": true },
+    "lattice-rag": { "layer": "L3", "enforce": true },
+    "lattice-retrieval": { "layer": "L3", "enforce": true },
+    "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
+    "lattice-retrieval-state": { "layer": "L2", "enforce": true },
+    "lattice-api-brain": { "layer": "L3", "enforce": true },
+    "lattice-api-memory": { "layer": "L3", "enforce": true },
+    "lattice-sandbox": { "layer": "L2", "enforce": true },
+    "lattice-platform": { "layer": "L3", "enforce": true },
+    "lattice-platform-tools": { "layer": "L3", "enforce": true },
+    "lattice-platform-core": { "layer": "L3", "enforce": true },
+    "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
+    "lattice-platform-state": { "layer": "L2", "enforce": true },
+    "lattice-chat-core": { "layer": "L2", "enforce": true },
+    "lattice-chat": { "layer": "L3", "enforce": true },
+    "lattice-gateway-core": { "layer": "L3", "enforce": true },
+    "lattice-supervisor": { "layer": "L3", "enforce": true },
+    "lattice-harness-support": { "layer": "L3", "enforce": true },
+    "lattice-host": { "layer": "L4", "enforce": true },
+    "lattice-bench": { "layer": "Dev", "enforce": true },
+    "lattice-perf": { "layer": "Dev", "enforce": true },
+    "lattice-retrieval-eval": { "layer": "Dev", "enforce": true },
+    "xtask": { "layer": "Dev", "enforce": true }
+  },
+  "allow_dev": [
+    {
+      "from": "lattice-rag",
+      "to": "lattice-retrieval-eval",
+      "reason": "recall tests build the default RAG evaluation fixture from lattice-retrieval-eval::rag_eval"
+    },
+    {
+      "from": "lattice-host",
+      "to": "lattice-retrieval-eval",
+      "reason": "section 16 verification suite runs separated RAG evaluation from lattice-retrieval-eval"
+    },
+    {
+      "from": "lattice-agent",
+      "to": "lattice-harness",
+      "reason": "seam golden tests route agent completions through the inference gateway"
+    },
+    {
+      "from": "lattice-render",
+      "to": "lattice-ingest-core",
+      "reason": "render round-trip tests parse rendered documents via lattice-ingest-core"
+    },
+    {
+      "from": "lattice-computer",
+      "to": "lattice-harness",
+      "reason": "computer integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-memory",
+      "to": "lattice-harness",
+      "reason": "memory integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-sandbox",
+      "to": "lattice-harness",
+      "reason": "sandbox integration tests use harness runtime helpers"
+    },
+    {
+      "from": "lattice-backends",
+      "to": "lattice-harness",
+      "reason": "backend contract tests use harness mock and strategy helpers"
+    },
+    {
+      "from": "lattice-platform",
+      "to": "lattice-platform-tools",
+      "reason": "workflow designer inspector and integration parity tests exercise toolsurface alongside governance"
+    },
+    {
+      "from": "lattice-platform",
+      "to": "lattice-platform-core",
+      "reason": "integration parity tests exercise governance and toolsurface routes alongside core workspace and admin surfaces"
+    },
+    {
+      "from": "lattice-platform",
+      "to": "lattice-platform-knowledge",
+      "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
+    },
+    {
+      "from": "lattice-retrieval",
+      "to": "lattice-api-memory",
+      "reason": "integration parity tests exercise memory and command center routes alongside search and knowledge graph surfaces"
+    },
+    {
+      "from": "lattice-retrieval",
+      "to": "lattice-api-brain",
+      "reason": "integration parity tests exercise brain, chronicle, garden, and evidence routes alongside memory and command center surfaces"
+    },
+    {
+      "from": "lattice-chat-core",
+      "to": "lattice-harness",
+      "reason": "unit tests route chat turns and cloud providers through GatewayFactory"
+    },
+    {
+      "from": "lattice-graph-integrity",
+      "to": "lattice-core",
+      "reason": "fault-injection integration tests bootstrap the graph schema from lattice-core"
+    },
+    {
+      "from": "lattice-hnsw",
+      "to": "lattice-core",
+      "reason": "snapshot unit tests bootstrap the v15 SQLite schema from lattice-core"
+    }
+  ]
+}

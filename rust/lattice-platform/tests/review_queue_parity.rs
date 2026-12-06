@@ -4,7 +4,6 @@ mod review_queue_harness;
 use lattice_platform::governance::automation;
 use lattice_platform::governance::change_proposals;
 use lattice_platform::governance::hooks;
-use lattice_platform::governance::review_queue;
 use review_queue_harness::{fragment, to_openapi, Install};
 
 #[tokio::test]
@@ -40,7 +39,7 @@ fn mounted_routes_match_the_committed_contract() {
         .iter()
         .map(|v| v.as_str().unwrap().to_string())
         .collect();
-    let mut actual: Vec<String> = review_queue::MOUNTED
+    let mut actual: Vec<String> = lattice_platform_state::review_queue::MOUNTED
         .iter()
         .chain(change_proposals::MOUNTED)
         .chain(automation::MOUNTED)

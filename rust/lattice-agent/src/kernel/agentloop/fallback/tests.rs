@@ -13,7 +13,7 @@ async fn the_compact_fallback_writes_the_planned_files_without_json() {
         "# the file body",
     ])
     .await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.permission_mode = Some("trusted".into());
     let mut ctx = harness.context();
     ctx.plan = json!({"goal": "make a note", "steps": [
@@ -41,7 +41,7 @@ async fn the_compact_fallback_writes_the_planned_files_without_json() {
 #[tokio::test]
 async fn a_repeated_reply_buys_exactly_one_extra_attempt() {
     let mut harness = harness(&["prose", "prose", "prose", "prose", FINAL]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     harness
         .runtime
@@ -74,7 +74,7 @@ async fn a_repeated_reply_buys_exactly_one_extra_attempt() {
 #[tokio::test]
 async fn the_extra_attempt_is_bought_once_and_never_again() {
     let mut harness = harness(&["prose"; 9]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     harness
         .runtime
@@ -226,7 +226,7 @@ async fn the_direct_path_regenerates_once_and_writes_the_better_candidate() {
         document,
     ])
     .await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.permission_mode = Some("trusted".into());
     let mut ctx = harness.context();
     ctx.plan = json!({"goal": "make a page", "steps": [
@@ -272,7 +272,7 @@ async fn content_the_sanitize_pass_can_extract_costs_no_regeneration() {
             &mut ctx,
             &harness.request,
             None,
-            crate::kernel::profile::COMPACT,
+            lattice_agent_parse::profile::COMPACT,
         )
         .await
         .expect("direct path");
@@ -303,7 +303,7 @@ async fn a_repeated_direct_path_reply_buys_one_more_generation_and_names_it() {
             &mut ctx,
             &harness.request,
             None,
-            crate::kernel::profile::COMPACT,
+            lattice_agent_parse::profile::COMPACT,
         )
         .await
         .expect("direct path");
@@ -360,7 +360,7 @@ async fn the_standard_profile_never_spends_a_regeneration() {
             &mut ctx,
             &harness.request,
             None,
-            crate::kernel::profile::STANDARD,
+            lattice_agent_parse::profile::STANDARD,
         )
         .await
         .expect("direct path");
@@ -374,7 +374,7 @@ async fn the_standard_profile_never_spends_a_regeneration() {
 #[tokio::test]
 async fn the_fallback_writes_nothing_when_the_plan_names_nothing() {
     let mut harness = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     harness
         .runtime
@@ -398,7 +398,7 @@ async fn the_direct_path_runs_the_plans_read_before_it_writes() {
         "# 요약\n\nLatticeAI는 로컬 우선 에이전트입니다.\n",
     ])
     .await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.permission_mode = Some("trusted".into());
     harness.request.message = "README.md 첫 문단을 요약해 notes/summary.md로 저장해줘".into();
     harness.worker.tool_bodies.lock().expect("lock").insert(
@@ -449,7 +449,7 @@ async fn the_direct_path_runs_the_plans_read_before_it_writes() {
 #[tokio::test]
 async fn a_plan_that_names_no_file_runs_its_own_step_instead_of_nothing() {
     let mut harness = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.request.message =
         "이 폴더에 어떤 파일이 있는지 list_dir로 확인하고 파일 개수를 알려줘".into();
     harness.runtime.deps.tool_names.push("list_dir".into());
@@ -502,7 +502,7 @@ async fn a_plan_that_names_no_file_runs_its_own_step_instead_of_nothing() {
 #[tokio::test]
 async fn the_plan_path_never_dispatches_a_name_the_run_has_no_row_for() {
     let mut harness = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     let mut ctx = harness.context();
     ctx.plan = json!({"goal": "g", "steps": [
         {"action": "plan", "args": {"goal": "do it"}},
@@ -527,8 +527,8 @@ async fn the_plan_path_never_dispatches_a_name_the_run_has_no_row_for() {
 #[tokio::test]
 async fn the_plan_path_skips_what_worked_and_never_runs_under_standard() {
     for (profile, expected) in [
-        (crate::kernel::profile::COMPACT, 0),
-        (crate::kernel::profile::STANDARD, 0),
+        (lattice_agent_parse::profile::COMPACT, 0),
+        (lattice_agent_parse::profile::STANDARD, 0),
     ] {
         let mut harness = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
         harness.runtime.deps.agent_profile = Some(profile);
@@ -564,7 +564,7 @@ async fn the_plan_path_skips_what_worked_and_never_runs_under_standard() {
 #[tokio::test]
 async fn the_rescue_repairs_the_step_that_failed_or_respects_the_halt() {
     let mut repaired = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    repaired.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    repaired.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     repaired.runtime.deps.tool_names = vec!["grep".into(), "write_file".into()];
     repaired.runtime.deps.policies.tools.insert(
         "grep".into(),
@@ -600,7 +600,7 @@ async fn the_rescue_repairs_the_step_that_failed_or_respects_the_halt() {
     );
 
     let mut bare = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    bare.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    bare.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     bare.runtime.deps.tool_names = vec!["grep".into(), "write_file".into()];
     bare.runtime.deps.policies.tools.insert(
         "grep".into(),
@@ -628,7 +628,7 @@ async fn the_rescue_repairs_the_step_that_failed_or_respects_the_halt() {
     );
 
     let mut again = harness(&["prose one", "prose two", "prose three", "prose four"]).await;
-    again.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    again.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     again.runtime.deps.tool_names = vec!["read_file".into(), "write_file".into()];
     let mut ctx = again.context();
     ctx.plan = json!({"goal": "g", "steps": [

@@ -19,6 +19,17 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.5.0 — Peak Local Engine (2026-12-06)
+
+- 로컬 LLM 엔진 및 멀티모달 Qwen4 35B A3B: 고정 `llama.cpp` 런타임과 `lattice-engine-sys` FFI 바인딩을 `1.1.1`(빌드 `12977`, 커밋 `1579b0254`)으로 업그레이드하고, 멀티모달 **Qwen4 35B A3B**(`unsloth/Qwen4-35B-A3B-GGUF` / `mlx-community/Qwen4-35B-A3B-oQ4e-mtp`)를 `model_catalog.json`에 48 GB+ 플래그십 MoE 추천으로 편입하면서 32 GB 이하(`Qwen3.8 27B` / `Gemma 4 26B A4B`) 및 `Qwen3.6 35B A3B` 호환성을 유지했습니다. 분할 GGUF 보조 샤드 필터, Qwen4 Engram SSD 지연 오프로드(`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), GGUF 헤더 검증 기반 동반 `--lora` 자동 감지(`general.type=adapter` / `adapter.type=lora`)를 연결했습니다. M5 32 GiB 실측(`UD-IQ4_XS` + `mmproj-BF16.gguf` + `qwen4-35b-a3b-multilingual-fix.gguf`): 한국어 장문 간체자·한자 혼입 `0/2,184`자, VLM 이미지 추론 정상, 웜 TTFT 중앙값 `266.9 ms`(콜드 대비 −88.2%), 프리필 `630.2 tok/s`, 디코드 중앙값 `34.62 tok/s`, 최대 `phys_footprint` `3.16 GB`.
+- 기본 활성화 하네스 커널 및 `lattice-engine` FFI 사이드카: `ExecContext`, `InferenceGateway`, 봉인 `HarnessRouter`, `CapabilityStore`, `ReasoningPlanner`, `ConstraintPlanner`, `EngineArbiter`, `ComputeController`를 기본 실행 경로로 승격하고(`LATTICEAI_LEGACY_INFERENCE=1` 비상 스위치 유지), 정적 경계 규칙 9종(`cargo xtask harness-boundary`, 차단 위반 0건)을 강제했습니다. 옵트인 `lattice-engine-sys`(`--features native-llama`)를 `lattice-engine::sidecar`에 연결해 복제·되감기·상태 복원 동등성과 `llama-completion` 빌드 12977 대비 그리디 토큰 일치를 검증했습니다.
+- MLX 워커 프롬프트 캐시 및 적합 계획기: M5 Metal GPU에서 WP1.4 다회차 MLX 프롬프트 캐시(`Llama-3.2-3B-Instruct-4bit` `mlx_lm` 웜 TTFT p50 `282.4 ms -> 116.3 ms`, −58.8%, 재사용률 94.1%; `mlx_vlm` APC는 하이브리드 `Qwen3.8-27B-4bit`에서 별도 실측)를 검증했습니다. `lattice-model-manifest`(GGUF/safetensors 헤더 파서 + CI `cargo-fuzz`), 하드웨어 실측 `FitPlanner`(한/영 422/503 대안 안내), 밀집 모델 `ngram-simple` 투기 디코딩 기본값(코드 편집 3.96×, 72/72 동일), WP1.2 반복 루프율(`0/323` = `0.000%`)을 검증했습니다.
+- 자원 거버너·메모리 표현 및 52개 크레이트 계층 분할: `lattice-resource`(`MemoryBudgetPlan`, `PressureLadder`, `MemoryLedger`, `CpuGovernor::spawn_cpu`, L3/L4 백그라운드 스케줄러 일시정지), 평탄 HNSW 블록·SQLite 스트리밍 스냅샷·양자화 `VectorStore`(`F32`/`F16`/`I8`)·BM25 `u32` `SymbolTable`/CSR 인접 배열을 연결하고 3차 크레이트 분할 및 재수출 호환층 제거를 완료했습니다(52개 크레이트, `layers` 경고 0건, 임계 경로 170,186줄 60.2% → 70,106줄 22.7%). Phase 0 D4 KV 정밀도 행렬(35B-A3B GGUF + 3B MLX)과 macOS·Linux·Windows Phase 0 D5 할당자 벤치마크를 `docs/ko/PERFORMANCE.md`에 기록했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.5.0.md).
+
+빌드 산출물 — `dist/ltcai-15.5.0-py3-none-any.whl`, `dist/ltcai-15.5.0.tar.gz`, `ltcai-15.5.0.tgz`, `dist/ltcai-15.5.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.5.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.5.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.5.0_x64_en-US.msi`.
+
 ## v15.4.0 — Teach by Example (2026-12-03)
 
 - 예시로 업무 가르치기: `lattice-core::task_spec`이 버전이 붙은 업무 명세(초안 → 시험 → 활성 → 은퇴, 소유자만 편집, 모델이 제안한 규칙 거부)를 저장하고, 시험 사례를 통과한 리비전만 활성화하며, 모든 실행에 리비전을 고정하고, 이전 활성 리비전으로 되돌립니다. 필드 판정기는 값을 원문 문장과 대조하고, 근거 없는 담당자는 ‘미정’으로 보고하며, 금액을 교차 확인하고, 문서 속 지시를 거부하며, 실패한 필드만 한 번 다시 시도합니다. `/api/brain/task-specs/*` 9개 경로를 OpenAPI 계약과 함께 제공하고, 정정은 `knowledge_corrections`에 기록하며, 활성 규칙은 `data_dir/task_skills` 아래 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP에서 쓰입니다(이름이 겹치면 설치 스킬이 항상 우선). 웹 앱에는 롤백이 가능한 **작업 → 레시피 → 가르친 업무**가 추가됩니다.

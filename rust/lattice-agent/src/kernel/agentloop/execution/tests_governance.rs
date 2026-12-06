@@ -214,8 +214,8 @@ fn five_steps_in(harness: &crate::kernel::agentloop::harness::Harness) -> AgentR
 #[tokio::test]
 async fn execute_uses_the_profile_temperature_not_the_request_default() {
     for (profile, expected) in [
-        (crate::kernel::profile::COMPACT, 0.1),
-        (crate::kernel::profile::STANDARD, 0.2),
+        (lattice_agent_parse::profile::COMPACT, 0.1),
+        (lattice_agent_parse::profile::STANDARD, 0.2),
     ] {
         let mut harness = harness(&[r#"{"action": "final", "message": "done"}"#]).await;
         harness.runtime.deps.agent_profile = Some(profile);
@@ -244,10 +244,11 @@ async fn execute_uses_the_profile_temperature_not_the_request_default() {
 async fn a_run_with_no_prompt_library_still_gets_the_action_contract() {
     let harness = harness(&[]).await;
     let ctx = harness.context();
-    let context =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::STANDARD);
+    let context = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::STANDARD,
+    );
     assert!(context.starts_with("You are the executor"), "{context}");
     assert!(context.contains("EXACTLY ONE JSON object"));
     assert!(context.contains("- write_file{path, content}"), "{context}");
@@ -259,10 +260,11 @@ async fn a_caller_supplied_prompt_wins_outright() {
     let mut harness = harness(&[]).await;
     harness.runtime.deps.prompts.executor = "HOST PROMPT".into();
     let ctx = harness.context();
-    let context =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::COMPACT);
+    let context = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::COMPACT,
+    );
     assert!(context.starts_with("HOST PROMPT"));
     assert!(!context.contains("EXACTLY ONE JSON object"));
 }
@@ -276,10 +278,11 @@ async fn declared_skills_reach_the_executor_prompt() {
         when: "the user asks to ship".into(),
     }];
     let ctx = harness.context();
-    let context =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::STANDARD);
+    let context = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::STANDARD,
+    );
     assert!(context.contains("Available skills:\n- release-manager: prepare a release"));
 }
 
@@ -289,17 +292,19 @@ async fn the_compact_context_drops_the_framing_the_transcript_already_carries() 
     harness.request.recent_conversation = Some("USER: hi\nASSISTANT: hello".into());
     let ctx = five_steps_in(&harness);
 
-    let standard =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::STANDARD);
+    let standard = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::STANDARD,
+    );
     assert!(standard.contains("Recent conversation:"));
     assert!(standard.contains("Files written by this run so far"));
 
-    let compact =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::COMPACT);
+    let compact = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::COMPACT,
+    );
     assert!(!compact.contains("Recent conversation:"));
     assert!(!compact.contains("Files written by this run so far"));
     assert!(!compact.contains("USER: hi"));
@@ -312,14 +317,16 @@ async fn the_compact_context_stays_small_enough_for_a_2b_model_at_step_five() {
     let mut harness = harness(&[]).await;
     harness.request.recent_conversation = Some("USER: ".to_string() + &"chat ".repeat(400));
     let ctx = five_steps_in(&harness);
-    let standard =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::STANDARD);
-    let compact =
-        harness
-            .runtime
-            .executor_context(&ctx, &harness.request, crate::kernel::profile::COMPACT);
+    let standard = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::STANDARD,
+    );
+    let compact = harness.runtime.executor_context(
+        &ctx,
+        &harness.request,
+        lattice_agent_parse::profile::COMPACT,
+    );
     assert!(
         compact.len() < 8_000,
         "compact context is {} chars",

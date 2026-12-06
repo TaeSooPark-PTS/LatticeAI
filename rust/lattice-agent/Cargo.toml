@@ -5,13 +5,19 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-agent-parse = { workspace = true }
+lattice-base = { workspace = true }
+lattice-resource = { workspace = true }
+lattice-store = { workspace = true }
+lattice-content = { workspace = true }
+lattice-governance-core = { workspace = true }
 # `ROLE_CAPABILITIES` and its lookups live in `lattice_auth::policy` — the crate
 # named for the question — and `tools::authorize` reads them from there rather
 # than carrying a second transcription of the same table. The edge is safe:
-# `lattice-auth` depends on `lattice-core` and on nothing else in the workspace,
+# `lattice-auth` depends on `lattice-base` and on nothing else in the workspace,
 # so nothing here can close a cycle.
 lattice-auth = { workspace = true }
-lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-render = { workspace = true }
 libc = { workspace = true }
@@ -27,5 +33,8 @@ getrandom = { workspace = true }
 futures-core = { workspace = true }
 
 [dev-dependencies]
+lattice-harness = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
+
+[lints]

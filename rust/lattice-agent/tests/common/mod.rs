@@ -101,9 +101,9 @@ use std::sync::{Arc, Mutex};
 
 use lattice_agent::kernel::agentloop::{LoopDeps, Prompts, RunRequest, Runtime};
 use lattice_agent::kernel::policy::PolicyTable;
-use lattice_agent::kernel::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_agent::seam::worker::{ToolOutcome, WorkerClient};
 use lattice_agent::tools::ToolHost;
+use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use serde_json::json;
 
 pub fn loop_golden(name: &str) -> Value {

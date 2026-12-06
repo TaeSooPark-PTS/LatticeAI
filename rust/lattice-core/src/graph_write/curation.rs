@@ -1,8 +1,8 @@
 use rusqlite::{ToSql, Transaction};
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
-use crate::pytext::safe_loads;
+use lattice_base::pytext::safe_loads;
+use lattice_store::CoreError;
 
 use super::curator::{
     build_relation_verb_index, plan_concept_noise_reduction, plan_relation_normalization,

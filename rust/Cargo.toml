@@ -4,28 +4,59 @@
 # src-tauri consumes lattice-host through a path dependency instead.
 [workspace]
 resolver = "2"
-members = ["lattice-core", "lattice-retrieval", "lattice-host", "lattice-ingest", "lattice-jobs", "lattice-agent", "lattice-auth", "lattice-platform", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "xtask"]
+exclude = ["fuzz"]
+members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine-sys", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-harness-support", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "15.4.0"
+version = "15.5.0"
 edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
+lattice-base = { path = "lattice-base" }
+lattice-store = { path = "lattice-store" }
+lattice-inference = { path = "lattice-inference" }
+lattice-hnsw = { path = "lattice-hnsw" }
+lattice-model-manifest = { path = "lattice-model-manifest" }
+lattice-code-grammar = { path = "lattice-code-grammar" }
+lattice-ipc-proto = { path = "lattice-ipc-proto" }
+lattice-content = { path = "lattice-content" }
+lattice-governance-core = { path = "lattice-governance-core" }
+lattice-resource = { path = "lattice-resource" }
+lattice-audit = { path = "lattice-audit" }
+lattice-engine-sys = { path = "lattice-engine-sys" }
 lattice-core = { path = "lattice-core" }
+lattice-extract = { path = "lattice-extract" }
+lattice-graph-integrity = { path = "lattice-graph-integrity" }
 lattice-retrieval = { path = "lattice-retrieval" }
+lattice-retrieval-engine = { path = "lattice-retrieval-engine" }
+lattice-retrieval-state = { path = "lattice-retrieval-state" }
+lattice-api-brain = { path = "lattice-api-brain" }
+lattice-api-memory = { path = "lattice-api-memory" }
+lattice-retrieval-eval = { path = "lattice-retrieval-eval" }
+lattice-gateway-core = { path = "lattice-gateway-core" }
+lattice-supervisor = { path = "lattice-supervisor" }
+lattice-harness-support = { path = "lattice-harness-support" }
+lattice-host = { path = "lattice-host" }
 # Phase 2-4 crates. `lattice-host` mounts each one's router factory ahead of
 # the reverse-proxy fallthrough; nothing here depends on `lattice-host`, so the
 # dependency graph stays a tree (host → {core, retrieval, ingest, jobs, agent}).
 lattice-ingest = { path = "lattice-ingest" }
+lattice-ingest-core = { path = "lattice-ingest-core" }
 lattice-jobs = { path = "lattice-jobs" }
+lattice-agent-parse = { path = "lattice-agent-parse" }
 lattice-agent = { path = "lattice-agent" }
 # One Door (v11.6.0) crates: native identity, platform routes, chat
 # orchestration. Mounted by lattice-host like the Phase 2-4 crates.
 lattice-auth = { path = "lattice-auth" }
 lattice-platform = { path = "lattice-platform" }
+lattice-platform-tools = { path = "lattice-platform-tools" }
+lattice-platform-core = { path = "lattice-platform-core" }
+lattice-platform-knowledge = { path = "lattice-platform-knowledge" }
+lattice-platform-state = { path = "lattice-platform-state" }
+lattice-chat-core = { path = "lattice-chat-core" }
 lattice-chat = { path = "lattice-chat" }
 lattice-render = { path = "lattice-render" }
 lattice-harness-api = { path = "lattice-harness-api" }
@@ -36,12 +67,13 @@ lattice-memory = { path = "lattice-memory" }
 lattice-sandbox = { path = "lattice-sandbox" }
 lattice-computer = { path = "lattice-computer" }
 lattice-ipc = { path = "lattice-ipc" }
+lattice-sys = { path = "lattice-sys" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-core
 # carries a unit test that creates a trigram fts5 table and fails loudly if
 # the bundled build lacks the module.
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup", "blob"] }
 # Host / gateway.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "time", "signal", "io-util", "sync"] }
 axum = "0.8"
@@ -75,3 +107,28 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 # Test-only conveniences.
 tempfile = "3"
 fs4 = { version = "=1.1.0", default-features = false, features = ["sync"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+debug = "line-tables-only"
+
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[workspace.lints.clippy]
+large_futures = "warn"
+large_types_passed_by_value = "warn"
+needless_pass_by_value = "warn"
+large_stack_arrays = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+rc_buffer = "warn"
+inefficient_to_string = "warn"
+format_collect = "warn"
+trivially_copy_pass_by_ref = "warn"

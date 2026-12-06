@@ -2,7 +2,7 @@
 
 # Lattice AI — Browser Extension (Manifest V3)
 
-Current release: **15.1.0 — Native Runtime, Living Studio**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 The Chrome and Edge extension connects to Lattice AI over loopback. It uses the local browser session or an optional Bearer token saved in this browser profile.
 
@@ -33,7 +33,6 @@ seconds, then restores the capture button so the capture can be retried.
 | `POST /api/browser/read-url` | `web_url` | The runtime fetches a public URL locally and extracts text. |
 | `POST /api/browser/ingest-current-tab` | `browser_tab` | Accepts the capture payload. The runtime enforces its size limit and sanitizes it. |
 
-Both feed the one native ingest door (`lattice-ingest` writing through
-`lattice_core::graph_write`), fire `pre_tool`/`post_tool` hooks, and record
+Both routes enter through `lattice-ingest`. The runtime uses `lattice-ingest-core` to split captured text into chunks and submits them to the graph writer. Both routes fire `pre_tool`/`post_tool` hooks, and record
 provenance (`get_provenance(node_id)`). Covered by
 `rust/lattice-ingest/tests/browser_api_replay.rs`.

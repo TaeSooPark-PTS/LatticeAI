@@ -228,11 +228,15 @@ jobs:
         working-directory: rust
         run: cargo xtask bump-version --check
 
+      - name: Check crate dependency layers
+        working-directory: rust
+        run: cargo xtask layers
+
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
-          cargo test --doc -p lattice-core -p lattice-retrieval -p lattice-ingest -p lattice-jobs -p lattice-auth
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
+          cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth
 
   rust-runtime:
     name: Rust (agent, platform, chat & host)
@@ -261,8 +265,42 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
-          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-chat -p lattice-host
+          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host
+          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host
+
+  rust-fuzz:
+    name: Rust (model header fuzzing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up nightly Rust for libFuzzer
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: nightly-2026-12-04
+
+      - name: Install cargo-fuzz (verified release action)
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-fuzz
+
+      - name: Export the fuzz seed corpus
+        working-directory: rust
+        run: cargo test -p lattice-model-manifest --test mutation export_fuzz_seed_corpus -- --ignored
+
+      - name: Fuzz GGUF headers
+        working-directory: rust/fuzz
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu gguf_header -- -max_total_time=60 -rss_limit_mb=2048
+
+      - name: Fuzz safetensors headers
+        working-directory: rust/fuzz
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu safetensors_header -- -max_total_time=60 -rss_limit_mb=2048
+
+      - name: Fuzz model config.json
+        working-directory: rust/fuzz
+        run: cargo fuzz run --target x86_64-unknown-linux-gnu model_config -- -max_total_time=60 -rss_limit_mb=2048
 
   rust-windows:
     name: Rust (Windows workspace tests)

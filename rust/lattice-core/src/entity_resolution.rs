@@ -4,8 +4,8 @@ use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::db::CoreError;
 use crate::read::{scoped_workspace_visible, workspace_is_default, DEFAULT_WORKSPACE_ID};
+use lattice_store::CoreError;
 
 fn canonical_type_bucket(node_type: &str) -> String {
     match node_type.trim() {

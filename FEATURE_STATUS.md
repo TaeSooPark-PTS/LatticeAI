@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](docs/ko/FEATURE_STATUS.md)
 
-# Lattice AI Feature Status (v15.4.0)
+# Lattice AI Feature Status (v15.5.0)
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 | Capability | Available today |
 | --- | --- |
@@ -19,7 +19,7 @@ Current release: **15.4.0 — Teach by Example**.
 | Image, audio, and video | Opt-in. OCR, vision, transcription, and video processing depend on the configured models or tools. |
 | Backups and workspaces | Live data is stored in SQLite. Encrypted `.latticebrain` files support backup and restore, and now also carry the durable-workflow and harness-memory databases plus ledger row counts. In shared workspaces, uploads are workspace-visible by default unless marked private, and private uploads keep their structure nodes private. |
 | Code execution sandbox | Agent code runs only under an enforced OS sandbox: Seatbelt on macOS, bubblewrap with seccomp-bpf on Linux, and a Job Object with a per-run AppContainer on Windows. The harness refuses runs it cannot isolate, and `GET /harness/status` reports readiness. See [Code Sandbox](docs/SANDBOX.md). |
-| Engine On/Off | `mlx`, `llama_cpp`, `ort`, `whisper`, and `pdfium` report memory and can be switched on or off. Status stays responsive while an engine loads, and failed toggles open an actionable error with retry. Unloading the last llama.cpp or vLLM model stops the server process the host started. The MLX worker streams tokens as they are generated and honors temperature, stop sequences, and system prompts. |
+| Engine On/Off & Local Inference | `mlx`, `llama_cpp`, `ort`, `whisper`, and `pdfium` report memory and can be switched on or off. The Rust harness (`ExecContext`, `InferenceGateway`, sealed `HarnessRouter`) is enabled by default. Local `llama.cpp` runs build 12977 (`1.1.1`) with hardware-measured `FitPlanner` gating, `ngram-simple` speculative decoding, multimodal Qwen4 35B A3B (automatic Engram SSD lazy offload, split-GGUF filtering, and header-verified companion `--lora`), and `lattice-engine` FFI sidecar support. The MLX worker supports `mlx_lm` prompt caching (−58.8% warm TTFT p50 on M5), `mlx_vlm` APC, and full sampling. Unloading the last llama.cpp or vLLM model stops the server process the host started. |
 | App and integrations | Apple Silicon (`.dmg`) and Windows x64 (NSIS `.exe` & `.msi`) desktop apps, local Web Studio, CLI, VS Code and browser extensions, and native MCP. |
 
 See the [architecture map](ARCHITECTURE.md) for implementation, the [model guide](docs/MODEL_POLICY.md) for hardware and engine requirements, and the [roadmap](docs/ROADMAP.md) for planned work.

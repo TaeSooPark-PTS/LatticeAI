@@ -142,7 +142,7 @@ fn deps(
         policies: table,
         tool_names,
         native,
-        proposals: Arc::new(lattice_agent::kernel::proposals::JsonProposalStore::new(
+        proposals: Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
             dir.join("data"),
         )),
         ..LoopDeps::new(WorkerClient::new(&server.origin), workspace.clone())

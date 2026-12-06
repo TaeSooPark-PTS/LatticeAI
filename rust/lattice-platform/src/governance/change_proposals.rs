@@ -3,17 +3,16 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{Identity, OrderedMap};
 use serde_json::{json, Value};
 
-use crate::adminops::admin;
-use crate::governance::review_queue;
-use crate::governance::review_queue::{
+use lattice_audit::audit as admin;
+use lattice_base::runtime::sha256_text;
+use lattice_platform_state::review_queue;
+use lattice_platform_state::review_queue::{
     create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
-    parse_object_optional, require_user, review_item_raw_view, sha256_text, GovernanceState,
-    ReviewError,
+    parse_object_optional, require_user, review_item_raw_view, GovernanceState, ReviewError,
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -29,7 +28,7 @@ const ALREADY_HINT: &str = "이미 처리된 제안입니다. 다시 적용할 �
 
 const REORG_KIND: &str = "folder_reorganization";
 
-const MAX_STAGED_BYTES: usize = lattice_agent::kernel::proposals::MAX_STAGED_BYTES;
+const MAX_STAGED_BYTES: usize = lattice_governance_core::proposals::MAX_STAGED_BYTES;
 
 #[derive(Debug)]
 pub enum ProposalConflict {
@@ -608,33 +607,4 @@ fn atomic_write(target: &std::path::Path, content: &str) {
         let _ = std::fs::create_dir_all(parent);
     }
     lattice_auth::atomic::write_text(target, content);
-}
-
-impl std::fmt::Debug for GovernanceState {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("GovernanceState")
-            .field("data_dir", &self.data_dir)
-            .field("agent_root", &self.agent_root)
-            .finish()
-    }
-}
-
-impl ProposalStore for GovernanceState {
-    fn create(&self, item: &NewReviewItem) -> Result<Value, String> {
-        if item.title.trim().is_empty() {
-            return Err("title is required".into());
-        }
-        Ok(create_review_item(
-            self,
-            &item.title,
-            &item.summary,
-            &item.source,
-            &item.kind,
-            item.payload.clone(),
-            item.provenance.clone(),
-            item.user_email.as_deref(),
-            item.workspace_id.as_deref(),
-        ))
-    }
 }

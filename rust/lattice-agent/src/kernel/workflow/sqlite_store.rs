@@ -14,7 +14,7 @@ pub const RUNS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS durable_workflow_ru
 );
 CREATE INDEX IF NOT EXISTS idx_durable_workflow_runs_ws_status
     ON durable_workflow_runs(workspace_id, status, updated_at);";
-pub const DATABASE_FILE_NAME: &str = "durable_workflows.sqlite";
+use lattice_base::paths::DURABLE_WORKFLOW_DB_FILE_NAME as DATABASE_FILE_NAME;
 pub const MIGRATED_SUFFIX: &str = "migrated";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -28,7 +28,7 @@ pub struct WorkflowRunSummary {
 
 macro_rules! connect {
     ($db:expr) => {{
-        let conn = lattice_core::db::open_read_write($db).map_err(|e| e.to_string())?;
+        let conn = lattice_store::open_read_write($db).map_err(|e| e.to_string())?;
         conn.execute_batch(RUNS_TABLE_SQL)
             .map_err(|e| e.to_string())?;
         conn

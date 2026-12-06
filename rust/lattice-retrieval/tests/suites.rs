@@ -3,21 +3,23 @@ mod common;
 
 use common::{allowed_set, diff, golden, manifest, open_store, pin_environment};
 
-use lattice_core::{parse_iso, CoreError, LocalEmbeddingModel};
-use lattice_retrieval::context::{assemble_context, ContextRequest};
-use lattice_retrieval::docgen::{multi_hop_context, search_for_document_generation};
-use lattice_retrieval::docgen_context::{
+use lattice_base::pytext::parse_iso;
+use lattice_core::LocalEmbeddingModel;
+use lattice_retrieval_engine::context::{assemble_context, ContextRequest};
+use lattice_retrieval_engine::docgen::{multi_hop_context, search_for_document_generation};
+use lattice_retrieval_engine::docgen_context::{
     format_sources_footnote, retrieve_context_for_generation, DocumentContextRequest,
 };
-use lattice_retrieval::graph_reads::{
+use lattice_retrieval_engine::graph_reads::{
     relationship_search, traverse, RelationshipQuery, TraverseOptions,
 };
-use lattice_retrieval::history::{
+use lattice_retrieval_engine::history::{
     conversation_messages, group_conversations, history, recent_chat, search_history, HistoryScope,
     RecentChatOptions,
 };
-use lattice_retrieval::service::{graph_search, GraphSearchOptions, Scope};
-use lattice_retrieval::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_retrieval_engine::service::{graph_search, GraphSearchOptions, Scope};
+use lattice_retrieval_engine::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.4.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.5.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.4.x (latest) | Supported |
+| 15.5.x (latest) | Supported |
+| 15.4.x | Supported |
 | 15.3.x | Supported |
 | 15.1.x | Supported |
 | 14.9.x | Supported |
@@ -57,8 +58,8 @@ path requires explicit opt-in.
 
 The Rust product server (`lattice-host`) owns authentication, workspace scope and
 product routing, and supervises the loopback-only Python
-AI compute worker (`latticeai.worker_app`), which is restricted to **12**
-allow-listed compute routes (`rust/fixtures/worker_allowlist.json`, pinned from
+AI compute worker (`latticeai.worker_app`), which is restricted to **6**
+allow-listed MLX inference and health routes (`rust/fixtures/worker_allowlist.json`, pinned from
 both Python and Rust; all non-native unallowlisted paths answer `404`). Security
 responsibilities map to explicit domain addresses:
 
@@ -68,7 +69,7 @@ responsibilities map to explicit domain addresses:
 - `rust/lattice-agent/src/kernel/` — permission gates, mode-invariant circuit
   breakers, fail-closed `NEEDS_REVIEW` verification, and durable workflow
   approvals.
-- `rust/lattice-agent/src/parse/` & `content/sanitize/` — untrusted model text
+- `rust/lattice-agent-parse/src/parse/` & `content/sanitize/` — untrusted model text
   parsing and pre-write byte sanitization.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS-level TOCTOU-safe workspace I/O
   (Unix `openat` + `O_NOFOLLOW` + `fstat` root pinning; Windows component-by-component
@@ -93,6 +94,7 @@ responsibilities map to explicit domain addresses:
 | Rate limiting | Bounded in-memory (`10,000` keys) | Expired-first/oldest eviction, mutex poison recovery, unified HTTP `429` + `Retry-After` across `check_ip` and `enforce` |
 | CSRF protection | Strict origin guard | Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
 | Desktop Tauri port & CSP | `PortPolicy::PinnedProduction` (`127.0.0.1:4825`) | Production desktop builds strictly require port `4825` and fail fast on conflict rather than drifting off `tauri.conf.json` CSP (no `'unsafe-inline'`) and `capabilities/default.json` remote IPC origins |
+| Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
 | API key storage | OS keyring where available | No intentional plaintext secret storage |
 | Installer & `/setup/install` | Confirmation-token & allowlist gated | Redacted command plans, local process audit events, and server-derived `brew`/`pip`/`uv` allowlist only |
 | Folder prune | Dry-run | `POST /api/ingestion/folder/prune` removes a graph subtree only on explicit `confirm`; never touches disk |
@@ -162,6 +164,14 @@ responsibilities map to explicit domain addresses:
   `S105`, `S108`). All GitHub Actions `uses:` references are pinned to immutable
   commit SHAs, and the multi-stage `Dockerfile` pins every base image by SHA256
   digest.
+- **Untrusted model headers:** GGUF, safetensors and `config.json` headers are
+  parsed by the dependency-light `lattice-model-manifest` crate, which bounds
+  key, tensor, string, array and header lengths before it allocates and caps
+  layer counts at 1,024. Its parsers are `cargo-fuzz` targets
+  (`rust/fuzz`: `gguf_header`, `safetensors_header`, `model_config`) that CI
+  runs for 60 seconds each under AddressSanitizer with debug assertions, and a
+  stable mutation test replays every truncation and 18,000 seeded mutations on
+  each pull request.
 
 ### Agent & Tool Safety
 
@@ -224,6 +234,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 | `LATTICEAI_PERMISSION_UI_URL` | Optional | Base URL for human permission-review links; approval tokens are never appended |
 | `LATTICEAI_REQUIRE_AUTH` | Optional, default off on loopback | Forces authentication in local mode; required for public or non-loopback binds |
 | `LATTICEAI_INVITE_GATE_ENABLED` | Optional, default off | Enables signed invitation onboarding without reopening unrestricted registration |
+| `LATTICEAI_ENGINE_DIR` | Optional | Directory holding SHA-256-verified pinned engine builds (default `<data dir>/engines`) |
 | `LATTICEAI_INVITE_CODE` | Recommended with invite gate | Operator-generated random invite code (otherwise a private per-install value is generated; no shared default) |
 
 ## Multi-User Data Scoping (14.2.0)

@@ -5,19 +5,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::db::{RuntimeConfig, Store};
-use lattice_core::graph_write::GraphWriter;
-use lattice_platform::adminops::admin::{
-    load_audit_log, load_org_governance_policy, save_org_governance_policy, validate_tenant_scope,
+use lattice_audit::audit::load_audit_log;
+use lattice_audit::org_policy::{
+    load_org_governance_policy, save_org_governance_policy, validate_tenant_scope,
     OrganizationGovernancePolicy,
 };
-use lattice_platform::governance::review_queue::{self, GovernanceState};
-use lattice_platform::knowledge::multimodal::{
+use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_core::graph_write::GraphWriter;
+use lattice_platform::governance::review_queue;
+use lattice_platform_knowledge::multimodal::{
     validate_multimodal_contract, Modality, MultimodalContractRequest,
 };
-use lattice_platform::knowledge::portability::{self, PortabilityState};
-use lattice_platform::knowledge::voice::{self, VoiceState};
+use lattice_platform_knowledge::portability::{self, PortabilityState};
+use lattice_platform_knowledge::voice::{self, VoiceState};
+use lattice_platform_state::review_queue::GovernanceState;
+use lattice_store::{RuntimeConfig, Store};
 use rusqlite::params;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -149,7 +151,7 @@ impl TestNode {
         )
         .expect("write blob");
 
-        let conn = lattice_core::db::open_read_write(&self.db_path).expect("rw db");
+        let conn = lattice_store::open_read_write(&self.db_path).expect("rw db");
         conn.execute(
             "INSERT INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -265,7 +267,7 @@ impl TestNode {
     }
 
     fn count_table(&self, table: &str) -> u64 {
-        let conn = lattice_core::db::open_read_only(&self.db_path).expect("ro db");
+        let conn = lattice_store::open_read_only(&self.db_path).expect("ro db");
         conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
             r.get::<_, i64>(0)
         })
@@ -345,7 +347,7 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
     assert_eq!(verified["integrity_check"], json!("ok"));
 
     {
-        let conn = lattice_core::db::open_read_write(&node.db_path).unwrap();
+        let conn = lattice_store::open_read_write(&node.db_path).unwrap();
         for tbl in [
             "vector_embeddings",
             "chunks",
@@ -397,7 +399,7 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
         "pre-restore backup must exist"
     );
 
-    let conn = lattice_core::db::open_read_only(&node.db_path).unwrap();
+    let conn = lattice_store::open_read_only(&node.db_path).unwrap();
     let title: String = conn
         .query_row("SELECT title FROM nodes WHERE id='node-alpha'", [], |r| {
             r.get(0)
@@ -577,7 +579,7 @@ async fn share_export_recipient_key_import_and_accept_roundtrip() {
     let receiver = TestNode::start().await;
 
     {
-        let conn = lattice_core::db::open_read_write(&sender.db_path).unwrap();
+        let conn = lattice_store::open_read_write(&sender.db_path).unwrap();
         conn.execute(
             "INSERT INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at)
              VALUES ('share-n1', 'Concept', 'Shared Graph Idea', 'Safe to share', '{\"workspace_id\":\"personal\"}', '{}', '2026-11-15T00:00:00Z', '2026-11-15T00:00:00Z')",

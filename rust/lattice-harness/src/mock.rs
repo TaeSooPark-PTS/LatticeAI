@@ -24,8 +24,8 @@ use lattice_harness_api::tool::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde_json::{json, Value};
 
-use crate::runtime::{lock, sha256_hex};
 use crate::strategy::select_mode;
+use lattice_base::runtime::{lock, sha256_hex};
 
 pub fn mock_profile(model: &str, tier: ModelTier) -> ModelCapabilityProfile {
     ModelCapabilityProfile {

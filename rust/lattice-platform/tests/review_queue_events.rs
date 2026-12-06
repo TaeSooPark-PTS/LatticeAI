@@ -4,12 +4,12 @@ mod review_queue_harness;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use lattice_agent::kernel::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_platform::governance::review_queue::{
+use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
+use lattice_platform_core::workspaceos::workspace::WorkspaceOsStore;
+use lattice_platform_state::review_queue::{
     GovernanceState, REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT, REVIEW_TIMELINE_AREA,
 };
-use lattice_platform::workspaceos::workspace::WorkspaceOsStore;
 use review_queue_harness::Install;
 use serde_json::{json, Value};
 
@@ -523,8 +523,8 @@ async fn a_plugin_toggle_and_a_review_write_cannot_erase_one_another() {
         "the registry must hand back the Review Center's own handle"
     );
 
-    let plugins = lattice_platform::toolsurface::plugins::router(
-        lattice_platform::toolsurface::plugins::PluginsState::new(
+    let plugins = lattice_platform_tools::toolsurface::plugins::router(
+        lattice_platform_tools::toolsurface::plugins::PluginsState::new(
             Arc::clone(&install.gov.auth),
             &install.data_dir,
         ),

@@ -1,10 +1,13 @@
 pub mod actionable;
+pub mod cancel;
 pub mod code;
 pub mod computer;
 pub mod context;
+pub mod coverage;
 pub mod engine;
 pub mod error;
 pub mod eval;
+pub mod exec;
 pub mod ids;
 pub mod measurement;
 pub mod memory;

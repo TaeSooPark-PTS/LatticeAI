@@ -4,12 +4,12 @@ use axum::response::Response;
 use lattice_auth::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::contracts::ChatRequest;
 use crate::history::json_body;
 use crate::intents::HistoryMeta;
-use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use crate::stream::frame_channel;
+use lattice_chat_core::contracts::ChatRequest;
+use lattice_chat_core::sse::{data_frame, stream_response, DONE};
+use lattice_chat_core::stream::frame_channel;
 
 use super::answers::persist_answer;
 
@@ -73,7 +73,7 @@ pub(crate) async fn abstention_response(
         body.insert("grounding", grounding);
         body.insert("abstention", abstention);
         let trailer = serde_json::to_value(body).unwrap_or(Value::Null);
-        tokio::spawn(async move {
+        lattice_resource::tasks::spawn("chat.abstain", async move {
             let _ = sink.send(data_frame(&piece)).await;
             let _ = sink.send(data_frame(&trailer)).await;
             let _ = sink.send(DONE).await;

@@ -2,7 +2,7 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
 
@@ -28,8 +28,8 @@ flowchart LR
     chat -->|답변 생성| compute
 ```
 
-1. **자료 추가.** `lattice-ingest`는 텍스트와 지원하는 문서 형식을 파싱하고 청크로 나누어 출처를 기록합니다. 같은 자료를 다시 추가하면 바뀌지 않은 청크를 재사용할 수 있습니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
-2. **검색.** `lattice-retrieval`은 로컬에서 BM25F 키워드 검색을 처리합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
+1. **자료 추가.** `lattice-ingest`가 가져오기 요청을 받고 워크스페이스 범위를 확인합니다. `lattice-ingest-core`는 문서를 파싱해 출처 위치를 가진 청크를 만들고, 다시 가져올 때 바뀌지 않은 청크를 재사용합니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
+2. **검색.** `lattice-retrieval-engine`이 로컬에서 BM25F 키워드 검색을 처리하며 벡터·하이브리드·시간 순위·재순위·근거 검증·문맥 조립 엔진을 함께 가집니다. `lattice-retrieval`은 그 위에서 HTTP 표면을 제공합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
 3. **질문.** `lattice-chat`이 문맥을 찾고 설정된 모델로 답변을 생성합니다. 근거 검사는 답변의 주장과 출처를 대조합니다. 화면에 표시된 인용을 열면 근거를 확인할 수 있습니다.
 
 ## 수정할 코드 찾기
@@ -38,13 +38,19 @@ flowchart LR
 | --- | --- |
 | 화면, 탐색, 번역 문구 | [`frontend/src`](../../frontend/src/) |
 | API 라우팅과 워커 실행 | [`lattice-host`](../../rust/lattice-host/) |
-| 파일 수집과 청크 분할 | [`lattice-ingest`](../../rust/lattice-ingest/) |
-| 검색, 인용, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
+| 파일 가져오기 라우트와 권한 검사 | [`lattice-ingest`](../../rust/lattice-ingest/) |
+| 문서 파싱, 청크 분할, 폴더 감시와 증분 동기화 | [`lattice-ingest-core`](../../rust/lattice-ingest-core/) |
+| 검색 엔진: BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립 | [`lattice-retrieval-engine`](../../rust/lattice-retrieval-engine/) |
+| 검색·기억·브레인·지식 그래프 HTTP 표면, RAG 평가, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
 | 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice-jobs`](../../rust/lattice-jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
-| 선택형 하네스 계약과 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
+| 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
+| 네이티브 엔진 사이드카 프로토콜, 시퀀스, 샘플러, 전문가 캐시 | [`lattice-engine`](../../rust/lattice-engine/) |
+| 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-resource`](../../rust/lattice-resource/) |
+| 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-store`](../../rust/lattice-store/) · [`lattice-inference`](../../rust/lattice-inference/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-content`](../../rust/lattice-content/) · [`lattice-governance-core`](../../rust/lattice-governance-core/) · [`lattice-audit`](../../rust/lattice-audit/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
-| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) |
+| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) · 워크스페이스·관리 라우트는 [`lattice-platform-core`](../../rust/lattice-platform-core/), 아카이브·공유는 [`lattice-platform-knowledge`](../../rust/lattice-platform-knowledge/), 공용 상태는 [`lattice-platform-state`](../../rust/lattice-platform-state/) |
+| 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
 | 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../rust/lattice-backends/src/runtime/) |
 | 웹 스튜디오 외의 클라이언트 | [데스크톱 셸](../../src-tauri/) · [VS Code](../../vscode-extension/) · [브라우저 캡처](../../browser-extension/) |
@@ -63,6 +69,8 @@ flowchart LR
 ## 네이티브 하네스와 모델 경계
 
 `lattice-harness-api`는 공용 인터페이스를, `lattice-harness`는 실행 조율을 담당합니다. 모델 백엔드·검색·메모리·샌드박스·컴퓨터 조작·IPC는 각각의 Rust 크레이트에서 구현합니다. Unix는 비공개 역할별 소켓에서 운영체제 피어 자격 증명을 검사합니다. Windows는 호스트 내부의 프레임 채널만 사용하고 소켓 파일이나 TCP 포트를 열지 않습니다. 두 방식 모두 역할별 운영체제 프로세스 분리를 뜻하지 않습니다. 코드 실행은 하나의 제어 평면을 거칩니다. `lattice-harness::sandbox::GovernedSandbox`가 플랫폼 실행기에 `SandboxIsolation` 계획을 묻고, 파일 시스템·네트워크·프로세스 제한 격리가 강제되지 않으면 실행을 거부합니다(`sandbox_denied`). 백엔드는 macOS의 Seatbelt, Linux의 bubblewrap과 seccomp-bpf 필터, Windows의 Job Object와 실행별 AppContainer입니다. 결과에는 적용된 격리, 분류된 위반, 스풀링된 출력 핸들이 포함됩니다. 자세한 내용은 [코드 샌드박스](SANDBOX.md)를 참고하세요.
+
+하네스는 기본으로 켜져 있습니다. 한 릴리스 동안 `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있는 비상 스위치를 둡니다. `lattice-harness-api::exec`의 `ExecContext`는 요청 신원, 워크스페이스 범위, 우선순위, 토큰·도구 예산, 취소를 담습니다. `lattice-harness::gateway::InferenceGateway`는 호출을 받아들이고, 라우팅하고, 안정된 접두사로 프롬프트를 컴파일하고, 샘플링 값을 정하고, 반복 루프를 감지하면 한 번 다시 시도한 뒤 `InferenceEvent`를 기록합니다. 하네스가 켜져 있으면 네이티브 모델 런타임의 비스트리밍과 스트리밍 생성(`/agent/llm`, `/worker/llm/stream`, 문서 추출)이 모두 이 관문을 거칩니다. `lattice-backends::runtime::delegate`가 로드된 모델을 `ModelBackend`로 감싸 소비자 중단과 스트림 중 `OutputGuard` 반복 루프 중단을 반영하고 최근 `InferenceEvent` 256개를 보관하며, `lattice-host`가 시작할 때 관문을 설치합니다. 에이전트 직접 전송도 `GatewayCompletionTransport`로 관문을 거칠 수 있습니다. 채팅도 같은 관문을 거칩니다. 하네스가 켜져 있으면 `lattice-host`가 `lattice-harness::gateway_factory::GatewayFactory` 위에 만든 `lattice-chat::ChatInference`를 설치하므로, 로컬 엔진 채팅 스트림(llama.cpp, Ollama, oMLX, 근거 기반 RAG와 문서 답변 포함)과 OpenAI 호환 클라우드 어댑터가 호출자 신원과 워크스페이스를 담은 `ExecContext`로 매 턴을 열고, 최근 채팅 `InferenceEvent` 256개가 보관됩니다. 이미지를 담은 MLX 요청도 같은 관문을 거칩니다. 이미지는 사용자 차례의 `ContentPart::Image`로 실리고, 런타임은 MLX 호출 동안에만 임시 PNG 파일을 만들었다가 지웁니다. 로컬에 로그인한 CLI로 답하는 클라우드 제공자(`cli_oauth`)도 `ModelBackend`로 감싸 관문을 거칩니다. 런타임과 채팅의 모든 모델 호출은 `gateway` 또는 `direct`로 집계되어 `/host/metrics`의 `lattice_inference_calls_total{surface, path}`로 내보내지며, 하네스가 켜져 있으면 `direct` 값은 0에 머뭅니다. 하네스를 껐을 때만 쓰는 채팅 대체 경로는 R7 `direct-llm-transport` 규칙이 추적합니다. 백그라운드 작업은 `lattice-resource::tasks`로 시작합니다. 비동기 태스크와 스레드마다 이름이 붙고, 스레드 이름은 `lattice-<이름>`이며, 프로세스 등록부가 이름별 실행 중·시작 횟수를 세어 `/host/metrics`(`lattice_tasks_live`, `lattice_tasks_started_total`)로 보여 줍니다. 모든 HTTP 요청은 라우팅 전에 `lattice-host::gateway::exec_layer`에서 자기 `ExecContext`를 받습니다. 주체는 검증된 세션에서 정합니다. 호스트가 로컬 소유자를 신뢰하면 로컬 소유자이고, 그렇지 않으면 `anonymous`이며, 요청 헤더로는 정하지 않습니다. 루트 워크스페이스는 `personal`입니다. 우선순위는 `Interactive`이고 `/mcp`에서는 `Agent`이며, `x-lattice-priority` 헤더로는 낮추기만 할 수 있습니다. 실행 ID는 `x-lattice-run-id`로 돌려줍니다. 클라이언트가 마지막 프레임 전에 응답을 버리면 이 범위는 취소됩니다. 채팅 차례는 이 범위 아래에서 관문 문맥을 만들므로(`ExecContext::new_under`), 클라이언트가 떠나면 별도 태스크로 도는 답변 생성도 멈춥니다. `ExecContext::scoped`와 `lattice-resource::ExecSpawn::spawn`은 문맥이 취소되면 끝나는 작업을 실행하고, 취소된 `CancelHandle`은 자신과 하위 핸들의 대기자를 모두 깨웁니다. 예외는 상태 확인, 메트릭 수집, 정적 셸 자산뿐입니다. 예외 목록은 `EXEMPT_ROUTES`에 있으며, 시험이 그 목록이 덮을 수 있는 문서화된 OpenAPI 경로를 고정합니다. `build_router`는 봉인된 `HarnessRouter`를 돌려주고, `serve_gateway`는 이 라우터만 받습니다. R8 `unscoped-http-server` 규칙은 관문과 내부 지연 워커 전달기 밖의 `axum::serve`를 차단합니다. R1 모델 엔드포인트, R2 엔진 프로세스, R3 ONNX 세션, R4 비관리 태스크, R5 HTTP 클라이언트, R6 맨 경로 등록, R8 범위 없는 서버 규칙은 모든 크레이트에서 차단하며, `cargo xtask harness-boundary`가 추적 경고로 보여 주는 것은 R7 하네스 끔 대체 경로뿐입니다. 검사는 인라인 `#[cfg(test)]` 모듈과 `#[cfg(test)] mod 이름;`으로 선언된 파일을 건너뜁니다. `lattice-backends`, `lattice-ingest`, `lattice-auth`, 성능 측정기를 제외한 모든 외부 HTTP 클라이언트는 `lattice-inference::http_client::HttpClientSpec`으로 만듭니다. 각 명세는 용도(모델 제공자, 로컬 워커, 로컬 서비스, 로컬 브리지, MCP 서버, 웹 가져오기, 모델 내려받기)와 리디렉션·프록시·시간 제한 정책을 밝힙니다. R5 `http-clients` 규칙은 가져온 `Client` 이름으로 부르는 빌더를 포함해 다른 방식의 클라이언트 생성을 모든 크레이트에서 차단합니다. `lattice-resource`는 측정한 호스트 메모리로 엔진 슬롯과 BM25 사이드카 캐시 크기를 정하고, `cargo xtask layers`는 크레이트가 더 낮은 계층에만 의존하는지 검사합니다.
 
 내장 엔진(`ort`, `whisper`, `pdfium`)은 `EmbeddedSlot`으로 로드합니다. 전용 로드 잠금으로 로드를 직렬화하고, 가중치가 준비된 뒤에만 슬롯에 기록하므로 상태 조회와 `acquire()`는 로더를 기다리지 않습니다. 로드가 취소되면 시작 플래그를 되돌리고 취소 사실을 보고하며, 로드 중에 엔진을 끄면 결과를 버립니다.
 

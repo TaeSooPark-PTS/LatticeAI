@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::Router;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_auth::{stable_user_id, AuthConfig, Users};
-use lattice_core::db::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
+use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 

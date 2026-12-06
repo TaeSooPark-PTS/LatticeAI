@@ -3,9 +3,9 @@ use serde_json::{json, Value};
 use super::tests_menu::FakeCatalog;
 use super::*;
 use crate::kernel::agentloop::harness::harness;
-use crate::kernel::profile::GUIDED;
 use crate::kernel::state::AgentState;
 use crate::kernel::transcript::result_digest;
+use lattice_agent_parse::profile::GUIDED;
 
 #[test]
 fn an_absolute_plan_path_is_offered_the_short_way() {
@@ -87,7 +87,7 @@ async fn an_injected_profile_is_never_demoted() {
     );
     let script: Vec<&str> = (0..8).map(|_| example.as_str()).collect();
     let mut harness = harness(&script).await;
-    harness.runtime.deps.agent_profile = Some(crate::kernel::profile::COMPACT);
+    harness.runtime.deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
     harness.runtime.deps.probe = Some(crate::kernel::probe::ProbeConfig::new(
         harness.data_dir.join("probe"),
     ));

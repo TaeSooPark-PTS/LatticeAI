@@ -1,7 +1,6 @@
 pub mod approvals;
 pub mod audit;
 pub mod client;
-pub mod fsutil;
 pub mod keychain;
 pub mod migration;
 pub mod secrets;
@@ -19,16 +18,6 @@ pub use migration::{
 };
 pub use secrets::{authorize_secret_access, MemorySecretStore};
 pub use server::{IpcServer, IpcServerConfig, IpcServerHandle};
-
-#[cfg(unix)]
-pub fn current_uid() -> u32 {
-    unsafe { libc::getuid() }
-}
-
-#[cfg(windows)]
-pub fn current_uid() -> u32 {
-    std::process::id()
-}
 
 #[cfg(all(test, windows))]
 #[path = "../tests/wire/mod.rs"]

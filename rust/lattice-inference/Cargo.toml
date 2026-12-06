@@ -1,0 +1,22 @@
+[package]
+name = "lattice-inference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-base = { workspace = true }
+lattice-store = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+bytes = "1"
+futures-core = { workspace = true }
+futures-util = { version = "=0.3.34", default-features = false }
+
+[dev-dependencies]
+axum = { workspace = true }
+
+[lints]
+workspace = true

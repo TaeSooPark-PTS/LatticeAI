@@ -6,9 +6,8 @@ use axum::extract::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_chat::{
-    router, ChatConfig, ChatState, ChatWorker, CloudProvider, OpenAiCompatibleAdapter,
-};
+use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
+use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
 use lattice_core::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
@@ -122,7 +121,7 @@ impl Rig {
         .await;
 
         let graph_db = data.path().join("knowledge_graph.sqlite");
-        let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
         let blobs = data.path().join("blobs");
         let graph = GraphWriter::open(store.clone(), blobs.clone()).expect("graph");
         let mut state = ChatState::new(
@@ -138,7 +137,8 @@ impl Rig {
         .with_graph(GraphWriter::open(store, blobs).expect("graph"));
         if cloud_allowed {
             let adapter =
-                OpenAiCompatibleAdapter::from_parts("test-key", &cloud_origin, "mock-model");
+                OpenAiCompatibleAdapter::from_parts("test-key", &cloud_origin, "mock-model")
+                    .expect("adapter");
             state = state.with_cloud_provider(CloudProvider::api_key(adapter, "openai_compatible"));
         }
         Self {
@@ -237,7 +237,7 @@ async fn a_local_turn_sends_labelled_evidence_and_reports_the_plan() {
         .await;
     let context = rig.local_context();
     assert!(
-        context.contains(lattice_retrieval::context::EVIDENCE_RULES),
+        context.contains(lattice_retrieval_engine::context::EVIDENCE_RULES),
         "{context}"
     );
     assert!(context.contains("[updated: 2"), "{context}");
@@ -428,4 +428,40 @@ async fn chunks_of_a_private_document_never_reach_the_provider() {
             "{flag}: {sent}"
         );
     }
+}
+
+#[tokio::test]
+async fn follow_up_turns_send_prior_turns_as_messages_and_keep_retrieval_in_the_turn() {
+    let rig = Rig::start(Some("demo"), false).await;
+    rig.seed(
+        "Phoenix deployment plan",
+        &["Phoenix deployment rollback restarts the host"],
+        json!({}),
+    );
+    for message in ["Phoenix deployment plan", "what about its rollback?"] {
+        rig.post(json!({
+            "message": message, "stream": true, "model": "demo", "conversation_id": "c-layout",
+        }))
+        .await;
+    }
+    let bodies = rig.local.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    for body in &bodies {
+        assert_eq!(body["layout"], "turn_context", "{body}");
+        let context = body["context"].as_str().unwrap_or_default();
+        assert!(!context.contains("[RECENT CONVERSATION]"), "{context}");
+    }
+    assert_eq!(bodies[0]["messages"], json!([]));
+    assert_eq!(bodies[1]["message"], "what about its rollback?");
+    let history = bodies[1]["messages"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let roles: Vec<&str> = history
+        .iter()
+        .filter_map(|message| message["role"].as_str())
+        .collect();
+    assert_eq!(roles, ["user", "assistant"], "{history:?}");
+    assert_eq!(history[0]["content"], "Phoenix deployment plan");
+    assert_eq!(history[1]["content"], "ok");
 }

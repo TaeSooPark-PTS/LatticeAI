@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use lattice_core::text_models::TextModels;
 use lattice_harness_api::retrieval::{ChannelScore, Reranker, RetrievalChannel, RetrievedChunk};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_retrieval::rerank::{rerank_matches, RerankConfig, RERANK_UNAVAILABLE};
+use lattice_retrieval_engine::rerank::{rerank_matches, RerankConfig, RERANK_UNAVAILABLE};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]

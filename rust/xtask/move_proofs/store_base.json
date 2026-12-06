@@ -1,0 +1,6 @@
+{
+  "0->1 export_redacted_bundle ca9d936aa279e17b38a072fdf78a69bdc23e3825c2db4000d602980cefa81554": "the redaction call inside a json! macro now names lattice_base::redact; macro bodies are opaque to the path normalizer, behavior unchanged",
+  "0->1 export_redacted_trace 0eb626397207c18a66512d8a3a689415376fd06c295ac5c8b0a7833b7cadfd9b": "the redaction call inside a json! macro now names lattice_base::redact; macro bodies are opaque to the path normalizer, behavior unchanged",
+  "1->0 export_redacted_bundle eaea4660eeb9d46e418c828f86fae71bb178c6950b5e2c1acaa2cc9217bb71d0": "the redaction call inside a json! macro now names lattice_base::redact; macro bodies are opaque to the path normalizer, behavior unchanged",
+  "1->0 export_redacted_trace 34ebc76fe0a6a5b588f0f33865ca42c6a6adac2e1cdaed053ea709bcb989225c": "the redaction call inside a json! macro now names lattice_base::redact; macro bodies are opaque to the path normalizer, behavior unchanged"
+}

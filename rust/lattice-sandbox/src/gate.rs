@@ -2,75 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+use lattice_code_grammar::{Parser, Tree};
 use lattice_harness_api::code::{Diagnostic, GateKind, GateReport, Severity, StaticGate};
 use lattice_harness_api::{BoxFuture, HarnessResult};
-use tree_sitter::{Language, Parser, Tree};
 
 use crate::checkers::{self, Checker};
 use crate::config::SandboxConfig;
 use crate::fsutil::{blocking, canonical_dir, relative_to, resolve_in_root};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum GrammarLanguage {
-    Rust,
-    Python,
-    TypeScript,
-    Tsx,
-    JavaScript,
-    Go,
-    Java,
-    Cpp,
-    Json,
-}
-
-impl GrammarLanguage {
-    pub fn from_path(path: &str) -> Option<Self> {
-        let extension = Path::new(path)
-            .extension()?
-            .to_string_lossy()
-            .to_ascii_lowercase();
-        Some(match extension.as_str() {
-            "rs" => Self::Rust,
-            "py" | "pyi" => Self::Python,
-            "ts" | "mts" | "cts" => Self::TypeScript,
-            "tsx" => Self::Tsx,
-            "js" | "mjs" | "cjs" | "jsx" => Self::JavaScript,
-            "go" => Self::Go,
-            "java" => Self::Java,
-            "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" | "h" => Self::Cpp,
-            "json" => Self::Json,
-            _ => return None,
-        })
-    }
-
-    pub fn language(self) -> Language {
-        match self {
-            Self::Rust => tree_sitter_rust::LANGUAGE.into(),
-            Self::Python => tree_sitter_python::LANGUAGE.into(),
-            Self::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-            Self::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
-            Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
-            Self::Go => tree_sitter_go::LANGUAGE.into(),
-            Self::Java => tree_sitter_java::LANGUAGE.into(),
-            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
-            Self::Json => tree_sitter_json::LANGUAGE.into(),
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Rust => "rust",
-            Self::Python => "python",
-            Self::TypeScript => "typescript",
-            Self::Tsx => "tsx",
-            Self::JavaScript => "javascript",
-            Self::Go => "go",
-            Self::Java => "java",
-            Self::Cpp => "cpp",
-            Self::Json => "json",
-        }
-    }
-}
+use lattice_code_grammar::CodeLanguage as GrammarLanguage;
 
 #[derive(Debug, Clone)]
 pub struct TreeSitterGate {

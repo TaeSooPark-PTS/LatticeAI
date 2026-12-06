@@ -1,0 +1,22 @@
+[package]
+name = "lattice-graph-integrity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lattice_graph_integrity"
+path = "src/lib.rs"
+
+[dependencies]
+lattice-store = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+lattice-core = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

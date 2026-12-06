@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
 #[path = "perf_native_paths/folder.rs"]
@@ -104,8 +104,7 @@ fn native_vector_10k() {
                 .collect();
             let start = Instant::now();
             let (ids, active) =
-                lattice_retrieval::native_hnsw::query_native_hnsw(&conn, "bench", DIM, &query, 10)
-                    .unwrap();
+                lattice_hnsw::query_native_hnsw(&conn, "bench", DIM, &query, 10).unwrap();
             let ms = start.elapsed().as_secs_f64() * 1000.0;
             assert_eq!(active, VECTORS);
             assert_eq!(ids.len(), 10);
@@ -232,7 +231,7 @@ async fn capture_folder_baseline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn native_paths() {
-    use lattice_core::extract::{ExtractKind, Extractor};
+    use lattice_extract::{ExtractKind, Extractor};
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let fixtures = root.join("rust/fixtures/native_parity/parse");
@@ -270,7 +269,7 @@ async fn native_paths() {
         let mut elapsed = Vec::new();
         for _ in 0..12 {
             let start = Instant::now();
-            let parsed = lattice_ingest::parse::native_parse(name, &bytes)
+            let parsed = lattice_ingest_core::parse::native_parse(name, &bytes)
                 .await
                 .unwrap()
                 .unwrap();
@@ -337,9 +336,9 @@ fn native_graph_layout_500() {
     let edges: Vec<_> = (0..500)
         .flat_map(|index| [1, 11, 43].map(|gap| (nodes[index], nodes[(index + gap) % 500])))
         .collect();
-    let scope = lattice_retrieval::service::Scope::for_workspace("bench");
-    let cache = lattice_retrieval::graph_layout::LayoutCache::default();
-    let times = |cache: &lattice_retrieval::graph_layout::LayoutCache| {
+    let scope = lattice_retrieval_engine::service::Scope::for_workspace("bench");
+    let cache = lattice_retrieval_engine::graph_layout::LayoutCache::default();
+    let times = |cache: &lattice_retrieval_engine::graph_layout::LayoutCache| {
         let start = Instant::now();
         assert_eq!(
             cache

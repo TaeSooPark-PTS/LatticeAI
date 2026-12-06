@@ -10,10 +10,10 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
+use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };
-use lattice_harness::policy::DefaultPolicyEngine;
 use lattice_harness::runtime::CancelToken;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::eval::{TrajectoryRecord, TrajectorySink};
@@ -82,12 +82,12 @@ pub fn parse_autonomy(raw: Option<&str>) -> Option<AutonomyMode> {
 }
 
 pub struct ChannelSink {
-    sender: mpsc::UnboundedSender<TrajectoryRecord>,
+    sender: mpsc::Sender<TrajectoryRecord>,
 }
 
 impl TrajectorySink for ChannelSink {
     fn record(&self, record: TrajectoryRecord) {
-        let _ = self.sender.send(record);
+        let _ = self.sender.try_send(record);
     }
 }
 
@@ -140,7 +140,7 @@ pub fn plan_run(
     let approvals: Arc<dyn ApprovalBroker> = Arc::new(broker);
     let registry = HarnessRegistry::build(
         runtime,
-        RegistryContext {
+        &RegistryContext {
             scope: CallScope {
                 user_email: (!email.is_empty()).then(|| email.to_string()),
                 workspace_id: caller.workspace_id.clone(),
@@ -184,7 +184,7 @@ pub fn plan_run(
     }
     let run_id = lattice_agent::kernel::runs::token_urlsafe(12)
         .map(|token| format!("harness-{token}"))
-        .unwrap_or_else(|_| format!("harness-{}", lattice_harness::runtime::now_ms()));
+        .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
     let mut request = TaskRequest::new(RunId::new(run_id), body.task.trim());
     request.session = body
         .session
@@ -228,14 +228,16 @@ pub fn final_payload(records: &[TrajectoryRecord], outcome: HarnessResult<RunOut
 async fn stream_run(
     runtime: Arc<HarnessRuntime>,
     plan: RunPlan,
-    mut records: mpsc::UnboundedReceiver<TrajectoryRecord>,
+    mut records: mpsc::Receiver<TrajectoryRecord>,
     frames: mpsc::Sender<String>,
 ) {
     let cancel = CancelToken::new();
     let orchestrator = Orchestrator::new(plan.deps, plan.config);
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = tokio::spawn(async move { orchestrator.run(request, run_cancel).await });
+    let mut handle = lattice_resource::tasks::spawn("harness.run", async move {
+        orchestrator.run(request, run_cancel).await
+    });
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
     let mut watch = tokio::time::interval(Duration::from_millis(200));
     let outcome = loop {
@@ -324,7 +326,7 @@ pub async fn run(
         );
     };
     runtime.retrieval_models().current().await;
-    let (record_tx, record_rx) = mpsc::unbounded_channel();
+    let (record_tx, record_rx) = mpsc::channel(256);
     let sink: Arc<dyn TrajectorySink> = Arc::new(ChannelSink { sender: record_tx });
     let workspace_id = match lattice_auth::resolve_workspace_scope(
         &headers,
@@ -355,7 +357,10 @@ pub async fn run(
         }
     };
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
-    tokio::spawn(stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx));
+    lattice_resource::tasks::spawn(
+        "harness.run",
+        stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
+    );
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")
         .header(header::CACHE_CONTROL, "no-cache")

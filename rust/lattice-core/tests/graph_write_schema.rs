@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::graph_write::{GraphWriter, SystemClock};
+use lattice_store::Store;
 use serde_json::Value;
 
 fn is_platform_conversation_object(name: &str) -> bool {

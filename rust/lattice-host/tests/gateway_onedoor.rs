@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
-use lattice_core::db::RuntimeConfig;
-use lattice_host::gateway::allowlist::Allowlist;
+use lattice_gateway_core::allowlist::Allowlist;
+use lattice_gateway_core::exec_layer::{is_exempt, EXEMPT_ROUTES, RUN_ID_HEADER};
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::product;
 use lattice_host::gateway::GatewayState;
+use lattice_store::RuntimeConfig;
 use serde_json::Value;
 
 const KNOWN_STRANDED_SEAM_CALLS: [&str; 0] = [];
@@ -136,7 +137,7 @@ async fn one_door(worker: &FakeWorker, name: &str) -> (TestGateway, PathBuf) {
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(std::sync::Arc::new(
-            lattice_agent::kernel::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,
@@ -203,6 +204,12 @@ async fn every_mounted_family_answers_and_nothing_leaks_to_the_worker() {
                 )
             });
             let status = response.status();
+            assert!(
+                response.headers().contains_key(RUN_ID_HEADER),
+                "{} {} answered without a request ExecContext",
+                probe.method,
+                probe.path
+            );
             if let Some((_, _, why)) = DELETED_ROUTES
                 .iter()
                 .find(|(method, path, _)| *method == probe.method && *path == probe.path)
@@ -369,6 +376,106 @@ async fn the_front_door_serves_the_shell_and_refuses_what_nobody_owns() {
 
     gateway.stop().await;
     worker.shutdown();
+}
+
+fn documented_paths() -> BTreeSet<String> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("rust/ workspace root")
+        .join("fixtures")
+        .join("openapi");
+    let mut paths = BTreeSet::new();
+    for entry in std::fs::read_dir(&dir).expect("openapi fixtures") {
+        let file = entry.expect("entry").path();
+        let name = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        if name.starts_with('_') || !name.ends_with(".json") {
+            continue;
+        }
+        let raw = std::fs::read_to_string(&file).expect("fragment");
+        let document: Value = serde_json::from_str(&raw).expect("json");
+        if let Some(object) = document.get("paths").and_then(Value::as_object) {
+            paths.extend(object.keys().cloned());
+        }
+    }
+    paths
+}
+
+#[test]
+fn no_documented_route_is_exempt_from_the_request_scope() {
+    let paths = documented_paths();
+    assert!(
+        paths.len() >= 400,
+        "only {} documented paths were read; the fixture reader is broken",
+        paths.len()
+    );
+    let exact: BTreeSet<&str> = EXEMPT_ROUTES
+        .iter()
+        .map(|(route, _)| *route)
+        .filter(|route| !route.ends_with('/'))
+        .collect();
+    let swallowed: Vec<&String> = paths
+        .iter()
+        .filter(|path| is_exempt(path) && !exact.contains(path.as_str()))
+        .collect();
+    assert!(
+        swallowed.is_empty(),
+        "an exempt directory swallows documented routes: {swallowed:?}"
+    );
+    let documented_exempt: BTreeSet<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| is_exempt(path))
+        .collect();
+    assert_eq!(
+        documented_exempt,
+        BTreeSet::from(["/host/metrics", "/manifest.json", "/sw.js"]),
+        "the documented exemptions changed; every entry must touch no model, tool or user data"
+    );
+}
+
+#[tokio::test]
+async fn exempt_routes_answer_without_a_scope_and_the_counters_say_so() {
+    let worker = FakeWorker::start().await;
+    let (gateway, _scratch) = one_door(&worker, "exec_scope").await;
+    let http = client();
+    for (route, _) in EXEMPT_ROUTES {
+        let response = http.get(gateway.url(route)).send().await.expect(route);
+        assert!(
+            !response.headers().contains_key(RUN_ID_HEADER),
+            "{route} is exempt and must not build a scope"
+        );
+    }
+    for route in ["/host/status", "/", "/no/such/route"] {
+        let response = http.get(gateway.url(route)).send().await.expect(route);
+        assert!(
+            response.headers().contains_key(RUN_ID_HEADER),
+            "{route} must build a scope"
+        );
+        let _ = response.bytes().await;
+    }
+    let scrape = http
+        .get(gateway.url("/host/metrics"))
+        .send()
+        .await
+        .expect("metrics")
+        .text()
+        .await
+        .expect("text");
+    let value = |line: &str| -> u64 {
+        scrape
+            .lines()
+            .find_map(|candidate| candidate.strip_prefix(line))
+            .and_then(|rest| rest.trim().parse().ok())
+            .unwrap_or_else(|| panic!("{line} missing from the scrape"))
+    };
+    assert!(value("lattice_http_exec_contexts_total{scope=\"created\"}") >= 3);
+    assert!(
+        value("lattice_http_exec_contexts_total{scope=\"exempt\"}") >= EXEMPT_ROUTES.len() as u64
+    );
+    assert_eq!(value("lattice_http_exec_contexts_live"), 0);
 }
 
 #[test]

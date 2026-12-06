@@ -136,7 +136,7 @@ impl DurableWorkflowStore {
             "workflow_id": workflow_id,
             "workspace_id": workspace_id,
             "redacted": true,
-            "record": lattice_core::redact_pii_and_secrets_value(&raw),
+            "record": lattice_base::redact::redact_pii_and_secrets_value(&raw),
         }))
     }
 

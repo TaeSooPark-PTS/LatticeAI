@@ -32,6 +32,18 @@ adminops/      설치 환경 운영 및 감사
 
 화살표는 이 크레이트 바깥의 **아래쪽**으로만 향합니다. 즉 `lattice-auth`(누구인가), `lattice-agent`(실행해도 되는가, 무엇을 하는가), `lattice-core`(무엇이 진실인가), 그리고 `WorkerSeamClient` 너머의 Python 워커(연산)를 향합니다. 어떤 도메인도 형제 도메인의 내부 구현을 옆으로 침범하지 않습니다. 도메인 경계를 넘는 네 가지 결합은 각각 해당 `mod.rs`에 명시되어 있습니다. `governance`는 `workspaceos`의 단일 스토어를 통해 기록하고, `toolsurface`는 `mcp`의 HTTP 어휘를 사용하며, `modelops`의 `setup`은 자체 카탈로그의 호스트 프로브를 읽고, `adminops`의 두 리더는 `admin`의 단일 감사 작성자(audit writer)를 공유합니다.
 
+모델 카탈로그는 호스트 탐지마다 `lattice-sys` 스냅샷 한 개를 사용해 메모리, CPU 구성 및 OS 정보를 읽는다. OS별 시스템 인터페이스 호출은 해당 크레이트가 담당한다. 스냅샷의 지문에는 데이터 디렉터리가 있는 저장 장치도 들어간다. 카탈로그는 응답 형식, 패키지 관리자 탐색 및 연결 상태 확인을 계속 담당한다.
+
+`GET /local/sysinfo`도 `lattice-sys`로 호스트를 읽는다. CPU 부하는 250 ms 간격으로 잰 두 CPU 틱 표본의 사용 비율이고, RAM 사용률은 전체 메모리에서 가용 메모리를 뺀 값이다. 더 이상 `top`이나 `vm_stat`을 실행하지 않으므로 macOS뿐 아니라 Linux와 Windows에서도 부하를 보고한다. 이 값을 읽을 수 없는 플랫폼은 여전히 0과 `error` 필드를 받는다.
+
+## 플랫폼 크레이트별 책임
+
+호스트는 `lattice-platform-knowledge`에서 아카이브, 공유, 네트워크 경계, 음성 라우트를 가져와 등록합니다. 이 크레이트는 공유 전에 조직 정책을 적용하고, 가져오기 요청을 검토 대기열에 보관한 뒤 승인되면 기존 그래프 작성자를 호출합니다. 데이터베이스 복원 후에는 호스트가 주입한 캐시 무효화 훅을 호출합니다. 아카이브 형식, 키 파일과 사이드카 위치는 기존 배치를 사용합니다.
+
+`lattice-platform-state`가 워크스페이스 저장소, 스킬 등록부 도우미, 권한 확인, 검토 원장, 검토 HTTP 도우미, 기기 식별(`device_identity`) 및 저장소·백업 상태 탐지(`storage_status`)를 소유합니다. 조직 거버넌스 정책(`org_policy`)은 `lattice-audit`에, 공통 HTTP 응답 도우미는 `lattice-auth`에 위치합니다. 지식 라우트와 검토·관리 처리기가 이 하위 크레이트들을 직접 참조하므로 L3→L3 의존성 없이 동일 데이터 디렉터리의 작성자와 탐지기를 공유합니다.
+
+`lattice-platform-core`는 워크스페이스·관리·셸·모델 라우트를 소유하며 컴파일 시점에 `lattice-platform-knowledge`에 의존하지 않습니다. 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기는 `lattice-platform`에 있으며, `lattice-platform`은 `lattice-platform-state`에 직접 의존하고 컴파일 시점에 `lattice-platform-core`에 의존하지 않습니다.
+
 ## 제품 표면(Product surface) vs 커널(Kernel) vs 진실(Truth)
 
 | 크레이트 | 핵심 질문 | 예시 |
@@ -40,7 +52,7 @@ adminops/      설치 환경 운영 및 감사
 | `lattice-agent` (kernel) | 이를 실행해도 **되는가(may)**, 그리고 무엇을 **수행(do)**하는가? | `block_reason_for_tool`, 루프 게이트, 네이티브 `write_file` |
 | `lattice-core` | 무엇이 **진실(true)**인가? | 그래프, 단일 그래프 작성자(`GraphWriter`), 상태 파일들 |
 
-이 크레이트의 핸들러가 "이 작업이 허용되는가"를 자체적으로 다시 도출한다면 `lattice_agent::kernel::permission`을 포크한 것입니다. 이 크레이트의 모듈이 그래프를 직접 열어 수정한다면 두 번째 작성자가 된 것입니다. 두 경우 모두 이 경계가 방지하고자 하는 실패 모드입니다. 추론은 제공자 HTTP에 직접 연결하거나 호스트의 허용 목록 워커 경계를 거칩니다. Python 워커는 음성 전사와 일부 파싱·연산을 맡습니다. 네이티브 문서 내보내기는 `lattice-render`가 담당하며, 호스트는 `lattice-rag`를 통해 ONNX 검색을 연결합니다. 네이티브 컴퓨터 조작 경로는 호스트가 주입한 액추에이터를 사용하고 포인터 동작을 워커에 전달하지 않습니다.
+이 크레이트의 핸들러가 "이 작업이 허용되는가"를 자체적으로 다시 도출한다면 `lattice_agent::kernel::permission`을 포크한 것입니다. 이 크레이트의 모듈이 그래프를 직접 열어 수정한다면 두 번째 작성자가 된 것입니다. 두 경우 모두 이 경계가 방지하고자 하는 실패 모드입니다. 추론은 제공자 HTTP에 직접 연결하거나 호스트의 허용 목록 워커 경계를 거칩니다. 문서 가져오기 요청은 `lattice-ingest`가 받고 네이티브 파싱과 증분 동기화를 위해 `lattice-ingest-core`를 호출합니다. 문서 내보내기는 `lattice-render`가 담당하며, 호스트는 `lattice-rag`를 통해 ONNX 검색을 연결합니다. 네이티브 컴퓨터 조작 경로는 호스트가 주입한 액추에이터를 사용하고 포인터 동작을 워커에 전달하지 않습니다.
 
 ## 어디에 추가해야 하나요?
 
@@ -56,6 +68,6 @@ adminops/      설치 환경 운영 및 감사
 
 ## 공개 API 표면 (14.1.1)
 
-`src/lib.rs`는 7개의 정본 도메인 모듈(`adminops`, `governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)과 `VERSION`만 공개합니다. `lattice-host`, `lattice-chat` 및 통합 테스트의 모든 호출자는 정본 도메인 경로(`lattice_platform::adminops::admin`, `lattice_platform::workspaceos::workspace` 등)에서 직접 임포트합니다.
+`lattice-platform`의 `src/lib.rs`는 자체 `governance`와 `toolsurface` 도메인 모듈 및 `VERSION`만 공개합니다. 에이전트 독립 도메인 모듈(`adminops`, `modelops`, `shell`, `workspaceos`)은 `lattice-platform-core`에서, 지식 라우트(`multimodal`, `network`, `network_boundary`, `portability`, `voice`)는 `lattice-platform-knowledge`에서 직접 가져옵니다.
 
-공유 HTTP JSON 응답, FastAPI 422 검증 엔벌로프, 지역화된 메시지 상세 정보, UTC 타임스탬프 헬퍼는 크레이트 내부 모듈인 `crate::http_reply`(`src/http_reply.rs`)에 위치하여 `knowledge/`와 `toolsurface/`가 전송 포맷팅을 위해 `workspaceos::project_sessions`를 옆으로 참조하지 않도록 합니다.
+공유 HTTP JSON 응답, FastAPI 422 검증 엔벌로프, 지역화된 메시지 상세 정보, UTC 타임스탬프 헬퍼는 `lattice_auth::http_reply`에 위치하여 `knowledge/`와 `toolsurface/`가 전송 포맷팅을 위해 `workspaceos::project_sessions`를 옆으로 참조하지 않도록 합니다.

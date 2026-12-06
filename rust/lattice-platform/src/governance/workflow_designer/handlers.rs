@@ -277,7 +277,7 @@ pub(crate) async fn run_definition(
         .users()
         .load()
         .user_id_for_email(Some(&user.email));
-    if !crate::workspaceos::workspace::orgs::has_permission(
+    if !lattice_platform_state::workspace::orgs::has_permission(
         &state.store.os,
         &scope,
         user_id.as_deref(),
@@ -296,7 +296,7 @@ pub(crate) async fn run_definition(
         if let Ok(workspace) = scope.parse() {
             tool_headers.insert("x-workspace-id", workspace);
         }
-        let tools = state.tools.as_ref().map(|tools| ToolContext {
+        let tools = state.tools.as_deref().map(|tools| ToolContext {
             tools,
             identity: &user,
             headers: &tool_headers,

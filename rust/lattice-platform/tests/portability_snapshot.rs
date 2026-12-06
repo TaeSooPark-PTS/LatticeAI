@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
 use lattice_core::graph_write::GraphWriter;
-use lattice_platform::knowledge::portability::{self, PortabilityState};
+use lattice_platform_knowledge::portability::{self, PortabilityState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 struct Install {
@@ -46,7 +46,7 @@ impl Install {
         store
             .with_write_conn(|conn| {
                 conn.execute_batch("PRAGMA wal_autocheckpoint=0")
-                    .map_err(lattice_core::CoreError::from)
+                    .map_err(lattice_store::CoreError::from)
             })
             .expect("disable autocheckpoint");
         let graph = GraphWriter::open(Arc::clone(&store), data.join("knowledge_graph_blobs"))
@@ -129,7 +129,7 @@ fn seed_graph(graph: &GraphWriter, label: &str) -> (u64, u64, u64) {
 }
 
 fn counts(db: &Path) -> (u64, u64, u64) {
-    let conn = lattice_core::db::open_read_only(db).expect("ro");
+    let conn = lattice_store::open_read_only(db).expect("ro");
     let one = |table: &str| -> u64 {
         conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
             row.get::<_, i64>(0)

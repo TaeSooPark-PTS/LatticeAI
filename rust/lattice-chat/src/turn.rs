@@ -1,4 +1,4 @@
-use lattice_core::extract::{ExtractKind, Extraction, Extractor};
+use lattice_extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
 use lattice_auth::OrderedMap;
@@ -12,8 +12,8 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::intents::HistoryMeta;
-use crate::redact::redact_for_role;
 use crate::state::ChatState;
+use lattice_chat_core::redact::redact_for_role;
 
 const PIPELINE_NAME: &str = "unified-ingestion";
 const SOURCE_TYPE: &str = "chat_message";
@@ -277,16 +277,12 @@ impl Persist {
     fn run(self) -> RecordedTurn {
         if let Some(path) = self.audit_path.as_ref() {
             if let Some(payload) = self.audit_event.as_object() {
-                lattice_platform::adminops::admin::append_audit_event(
-                    path,
-                    "chat_message",
-                    payload.clone(),
-                );
+                lattice_audit::append_audit_event(path, "chat_message", payload.clone());
             }
         }
 
         let stored = match self.conversation_db.as_ref() {
-            Some(path) => match lattice_core::db::open_read_write(path) {
+            Some(path) => match lattice_store::open_read_write(path) {
                 Ok(conn) => store_item(&conn, &self.item).is_ok(),
                 Err(_) => false,
             },
@@ -422,7 +418,7 @@ async fn vector_identity(
 
 fn plain_chunk_pieces(text: &str) -> Vec<ChunkPiece> {
     let cleaned: Vec<char> = text
-        .trim_matches(lattice_core::pytext::is_py_space)
+        .trim_matches(lattice_base::pytext::is_py_space)
         .chars()
         .collect();
     let mut pieces = Vec::new();
@@ -476,10 +472,8 @@ pub async fn write_chat_turn(
     let message = redact_for_role(role, message);
     let item = build_item(role, &message, &naive_local_iso(), meta);
 
-    let sensitive = serde_json::to_value(
-        lattice_platform::adminops::admin::classify_sensitive_message(&item, 0),
-    )
-    .unwrap_or(Value::Null);
+    let sensitive = serde_json::to_value(lattice_audit::classify_sensitive_message(&item, 0))
+        .unwrap_or(Value::Null);
     let audit_event = audit_payload(role, &message, meta, &sensitive);
 
     let graph = state.graph.clone();
@@ -555,7 +549,7 @@ pub async fn write_chat_turn(
 }
 
 pub fn naive_local_iso() -> String {
-    let now = lattice_retrieval::routes::naive_local_now();
+    let now = lattice_retrieval_engine::clock::naive_local_now();
     let seconds = now.floor();
     let micros = ((now - seconds) * 1_000_000.0) as i64;
     let stamp = civil_iso(seconds as i64);

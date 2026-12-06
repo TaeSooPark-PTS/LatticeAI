@@ -34,6 +34,25 @@ fn ollama(base: &str) -> OllamaBackend {
 }
 
 #[tokio::test]
+async fn ollama_sends_the_planned_context_as_num_ctx() {
+    let stub = Stub::scripted(vec![ollama_reply("ok", None)]).await;
+    let mut profile = profile(BackendKind::Ollama, ModelLocality::Local);
+    profile.prompt_caching = PromptCaching::KvPrefix;
+    let backend = OllamaBackend::new(
+        HttpBackendConfig::new(&stub.base, profile).with_context_tokens(16_384),
+        "30m",
+    )
+    .expect("backend");
+    backend
+        .generate(base_request(), None)
+        .await
+        .expect("generate");
+    assert_eq!(stub.last().body["options"]["num_ctx"], 16_384);
+    let zero = HttpBackendConfig::new(&stub.base, backend.profile()).with_context_tokens(0);
+    assert_eq!(zero.context_tokens, None);
+}
+
+#[tokio::test]
 async fn ollama_request_shape_for_all_four_modes() {
     let calls = json!([{"function": {"name": "read_file", "arguments": {"path": "notes.md"}}}]);
     let stub = Stub::scripted(vec![
@@ -55,6 +74,7 @@ async fn ollama_request_shape_for_all_four_modes() {
     assert_eq!(captured.body["tools"][0]["function"]["name"], "read_file");
     assert_eq!(captured.body["keep_alive"], "30m");
     assert_eq!(captured.body["stream"], false);
+    assert!(captured.body["options"].get("num_ctx").is_none());
     assert_eq!(native.tool_calls[0].arguments, json!({"path": "notes.md"}));
     assert_eq!(native.stop_reason, StopReason::ToolUse);
     assert_eq!(native.usage.input, 30);

@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -161,7 +161,7 @@ async fn a_dry_run_matches_the_confirmed_removal_and_leaves_the_other_file() {
     let would = preview["would_remove"].clone();
     assert!(would["nodes"].as_i64().unwrap() >= 1, "{preview}");
 
-    let before = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let before = lattice_store::open_read_only(&install.db).expect("ro");
     let titles_before = docs(&before);
     assert_eq!(titles_before.len(), 2, "{titles_before:?}");
     drop(before);
@@ -175,7 +175,7 @@ async fn a_dry_run_matches_the_confirmed_removal_and_leaves_the_other_file() {
         "{applied}"
     );
 
-    let conn = lattice_core::db::open_read_only(&install.db).expect("ro");
+    let conn = lattice_store::open_read_only(&install.db).expect("ro");
     let titles = docs(&conn);
     assert_eq!(titles, vec!["a.md".to_string()], "{titles:?}");
     assert_eq!(dangling_edges(&conn), 0, "PART_OF must not dangle");

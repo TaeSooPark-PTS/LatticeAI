@@ -13,7 +13,7 @@ Community를 일부러 제한해 Enterprise를 판매하지 않는 경계 원칙
 
 ## 확장 경계 (Extension Seam)
 
-확장 경계는 11.6.0에서 제품 서버와 함께 Rust로 이전되었으며 현재 [`rust/lattice-platform/src/adminops/admin/enterprise.rs`](../../rust/lattice-platform/src/adminops/admin/enterprise.rs)에 있습니다.
+확장 경계는 11.6.0에서 제품 서버와 함께 Rust로 이전되었으며 현재 [`rust/lattice-platform-core/src/adminops/admin/enterprise.rs`](../../rust/lattice-platform-core/src/adminops/admin/enterprise.rs)에 있습니다.
 
 - `Edition` — `community`(기본값) 또는 `enterprise`.
 - `EnterpriseCapability` — 아래 예약된 Enterprise 기능 열거형.

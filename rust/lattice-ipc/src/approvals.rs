@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lattice_agent::kernel::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
+use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, ApprovalBroker, ApprovalOutcome, RiskLevel,
 };

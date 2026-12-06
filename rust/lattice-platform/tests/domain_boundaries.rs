@@ -118,7 +118,7 @@ fn lattice_platform_domains_respect_horizontal_decoupling() {
         &platform_src.join("knowledge"),
         &["workspaceos::workspace::redact"],
         false,
-        "knowledge must consume canonical secret redaction from lattice_core::redact",
+        "knowledge must consume canonical secret redaction from lattice_base::redact",
     );
 }
 

@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.4.0)
+# Lattice AI — Operations Guide (v15.5.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -201,7 +201,8 @@ pip install --upgrade ltcai
   query time; every installed file is SHA-256 verified.
 - The Python worker no longer serves `POST /worker/embed`, `POST /worker/rerank`,
   or `GET /api/embeddings/status`; the latter is served natively by
-  `lattice-retrieval`. The worker allowlist has 12 routes.
+  `lattice-retrieval`. The worker allowlist has 6 routes: `GET /health`,
+  `GET /mlx/sysinfo` and `POST /mlx/{load,unload,generate,stream}`.
 
 ### 6.6 Code Sandbox Prerequisites (15.3.1)
 - Every `sandbox_exec` run goes through the harness, which refuses runs the
@@ -241,6 +242,54 @@ pip install --upgrade ltcai
   host started; the next load starts it again.
 - Harness memory promotions wait in the review queue. Pending items do not
   change recall until they are approved.
+
+### 6.8 Harness Default and Model Engine Settings (Unreleased)
+
+- The harness now starts by default. Set `LATTICEAI_LEGACY_INFERENCE=1` or
+  `LATTICEAI_HARNESS=0` to turn it off; the switch is kept for one release.
+  While it is on, `/agent/llm` and document extraction pass through the
+  inference gateway, which retries once with adjusted sampling when it detects
+  a repetition loop.
+- `/host/metrics` reports `lattice_inference_calls_total{surface, path}` for
+  the native runtime (`surface="runtime"`) and chat (`surface="chat"`). With
+  the harness on, every call lands on `path="gateway"`; a non-zero
+  `path="direct"` means the harness is off or a call bypassed the gateway.
+  Image questions to MLX models and cloud providers signed in through a CLI
+  (`cli_oauth`) are included.
+- `/host/metrics` also reports `lattice_tasks_live{name}` and
+  `lattice_tasks_started_total{name}` for background work started through
+  `lattice-resource::tasks` (for example `chat.answer`, `ingest.watch`,
+  `harness.run`, `sandbox.io`). A `live` value that keeps growing points at
+  work that never finishes. Threads appear as `lattice-<name>` in profilers
+  and crash reports.
+- Every HTTP response except `/host/health`, `/host/metrics` and static shell
+  assets carries `x-lattice-run-id`, the id of the request's `ExecContext`.
+  Quote it when you report a problem. `/host/metrics` reports
+  `lattice_http_exec_contexts_total{scope="created"|"exempt"|"cancelled"}` and
+  `lattice_http_exec_contexts_live`. `cancelled` counts responses the client
+  dropped before their last frame; the chat turn under such a request stops
+  generating. A client can send `x-lattice-priority: agent` or `background`
+  to lower its request's priority, but no header can raise it.
+- On first start the host copies `agent_profile_probe.json` and
+  `backend_profile_probe.json` into `capability_store.json` in the data
+  directory. The old files stay readable.
+- llama.cpp launches use a free loopback port and a per-run API key. Remove
+  any firewall rule or proxy that depended on port 8080. A pinned engine build
+  goes in `LATTICEAI_ENGINE_DIR` (default `<data dir>/engines`), and
+  `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS` raises the 600-second load limit.
+- `LATTICEAI_MLX_PROMPT_CACHE_BYTES` sets the MLX prompt-cache budget (`0`
+  turns it off). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`,
+  `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`
+  set MLX memory limits.
+- Chat requests keep the system prompt fixed and send earlier turns as
+  messages, with retrieved sources in the latest user turn. Set
+  `LATTICEAI_LEGACY_CHAT_LAYOUT=1` to put recent conversation and sources
+  back in the system prompt; the switch is kept for one release.
+- Agent execute steps send earlier steps as assistant and user messages
+  behind a fixed system message and fold old steps into a summary at 75% of
+  `LATTICEAI_AGENT_CONTEXT_CHARS` (default 24,000). Set
+  `LATTICEAI_LEGACY_AGENT_LAYOUT=1` to send the previous single sliding
+  context; the switch is kept for one release. Set `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1` to try retaining the prior user instruction and clean replies within the transcript budget for the duration of the run. The legacy switch takes precedence.
 
 ## 7. Public Server Checklist
 

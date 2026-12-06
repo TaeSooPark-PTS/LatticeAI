@@ -2823,17 +2823,23 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
+ "lattice-agent-parse",
  "lattice-auth",
- "lattice-core",
+ "lattice-base",
+ "lattice-content",
+ "lattice-governance-core",
  "lattice-harness-api",
+ "lattice-inference",
  "lattice-render",
+ "lattice-resource",
+ "lattice-store",
  "libc",
  "reqwest",
  "serde",
@@ -2843,11 +2849,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-agent-parse"
+version = "15.5.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "serde_json",
+]
+
+[[package]]
 name = "lattice-ai-desktop"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "lattice-host",
  "lattice-jobs",
+ "lattice-supervisor",
  "plist",
  "reqwest",
  "serde",
@@ -2863,14 +2878,69 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-api-brain"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-extract",
+ "lattice-graph-integrity",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-api-memory"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-inference",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-audit"
+version = "15.5.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-auth"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "getrandom 0.4.3",
- "lattice-core",
- "rusqlite",
+ "lattice-base",
  "scrypt",
  "serde",
  "serde_json",
@@ -2882,17 +2952,20 @@ dependencies = [
 
 [[package]]
 name = "lattice-backends"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "base64 0.23.1",
  "fancy-regex 0.20.2",
  "flate2",
  "getrandom 0.4.3",
  "image",
- "lattice-agent",
- "lattice-core",
- "lattice-harness",
+ "lattice-agent-parse",
+ "lattice-base",
+ "lattice-extract",
  "lattice-harness-api",
+ "lattice-model-manifest",
+ "lattice-resource",
+ "lattice-sys",
  "pdfium-render",
  "reqwest",
  "serde",
@@ -2906,21 +2979,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-base"
+version = "15.5.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-chat"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "bytes",
  "fancy-regex 0.20.2",
  "futures-core",
  "lattice-agent",
+ "lattice-agent-parse",
+ "lattice-audit",
  "lattice-auth",
+ "lattice-base",
+ "lattice-chat-core",
+ "lattice-content",
  "lattice-core",
+ "lattice-extract",
  "lattice-harness-api",
+ "lattice-inference",
  "lattice-ipc",
- "lattice-platform",
  "lattice-render",
- "lattice-retrieval",
+ "lattice-resource",
+ "lattice-retrieval-engine",
+ "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2931,8 +3022,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-chat-core"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "fancy-regex 0.20.2",
+ "futures-core",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-resource",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-code-grammar"
+version = "15.5.0"
+dependencies = [
+ "lattice-base",
+ "tree-sitter",
+ "tree-sitter-cpp",
+ "tree-sitter-go",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+]
+
+[[package]]
 name = "lattice-computer"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "block2",
  "core-foundation",
@@ -2948,8 +3077,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-content"
+version = "15.5.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-agent-parse",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lattice-core"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "blake2",
  "bytes",
@@ -2957,6 +3096,9 @@ dependencies = [
  "futures-core",
  "futures-util",
  "icu_normalizer",
+ "lattice-base",
+ "lattice-inference",
+ "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2966,9 +3108,70 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-harness"
-version = "15.4.0"
+name = "lattice-extract"
+version = "15.5.0"
 dependencies = [
+ "fancy-regex 0.20.2",
+ "icu_normalizer",
+ "lattice-base",
+ "lattice-inference",
+ "serde_json",
+]
+
+[[package]]
+name = "lattice-gateway-core"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "futures-core",
+ "http-body",
+ "lattice-agent",
+ "lattice-auth",
+ "lattice-backends",
+ "lattice-base",
+ "lattice-computer",
+ "lattice-core",
+ "lattice-extract",
+ "lattice-governance-core",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-ingest-core",
+ "lattice-resource",
+ "lattice-retrieval-engine",
+ "lattice-sys",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "lattice-governance-core"
+version = "15.5.0"
+dependencies = [
+ "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lattice-graph-integrity"
+version = "15.5.0"
+dependencies = [
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lattice-harness"
+version = "15.5.0"
+dependencies = [
+ "lattice-base",
  "lattice-harness-api",
  "serde",
  "serde_json",
@@ -2978,83 +3181,162 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-api"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "serde",
  "serde_json",
 ]
 
 [[package]]
+name = "lattice-harness-support"
+version = "15.5.0"
+dependencies = [
+ "lattice-agent",
+ "lattice-base",
+ "lattice-harness",
+ "lattice-harness-api",
+ "lattice-ipc",
+ "lattice-resource",
+ "lattice-store",
+ "lattice-sys",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-hnsw"
+version = "15.5.0"
+dependencies = [
+ "rusqlite",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-host"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "futures-core",
+ "getrandom 0.4.3",
+ "http-body",
  "lattice-agent",
+ "lattice-api-brain",
+ "lattice-api-memory",
+ "lattice-audit",
  "lattice-auth",
  "lattice-backends",
+ "lattice-base",
  "lattice-chat",
+ "lattice-chat-core",
  "lattice-computer",
  "lattice-core",
+ "lattice-extract",
+ "lattice-gateway-core",
+ "lattice-governance-core",
+ "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-harness-support",
+ "lattice-hnsw",
+ "lattice-inference",
  "lattice-ingest",
  "lattice-ipc",
+ "lattice-ipc-proto",
  "lattice-jobs",
  "lattice-memory",
  "lattice-platform",
+ "lattice-platform-core",
+ "lattice-platform-knowledge",
+ "lattice-platform-state",
+ "lattice-platform-tools",
  "lattice-rag",
+ "lattice-resource",
  "lattice-retrieval",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
  "lattice-sandbox",
+ "lattice-store",
+ "lattice-supervisor",
+ "lattice-sys",
  "libc",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
  "tower",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
+name = "lattice-inference"
+version = "15.5.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-util",
+ "lattice-base",
+ "lattice-store",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-ingest"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
- "flate2",
- "html5ever",
  "lattice-auth",
+ "lattice-base",
  "lattice-core",
- "lopdf",
- "notify",
- "quick-xml",
+ "lattice-extract",
+ "lattice-inference",
+ "lattice-ingest-core",
+ "lattice-resource",
+ "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
+ "tokio",
+ "zip",
+]
+
+[[package]]
+name = "lattice-ingest-core"
+version = "15.5.0"
+dependencies = [
+ "html5ever",
+ "lattice-base",
+ "lattice-code-grammar",
+ "lattice-core",
+ "lattice-inference",
+ "lattice-store",
+ "lopdf",
+ "notify",
+ "quick-xml",
+ "rusqlite",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
  "zip",
 ]
 
 [[package]]
 name = "lattice-ipc"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
- "lattice-agent",
- "lattice-harness",
+ "lattice-base",
+ "lattice-governance-core",
  "lattice-harness-api",
+ "lattice-ipc-proto",
+ "lattice-resource",
  "libc",
  "security-framework",
  "serde",
@@ -3065,12 +3347,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-ipc-proto"
+version = "15.5.0"
+dependencies = [
+ "lattice-base",
+ "lattice-harness-api",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lattice-jobs"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "lattice-auth",
+ "lattice-base",
  "lattice-core",
+ "lattice-inference",
+ "lattice-resource",
+ "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3081,7 +3381,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-memory"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "lattice-harness-api",
  "rusqlite",
@@ -3091,8 +3391,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-model-manifest"
+version = "15.5.0"
+dependencies = [
+ "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lattice-platform"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3101,12 +3411,52 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "lattice-agent",
+ "lattice-agent-parse",
+ "lattice-audit",
  "lattice-auth",
+ "lattice-base",
  "lattice-core",
+ "lattice-governance-core",
  "lattice-harness-api",
- "lattice-ipc",
+ "lattice-inference",
+ "lattice-platform-state",
  "lattice-render",
- "lattice-retrieval",
+ "lattice-resource",
+ "lattice-store",
+ "lattice-sys",
+ "libc",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "zip",
+]
+
+[[package]]
+name = "lattice-platform-core"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "fancy-regex 0.20.2",
+ "futures-core",
+ "getrandom 0.4.3",
+ "lattice-audit",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-governance-core",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-ipc",
+ "lattice-platform-state",
+ "lattice-render",
+ "lattice-resource",
+ "lattice-store",
+ "lattice-sys",
  "libc",
  "reqwest",
  "rusqlite",
@@ -3120,15 +3470,90 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-platform-knowledge"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "lattice-audit",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-inference",
+ "lattice-platform-state",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "zip",
+]
+
+[[package]]
+name = "lattice-platform-state"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-governance-core",
+ "lattice-inference",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "lattice-platform-tools"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "futures-core",
+ "getrandom 0.4.3",
+ "lattice-agent",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-content",
+ "lattice-core",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-platform-state",
+ "lattice-render",
+ "lattice-resource",
+ "lattice-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-rag"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "fs4",
  "image",
+ "lattice-base",
+ "lattice-code-grammar",
  "lattice-core",
  "lattice-harness-api",
- "lattice-ingest",
- "lattice-retrieval",
+ "lattice-inference",
+ "lattice-resource",
+ "lattice-retrieval-engine",
+ "lattice-store",
  "ort",
  "rusqlite",
  "serde",
@@ -3136,19 +3561,11 @@ dependencies = [
  "sha2",
  "tokenizers",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
 ]
 
 [[package]]
 name = "lattice-render"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "flate2",
  "pdf-writer",
@@ -3159,13 +3576,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-resource"
+version = "15.5.0"
+dependencies = [
+ "lattice-base",
+ "lattice-harness-api",
+ "lattice-sys",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-retrieval"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
  "lattice-auth",
+ "lattice-base",
  "lattice-core",
+ "lattice-extract",
+ "lattice-inference",
+ "lattice-retrieval-engine",
+ "lattice-retrieval-state",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-retrieval-engine"
+version = "15.5.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-base",
+ "lattice-core",
+ "lattice-extract",
+ "lattice-hnsw",
+ "lattice-inference",
+ "lattice-resource",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-retrieval-state"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-inference",
+ "lattice-store",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3175,27 +3646,57 @@ dependencies = [
 
 [[package]]
 name = "lattice-sandbox"
-version = "15.4.0"
+version = "15.5.0"
 dependencies = [
- "lattice-agent",
- "lattice-core",
+ "lattice-base",
+ "lattice-code-grammar",
+ "lattice-content",
+ "lattice-governance-core",
  "lattice-harness-api",
- "lattice-ipc",
+ "lattice-ipc-proto",
+ "lattice-resource",
  "libc",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
- "tree-sitter",
- "tree-sitter-cpp",
- "tree-sitter-go",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-typescript",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-store"
+version = "15.5.0"
+dependencies = [
+ "lattice-base",
+ "rusqlite",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-supervisor"
+version = "15.5.0"
+dependencies = [
+ "axum",
+ "lattice-harness-api",
+ "lattice-inference",
+ "libc",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-sys"
+version = "15.5.0"
+dependencies = [
+ "libc",
+ "objc2-foundation",
+ "objc2-metal",
+ "serde",
+ "sha2",
  "windows-sys 0.61.2",
 ]
 
@@ -3855,6 +4356,17 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-metal"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]

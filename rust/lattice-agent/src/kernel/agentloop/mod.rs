@@ -17,14 +17,15 @@ use serde_json::{json, Map, Value};
 
 use crate::kernel::mode::{normalize_mode, PermissionMode};
 use crate::kernel::policy::PolicyTable;
-use crate::kernel::profile::{profile_for_model, AgentProfile};
-use crate::kernel::proposals::{JsonProposalStore, ProposalStore};
+use crate::kernel::profile::profile_for_model;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
 use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
+use lattice_agent_parse::profile::AgentProfile;
+use lattice_governance_core::proposals::{JsonProposalStore, ProposalStore};
 
 pub const SNAPSHOT_MAX_BYTES: u64 = 512 * 1024;
 
@@ -132,6 +133,7 @@ pub struct LoopDeps {
     pub transcript_budget: TranscriptBudget,
     pub agent_profile: Option<AgentProfile>,
     pub prompts: Prompts,
+    pub executor_layout: crate::kernel::agentloop::execution::layout::ExecutorLayout,
 }
 
 pub fn default_file_create_actions() -> BTreeSet<String> {
@@ -202,6 +204,8 @@ impl LoopDeps {
             transcript_budget: TranscriptBudget::from_env(),
             agent_profile: None,
             prompts: Prompts::default(),
+            executor_layout: crate::kernel::agentloop::execution::layout::ExecutorLayout::from_env(
+            ),
         }
     }
 }
@@ -213,7 +217,7 @@ pub(crate) fn localized_run_message(key: &str, hint: &str) -> String {
     } else {
         "en"
     };
-    lattice_core::messages::text(key, language, &[])
+    lattice_base::messages::text(key, language, &[])
 }
 
 pub type StepObserver = Box<dyn Fn(Value) + Send + Sync>;
@@ -547,7 +551,7 @@ pub(crate) mod tests {
             Runtime::new(deps.clone()).profile(Some("qwen-1.5b")).name,
             "compact"
         );
-        deps.agent_profile = Some(crate::kernel::profile::STANDARD);
+        deps.agent_profile = Some(lattice_agent_parse::profile::STANDARD);
         assert_eq!(
             Runtime::new(deps).profile(Some("qwen-1.5b")).name,
             "standard"

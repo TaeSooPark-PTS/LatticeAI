@@ -5,21 +5,17 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-inference = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-code-grammar = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-core = { workspace = true }
-lattice-retrieval = { workspace = true }
-lattice-ingest = { workspace = true }
+lattice-resource = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true }
-tree-sitter = "=0.27.2"
-tree-sitter-rust = "=0.24.2"
-tree-sitter-python = "=0.25.0"
-tree-sitter-typescript = "=0.23.2"
-tree-sitter-javascript = "=0.25.0"
-tree-sitter-go = { workspace = true }
-tree-sitter-java = { workspace = true }
-tree-sitter-cpp = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 ort = { workspace = true }
@@ -34,5 +30,8 @@ ort = { workspace = true, features = ["coreml"] }
 ort = { workspace = true, features = ["directml"] }
 
 [dev-dependencies]
+lattice-retrieval-eval = { workspace = true }
 tempfile = { workspace = true }
 axum = { workspace = true }
+
+[lints]

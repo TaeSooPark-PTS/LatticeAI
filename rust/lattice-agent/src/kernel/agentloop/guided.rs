@@ -2,9 +2,9 @@ use serde_json::{json, Value};
 
 use super::execution::{Chosen, StepFlow};
 use super::{RunRequest, Runtime};
-use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::WorkerError;
+use lattice_agent_parse::profile::AgentProfile;
 
 mod answers;
 mod args;
@@ -14,9 +14,11 @@ mod verdict;
 use args::*;
 pub(super) use ranking::*;
 
+use lattice_agent_parse::probe::parse_choice;
+
 pub use answers::{
-    looks_like_a_path, named_choice, parse_choice, parse_line, parse_verdict_word,
-    strip_control_tokens, strip_echoed_lines,
+    looks_like_a_path, named_choice, parse_line, parse_verdict_word, strip_control_tokens,
+    strip_echoed_lines,
 };
 
 pub const MENU_TOKENS: u32 = 8;

@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use lattice_core::db::Store;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_ingest::api::{router, IngestApiConfig, CHUNK_PATH, PLAN_PATH};
 use lattice_ingest::worker::{NoteIngestError, NoteIngestor, NoteSubmission};
+use lattice_store::Store;
 use serde_json::{json, Value};
 
 async fn serve(app: Router) -> (String, tokio::task::JoinHandle<()>) {

@@ -8,10 +8,10 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 pub(crate) mod enrich;
@@ -285,7 +285,7 @@ pub struct LocalFilesState {
     watch_scan: Arc<tokio::sync::Mutex<()>>,
     workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
     active_jobs: jobs_checkpoint::ActiveJobs,
-    ocr_provider: Option<Arc<dyn crate::document_structure::OcrVisionProvider>>,
+    ocr_provider: Option<Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>>,
 }
 
 impl std::fmt::Debug for LocalFilesState {
@@ -321,13 +321,15 @@ impl LocalFilesState {
 
     pub fn with_ocr_provider(
         mut self,
-        provider: Arc<dyn crate::document_structure::OcrVisionProvider>,
+        provider: Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>,
     ) -> Self {
         self.ocr_provider = Some(provider);
         self
     }
 
-    pub fn ocr_provider(&self) -> Option<&dyn crate::document_structure::OcrVisionProvider> {
+    pub fn ocr_provider(
+        &self,
+    ) -> Option<&dyn lattice_ingest_core::document_structure::OcrVisionProvider> {
         self.ocr_provider.as_deref()
     }
 
@@ -514,7 +516,7 @@ fn resolve_token(map: &HashMap<String, Approval>, token: &str) -> Option<String>
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    lattice_core::sha256_bytes(bytes)
+    lattice_base::runtime::sha256_bytes(bytes)
 }
 
 pub(crate) fn token_urlsafe(nbytes: usize) -> String {

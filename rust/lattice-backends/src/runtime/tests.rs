@@ -266,6 +266,7 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
             "llamacpp",
             std::path::Path::new("/bin/sleep"),
             &["30".into()],
+            &[],
         )
         .await
         .expect("spawn");
@@ -278,4 +279,180 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
     let last = runtime.unload("llamacpp:b::global").await;
     assert_eq!(last["process_released"], true);
     assert!(runtime.servers().running("llamacpp").await.is_none());
+}
+
+#[test]
+fn generation_converts_into_inference_request_preserving_history_and_sampling() {
+    let mut gen = Generation::chat("Follow-up question");
+    gen.model_id = Some("qwen-9b".into());
+    gen.context = Some("Context snippet".into());
+    gen.messages = vec![
+        WireMessage {
+            role: "user".into(),
+            content: "First Q".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "First A".into(),
+        },
+    ];
+    gen.max_tokens = 2048;
+    gen.temperature = 0.6;
+    gen.stop = vec!["END".into()];
+    gen.context_in_turn = true;
+    let req = lattice_harness_api::exec::InferenceRequest::from(&gen);
+    assert_eq!(req.model.as_ref().map(|m| m.as_str()), Some("qwen-9b"));
+    assert_eq!(req.segments.len(), 4);
+    assert_eq!(req.segments[1].message.joined_text(), "First Q");
+    assert_eq!(req.segments[2].message.joined_text(), "First A");
+    assert_eq!(
+        req.segments[3].message.joined_text(),
+        "Context:\nContext snippet\n\nFollow-up question"
+    );
+    assert_eq!(req.max_tokens, 2048);
+    assert_eq!(req.stop, vec!["END".to_string()]);
+}
+
+#[test]
+fn turn_layout_keeps_the_system_static_and_puts_retrieval_in_the_latest_turn() {
+    let mut first = Generation::chat("what is the cache?");
+    first.context = Some("[1] cache doc".into());
+    first.context_in_turn = true;
+    assert!(first.wire_messages().is_empty());
+    let wire = first.request_messages();
+    assert_eq!(wire.len(), 2);
+    assert_eq!(wire[0].role, "system");
+    assert_eq!(
+        wire[0].content,
+        lattice_base::chat_layout::turn_system(true)
+    );
+    assert_eq!(wire[1].role, "user");
+    assert_eq!(
+        wire[1].content,
+        "Context:\n[1] cache doc\n\nwhat is the cache?"
+    );
+
+    let legacy = Generation {
+        context_in_turn: false,
+        ..first.clone()
+    };
+    assert!(legacy.wire_messages().is_empty());
+    assert!(legacy.system().contains("[1] cache doc"));
+    assert_eq!(legacy.user_turn(), "what is the cache?");
+
+    let document = Generation {
+        document: true,
+        ..first.clone()
+    };
+    assert!(document.wire_messages().is_empty());
+    assert_eq!(document.user_turn(), "what is the cache?");
+
+    let mut second = Generation::chat("and the index?");
+    second.context = Some("[1] index doc".into());
+    second.context_in_turn = true;
+    second.messages = vec![
+        WireMessage {
+            role: "user".into(),
+            content: "what is the cache?".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "It keeps prefixes.".into(),
+        },
+        WireMessage {
+            role: "system".into(),
+            content: "ignored".into(),
+        },
+    ];
+    let wire = second.wire_messages();
+    let roles: Vec<&str> = wire.iter().map(|message| message.role.as_str()).collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user"]);
+    assert_eq!(wire[0], first.request_messages()[0]);
+    let body = remote::chat_body("m", &ModelRuntime::turn(&second), false);
+    assert_eq!(body["messages"].as_array().map(Vec::len), Some(4));
+}
+
+#[test]
+fn consecutive_chat_turns_extend_the_previous_prompt_without_rewriting_it() {
+    use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
+
+    let mut stored: Vec<HistoryMessage> = Vec::new();
+    let mut previous: Option<Vec<WireMessage>> = None;
+    let mut rewrites = 0;
+    let turns = 30;
+    for turn in 0..turns {
+        let mut request = Generation::chat(format!("question {turn}"));
+        request.context = Some(format!("[1] retrieved for turn {turn}"));
+        request.context_in_turn = true;
+        request.messages = history_window(&stored)
+            .iter()
+            .map(|message| WireMessage {
+                role: message.role.as_str().into(),
+                content: message.content.clone(),
+            })
+            .collect();
+        let wire = request.request_messages();
+        if let Some(previous) = previous.as_ref() {
+            assert_eq!(previous[0], wire[0], "system prompt changed at turn {turn}");
+            let stable = &previous[..previous.len() - 1];
+            if !wire.starts_with(stable) {
+                rewrites += 1;
+            }
+        }
+        stored.push(HistoryMessage::new(
+            HistoryRole::User,
+            format!("question {turn}"),
+        ));
+        stored.push(HistoryMessage::new(
+            HistoryRole::Assistant,
+            format!("answer {turn}"),
+        ));
+        previous = Some(wire);
+    }
+    assert!(
+        rewrites * 4 <= turns,
+        "history prefix rewritten {rewrites} times"
+    );
+}
+
+#[test]
+fn agent_turns_reach_every_wire_as_explicit_messages_with_the_prefix_last() {
+    let mut step = Generation::chat("Observation: {}\n\nExecute the next step.");
+    step.context = Some("Executor rules".into());
+    step.cite_sources = false;
+    step.prefix = Some("{".into());
+    let legacy = remote::chat_body(
+        "m",
+        &ModelRuntime::turn(&step.clone().with_turns(Vec::new())),
+        false,
+    );
+    let staged = step.with_turns(vec![
+        WireMessage {
+            role: "user".into(),
+            content: "User request: write".into(),
+        },
+        WireMessage {
+            role: "assistant".into(),
+            content: "{\"action\":\"list_dir\"}".into(),
+        },
+    ]);
+    let body = remote::chat_body("m", &ModelRuntime::turn(&staged), false);
+    let roles: Vec<&str> = body["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter_map(|message| message["role"].as_str())
+        .collect();
+    assert_eq!(roles, ["system", "user", "assistant", "user", "assistant"]);
+    assert_eq!(body["messages"][0], legacy["messages"][0]);
+    assert_eq!(body["messages"][4]["content"], "{");
+    assert_eq!(
+        body["messages"][3]["content"],
+        "Observation: {}\n\nExecute the next step."
+    );
+    let mlx = ModelRuntime::mlx_prompt("m", &staged, None);
+    assert_eq!(mlx.messages, staged.messages);
+    let request = lattice_harness_api::exec::InferenceRequest::from(&staged);
+    assert_eq!(request.segments.len(), 4);
+    assert_eq!(request.prefill, "{");
 }

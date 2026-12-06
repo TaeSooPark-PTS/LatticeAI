@@ -7,11 +7,11 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
-use lattice_core::db::{RuntimeConfig, Store};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::{FnEmbedder, TextModels};
-use lattice_core::worker::WorkerSeamClient;
+use lattice_inference::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 const TINY_PDF: &[u8] = b"%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Size 2>>\n%%EOF\n";
@@ -574,7 +574,7 @@ async fn semantic_watched_edit_reembeds_only_changed_chunks_via_two_phase_sync()
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("writer");
-    let contract = lattice_core::embedding_contract::EmbeddingIndexContract::from_semantic(
+    let contract = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
         "huggingface",
         &model_id,
         4,

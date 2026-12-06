@@ -7,12 +7,13 @@ use axum::routing::get;
 use axum::Router;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, OrderedMap};
-use lattice_core::db::{RuntimeConfig, Store};
+use lattice_base::messages;
+use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_core::graph_write::types::RebuildRequest;
 use lattice_core::graph_write::GraphWriter;
-use lattice_core::messages::{self, LANGUAGE_HEADER};
 use lattice_core::text_models::TextModels;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -255,7 +256,7 @@ fn should_use_model_embed_with_env(
         return true;
     }
     if db_path.exists() {
-        if let Ok(conn) = lattice_core::db::open_read_only(db_path) {
+        if let Ok(conn) = lattice_store::open_read_only(db_path) {
             let raw: Option<String> = conn
                 .query_row(
                     "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
@@ -264,7 +265,9 @@ fn should_use_model_embed_with_env(
                 )
                 .ok();
             if let Some(contract) = raw.and_then(|s| {
-                serde_json::from_str::<lattice_core::embedding_contract::EmbeddingIndexContract>(&s)
+                serde_json::from_str::<
+                        lattice_inference::embedding_contract::EmbeddingIndexContract,
+                    >(&s)
                     .ok()
             }) {
                 if contract.is_semantic() {
@@ -328,7 +331,7 @@ mod tests {
         py_str, sha256_text, source_items, truthy, vector_index_selection, vector_text_for_node,
     };
     use super::*;
-    use lattice_core::pytext::clean_text;
+    use lattice_base::pytext::clean_text;
     use lattice_core::LocalEmbeddingModel;
     use rusqlite::Connection;
     use serde_json::{json, Value};
@@ -592,7 +595,7 @@ mod tests {
         let db = dir.path().join("knowledge_graph.sqlite");
         assert!(!should_use_model_embed_with_env(false, None, &db));
 
-        let semantic = lattice_core::embedding_contract::EmbeddingIndexContract::from_semantic(
+        let semantic = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
             "huggingface",
             "huggingface:google/embeddinggemma-2:768",
             768,

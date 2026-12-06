@@ -8,9 +8,9 @@ preview response is not proof that a tool ran or that a live model was attached.
 
 | Path | Implementation and boundary |
 | --- | --- |
-| Single-agent plan, execution, verification, and resume | [`lattice-agent/src/kernel/agentloop`](../rust/lattice-agent/src/kernel/agentloop/) owns the state machine and gates. [Platform run handlers](../rust/lattice-platform/src/toolsurface/agents/run_handlers.rs) expose it over HTTP. |
-| Blackboard role runs | [`MultiAgentRunner`](../rust/lattice-agent/src/kernel/multi_agent_runner.rs) owns the run engine, step budget, and cancellation. [Multi-agent handlers](../rust/lattice-platform/src/toolsurface/agents/multi_agent.rs) use an in-memory registry and stream events. |
-| Recorded agent history | [Agent routes](../rust/lattice-platform/src/toolsurface/agents/mod.rs) read run history, handoffs, and memory snapshots from the platform store. The in-memory blackboard registry is not the durable history store. |
+| Single-agent plan, execution, verification, and resume | [`lattice-agent/src/kernel/agentloop`](../rust/lattice-agent/src/kernel/agentloop/) owns the state machine and gates. [Platform run handlers](../rust/lattice-platform-tools/src/toolsurface/agents/run_handlers.rs) expose it over HTTP. |
+| Blackboard role runs | [`MultiAgentRunner`](../rust/lattice-agent/src/kernel/multi_agent_runner.rs) owns the run engine, step budget, and cancellation. [Multi-agent handlers](../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs) use an in-memory registry and stream events. |
+| Recorded agent history | [Agent routes](../rust/lattice-platform-tools/src/toolsurface/agents/mod.rs) read run history, handoffs, and memory snapshots from the platform store. The in-memory blackboard registry is not the durable history store. |
 | Durable, restartable DAG workflows | [`DurableWorkflowStore`](../rust/lattice-agent/src/kernel/workflow/) is the separate checkpoint and recovery path. See [Workflow Designer](WORKFLOW_DESIGNER.md). |
 
 The optional [native harness](architecture.md#native-harness-and-model-boundaries)

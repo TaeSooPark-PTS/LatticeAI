@@ -6,7 +6,7 @@ use lattice_agent::tools::{CallScope, HookSink};
 use serde_json::{json, Value};
 
 use super::HooksStore;
-use crate::governance::review_queue::now_iso;
+use lattice_platform_state::review_queue::now_iso;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -235,7 +235,7 @@ fn run_command(
     context_json: &str,
     timeout: Duration,
 ) -> Outcome {
-    let argv = match lattice_agent::parse::pyshlex::split(command) {
+    let argv = match lattice_agent_parse::parse::pyshlex::split(command) {
         Ok(argv) => argv,
         Err(error) => return Outcome::error(format!("invalid command: {}", error.message())),
     };
@@ -270,12 +270,17 @@ fn run_command(
 
     if let Some(mut stdin) = child.stdin.take() {
         let payload = context_json.to_string();
-        std::thread::spawn(move || {
+        let writer = lattice_resource::tasks::spawn_thread("hooks.stdin", move || {
             let _ = stdin.write_all(payload.as_bytes());
         });
+        if let Err(error) = writer {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Outcome::error(error.to_string());
+        }
     }
-    let stdout = child.stdout.take().map(drain);
-    let stderr = child.stderr.take().map(drain);
+    let stdout = child.stdout.take().and_then(drain);
+    let stderr = child.stderr.take().and_then(drain);
 
     let deadline = Instant::now() + timeout;
     let status = loop {
@@ -333,12 +338,13 @@ fn run_command(
     }
 }
 
-fn drain<R: Read + Send + 'static>(mut pipe: R) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
+fn drain<R: Read + Send + 'static>(mut pipe: R) -> Option<std::thread::JoinHandle<String>> {
+    lattice_resource::tasks::spawn_thread("hooks.drain", move || {
         let mut buffer = Vec::new();
         let _ = pipe.read_to_end(&mut buffer);
         String::from_utf8_lossy(&buffer).into_owned()
     })
+    .ok()
 }
 
 fn hook_event(context_json: &str, fallback: &str) -> String {

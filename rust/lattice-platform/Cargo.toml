@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-governance-core = { workspace = true }
+lattice-agent-parse = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -12,13 +17,14 @@ axum = { workspace = true, features = ["ws"] }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
+lattice-platform-state = { workspace = true }
+lattice-audit = { workspace = true }
 lattice-auth = { path = "../lattice-auth" }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
-lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-retrieval = { path = "../lattice-retrieval" }
-tower-http = { version = "=0.7.1", features = ["fs"] }
+lattice-sys = { workspace = true }
 # WP-I4 (static/UI): the invite gate's cookie is an HMAC-SHA256 over an expiry
 # and a `secrets.token_urlsafe` nonce, verbatim from `api/static_routes.py`.
 sha2 = { workspace = true }
@@ -39,5 +45,10 @@ libc = { workspace = true }
 tempfile = { workspace = true }
 
 [dev-dependencies]
+lattice-platform-tools = { workspace = true }
+lattice-platform-core = { workspace = true }
+lattice-platform-knowledge = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
+
+[lints]

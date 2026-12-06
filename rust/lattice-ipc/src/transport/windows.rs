@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use lattice_harness::runtime::lock;
+use lattice_base::runtime::lock;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use tokio::io::{duplex, DuplexStream};
 use tokio::sync::mpsc;

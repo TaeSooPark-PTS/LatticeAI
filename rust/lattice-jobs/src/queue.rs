@@ -29,7 +29,7 @@ impl QueueCounts {
 }
 
 pub fn read_counts(db: &Path) -> QueueCounts {
-    let conn = match lattice_core::open_read_only(db) {
+    let conn = match lattice_store::open_read_only(db) {
         Ok(conn) => conn,
         Err(err) => return QueueCounts::unavailable(format!("{err}")),
     };
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn the_read_handle_cannot_write() {
         let (_dir, path) = store(&[]);
-        let conn = lattice_core::open_read_only(&path).expect("open");
+        let conn = lattice_store::open_read_only(&path).expect("open");
 
         let err = conn
             .execute(

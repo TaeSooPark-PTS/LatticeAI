@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{wait_until, FakeWorker};
-use lattice_host::supervisor::process::is_alive;
-use lattice_host::supervisor::{
+use lattice_supervisor::process::is_alive;
+use lattice_supervisor::{
     BackoffPolicy, StaticProbe, Supervisor, SupervisorConfig, SupervisorError,
 };
 

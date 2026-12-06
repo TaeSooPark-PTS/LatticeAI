@@ -390,7 +390,7 @@ const GOVERNED_TOOLS: &[&str] = &[
 pub fn product_policy_table() -> PolicyTable {
     let mut tools = BTreeMap::new();
     for name in GOVERNED_TOOLS {
-        let gov = lattice_platform::toolsurface::tools::governance_for(name);
+        let gov = lattice_platform_tools::toolsurface::tools::governance_for(name);
         tools.insert((*name).to_string(), policy_from_gov(&gov));
     }
     PolicyTable {

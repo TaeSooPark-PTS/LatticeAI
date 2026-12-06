@@ -182,3 +182,70 @@ fn grounding_skips_sources_with_no_usable_tokens() {
     );
     assert_eq!(grounding_tokens("your You"), Vec::<String>::new());
 }
+
+fn history_row(role: &str, content: &str, conversation: &str) -> Value {
+    serde_json::json!({
+        "role": role,
+        "content": content,
+        "conversation_id": conversation,
+        "workspace_id": "personal",
+    })
+}
+
+#[test]
+fn recent_chat_messages_drop_the_current_question_and_other_conversations() {
+    let rows = vec![
+        history_row("user", "older question", "c-1"),
+        history_row("assistant", "older answer", "c-1"),
+        history_row("user", "elsewhere", "c-2"),
+        history_row("assistant", "이미지를 업로드해 주세요", "c-1"),
+        history_row("user", "current question", "c-1"),
+    ];
+    let messages = build_recent_chat_messages(
+        &rows,
+        "current question",
+        false,
+        None,
+        Some("c-1"),
+        Some("personal"),
+    );
+    let pairs: Vec<(&str, &str)> = messages
+        .iter()
+        .map(|message| (message.role.as_str(), message.content.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [("user", "older question"), ("assistant", "older answer")]
+    );
+    let with_image = build_recent_chat_messages(
+        &rows,
+        "current question",
+        true,
+        None,
+        Some("c-1"),
+        Some("personal"),
+    );
+    assert_eq!(with_image.len(), 3);
+    let unrelated = build_recent_chat_messages(&rows, "new", true, None, Some("c-1"), None);
+    assert_eq!(
+        unrelated.last().map(|m| m.content.as_str()),
+        Some("current question")
+    );
+}
+
+#[test]
+fn recent_chat_messages_apply_the_stepped_history_window() {
+    let rows: Vec<Value> = (0..20)
+        .flat_map(|turn| {
+            [
+                history_row("user", &format!("q{turn}"), "c-1"),
+                history_row("assistant", &format!("a{turn}"), "c-1"),
+            ]
+        })
+        .collect();
+    let messages = build_recent_chat_messages(&rows, "next", true, None, Some("c-1"), None);
+    assert!(messages.len() <= lattice_base::chat_layout::HISTORY_WINDOW_MAX);
+    assert!(messages.len() > lattice_base::chat_layout::HISTORY_WINDOW_STEP);
+    assert_eq!(messages.last().map(|m| m.content.as_str()), Some("a19"));
+    assert_eq!(messages.first().map(|m| m.role.as_str()), Some("user"));
+}

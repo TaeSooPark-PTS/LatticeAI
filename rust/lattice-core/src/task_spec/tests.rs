@@ -30,7 +30,7 @@ fn base_body() -> SpecBody {
         examples: vec![ExampleRef {
             id: "ex:teach".into(),
             source_ref: None,
-            source_sha256: Some(crate::sha256_text(TEACH_NOTE)),
+            source_sha256: Some(lattice_base::runtime::sha256_text(TEACH_NOTE)),
             source_text: Some(TEACH_NOTE.into()),
             expected: BTreeMap::from([
                 ("task".into(), "견적서 정리".into()),

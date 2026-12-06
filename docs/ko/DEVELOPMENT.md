@@ -6,6 +6,20 @@
 
 [Developer Quick Start](../../README.ko.md#developer-quick-start)에서 파일 등록과 검색을 먼저 확인하세요. 앱을 이미 띄웠다면 [아키텍처의 코드 지도](ARCHITECTURE.md#수정할-코드-찾기)에서 수정하려는 기능이 어디에 있는지 찾을 수 있습니다.
 
+## 크레이트 이동 검증
+
+수집 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-ingest-core -p lattice-ingest -p lattice-code-grammar -p lattice-rag`를 실행합니다. 코어 시험은 파싱과 변경 사항 대조를, 라우트 시험은 기존 공개 경로와 권한 검사, 그래프 쓰기를 검증합니다. 수집과 RAG는 `lattice_code_grammar::ast`에서 코드 분할을 공유합니다. CI에서 `cargo xtask layers`로 수집 의존성을 검사합니다. 수집 크레이트 중 하나를 RAG의 의존성에 다시 추가하면 검사가 실패합니다.
+
+검색 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-retrieval-engine -p lattice-retrieval -p lattice-rag -p lattice-chat`를 실행합니다. `lattice-retrieval-engine`(L2)이 BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립 엔진을 가지며 HTTP 의존성이 없습니다. `lattice-retrieval`(L3)은 기억·브레인·연대기·명령 센터·컬렉션·근거·정원·지식 그래프·검색 라우트와 RAG 평가 게이트를 유지하며, 호출자는 엔진 모듈을 `lattice_retrieval_engine::`에서 직접 임포트합니다. `lattice-platform`, `lattice-chat`, `lattice-rag`, `lattice-bench`는 엔진에 직접 의존하므로 라우트를 고쳐도 다시 컴파일되지 않습니다. `lattice-rag`는 엔진을 조합하고 호스트만 쓰는 L3 기능 크레이트이며, 재현율 시험은 개발 의존성으로 `lattice_retrieval_eval::rag_eval`을 씁니다. `cargo xtask layers`는 새로운 크레이트 간 `pub use lattice_*` 재수출도 거부하므로, 옮긴 모듈은 예전 경로에 남기지 않고 소유 크레이트에서 임포트합니다.
+
+플랫폼 코드를 바꿀 때는 `rust/`에서 `cargo nextest run -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform -p lattice-host`를 실행합니다. `lattice-platform-state`에서 워크스페이스 작성자와 검토 원장을 확인합니다. 호스트는 지식 라우트를 직접 등록하고 동등성 시험은 기존 공개 경로를 사용합니다. `lattice-platform-core`가 나머지 에이전트 독립 라우트를 가지고, `lattice-platform`은 도구 표면과 에이전트 커널을 호출하는 거버넌스 처리기를 유지합니다. 어느 도메인이 어디에 있는지는 [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md)에 있습니다.
+
+지식과 상태를 분리한 커밋의 이동 증명 명령은 다음과 같습니다. `cargo xtask move-proof 25d3fa9b --map crate::knowledge=crate --map crate::http_reply=lattice_auth::http_reply --map crate::adminops::admin=crate::org_policy --map crate::workspaceos::workspace=lattice_platform_state::workspace --map crate::governance::review_queue=lattice_platform_state::review_queue --map super::audit=lattice_audit::audit --map lattice_auth::workspace_scope_from_request=crate::workspace_scope_from_request --allow rust/xtask/move_proofs/platform_knowledge.json -- rust/lattice-platform-core/src rust/lattice-platform-knowledge/src rust/lattice-platform-state/src rust/lattice-auth/src rust/lattice-host/src/gateway/product.rs`.
+
+수집과 검색 이동에는 기록된 증명이 있습니다. `cargo xtask move-proof 680dfe59 --map lattice_ingest=lattice_ingest_core --map lattice_core::tokens=lattice_base::tokens --allow rust/xtask/move_proofs/ingest_core.json -- …`와 `cargo xtask move-proof 369859c3 --map lattice_retrieval=lattice_retrieval_engine -- rust/lattice-retrieval/src rust/lattice-retrieval-engine/src`입니다. 플랫폼 이동은 `cargo xtask move-proof 24679d5c --map lattice_platform=lattice_platform_core -- rust/lattice-platform/src rust/lattice-platform-core/src rust/lattice-agent/src/kernel/workflow`입니다. 워커 시임 이동은 `cargo xtask move-proof cd6889d2 --map lattice_core::worker=lattice_inference::worker --map lattice_core::llm_http=lattice_inference::llm_http --map lattice_core::embedding_contract=lattice_inference::embedding_contract --map lattice_core::sha256_bytes=lattice_base::runtime::sha256_bytes --map lattice_core::graph_write::pyaux::hex_lower=lattice_base::runtime::hex_lower --map crate::embeddings::EmbeddingIndexContract=crate::embedding_contract::EmbeddingIndexContract --map crate::chat_layout=lattice_base::chat_layout --map crate::db=lattice_store --map crate::sha256_bytes=lattice_base::runtime::sha256_bytes -- rust/lattice-core/src rust/lattice-base/src rust/lattice-inference/src rust/lattice-agent/src`입니다. 연결·마스킹 이동은 `cargo xtask move-proof 2ee122e6 --map lattice_core::redact_pii_and_secrets_value=lattice_base::redact::redact_pii_and_secrets_value --map lattice_core::redact_pii_and_secrets=lattice_base::redact::redact_pii_and_secrets --map lattice_core::messages=lattice_base::messages --map lattice_core::db::open_read_write=lattice_store::open_read_write --map lattice_core::redact=lattice_base::redact --map lattice_core::chat_layout=lattice_base::chat_layout --map lattice_core::db=lattice_store --allow rust/xtask/move_proofs/store_base.json -- rust/lattice-core/src rust/lattice-base/src rust/lattice-store/src rust/lattice-agent/src`입니다.
+
+저장소 루트에서 `cargo xtask move-proof BASE -- OLD_PATH NEW_PATH`를 실행합니다. 메서드를 옮긴 원본 파일과 대상 크레이트를 모두 지정합니다. 기준 커밋과 미추적 Rust 파일을 포함한 현재 트리에서 함수 이름 및 토큰화한 본문의 SHA-256별 개수를 비교합니다. 메서드와 트레이트 기본 구현도 대상입니다. Rust 경로의 모듈 접두사가 바뀌면 `--map old::module=new::module`을 지정하고, 다시 내보낸 항목을 전체 경로로 부르면 `--map old::item=new::module::item`으로 맞춥니다. `json!` 같은 매크로 본문 안의 경로는 정규화하지 않으므로 그 안에서 바뀐 호출은 `--allow`로 기록할 차이로 나타납니다. 본문을 의도적으로 변경한 경우 `--allow FILE`로 각 차이와 사유를 연결한 JSON 객체를 제공할 수 있습니다. 쓰이지 않은 예외도 검사 실패로 처리합니다.
+
 ## 소스에서 웹 스튜디오 실행
 
 macOS나 Linux의 저장소 루트에서 Python 3.11 이상, Node.js 22.12 이상(또는 지원되는 최신 Node 버전), CI와 동일한 Rust 1.100.0, Developer Quick Start에 나온 빌드 도구를 준비합니다. 각 명령을 순서대로 실행하세요.
@@ -76,6 +90,19 @@ Python(`[tool.coverage.report] fail_under = 90`, `pyproject.toml`)은 **라인 �
 ### Clippy `-D warnings` 및 병렬 `cargo nextest`
 
 `npm run rust:lint`는 `rust/`에서 `cargo fmt --all -- --check`와 `cargo clippy --workspace --all-targets -- -D warnings`를 실행합니다. `npm run rust:test`(`scripts/run_rust_tests.mjs`)는 `cargo-nextest`가 설치되어 있으면 병렬 실행(+ doctests)하고, 없으면 `cargo test --workspace`로 폴백합니다.
+
+### 모델 헤더 퍼징
+
+`lattice-model-manifest`의 GGUF·safetensors·`config.json` 파서는 `rust/fuzz`에 `cargo-fuzz` 대상이 있습니다. 이 디렉터리는 별도 워크스페이스이며 nightly 툴체인이 필요합니다. 시드 말뭉치를 내보낸 뒤 원하는 만큼 퍼징합니다.
+
+```sh
+cd rust
+cargo test -p lattice-model-manifest --test mutation export_fuzz_seed_corpus -- --ignored
+cd fuzz
+cargo +nightly fuzz run gguf_header -- -max_total_time=600
+```
+
+나머지 대상은 `safetensors_header`와 `model_config`입니다. CI는 대상마다 60초씩 돌립니다. 풀 리퀘스트마다 `rust/lattice-model-manifest/tests/mutation.rs`의 안정 툴체인 변이 시험도 돕니다. 충돌 입력은 `rust/fuzz/artifacts/<대상>/`에 남습니다. 파서를 고치기 전에 그 입력을 이 시험의 사례로 옮기세요.
 
 ### 문서 검사
 

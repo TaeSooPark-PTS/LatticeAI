@@ -1,5 +1,17 @@
 use super::*;
 
+fn roomy_host() -> HardwareProbe {
+    Arc::new(|model_dir| {
+        let mut hw = lattice_sys::detect_for(Some(model_dir));
+        let gib = 1u64 << 30;
+        hw.memory.total = 64 * gib;
+        hw.memory.available = Some(48 * gib);
+        hw.memory.gpu_working_set_limit = hw.memory.gpu_working_set_limit.map(|_| 48 * gib);
+        hw.memory.container_limit = None;
+        hw
+    })
+}
+
 fn host(os: &'static str, arch: &'static str, ram_gb: f64) -> HostFacts {
     HostFacts {
         os,
@@ -20,31 +32,6 @@ fn support_follows_the_platform_rules() {
     assert!(!engine_support("vllm", &windows).0);
     assert!(!engine_support("vllm", &intel).0);
     assert!(engine_support("ollama", &windows).0);
-}
-
-#[test]
-fn llamacpp_context_scales_with_memory() {
-    let env = |_: &str| None;
-    let args = llamacpp_args(Path::new("/m.gguf"), "m", None, 64.0, &env);
-    assert_eq!(
-        args[args.iter().position(|arg| arg == "-c").expect("c") + 1],
-        "32768"
-    );
-    let args = llamacpp_args(
-        Path::new("/m.gguf"),
-        "m",
-        Some(Path::new("/p.gguf")),
-        8.0,
-        &env,
-    );
-    assert_eq!(
-        args[args.iter().position(|arg| arg == "-c").expect("c") + 1],
-        "8192"
-    );
-    assert_eq!(args.last().map(String::as_str), Some("/p.gguf"));
-    let env = |key: &str| (key == "LATTICEAI_LLAMACPP_CTX_SIZE").then(|| "4096".to_string());
-    let args = llamacpp_args(Path::new("/m.gguf"), "m", None, 64.0, &env);
-    assert!(args.contains(&"4096".to_string()));
 }
 
 #[test]
@@ -100,4 +87,310 @@ fn path_lookup_requires_absolute_directories() {
 fn lmstudio_native_base_drops_the_v1_suffix() {
     let env = |key: &str| (key == "LMSTUDIO_BASE_URL").then(|| "http://h:9/v1".to_string());
     assert_eq!(lmstudio_native_base(&env), "http://h:9");
+}
+
+const FAKE_SERVER: &str = r#"#!/usr/bin/env python3
+import http.server, json, os, sys, time
+args = sys.argv[1:]
+if "--help" in args:
+    sys.stdout.write(open(HELP_PATH).read())
+    sys.exit(0)
+if "--version" in args:
+    print("version: 1.1.1 (build 12977, commit 1579b0254)")
+    sys.exit(0)
+if CRASH:
+    print("fatal: model rejected by fake engine", file=sys.stderr)
+    sys.exit(3)
+value = lambda flag: args[args.index(flag) + 1]
+port = int(value("--port"))
+alias = value("--alias")
+key = os.environ.get("LLAMA_API_KEY", "")
+start = time.time()
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        sys.stderr.write("request " + self.path + chr(10))
+    def reply(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if self.path == "/health":
+            ready = time.time() - start > 0.6
+            return self.reply(200 if ready else 503, {"status": "ok" if ready else "loading"})
+        if self.headers.get("Authorization") != "Bearer " + key:
+            return self.reply(401, {"error": "unauthorized"})
+        if self.path == "/v1/models":
+            return self.reply(200, {"data": [{"id": alias}]})
+        self.reply(404, {})
+print("argv " + json.dumps(args), flush=True)
+http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+"#;
+
+#[cfg(unix)]
+fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("bin");
+    let script = bin.join("llama-server");
+    let help = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/llama_server/help-9270.txt"
+    );
+    let body = FAKE_SERVER
+        .replace("HELP_PATH", &format!("{help:?}"))
+        .replace("CRASH:", if crash { "True:" } else { "False:" });
+    std::fs::write(&script, body).expect("script");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    bin
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_launches_on_a_private_port_with_a_per_run_key() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), false);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    std::fs::write(models.join("tiny-Q4_K_M.gguf"), b"gguf").expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_log_dir(Some(dir.path().join("logs")))
+        .with_hardware(roomy_host());
+    let published = manager.published();
+    let env = move |key: &str| match key {
+        "PATH" => Some(path.clone()),
+        "LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS" => Some("20".into()),
+        other => published.get(other),
+    };
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let report = manager
+        .ensure_llamacpp(&binaries, "tiny", &models, 16.0)
+        .await
+        .expect("launch");
+    assert_eq!(report["engine"]["source"], "external");
+    assert_eq!(report["engine"]["matches_pin"], true);
+    let port = report["port"].as_u64().expect("port");
+    assert_ne!(port, 8080);
+    let args: Vec<String> = serde_json::from_value(report["args"].clone()).expect("args");
+    assert!(args
+        .windows(2)
+        .any(|pair| pair[0] == "--port" && pair[1] == port.to_string()));
+    assert!(args
+        .windows(2)
+        .any(|pair| pair[0] == "--host" && pair[1] == "127.0.0.1"));
+    assert!(!args.iter().any(|arg| arg == "--api-key"));
+    let base = manager
+        .published()
+        .get(LLAMACPP_BASE_URL_ENV)
+        .expect("base");
+    assert_eq!(base, format!("http://127.0.0.1:{port}/v1"));
+    let key = manager.published().get(LLAMACPP_API_KEY_ENV).expect("key");
+    assert_eq!(key.len(), 64);
+    let anonymous = reqwest::get(format!("{base}/models"))
+        .await
+        .expect("anonymous");
+    assert_eq!(anonymous.status(), 401);
+    assert_eq!(
+        manager.served_models("llamacpp", &env).await,
+        vec!["tiny".to_string()]
+    );
+    let again = manager
+        .ensure_llamacpp(&binaries, "tiny", &models, 16.0)
+        .await
+        .expect("reuse");
+    assert_eq!(again["reused"], true);
+    let log =
+        std::fs::read_to_string(dir.path().join("logs").join("llama-server.log")).expect("log");
+    assert!(log.contains("argv"));
+    assert!(!log.contains(&key));
+    assert!(manager.release("llamacpp").await.expect("release"));
+    assert!(manager.published().get(LLAMACPP_BASE_URL_ENV).is_none());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_reports_an_engine_that_exits_while_loading() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), true);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    std::fs::write(models.join("tiny.gguf"), b"gguf").expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager =
+        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let env = move |key: &str| (key == "PATH").then(|| path.clone());
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let started = Instant::now();
+    let error = manager
+        .ensure_llamacpp(&binaries, "tiny", &models, 16.0)
+        .await
+        .expect_err("crash");
+    assert!(started.elapsed() < Duration::from_secs(15));
+    assert_eq!(error.status, 500);
+    assert!(
+        error.detail.contains("model rejected by fake engine"),
+        "{}",
+        error.detail
+    );
+    assert!(manager.running("llamacpp").await.is_none());
+    assert!(manager.published().get(LLAMACPP_BASE_URL_ENV).is_none());
+}
+
+#[test]
+fn readiness_timeouts_accept_only_positive_seconds() {
+    assert_eq!(ready_timeout(None), Duration::from_secs(600));
+    assert_eq!(ready_timeout(Some(" 30 ".into())), Duration::from_secs(30));
+    assert_eq!(ready_timeout(Some("0".into())), Duration::from_secs(600));
+    assert_eq!(ready_timeout(Some("soon".into())), Duration::from_secs(600));
+    assert_eq!(
+        parse_version("version: 9270 (7ea23ddf7)\nbuilt with x").as_deref(),
+        Some("9270 (7ea23ddf7)")
+    );
+    assert_eq!(parse_version("nothing"), None);
+    assert_ne!(random_key().expect("a"), random_key().expect("b"));
+    assert_ne!(free_loopback_port().expect("port"), 0);
+}
+
+fn synthetic_gguf(layers: u32, tensor_elems: &[u64], dtype: u32) -> Vec<u8> {
+    let mut buf = Vec::new();
+    let push_str = |out: &mut Vec<u8>, s: &str| {
+        out.extend_from_slice(&(s.len() as u64).to_le_bytes());
+        out.extend_from_slice(s.as_bytes());
+    };
+    let push_kv_u32 = |out: &mut Vec<u8>, k: &str, v: u32| {
+        push_str(out, k);
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&v.to_le_bytes());
+    };
+    let push_kv_str = |out: &mut Vec<u8>, k: &str, v: &str| {
+        push_str(out, k);
+        out.extend_from_slice(&8u32.to_le_bytes());
+        push_str(out, v);
+    };
+    buf.extend_from_slice(b"GGUF");
+    buf.extend_from_slice(&3u32.to_le_bytes());
+    buf.extend_from_slice(&1u64.to_le_bytes());
+    buf.extend_from_slice(&6u64.to_le_bytes());
+    push_kv_str(&mut buf, "general.architecture", "qwen3");
+    push_kv_u32(&mut buf, "qwen3.block_count", layers);
+    push_kv_u32(&mut buf, "qwen3.context_length", 32_768);
+    push_kv_u32(&mut buf, "qwen3.embedding_length", 2048);
+    push_kv_u32(&mut buf, "qwen3.attention.head_count", 16);
+    push_kv_u32(&mut buf, "qwen3.attention.head_count_kv", 4);
+    push_str(&mut buf, "blk.0.ffn_up.weight");
+    buf.extend_from_slice(&(tensor_elems.len() as u32).to_le_bytes());
+    for dim in tensor_elems {
+        buf.extend_from_slice(&dim.to_le_bytes());
+    }
+    buf.extend_from_slice(&dtype.to_le_bytes());
+    buf.extend_from_slice(&0u64.to_le_bytes());
+    buf
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_launch_uses_manifest_and_fit_planner_for_valid_gguf() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), false);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    let gguf = synthetic_gguf(32, &[4096, 4096, 200], 12);
+    std::fs::write(models.join("qwen3-4b-Q4_K_M.gguf"), gguf).expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_log_dir(Some(dir.path().join("logs")))
+        .with_hardware(roomy_host());
+    let published = manager.published();
+    let env = move |key: &str| match key {
+        "PATH" => Some(path.clone()),
+        "LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS" => Some("20".into()),
+        other => published.get(other),
+    };
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let report = manager
+        .ensure_llamacpp(&binaries, "qwen3-4b", &models, 16.0)
+        .await
+        .expect("fit launch");
+    assert!(report["fit_plan"].is_object());
+    assert!(!report["explanation"]["en"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(!report["explanation"]["ko"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(manager.release("llamacpp").await.expect("release"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server(dir.path(), true);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    let oversized = synthetic_gguf(64, &[16_384, 16_384, 80], 1);
+    std::fs::write(models.join("giant-70b-F16.gguf"), oversized).expect("gguf");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let manager =
+        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let env = move |key: &str| (key == "PATH").then(|| path.clone());
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let err = manager
+        .ensure_llamacpp(&binaries, "giant-70b", &models, 8.0)
+        .await
+        .expect_err("refused");
+    assert_eq!(err.status, 422);
+    let structured = err.structured.expect("structured refusal");
+    assert_eq!(structured["code"], "model_too_large");
+    assert_eq!(structured["capability"], "model_fit");
+    assert_eq!(structured["explanation"], structured["explanation"].clone());
+    assert!(!structured["explanation"]["en"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(!structured["explanation"]["ko"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty());
+    assert!(structured["recommended_models"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty()));
+    assert!(manager.running("llamacpp").await.is_none());
 }

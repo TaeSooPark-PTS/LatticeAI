@@ -1,4 +1,4 @@
-use lattice_ingest::parse::{native_parse_bytes, pdf};
+use lattice_ingest_core::parse::{native_parse_bytes, pdf};
 use lattice_render::{render_docx, render_pdf, render_pptx, render_xlsx, Cell, DocSection, Slide};
 
 #[test]

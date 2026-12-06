@@ -54,7 +54,7 @@ Hugging Face 다운로드는 기본적으로 커밋 SHA를 요구합니다. 캐�
 ## 완료된 보안 및 공급망 개선 조치 (v9.8.0 스냅샷 이후)
 
 1. **레거시 Python 표면 퇴역**: Rust 호스트/워커 분리와 함께 `lattice_brain/` 및 `latticeai/integrations/telegram_bot.py`(`B306` `tempfile.mktemp()`)가 제거되어 정적 분석 탐지 건수가 80건(HIGH 1건)에서 11건(HIGH 0건)으로 줄어들었습니다.
-2. **`.latticebrain` 아카이브 암호화 및 경로 안전성**: Rust(`rust/lattice-platform/src/knowledge/portability/{archive, crypto}.rs`)에서 구현 완료 — RFC 7914 `scrypt` 키 파생, X25519 + HKDF-SHA256 수신자 봉인, 상수 시간 MAC 검증(`ct_eq`)을 포함한 encrypt-then-MAC(`SHA256-CTR` + `HMAC-SHA256`), ZIP 경로 순회 공격 차단(`validate_zip_entries`), 드라이런 및 검증된 복원/가져오기 게이트.
+2. **`.latticebrain` 아카이브 암호화 및 경로 안전성**: Rust(`rust/lattice-platform-knowledge/src/portability/{archive, crypto}.rs`)에서 구현 완료 — RFC 7914 `scrypt` 키 파생, X25519 + HKDF-SHA256 수신자 봉인, 상수 시간 MAC 검증(`ct_eq`)을 포함한 encrypt-then-MAC(`SHA256-CTR` + `HMAC-SHA256`), ZIP 경로 순회 공격 차단(`validate_zip_entries`), 드라이런 및 검증된 복원/가져오기 게이트.
 3. **사용자별 `AGENT_ROOT` 격리**: 서버 측 워크스페이스 경로 파생(`IsolatedRootSpec`, `resolve_isolated_agent_root`, `LoopRoutesState::isolated`)을 통해 `(user_id, tenant_id, workspace_id)` 단위로 에이전트 실행 영역을 격리하고 인가되지 않은 공유 워크스페이스 접근을 차단(fail-close)합니다.
 4. **저장소 위생 및 토큰 정리**: `scratchpad/` 아래에서 추적되던 77개의 검증용 파일(`n7_token.txt` 및 `verify*` 덤프 포함)을 git 추적과 디스크에서 모두 제거하고 `.gitignore`에 `/scratchpad/`, `*.db-wal`, `*.db-shm`을 추가했습니다.
 5. **CI/CD 공급망 및 릴리스 에셋 게이트**: 모든 GitHub Actions `uses:` 항목을 불변 커밋 SHA로 100% 고정하고, 검색 사이드카/계약 테스트와 `cargo test -p lattice-retrieval --tests`를 `.github/workflows/ci.yml`의 PR 차단 게이트로 승격했으며, `.github/workflows/release.yml` 및 `publish.yml`에 Apple Silicon DMG 빌드/서명/검증과 SHA-256 릴리스 에셋 업로드를 추가했습니다.

@@ -1,10 +1,11 @@
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_core::pytext::strip;
+use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
+use lattice_base::pytext::strip;
 use serde_json::{json, Map, Value};
 
-use crate::pyvalue::field;
+use lattice_chat_core::pyvalue::field;
 
 fn compile(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))
@@ -409,14 +410,12 @@ pub fn pair_user_history(history: &[Value], user_email: &str) -> Vec<Value> {
     paired
 }
 
-pub fn build_recent_chat_context(
+fn scoped_recent_items(
     history: &[Value],
-    limit: usize,
-    include_image_missing_replies: bool,
     user_email: Option<&str>,
     conversation_id: Option<&str>,
     workspace_id: Option<&str>,
-) -> String {
+) -> Vec<Value> {
     let mut items: Vec<&Value> = history.iter().collect();
     if let Some(workspace_id) = workspace_id {
         items.retain(|item| {
@@ -432,11 +431,29 @@ pub fn build_recent_chat_context(
         items.retain(|item| field(item, "conversation_id") == conversation_id);
     }
     let owned: Vec<Value> = items.into_iter().cloned().collect();
-    let scoped = if let Some(user_email) = user_email.filter(|email| !email.is_empty()) {
+    if let Some(user_email) = user_email.filter(|email| !email.is_empty()) {
         pair_user_history(&owned, user_email)
     } else {
         owned
-    };
+    }
+}
+
+fn mentions_missing_image(content: &str) -> bool {
+    content.contains("이미지")
+        && ["업로드", "제공", "올려"]
+            .iter()
+            .any(|word| content.contains(word))
+}
+
+pub fn build_recent_chat_context(
+    history: &[Value],
+    limit: usize,
+    include_image_missing_replies: bool,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+) -> String {
+    let scoped = scoped_recent_items(history, user_email, conversation_id, workspace_id);
     let start = scoped.len().saturating_sub(limit);
     let mut lines = Vec::new();
     for item in &scoped[start..] {
@@ -447,14 +464,9 @@ pub fn build_recent_chat_context(
             role
         };
         let content = field(item, "content");
-        if !include_image_missing_replies && role == "assistant" {
-            let mentions_image = content.contains("이미지")
-                && ["업로드", "제공", "올려"]
-                    .iter()
-                    .any(|word| content.contains(word));
-            if mentions_image {
-                continue;
-            }
+        if !include_image_missing_replies && role == "assistant" && mentions_missing_image(&content)
+        {
+            continue;
         }
         let source = field(item, "source");
         let label = if source.is_empty() {
@@ -465,6 +477,42 @@ pub fn build_recent_chat_context(
         lines.push(format!("{label}: {content}"));
     }
     lines.join("\n")
+}
+
+pub fn build_recent_chat_messages(
+    history: &[Value],
+    current_user_entry: &str,
+    include_image_missing_replies: bool,
+    user_email: Option<&str>,
+    conversation_id: Option<&str>,
+    workspace_id: Option<&str>,
+) -> Vec<HistoryMessage> {
+    let scoped = scoped_recent_items(history, user_email, conversation_id, workspace_id);
+    let mut messages: Vec<HistoryMessage> = scoped
+        .iter()
+        .filter_map(|item| {
+            let role = field(item, "role");
+            let role = HistoryRole::parse(if role.is_empty() { "user" } else { &role })?;
+            let content = field(item, "content");
+            if content.trim().is_empty() {
+                return None;
+            }
+            if !include_image_missing_replies
+                && role == HistoryRole::Assistant
+                && mentions_missing_image(&content)
+            {
+                return None;
+            }
+            Some(HistoryMessage::new(role, content))
+        })
+        .collect();
+    if messages
+        .last()
+        .is_some_and(|last| last.role == HistoryRole::User && last.content == current_user_entry)
+    {
+        messages.pop();
+    }
+    history_window(&messages).to_vec()
 }
 
 pub fn assess_answer_grounding(
@@ -533,27 +581,29 @@ pub fn assess_answer_grounding(
             cited.push(json!({
                 "id": source.id,
                 "title": source.title,
-                "overlap": lattice_core::pytext::round4(ratio),
+                "overlap": lattice_base::pytext::round4(ratio),
                 "explicit": explicit,
             }));
         }
     }
-    let evidence_passages: Vec<lattice_retrieval::grounding::EvidencePassage> = sources
+    let evidence_passages: Vec<lattice_retrieval_engine::grounding::EvidencePassage> = sources
         .iter()
-        .map(|source| lattice_retrieval::grounding::EvidencePassage {
-            id: source.id.clone(),
-            title: source.title.clone(),
-            text: source.body.clone(),
-            is_superseded: false,
-            confidence: 1.0,
-        })
+        .map(
+            |source| lattice_retrieval_engine::grounding::EvidencePassage {
+                id: source.id.clone(),
+                title: source.title.clone(),
+                text: source.body.clone(),
+                is_superseded: false,
+                confidence: 1.0,
+            },
+        )
         .collect();
     let cited_id_strings: Vec<String> = source_ids
         .iter()
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();
-    let claim_verdict = lattice_retrieval::grounding::verify_grounding_and_abstention(
+    let claim_verdict = lattice_retrieval_engine::grounding::verify_grounding_and_abstention(
         &answer_text,
         &evidence_passages,
         Some(&answer_text),
@@ -570,9 +620,9 @@ pub fn assess_answer_grounding(
         .filter(|c| c.polarity_mismatch)
         .count();
     let claim_verification = json!({
-        "claim_support_ratio": lattice_core::pytext::round4(claim_verdict.claim_support_ratio),
-        "citation_precision": lattice_core::pytext::round4(claim_verdict.citation_precision),
-        "citation_recall": lattice_core::pytext::round4(claim_verdict.citation_recall),
+        "claim_support_ratio": lattice_base::pytext::round4(claim_verdict.claim_support_ratio),
+        "citation_precision": lattice_base::pytext::round4(claim_verdict.citation_precision),
+        "citation_recall": lattice_base::pytext::round4(claim_verdict.citation_recall),
         "superseded_citation_leaks": claim_verdict.superseded_citation_leaks,
         "numeric_mismatches": numeric_mismatches,
         "polarity_mismatches": polarity_mismatches,
@@ -585,7 +635,7 @@ pub fn assess_answer_grounding(
             "label": "근거 있음",
             "source_ids": source_ids,
             "cited": cited,
-            "overlap": lattice_core::pytext::round4(best_overlap),
+            "overlap": lattice_base::pytext::round4(best_overlap),
             "reason": Value::Null,
             "claim_verification": claim_verification,
         });
@@ -595,7 +645,7 @@ pub fn assess_answer_grounding(
         "label": "근거 없음",
         "source_ids": [],
         "cited": [],
-        "overlap": lattice_core::pytext::round4(best_overlap),
+        "overlap": lattice_base::pytext::round4(best_overlap),
         "reason": "답변이 검색된 출처의 내용을 사용하지 않았습니다",
         "claim_verification": claim_verification,
     })

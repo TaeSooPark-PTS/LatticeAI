@@ -89,36 +89,7 @@ pub struct ChunkParentPiece {
     pub fields: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct ConceptSpec {
-    pub text: String,
-    pub node_type: String,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct TripleSpec {
-    pub subject: String,
-    pub object: String,
-    pub relation: String,
-    #[serde(default = "one")]
-    pub weight: f64,
-    #[serde(default)]
-    pub context: String,
-    #[serde(default)]
-    pub evidence: String,
-    #[serde(default)]
-    pub confidence: Option<f64>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct SemanticSpec {
-    pub item_type: String,
-    pub title: String,
-    #[serde(default)]
-    pub summary: String,
-    #[serde(default)]
-    pub raw: Map<String, Value>,
-}
+use lattice_base::extract_types::{ConceptSpec, SemanticSpec, TripleSpec};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct IngestContentRequest {
@@ -446,20 +417,4 @@ pub struct SuppliedVector {
     pub model_id: String,
     #[serde(default)]
     pub dim: usize,
-}
-
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
-pub struct ExtractReply {
-    #[serde(default)]
-    pub concepts: Vec<ConceptSpec>,
-    #[serde(default)]
-    pub triples: Vec<TripleSpec>,
-    #[serde(default)]
-    pub semantic: Vec<SemanticSpec>,
-}
-
-impl ExtractReply {
-    pub fn from_json(value: &Value) -> Self {
-        serde_json::from_value(value.clone()).unwrap_or_default()
-    }
 }

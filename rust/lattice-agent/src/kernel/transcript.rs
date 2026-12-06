@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::kernel::state::AgentState;
-use crate::parse::pystr::{char_len, char_slice, is_truthy, py_str};
+use lattice_agent_parse::parse::pystr::{char_len, char_slice, is_truthy, py_str};
 
 mod counts;
 pub use counts::*;
@@ -20,6 +20,7 @@ pub struct TranscriptBudget {
     pub window: usize,
     pub result_chars: usize,
     pub verify_chars: usize,
+    pub context_chars: usize,
 }
 
 impl Default for TranscriptBudget {
@@ -28,6 +29,7 @@ impl Default for TranscriptBudget {
             window: 8,
             result_chars: 700,
             verify_chars: 1200,
+            context_chars: 24_000,
         }
     }
 }
@@ -72,6 +74,11 @@ impl TranscriptBudget {
                 120,
             ),
             verify_chars: cap("LATTICEAI_AGENT_VERIFY_CHARS", default.verify_chars, 200),
+            context_chars: cap(
+                "LATTICEAI_AGENT_CONTEXT_CHARS",
+                default.context_chars,
+                4_000,
+            ),
         }
     }
 }
@@ -195,6 +202,37 @@ pub fn distill_step_result(step: &Value) -> Value {
     distilled
 }
 
+pub fn summarize_older_step(step: &Value) -> Value {
+    let mut entry = Map::new();
+    entry.insert(
+        "state".into(),
+        step.get("state").cloned().unwrap_or(Value::Null),
+    );
+    for key in ["action", "verdict", "retry_attempt"] {
+        match step.get(key) {
+            Some(Value::Null) | None => {}
+            Some(value) => {
+                entry.insert(key.into(), value.clone());
+            }
+        }
+    }
+    if step.get("error").is_some_and(is_truthy) {
+        let error = py_str(&step["error"]);
+        entry.insert("error".into(), json!(char_slice(&error, 160)));
+    } else if let Some(result) = step.get("result").filter(|value| value.is_object()) {
+        entry.insert("ok".into(), json!(true));
+        let path = result
+            .get("path")
+            .filter(|value| is_truthy(value))
+            .or_else(|| step.get("args").and_then(|args| args.get("path")))
+            .filter(|value| is_truthy(value));
+        if let Some(path) = path {
+            entry.insert("path".into(), json!(py_str(path)));
+        }
+    }
+    Value::Object(entry)
+}
+
 pub fn compact_transcript(transcript: &[Value], window: usize, result_chars: usize) -> Vec<Value> {
     if transcript.len() <= window {
         return transcript
@@ -208,36 +246,7 @@ pub fn compact_transcript(transcript: &[Value], window: usize, result_chars: usi
         "summarized_older_steps": older.len(),
         "note": "older steps compacted — full detail retained in the run record",
     })];
-    for step in older {
-        let mut entry = Map::new();
-        entry.insert(
-            "state".into(),
-            step.get("state").cloned().unwrap_or(Value::Null),
-        );
-        for key in ["action", "verdict", "retry_attempt"] {
-            match step.get(key) {
-                Some(Value::Null) | None => {}
-                Some(value) => {
-                    entry.insert(key.into(), value.clone());
-                }
-            }
-        }
-        if step.get("error").is_some_and(is_truthy) {
-            let error = py_str(&step["error"]);
-            entry.insert("error".into(), json!(char_slice(&error, 160)));
-        } else if let Some(result) = step.get("result").filter(|value| value.is_object()) {
-            entry.insert("ok".into(), json!(true));
-            let path = result
-                .get("path")
-                .filter(|value| is_truthy(value))
-                .or_else(|| step.get("args").and_then(|args| args.get("path")))
-                .filter(|value| is_truthy(value));
-            if let Some(path) = path {
-                entry.insert("path".into(), json!(py_str(path)));
-            }
-        }
-        out.push(Value::Object(entry));
-    }
+    out.extend(older.iter().map(summarize_older_step));
     out.extend(
         recent
             .iter()
@@ -475,7 +484,10 @@ pub fn result_digest(result: &Value) -> Option<String> {
     if let Some(text) = result.get("text").and_then(Value::as_str) {
         let text = text.trim();
         if !text.is_empty() {
-            return Some(format!("\"{}\"", crate::parse::pystr::char_slice(text, 80)));
+            return Some(format!(
+                "\"{}\"",
+                lattice_agent_parse::parse::pystr::char_slice(text, 80)
+            ));
         }
     }
     result
@@ -565,19 +577,20 @@ pub fn requirement_coverage(
         .iter()
         .map(|path| path_name(path).to_lowercase())
         .collect();
-    let mut declared: Vec<String> = crate::parse::inference::infer_project_manifest(user_message)
-        .and_then(|manifest| manifest["files"].as_array().cloned())
-        .map(|files| {
-            files
-                .iter()
-                .map(|spec| match spec.get("path") {
-                    Some(path) if is_truthy(path) => py_str(path),
-                    _ => String::new(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    for path in crate::parse::inference::requested_output_paths(user_message) {
+    let mut declared: Vec<String> =
+        lattice_agent_parse::parse::inference::infer_project_manifest(user_message)
+            .and_then(|manifest| manifest["files"].as_array().cloned())
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|spec| match spec.get("path") {
+                        Some(path) if is_truthy(path) => py_str(path),
+                        _ => String::new(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    for path in lattice_agent_parse::parse::inference::requested_output_paths(user_message) {
         let already = declared
             .iter()
             .any(|known| path_name(known).eq_ignore_ascii_case(path_name(&path)));

@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::{IncomingStream, Listener};
 use axum::Router;
+use lattice_harness_api::coverage::{CallPath, CoverageSnapshot};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -292,8 +293,8 @@ async fn observe(
         let guard = ActiveStream::new(&metrics.sse);
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
-        let (sink, stream) = lattice_chat::stream::frame_channel();
-        tokio::spawn(async move {
+        let (sink, stream) = lattice_chat_core::stream::frame_channel();
+        lattice_resource::tasks::spawn("host.metrics_stream", async move {
             let _guard = guard;
             loop {
                 let frame = tokio::select! {
@@ -340,7 +341,7 @@ async fn scrape(
             route.render(&mut out, path);
         }
     }
-    let cache = lattice_retrieval::native_hnsw::cache_stats();
+    let cache = lattice_hnsw::cache_stats();
     let worker = state.status();
     let _ = write!(
         out,
@@ -357,7 +358,19 @@ async fn scrape(
         metrics.websocket.load(Relaxed),
         metrics.upgrades.load(Relaxed),
     );
+    render_tasks(
+        &mut out,
+        &lattice_resource::TaskRegistry::process().snapshot(),
+    );
+    render_exec_scopes(&mut out, state.exec_scope().counts());
     if let Some(product) = state.product() {
+        render_inference_calls(
+            &mut out,
+            &[
+                ("runtime", product.native_runtime.models.gateway_coverage()),
+                ("chat", product.chat_coverage.snapshot()),
+            ],
+        );
         let store = product.graph.store();
         let _ = write!(
             out,
@@ -379,6 +392,43 @@ async fn scrape(
         .into_response()
 }
 
+fn render_tasks(out: &mut String, tasks: &[lattice_resource::TaskStat]) {
+    out.push_str("# TYPE lattice_tasks_live gauge\n# TYPE lattice_tasks_started_total counter\n");
+    for task in tasks {
+        let _ = writeln!(
+            out,
+            "lattice_tasks_live{{name=\"{}\"}} {}\nlattice_tasks_started_total{{name=\"{}\"}} {}",
+            task.name, task.live, task.name, task.started
+        );
+    }
+}
+
+fn render_exec_scopes(out: &mut String, counts: super::exec_layer::ExecScopeCounts) {
+    let _ = write!(
+        out,
+        "# TYPE lattice_http_exec_contexts_total counter\n\
+         lattice_http_exec_contexts_total{{scope=\"created\"}} {}\n\
+         lattice_http_exec_contexts_total{{scope=\"exempt\"}} {}\n\
+         lattice_http_exec_contexts_total{{scope=\"cancelled\"}} {}\n\
+         # TYPE lattice_http_exec_contexts_live gauge\nlattice_http_exec_contexts_live {}\n",
+        counts.created, counts.exempt, counts.cancelled, counts.live,
+    );
+}
+
+fn render_inference_calls(out: &mut String, surfaces: &[(&str, CoverageSnapshot)]) {
+    out.push_str("# TYPE lattice_inference_calls_total counter\n");
+    for (surface, snapshot) in surfaces {
+        for path in [CallPath::Gateway, CallPath::Direct] {
+            let _ = writeln!(
+                out,
+                "lattice_inference_calls_total{{surface=\"{surface}\",path=\"{}\"}} {}",
+                path.label(),
+                snapshot.count(path)
+            );
+        }
+    }
+}
+
 pub const MOUNTED: &[(&str, &str)] = &[("GET", "/host/metrics")];
 
 pub fn router(app: Router, state: Arc<GatewayState>) -> Router {
@@ -398,7 +448,7 @@ mod tests {
     use tokio::time::{sleep, timeout, Duration};
 
     use crate::gateway::StatusProvider;
-    use crate::supervisor::WorkerStatus;
+    use lattice_supervisor::WorkerStatus;
 
     struct IdleWorker;
 
@@ -449,6 +499,57 @@ mod tests {
         .unwrap_or_else(|_| panic!("missing metric {line}"));
     }
 
+    #[test]
+    fn governed_tasks_render_a_live_gauge_and_a_started_counter() {
+        let mut out = String::new();
+        render_tasks(
+            &mut out,
+            &[lattice_resource::TaskStat {
+                name: "chat.answer",
+                live: 2,
+                started: 9,
+            }],
+        );
+        assert_eq!(
+            out,
+            "# TYPE lattice_tasks_live gauge\n# TYPE lattice_tasks_started_total counter\n\
+             lattice_tasks_live{name=\"chat.answer\"} 2\n\
+             lattice_tasks_started_total{name=\"chat.answer\"} 9\n"
+        );
+    }
+
+    #[test]
+    fn inference_calls_render_one_counter_per_surface_and_path() {
+        let mut out = String::new();
+        render_inference_calls(
+            &mut out,
+            &[
+                (
+                    "runtime",
+                    CoverageSnapshot {
+                        gateway: 7,
+                        direct: 0,
+                    },
+                ),
+                (
+                    "chat",
+                    CoverageSnapshot {
+                        gateway: 2,
+                        direct: 1,
+                    },
+                ),
+            ],
+        );
+        assert_eq!(
+            out,
+            "# TYPE lattice_inference_calls_total counter\n\
+             lattice_inference_calls_total{surface=\"runtime\",path=\"gateway\"} 7\n\
+             lattice_inference_calls_total{surface=\"runtime\",path=\"direct\"} 0\n\
+             lattice_inference_calls_total{surface=\"chat\",path=\"gateway\"} 2\n\
+             lattice_inference_calls_total{surface=\"chat\",path=\"direct\"} 1\n"
+        );
+    }
+
     #[tokio::test]
     async fn active_websockets_follow_the_upgraded_socket_lifetime() {
         let app = Router::new().route(
@@ -482,7 +583,7 @@ mod tests {
         let app = Router::new().route(
             "/host/status",
             get(|| async {
-                let (sink, stream) = lattice_chat::stream::frame_channel();
+                let (sink, stream) = lattice_chat_core::stream::frame_channel();
                 tokio::spawn(async move {
                     sink.send("data: active\n\n").await;
                     sink.closed().await;

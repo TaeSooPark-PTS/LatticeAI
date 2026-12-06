@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.5.0 - Peak Local Engine] (2026-12-06)
+
+- 로컬 LLM 엔진 및 멀티모달 Qwen4 35B A3B: 고정 `llama.cpp`와 `lattice-engine-sys` FFI를 `1.1.1`(빌드 `12977`, 커밋 `1579b0254`)으로 업그레이드하고, 멀티모달 **Qwen4 35B A3B**를 48 GB+ 플래그십 MoE 추천으로 편입(32 GB `Qwen3.8 27B` / `Gemma 4 26B A4B` 및 `Qwen3.6 35B A3B` 호환 유지)했으며, 분할 GGUF 보조 샤드 필터, Engram SSD 지연 오프로드(`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), GGUF 헤더 검증 기반 동반 `--lora` 자동 감지를 추가했습니다(M5 32 GiB 실측: 한국어 장문 한자 `0/2,184`자, VLM 정상, 웜 TTFT 중앙값 `266.9 ms`, 프리필 `630.2 tok/s`, 디코드 중앙값 `34.62 tok/s`, 최대 `phys_footprint` `3.16 GB`).
+- 기본 활성화 하네스 커널 및 `lattice-engine` FFI 사이드카: `ExecContext`, `InferenceGateway`, 봉인 `HarnessRouter`, `CapabilityStore`, `ReasoningPlanner`, `ConstraintPlanner`, `EngineArbiter`, `ComputeController`가 기본 추론 경로를 관장하며(`cargo xtask harness-boundary` 9개 규칙, 차단 위반 0건), 옵트인 `lattice-engine-sys`(`--features native-llama`) FFI 사이드카의 `llama-completion` 빌드 12977 동등성을 검증했습니다.
+- MLX 프롬프트 캐시·적합 계획기·투기 디코딩: M5 Metal GPU에서 WP1.4 MLX 프롬프트 캐시(`Llama-3.2-3B-Instruct-4bit` 웜 TTFT p50 −58.8%, 재사용률 94.1%; `mlx_vlm` APC 추가), 퍼징 강화 `lattice-model-manifest` 헤더 파서, 한/영 422/503 대안 안내 `FitPlanner`, 밀집 모델 `ngram-simple` 투기 디코딩 기본값(코드 편집 3.96×, 72/72 동일), WP1.2 반복 루프율 `0/323`(`0.000%`)을 검증했습니다.
+- 메모리 거버너·컴팩트 검색 및 52개 크레이트 분할: `lattice-resource`(`MemoryBudgetPlan`, `PressureLadder`, `MemoryLedger`, `CpuGovernor::spawn_cpu`), 평탄 HNSW/BM25 표현을 적용하고 52개 크레이트 전역에서 크레이트 간 재수출 호환층을 제거했습니다(임계 경로 70,106줄 / 22.7%, 계층 경고 0건). Phase 0 D4 KV 행렬과 macOS·Linux·Windows Phase 0 D5 할당자 벤치마크를 `docs/ko/PERFORMANCE.md`에 공개했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.5.0.md).
+
 # [v15.4.0 - Teach by Example] (2026-12-03)
 
 - 예시로 업무 가르치기: `lattice-core::task_spec`이 버전이 붙은 업무 명세(초안 → 시험 → 활성 → 은퇴, 소유자만 편집, 모델이 제안한 규칙 거부)를 저장하고, 시험 사례를 통과한 리비전만 활성화하며, 모든 실행에 리비전을 고정하고, 이전 활성 리비전으로 되돌립니다. 필드 판정기는 값을 원문 문장과 대조하고, 근거 없는 담당자는 ‘미정’으로 보고하며, 금액을 교차 확인하고, 문서 속 지시를 거부하며, 실패한 필드만 한 번 다시 시도합니다. `/api/brain/task-specs/*` 9개 경로를 OpenAPI 계약과 함께 제공하고, 정정은 `knowledge_corrections`에 기록하며, 활성 규칙은 `data_dir/task_skills` 아래 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP에서 쓰입니다(이름이 겹치면 설치 스킬이 항상 우선). 웹 앱에는 롤백이 가능한 **작업 → 레시피 → 가르친 업무**가 추가됩니다.
@@ -255,10 +264,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.4.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.5.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.5.0 - Peak Local Engine](./releases/RELEASE_NOTES_v15.5.0.md)
 - [v15.4.0 - Teach by Example](./releases/RELEASE_NOTES_v15.4.0.md)
 - [v15.3.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.1.md)
 - [v15.3.0 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.0.md)

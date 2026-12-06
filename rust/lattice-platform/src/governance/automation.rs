@@ -1,21 +1,21 @@
-use crate::governance::review_queue;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{Identity, OrderedMap};
+use lattice_platform_state::review_queue;
 use serde_json::{json, Value};
 
 mod mining;
 
-use crate::governance::review_queue::{
+use crate::governance::workflow_designer::{self, ToolContext};
+use lattice_platform_state::review_queue::{
     create_workflow, daily_memory_digest_definition, gate_read, gate_write, get_workflow,
     http_detail, json_ok, list_agent_runs, list_workflow_runs, list_workflows, now_iso,
     parse_object, require_field, require_user, string_field, update_workflow_metadata,
     GovernanceState, ReviewError,
 };
-use crate::governance::workflow_designer::{self, ToolContext};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/activity/runs"),
@@ -252,15 +252,7 @@ fn run_workflow_now(
 ) -> Value {
     let resolved = scope.unwrap_or("personal");
     let user_email = Some(user.email.as_str());
-    let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
-    let tools = workspace.map(|ws| {
-        crate::toolsurface::tools::ToolsState::new(
-            std::sync::Arc::clone(&state.auth),
-            ws,
-            &state.data_dir,
-        )
-    });
-    let ctx = tools.as_ref().map(|tools| ToolContext {
+    let ctx = state.tool_executor.as_deref().map(|tools| ToolContext {
         tools,
         identity: user,
         headers,

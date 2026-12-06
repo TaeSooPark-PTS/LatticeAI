@@ -2,7 +2,7 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::{Identity, OrderedMap};
-use lattice_core::messages;
+use lattice_base::messages;
 use serde_json::{json, Value};
 
 use crate::governance::change_proposals::{self, ProposalConflict};
@@ -261,31 +261,28 @@ pub(crate) async fn run_now_item(
             "review item has no workflow to run",
         ));
     };
-    let workflow =
-        match crate::governance::review_queue::get_workflow(&state, &workflow_id, scope.as_deref())
-        {
-            Ok(workflow) => workflow,
-            Err(_) => {
-                return Err(http_detail(
-                    StatusCode::NOT_FOUND,
-                    &format!("workflow not found: {workflow_id}"),
-                ));
-            }
-        };
+    let workflow = match lattice_platform_state::review_queue::get_workflow(
+        &state,
+        &workflow_id,
+        scope.as_deref(),
+    ) {
+        Ok(workflow) => workflow,
+        Err(_) => {
+            return Err(http_detail(
+                StatusCode::NOT_FOUND,
+                &format!("workflow not found: {workflow_id}"),
+            ));
+        }
+    };
     let user_email = Some(user.email.as_str());
-    let workspace = lattice_agent::tools::sandbox::Workspace::new(&state.agent_root).ok();
-    let tools = workspace.map(|ws| {
-        crate::toolsurface::tools::ToolsState::new(
-            std::sync::Arc::clone(&state.auth),
-            ws,
-            &state.data_dir,
-        )
-    });
-    let ctx = tools.as_ref().map(|tools| workflow_designer::ToolContext {
-        tools,
-        identity: &user,
-        headers: &headers,
-    });
+    let ctx = state
+        .tool_executor
+        .as_deref()
+        .map(|tools| workflow_designer::ToolContext {
+            tools,
+            identity: &user,
+            headers: &headers,
+        });
     let run = workflow_designer::execute_workflow_now(
         &state.data_dir,
         &workflow,

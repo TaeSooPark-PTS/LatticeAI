@@ -199,13 +199,13 @@ where
 
 #[cfg(windows)]
 pub(crate) fn ensure_private_dir(path: &Path) -> HarnessResult<()> {
-    lattice_ipc::fsutil::ensure_private_dir(path, 0o700, lattice_ipc::current_uid())
+    lattice_ipc_proto::fsutil::ensure_private_dir(path, 0o700, lattice_ipc_proto::current_uid())
 }
 
 #[cfg(windows)]
 pub(crate) fn atomic_write(path: &Path, bytes: &[u8], mode: u32) -> HarnessResult<()> {
     if mode == 0o600 {
-        return lattice_ipc::fsutil::atomic_write(path, bytes);
+        return lattice_ipc_proto::fsutil::atomic_write(path, bytes);
     }
     let result = (|| -> std::io::Result<()> {
         let parent = path.parent().ok_or_else(|| {

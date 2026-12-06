@@ -1,12 +1,13 @@
 use serde_json::{json, Map};
 
-use crate::db::CoreError;
-use crate::pytext::{clean_text, truncate_chars};
+use lattice_base::pytext::{clean_text, truncate_chars};
+use lattice_store::CoreError;
 
-use super::super::pyaux::{scoped_hash_id, scoped_slug_id, sha256_text};
 use super::super::types::{EdgeSpec, IngestMessageRequest, NodeSpec};
 use super::super::GraphWriter;
 use super::IngestOutcome;
+use super::{super::pyaux::scoped_hash_id, super::pyaux::scoped_slug_id};
+use lattice_base::runtime::sha256_text;
 
 impl GraphWriter {
     pub fn ingest_message(

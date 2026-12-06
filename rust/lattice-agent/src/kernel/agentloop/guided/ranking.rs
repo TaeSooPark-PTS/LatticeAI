@@ -463,7 +463,7 @@ impl Runtime {
                 })
                 .collect();
             let user_wants_files =
-                !crate::parse::inference::requested_output_paths(request).is_empty();
+                !lattice_agent_parse::parse::inference::requested_output_paths(request).is_empty();
             !planned_reads.is_empty()
                 && (!user_wants_files || pending_paths.is_empty())
                 && planned_reads

@@ -148,7 +148,8 @@ pub fn enqueue_fallback_upgrade_jobs(db: &std::path::Path, batch_cap: usize) -> 
         )
         .ok();
     let Some(contract) = raw_contract.and_then(|s| {
-        serde_json::from_str::<lattice_core::embedding_contract::EmbeddingIndexContract>(&s).ok()
+        serde_json::from_str::<lattice_inference::embedding_contract::EmbeddingIndexContract>(&s)
+            .ok()
     }) else {
         return 0;
     };
@@ -366,7 +367,7 @@ fn embed_items_on(
             },
         ) {
             if node_type != "Chunk" {
-                let metadata = lattice_core::pytext::safe_loads(Some(&metadata_json));
+                let metadata = lattice_base::pytext::safe_loads(Some(&metadata_json));
                 let text = status::vector_text_for_node(
                     &title,
                     summary.as_deref().unwrap_or(""),
@@ -389,7 +390,7 @@ fn embed_items_on(
                 ))
             }) {
                 for row in rows.flatten() {
-                    let text = lattice_core::pytext::clean_text(
+                    let text = lattice_base::pytext::clean_text(
                         &lattice_core::graph_write::chunk_parents::chunk_index_text_json(
                             row.1.as_deref().unwrap_or(""),
                             row.2.as_deref(),
@@ -481,7 +482,7 @@ mod tests {
         .unwrap();
         assert_eq!(enqueue_fallback_upgrade_jobs(&db, 16), 0);
 
-        let semantic = lattice_core::embedding_contract::EmbeddingIndexContract::from_semantic(
+        let semantic = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
             "huggingface",
             "huggingface:google/embeddinggemma-2:768",
             768,

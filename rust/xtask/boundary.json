@@ -1,0 +1,136 @@
+{
+  "schema": "lattice.harness-boundary.v1",
+  "rules": [
+    {
+      "id": "R1",
+      "name": "model-endpoints",
+      "patterns": [
+        "/v1/chat/completions",
+        "/v1/completions",
+        "/api/generate",
+        "/api/chat",
+        "/mlx/"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-perf/src/perf/",
+        "rust/lattice-host/src/gateway/proxy/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R2",
+      "name": "engine-processes",
+      "patterns": [
+        "llama-server",
+        "rpc-server",
+        "lattice-engine"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-host/src/supervisor/",
+        "rust/lattice-supervisor/src/",
+        "rust/lattice-perf/src/perf/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R3",
+      "name": "onnx-sessions",
+      "patterns": [
+        "ort::session"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-rag/src/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R4",
+      "name": "unmanaged-tasks",
+      "patterns": [
+        "tokio::spawn(",
+        "std::thread::spawn("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-harness/src/",
+        "rust/lattice-resource/src/",
+        "rust/lattice-host/src/supervisor/",
+        "rust/lattice-supervisor/src/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R5",
+      "name": "http-clients",
+      "patterns": [
+        "reqwest::Client::new(",
+        "reqwest::Client::builder(",
+        "reqwest::Client::default(",
+        "reqwest::ClientBuilder",
+        "Client::builder("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-backends/src/",
+        "rust/lattice-inference/src/",
+        "rust/lattice-auth/src/",
+        "rust/lattice-ingest/src/",
+        "rust/lattice-perf/src/perf/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R6",
+      "name": "raw-routes",
+      "patterns": [
+        "axum::Router::route("
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-host/src/gateway/"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R7",
+      "name": "direct-llm-transport",
+      "patterns": [
+        ".stream(completion)",
+        ".complete(completion)"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-inference/src/llm_http/",
+        "rust/lattice-chat-core/src/inference/",
+        "rust/lattice-agent/src/seam/gateway_wire.rs"
+      ],
+      "warn_only_prefixes": [
+        "rust/lattice-chat-core/src/worker.rs",
+        "rust/lattice-chat-core/src/cloud/adapter.rs"
+      ]
+    },
+    {
+      "id": "R8",
+      "name": "unscoped-http-server",
+      "patterns": [
+        "axum::serve(",
+        "hyper::server::conn"
+      ],
+      "allowed_prefixes": [
+        "rust/lattice-host/src/gateway/mod.rs",
+        "rust/lattice-supervisor/src/lazy.rs"
+      ],
+      "warn_only_prefixes": []
+    },
+    {
+      "id": "R9",
+      "name": "unbounded-channel",
+      "patterns": [
+        "mpsc::unbounded_channel(",
+        "tokio::sync::mpsc::unbounded_channel("
+      ],
+      "allowed_prefixes": [],
+      "warn_only_prefixes": []
+    }
+  ]
+}

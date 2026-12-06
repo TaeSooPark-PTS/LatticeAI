@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use lattice_auth::OrderedMap;
-use lattice_core::db::tables::state_files;
+use lattice_store::tables::state_files;
 use serde_json::{json, Value};
 
-use crate::governance::review_queue::now_iso;
+use lattice_platform_state::review_queue::now_iso;
 
 use super::*;
 
@@ -272,7 +272,7 @@ impl HooksStore {
         );
         body.insert(
             "counts",
-            crate::governance::review_queue::into_value(counts),
+            lattice_platform_state::review_queue::into_value(counts),
         );
         body.insert("total", json!(hooks.len() as i64));
         body.insert("enabled", json!(enabled as i64));

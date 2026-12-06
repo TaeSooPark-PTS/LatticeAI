@@ -1,21 +1,22 @@
-use lattice_core::extract::{ExtractKind, Extractor};
+use lattice_extract::{ExtractKind, Extractor};
 use std::path::{Path, PathBuf};
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use fancy_regex::Regex;
-use lattice_agent::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_auth::OrderedMap;
+use lattice_base::messages;
+use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_core::graph_write::types::{IngestionRecord, SuppliedVector};
-use lattice_core::messages::{self, LANGUAGE_HEADER};
 use serde_json::{json, Map, Value};
 
-use crate::contracts::ChatRequest;
 use crate::helpers::{file_action_target, format_network_status};
 use crate::history::{clear_all, clear_conversation, history_scope, json_body};
-use crate::sse::{single_text_stream, stream_response};
 use crate::state::ChatState;
+use lattice_chat_core::contracts::ChatRequest;
+use lattice_chat_core::sse::{single_text_stream, stream_response};
 
 pub(crate) const PREVIEWABLE: &[&str] = &[
     ".css",
@@ -290,12 +291,12 @@ pub(crate) fn write_bytes(
 }
 
 pub fn scoped_file_id(content: &str, workspace_id: Option<&str>) -> String {
-    let digest = lattice_core::graph_write::pyaux::sha256_text(content);
+    let digest = lattice_base::runtime::sha256_text(content);
     let identity = match workspace_id.filter(|id| !id.is_empty()) {
         Some(workspace) => format!("{workspace}|{digest}"),
         None => digest,
     };
-    let hashed = lattice_core::graph_write::pyaux::sha256_text(&identity);
+    let hashed = lattice_base::runtime::sha256_text(&identity);
     format!("file:{}", &hashed[..24.min(hashed.len())])
 }
 
@@ -421,7 +422,7 @@ pub(crate) async fn ingest_generated(
             metadata,
             ..Default::default()
         });
-        Ok::<_, lattice_core::CoreError>(outcome)
+        Ok::<_, lattice_store::CoreError>(outcome)
     })
     .await;
     match written {

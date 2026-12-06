@@ -10,11 +10,17 @@ const root =
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
-const releaseTheme = "Teach by Example";
+const releaseTheme = "Peak Local Engine";
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [
   "AGENTS.md",
+  "ARCHITECTURE.md",
+  "browser-extension/README.md",
+  "docs/CI_AND_RELEASE_GATES.md",
+  "docs/ko/ARCHITECTURE.md",
+  "docs/ko/BROWSER_EXTENSION.md",
+  "docs/ko/CI_AND_RELEASE_GATES.md",
   "README.md",
   "README.ko.md",
   "FEATURE_STATUS.md",

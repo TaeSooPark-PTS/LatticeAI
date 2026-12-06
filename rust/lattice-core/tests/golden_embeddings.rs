@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
+use lattice_base::pytext::round6;
 use lattice_core::embeddings::{hash_to_index, tokenize};
-use lattice_core::{round6, LocalEmbeddingModel};
+use lattice_core::LocalEmbeddingModel;
 use serde_json::Value;
 
 fn golden(name: &str) -> Value {

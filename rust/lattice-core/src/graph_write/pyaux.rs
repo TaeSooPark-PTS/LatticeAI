@@ -1,5 +1,5 @@
+use lattice_base::runtime::sha256_text;
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 
 pub fn py_dumps(value: &Value) -> String {
     let mut out = String::new();
@@ -163,25 +163,8 @@ fn write_py_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-pub fn hex_lower(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        let _ = write!(&mut out, "{b:02x}");
-    }
-    out
-}
-
-pub fn sha256_text(text: &str) -> String {
-    hex_lower(&Sha256::digest(text.as_bytes()))
-}
-
-pub fn sha256_bytes(data: &[u8]) -> String {
-    hex_lower(&Sha256::digest(data))
-}
-
 pub fn slug(text: &str, max_len: usize) -> String {
-    let collapsed = crate::pytext::clean_text(text).to_lowercase();
+    let collapsed = lattice_base::pytext::clean_text(text).to_lowercase();
     let mut replaced = String::with_capacity(collapsed.len());
     let mut in_run = false;
     for ch in collapsed.chars() {
@@ -199,7 +182,7 @@ pub fn slug(text: &str, max_len: usize) -> String {
     } else {
         stripped
     };
-    crate::pytext::truncate_chars(value, max_len)
+    lattice_base::pytext::truncate_chars(value, max_len)
 }
 
 fn is_slug_char(ch: char) -> bool {

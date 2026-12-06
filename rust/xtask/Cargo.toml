@@ -6,3 +6,9 @@ license.workspace = true
 
 [dependencies]
 serde_json = { workspace = true }
+quote = "1"
+sha2 = { workspace = true }
+syn = { version = "2", features = ["full", "visit", "visit-mut"] }
+
+[lints]
+workspace = true

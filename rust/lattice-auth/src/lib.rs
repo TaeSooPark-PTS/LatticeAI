@@ -8,6 +8,7 @@ pub mod cookies;
 pub mod csrf;
 pub mod enterprise;
 pub mod extract;
+pub mod http_reply;
 pub mod messages;
 pub mod middleware;
 pub mod origin;

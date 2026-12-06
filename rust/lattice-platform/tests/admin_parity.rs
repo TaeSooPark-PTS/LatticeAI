@@ -4,15 +4,18 @@ mod admin_support;
 
 use admin_support::*;
 use axum::Router;
-use lattice_core::worker::WorkerSeamClient;
-use lattice_platform::adminops::admin::{
-    append_audit_event, default_product_hardening_probed, family_mounted, load_audit_log,
-    router as admin_router, AdminState,
+use lattice_audit::audit::{append_audit_event, load_audit_log};
+use lattice_inference::worker::WorkerSeamClient;
+use lattice_platform_core::adminops::funnel_metrics::{router as funnel_router, FunnelState};
+use lattice_platform_core::adminops::security_dashboard::{
+    router as security_router, SecurityState,
 };
-use lattice_platform::adminops::funnel_metrics::{router as funnel_router, FunnelState};
-use lattice_platform::adminops::security_dashboard::{router as security_router, SecurityState};
-use lattice_platform::modelops::setup::{router as setup_router, SetupState};
-use lattice_platform::workspaceos::features::{router as features_router, FeaturesState};
+use lattice_platform_core::modelops::setup::{router as setup_router, SetupState};
+use lattice_platform_core::workspaceos::features::{router as features_router, FeaturesState};
+use lattice_platform_core::{
+    adminops::admin::default_product_hardening_probed, adminops::admin::family_mounted,
+    adminops::admin::router as admin_router, adminops::admin::AdminState,
+};
 use serde_json::{json, Map, Value};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -266,7 +269,7 @@ async fn replay_features_case(case: &serde_json::Value) {
                     obj.insert("default".into(), json!("hnsw"));
                     obj.insert(
                         "summary".into(),
-                        json!(lattice_core::messages::text(
+                        json!(lattice_base::messages::text(
                             "features.vector_backend.summary",
                             lang,
                             &[],
@@ -309,7 +312,7 @@ async fn replay_setup_case(case: &serde_json::Value) {
     );
     if needs_corpus {
         let store = state.demo.clone().unwrap_or_default();
-        for (id, title, _) in lattice_platform::modelops::setup::demo_documents() {
+        for (id, title, _) in lattice_platform_core::modelops::setup::demo_documents() {
             store.ingest(id, title, Some("personal"));
         }
         state.demo = Some(store);

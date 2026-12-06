@@ -6,9 +6,12 @@ use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use serde_json::Value;
 
-use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
-use crate::worker::ChatWorker;
+use lattice_chat_core::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
+use lattice_chat_core::inference::{ChatCaller, ChatInference};
+use lattice_chat_core::worker::ChatWorker;
+use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
+use lattice_harness_api::exec::ExecContext;
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
 pub const AUTO_READ_ENV: &str = "LATTICEAI_AUTO_READ_CHAT_PATHS";
@@ -110,6 +113,9 @@ pub struct ChatState {
     pub traces: Option<Arc<dyn TraceSink>>,
     pub document_sessions: Arc<DocumentSessions>,
     pub cloud_provider: Option<Arc<CloudProvider>>,
+    pub inference: Option<Arc<ChatInference>>,
+    pub coverage: Arc<GatewayCoverage>,
+    pub request: Option<ExecContext>,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -128,6 +134,8 @@ impl std::fmt::Debug for ChatState {
             .field("funnel", &self.funnel.is_some())
             .field("traces", &self.traces.is_some())
             .field("cloud_provider", &self.cloud_provider.is_some())
+            .field("inference", &self.inference.is_some())
+            .field("coverage", &self.coverage.snapshot())
             .field("document_sessions", &self.document_sessions.len())
             .finish()
     }
@@ -135,6 +143,9 @@ impl std::fmt::Debug for ChatState {
 
 impl ChatState {
     pub fn new(auth: Arc<AuthState>, config: ChatConfig) -> Self {
+        lattice_chat_core::cloud::keyref::install_key_lookup(
+            crate::cloud::keyref::stored_cloud_key,
+        );
         let document_sessions = Arc::new(DocumentSessions::with_data_dir(&config.data_dir));
         Self {
             auth,
@@ -151,12 +162,60 @@ impl ChatState {
             traces: None,
             document_sessions,
             cloud_provider: None,
+            inference: None,
+            coverage: Arc::default(),
+            request: None,
         }
     }
 
-    pub fn with_worker(mut self, worker: ChatWorker) -> Self {
-        self.worker = Some(worker);
+    pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
+        self.request = request;
         self
+    }
+
+    pub fn caller(&self, email: Option<&str>, workspace_id: Option<&str>) -> ChatCaller {
+        ChatCaller::new(email, workspace_id).within(self.request.as_ref())
+    }
+
+    pub fn with_worker(mut self, worker: ChatWorker) -> Self {
+        let worker = worker.with_coverage(Arc::clone(&self.coverage));
+        self.worker = Some(match self.inference.as_ref() {
+            Some(inference) => worker.with_inference(Arc::clone(inference)),
+            None => worker,
+        });
+        self
+    }
+
+    pub fn with_coverage(mut self, coverage: Arc<GatewayCoverage>) -> Self {
+        self.worker = self
+            .worker
+            .take()
+            .map(|worker| worker.with_coverage(Arc::clone(&coverage)));
+        self.coverage = coverage;
+        self
+    }
+
+    pub fn record_call(&self, routed: bool) {
+        self.coverage.record(CallPath::routed(routed));
+    }
+
+    pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
+        self.worker = self
+            .worker
+            .take()
+            .map(|worker| worker.with_inference(Arc::clone(&inference)));
+        self.inference = Some(inference);
+        self
+    }
+
+    pub fn worker_for(
+        &self,
+        email: Option<&str>,
+        workspace_id: Option<&str>,
+    ) -> Option<ChatWorker> {
+        self.worker
+            .as_ref()
+            .map(|worker| worker.for_caller(self.caller(email, workspace_id)))
     }
 
     pub fn with_text_models(mut self, models: TextModels) -> Self {
@@ -215,7 +274,10 @@ impl ChatState {
         }
         let data_dir = self.config.data_dir.as_path();
         if data_dir.as_os_str().is_empty() {
-            return CloudProvider::resolve_with(data_dir, &crate::cloud::ResolveInput::from_env());
+            return CloudProvider::resolve_with(
+                data_dir,
+                &lattice_chat_core::cloud::ResolveInput::from_env(),
+            );
         }
         CloudProvider::resolve(data_dir)
     }
@@ -243,8 +305,7 @@ impl ChatState {
 
     pub fn audit_log_path(&self) -> Option<PathBuf> {
         let data_dir = self.config.data_dir.as_path();
-        (!data_dir.as_os_str().is_empty())
-            .then(|| lattice_platform::adminops::admin::audit_log_path(data_dir))
+        (!data_dir.as_os_str().is_empty()).then(|| lattice_audit::audit_log_path(data_dir))
     }
 
     pub fn conversation_db(&self) -> PathBuf {
@@ -262,7 +323,7 @@ impl ChatState {
         let (Some(path), Some(payload)) = (self.audit_log_path(), fields.as_object()) else {
             return;
         };
-        lattice_platform::adminops::admin::append_audit_event(&path, event, payload.clone());
+        lattice_audit::append_audit_event(&path, event, payload.clone());
     }
 
     pub fn funnel_increment(&self, name: &str) {
@@ -405,7 +466,7 @@ mod tests {
     fn every_builder_binds_its_seam() {
         let dir = tempfile::tempdir().unwrap();
         let state = ChatState::new(auth(dir.path()), ChatConfig::default())
-            .with_worker(crate::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
+            .with_worker(lattice_chat_core::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
         assert!(state.worker.is_some());
         assert!(format!("{state:?}").contains("127.0.0.1:9"));
         let extracted: Arc<AuthState> = axum::extract::FromRef::from_ref(&state);

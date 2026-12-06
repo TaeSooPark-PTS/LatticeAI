@@ -4,7 +4,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import {
   extractActionableError,
   formatBytesCompact,
+  localizeActionableBody,
   localizeActionableStep,
+  pickLocalizedText,
   type ActionableError,
   type SetupJob,
 } from "@/api/actionable";
@@ -113,6 +115,33 @@ describe("actionable helpers", () => {
     expect(full?.detail).toBe("refused");
     expect(full?.error).toBe("backend_offline");
     expect(localizeActionableStep(captionUnavailableError(), "en")).toBeNull();
+  });
+
+  it("reads a fit refusal nested under detail and prefers its localized explanation", () => {
+    const refusal = {
+      detail: {
+        code: "model_too_large",
+        action: "change_request",
+        message: "too large",
+        remediation_steps: [],
+        recommended_models: [
+          { id: "small", name: "Small", size_hint: "min 8 GiB RAM", kind: "local_llm", size_bytes: 0, license: "" },
+        ],
+        retryable: false,
+        capability: "model_fit",
+        explanation: { key: "fit.refused.too_large", en: "Needs about 40.0 GiB", ko: "약 40.0 GiB가 필요합니다" },
+      },
+    };
+    const parsed = extractActionableError(refusal);
+    expect(parsed?.code).toBe("model_too_large");
+    expect(parsed?.recommended_models[0]?.name).toBe("Small");
+    expect(parsed?.explanation?.key).toBe("fit.refused.too_large");
+    expect(localizeActionableBody(parsed!, "ko")).toBe("약 40.0 GiB가 필요합니다");
+    expect(localizeActionableBody(parsed!, "en")).toBe("Needs about 40.0 GiB");
+    expect(extractActionableError({ detail: { code: "nope", action: "retry" } })).toBeNull();
+    expect(pickLocalizedText({ en: "only english" }, "en")).toBeNull();
+    expect(pickLocalizedText({ en: "  ", ko: "가" }, "en")).toBeNull();
+    expect(pickLocalizedText(null, "ko")).toBeNull();
   });
 
   it("formats byte counts compactly and navigates action targets", () => {

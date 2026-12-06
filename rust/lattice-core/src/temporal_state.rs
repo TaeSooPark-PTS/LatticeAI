@@ -4,9 +4,9 @@ use rusqlite::{params_from_iter, Connection};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
 use crate::graph_write::lifecycle::read_lifecycle_from_metadata;
 use crate::temporal::read_temporal_interval;
+use lattice_store::CoreError;
 
 pub const STATUS_ACTIVE: &str = "active";
 pub const STATUS_SUPERSEDED: &str = "superseded";
@@ -136,7 +136,7 @@ fn read_node_rows(
             out.insert(
                 id,
                 NodeRowState {
-                    metadata: crate::pytext::safe_loads(raw_meta.as_deref()),
+                    metadata: lattice_base::pytext::safe_loads(raw_meta.as_deref()),
                     created_at: created_at.unwrap_or_default(),
                     v2_superseded_by: clean(sup),
                     v2_lifecycle: clean(lifecycle),

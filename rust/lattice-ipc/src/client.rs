@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::transport::{connect, Stream};
-use lattice_harness::ipc::{read_frame, socket_path, write_frame};
-use lattice_harness::runtime::now_ms;
+use lattice_base::runtime::now_ms;
 use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{IpcEnvelope, IpcReply, IpcTransport, ProcessRole};
 use lattice_harness_api::{BoxFuture, ErrorClass, HarnessError, HarnessResult, API_VERSION};
+use lattice_ipc_proto::{read_frame, socket_path, write_frame};
 use serde_json::Value;
 use tokio::sync::Mutex;
 

@@ -1,4 +1,4 @@
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -76,7 +76,7 @@ pub(super) fn validate(name: &str, query: &str, filters: &Filters) -> bool {
     let timestamp = |value: &Option<String>| {
         value
             .as_deref()
-            .and_then(|raw| lattice_core::pytext::parse_iso(Some(raw)))
+            .and_then(|raw| lattice_base::pytext::parse_iso(Some(raw)))
     };
     let since = timestamp(&filters.since);
     let until = timestamp(&filters.until);

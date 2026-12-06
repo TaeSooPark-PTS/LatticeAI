@@ -1,5 +1,5 @@
-use crate::db::CoreError;
 use crate::temporal::stamp_temporal_fact;
+use lattice_store::CoreError;
 
 use super::chunk_parents::{purge_document_chunks, purge_stale_chunks};
 use super::identity::{revive_version, supersede_prior_versions};
@@ -85,9 +85,9 @@ mod tests {
     use serde_json::{json, Map};
 
     use super::*;
-    use crate::db::Store;
     use crate::graph_write::chunk_parents::{load_chunk_parents, PARENT_INDEX_FIELD};
     use crate::graph_write::types::{ChunkParentPiece, ChunkPiece};
+    use lattice_store::Store;
 
     fn piece(text: &str, parent: Option<usize>) -> ChunkPiece {
         let mut fields = Map::new();
@@ -174,8 +174,12 @@ mod tests {
             })
             .expect("hash");
         let contextual = [
-            crate::sha256_text(&crate::clean_text("Document: guide\nalpha one")),
-            crate::sha256_text(&crate::clean_text("Document: guide\nalpha two")),
+            lattice_base::runtime::sha256_text(&lattice_base::pytext::clean_text(
+                "Document: guide\nalpha one",
+            )),
+            lattice_base::runtime::sha256_text(&lattice_base::pytext::clean_text(
+                "Document: guide\nalpha two",
+            )),
         ];
         assert!(contextual.contains(&vector_text_hash));
 

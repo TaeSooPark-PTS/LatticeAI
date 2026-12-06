@@ -4,11 +4,10 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::OrderedMap;
+use lattice_base::chat_layout::HistoryMessage;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
-use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
-use crate::contracts::ChatRequest;
 use crate::documents;
 use crate::graph::{
     build_context_quality_with_query, build_graph_trace, QUALITY_LIMIT, TRACE_LIMIT,
@@ -16,15 +15,17 @@ use crate::graph::{
 use crate::helpers::{assess_answer_grounding, detect_language, language_hint};
 use crate::history::json_body;
 use crate::intents::{persist_entry, HistoryMeta};
-use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use crate::stream::frame_channel;
-use crate::worker::{ChatWorker, FrameReader, LlmFrame};
+use lattice_chat_core::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
+use lattice_chat_core::contracts::ChatRequest;
+use lattice_chat_core::sse::{data_frame, stream_response, DONE};
+use lattice_chat_core::stream::frame_channel;
+use lattice_chat_core::worker::{ChatLayout, ChatWorker, FrameReader, LlmFrame};
 
 use super::abstain::{abstention_response, local_only_evidence_message};
 use super::answers::{document_response, hybrid_response, persist_answer, CloudRetrieval};
 use super::retrieval::{prior_user_messages, retrieve_gated, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER};
-use super::{file_path_count, now_secs, recent_context};
+use super::{file_path_count, now_secs, recent_context, recent_messages};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_model_turn(
@@ -45,8 +46,8 @@ pub(crate) async fn run_model_turn(
     );
     let semantic_contract = state
         .read_conn()
-        .and_then(|conn| lattice_retrieval::query_embed::active_semantic_contract(&conn));
-    let query_plan = lattice_retrieval::query_plan::plan_query(
+        .and_then(|conn| lattice_retrieval_engine::query_embed::active_semantic_contract(&conn));
+    let query_plan = lattice_retrieval_engine::query_plan::plan_query(
         strip_cloud_prefix(&req.message),
         &prior_user_messages(
             &state,
@@ -55,21 +56,21 @@ pub(crate) async fn run_model_turn(
             workspace_id.as_deref(),
         ),
     );
-    let grounding_required = lattice_retrieval::self_rag::enabled()
+    let grounding_required = lattice_retrieval_engine::self_rag::enabled()
         && req.context.as_deref().is_none_or(str::is_empty)
         && req.image_data.is_none()
         && !documents::detect_document_intent(&req.message)
-        && lattice_retrieval::self_rag::requires_grounding(&query_plan.original);
+        && lattice_retrieval_engine::self_rag::requires_grounding(&query_plan.original);
     let turn_now = now_secs();
-    let temporal_ranking = lattice_retrieval::temporal::TemporalRanking::from_env();
-    let search_text = lattice_retrieval::temporal::search_text_for(
+    let temporal_ranking = lattice_retrieval_engine::temporal::TemporalRanking::from_env();
+    let search_text = lattice_retrieval_engine::temporal::search_text_for(
         &query_plan.standalone,
         turn_now,
         &temporal_ranking,
     );
     let effective_query =
-        lattice_retrieval::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_retrieval::query_embed::resolve_query_embedding_with_contract(
+        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
+    let query_embed = lattice_retrieval_engine::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
         &state.text_models,
         &effective_query,
@@ -79,8 +80,9 @@ pub(crate) async fn run_model_turn(
         .as_deref()
         .and_then(|email| state.auth.graph_viewer(email));
     let mut context_trace = None;
-    let context_budget = lattice_retrieval::context_budget::ContextBudget::from_env(req.max_tokens);
-    let mut context_request = lattice_retrieval::ContextRequest {
+    let context_budget =
+        lattice_retrieval_engine::context_budget::ContextBudget::from_env(req.max_tokens);
+    let mut context_request = lattice_retrieval_engine::ContextRequest {
         query: query_plan.standalone.clone(),
         sub_queries: query_plan.sub_queries.clone(),
         annotate_temporal: true,
@@ -113,9 +115,11 @@ pub(crate) async fn run_model_turn(
     }
     if let Some(conn) = state.read_conn() {
         let request = context_request;
-        if let Ok(assembled) =
-            lattice_retrieval::assemble_context(&conn, &LocalEmbeddingModel::default(), &request)
-        {
+        if let Ok(assembled) = lattice_retrieval_engine::assemble_context(
+            &conn,
+            &LocalEmbeddingModel::default(),
+            &request,
+        ) {
             context_trace = assembled.get("trace").cloned().map(|mut trace| {
                 if let Some(object) = trace.as_object_mut() {
                     object.insert(
@@ -290,7 +294,7 @@ pub(crate) async fn run_model_turn(
         workspace_id.as_deref(),
     );
     if mode == NetworkMode::CloudAllowed {
-        let policy = crate::boundary::resolve_hybrid_policy(
+        let policy = lattice_chat_core::boundary::resolve_hybrid_policy(
             &state.config.data_dir,
             effective_email.as_deref(),
             workspace_id.as_deref(),
@@ -299,7 +303,7 @@ pub(crate) async fn run_model_turn(
             .get("nodes")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        if let Some(reason) = crate::boundary::escalation_reason(
+        if let Some(reason) = lattice_chat_core::boundary::escalation_reason(
             policy.escalation,
             model_id.is_empty(),
             matched_nodes,
@@ -346,20 +350,35 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let recent = recent_context(
-        &state,
-        effective_email.as_deref(),
-        req.conversation_id.as_deref(),
-        workspace_id.as_deref(),
-        if req.stream {
-            10
-        } else if req.image_data.is_some() {
-            6
-        } else {
-            10
-        },
-        req.image_data.is_none() || req.stream,
-    );
+    let turn_layout = !lattice_base::chat_layout::legacy_layout_from_env();
+    let history = turn_layout.then(|| {
+        recent_messages(
+            &state,
+            &history_message,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            req.image_data.is_none() || req.stream,
+        )
+    });
+    let recent = if turn_layout {
+        String::new()
+    } else {
+        recent_context(
+            &state,
+            effective_email.as_deref(),
+            req.conversation_id.as_deref(),
+            workspace_id.as_deref(),
+            if req.stream {
+                10
+            } else if req.image_data.is_some() {
+                6
+            } else {
+                10
+            },
+            req.image_data.is_none() || req.stream,
+        )
+    };
     let stream_context = if recent.is_empty() {
         prompt_context.clone()
     } else if req.stream || req.image_data.is_some() {
@@ -384,11 +403,18 @@ pub(crate) async fn run_model_turn(
             workspace_id,
             hist_email,
             hist_nick,
+            history,
         );
     }
 
+    let layout = match history.as_deref() {
+        Some(history) => ChatLayout::TurnContext(history),
+        None => ChatLayout::Legacy,
+    };
     let (answer, stream_error) = collect_completion(
-        state.worker.as_ref(),
+        state
+            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+            .as_ref(),
         Some(&model_id),
         &req.message,
         &stream_context,
@@ -396,6 +422,7 @@ pub(crate) async fn run_model_turn(
         req.temperature,
         req.image_data.as_deref(),
         false,
+        layout,
     )
     .await;
     let mut persisted = answer.clone();
@@ -444,13 +471,17 @@ pub(crate) fn stream_model_turn(
     workspace_id: Option<String>,
     hist_email: Option<String>,
     hist_nick: Option<String>,
+    history: Option<Vec<HistoryMessage>>,
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
-    tokio::spawn(async move {
+    lattice_resource::tasks::spawn("chat.model_turn", async move {
         let mut full = String::new();
         let mut stream_error = None;
-        if let Some(worker) = state.worker.as_ref() {
+        if let Some(worker) = state
+            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+            .as_ref()
+        {
             let connect = worker.llm_stream(
                 Some(&model_id),
                 &req.message,
@@ -458,6 +489,10 @@ pub(crate) fn stream_model_turn(
                 req.max_tokens,
                 req.temperature,
                 req.image_data.as_deref(),
+                match history.as_deref() {
+                    Some(history) => ChatLayout::TurnContext(history),
+                    None => ChatLayout::Legacy,
+                },
             );
             let upstream = tokio::select! {
                 biased;
@@ -601,6 +636,7 @@ pub(crate) async fn collect_completion(
     temperature: f64,
     image_data: Option<&str>,
     document: bool,
+    layout: ChatLayout<'_>,
 ) -> (String, Option<String>) {
     let Some(worker) = worker else {
         return (String::new(), Some("no worker".into()));
@@ -618,6 +654,7 @@ pub(crate) async fn collect_completion(
                 max_tokens,
                 temperature,
                 image_data,
+                layout,
             )
             .await
     };

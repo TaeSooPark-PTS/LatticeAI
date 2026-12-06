@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lattice_core::db::{open_read_only, open_read_write, Access, Pool, Store};
+use lattice_store::{open_read_only, open_read_write, Access, Pool, Store};
 
 const PYTHON_JOURNAL_MODE: &str = "wal";
 const PYTHON_FOREIGN_KEYS: i64 = 1;
@@ -64,7 +64,7 @@ fn the_read_lane_keeps_its_own_shorter_wait() {
     let conn = open_read_only(&path).expect("read handle");
     assert_eq!(
         number(&conn, "busy_timeout"),
-        lattice_core::db::BUSY_TIMEOUT_MS as i64,
+        lattice_store::BUSY_TIMEOUT_MS as i64,
         "the read lane is the one that yields; it was 2 s before this WP and \
          stays 2 s"
     );

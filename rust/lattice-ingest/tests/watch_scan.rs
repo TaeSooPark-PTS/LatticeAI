@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use lattice_ingest::filters::LATTICEIGNORE_FILENAME;
-use lattice_ingest::watch::{
+use lattice_ingest_core::filters::LATTICEIGNORE_FILENAME;
+use lattice_ingest_core::watch::{
     poll_watch, snapshot_of, FileStamp, ScanDiff, WatchConfig, WatchScanner, MAX_FILES_PER_SCAN,
 };
 
@@ -318,7 +318,7 @@ async fn the_poll_loop_reports_a_change_and_then_stops() {
     scanner.take_baseline().expect("baseline");
 
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
-    let (seen_tx, mut seen_rx) = tokio::sync::mpsc::unbounded_channel::<ScanDiff>();
+    let (seen_tx, mut seen_rx) = tokio::sync::mpsc::channel::<ScanDiff>(64);
     let loop_handle = tokio::spawn(poll_watch(
         scanner,
         Duration::from_millis(20),
@@ -326,7 +326,7 @@ async fn the_poll_loop_reports_a_change_and_then_stops() {
         move |diff| {
             let seen_tx = seen_tx.clone();
             async move {
-                let _ = seen_tx.send(diff);
+                let _ = seen_tx.send(diff).await;
             }
         },
     ));

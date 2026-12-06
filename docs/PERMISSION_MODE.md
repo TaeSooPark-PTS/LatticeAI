@@ -68,7 +68,7 @@ The native settings route derives the caller from the host's authentication stat
 | `rust/lattice-agent/src/kernel/mode.rs` | Native mode table |
 | `rust/lattice-agent/src/kernel/permission.rs` and `kernel/breaker.rs` | Ordered approval decisions and mode-invariant circuit breakers |
 | `rust/lattice-agent/src/kernel/agentloop/{planning.rs,gates.rs}` | Run plan and execution gates |
-| `rust/lattice-platform/src/workspaceos/permission_mode.rs` | Settings routes and atomic `permission_mode.json` persistence |
+| `rust/lattice-platform-core/src/workspaceos/permission_mode.rs` | Settings routes and atomic `permission_mode.json` persistence |
 | `rust/lattice-platform/src/toolsurface/tools/shell.rs` | Native command surface applies the kernel circuit breaker before dispatch |
 | `frontend/src/components/PermissionModePanel.tsx` and `frontend/src/lib/permissionCopy.ts` | Settings UI and wording |
 

@@ -59,6 +59,9 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         .collect();
     let retrieval = runtime.retrieval_models().current().await;
     let sandbox = sandbox_report(&runtime.settings().workspace_root.to_string_lossy());
+    let memory = runtime.memory_monitor().latest();
+    let pressure_notice = runtime.ledger().pressure_notice();
+    let cpu_plan = runtime.cpu_governor().plan();
     Json(json!({
         "enabled": true,
         "retrieval_models": retrieval.status_json(),
@@ -69,6 +72,9 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         "keychain_available": KeychainSecretStore::available(),
         "workspace_root": runtime.settings().workspace_root.to_string_lossy(),
         "sandbox": sandbox,
+        "memory": memory,
+        "pressure_notice": pressure_notice,
+        "cpu_plan": cpu_plan,
     }))
     .into_response()
 }

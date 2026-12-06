@@ -7,15 +7,16 @@ use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use common::{client, FixedProvider, TestGateway};
+use lattice_gateway_core::settings::flag_value;
+use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness::mock::{mock_profile, ScriptedBackend, StaticRouter};
-use lattice_harness::policy::DefaultPolicyEngine;
 use lattice_harness_api::ids::{RunId, ToolCallId};
 use lattice_harness_api::model::{ModelBackend, ModelRouter, ModelTier};
 use lattice_harness_api::security::{AutonomyMode, PolicyEngine, ProcessRole, SecretStore};
 use lattice_harness_api::tool::{ToolInvocation, ToolRegistry};
+use lattice_harness_support::registry::{HarnessRegistry, RegistryContext};
 use lattice_host::gateway::harness::model_setup::{install, HttpModelFetcher, SetupBody};
-use lattice_host::gateway::harness::registry::{HarnessRegistry, RegistryContext};
-use lattice_host::gateway::harness::{flag_value, HarnessRuntime};
+use lattice_host::gateway::harness::HarnessRuntime;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::product::product_router;
 use lattice_host::GatewayState;
@@ -82,7 +83,7 @@ async fn start(router: Option<Arc<dyn ModelRouter>>, enabled: bool) -> Harness {
     let product = Arc::new(state);
     let runtime = enabled.then(|| {
         let policy: Arc<dyn PolicyEngine> = Arc::new(DefaultPolicyEngine::new(
-            lattice_host::gateway::harness::HarnessSettings::new(
+            lattice_gateway_core::settings::HarnessSettings::new(
                 &product.data_dir,
                 &product.agent_root,
             )
@@ -400,7 +401,7 @@ async fn the_kill_switch_blocks_computer_steps_and_new_runs() {
 
     let registry = HarnessRegistry::build(
         harness.runtime(),
-        RegistryContext {
+        &RegistryContext {
             scope: Default::default(),
             role: None,
             approvals: None,

@@ -12,15 +12,16 @@ use crate as lattice_ipc;
 #[cfg(windows)]
 use crate::transport::{connect as connect_stream, Stream};
 use common::policy;
-use lattice_harness::ipc::{
-    read_frame, socket_path, write_frame, IpcGuard, RouteTable, UidPeerAuthenticator,
-    MAX_FRAME_BYTES,
-};
 use lattice_harness_api::security::{
     AuditEvent, AuditSink, IpcEnvelope, IpcHandler, IpcPeer, IpcReply, IpcTransport, ProcessRole,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult, API_VERSION};
-use lattice_ipc::{current_uid, IpcClient, IpcServer, IpcServerConfig, IpcServerHandle};
+use lattice_ipc::{IpcClient, IpcServer, IpcServerConfig, IpcServerHandle};
+use lattice_ipc_proto::current_uid;
+use lattice_ipc_proto::{
+    read_frame, socket_path, write_frame, IpcGuard, RouteTable, UidPeerAuthenticator,
+    MAX_FRAME_BYTES,
+};
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 #[cfg(unix)]

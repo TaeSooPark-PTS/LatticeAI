@@ -111,10 +111,12 @@ fn encode_query_component(input: &str) -> String {
 }
 
 async fn bridge_post_act(base: &str, payload: Value) -> Result<Value, ToolError> {
-    let client = reqwest::Client::builder()
-        .timeout(INSPECT_TIMEOUT)
-        .build()
-        .map_err(|err| ToolError::tool(format!("failed to build bridge client: {err}")))?;
+    let client = lattice_inference::http_client::HttpClientSpec::new(
+        lattice_inference::http_client::HttpPurpose::LocalBridge,
+    )
+    .timeout(INSPECT_TIMEOUT)
+    .build()
+    .map_err(|err| ToolError::tool(err.to_string()))?;
     let body_bytes =
         serde_json::to_vec(&payload).map_err(|err| ToolError::tool(err.to_string()))?;
     let response = client
@@ -186,10 +188,12 @@ pub async fn computer_ui_inspect(args: &Map<String, Value>) -> Result<Value, Too
             Some(app) => format!("{base}/ui/inspect?app={}", encode_query_component(app)),
             None => format!("{base}/ui/inspect"),
         };
-        let client = reqwest::Client::builder()
-            .timeout(INSPECT_TIMEOUT)
-            .build()
-            .map_err(|err| ToolError::tool(format!("failed to build bridge client: {err}")))?;
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::LocalBridge,
+        )
+        .timeout(INSPECT_TIMEOUT)
+        .build()
+        .map_err(|err| ToolError::tool(err.to_string()))?;
         let response =
             client.get(&url).send().await.map_err(|err| {
                 ToolError::tool(format!("computer bridge /ui/inspect failed: {err}"))
@@ -318,7 +322,9 @@ pub async fn computer_open_app(args: &Map<String, Value>) -> Result<Value, ToolE
 
 pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolError> {
     let raw = args::required(args, "url")?;
-    let url = crate::parse::pystr::py_str(raw).trim().to_string();
+    let url = lattice_agent_parse::parse::pystr::py_str(raw)
+        .trim()
+        .to_string();
     let app = args::defaulted_str(args, "app", "Google Chrome")
         .trim()
         .to_string();

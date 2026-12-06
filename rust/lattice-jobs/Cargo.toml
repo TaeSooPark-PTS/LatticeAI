@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -17,6 +20,7 @@ reqwest = { workspace = true }
 # native search lanes use, so this crate cannot migrate or write a store whose
 # schema Python owns.
 lattice-core = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # `GET /api/index/status` (v11.6.0) walks every embeddable item and compares the
 # text it *would* embed against the stored vector row, so this crate now names
@@ -27,3 +31,5 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[lints]

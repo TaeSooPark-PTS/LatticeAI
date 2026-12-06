@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 
-use crate::memory_api::graph_native;
+use lattice_retrieval_state::graph_native;
 use serde_json::{json, Value};
 
 use crate::search_api::{graph_disabled, language, ok, optional, Kind, Model, RetrievalApiState};

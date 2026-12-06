@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_core::read::NodeRow;
-use lattice_core::CoreError;
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_store::CoreError;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
 #[derive(Clone)]
@@ -14,7 +14,7 @@ pub enum GraphSource {
 
 impl GraphSource {
     pub fn in_data_dir(data_dir: impl AsRef<Path>) -> Self {
-        Self::Path(data_dir.as_ref().join(lattice_core::DB_FILE_NAME))
+        Self::Path(data_dir.as_ref().join(lattice_base::paths::DB_FILE_NAME))
     }
 
     pub fn shared(conn: Connection) -> Self {
@@ -35,7 +35,7 @@ impl GraphSource {
                         path.display()
                     )));
                 }
-                let conn = lattice_core::open_read_only(&path).map_err(core_error)?;
+                let conn = lattice_store::open_read_only(&path).map_err(core_error)?;
                 work(&conn)
             }
             Self::Shared(shared) => {

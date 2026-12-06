@@ -1,7 +1,14 @@
 pub mod catalog;
+pub mod context_plan;
+pub mod delegate;
+pub mod fit_launch;
+pub mod fit_planner;
+pub mod gateway_wire;
 pub mod hf;
 pub mod hf_fetch;
+pub mod hw_measure;
 pub mod image;
+pub mod llama_server;
 pub mod load;
 pub mod mlx;
 pub mod progress;
@@ -15,13 +22,16 @@ pub mod view;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use lattice_harness_api::model::SamplingParams;
 use serde_json::{json, Value};
 
 use mlx::{MlxClient, MlxPrompt};
 use progress::DownloadBoard;
-use prompt::{apply_prefix, apply_stop_strings, normalize_branding, system_for};
+use prompt::{
+    apply_prefix, apply_stop_strings, normalize_branding, system_for, BrandingNormalizer,
+};
 use registry::{LoadedModel, ModelRegistry};
-use remote::ChatTurn;
+use remote::{ChatTurn, WireMessage};
 use servers::{HostFacts, ServerManager};
 
 pub type SharedEnv = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -74,6 +84,7 @@ pub struct Generation {
     pub model_id: Option<String>,
     pub message: String,
     pub context: Option<String>,
+    pub messages: Vec<WireMessage>,
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: Vec<String>,
@@ -81,6 +92,8 @@ pub struct Generation {
     pub image_data: Option<String>,
     pub cite_sources: bool,
     pub document: bool,
+    pub sampling: Option<SamplingParams>,
+    pub context_in_turn: bool,
 }
 
 impl Generation {
@@ -89,6 +102,7 @@ impl Generation {
             model_id: None,
             message: message.into(),
             context: None,
+            messages: Vec::new(),
             max_tokens: 4096,
             temperature: 0.2,
             stop: Vec::new(),
@@ -96,14 +110,70 @@ impl Generation {
             image_data: None,
             cite_sources: true,
             document: false,
+            sampling: None,
+            context_in_turn: false,
         }
     }
 
     fn system(&self) -> String {
         if self.document {
             self.context.clone().unwrap_or_default()
+        } else if self.context_in_turn {
+            lattice_base::chat_layout::turn_system(self.cite_sources)
         } else {
             system_for(self.context.as_deref(), self.cite_sources)
+        }
+    }
+
+    pub fn request_messages(&self) -> Vec<WireMessage> {
+        let messages = self.wire_messages();
+        if !messages.is_empty() {
+            return messages;
+        }
+        vec![
+            WireMessage {
+                role: "system".into(),
+                content: self.system(),
+            },
+            WireMessage {
+                role: "user".into(),
+                content: self.user_turn(),
+            },
+        ]
+    }
+
+    fn wire_messages(&self) -> Vec<WireMessage> {
+        if !self.context_in_turn || self.document {
+            return self.messages.clone();
+        }
+        let history: Vec<WireMessage> = self
+            .messages
+            .iter()
+            .filter(|message| matches!(message.role.as_str(), "user" | "assistant"))
+            .cloned()
+            .collect();
+        if history.is_empty() {
+            return Vec::new();
+        }
+        let mut messages = Vec::with_capacity(history.len() + 2);
+        messages.push(WireMessage {
+            role: "system".into(),
+            content: self.system(),
+        });
+        messages.extend(history);
+        messages.push(WireMessage {
+            role: "user".into(),
+            content: self.user_turn(),
+        });
+        messages
+    }
+
+    fn user_turn(&self) -> String {
+        if self.context_in_turn && !self.document {
+            let context = normalize_branding(self.context.as_deref());
+            lattice_base::chat_layout::compose_turn(&context, &self.message)
+        } else {
+            self.message.clone()
         }
     }
 
@@ -116,6 +186,98 @@ impl Generation {
     }
 }
 
+impl From<&Generation> for lattice_harness_api::exec::InferenceRequest {
+    fn from(value: &Generation) -> Self {
+        use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
+        use lattice_harness_api::ids::ModelId;
+        use lattice_harness_api::model::{
+            ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
+        };
+
+        let segment = |category, stability, role, text: String| PromptSegment {
+            category,
+            stability,
+            message: ChatMessage::text(role, text),
+        };
+        let wire = value.wire_messages();
+        let segments = if wire.is_empty() {
+            vec![
+                segment(
+                    ContextCategory::SystemPolicy,
+                    Stability::Static,
+                    Role::System,
+                    value.system(),
+                ),
+                segment(
+                    ContextCategory::UserTurn,
+                    Stability::Turn,
+                    Role::User,
+                    value.user_turn(),
+                ),
+            ]
+        } else {
+            let last = wire.len() - 1;
+            wire.into_iter()
+                .enumerate()
+                .map(|(index, message)| {
+                    let role = match message.role.as_str() {
+                        "system" => Role::System,
+                        "assistant" => Role::Assistant,
+                        "tool" => Role::Tool,
+                        _ => Role::User,
+                    };
+                    let (category, stability) = match role {
+                        Role::System if index == 0 => {
+                            (ContextCategory::SystemPolicy, Stability::Static)
+                        }
+                        Role::User if index == last => (ContextCategory::UserTurn, Stability::Turn),
+                        _ => (ContextCategory::History, Stability::History),
+                    };
+                    segment(category, stability, role, message.content)
+                })
+                .collect()
+        };
+        let task = if value.cite_sources {
+            TaskClass::GroundedAnswer
+        } else {
+            TaskClass::Chat
+        };
+        let stops = value.stops();
+        let sampling = match &value.sampling {
+            Some(params) => SamplingParams {
+                temperature: value.temperature as f32,
+                max_tokens: value.max_tokens,
+                stop: stops.clone(),
+                ..params.clone()
+            },
+            None => SamplingParams {
+                temperature: value.temperature as f32,
+                max_tokens: value.max_tokens,
+                stop: stops.clone(),
+                ..SamplingParams::default()
+            },
+        };
+        let mut req = Self::new(task, segments);
+        req.model = value
+            .model_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+            .map(ModelId::new);
+        req.max_tokens = value.max_tokens;
+        req.stop = stops;
+        req.prefill = value.prefix.clone().unwrap_or_default();
+        req.sampling = SamplingIntent::Override(sampling);
+        req
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LoadedModelMetadata {
+    pub model_digest: String,
+    pub recommended_sampling: Option<SamplingParams>,
+    pub chat_template: Option<String>,
+}
+
 pub struct ModelRuntime {
     config: RuntimeConfig,
     client: reqwest::Client,
@@ -123,23 +285,74 @@ pub struct ModelRuntime {
     servers: ServerManager,
     board: DownloadBoard,
     mlx: MlxClient,
+    inference: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::InferencePort>>,
+    inference_events: Arc<delegate::RecentInferenceEvents>,
+    inference_runs: std::sync::atomic::AtomicU64,
+    coverage: lattice_harness_api::coverage::GatewayCoverage,
+    cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
+    model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
 }
 
 pub const SINGLE_MODEL_SERVERS: [&str; 2] = ["llamacpp", "vllm"];
 
 impl ModelRuntime {
-    pub fn new(config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
+    pub fn new(mut config: RuntimeConfig, client: reqwest::Client, mlx: MlxClient) -> Self {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
             .and_then(|value| value.trim().parse::<usize>().ok())
             .unwrap_or(1);
+        let servers = ServerManager::new(client.clone()).with_log_dir(
+            config
+                .scratch_dir
+                .parent()
+                .map(|data| data.join("logs").join("engines")),
+        );
+        let published = servers.published();
+        let base = Arc::clone(&config.env);
+        config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
         Self {
-            servers: ServerManager::new(client.clone()),
+            servers,
             registry: ModelRegistry::new(max_local),
             board: DownloadBoard::default(),
             config,
             client,
             mlx,
+            inference: std::sync::OnceLock::new(),
+            inference_events: Arc::default(),
+            inference_runs: std::sync::atomic::AtomicU64::new(0),
+            coverage: lattice_harness_api::coverage::GatewayCoverage::default(),
+            cpu_governor: std::sync::OnceLock::new(),
+            model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         }
+    }
+
+    pub fn set_model_metadata(&self, key: &str, metadata: LoadedModelMetadata) {
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(key.to_string(), metadata);
+    }
+
+    pub fn model_metadata(&self, key: &str) -> Option<LoadedModelMetadata> {
+        let guard = self
+            .model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(meta) = guard.get(key) {
+            return Some(meta.clone());
+        }
+        let scoped = format!("{key}::");
+        guard
+            .iter()
+            .find(|(k, _)| k.starts_with(&scoped))
+            .map(|(_, v)| v.clone())
+    }
+
+    pub fn install_cpu_governor(&self, governor: Arc<lattice_resource::CpuGovernor>) -> bool {
+        self.cpu_governor.set(governor).is_ok()
+    }
+
+    pub fn cpu_governor(&self) -> Option<&Arc<lattice_resource::CpuGovernor>> {
+        self.cpu_governor.get()
     }
 
     pub fn env(&self) -> &(dyn Fn(&str) -> Option<String> + Send + Sync) {
@@ -180,6 +393,10 @@ impl ModelRuntime {
 
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(model_id);
         let mut process_released = false;
         match self.registry.remove(model_id) {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
@@ -210,6 +427,10 @@ impl ModelRuntime {
     }
 
     pub async fn unload_all(&self) {
+        self.model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
         let mut providers = Vec::new();
         for (_, model) in self.registry.clear() {
             match model {
@@ -238,7 +459,12 @@ impl ModelRuntime {
                 )
             })
             .collect();
+        let mut meta = self
+            .model_metadata
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         for key in keys {
+            meta.remove(&key);
             self.registry.remove(&key);
         }
     }
@@ -252,33 +478,42 @@ impl ModelRuntime {
             .map_err(|error| RuntimeError::new(400, error.to_string()))
     }
 
-    fn mlx_prompt(
-        &self,
-        model_id: &str,
-        request: &Generation,
-        image_path: Option<String>,
-    ) -> MlxPrompt {
+    fn mlx_prompt(model_id: &str, request: &Generation, image_path: Option<String>) -> MlxPrompt {
         MlxPrompt {
             model_id: model_id.to_string(),
             system: request.system(),
-            message: request.message.clone(),
+            message: request.user_turn(),
+            messages: request.wire_messages(),
             prefix: request.prefix.clone().filter(|prefix| !prefix.is_empty()),
             max_tokens: request.max_tokens,
             temperature: request.temperature,
             stop: request.stops(),
             image_path,
+            sampling: request.sampling.clone(),
         }
     }
 
     fn turn(request: &Generation) -> ChatTurn {
         ChatTurn {
             system: request.system(),
-            message: request.message.clone(),
+            message: request.user_turn(),
+            messages: request.wire_messages(),
             prefix: request.prefix.clone(),
             max_tokens: request.max_tokens,
             temperature: request.temperature,
             stop: request.stops(),
+            sampling: request.sampling.clone(),
         }
+    }
+
+    fn bound_image<'a>(model: &LoadedModel, request: &'a Generation) -> Option<&'a str> {
+        if request.document || !matches!(model, LoadedModel::Mlx { .. }) {
+            return None;
+        }
+        request
+            .image_data
+            .as_deref()
+            .filter(|raw| !raw.trim().is_empty())
     }
 
     fn image(&self, request: &Generation) -> Option<image::PreparedImage> {
@@ -290,7 +525,7 @@ impl ModelRuntime {
     }
 
     pub async fn generate(&self, request: &Generation) -> Result<String, RuntimeError> {
-        let Some((_, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             return Ok(if request.document {
                 "No model loaded."
             } else {
@@ -298,37 +533,53 @@ impl ModelRuntime {
             }
             .to_string());
         };
+        let _decode_guard = self
+            .cpu_governor
+            .get()
+            .map(|governor| governor.begin_interactive_decode());
         let stops = request.stops();
-        let raw = match model {
-            LoadedModel::Remote {
-                model, endpoint, ..
-            } => {
-                let text = remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
-                    .await
-                    .map_err(|detail| RuntimeError::new(500, detail))?;
-                apply_stop_strings(&text, &stops)
-            }
-            LoadedModel::Mlx { model_id, .. } => {
-                let image = if request.document {
-                    None
-                } else {
-                    self.image(request)
-                };
-                let prompt = self.mlx_prompt(
-                    &model_id,
-                    request,
-                    image
-                        .as_ref()
-                        .map(|image| image.path.to_string_lossy().into_owned()),
-                );
-                let text = self
-                    .mlx
-                    .generate(&prompt)
-                    .await
-                    .map_err(|detail| RuntimeError::new(503, detail))?;
-                drop(image);
-                apply_stop_strings(&text, &stops)
-            }
+        self.record_call();
+        let routed = match self.inference.get() {
+            Some(port) => Some(
+                self.generate_routed(port, &key, request, Self::bound_image(&model, request))
+                    .await?,
+            ),
+            None => None,
+        };
+        let raw = match (routed, model) {
+            (Some(text), _) => text,
+            (None, model) => match model {
+                LoadedModel::Remote {
+                    model, endpoint, ..
+                } => {
+                    let text =
+                        remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
+                            .await
+                            .map_err(|detail| RuntimeError::new(500, detail))?;
+                    apply_stop_strings(&text, &stops)
+                }
+                LoadedModel::Mlx { model_id, .. } => {
+                    let image = if request.document {
+                        None
+                    } else {
+                        self.image(request)
+                    };
+                    let prompt = Self::mlx_prompt(
+                        &model_id,
+                        request,
+                        image
+                            .as_ref()
+                            .map(|image| image.path.to_string_lossy().into_owned()),
+                    );
+                    let text = self
+                        .mlx
+                        .generate(&prompt)
+                        .await
+                        .map_err(|detail| RuntimeError::new(503, detail))?;
+                    drop(image);
+                    apply_stop_strings(&text, &stops)
+                }
+            },
         };
         let text = normalize_branding(Some(&raw));
         Ok(if request.document {
@@ -343,7 +594,7 @@ impl ModelRuntime {
         request: &Generation,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), RuntimeError> {
-        let Some((_, model)) = self.resolve(request.model_id.as_deref())? else {
+        let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             on_text(
                 if request.document {
                     "No model loaded."
@@ -354,44 +605,71 @@ impl ModelRuntime {
             );
             return Ok(());
         };
-        let mut forward = |text: String| on_text(normalize_branding(Some(&text)));
-        match model {
-            LoadedModel::Remote {
-                model, endpoint, ..
-            } => {
-                let turn = ChatTurn {
-                    prefix: None,
-                    stop: Vec::new(),
-                    ..Self::turn(request)
-                };
-                remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
-                    .await
-                    .map_err(|detail| RuntimeError::new(500, detail))
+        let _decode_guard = self
+            .cpu_governor
+            .get()
+            .map(|governor| governor.begin_interactive_decode());
+        let mut normalizer = BrandingNormalizer::new();
+        let mut forward = |text: String| {
+            let normalized = normalizer.push(&text);
+            if normalized.is_empty() {
+                true
+            } else {
+                on_text(normalized.into_owned())
             }
-            LoadedModel::Mlx { model_id, .. } => {
-                let image = if request.document {
-                    None
-                } else {
-                    self.image(request)
-                };
-                let mut prompt = self.mlx_prompt(
-                    &model_id,
-                    request,
-                    image
-                        .as_ref()
-                        .map(|image| image.path.to_string_lossy().into_owned()),
-                );
-                prompt.prefix = None;
-                prompt.stop.clear();
-                let outcome = self
-                    .mlx
-                    .stream(&prompt, &mut forward)
-                    .await
-                    .map_err(|detail| RuntimeError::new(503, detail));
-                drop(image);
-                outcome
+        };
+        self.record_call();
+        let outcome = if let Some(port) = self.inference.get() {
+            let image = Self::bound_image(&model, request);
+            self.stream_routed(port, &key, request, image, &mut forward)
+                .await
+        } else {
+            match model {
+                LoadedModel::Remote {
+                    model, endpoint, ..
+                } => {
+                    let turn = ChatTurn {
+                        prefix: None,
+                        stop: Vec::new(),
+                        ..Self::turn(request)
+                    };
+                    remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                        .await
+                        .map_err(|detail| RuntimeError::new(500, detail))
+                }
+                LoadedModel::Mlx { model_id, .. } => {
+                    let image = if request.document {
+                        None
+                    } else {
+                        self.image(request)
+                    };
+                    let mut prompt = Self::mlx_prompt(
+                        &model_id,
+                        request,
+                        image
+                            .as_ref()
+                            .map(|image| image.path.to_string_lossy().into_owned()),
+                    );
+                    prompt.prefix = None;
+                    prompt.stop.clear();
+                    let outcome = self
+                        .mlx
+                        .stream(&prompt, &mut forward)
+                        .await
+                        .map_err(|detail| RuntimeError::new(503, detail));
+                    drop(image);
+                    outcome
+                }
+            }
+        };
+        drop(forward);
+        if outcome.is_ok() {
+            let tail = normalizer.finish();
+            if !tail.is_empty() {
+                on_text(tail);
             }
         }
+        outcome
     }
 
     pub async fn sysinfo(&self) -> Value {
@@ -418,8 +696,12 @@ impl ModelRuntime {
 }
 
 pub fn lattice_extraction_enabled(env: &(dyn Fn(&str) -> Option<String> + Send + Sync)) -> bool {
-    lattice_core::extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
+    lattice_extract::llm::enabled(env("LATTICEAI_LLM_EXTRACTION").as_deref())
 }
 
+#[cfg(test)]
+mod delegate_tests;
+#[cfg(test)]
+mod gateway_golden;
 #[cfg(test)]
 mod tests;

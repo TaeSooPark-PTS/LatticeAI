@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use lattice_core::llm_http::Provider;
+use lattice_inference::llm_http::Provider;
 use reqwest::{Method, Url};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -16,19 +16,18 @@ fn snapshots(conn: &Connection) -> rusqlite::Result<Value> {
     if !exists {
         return Ok(json!({"status": "absent", "count": 0}));
     }
-    let mut statement =
-        conn.prepare("SELECT dimension, node_count, payload_blob FROM hnsw_snapshots")?;
+    let mut statement = conn.prepare("SELECT rowid, dimension, node_count FROM hnsw_snapshots")?;
     let mut rows = statement.query([])?;
     let mut count = 0;
     let mut invalid = 0;
     while let Some(row) = rows.next()? {
-        let dimension: i64 = row.get(0)?;
-        let node_count: i64 = row.get(1)?;
-        let payload: Vec<u8> = row.get(2)?;
+        let rowid: i64 = row.get(0)?;
+        let dimension: i64 = row.get(1)?;
+        let node_count: i64 = row.get(2)?;
         count += 1;
         if dimension <= 0
             || node_count < 0
-            || lattice_retrieval::native_hnsw::decode_snapshot(&payload).is_err()
+            || lattice_hnsw::decode_stored_snapshot(conn, rowid).is_err()
         {
             invalid += 1;
         }
@@ -39,12 +38,12 @@ fn snapshots(conn: &Connection) -> rusqlite::Result<Value> {
 }
 
 fn database() -> Value {
-    let path = lattice_core::graph_db_path();
+    let path = lattice_base::paths::graph_db_path();
     if !path.exists() {
         return json!({"status": "missing", "path": path});
     }
     let check = || -> std::result::Result<Value, Box<dyn std::error::Error>> {
-        let conn = lattice_core::db::open_read_only(&path)?;
+        let conn = lattice_store::open_read_only(&path)?;
         let journal: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
         let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
         let hnsw = snapshots(&conn)?;

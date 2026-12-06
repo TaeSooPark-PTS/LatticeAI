@@ -6,8 +6,8 @@ use axum::{http::StatusCode, Router};
 use lattice_auth::OrderedMap;
 use serde_json::{json, Value};
 
-use crate::governance::review_queue;
-use crate::governance::review_queue::{
+use lattice_platform_state::review_queue;
+use lattice_platform_state::review_queue::{
     http_detail, json_ok, language, now_iso, parse_object, require_admin, require_field,
     require_user, string_field, string_field_or, GovernanceState,
 };

@@ -224,7 +224,7 @@ impl Install {
 
         let worker_origin = spawn_worker(script.clone()).await;
         let graph_db = data.path().join("knowledge_graph.sqlite");
-        let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
         let graph = lattice_core::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),

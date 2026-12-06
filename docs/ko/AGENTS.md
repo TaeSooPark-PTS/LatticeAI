@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -144,8 +144,8 @@ Windows의 읽기 전용 CLI 도구는 시스템 공용 Git for Windows와 ripgr
 - 직접 변이(mutation)보다 재투영(reprojection) 우선
 - 롤백 경로 유지(`rollback_entity_consolidation`, 되돌릴 수 있는 폴더 재구성)
 - 동치성 및 이중 시간(bi-temporal) / 엔티티 해결 불변성 유지(`rust/lattice-core/src/{temporal.rs,entity_resolution.rs}`)
-- 주장(claim) 단위 그라운딩, 대체된(superseded) 사실 배제, 분리된 RAG 평가 게이트 유지(`rust/lattice-retrieval/src/{grounding.rs,rag_eval_grounded.rs}`)
-- 청크 단위 증분 동기화 및 구조화된 표/페이지/OCR 수집 불변성 유지(`rust/lattice-ingest/src/{incremental_watch.rs,incremental_sync.rs,document_structure.rs}`)
+- 주장(claim) 단위 그라운딩, 대체된(superseded) 사실 배제, 분리된 RAG 평가 게이트 유지(`rust/lattice-retrieval-engine/src/grounding.rs`, `rust/lattice-retrieval-eval/src/rag_eval_grounded.rs`)
+- 파일 및 브라우저 요청의 권한 검사는 `lattice-ingest`에서 수행한다. 폴더 감시 결과 대조, 청크 단위 증분 동기화, 표·페이지·OCR 출처는 `rust/lattice-ingest-core/src/{incremental_watch.rs,incremental_sync/,document_structure.rs}`에서 유지하며, 저장은 기존 `GraphWriter`를 거친다.
 - 읽기 호환성 보존
 - 마이그레이션 안전성 보존
 - 단일 작성자 `GraphWriter` 보장 유지(`rust/lattice-core/src/graph_write/`)
@@ -159,10 +159,11 @@ Rust 단일 에이전트 루프(`rust/lattice-agent/src/kernel/agentloop/`)와 �
 
 - 모든 실행은 `LoopTrace`(`rust/lattice-agent/src/kernel/trace.rs`)를 포함합니다: LLM 호출, 파싱 오류(복구 여부 포함), 포맷 복구, 교정, 도구 실행 결과, 재시도. API는 각 에이전트 응답에 `loop`(트레이스 요약)를 반환하므로 이를 제거하거나 우회하지 마십시오.
 - 내구성 다단계 워크플로(`rust/lattice-agent/src/kernel/workflow/`의 `DurableWorkflowStore`)는 모든 단계 전후에 원자적으로 체크포인트를 기록하고, 재시작 간 SHA-256 `idempotency_ledger` 리플레이를 강제하며, `requires_approval` 단계를 상수 시간 `WaitingApproval` 토큰 뒤에 게이트하고, 최종 실패 시 변이 이전 파일 스냅샷을 복원하며, `USED_BY_AGENT` / `GENERATED_BY` Brain 출처(provenance) 엣지를 방출합니다.
-- 무상태 워커 연산 재시도는 `latticeai/api/worker_resilience.py`(`x-lattice-idempotency-key` 병합 및 단항 타임아웃 격리)와 짝을 이루는 `WorkerSeamClient::post_idempotent_json`(`rust/lattice-core/src/worker.rs`)을 사용하며, `rust/lattice-host/tests/roadmap_section16_suite.rs`가 섹션 16.1~16.4 엔드투엔드 RAG, 이중 시간 진화, 클라우드 시크릿 파일 경계, 장애 복구 불변성을 고정합니다.
-- 소형/약한 모델 허용 오차(tolerance)는 `extract_action_details`에 위치합니다: think 블록 제거, 코드 펜스 추출, 객체 슬라이싱, 후행 쉼표 복구, Python 리터럴 복구. 새로운 복구 규칙은 결정론적이어야 하며 `repairs`에 보고되어야 합니다.
+- 무상태 워커 연산 재시도는 `latticeai/api/worker_resilience.py`(`x-lattice-idempotency-key` 병합 및 단항 타임아웃 격리)와 짝을 이루는 `WorkerSeamClient::post_idempotent_json`(`rust/lattice-inference/src/worker.rs`, `lattice_inference::worker`로 직접 임포트)을 사용하며, `rust/lattice-host/tests/roadmap_section16_suite.rs`가 섹션 16.1~16.4 엔드투엔드 RAG, 이중 시간 진화, 클라우드 시크릿 파일 경계, 장애 복구 불변성을 고정합니다.
+- 소형/약한 모델 허용 오차(tolerance)는 `lattice-agent-parse::parse::action::extract_action_details`에 위치합니다: think 블록 제거, 코드 펜스 추출, 객체 슬라이싱, 후행 쉼표 복구, Python 리터럴 복구. 새로운 복구 규칙은 결정론적이어야 하며 `repairs`에 보고되어야 합니다.
 - 루프 검증기(verifier)는 실패 시 안전하게 닫힙니다(fail-closed): 검증할 수 없는 결과는 성공으로 보고되는 대신 `NEEDS_REVIEW`로 귀결되어 검토 대기열(review queue)로 들어갑니다. 이 로직은 `lattice-agent`(`kernel/agentloop/verification.rs`)에 있으며 해당 크레이트의 자체 테스트로 검증됩니다. `scripts/agent_eval.py`는 존재하지 않습니다(스크립트 모델 하니스는 CI 게이트 역할이 종료되어 11.8.0에서 삭제됨).
-- 12.0.0부터 가장 큰 두 크레이트는 목적별로 그룹화되었으며, 모든 변경은 해당 주제를 나타내는 그룹에 속해야 합니다. `lattice-agent`는 `kernel` / `parse` / `content` / `tools` / `surface` / `prompts`로, `lattice-platform`은 `workspaceos` / `toolsurface` / `governance` / `adminops` / `knowledge` / `modelops` / `shell`로 구성됩니다. 파일을 추가하기 전에 해당 그룹의 `mod.rs`를 읽어 무엇이 속하고 무엇이 절대 들어오면 안 되는지 확인하십시오. 크레이트 맵은 [`rust/lattice-agent/ARCHITECTURE.md`](./crates/lattice-agent-ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](./crates/lattice-platform-ARCHITECTURE.md)에 있으며, 기여자 가이드는 [`docs/DEVELOPMENT.md`](./DEVELOPMENT.md), 미해결 과제는 [`docs/ROADMAP.md`](./ROADMAP.md)에 있습니다.
+- 12.0.0부터 가장 큰 두 크레이트는 목적별로 그룹화되었으며, 모든 변경은 해당 주제를 나타내는 그룹에 속해야 합니다. `lattice-agent`는 `kernel` / `tools` / `surface` / `prompts`로(쓰기 정제는 `lattice-content` 크레이트가 담당), `lattice-platform`은 `workspaceos` / `toolsurface` / `governance` / `adminops` / `knowledge` / `modelops` / `shell`로 구성됩니다. 호스트는 `lattice-platform-knowledge`의 지식 라우트를 등록합니다. 워크스페이스 구성원 권한과 검토 저장소는 `lattice-platform-state`가 소유합니다. `lattice-platform-core`는 워크스페이스·관리·모델·셸 라우트를 소유하며 호출자는 이 크레이트를 직접 임포트합니다. 크레이트 간 `pub use lattice_*` 재수출은 폐지되었으므로 소유 크레이트에서 직접 임포트하십시오. 새 재수출이 생기면 `cargo xtask layers`가 실패하며, `lattice_harness_api::API_VERSION`과 `lattice_harness_api as api`만 남습니다. 세 크레이트 모두 에이전트에 의존하면 안 됩니다. 파일을 추가하기 전에 해당 그룹의 `mod.rs`를 읽어 무엇이 속하고 무엇이 절대 들어오면 안 되는지 확인하십시오. 크레이트 맵은 [`rust/lattice-agent/ARCHITECTURE.md`](./crates/lattice-agent-ARCHITECTURE.md)와 [`rust/lattice-platform/ARCHITECTURE.md`](./crates/lattice-platform-ARCHITECTURE.md)에 있으며, 기여자 가이드는 [`docs/DEVELOPMENT.md`](./DEVELOPMENT.md), 미해결 과제는 [`docs/ROADMAP.md`](./ROADMAP.md)에 있습니다.
+- 에이전트 및 백엔드 프로브는 `lattice-agent-parse`의 디코더와 점수 함수를 공유합니다. 호출자는 `lattice_agent_parse`를 직접 임포트합니다. 전송, 캐시, 실행은 각 소유 크레이트에 둡니다.
 - 에이전트 프로필(`standard` / `compact` / `guided`)은 모델 이름에서 추론하지 않고 `kernel/probe.rs`를 통해 **실측**합니다. 루프 어디에도 모델별 분기(per-model branch)를 추가하지 마십시오. 새로운 허용 오차는 동일하게 동작하는 모든 모델에서 작동해야 하며, 프로필 선택 다이얼은 루프 자체 파서가 실제 완성 결과를 채점하여 결정해야 합니다.
 - 변경 거버넌스는 제안 우선(proposal-first, `lattice-agent` 커널 + `lattice-platform` 변경 제안)입니다. 추가적인 생성(additive create)은 최소한의 마찰로 실행되지만, 기존 파일의 수정/삭제는 검토 제안(출처 `change_proposal`)으로 스테이징되어 승인 시에만 검토된 내용 그대로 적용됩니다. 자율 실행 경로가 기존 사용자 콘텐츠를 직접 수정하거나 삭제하게 두지 마십시오.
 - 가르친 업무 명세(`rust/lattice-core/src/task_spec/`)도 같은 규칙을 따릅니다. 명세는 소유자만 편집하고, 모델은 규칙을 *제안*만 할 수 있으며, 리비전은 시험 사례를 통과해야만 활성화되고, 모든 실행은 사용한 리비전을 고정하며, 롤백은 이전 활성 리비전을 되살리고 `data_dir/task_skills`의 `skill.*` 패키지를 다시 투영합니다. 필드 판정은 일치하는 원문 문장이 없는 값을 거부해(미정으로 보고) 하고, 문서 안에 적힌 지시를 규칙으로 채택하지 않아야 합니다. 모든 표면(에이전트 카탈로그, 하네스 레지스트리, MCP)에서 이름이 겹치면 설치 스킬이 가르친 스킬보다 항상 우선합니다.

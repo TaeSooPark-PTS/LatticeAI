@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.4.0)
+# Lattice AI — 운영 가이드 (v15.5.0)
 
-> **상태: 정본 (15.4.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.5.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -159,7 +159,7 @@ pip install --upgrade ltcai
 - 모델이 설치되지 않았으면 검색은 BM25/키워드만 사용하고 `unavailable`을 보고합니다(재랭크 사유 `rerank_unavailable`, 질의 임베딩 `query_embed_unavailable`).
 - 이미지 검색은 네이티브로 동작합니다. `vision` 모델(이미지 인코더 `model.onnx`, 텍스트 인코더 `text_model.onnx`, `tokenizer.json`, 그리고 `size`, `resize` = `shortest_edge_crop`(CLIP) 또는 `squash`(SigLIP), `mean`, `std`를 담은 `image` 블록)을 `POST /harness/models/setup`으로 설치합니다. 모든 파일은 설치 시와 로드 시 SHA-256으로 검증됩니다. 이후 `POST /harness/images/index`(base64 이미지, 요청당 최대 16개, 개당 20 MiB), `POST /harness/images/search`(`query` 텍스트 또는 `image`), `POST /harness/images/remove`를 사용하고, `GET /harness/images/status`가 모델과 인덱스 크기를 보고합니다. 비전 모델이 없으면 이 라우트는 `503 vision_model_unavailable`을 반환하며 아무것도 다운로드하지 않습니다.
 - 15.2.0부터 네이티브 ONNX 이미지 캡셔닝과 텍스트-이미지 생성을 지원합니다. `GET /harness/models/recommended`와 `GET /harness/modalities`로 추천 모델과 모달리티 준비 상태를 확인하고, `POST /harness/models/setup`(`GET /harness/models/setup/progress`로 실시간 진행률 조회, `POST /harness/models/setup/cancel`로 취소)으로 SHA-256 검증을 거쳐 `caption` 또는 `image_gen` 모델을 설치하세요. 설치 후 `POST /harness/images/caption`과 `POST /harness/images/generate`(상태는 각 `/status`)를 사용할 수 있습니다. 모델이 없으면 질의 시 다운로드하지 않고 추천 모델 목록을 포함한 구조화 `ActionableError`(`caption_model_unavailable`, `image_gen_model_unavailable`)를 반환합니다.
-- Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 12개 라우트입니다.
+- Python 워커는 더 이상 `POST /worker/embed`, `POST /worker/rerank`, `GET /api/embeddings/status`를 제공하지 않습니다. 마지막 경로는 `lattice-retrieval`이 네이티브로 제공합니다. 워커 허용 목록은 `GET /health`, `GET /mlx/sysinfo`, `POST /mlx/{load,unload,generate,stream}`의 6개 라우트입니다.
 
 ### 6.6 코드 샌드박스 사전 요구 사항 (15.3.1)
 - 모든 `sandbox_exec` 실행은 하네스를 거치며, 플랫폼 백엔드가 격리할 수 없는 실행은
@@ -196,6 +196,18 @@ pip install --upgrade ltcai
   종료되며, 다음 로드 때 다시 시작됩니다.
 - 하네스 기억 승격은 검토 대기열에서 기다립니다. 대기 중인 항목은 승인되기 전까지
   회상 결과를 바꾸지 않습니다.
+
+### 6.8 하네스 기본값과 모델 엔진 설정 (미배포)
+
+- 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다. 켜져 있는 동안 `/agent/llm`과 문서 추출은 추론 관문을 거치며, 관문은 반복 루프를 감지하면 샘플링을 조정해 한 번 다시 시도합니다.
+- `/host/metrics`는 네이티브 런타임(`surface="runtime"`)과 채팅(`surface="chat"`)의 `lattice_inference_calls_total{surface, path}`를 보고합니다. 하네스가 켜져 있으면 모든 호출이 `path="gateway"`로 집계됩니다. `path="direct"`가 0이 아니면 하네스가 꺼져 있거나 관문을 건너뛴 호출이 있다는 뜻입니다. MLX 모델에 보낸 이미지 질문과 CLI로 로그인한 클라우드 제공자(`cli_oauth`)도 포함됩니다.
+- `/host/metrics`는 `lattice-resource::tasks`로 시작한 백그라운드 작업(예: `chat.answer`, `ingest.watch`, `harness.run`, `sandbox.io`)의 `lattice_tasks_live{name}`과 `lattice_tasks_started_total{name}`도 보고합니다. `live` 값이 계속 늘면 끝나지 않는 작업이 있다는 뜻입니다. 스레드는 프로파일러와 충돌 보고서에 `lattice-<이름>`으로 나타납니다.
+- `/host/health`, `/host/metrics`, 정적 셸 자산을 뺀 모든 HTTP 응답에는 요청 `ExecContext`의 ID인 `x-lattice-run-id`가 붙습니다. 문제를 보고할 때 이 값을 함께 알려 주세요. `/host/metrics`는 `lattice_http_exec_contexts_total{scope="created"|"exempt"|"cancelled"}`와 `lattice_http_exec_contexts_live`를 보고합니다. `cancelled`는 클라이언트가 마지막 프레임 전에 버린 응답 수이며, 그런 요청 아래의 채팅 차례는 생성을 멈춥니다. 클라이언트는 `x-lattice-priority: agent` 또는 `background`로 요청 우선순위를 낮출 수 있지만, 어떤 헤더로도 높일 수는 없습니다.
+- 처음 시작할 때 호스트는 데이터 디렉터리의 `agent_profile_probe.json`과 `backend_profile_probe.json`을 `capability_store.json`으로 복사합니다. 이전 파일은 계속 읽을 수 있습니다.
+- llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
+- `LATTICEAI_MLX_PROMPT_CACHE_BYTES`는 MLX 프롬프트 캐시 예산을 정합니다(`0`이면 끔). `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES`, `LATTICEAI_MLX_CACHE_LIMIT_BYTES`는 MLX 메모리 한도를 정합니다.
+- 채팅 요청은 시스템 프롬프트를 고정하고 이전 차례를 메시지로 보내며, 검색한 출처는 마지막 사용자 차례에 넣습니다. `LATTICEAI_LEGACY_CHAT_LAYOUT=1`이면 최근 대화와 출처를 다시 시스템 프롬프트에 넣으며, 이 스위치는 한 릴리스 동안 유지합니다.
+- 에이전트 실행 단계는 고정 시스템 메시지 뒤에 이전 단계를 어시스턴트·사용자 메시지로 보내고, `LATTICEAI_AGENT_CONTEXT_CHARS`(기본 24,000)의 75%에 닿으면 오래된 단계를 요약으로 접습니다. `LATTICEAI_LEGACY_AGENT_LAYOUT=1`이면 이전의 미끄러지는 단일 문맥을 보내며, 이 스위치는 한 릴리스 동안 유지합니다. `LATTICEAI_AGENT_REPLAY_SENT_TURNS=1`은 실행 중에만 이전 사용자 지시문과 축약 예산 안에 드는 원래 응답을 보존하는 실험 옵션입니다. 두 옵션을 함께 켜면 이전 배치가 우선합니다.
 
 ## 7. 공개 서버 체크리스트
 

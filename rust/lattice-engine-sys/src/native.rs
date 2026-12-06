@@ -1,0 +1,436 @@
+use std::ffi::CString;
+use std::marker::PhantomData;
+use std::path::Path;
+use std::ptr::NonNull;
+use std::sync::Once;
+
+use crate::{LlamaContextConfig, LlamaError, LlamaModelConfig};
+
+mod ffi {
+    include!(concat!(env!("OUT_DIR"), "/llama_bindings.rs"));
+}
+
+static BACKEND_INIT: Once = Once::new();
+
+#[derive(Debug)]
+pub struct LlamaRuntime {
+    _private: (),
+}
+
+impl LlamaRuntime {
+    pub fn is_available() -> bool {
+        true
+    }
+
+    pub fn init() -> Result<Self, LlamaError> {
+        BACKEND_INIT.call_once(|| unsafe {
+            ffi::llama_backend_init();
+        });
+        Ok(Self { _private: () })
+    }
+
+    pub fn load_model(
+        &self,
+        path: &Path,
+        config: LlamaModelConfig,
+    ) -> Result<LlamaModel, LlamaError> {
+        let c_path = path_to_cstring(path)?;
+        let mut params = unsafe { ffi::llama_model_default_params() };
+        let mut no_devices: [ffi::ggml_backend_dev_t; 1] = [std::ptr::null_mut()];
+        if config.n_gpu_layers == 0 {
+            params.devices = no_devices.as_mut_ptr();
+        }
+        params.n_gpu_layers = config.n_gpu_layers;
+        params.load_mode = match (config.use_mmap, config.use_mlock) {
+            (true, true) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MMAP_MLOCK,
+            (true, false) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MMAP,
+            (false, true) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MLOCK,
+            (false, false) => ffi::llama_load_mode_LLAMA_LOAD_MODE_NONE,
+        };
+        let ptr = unsafe { ffi::llama_model_load_from_file(c_path.as_ptr(), params) };
+        let model = NonNull::new(ptr)
+            .ok_or_else(|| LlamaError::ModelLoadFailed(path.display().to_string()))?;
+        let vocab = unsafe { ffi::llama_model_get_vocab(model.as_ptr()) };
+        let vocab_size = if vocab.is_null() {
+            0
+        } else {
+            let count = unsafe { ffi::llama_vocab_n_tokens(vocab) };
+            usize::try_from(count).unwrap_or(0)
+        };
+        if vocab_size == 0 {
+            unsafe { ffi::llama_model_free(model.as_ptr()) };
+            return Err(LlamaError::ModelLoadFailed(path.display().to_string()));
+        }
+        Ok(LlamaModel {
+            ptr: model,
+            vocab_size,
+        })
+    }
+}
+
+pub struct LlamaModel {
+    ptr: NonNull<ffi::llama_model>,
+    vocab_size: usize,
+}
+
+unsafe impl Send for LlamaModel {}
+unsafe impl Sync for LlamaModel {}
+
+impl Drop for LlamaModel {
+    fn drop(&mut self) {
+        unsafe {
+            ffi::llama_model_free(self.ptr.as_ptr());
+        }
+    }
+}
+
+impl LlamaModel {
+    pub fn vocab_size(&self) -> usize {
+        self.vocab_size
+    }
+
+    pub fn tokenize(
+        &self,
+        text: &str,
+        add_special: bool,
+        parse_special: bool,
+    ) -> Result<Vec<i32>, LlamaError> {
+        let text_len = i32::try_from(text.len())
+            .map_err(|_| LlamaError::InvalidInput("text length exceeds i32::MAX".into()))?;
+        let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
+        if vocab.is_null() {
+            return Err(LlamaError::TokenizeFailed(-1));
+        }
+        let initial_cap = text.len().saturating_add(16).max(32);
+        let cap_i32 = i32::try_from(initial_cap)
+            .map_err(|_| LlamaError::InvalidInput("token buffer exceeds i32::MAX".into()))?;
+        let mut out = vec![0i32; initial_cap];
+        let mut count = unsafe {
+            ffi::llama_tokenize(
+                vocab,
+                text.as_ptr().cast(),
+                text_len,
+                out.as_mut_ptr(),
+                cap_i32,
+                add_special,
+                parse_special,
+            )
+        };
+        if count < 0 {
+            if count == i32::MIN {
+                return Err(LlamaError::TokenizeFailed(count));
+            }
+            let needed = usize::try_from(-count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            let needed_i32 =
+                i32::try_from(needed).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            out.resize(needed, 0);
+            count = unsafe {
+                ffi::llama_tokenize(
+                    vocab,
+                    text.as_ptr().cast(),
+                    text_len,
+                    out.as_mut_ptr(),
+                    needed_i32,
+                    add_special,
+                    parse_special,
+                )
+            };
+        }
+        if count < 0 {
+            return Err(LlamaError::TokenizeFailed(count));
+        }
+        let len = usize::try_from(count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+        out.truncate(len);
+        Ok(out)
+    }
+
+    pub fn token_to_piece(&self, token: i32, special: bool) -> Result<String, LlamaError> {
+        let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
+        if vocab.is_null() {
+            return Err(LlamaError::TokenizeFailed(-1));
+        }
+        let mut buf = vec![0u8; 64];
+        let mut count = unsafe {
+            ffi::llama_token_to_piece(
+                vocab,
+                token,
+                buf.as_mut_ptr().cast(),
+                i32::try_from(buf.len()).unwrap_or(64),
+                0,
+                special,
+            )
+        };
+        if count < 0 {
+            if count == i32::MIN {
+                return Err(LlamaError::TokenizeFailed(count));
+            }
+            let needed = usize::try_from(-count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            let needed_i32 =
+                i32::try_from(needed).map_err(|_| LlamaError::TokenizeFailed(count))?;
+            buf.resize(needed, 0);
+            count = unsafe {
+                ffi::llama_token_to_piece(
+                    vocab,
+                    token,
+                    buf.as_mut_ptr().cast(),
+                    needed_i32,
+                    0,
+                    special,
+                )
+            };
+        }
+        if count < 0 {
+            return Err(LlamaError::TokenizeFailed(count));
+        }
+        let len = usize::try_from(count).map_err(|_| LlamaError::TokenizeFailed(count))?;
+        buf.truncate(len);
+        Ok(String::from_utf8_lossy(&buf).into_owned())
+    }
+
+    pub fn new_context(&self, config: LlamaContextConfig) -> Result<LlamaContext<'_>, LlamaError> {
+        if config.n_ctx == 0 || config.n_batch == 0 || config.n_seq_max == 0 {
+            return Err(LlamaError::InvalidInput(
+                "n_ctx, n_batch, and n_seq_max must be > 0".into(),
+            ));
+        }
+        let mut params = unsafe { ffi::llama_context_default_params() };
+        params.n_ctx = config.n_ctx;
+        params.n_batch = config.n_batch;
+        params.n_ubatch = config.n_ubatch.min(config.n_batch);
+        params.n_seq_max = config.n_seq_max;
+        params.n_threads = config.n_threads.max(1);
+        params.n_threads_batch = config.n_threads_batch.max(1);
+        params.offload_kqv = config.offload_kqv;
+        params.op_offload = config.op_offload;
+        let ptr = unsafe { ffi::llama_init_from_model(self.ptr.as_ptr(), params) };
+        let ctx = NonNull::new(ptr).ok_or(LlamaError::ContextInitFailed)?;
+        Ok(LlamaContext {
+            ptr: ctx,
+            vocab_size: self.vocab_size,
+            n_seq_max: config.n_seq_max,
+            _model: PhantomData,
+        })
+    }
+}
+
+struct OwnedBatch {
+    raw: ffi::llama_batch,
+    capacity: usize,
+}
+
+impl OwnedBatch {
+    fn new(capacity: usize) -> Result<Self, LlamaError> {
+        let cap_i32 = i32::try_from(capacity)
+            .map_err(|_| LlamaError::InvalidInput("batch capacity exceeds i32::MAX".into()))?;
+        let raw = unsafe { ffi::llama_batch_init(cap_i32, 0, 1) };
+        if raw.token.is_null()
+            || raw.pos.is_null()
+            || raw.n_seq_id.is_null()
+            || raw.seq_id.is_null()
+            || raw.logits.is_null()
+        {
+            unsafe { ffi::llama_batch_free(raw) };
+            return Err(LlamaError::InvalidInput(
+                "llama_batch_init returned null".into(),
+            ));
+        }
+        Ok(Self { raw, capacity })
+    }
+
+    fn populate(&mut self, seq_id: i32, start_pos: i32, tokens: &[i32]) -> Result<(), LlamaError> {
+        if tokens.len() > self.capacity {
+            return Err(LlamaError::InvalidInput(
+                "tokens exceed batch capacity".into(),
+            ));
+        }
+        let n_tokens = i32::try_from(tokens.len())
+            .map_err(|_| LlamaError::InvalidInput("token count exceeds i32::MAX".into()))?;
+        let last = tokens.len().saturating_sub(1);
+        unsafe {
+            for (idx, &tok) in tokens.iter().enumerate() {
+                let pos = start_pos
+                    .checked_add(i32::try_from(idx).unwrap_or(i32::MAX))
+                    .ok_or_else(|| LlamaError::InvalidInput("token position overflow".into()))?;
+                *self.raw.token.add(idx) = tok;
+                *self.raw.pos.add(idx) = pos;
+                *self.raw.n_seq_id.add(idx) = 1;
+                let seq_ptr = *self.raw.seq_id.add(idx);
+                if seq_ptr.is_null() {
+                    return Err(LlamaError::InvalidInput("batch seq_id slot is null".into()));
+                }
+                *seq_ptr = seq_id;
+                *self.raw.logits.add(idx) = i8::from(idx == last);
+            }
+            self.raw.n_tokens = n_tokens;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for OwnedBatch {
+    fn drop(&mut self) {
+        unsafe {
+            ffi::llama_batch_free(self.raw);
+        }
+    }
+}
+
+pub struct LlamaContext<'m> {
+    ptr: NonNull<ffi::llama_context>,
+    vocab_size: usize,
+    n_seq_max: u32,
+    _model: PhantomData<&'m LlamaModel>,
+}
+
+unsafe impl Send for LlamaContext<'_> {}
+
+impl Drop for LlamaContext<'_> {
+    fn drop(&mut self) {
+        unsafe {
+            ffi::llama_free(self.ptr.as_ptr());
+        }
+    }
+}
+
+impl<'m> LlamaContext<'m> {
+    fn validate_seq_id(&self, seq_id: i32) -> Result<(), LlamaError> {
+        let max = i32::try_from(self.n_seq_max).unwrap_or(i32::MAX);
+        if seq_id < 0 || seq_id >= max {
+            return Err(LlamaError::InvalidInput(format!(
+                "seq_id {seq_id} out of range 0..{max}"
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn decode_tokens(
+        &mut self,
+        seq_id: i32,
+        start_pos: i32,
+        tokens: &[i32],
+    ) -> Result<(), LlamaError> {
+        self.validate_seq_id(seq_id)?;
+        if start_pos < 0 || tokens.is_empty() {
+            return Err(LlamaError::InvalidInput(
+                "start_pos must be >= 0 and tokens non-empty".into(),
+            ));
+        }
+        let mut batch = OwnedBatch::new(tokens.len())?;
+        batch.populate(seq_id, start_pos, tokens)?;
+        let status = unsafe { ffi::llama_decode(self.ptr.as_ptr(), batch.raw) };
+        if status != 0 {
+            return Err(LlamaError::DecodeFailed(status));
+        }
+        Ok(())
+    }
+
+    pub fn last_logits(&self) -> Result<&[f32], LlamaError> {
+        let ptr = unsafe { ffi::llama_get_logits_ith(self.ptr.as_ptr(), -1) };
+        if ptr.is_null() {
+            return Err(LlamaError::SequenceOpFailed("logits unavailable".into()));
+        }
+        Ok(unsafe { std::slice::from_raw_parts(ptr, self.vocab_size) })
+    }
+
+    pub fn seq_cp(
+        &mut self,
+        src_seq: i32,
+        dst_seq: i32,
+        p0: i32,
+        p1: i32,
+    ) -> Result<(), LlamaError> {
+        self.validate_seq_id(src_seq)?;
+        self.validate_seq_id(dst_seq)?;
+        let mem = unsafe { ffi::llama_get_memory(self.ptr.as_ptr()) };
+        if mem.is_null() {
+            return Err(LlamaError::SequenceOpFailed("memory handle is null".into()));
+        }
+        unsafe {
+            ffi::llama_memory_seq_cp(mem, src_seq, dst_seq, p0, p1);
+        }
+        Ok(())
+    }
+
+    pub fn seq_rm(&mut self, seq_id: i32, p0: i32, p1: i32) -> Result<bool, LlamaError> {
+        if seq_id >= 0 {
+            self.validate_seq_id(seq_id)?;
+        }
+        let mem = unsafe { ffi::llama_get_memory(self.ptr.as_ptr()) };
+        if mem.is_null() {
+            return Err(LlamaError::SequenceOpFailed("memory handle is null".into()));
+        }
+        Ok(unsafe { ffi::llama_memory_seq_rm(mem, seq_id, p0, p1) })
+    }
+
+    pub fn state_seq_save_file(
+        &mut self,
+        path: &Path,
+        seq_id: i32,
+        tokens: &[i32],
+    ) -> Result<usize, LlamaError> {
+        self.validate_seq_id(seq_id)?;
+        let c_path = path_to_cstring(path)?;
+        let written = unsafe {
+            ffi::llama_state_seq_save_file(
+                self.ptr.as_ptr(),
+                c_path.as_ptr(),
+                seq_id,
+                tokens.as_ptr(),
+                tokens.len(),
+            )
+        };
+        if written == 0 {
+            return Err(LlamaError::StateIoFailed(format!(
+                "failed to save sequence state to {}",
+                path.display()
+            )));
+        }
+        Ok(written)
+    }
+
+    pub fn state_seq_load_file(
+        &mut self,
+        path: &Path,
+        dst_seq_id: i32,
+        max_tokens: usize,
+    ) -> Result<(usize, Vec<i32>), LlamaError> {
+        self.validate_seq_id(dst_seq_id)?;
+        if max_tokens == 0 {
+            return Err(LlamaError::InvalidInput("max_tokens must be > 0".into()));
+        }
+        let c_path = path_to_cstring(path)?;
+        let mut tokens = vec![0i32; max_tokens];
+        let mut count_out: usize = 0;
+        let read = unsafe {
+            ffi::llama_state_seq_load_file(
+                self.ptr.as_ptr(),
+                c_path.as_ptr(),
+                dst_seq_id,
+                tokens.as_mut_ptr(),
+                tokens.len(),
+                &mut count_out,
+            )
+        };
+        if read == 0 {
+            return Err(LlamaError::StateIoFailed(format!(
+                "failed to load sequence state from {}",
+                path.display()
+            )));
+        }
+        tokens.truncate(count_out.min(max_tokens));
+        Ok((read, tokens))
+    }
+
+    pub fn set_threads(&mut self, n_threads: i32, n_threads_batch: i32) {
+        unsafe {
+            ffi::llama_set_n_threads(self.ptr.as_ptr(), n_threads.max(1), n_threads_batch.max(1));
+        }
+    }
+}
+
+fn path_to_cstring(path: &Path) -> Result<CString, LlamaError> {
+    let text = path
+        .to_str()
+        .ok_or_else(|| LlamaError::InvalidInput("path is not valid UTF-8".into()))?;
+    CString::new(text).map_err(|_| LlamaError::InvalidInput("path contains interior NUL".into()))
+}

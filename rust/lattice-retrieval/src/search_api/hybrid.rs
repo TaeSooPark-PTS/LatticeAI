@@ -11,10 +11,12 @@ use super::temporal_params::{
     until_field,
 };
 use super::{ok, optional, required, FieldSpec, Kind, Model, Query, RetrievalApiState};
-use crate::service::Scope;
-use crate::service::{keyword_search, vector_search_aligned_service};
-use crate::service_hybrid::{service_hybrid_search, ServiceHybridOptions, DEFAULT_HYBRID_WEIGHTS};
-use crate::temporal::{
+use lattice_retrieval_engine::service::Scope;
+use lattice_retrieval_engine::service::{keyword_search, vector_search_aligned_service};
+use lattice_retrieval_engine::service_hybrid::{
+    service_hybrid_search, ServiceHybridOptions, DEFAULT_HYBRID_WEIGHTS,
+};
+use lattice_retrieval_engine::temporal::{
     prepare_ranked, ranked_search, search_text_for, TemporalPlan, TemporalRanking,
 };
 
@@ -168,11 +170,11 @@ pub(super) async fn finish_ranked(
     image_fusion: bool,
 ) -> Result<Value, Response> {
     let (mut report, mut plan) = outcome?;
-    crate::rerank::rerank_report(
+    lattice_retrieval_engine::rerank::rerank_report(
         state.text_models(),
         plan.search_query(),
         &mut report,
-        &crate::rerank::RerankConfig::from_env(),
+        &lattice_retrieval_engine::rerank::RerankConfig::from_env(),
     )
     .await;
     plan.apply_finalize(&mut report, limit.clamp(1, 100) as usize);
@@ -208,10 +210,14 @@ pub(super) async fn hybrid_graphrag(
     let store = Arc::clone(state.require_graph()?);
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&request.query, now, &request.ranking);
-    let effective = crate::query_embed::effective_graphrag_query(&search_text);
-    let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &effective).await;
-    let graph_config = crate::bm25::GraphRagConfig {
+    let effective = lattice_retrieval_engine::query_embed::effective_graphrag_query(&search_text);
+    let resolution = lattice_retrieval_engine::query_embed::resolve_query_embedding(
+        &store,
+        state.text_models(),
+        &effective,
+    )
+    .await;
+    let graph_config = lattice_retrieval_engine::bm25::GraphRagConfig {
         max_hops: request.expand_depth.clamp(1, 2) as usize,
         ..Default::default()
     };
@@ -236,7 +242,7 @@ pub(super) async fn hybrid_graphrag(
             limit,
             true,
             |call| {
-                let options = crate::bm25::GraphRagOptions {
+                let options = lattice_retrieval_engine::bm25::GraphRagOptions {
                     limit: call.fetch_limit,
                     bm25_limit: keyword_limit.max(call.fetch_limit),
                     vector_limit: vector_limit.max(call.fetch_limit),
@@ -247,10 +253,10 @@ pub(super) async fn hybrid_graphrag(
                     include_historical: call.include_historical,
                     query_embedding: query_vector,
                     recency: Some(call.decay),
-                    ..crate::bm25::GraphRagOptions::default()
+                    ..lattice_retrieval_engine::bm25::GraphRagOptions::default()
                 };
                 let model = LocalEmbeddingModel::from_env();
-                let mut out = crate::bm25::hybrid_bm25_vector_graph_search(
+                let mut out = lattice_retrieval_engine::bm25::hybrid_bm25_vector_graph_search(
                     conn,
                     &model,
                     &call.search_query,
@@ -286,10 +292,16 @@ pub(super) async fn hybrid(
     let store = Arc::clone(state.require_graph()?);
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&request.query, now, &request.ranking);
-    let effective =
-        crate::query_embed::effective_hybrid_query(&search_text, request.weights.is_some());
-    let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &effective).await;
+    let effective = lattice_retrieval_engine::query_embed::effective_hybrid_query(
+        &search_text,
+        request.weights.is_some(),
+    );
+    let resolution = lattice_retrieval_engine::query_embed::resolve_query_embedding(
+        &store,
+        state.text_models(),
+        &effective,
+    )
+    .await;
     let HybridRequest {
         query,
         limit,
@@ -475,9 +487,12 @@ pub(super) async fn vector(
     };
     let now = crate::routes::naive_local_now();
     let search_text = search_text_for(&query, now, &ranking);
-    let resolution =
-        crate::query_embed::resolve_query_embedding(&store, state.text_models(), &search_text)
-            .await;
+    let resolution = lattice_retrieval_engine::query_embed::resolve_query_embedding(
+        &store,
+        state.text_models(),
+        &search_text,
+    )
+    .await;
     match run(state, move |conn| {
         if let Some(reason) = resolution.degraded_reason.as_ref() {
             return Ok(json!({
@@ -498,12 +513,12 @@ pub(super) async fn vector(
             |call| {
                 let model = LocalEmbeddingModel::from_env();
                 let query_input = match resolution.query_vector.as_ref() {
-                    Some(ovr) => crate::vector::VectorQueryInput::Precomputed {
+                    Some(ovr) => lattice_retrieval_engine::vector::VectorQueryInput::Precomputed {
                         model_id: &ovr.model_id,
                         vector: &ovr.vector,
                         is_hash_fallback: ovr.is_hash_fallback,
                     },
-                    None => crate::vector::VectorQueryInput::Model(&model),
+                    None => lattice_retrieval_engine::vector::VectorQueryInput::Model(&model),
                 };
                 vector_search_aligned_service(
                     conn,

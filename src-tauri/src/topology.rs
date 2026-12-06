@@ -1,4 +1,4 @@
-use lattice_host::supervisor::{find_free_port, HostProbe, DEFAULT_PORT, DEFAULT_SCAN_ATTEMPTS};
+use lattice_supervisor::{find_free_port, HostProbe, DEFAULT_PORT, DEFAULT_SCAN_ATTEMPTS};
 
 pub const ORIGIN_ENV: &str = "LATTICEAI_DESKTOP_BACKEND_ORIGIN";
 pub const NO_BACKEND_ENV: &str = "LATTICEAI_DESKTOP_NO_BACKEND";
@@ -280,7 +280,7 @@ pub(crate) static PORT_4825_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mut
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_host::supervisor::StaticProbe;
+    use lattice_supervisor::StaticProbe;
 
     #[test]
     fn an_origin_names_its_port_or_admits_it_does_not() {

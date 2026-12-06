@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lattice_host::gateway::allowlist::Allowlist;
+use lattice_gateway_core::allowlist::Allowlist;
 
 const NOT_WORKER_CALLS: &[(&str, &str)] = &[
     (
@@ -70,7 +70,7 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
         "/worker/graph/mutate",
-        "lattice-host/src/gateway/allowlist.rs",
+        "lattice-gateway-core/src/allowlist.rs",
         "the retired graph-write seam, named only by the proxy allowlist's own \
          unit test, which asserts this path is NOT forwarded. Keeping one \
          negative assertion is what stops it being quietly re-allowlisted; no \
@@ -78,7 +78,7 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     ),
     (
         "/worker/multimodal/describe",
-        "lattice-host/src/gateway/allowlist.rs",
+        "lattice-gateway-core/src/allowlist.rs",
         "the image-describe compute seam, deleted in v11.8.0 for having no \
          caller. Named only by the proxy allowlist's own unit test, which \
          asserts it is NOT forwarded — same reason as the line above: an \
@@ -310,17 +310,17 @@ fn no_source_file_names_a_stranded_worker_path() {
 
 #[test]
 fn the_review_event_vocabulary_is_one_vocabulary() {
-    use lattice_retrieval::memory_api::wsos;
+    use lattice_retrieval_state::wsos;
     assert_eq!(
         wsos::REVIEW_TIMELINE_AREA,
-        lattice_platform::governance::review_queue::REVIEW_TIMELINE_AREA
+        lattice_platform_state::review_queue::REVIEW_TIMELINE_AREA
     );
     assert_eq!(
         wsos::REVIEW_ITEM_CREATED_EVENT,
-        lattice_platform::governance::review_queue::REVIEW_ITEM_CREATED_EVENT
+        lattice_platform_state::review_queue::REVIEW_ITEM_CREATED_EVENT
     );
     assert_eq!(
         wsos::REVIEW_ITEM_UPDATED_EVENT,
-        lattice_platform::governance::review_queue::REVIEW_ITEM_UPDATED_EVENT
+        lattice_platform_state::review_queue::REVIEW_ITEM_UPDATED_EVENT
     );
 }

@@ -6,9 +6,9 @@ Rust 호스트가 `lattice-platform`의 에이전트 API를 연결합니다. 단
 
 | 경로 | 구현 및 경계 |
 | --- | --- |
-| 단일 에이전트 계획, 실행, 검증, 재개 | [`lattice-agent/src/kernel/agentloop`](../../rust/lattice-agent/src/kernel/agentloop/)의 상태 기계와 게이트를 [플랫폼 실행 핸들러](../../rust/lattice-platform/src/toolsurface/agents/run_handlers.rs)가 HTTP로 제공합니다. |
-| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 취소를 담당합니다. [멀티에이전트 핸들러](../../rust/lattice-platform/src/toolsurface/agents/multi_agent.rs)는 메모리 내 레지스트리를 사용하고 이벤트를 스트리밍합니다. |
-| 기록된 에이전트 이력 | [에이전트 경로](../../rust/lattice-platform/src/toolsurface/agents/mod.rs)가 플랫폼 저장소에서 실행 이력, 인계, 메모리 스냅샷을 읽습니다. 블랙보드의 메모리 내 레지스트리는 내구성 이력 저장소가 아닙니다. |
+| 단일 에이전트 계획, 실행, 검증, 재개 | [`lattice-agent/src/kernel/agentloop`](../../rust/lattice-agent/src/kernel/agentloop/)의 상태 기계와 게이트를 [플랫폼 실행 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/run_handlers.rs)가 HTTP로 제공합니다. |
+| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 취소를 담당합니다. [멀티에이전트 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs)는 메모리 내 레지스트리를 사용하고 이벤트를 스트리밍합니다. |
+| 기록된 에이전트 이력 | [에이전트 경로](../../rust/lattice-platform-tools/src/toolsurface/agents/mod.rs)가 플랫폼 저장소에서 실행 이력, 인계, 메모리 스냅샷을 읽습니다. 블랙보드의 메모리 내 레지스트리는 내구성 이력 저장소가 아닙니다. |
 | 재시작 가능한 내구성 DAG 워크플로 | [`DurableWorkflowStore`](../../rust/lattice-agent/src/kernel/workflow/)가 별도로 체크포인트와 복구를 맡습니다. [워크플로 디자이너](WORKFLOW_DESIGNER.md)를 참고하세요. |
 
 선택형 [네이티브 하네스](architecture-overview.md)의 모델 백엔드, 샌드박스 및 통신 경계는 별개입니다. 역할을 격리한다고 해서 역할별 운영체제 프로세스를 만든다는 뜻은 아닙니다.

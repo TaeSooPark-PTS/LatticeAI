@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-content = { workspace = true }
+lattice-agent-parse = { workspace = true }
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-resource = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip for the same reason lattice-retrieval takes it: chat echoes
 # retrieval scores back to the client, and a 1 ULP parser artefact in a trace
@@ -14,22 +19,20 @@ tokio = { workspace = true }
 axum = { workspace = true }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
+lattice-chat-core = { workspace = true }
 lattice-core = { workspace = true }
+lattice-extract = { workspace = true }
+lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a
 # second copy of them (plan §설계 결정 6), and reuses the agent kernel's
 # workspace sandbox + file-target inference for the direct file-action branch.
-lattice-retrieval = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }
-# WP-W3a: the chat-turn audit row is written by **R2's** helper, not a second
-# copy of it — `admin::{append_audit_event, classify_sensitive_message}` are the
-# format `audit_log.json` already holds, parity-tested there. A path dependency
-# (as `lattice-platform` itself takes on `lattice-auth`) so the shared
-# `rust/Cargo.toml` stays the integrator's file.
-lattice-platform = { path = "../lattice-platform" }
+lattice-audit = { workspace = true }
 # The Python originals lean on lookbehind (`(?<![\w.-])`), which `regex`
 # refuses; `fancy-regex` has `re`'s backtracking semantics.
 fancy-regex = "0.20"
@@ -46,8 +49,11 @@ tempfile = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+lattice-harness = { workspace = true }
 # Test-only: the scripted worker answers `POST /worker/render/{kind}` with
 # `content_b64`, which is what the real seam answers (`base64.b64encode` in
 # `worker_compute._render`). Encoding it by hand in two test files would be two
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
+
+[lints]

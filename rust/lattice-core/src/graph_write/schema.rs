@@ -1,6 +1,6 @@
-use rusqlite::{Connection, Transaction};
+use rusqlite::Transaction;
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub const KG_DB_FORMAT_VERSION: i64 = 4;
 pub const KG_DB_FORMAT_KEY: &str = "db_format_version";
@@ -686,29 +686,4 @@ pub fn schema_versions() -> serde_json::Value {
     map.insert("projection_version".into(), PROJECTION_VERSION.into());
     map.insert("embed_dim".into(), embed_dim().into());
     serde_json::Value::Object(map)
-}
-
-pub fn backup_database(conn: &Connection, destination: &std::path::Path) -> Result<(), CoreError> {
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| {
-            CoreError::Io(format!(
-                "cannot create the backup directory {}: {err}",
-                parent.display()
-            ))
-        })?;
-    }
-    if destination.exists() {
-        std::fs::remove_file(destination).map_err(|err| {
-            CoreError::Io(format!(
-                "cannot replace the backup target {}: {err}",
-                destination.display()
-            ))
-        })?;
-    }
-    conn.execute_batch("PRAGMA wal_checkpoint(FULL)")?;
-    conn.execute(
-        "VACUUM INTO ?",
-        rusqlite::params![destination.to_string_lossy()],
-    )?;
-    Ok(())
 }

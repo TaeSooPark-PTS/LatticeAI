@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 
 use lattice_core::embeddings::LocalEmbeddingModel;
-use lattice_retrieval::history::{history as read_history, HistoryScope};
-use lattice_retrieval::mmr::{diversify, DiversityConfig};
-use lattice_retrieval::query_plan::QueryPlan;
-use lattice_retrieval::self_rag::{assess, is_evidence, Sufficiency};
-use lattice_retrieval::ContextRequest;
+use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
+use lattice_retrieval_engine::mmr::{diversify, DiversityConfig};
+use lattice_retrieval_engine::query_plan::QueryPlan;
+use lattice_retrieval_engine::self_rag::{assess, is_evidence, Sufficiency};
+use lattice_retrieval_engine::ContextRequest;
 use serde_json::{json, Value};
 
-use crate::boundary::strip_cloud_prefix;
-use crate::pyvalue::field;
 use crate::state::ChatState;
+use lattice_chat_core::boundary::strip_cloud_prefix;
+use lattice_chat_core::pyvalue::field;
 
 pub(crate) const CHAT_KNOWLEDGE_LIMIT: i64 = 5;
 const HISTORY_MESSAGES: usize = 6;
@@ -81,7 +81,7 @@ pub(crate) async fn retrieve(
     evidence_only: bool,
 ) -> Option<Retrieved> {
     let (mut payload, plan) = state.read_conn().and_then(|conn| {
-        lattice_retrieval::context::knowledge_search_ranked(
+        lattice_retrieval_engine::context::knowledge_search_ranked(
             &conn,
             &LocalEmbeddingModel::default(),
             request,
@@ -97,18 +97,23 @@ pub(crate) async fn retrieve(
         .as_ref()
         .map(|plan| plan.search_query().to_string())
         .unwrap_or_else(|| request.query.clone());
-    lattice_retrieval::rerank::rerank_report(
+    lattice_retrieval_engine::rerank::rerank_report(
         &state.text_models,
         &rerank_query,
         &mut payload,
-        &lattice_retrieval::rerank::RerankConfig::from_env(),
+        &lattice_retrieval_engine::rerank::RerankConfig::from_env(),
     )
     .await;
     let mut historical = false;
     if let Some(mut plan) = plan {
         historical = plan.include_historical();
-        let pool = lattice_retrieval::context::knowledge_fetch_limit(request);
-        lattice_retrieval::context::finalize_knowledge(&mut plan, &mut payload, request, pool);
+        let pool = lattice_retrieval_engine::context::knowledge_fetch_limit(request);
+        lattice_retrieval_engine::context::finalize_knowledge(
+            &mut plan,
+            &mut payload,
+            request,
+            pool,
+        );
     }
     let mut diversity = Value::Null;
     if let Some(matches) = payload.get_mut("matches").and_then(Value::as_array_mut) {
@@ -136,7 +141,7 @@ fn sufficiency(
     let parents = state
         .read_conn()
         .map(|conn| {
-            lattice_retrieval::context_parents::parents_for_payload(
+            lattice_retrieval_engine::context_parents::parents_for_payload(
                 &conn,
                 &found.payload,
                 found.matches().len() as i64,
@@ -247,7 +252,8 @@ mod tests {
 
     #[test]
     fn a_retried_gate_hands_its_expanded_queries_to_the_provider_lane() {
-        let plan = lattice_retrieval::query_plan::plan_query("compare Postgres and SQLite", &[]);
+        let plan =
+            lattice_retrieval_engine::query_plan::plan_query("compare Postgres and SQLite", &[]);
         let mut gated = Gated {
             found: None,
             abstention: None,

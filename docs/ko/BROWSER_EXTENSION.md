@@ -2,7 +2,7 @@
 
 # Lattice AI — 브라우저 확장 (Manifest V3)
 
-현재 릴리스: **15.1.0 — Native Runtime, Living Studio**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 **로컬** Lattice AI 지식 그래프를 위한 경량 Chrome/Edge(Manifest V3) 확장 프로그램입니다. 클라우드 모델 연동은 호스트 측에 머무르며(선택 사항, 기본값 로컬), 이 확장은 오직 `127.0.0.1`로만 요청을 보냅니다. 핵심 기능은 세 가지입니다.
 
@@ -32,7 +32,7 @@
 }
 ```
 
-이 페이로드는 `POST /api/browser/ingest-current-tab`으로 전송되며, 네이티브 Rust 인제스트 파이프라인을 통해 `source_type=browser_tab`으로 처리됩니다(`rust/lattice-ingest/src/browser_api/` 참고).
+이 페이로드는 `POST /api/browser/ingest-current-tab`으로 전송되며, 네이티브 Rust 인제스트 파이프라인을 통해 `source_type=browser_tab`으로 처리됩니다(`rust/lattice-ingest/src/browser_api.rs` 참고).
 
 ## 설치 방법 (개발자 모드)
 
@@ -50,4 +50,4 @@
 | `POST /api/browser/read-url` | `web_url` | 런타임이 공개 URL을 로컬에서 직접 가져와 텍스트를 추출합니다. |
 | `POST /api/browser/ingest-current-tab` | `browser_tab` | 위 확장 페이로드를 수신하며 크기 제한 및 정제를 적용합니다. |
 
-두 경로 모두 단일 네이티브 인제스트 진입점(`lattice-ingest` → `lattice_core::graph_write`)으로 연결되며 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.
+두 경로의 요청은 `lattice-ingest`가 받습니다. 런타임은 `lattice-ingest-core`에서 캡처한 텍스트를 청크로 나눈 뒤 그래프 라이터에 전달합니다. 두 경로 모두 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.

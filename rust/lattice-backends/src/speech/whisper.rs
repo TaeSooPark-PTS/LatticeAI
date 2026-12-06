@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_harness::engines::{EmbeddedSlot, Loaded};
 use lattice_harness_api::engine::{Engine, EngineId};
 use lattice_harness_api::perception::{
     Transcriber, Transcript, TranscriptSegment, TranscriptionRequest,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_resource::engines::{EmbeddedSlot, Loaded};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 use super::catalog::WhisperModel;

@@ -9,9 +9,9 @@ use lattice_agent::kernel::eval::{
     aggregate_report, evaluate_run, ClaimAssertion, EvalCase, FileExpectation,
     ProposalAbortExpectation, RequirementSpec,
 };
-use lattice_agent::kernel::proposals::JsonProposalStore;
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::tools::sandbox::Workspace;
+use lattice_governance_core::proposals::JsonProposalStore;
 use serde_json::json;
 
 fn scratch(name: &str) -> std::path::PathBuf {

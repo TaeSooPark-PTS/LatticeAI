@@ -3,12 +3,12 @@ use serde_json::{json, Map, Value};
 use super::execution::{Chosen, StepFlow};
 use super::gates::Call;
 use super::{RunRequest, Runtime};
-use crate::kernel::profile::AgentProfile;
 use crate::kernel::state::{AgentRunContext, AgentState};
-use crate::parse::inference::infer_file_target;
-use crate::parse::pystr::{char_slice, is_truthy, py_str};
 use crate::seam::worker::{Completion, WorkerError};
 use crate::tools::catalog::EntryKind;
+use lattice_agent_parse::parse::inference::infer_file_target;
+use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
+use lattice_agent_parse::profile::AgentProfile;
 
 pub(super) const FORMAT_HINT: &str = "Your last reply was not a single JSON action \
 object. Reply with EXACTLY one JSON object like {\"thoughts\": \"...\", \"action\": \
@@ -120,7 +120,7 @@ Use {{\"action\": \"final\", \"message\": \"...\"}} to finish.",
         let pending = self.pending_plan_paths(ctx);
         let path = match fence_extensions(&language) {
             Some(extensions) => pending.into_iter().find(|path| {
-                extensions.contains(&crate::content::sanitize::ext_of(path).as_str())
+                extensions.contains(&lattice_content::sanitize::ext_of(path).as_str())
             })?,
             None => pending.into_iter().next()?,
         };
@@ -426,6 +426,7 @@ anything it does not say):\n{}",
                 .worker
                 .llm(Completion {
                     model_id,
+                    history: &[],
                     message: "Write the file content.",
                     context: &context,
                     max_tokens: self.deps.phase_budgets.execute_tokens,
@@ -435,12 +436,12 @@ anything it does not say):\n{}",
                 })
                 .await?;
             ctx.trace.llm_call("execute", model_id);
-            let (_, meta) = crate::content::sanitize::sanitize_write_content(path, &content, goal);
+            let (_, meta) = lattice_content::sanitize::sanitize_write_content(path, &content, goal);
             if !meta.repaired {
                 return Ok(content);
             }
             let reason = meta.reason;
-            let (tier, length) = crate::content::sanitize::salvage_score(&content, path);
+            let (tier, length) = lattice_content::sanitize::salvage_score(&content, path);
             if best
                 .as_ref()
                 .is_none_or(|(best_tier, best_len, _)| (tier, length) > (*best_tier, *best_len))

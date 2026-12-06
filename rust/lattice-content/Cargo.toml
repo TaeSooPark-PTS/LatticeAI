@@ -1,0 +1,14 @@
+[package]
+name = "lattice-content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fancy-regex = { workspace = true }
+lattice-agent-parse = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

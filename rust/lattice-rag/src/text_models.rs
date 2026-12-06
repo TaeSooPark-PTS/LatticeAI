@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use lattice_core::embedding_contract::EmbeddingIndexContract;
 use lattice_core::text_models::{
     ModelFuture, TextEmbedder, TextModelError, TextPurpose, TextReranker,
 };
 use lattice_harness_api::retrieval::EmbedKind;
 use lattice_harness_api::HarnessError;
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
 
 use crate::embed::IndexedEmbedder;
 use crate::onnx::OrtReranker;
@@ -89,13 +89,12 @@ impl TextReranker for NativeTextReranker {
             if documents.is_empty() {
                 return Ok(Vec::new());
             }
-            let scores =
-                tokio::task::spawn_blocking(move || inner.score_blocking(&query, &documents))
-                    .await
-                    .map_err(|error| {
-                        TextModelError::failed(format!("onnx rerank task: {error}"), true)
-                    })?
-                    .map_err(model_error)?;
+            let scores = lattice_resource::tasks::spawn_cpu("onnx.rerank", move || {
+                inner.score_blocking(&query, &documents)
+            })
+            .await
+            .map_err(|error| TextModelError::failed(format!("onnx rerank task: {error}"), true))?
+            .map_err(model_error)?;
             Ok(scores.into_iter().map(f64::from).collect())
         })
     }

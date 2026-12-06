@@ -2372,6 +2372,9 @@
           "error": {
             "type": "string"
           },
+          "explanation": {
+            "$ref": "#/components/schemas/HarnessLocalizedText"
+          },
           "message": {
             "type": "string"
           },
@@ -3130,6 +3133,26 @@
           "engagements"
         ],
         "title": "HarnessKillSwitch",
+        "type": "object"
+      },
+      "HarnessLocalizedText": {
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "ko": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "en",
+          "ko"
+        ],
+        "title": "HarnessLocalizedText",
         "type": "object"
       },
       "HarnessMediaStatus": {
@@ -8689,7 +8712,7 @@
   },
   "info": {
     "title": "Lattice AI Server (local)",
-    "version": "15.4.0"
+    "version": "15.5.0"
   },
   "openapi": "3.1.0",
   "paths": {

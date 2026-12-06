@@ -1,13 +1,14 @@
 use serde_json::{json, Map, Value};
 
-use crate::db::CoreError;
-use crate::pytext::{clean_text, truncate_chars};
+use lattice_base::pytext::{clean_text, truncate_chars};
+use lattice_store::CoreError;
 
 use super::super::identity::foreign_owner;
-use super::super::pyaux::{scoped_slug_id, sha256_text};
+use super::super::pyaux::scoped_slug_id;
 use super::super::types::{normalize_visibility, EdgeSpec, IngestContentRequest, NodeSpec};
 use super::super::{revision::RevisionReplace, GraphWriter};
 use super::IngestOutcome;
+use lattice_base::runtime::sha256_text;
 
 pub type RevisionHook<'a> = dyn FnMut(&rusqlite::Transaction<'_>, &str, &[String], &[String]) -> Result<usize, CoreError>
     + 'a;
@@ -307,7 +308,9 @@ impl GraphWriter {
                     vector.model_id.clone()
                 };
                 let contract =
-                    crate::embeddings::EmbeddingIndexContract::from_parts(None, model_id, dim);
+                    lattice_inference::embedding_contract::EmbeddingIndexContract::from_parts(
+                        None, model_id, dim,
+                    );
                 let _ = Self::record_index_contract_in_txn(txn, &contract)?;
             }
             Ok((Some(source_node_id), duplicate))

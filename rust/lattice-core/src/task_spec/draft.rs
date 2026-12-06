@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{FieldKind, FieldSpec, RuleOrigin, RuleText};
-use crate::graph_write::pyaux::sha256_text;
+use lattice_base::runtime::sha256_text;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldCorrection {

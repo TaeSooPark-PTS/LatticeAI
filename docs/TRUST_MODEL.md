@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **15.4.0 — Teach by Example**.
+Current release: **15.5.0 — Peak Local Engine**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.

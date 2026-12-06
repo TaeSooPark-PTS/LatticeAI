@@ -1,6 +1,5 @@
+use lattice_code_grammar::{CodeLanguage, Language, Node, Parser};
 use lattice_harness_api::retrieval::{SymbolKind, SymbolRef};
-use lattice_ingest::chunk::ast::CodeLanguage;
-use tree_sitter::{Language, Node, Parser};
 
 const MAX_SIGNATURE_CHARS: usize = 200;
 
@@ -21,17 +20,7 @@ pub fn graph_language(path: &str) -> Option<CodeLanguage> {
 }
 
 fn grammar(language: CodeLanguage) -> Option<Language> {
-    Some(match language {
-        CodeLanguage::Rust => tree_sitter_rust::LANGUAGE.into(),
-        CodeLanguage::Python => tree_sitter_python::LANGUAGE.into(),
-        CodeLanguage::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-        CodeLanguage::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
-        CodeLanguage::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
-        CodeLanguage::Go => tree_sitter_go::LANGUAGE.into(),
-        CodeLanguage::Java => tree_sitter_java::LANGUAGE.into(),
-        CodeLanguage::Cpp => tree_sitter_cpp::LANGUAGE.into(),
-        CodeLanguage::Json => return None,
-    })
+    (language != CodeLanguage::Json).then(|| language.language())
 }
 
 fn text_of<'s>(node: Node<'_>, source: &'s str) -> &'s str {

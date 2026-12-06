@@ -1,0 +1,29 @@
+[package]
+name = "lattice-api-brain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+axum = { workspace = true }
+fancy-regex = { workspace = true }
+lattice-auth = { workspace = true }
+lattice-core = { workspace = true }
+lattice-extract = { workspace = true }
+lattice-graph-integrity = { workspace = true }
+lattice-retrieval-engine = { workspace = true }
+lattice-retrieval-state = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints.clippy]
+needless_lifetimes = "allow"
+result_large_err = "allow"

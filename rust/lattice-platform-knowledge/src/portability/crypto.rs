@@ -1,0 +1,634 @@
+use lattice_core::archive_limits::{
+    check_size, ArchiveBudget, MAX_ENTRIES, MAX_METADATA_BYTES, MAX_PAYLOAD_BYTES,
+};
+
+use super::bounded_io::{open_archive, open_zip, read_entry};
+use std::collections::HashSet;
+use std::io::{Cursor, Read, Write};
+
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::Engine;
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use lattice_auth::OrderedMap;
+use serde_json::{json, Value};
+
+use lattice_auth::http_reply;
+use lattice_platform_state::device_identity::DeviceIdentity;
+
+pub(super) use super::kdf::{
+    ct_eq, hkdf_sha256, hmac_sha256, pbkdf2_hmac_sha256, scrypt_kdf, sha256_hex,
+};
+pub(super) use super::x25519::{
+    decode_b64_key32, identity_x25519_keypair, x25519_base, x25519_scalarmult,
+};
+
+pub(crate) const ARCHIVE_FORMAT: &str = "latticeai.kg.archive";
+pub(crate) const ARCHIVE_FORMAT_VERSION: u64 = 1;
+pub(crate) const ARCHIVE_CIPHER: &str = "sha256-ctr-hmac-sha256";
+pub(crate) const SCRYPT_N_V1_LEGACY: u32 = 4096;
+pub(crate) const SCRYPT_N: u32 = 16384;
+pub(crate) const SCRYPT_R: u32 = 8;
+pub(crate) const SCRYPT_P: u32 = 1;
+pub(crate) const PBKDF2_V2_ITERATIONS: u32 = 600_000;
+const MIN_PBKDF2_ITERATIONS: u32 = 100_000;
+const MAX_PBKDF2_ITERATIONS: u32 = 5_000_000;
+const ARCHIVE_KDF_ENV: &str = "LATTICEAI_ARCHIVE_KDF";
+const HEADER_ENTRY: &str = "header.json";
+const MANIFEST_ENTRY: &str = "manifest.json";
+const PAYLOAD_ENTRY: &str = "payload.enc";
+const MAC_DOMAIN: &[u8] = b"latticebrain.mac.v1";
+const CTR_DOMAIN: &[u8] = b"latticebrain.ctr.v1";
+const HKDF_INFO_SEALED: &[u8] = b"x25519-hkdf-sha256-aes256gcm";
+
+pub(crate) struct EncryptedArchiveEnvelope {
+    pub(crate) header: Value,
+    pub(crate) manifest: Value,
+    pub(crate) ciphertext: Vec<u8>,
+    pub(crate) outer_entries: Vec<String>,
+}
+
+pub(crate) struct DecryptedArchive {
+    pub(crate) header: Value,
+    pub(crate) manifest: Value,
+    pub(crate) plaintext: Vec<u8>,
+    pub(crate) signature_verified: bool,
+    pub(crate) outer_entries: Vec<String>,
+}
+
+fn xor_keystream(enc_key: &[u8; 32], nonce: &[u8; 16], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut counter: u64 = 0;
+    let mut ctr_msg = Vec::with_capacity(CTR_DOMAIN.len() + 16 + 8);
+    ctr_msg.extend_from_slice(CTR_DOMAIN);
+    ctr_msg.extend_from_slice(nonce);
+    ctr_msg.extend_from_slice(&0u64.to_le_bytes());
+
+    for chunk in data.chunks(32) {
+        let off = CTR_DOMAIN.len() + 16;
+        ctr_msg[off..off + 8].copy_from_slice(&counter.to_le_bytes());
+        let stream = hmac_sha256(enc_key, &ctr_msg);
+        for (p, s) in chunk.iter().zip(stream.iter()) {
+            out.push(p ^ s);
+        }
+        counter = counter.saturating_add(1);
+    }
+    out
+}
+
+fn compute_envelope_mac(
+    mac_key: &[u8; 32],
+    header_binding: &[u8],
+    nonce: &[u8; 16],
+    ciphertext: &[u8],
+) -> [u8; 32] {
+    super::kdf::hmac_sha256_parts(
+        mac_key,
+        &[
+            MAC_DOMAIN,
+            &(header_binding.len() as u32).to_le_bytes(),
+            header_binding,
+            nonce,
+            ciphertext,
+        ],
+    )
+}
+
+fn header_mac_binding(header: &Value) -> Result<Vec<u8>, String> {
+    let canonical = json!({
+        "format": header.get("format").cloned().unwrap_or(Value::Null),
+        "format_version": header.get("format_version").cloned().unwrap_or(Value::Null),
+        "kind": header.get("kind").cloned().unwrap_or(Value::Null),
+        "encryption": header.get("encryption").cloned().unwrap_or(Value::Null),
+        "kdf": header.get("kdf").cloned().unwrap_or(Value::Null),
+        "kdf_params": header.get("kdf_params").cloned().unwrap_or(Value::Null),
+        "cipher": header.get("cipher").cloned().unwrap_or(Value::Null),
+        "salt": header.get("salt").cloned().unwrap_or(Value::Null),
+        "nonce": header.get("nonce").cloned().unwrap_or(Value::Null),
+        "ephemeral_public_key": header.get("ephemeral_public_key").cloned().unwrap_or(Value::Null),
+        "recipient_fingerprint": header.get("recipient_fingerprint").cloned().unwrap_or(Value::Null),
+        "manifest_sha256": header.get("manifest_sha256").cloned().unwrap_or(Value::Null),
+        "payload_sha256": header.get("payload_sha256").cloned().unwrap_or(Value::Null),
+        "created_at": header.get("created_at").cloned().unwrap_or(Value::Null),
+    });
+    serde_json::to_vec(&canonical)
+        .map_err(|e| format!("Failed to encode archive header binding: {e}"))
+}
+
+pub(crate) fn validate_archive_entry_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.len() > 1024 {
+        return Err("Archive entry path length is invalid.".into());
+    }
+    if name.contains('\0') {
+        return Err(format!("Unsafe NUL byte in archive entry path: {name}"));
+    }
+    if name.contains(['\\', ':']) {
+        return Err(format!(
+            "Unsafe path separator in archive entry path: {name}"
+        ));
+    }
+    if name.starts_with('/') {
+        return Err(format!("Absolute path rejected in archive entry: {name}"));
+    }
+    for segment in name.trim_end_matches('/').split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(format!("Path traversal rejected in archive entry: {name}"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn is_zip_symlink<R: Read>(entry: &zip::read::ZipFile<'_, R>) -> bool {
+    entry
+        .unix_mode()
+        .is_some_and(|mode| (mode & 0o170_000) == 0o120_000)
+}
+
+pub(crate) fn validate_zip_entries<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<Vec<String>, String> {
+    if archive.len() > MAX_ENTRIES {
+        return Err("Archive entry count limit exceeded.".into());
+    }
+    if archive.has_duplicate_names() {
+        return Err("Duplicate archive entries are not allowed.".into());
+    }
+    let mut budget = ArchiveBudget::default();
+    let mut seen = HashSet::with_capacity(archive.len());
+    let mut names = Vec::with_capacity(archive.len());
+    for idx in 0..archive.len() {
+        let entry = archive
+            .by_index(idx)
+            .map_err(|e| format!("Corrupt archive entry at index {idx}: {e}"))?;
+        budget.add_entry(entry.size()).map_err(|e| e.to_string())?;
+        let name = entry
+            .name()
+            .map_err(|e| format!("Corrupt archive entry name at index {idx}: {e}"))?
+            .into_owned();
+        if entry.is_dir() && name.ends_with('/') {
+            let trimmed = name.trim_end_matches('/');
+            validate_archive_entry_name(trimmed)?;
+        } else {
+            validate_archive_entry_name(&name)?;
+        }
+        if is_zip_symlink(&entry) {
+            return Err(format!("Symlink archive entry rejected: {name}"));
+        }
+        if !seen.insert(name.clone()) {
+            return Err(format!("Duplicate archive entry rejected: {name}"));
+        }
+        names.push(name);
+    }
+    Ok(names)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum EncryptionMode<'a> {
+    Passphrase(&'a str),
+    RecipientPublicKey { public_key_b64: &'a str },
+}
+
+pub(crate) fn seal_and_write_archive(
+    dest: &std::path::Path,
+    kind: &str,
+    plaintext: &[u8],
+    manifest: &mut OrderedMap,
+    mode: EncryptionMode<'_>,
+    identity: &DeviceIdentity,
+) -> Result<(Value, Value), String> {
+    check_size(plaintext.len() as u64, MAX_PAYLOAD_BYTES).map_err(|e| e.to_string())?;
+    let created_at = http_reply::now_iso_utc();
+    let plaintext_sha = sha256_hex(plaintext);
+
+    let mut checksums = manifest
+        .get("checksums")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    checksums.insert("plaintext_zip_sha256".into(), json!(plaintext_sha));
+    manifest.insert("format", json!(ARCHIVE_FORMAT));
+    manifest.insert("format_version", json!(ARCHIVE_FORMAT_VERSION));
+    manifest.insert("kind", json!(kind));
+    manifest.insert("created_at", json!(created_at));
+    manifest.insert("encrypted", json!(true));
+    manifest.insert("checksums", Value::Object(checksums));
+
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest)
+        .map_err(|e| format!("Failed to serialize archive manifest: {e}"))?;
+    check_size(manifest_bytes.len() as u64, MAX_METADATA_BYTES).map_err(|e| e.to_string())?;
+    let manifest_sha = sha256_hex(&manifest_bytes);
+
+    let mut salt = [0u8; 16];
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut salt).map_err(|e| format!("RNG error: {e}"))?;
+    getrandom::fill(&mut nonce).map_err(|e| format!("RNG error: {e}"))?;
+
+    let mut key_material = [0u8; 64];
+    let (encryption_label, kdf_label, kdf_params, cipher_label, eph_pub_val, rec_fp_val) =
+        match mode {
+            EncryptionMode::Passphrase(passphrase) => {
+                if passphrase.is_empty() {
+                    return Err(
+                        "A passphrase is required for encrypted .latticebrain archives.".into(),
+                    );
+                }
+                let preferred_kdf = std::env::var(ARCHIVE_KDF_ENV)
+                    .ok()
+                    .map(|v| v.trim().to_ascii_lowercase())
+                    .unwrap_or_else(|| "scrypt".to_string());
+                if preferred_kdf == "pbkdf2-hmac-sha256" || preferred_kdf == "pbkdf2" {
+                    pbkdf2_hmac_sha256(
+                        passphrase.as_bytes(),
+                        &salt,
+                        PBKDF2_V2_ITERATIONS,
+                        &mut key_material,
+                    );
+                    (
+                        "passphrase",
+                        "pbkdf2-hmac-sha256",
+                        json!({"v": 2, "iterations": PBKDF2_V2_ITERATIONS}),
+                        ARCHIVE_CIPHER,
+                        Value::Null,
+                        Value::Null,
+                    )
+                } else {
+                    scrypt_kdf(
+                        passphrase.as_bytes(),
+                        &salt,
+                        SCRYPT_N,
+                        SCRYPT_R,
+                        SCRYPT_P,
+                        &mut key_material,
+                    )?;
+                    (
+                        "passphrase",
+                        "scrypt",
+                        json!({"v": 2, "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P}),
+                        ARCHIVE_CIPHER,
+                        Value::Null,
+                        Value::Null,
+                    )
+                }
+            }
+            EncryptionMode::RecipientPublicKey { public_key_b64 } => {
+                let recipient_pub = decode_b64_key32(public_key_b64)?;
+                let mut eph_scalar = [0u8; 32];
+                getrandom::fill(&mut eph_scalar).map_err(|e| format!("RNG error: {e}"))?;
+                eph_scalar[0] &= 248;
+                eph_scalar[31] &= 127;
+                eph_scalar[31] |= 64;
+                let eph_pub = x25519_base(&eph_scalar);
+                let shared = x25519_scalarmult(&eph_scalar, &recipient_pub);
+                if ct_eq(&shared, &[0u8; 32]) {
+                    return Err("Invalid X25519 recipient public key (low-order point).".into());
+                }
+                let mut hkdf_salt = Vec::with_capacity(64);
+                hkdf_salt.extend_from_slice(&eph_pub);
+                hkdf_salt.extend_from_slice(&recipient_pub);
+                hkdf_sha256(&shared, &hkdf_salt, HKDF_INFO_SEALED, &mut key_material);
+                let fp = sha256_hex(&recipient_pub)[..16].to_string();
+                (
+                    "recipient_public_key",
+                    "x25519-hkdf-sha256",
+                    json!({}),
+                    crate::portability::SEALED_BOX_ALGORITHM,
+                    json!(URL_SAFE_NO_PAD.encode(eph_pub)),
+                    json!(fp),
+                )
+            }
+        };
+
+    let mut enc_key = [0u8; 32];
+    let mut mac_key = [0u8; 32];
+    enc_key.copy_from_slice(&key_material[..32]);
+    mac_key.copy_from_slice(&key_material[32..]);
+
+    let ciphertext = xor_keystream(&enc_key, &nonce, plaintext);
+    let payload_sha = sha256_hex(&ciphertext);
+
+    let mut header = json!({
+        "format": ARCHIVE_FORMAT,
+        "format_version": ARCHIVE_FORMAT_VERSION,
+        "kind": kind,
+        "encryption": encryption_label,
+        "kdf": kdf_label,
+        "kdf_params": kdf_params,
+        "cipher": cipher_label,
+        "salt": URL_SAFE_NO_PAD.encode(salt),
+        "nonce": URL_SAFE_NO_PAD.encode(nonce),
+        "ephemeral_public_key": eph_pub_val,
+        "recipient_fingerprint": rec_fp_val,
+        "manifest_sha256": manifest_sha,
+        "payload_sha256": payload_sha,
+        "created_at": created_at,
+    });
+    let binding = header_mac_binding(&header)?;
+    let mac = compute_envelope_mac(&mac_key, &binding, &nonce, &ciphertext);
+    let mac_b64 = URL_SAFE_NO_PAD.encode(mac);
+    header["mac"] = json!(mac_b64);
+
+    let sign_msg = format!(
+        "{}|{}|{}|{}|{}",
+        ARCHIVE_FORMAT, ARCHIVE_FORMAT_VERSION, manifest_sha, payload_sha, mac_b64
+    );
+    header["signature"] = json!({
+        "algorithm": "ed25519",
+        "public_key": identity.public_key_b64(),
+        "fingerprint": identity.fingerprint(),
+        "signature": identity.sign(sign_msg.as_bytes()),
+    });
+    let header_bytes = serde_json::to_vec_pretty(&header)
+        .map_err(|e| format!("Failed to serialize archive header: {e}"))?;
+
+    check_size(header_bytes.len() as u64, MAX_METADATA_BYTES).map_err(|e| e.to_string())?;
+    let parent = dest.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    {
+        let mut zip = zip::ZipWriter::new(file.as_file_mut());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, bytes) in [
+            (HEADER_ENTRY, header_bytes.as_slice()),
+            (MANIFEST_ENTRY, manifest_bytes.as_slice()),
+            (PAYLOAD_ENTRY, ciphertext.as_slice()),
+        ] {
+            zip.start_file(name, options).map_err(|e| e.to_string())?;
+            zip.write_all(bytes).map_err(|e| e.to_string())?;
+        }
+        zip.finish().map_err(|e| e.to_string())?;
+    }
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist_noclobber(dest).map_err(|e| e.to_string())?;
+
+    let manifest_val = serde_json::to_value(manifest).unwrap_or(json!({}));
+    Ok((header, manifest_val))
+}
+
+pub(crate) fn read_archive_envelope(
+    path: &std::path::Path,
+) -> Result<EncryptedArchiveEnvelope, String> {
+    let mut archive = open_archive(path)?;
+    let outer_entries = validate_zip_entries(&mut archive)?;
+
+    let header_bytes = read_entry(&mut archive, HEADER_ENTRY, MAX_METADATA_BYTES)?;
+    let manifest_bytes = read_entry(&mut archive, MANIFEST_ENTRY, MAX_METADATA_BYTES)?;
+    let ciphertext = read_entry(&mut archive, PAYLOAD_ENTRY, MAX_PAYLOAD_BYTES)?;
+
+    let header: Value = serde_json::from_slice(&header_bytes)
+        .map_err(|e| format!("Invalid archive header JSON: {e}"))?;
+    let manifest: Value = serde_json::from_slice(&manifest_bytes)
+        .map_err(|e| format!("Invalid archive manifest JSON: {e}"))?;
+
+    let format = header.get("format").and_then(Value::as_str).unwrap_or("");
+    if format != ARCHIVE_FORMAT {
+        return Err(format!(
+            "Unsupported .latticebrain archive format: {format}"
+        ));
+    }
+    let version = header
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "Missing archive format_version.".to_string())?;
+    if version != ARCHIVE_FORMAT_VERSION {
+        return Err(format!(
+            "Unsupported .latticebrain archive format version: {version}"
+        ));
+    }
+
+    let expected_manifest_sha = header
+        .get("manifest_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let actual_manifest_sha = sha256_hex(&manifest_bytes);
+    if !ct_eq(
+        expected_manifest_sha.as_bytes(),
+        actual_manifest_sha.as_bytes(),
+    ) {
+        return Err("Archive integrity check failed: manifest checksum mismatch.".into());
+    }
+    let expected_payload_sha = header
+        .get("payload_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let actual_payload_sha = sha256_hex(&ciphertext);
+    if !ct_eq(
+        expected_payload_sha.as_bytes(),
+        actual_payload_sha.as_bytes(),
+    ) {
+        return Err("Archive integrity check failed: encrypted payload checksum mismatch.".into());
+    }
+
+    Ok(EncryptedArchiveEnvelope {
+        header,
+        manifest,
+        ciphertext,
+        outer_entries,
+    })
+}
+
+fn verify_header_signature(header: &Value) -> Result<bool, String> {
+    let Some(sig_obj) = header.get("signature").and_then(Value::as_object) else {
+        return Ok(false);
+    };
+    let pub_b64 = sig_obj
+        .get("public_key")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Archive signature missing public_key.".to_string())?;
+    let sig_b64 = sig_obj
+        .get("signature")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Archive signature missing signature bytes.".to_string())?;
+    let pub_raw = decode_b64_key32(pub_b64)?;
+    let verifying = VerifyingKey::from_bytes(&pub_raw)
+        .map_err(|e| format!("Invalid archive signer key: {e}"))?;
+    let sig_bytes = URL_SAFE_NO_PAD
+        .decode(sig_b64.trim())
+        .or_else(|_| STANDARD.decode(sig_b64.trim()))
+        .map_err(|e| format!("Invalid archive signature encoding: {e}"))?;
+    if sig_bytes.len() != 64 {
+        return Err("Invalid archive signature length.".into());
+    }
+    let mut sig_arr = [0u8; 64];
+    sig_arr.copy_from_slice(&sig_bytes);
+    let signature = Signature::from_bytes(&sig_arr);
+    let msg = format!(
+        "{}|{}|{}|{}|{}",
+        header.get("format").and_then(Value::as_str).unwrap_or(""),
+        header
+            .get("format_version")
+            .and_then(Value::as_u64)
+            .unwrap_or(0),
+        header
+            .get("manifest_sha256")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+        header
+            .get("payload_sha256")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+        header.get("mac").and_then(Value::as_str).unwrap_or(""),
+    );
+    verifying
+        .verify(msg.as_bytes(), &signature)
+        .map_err(|_| "Archive signature verification failed.".to_string())?;
+    Ok(true)
+}
+
+fn kdf_parameter(params: Option<&Value>, key: &str, default: u32) -> Result<u32, String> {
+    match params {
+        None => Ok(default),
+        Some(Value::Object(params)) => match params.get(key) {
+            None => Ok(default),
+            Some(value) => value
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or_else(|| format!("Invalid archive KDF parameter: {key}")),
+        },
+        Some(_) => Err("Invalid archive KDF parameters.".into()),
+    }
+}
+
+pub(crate) fn verify_and_decrypt_archive(
+    path: &std::path::Path,
+    passphrase: Option<&str>,
+    identity: &DeviceIdentity,
+) -> Result<DecryptedArchive, String> {
+    let envelope = read_archive_envelope(path)?;
+    let signature_verified = verify_header_signature(&envelope.header)?;
+
+    let encryption = envelope
+        .header
+        .get("encryption")
+        .and_then(Value::as_str)
+        .unwrap_or("passphrase");
+
+    let salt_b64 = envelope
+        .header
+        .get("salt")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Missing archive salt.".to_string())?;
+    let nonce_b64 = envelope
+        .header
+        .get("nonce")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Missing archive nonce.".to_string())?;
+    let mac_b64 = envelope
+        .header
+        .get("mac")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Missing archive authentication tag.".to_string())?;
+
+    let salt = URL_SAFE_NO_PAD
+        .decode(salt_b64)
+        .map_err(|_| "Invalid archive salt.".to_string())?;
+    let nonce_vec = URL_SAFE_NO_PAD
+        .decode(nonce_b64)
+        .map_err(|_| "Invalid archive nonce.".to_string())?;
+    let mac_vec = URL_SAFE_NO_PAD
+        .decode(mac_b64)
+        .map_err(|_| "Invalid archive authentication tag.".to_string())?;
+    if nonce_vec.len() != 16 || mac_vec.len() != 32 {
+        return Err("Corrupt archive cryptographic framing lengths.".into());
+    }
+    let mut nonce = [0u8; 16];
+    nonce.copy_from_slice(&nonce_vec);
+
+    let mut key_material = [0u8; 64];
+    match encryption {
+        "passphrase" => {
+            let passphrase = passphrase.unwrap_or_default();
+            if passphrase.is_empty() {
+                return Err(
+                    "A passphrase is required to decrypt this .latticebrain archive.".into(),
+                );
+            }
+            let kdf = envelope
+                .header
+                .get("kdf")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let params = envelope.header.get("kdf_params");
+            match kdf {
+                "scrypt" => {
+                    let n = kdf_parameter(params, "n", SCRYPT_N_V1_LEGACY)?;
+                    let r = kdf_parameter(params, "r", SCRYPT_R)?;
+                    let p = kdf_parameter(params, "p", SCRYPT_P)?;
+                    scrypt_kdf(passphrase.as_bytes(), &salt, n, r, p, &mut key_material)?;
+                }
+                "pbkdf2-hmac-sha256" => {
+                    let iterations = kdf_parameter(params, "iterations", PBKDF2_V2_ITERATIONS)?;
+                    if !(MIN_PBKDF2_ITERATIONS..=MAX_PBKDF2_ITERATIONS).contains(&iterations) {
+                        return Err(format!(
+                            "Unsupported PBKDF2-HMAC-SHA256 iteration count: {iterations}"
+                        ));
+                    }
+                    pbkdf2_hmac_sha256(passphrase.as_bytes(), &salt, iterations, &mut key_material);
+                }
+                _ => return Err(format!("Unsupported archive KDF: {kdf}")),
+            }
+        }
+        "recipient_public_key" => {
+            let eph_b64 = envelope
+                .header
+                .get("ephemeral_public_key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "Missing ephemeral_public_key in sealed archive.".to_string())?;
+            let eph_pub = decode_b64_key32(eph_b64)?;
+            let (scalar, recipient_pub) = identity_x25519_keypair(identity);
+            let shared = x25519_scalarmult(&scalar, &eph_pub);
+            let mut hkdf_salt = Vec::with_capacity(64);
+            hkdf_salt.extend_from_slice(&eph_pub);
+            hkdf_salt.extend_from_slice(&recipient_pub);
+            hkdf_sha256(&shared, &hkdf_salt, HKDF_INFO_SEALED, &mut key_material);
+        }
+        other => {
+            return Err(format!("Unsupported archive encryption mode: {other}"));
+        }
+    }
+
+    let mut enc_key = [0u8; 32];
+    let mut mac_key = [0u8; 32];
+    enc_key.copy_from_slice(&key_material[..32]);
+    mac_key.copy_from_slice(&key_material[32..]);
+
+    let binding = header_mac_binding(&envelope.header)?;
+    let expected_mac = compute_envelope_mac(&mac_key, &binding, &nonce, &envelope.ciphertext);
+    if !ct_eq(&expected_mac, &mac_vec) {
+        return Err(
+            "Archive authentication failed: invalid passphrase/key or tampered archive bytes."
+                .into(),
+        );
+    }
+
+    let plaintext = xor_keystream(&enc_key, &nonce, &envelope.ciphertext);
+    let expected_plain_sha = envelope
+        .manifest
+        .get("checksums")
+        .and_then(|c| c.get("plaintext_zip_sha256"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if !expected_plain_sha.is_empty() {
+        let actual_plain_sha = sha256_hex(&plaintext);
+        if !ct_eq(expected_plain_sha.as_bytes(), actual_plain_sha.as_bytes()) {
+            return Err("Archive plaintext checksum mismatch after decryption.".into());
+        }
+    }
+
+    if plaintext.starts_with(b"PK") {
+        let cursor = Cursor::new(&plaintext);
+        let mut inner_zip = open_zip(cursor)
+            .map_err(|e| format!("Decrypted inner archive payload is corrupt: {e}"))?;
+        let _ = validate_zip_entries(&mut inner_zip)?;
+    }
+
+    Ok(DecryptedArchive {
+        header: envelope.header,
+        manifest: envelope.manifest,
+        plaintext,
+        signature_verified,
+        outer_entries: envelope.outer_entries,
+    })
+}
+
+#[cfg(test)]
+#[path = "crypto_tests.rs"]
+mod tests;

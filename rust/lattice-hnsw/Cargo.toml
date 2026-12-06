@@ -1,0 +1,15 @@
+[package]
+name = "lattice-hnsw"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+lattice-core = { workspace = true }
+
+[lints]

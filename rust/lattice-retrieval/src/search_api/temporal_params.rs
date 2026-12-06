@@ -1,7 +1,7 @@
 use axum::response::Response;
 
 use super::{literal_error, optional, FieldSpec, Kind, Model, Query};
-use crate::temporal::{SortBy, TemporalRanking};
+use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
 
 pub(crate) const SORT_BY_EXPECTED: &str = "'relevance', 'newest' or 'auto'";
 

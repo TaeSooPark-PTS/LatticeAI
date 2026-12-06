@@ -1,0 +1,42 @@
+[package]
+name = "lattice-platform-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lattice-inference = { workspace = true }
+lattice-store = { workspace = true }
+lattice-platform-state.workspace = true
+lattice-resource = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true, features = ["ws"] }
+rusqlite = { workspace = true }
+reqwest = { workspace = true }
+lattice-core = { workspace = true }
+lattice-audit = { workspace = true }
+lattice-auth = { path = "../lattice-auth" }
+lattice-base = { workspace = true }
+lattice-governance-core = { workspace = true }
+lattice-render = { workspace = true }
+lattice-ipc = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-sys = { workspace = true }
+tower-http = { version = "=0.7.1", features = ["fs"] }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
+futures-core = { workspace = true }
+fancy-regex = { workspace = true }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+libc = { workspace = true }
+
+tempfile = { workspace = true }
+
+[dev-dependencies]
+tokio-tungstenite = { workspace = true }
+reqwest = { workspace = true, default-features = false, features = ["json"] }
+
+[lints]

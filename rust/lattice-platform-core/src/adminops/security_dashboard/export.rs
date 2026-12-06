@@ -1,0 +1,307 @@
+use axum::extract::State;
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::Response;
+use serde_json::{json, Map, Value};
+
+use crate::{adminops::admin::detail_status, adminops::admin::now_iso};
+use lattice_audit::audit::build_sensitivity_report;
+use lattice_base::redact::{redact_secret_text, redact_structure};
+
+use super::*;
+
+pub(crate) async fn security_export(
+    State(state): State<SecurityState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Response, Response> {
+    let (admin, _) = require_admin(&state, &headers)?;
+    let parsed = if body.is_empty() {
+        Map::new()
+    } else {
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        }
+    };
+    let scope = parsed
+        .get("scope")
+        .and_then(Value::as_str)
+        .unwrap_or("events")
+        .to_ascii_lowercase();
+    let fmt = parsed
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or("json")
+        .to_ascii_lowercase();
+    let rows = match scope.as_str() {
+        "events" => events(&state),
+        "users" => summarize_user_risk(&history(&state), &file_events(&state))
+            .into_iter()
+            .map(Value::Object)
+            .collect(),
+        "files" => file_events(&state),
+        "overview" => {
+            let report = build_sensitivity_report(&history(&state));
+            vec![report.get("summary").cloned().unwrap_or(json!({}))]
+        }
+        _ => {
+            return Err(detail_status(
+                StatusCode::BAD_REQUEST,
+                "지원하지 않는 scope입니다.",
+            ))
+        }
+    };
+    log_view(
+        &state,
+        &admin.email,
+        "export",
+        &format!("{scope}:{fmt}"),
+        "export",
+    );
+
+    match fmt.as_str() {
+        "json" => {
+            let body = serde_json::to_string_pretty(&redact_structure(&json!(rows)))
+                .unwrap_or_else(|_| "[]".into());
+            Ok(attachment(
+                StatusCode::OK,
+                "application/json; charset=utf-8",
+                &format!("security_{scope}.json"),
+                body.into_bytes(),
+            ))
+        }
+        "csv" => {
+            let bytes = csv_dump(&rows);
+            Ok(attachment(
+                StatusCode::OK,
+                "text/csv; charset=utf-8",
+                &format!("security_{scope}.csv"),
+                bytes,
+            ))
+        }
+        "excel" | "xlsx" => {
+            if rows_have_non_scalar(&rows) {
+                return Ok(plain_500());
+            }
+            let bytes = excel_native(&rows)?;
+            Ok(attachment(
+                StatusCode::OK,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                &format!("security_{scope}.xlsx"),
+                bytes,
+            ))
+        }
+        "pdf" => {
+            let bytes = minimal_pdf("Lattice AI Security Report", &rows);
+            Ok(attachment(
+                StatusCode::OK,
+                "application/pdf",
+                &format!("security_{scope}.pdf"),
+                bytes,
+            ))
+        }
+        "txt" => {
+            let lines: Vec<String> = rows
+                .iter()
+                .map(|r| {
+                    serde_json::to_string(&redact_structure(r)).unwrap_or_else(|_| "{}".into())
+                })
+                .collect();
+            Ok(attachment(
+                StatusCode::OK,
+                "text/plain; charset=utf-8",
+                &format!("security_{scope}.txt"),
+                lines.join("\n").into_bytes(),
+            ))
+        }
+        _ => Err(detail_status(
+            StatusCode::BAD_REQUEST,
+            "지원하지 않는 포맷입니다.",
+        )),
+    }
+}
+
+fn rows_have_non_scalar(rows: &[Value]) -> bool {
+    rows.iter().any(|r| {
+        r.as_object()
+            .map(|o| {
+                o.values()
+                    .any(|v| matches!(v, Value::Array(_) | Value::Object(_)))
+            })
+            .unwrap_or(false)
+    })
+}
+
+fn excel_native(rows: &[Value]) -> Result<Vec<u8>, Response> {
+    let headers = sheet_headers(rows);
+    let mut table: Vec<Vec<lattice_render::Cell>> = Vec::with_capacity(rows.len() + 1);
+    table.push(
+        headers
+            .iter()
+            .map(|h| lattice_render::Cell::Text(h.clone()))
+            .collect(),
+    );
+    for r in rows {
+        let obj = r.as_object();
+        table.push(
+            headers
+                .iter()
+                .map(|h| {
+                    let v = obj.and_then(|o| o.get(h)).cloned().unwrap_or(Value::Null);
+                    match v {
+                        Value::Null => lattice_render::Cell::Empty,
+                        Value::Number(n) => n
+                            .as_f64()
+                            .map(lattice_render::Cell::Number)
+                            .unwrap_or_else(|| lattice_render::Cell::Text(n.to_string())),
+                        Value::Bool(b) => {
+                            lattice_render::Cell::Text(if b { "true" } else { "false" }.into())
+                        }
+                        Value::String(s) => lattice_render::Cell::Text(redact_secret_text(&s)),
+                        other => lattice_render::Cell::Text(other.to_string()),
+                    }
+                })
+                .collect(),
+        );
+    }
+    lattice_render::render_xlsx("security_export", &table)
+        .map_err(|e| detail_status(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()))
+}
+
+fn sheet_headers(rows: &[Value]) -> Vec<String> {
+    let mut headers = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for r in rows {
+        if let Some(obj) = r.as_object() {
+            for k in obj.keys() {
+                if seen.insert(k.clone()) {
+                    headers.push(k.clone());
+                }
+            }
+        }
+    }
+    headers
+}
+
+fn csv_dump(rows: &[Value]) -> Vec<u8> {
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let headers = sheet_headers(rows);
+    let mut out = String::new();
+    out.push_str(&headers.join(","));
+    out.push_str("\r\n");
+    for r in rows {
+        let obj = r.as_object();
+        let cells: Vec<String> = headers
+            .iter()
+            .map(|h| {
+                let v = obj.and_then(|o| o.get(h)).cloned().unwrap_or(Value::Null);
+                let sanitized = redact_structure(&v);
+                csv_escape(&value_cell(&sanitized))
+            })
+            .collect();
+        out.push_str(&cells.join(","));
+        out.push_str("\r\n");
+    }
+    out.into_bytes()
+}
+
+fn value_cell(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
+        Value::Number(n) => n.to_string(),
+        Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|item| match item {
+                    Value::String(s) => format!("'{s}'"),
+                    other => value_cell(other),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Object(map) => format!(
+            "{{{}}}",
+            map.iter()
+                .map(|(k, val)| format!("'{k}': {}", value_cell(val)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+fn minimal_pdf(title: &str, rows: &[Value]) -> Vec<u8> {
+    let generated = now_iso();
+    let mut text = format!("Generated: {generated}\n\n");
+    for row in rows.iter().take(50) {
+        text.push_str(&serde_json::to_string(&redact_structure(row)).unwrap_or_default());
+        text.push('\n');
+    }
+    lattice_render::render_pdf(title, &text).unwrap_or_default()
+}
+
+pub(crate) fn utf8_json(status: StatusCode, body: String) -> Response {
+    json_response_typed(
+        status,
+        "application/json; charset=utf-8",
+        body.into_bytes(),
+        None,
+    )
+}
+
+fn attachment(status: StatusCode, content_type: &str, filename: &str, body: Vec<u8>) -> Response {
+    json_response_typed(
+        status,
+        content_type,
+        body,
+        Some((
+            header::CONTENT_DISPOSITION,
+            HeaderValue::from_str(&format!("attachment; filename={filename}"))
+                .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+        )),
+    )
+}
+
+fn plain_500() -> Response {
+    json_response_typed(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "text/plain; charset=utf-8",
+        b"Internal Server Error".to_vec(),
+        None,
+    )
+}
+
+fn json_response_typed(
+    status: StatusCode,
+    content_type: &str,
+    body: Vec<u8>,
+    extra: Option<(header::HeaderName, HeaderValue)>,
+) -> Response {
+    let mut builder = Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, content_type);
+    if let Some((name, value)) = extra {
+        builder = builder.header(name, value);
+    }
+    builder
+        .body(axum::body::Body::from(body))
+        .unwrap_or_else(|_| Response::new(axum::body::Body::empty()))
+}

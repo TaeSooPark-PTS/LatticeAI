@@ -12,10 +12,12 @@ pub fn bridge_configured() -> bool {
 }
 
 fn client() -> Result<reqwest::Client, ToolError> {
-    reqwest::Client::builder()
-        .timeout(BRIDGE_TIMEOUT)
-        .build()
-        .map_err(|err| ToolError::tool(format!("failed to build bridge client: {err}")))
+    lattice_inference::http_client::HttpClientSpec::new(
+        lattice_inference::http_client::HttpPurpose::LocalBridge,
+    )
+    .timeout(BRIDGE_TIMEOUT)
+    .build()
+    .map_err(|err| ToolError::tool(err.to_string()))
 }
 
 async fn decode(response: reqwest::Response, route: &str) -> Result<Value, ToolError> {

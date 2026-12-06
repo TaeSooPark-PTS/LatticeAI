@@ -4,9 +4,9 @@ use rusqlite::{Connection, ToSql, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::db::CoreError;
-use crate::pytext::safe_loads;
 use crate::read::NodeRow;
+use lattice_base::pytext::safe_loads;
+use lattice_store::CoreError;
 
 const KO_PARTICLES: [&str; 28] = [
     "에서", "으로", "에게", "부터", "까지", "처럼", "대한", "관한", "하는", "하고", "하며", "이고",

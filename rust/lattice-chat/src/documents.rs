@@ -318,7 +318,7 @@ pub struct DocumentPreparation {
 
 impl DocumentPreparation {
     pub fn graph_markdown(&self) -> String {
-        crate::pyvalue::field(
+        lattice_chat_core::pyvalue::field(
             self.retrieval.as_ref().unwrap_or(&Value::Null),
             "context_markdown",
         )
@@ -337,14 +337,14 @@ impl DocumentPreparation {
         self.retrieval
             .as_ref()
             .and_then(|retrieval| retrieval.get("context_quality"))
-            .filter(|quality| crate::pyvalue::truthy(quality))
+            .filter(|quality| lattice_chat_core::pyvalue::truthy(quality))
     }
 
     pub fn assembly_trace(&self) -> Option<&Value> {
         self.retrieval
             .as_ref()
             .and_then(|retrieval| retrieval.get("trace"))
-            .filter(|trace| crate::pyvalue::truthy(trace))
+            .filter(|trace| lattice_chat_core::pyvalue::truthy(trace))
     }
 }
 
@@ -386,22 +386,23 @@ pub fn prepare_for(
             )
         }),
     };
-    let request = lattice_retrieval::docgen_context::DocumentContextRequest {
+    let request = lattice_retrieval_engine::docgen_context::DocumentContextRequest {
         query: message.to_string(),
         max_results: 10,
         max_hops: 2,
-        scope: lattice_retrieval::service::Scope {
+        scope: lattice_retrieval_engine::service::Scope {
             allowed_workspaces,
             include_legacy_global: false,
         },
         now_secs,
-        temporal: Some(lattice_retrieval::temporal::TemporalRanking::from_env()),
+        temporal: Some(lattice_retrieval_engine::temporal::TemporalRanking::from_env()),
         ..Default::default()
     };
-    let Ok(retrieval) = lattice_retrieval::retrieve_context_for_generation(conn, &request) else {
+    let Ok(retrieval) = lattice_retrieval_engine::retrieve_context_for_generation(conn, &request)
+    else {
         return prepared;
     };
-    let graph_context = crate::pyvalue::field(&retrieval, "context_markdown");
+    let graph_context = lattice_chat_core::pyvalue::field(&retrieval, "context_markdown");
     if !graph_context.is_empty() {
         prepared
             .context

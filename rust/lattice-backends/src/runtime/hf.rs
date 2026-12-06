@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -14,8 +15,8 @@ pub const HF_SHA256_ENV: &str = "LATTICEAI_HF_SHA256";
 pub const HF_REQUIRE_SHA256_ENV: &str = "LATTICEAI_HF_REQUIRE_SHA256";
 pub const MANAGED_REVISION_FILE: &str = ".lattice-hf-revision";
 pub const DEFAULT_HF_ENDPOINT: &str = "https://huggingface.co";
-pub const GGUF_QUANT_PREFERENCE: [&str; 7] = [
-    "q4_k_m", "q4_0", "mxfp4", "q4_k_s", "q3_k_m", "q2_k", "q8_0",
+pub const GGUF_QUANT_PREFERENCE: [&str; 8] = [
+    "q4_k_m", "q4_0", "iq4_xs", "mxfp4", "q4_k_s", "q3_k_m", "q2_k", "q8_0",
 ];
 const AUXILIARY_GGUF_PREFIXES: [&str; 4] = ["mmproj-", "mtp-", "dflash-", "eagle3-"];
 const WEIGHT_SUFFIXES: [&str; 4] = [".safetensors", ".bin", ".gguf", ".onnx"];
@@ -283,6 +284,120 @@ pub fn hf_model_dir(home: &Path, repo_id: &str, env: EnvLookup<'_>) -> PathBuf {
     }
 }
 
+fn is_secondary_gguf_shard(base: &str) -> bool {
+    let Some(stem) = base.strip_suffix(".gguf") else {
+        return false;
+    };
+    let Some((prefix, _total)) = stem.rsplit_once("-of-") else {
+        return false;
+    };
+    let Some((_, index)) = prefix.rsplit_once('-') else {
+        return false;
+    };
+    index.len() == 5 && index.bytes().all(|byte| byte.is_ascii_digit()) && index != "00001"
+}
+
+pub fn is_lora_gguf(filename: &str) -> bool {
+    let base = Path::new(filename)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    base.ends_with(".gguf") && (base.contains("lora") || base.contains("multilingual-fix"))
+}
+
+fn read_u32_le(buf: &[u8], cursor: &mut usize) -> Option<u32> {
+    let end = cursor.checked_add(4)?;
+    let bytes: [u8; 4] = buf.get(*cursor..end)?.try_into().ok()?;
+    *cursor = end;
+    Some(u32::from_le_bytes(bytes))
+}
+
+fn read_u64_le(buf: &[u8], cursor: &mut usize) -> Option<u64> {
+    let end = cursor.checked_add(8)?;
+    let bytes: [u8; 8] = buf.get(*cursor..end)?.try_into().ok()?;
+    *cursor = end;
+    Some(u64::from_le_bytes(bytes))
+}
+
+fn read_gguf_str<'a>(buf: &'a [u8], cursor: &mut usize) -> Option<&'a str> {
+    let len = usize::try_from(read_u64_le(buf, cursor)?).ok()?;
+    let end = cursor.checked_add(len)?;
+    let text = std::str::from_utf8(buf.get(*cursor..end)?).ok()?;
+    *cursor = end;
+    Some(text)
+}
+
+fn gguf_scalar_len(vtype: u32) -> Option<usize> {
+    match vtype {
+        0 | 1 | 7 => Some(1),
+        2 | 3 => Some(2),
+        4..=6 => Some(4),
+        10..=12 => Some(8),
+        _ => None,
+    }
+}
+
+pub fn gguf_header_is_lora(path: &Path) -> bool {
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = vec![0u8; 16_384];
+    let Ok(n) = file.read(&mut buf) else {
+        return false;
+    };
+    let buf = &buf[..n];
+    if buf.len() < 24 || &buf[..4] != b"GGUF" {
+        return false;
+    }
+    let mut cursor = 4usize;
+    let Some(version) = read_u32_le(buf, &mut cursor) else {
+        return false;
+    };
+    if !(2..=3).contains(&version) {
+        return false;
+    }
+    if read_u64_le(buf, &mut cursor).is_none() {
+        return false;
+    }
+    let Some(kv_count) = read_u64_le(buf, &mut cursor) else {
+        return false;
+    };
+    for _ in 0..kv_count.min(32) {
+        let Some(key) = read_gguf_str(buf, &mut cursor) else {
+            break;
+        };
+        let Some(vtype) = read_u32_le(buf, &mut cursor) else {
+            break;
+        };
+        if vtype == 8 {
+            let Some(value) = read_gguf_str(buf, &mut cursor) else {
+                break;
+            };
+            if (key == "general.type" && value.eq_ignore_ascii_case("adapter"))
+                || (key == "adapter.type" && value.eq_ignore_ascii_case("lora"))
+            {
+                return true;
+            }
+        } else if let Some(size) = gguf_scalar_len(vtype) {
+            let Some(next) = cursor.checked_add(size) else {
+                break;
+            };
+            if next > buf.len() {
+                break;
+            }
+            cursor = next;
+        } else {
+            break;
+        }
+    }
+    false
+}
+
+pub fn is_lora_path(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "gguf")
+        && (is_lora_gguf(&path.to_string_lossy()) || gguf_header_is_lora(path))
+}
+
 pub fn is_auxiliary_gguf(filename: &str) -> bool {
     let base = Path::new(filename)
         .file_name()
@@ -292,6 +407,8 @@ pub fn is_auxiliary_gguf(filename: &str) -> bool {
         .iter()
         .any(|prefix| base.starts_with(prefix))
         || base.contains("imatrix")
+        || is_lora_gguf(&base)
+        || is_secondary_gguf_shard(&base)
 }
 
 fn has_extension(dir: &Path, suffix: &str) -> bool {
@@ -432,6 +549,7 @@ pub fn resolve_local_model(
         walk_files(&managed).iter().any(|path| {
             path.extension().is_some_and(|ext| ext == "gguf")
                 && !is_auxiliary_gguf(&path.to_string_lossy())
+                && !is_lora_path(path)
         })
     } else {
         looks_like_model_dir(&managed) && shards_complete(&managed)
@@ -443,7 +561,18 @@ pub fn model_ready(home: &Path, repo_id: &str, provider: &str, env: EnvLookup<'_
     resolve_local_model(home, repo_id, provider, env).is_some()
 }
 
+pub fn companion_lora(dir: &Path) -> Option<PathBuf> {
+    walk_files(dir).into_iter().find(|path| is_lora_path(path))
+}
+
 pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    preferred_gguf_for_budget(dir, 0)
+}
+
+pub fn preferred_gguf_for_budget(
+    dir: &Path,
+    budget_bytes: u64,
+) -> Option<(PathBuf, Option<PathBuf>)> {
     let ggufs: Vec<PathBuf> = walk_files(dir)
         .into_iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "gguf"))
@@ -455,11 +584,25 @@ pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
     };
     let primary: Vec<&PathBuf> = ggufs
         .iter()
-        .filter(|path| !is_auxiliary_gguf(&name(path)))
+        .filter(|path| !is_auxiliary_gguf(&name(path)) && !is_lora_path(path))
         .collect();
-    let chosen = GGUF_QUANT_PREFERENCE
+    if primary.is_empty() {
+        return None;
+    }
+    let candidates: Vec<super::fit_planner::GgufCandidate> = primary
         .iter()
-        .find_map(|pref| primary.iter().find(|path| name(path).contains(pref)))
+        .map(|path| super::fit_planner::GgufCandidate {
+            filename: name(path),
+            size_bytes: std::fs::metadata(path)
+                .ok()
+                .map(|meta| meta.len())
+                .filter(|&len| len > 0),
+        })
+        .collect();
+    let chosen_name = super::fit_planner::select_gguf_for_budget(&candidates, budget_bytes)
+        .map(|candidate| candidate.filename.as_str());
+    let chosen = chosen_name
+        .and_then(|target| primary.iter().find(|path| name(path) == target))
         .or_else(|| primary.first())
         .map(|path| (*path).clone())?;
     let mmproj = ggufs
@@ -643,6 +786,54 @@ mod tests {
         assert!(model.ends_with("model-Q4_K_M.gguf"));
         assert!(mmproj.is_some_and(|path| path.ends_with("mmproj-model-f16.gguf")));
         assert!(is_auxiliary_gguf("mtp-model.gguf"));
+        assert!(is_auxiliary_gguf(
+            "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+        ));
+        assert!(!is_auxiliary_gguf(
+            "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+        ));
+    }
+
+    fn write_minimal_lora_gguf(path: &Path) {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"GGUF");
+        bytes.extend_from_slice(&3u32.to_le_bytes());
+        bytes.extend_from_slice(&0u64.to_le_bytes());
+        bytes.extend_from_slice(&2u64.to_le_bytes());
+        for (key, value) in [("general.type", "adapter"), ("adapter.type", "lora")] {
+            bytes.extend_from_slice(&(key.len() as u64).to_le_bytes());
+            bytes.extend_from_slice(key.as_bytes());
+            bytes.extend_from_slice(&8u32.to_le_bytes());
+            bytes.extend_from_slice(&(value.len() as u64).to_le_bytes());
+            bytes.extend_from_slice(value.as_bytes());
+        }
+        std::fs::write(path, bytes).expect("lora gguf");
+    }
+
+    #[test]
+    fn companion_lora_detects_adapter_headers_and_excludes_from_primary_gguf() {
+        let dir = tempfile::tempdir().expect("dir");
+        let sub = dir.path().join("UD-IQ4_XS");
+        std::fs::create_dir_all(&sub).expect("sub");
+        std::fs::write(
+            sub.join("Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+            b"weights",
+        )
+        .expect("shard1");
+        std::fs::write(
+            sub.join("Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"),
+            b"weights2",
+        )
+        .expect("shard2");
+        std::fs::write(dir.path().join("mmproj-BF16.gguf"), b"vision").expect("mmproj");
+        let adapter = dir.path().join("custom-script-fix.gguf");
+        write_minimal_lora_gguf(&adapter);
+        assert!(gguf_header_is_lora(&adapter));
+        assert!(is_lora_gguf("qwen4-35b-a3b-multilingual-fix.gguf"));
+        assert_eq!(companion_lora(dir.path()), Some(adapter));
+        let (primary, mmproj) = preferred_gguf(dir.path()).expect("primary");
+        assert!(primary.ends_with("Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"));
+        assert!(mmproj.is_some_and(|p| p.ends_with("mmproj-BF16.gguf")));
     }
 
     #[test]

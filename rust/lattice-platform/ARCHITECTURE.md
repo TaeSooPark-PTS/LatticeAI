@@ -43,6 +43,18 @@ each is named in the relevant `mod.rs`: `governance` writes through
 `modelops`' setup reads its own catalog's host probe, and `adminops`' two
 readers share `admin`'s one audit writer.
 
+The model catalog obtains memory, CPU topology and OS identity from one `lattice-sys` snapshot per host probe. Platform-specific code in that crate reads system interfaces directly. The snapshot's fingerprint includes the storage device of the data directory. The catalog still owns the response shape, package-manager lookup and connectivity check.
+
+`GET /local/sysinfo` also reads the host through `lattice-sys`. CPU load is the busy share of two CPU tick samples 250 ms apart, and RAM use is total memory minus available memory. It no longer runs `top` or `vm_stat`, so it reports load on Linux and Windows as well as macOS. A platform without these readings still gets zeros and an `error` field.
+
+## Platform crate ownership
+
+The host mounts archive, sharing, network-boundary and voice routes from `lattice-platform-knowledge`. The crate applies organization policy before sharing, stages imports in the review queue, and calls the existing graph writer on approval. After restoring a database it calls the host's cache invalidation hook. Archive formats, key files and sidecar locations use the existing layout.
+
+`lattice-platform-state` owns the shared workspace store, skill registry helpers, permission resolver, review ledger, review HTTP helpers, device identity, and storage/backup health probes. Organization governance policies (`org_policy`) live in `lattice-audit`, and the common HTTP response helpers live in `lattice-auth`. Both the knowledge routes and the review/admin handlers use these lower-layer crates directly, so they share the same writer and probes for a data directory without L3-to-L3 dependencies.
+
+`lattice-platform-core` owns workspace, admin, shell and model routes and no longer depends on `lattice-platform-knowledge` at compile time. The tool surface and agent-backed governance handlers remain in `lattice-platform`, which depends on `lattice-platform-state` directly and no longer depends on `lattice-platform-core` at compile time.
+
 ## Product surface vs kernel vs truth
 
 | crate | question | example |
@@ -54,7 +66,7 @@ readers share `admin`'s one audit writer.
 A handler here that re-derives "is this allowed" has forked
 `lattice_agent::kernel::permission`. A module here that opens the graph directly
 has become a second writer. Both are the failure this boundary exists to
-prevent. Inference can use direct provider HTTP or the host's allowlisted worker seam. The Python worker covers ASR and selected parsing/compute; `lattice-render` owns native document export, and the host wires ONNX retrieval through `lattice-rag`. The native computer-use routes receive a host-provided actuator; they do not forward pointer actions to the worker.
+prevent. Inference can use direct provider HTTP or the host's allowlisted worker seam. Document imports enter through `lattice-ingest`. Its handlers call `lattice-ingest-core` for native parsing and incremental sync. `lattice-render` owns document export, and the host wires ONNX retrieval through `lattice-rag`. The native computer-use routes receive a host-provided actuator; they do not forward pointer actions to the worker.
 
 ## Where do I add…
 
@@ -91,11 +103,4 @@ rather than growing writers of their own.
 
 ## Public API Surface (14.1.1)
 
-`src/lib.rs` exposes only the seven canonical domain modules (`adminops`,
-`governance`, `knowledge`, `modelops`, `shell`, `toolsurface`, `workspaceos`)
-and `VERSION`. Every caller across `lattice-host`, `lattice-chat`, and
-integration tests imports directly from canonical domain paths (e.g.,
-`lattice_platform::adminops::admin`,
-`lattice_platform::workspaceos::workspace`). Shared HTTP JSON reply, FastAPI 422
-validation envelope, localized message detail, and UTC timestamp helpers live in
-crate-internal `crate::http_reply` (`src/http_reply.rs`).
+`lattice-platform`'s `src/lib.rs` exposes its own `governance` and `toolsurface` domain modules and `VERSION`. The agent-free domain modules (`adminops`, `modelops`, `shell`, `workspaceos`) are imported directly from `lattice-platform-core`, and the knowledge routes (`multimodal`, `network`, `network_boundary`, `portability`, `voice`) are imported directly from `lattice-platform-knowledge`. Shared HTTP JSON reply, FastAPI 422 validation envelope, localized message detail, and UTC timestamp helpers live in `lattice_auth::http_reply`.

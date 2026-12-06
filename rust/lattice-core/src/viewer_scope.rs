@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use rusqlite::Connection;
 
-use crate::db::CoreError;
+use lattice_store::CoreError;
 
 pub const VIEWER_SCOPE_PREFIX: &str = "\u{1f}viewer:";
 pub const CONVERSATION_NODE_TYPES: [&str; 3] = ["Chat", "Message", "AIResponse"];

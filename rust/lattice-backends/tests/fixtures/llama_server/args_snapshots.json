@@ -1,0 +1,307 @@
+[
+  {
+    "name": "default_plan_on_pinned_build",
+    "help": "9270",
+    "plan": {
+      "model_file": "/models/qwen.gguf",
+      "alias": "qwen",
+      "port": 41234,
+      "ctx_tokens": 16384,
+      "gpu_layers": {
+        "mode": "auto"
+      },
+      "flash_attention": "on",
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0"
+    },
+    "args": [
+      "--model",
+      "/models/qwen.gguf",
+      "--alias",
+      "qwen",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41234",
+      "--ctx-size",
+      "16384",
+      "--n-gpu-layers",
+      "auto",
+      "--flash-attn",
+      "on",
+      "--cache-type-k",
+      "q8_0",
+      "--cache-type-v",
+      "q8_0",
+      "--jinja",
+      "--offline",
+      "--no-ui"
+    ],
+    "dropped": []
+  },
+  {
+    "name": "vision_moe_draft_on_pinned_build",
+    "help": "9270",
+    "plan": {
+      "model_file": "/models/moe.gguf",
+      "alias": "moe",
+      "port": 41235,
+      "ctx_tokens": 8192,
+      "gpu_layers": {
+        "mode": "count",
+        "layers": 99
+      },
+      "flash_attention": "auto",
+      "cache_type_k": "f16",
+      "cache_type_v": "f16",
+      "mmproj": "/models/mmproj.gguf",
+      "n_cpu_moe": 12,
+      "parallel": 2,
+      "speculative": {
+        "kind": "draft",
+        "model": "/models/draft.gguf",
+        "max_tokens": 16,
+        "min_tokens": 2
+      }
+    },
+    "args": [
+      "--model",
+      "/models/moe.gguf",
+      "--alias",
+      "moe",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41235",
+      "--ctx-size",
+      "8192",
+      "--n-gpu-layers",
+      "99",
+      "--flash-attn",
+      "auto",
+      "--cache-type-k",
+      "f16",
+      "--cache-type-v",
+      "f16",
+      "--mmproj",
+      "/models/mmproj.gguf",
+      "--n-cpu-moe",
+      "12",
+      "--parallel",
+      "2",
+      "--spec-draft-model",
+      "/models/draft.gguf",
+      "--spec-draft-n-max",
+      "16",
+      "--spec-draft-n-min",
+      "2",
+      "--jinja",
+      "--offline",
+      "--no-ui"
+    ],
+    "dropped": []
+  },
+  {
+    "name": "ngram_on_pinned_build",
+    "help": "9270",
+    "plan": {
+      "model_file": "/m.gguf",
+      "alias": "m",
+      "port": 41236,
+      "ctx_tokens": 4096,
+      "gpu_layers": {
+        "mode": "all"
+      },
+      "flash_attention": "on",
+      "cache_type_k": null,
+      "cache_type_v": null,
+      "speculative": {
+        "kind": "ngram_mod"
+      }
+    },
+    "args": [
+      "--model",
+      "/m.gguf",
+      "--alias",
+      "m",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41236",
+      "--ctx-size",
+      "4096",
+      "--n-gpu-layers",
+      "all",
+      "--flash-attn",
+      "on",
+      "--spec-type",
+      "ngram-mod",
+      "--jinja",
+      "--offline",
+      "--no-ui"
+    ],
+    "dropped": []
+  },
+  {
+    "name": "flash_off_drops_quantized_v_cache",
+    "help": "9270",
+    "plan": {
+      "model_file": "/m.gguf",
+      "alias": "m",
+      "port": 41237,
+      "ctx_tokens": 4096,
+      "gpu_layers": {
+        "mode": "auto"
+      },
+      "flash_attention": "off",
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0"
+    },
+    "args": [
+      "--model",
+      "/m.gguf",
+      "--alias",
+      "m",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41237",
+      "--ctx-size",
+      "4096",
+      "--n-gpu-layers",
+      "auto",
+      "--flash-attn",
+      "off",
+      "--cache-type-k",
+      "q8_0",
+      "--jinja",
+      "--offline",
+      "--no-ui"
+    ],
+    "dropped": [
+      {
+        "option": "cache_type_v",
+        "reason": "a quantized V cache requires flash attention"
+      }
+    ]
+  },
+  {
+    "name": "legacy_build_uses_old_spellings_and_drops_what_it_lacks",
+    "help": "legacy",
+    "plan": {
+      "model_file": "/m.gguf",
+      "alias": "m",
+      "port": 41238,
+      "ctx_tokens": 8192,
+      "gpu_layers": {
+        "mode": "auto"
+      },
+      "flash_attention": "on",
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "speculative": {
+        "kind": "draft",
+        "model": "/d.gguf",
+        "max_tokens": 8,
+        "min_tokens": 0
+      }
+    },
+    "args": [
+      "--model",
+      "/m.gguf",
+      "--alias",
+      "m",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41238",
+      "--ctx-size",
+      "8192",
+      "--n-gpu-layers",
+      "auto",
+      "--flash-attn",
+      "--cache-type-k",
+      "q8_0",
+      "--cache-type-v",
+      "q8_0",
+      "--model-draft",
+      "/d.gguf",
+      "--draft-max",
+      "8",
+      "--draft-min",
+      "0",
+      "--jinja",
+      "--no-webui"
+    ],
+    "dropped": [
+      {
+        "option": "offline",
+        "reason": "not supported by this build"
+      }
+    ]
+  },
+  {
+    "name": "legacy_build_drops_ngram_spec_type",
+    "help": "legacy",
+    "plan": {
+      "model_file": "/m.gguf",
+      "alias": "m",
+      "port": 41239,
+      "ctx_tokens": 8192,
+      "gpu_layers": {
+        "mode": "auto"
+      },
+      "flash_attention": "on",
+      "cache_type_k": null,
+      "cache_type_v": null,
+      "speculative": {
+        "kind": "ngram_simple"
+      }
+    },
+    "args": [
+      "--model",
+      "/m.gguf",
+      "--alias",
+      "m",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "41239",
+      "--ctx-size",
+      "8192",
+      "--n-gpu-layers",
+      "auto",
+      "--flash-attn",
+      "--jinja",
+      "--no-webui"
+    ],
+    "dropped": [
+      {
+        "option": "speculative.spec_type",
+        "reason": "--spec-type is not supported by this build"
+      },
+      {
+        "option": "offline",
+        "reason": "not supported by this build"
+      }
+    ]
+  },
+  {
+    "name": "legacy_build_refuses_a_moe_plan_it_cannot_honor",
+    "help": "legacy",
+    "plan": {
+      "model_file": "/m.gguf",
+      "alias": "m",
+      "port": 41240,
+      "ctx_tokens": 8192,
+      "gpu_layers": {
+        "mode": "auto"
+      },
+      "flash_attention": "on",
+      "cache_type_k": null,
+      "cache_type_v": null,
+      "n_cpu_moe": 8
+    },
+    "error": "this llama-server build does not support n_cpu_moe, which the plan requires"
+  }
+]

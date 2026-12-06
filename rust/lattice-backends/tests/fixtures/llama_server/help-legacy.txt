@@ -1,0 +1,22 @@
+----- common params -----
+
+-h,    --help, --usage                  print usage and exit
+--version                               show version and build info
+-c,    --ctx-size N                     size of the prompt context (default: 4096, 0 = loaded from model)
+-fa,   --flash-attn                     enable Flash Attention (default: disabled)
+-ctk,  --cache-type-k TYPE              KV cache data type for K
+-ctv,  --cache-type-v TYPE              KV cache data type for V
+-ngl,  --gpu-layers, --n-gpu-layers N   number of layers to store in VRAM
+-m,    --model FNAME                    model path
+-md,   --model-draft FNAME              draft model for speculative decoding (default: unused)
+--draft-max, --draft, --draft-n N       number of tokens to draft for speculative decoding (default: 16)
+--draft-min, --draft-n-min N            minimum number of draft tokens to use for speculative decoding
+-np,   --parallel N                     number of parallel sequences to decode (default: 1)
+-mm,   --mmproj FILE                    path to a multimodal projector file
+-a,    --alias STRING                   set alias for model name (to be used by REST API)
+--host HOST                             ip address to listen (default: 127.0.0.1)
+--port PORT                             port to listen (default: 8080)
+--no-webui                              Disable the Web UI (default: enabled)
+--api-key KEY                           API key to use for authentication (default: none)
+                                        (env: LLAMA_API_KEY)
+--jinja                                 use jinja template for chat (default: disabled)

@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use super::catalog;
+use super::context_plan::planned_context;
+use super::fit_launch;
 use super::hf::{self, normalize_omlx_repo};
 use super::hf_fetch::{download_snapshot, SnapshotRequest};
 use super::progress::{payload, ProgressSink, ProgressUpdate};
@@ -98,6 +100,35 @@ struct Prepared {
     local_path: Option<PathBuf>,
 }
 
+fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelMetadata> {
+    let manifest = if path.is_file() {
+        lattice_model_manifest::inspect_artifact(path, String::new()).ok()?
+    } else if path.is_dir() {
+        if let Ok(m) = lattice_model_manifest::safetensors::inspect_directory(path, String::new()) {
+            m
+        } else {
+            let gguf = std::fs::read_dir(path)
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .and_then(|e| e.to_str())
+                            .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                })?;
+            lattice_model_manifest::inspect_artifact(&gguf, String::new()).ok()?
+        }
+    } else {
+        return None;
+    };
+    Some(super::LoadedModelMetadata {
+        model_digest: manifest.digest,
+        recommended_sampling: manifest.recommended_sampling,
+        chat_template: manifest.template.map(|t| t.raw),
+    })
+}
+
 impl ModelRuntime {
     fn downloads_allowed(&self, consent: bool) -> bool {
         let flag = |key: &str| {
@@ -190,6 +221,29 @@ impl ModelRuntime {
 
     fn compatibility(&self, model: &str, provider: &str) -> Value {
         catalog::runtime_compatibility(model, provider, self.mlx_ready())
+    }
+
+    async fn plan_mlx_fit(&self, prepared: &mut Prepared) -> Result<(), RuntimeError> {
+        let Some(dir) = prepared.local_path.clone().filter(|path| path.is_dir()) else {
+            return Ok(());
+        };
+        let hardware = self.servers.hardware_profile(&dir).await;
+        let model = prepared.model.clone();
+        let ram_gb = self.host().ram_gb;
+        let outcome = lattice_resource::tasks::spawn_cpu("runtime.mlx_fit", move || {
+            fit_launch::plan_mlx(hardware, &dir, &model, ram_gb)
+        })
+        .await
+        .map_err(|error| RuntimeError::new(500, error.to_string()))?;
+        match outcome {
+            Ok(Some(plan)) => {
+                prepared.download["fit_plan"] = json!(plan);
+                prepared.download["explanation"] = json!(plan.explanation);
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(refusal) => Err(RuntimeError::structured(refusal.status(), refusal.detail())),
+        }
     }
 
     async fn ensure_engine(&self, provider: &str) -> Result<(), RuntimeError> {
@@ -325,7 +379,10 @@ impl ModelRuntime {
                     at(12.0, true),
                 );
                 self.servers
-                    .ensure_ollama(&binaries)
+                    .ensure_ollama(
+                        &binaries,
+                        planned_context("ollama", self.host().ram_gb, self.env()),
+                    )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
                 if self
@@ -414,8 +471,15 @@ impl ModelRuntime {
                     self.servers
                         .ensure_vllm(&binaries, &active, path.as_deref())
                         .await
+                        .map(|()| Value::Null)
                 };
-                outcome.map_err(|error| RuntimeError::new(error.status, error.detail))?;
+                let launch = outcome.map_err(|error| match error.structured {
+                    Some(payload) => RuntimeError::structured(error.status, payload),
+                    None => RuntimeError::new(error.status, error.detail),
+                })?;
+                if !launch.is_null() {
+                    download["launch"] = launch;
+                }
                 download["provider"] = json!(provider);
                 download["model"] = json!(active);
                 download["server_ready"] = json!(true);
@@ -439,7 +503,11 @@ impl ModelRuntime {
                 );
                 let ensured = self
                     .servers
-                    .ensure_lmstudio_model(&binaries, model)
+                    .ensure_lmstudio_model(
+                        &binaries,
+                        model,
+                        planned_context("lmstudio", self.host().ram_gb, self.env()),
+                    )
                     .await
                     .map_err(|error| RuntimeError::new(error.status, error.detail))?;
                 let resolved = ensured
@@ -650,7 +718,7 @@ impl ModelRuntime {
         }
         self.board.clear_cancel(&model_id);
         self.board.clear_cancel(&parsed.model);
-        let prepared = self
+        let mut prepared = self
             .prepare(
                 &provider,
                 &parsed.model,
@@ -659,6 +727,9 @@ impl ModelRuntime {
                 &progress,
             )
             .await?;
+        if prepared.provider == "local_mlx" {
+            self.plan_mlx_fit(&mut prepared).await?;
+        }
         emit(
             &progress,
             "load",
@@ -674,6 +745,11 @@ impl ModelRuntime {
             .register(&prepared, owner, request.draft_model_id.as_deref())
             .await?;
         let current = self.registry.current();
+        if let (Some(key), Some(path)) = (&current, &prepared.local_path) {
+            if let Some(meta) = inspect_loaded_metadata(path) {
+                self.set_model_metadata(key, meta);
+            }
+        }
         emit(
             &progress,
             "smoke_test",

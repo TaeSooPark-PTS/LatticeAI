@@ -5,9 +5,9 @@ use crate::kernel::mode::plan_requires_approval;
 use crate::kernel::permission::{non_auto_plan_steps, PlanStep};
 use crate::kernel::plan::normalize_plan;
 use crate::kernel::state::{AgentRunContext, AgentState};
-use crate::parse::action::extract_action_details;
-use crate::parse::pystr::{char_slice, is_truthy, py_str};
 use crate::seam::worker::{Completion, WorkerError};
+use lattice_agent_parse::parse::action::extract_action_details;
+use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
 
 impl Runtime {
     pub async fn plan(
@@ -29,6 +29,7 @@ impl Runtime {
             .worker
             .llm(Completion {
                 model_id,
+                history: &[],
                 message: "Produce a JSON execution plan for this request.",
                 context: &context,
                 max_tokens: self.deps.phase_budgets.plan_tokens,

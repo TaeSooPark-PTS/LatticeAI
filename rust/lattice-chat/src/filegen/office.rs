@@ -1,4 +1,4 @@
-use lattice_agent::content::sanitize::ext_of;
+use lattice_content::sanitize::ext_of;
 use lattice_render::{Cell, RenderFormat, Slide};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

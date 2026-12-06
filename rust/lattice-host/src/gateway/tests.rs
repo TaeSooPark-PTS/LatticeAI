@@ -1,5 +1,5 @@
 use super::*;
-use crate::supervisor::status::WorkerStatus;
+use lattice_supervisor::status::WorkerStatus;
 
 struct Stub;
 
@@ -71,9 +71,9 @@ fn state_exposes_the_provider() {
 #[test]
 fn the_store_defaults_to_the_configured_data_dir_and_can_be_overridden() {
     let state = GatewayState::new(Arc::new(Stub)).expect("state");
-    assert_eq!(state.db_path(), lattice_core::graph_db_path());
-    assert!(state.db_path().ends_with(lattice_core::DB_FILE_NAME));
-    assert!(format!("{state:?}").contains(lattice_core::DB_FILE_NAME));
+    assert_eq!(state.db_path(), lattice_base::paths::graph_db_path());
+    assert!(state.db_path().ends_with(lattice_base::paths::DB_FILE_NAME));
+    assert!(format!("{state:?}").contains(lattice_base::paths::DB_FILE_NAME));
 
     let pinned = GatewayState::new(Arc::new(Stub))
         .expect("state")

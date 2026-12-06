@@ -11,25 +11,24 @@ use lattice_agent::kernel::workflow::{
     DurableWorkflowStore, StepExecOutput, WorkflowAdvanceOutcome, WorkflowSpec, WorkflowStatus,
     WorkflowStepSpec,
 };
-use lattice_chat::boundary::{HybridPolicy, NetworkMode};
-use lattice_chat::cloud::{
-    build_minimal_context_with_policy, ingest_expansion, plan_kg_expansion_rich, CloudTurnResult,
-};
-use lattice_core::db::{RuntimeConfig, Store};
+use lattice_chat::cloud::build_minimal_context_with_policy;
+use lattice_chat_core::boundary::{HybridPolicy, NetworkMode};
+use lattice_chat_core::cloud::{ingest_expansion, plan_kg_expansion_rich, CloudTurnResult};
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::entity_resolution::{apply_entity_consolidation, EntityAliasBook};
 use lattice_core::graph_write::types::{EdgeSpec, IngestContentRequest, NodeSpec};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::temporal::{query_temporal_timeline, stamp_temporal_fact, TemporalConflictKind};
-use lattice_core::worker::{WorkerRetryPolicy, WorkerSeamClient};
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
-use lattice_ingest::{
+use lattice_inference::worker::{WorkerRetryPolicy, WorkerSeamClient};
+use lattice_ingest_core::{
     sync_document_incremental, DebouncedWatchConfig, DebouncedWatchEngine, IncrementalSyncRequest,
     RawFsChange, WatchConfig,
 };
-use lattice_retrieval::rag_eval_grounded::run_separated_rag_evaluation;
+use lattice_retrieval_eval::rag_eval_grounded::run_separated_rag_evaluation;
+use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Map};
 
 #[test]

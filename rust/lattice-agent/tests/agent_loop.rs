@@ -40,7 +40,7 @@ const RECOVERED_PAST_PYTHON: [&str; 3] = ["broken_unclosed", "double_object", "s
 fn parse_row(case: &Value) -> (Value, Value) {
     let key = case["key"].as_str().expect("key");
     let raw = case["raw"].as_str().expect("raw");
-    let actual = match lattice_agent::parse::action::extract_action_details(raw) {
+    let actual = match lattice_agent_parse::parse::action::extract_action_details(raw) {
         Ok((action, repairs)) => json!({
             "key": key, "raw": raw, "ok": true,
             "action": Value::Object(action), "repairs": repairs,
@@ -124,7 +124,7 @@ fn the_verdict_parser_answers_its_recorded_cases() {
     for case in recorded {
         let key = case["key"].as_str().expect("key");
         let raw = case["raw"].as_str().expect("raw");
-        let actual = match lattice_agent::parse::action::extract_verdict_details(raw) {
+        let actual = match lattice_agent_parse::parse::action::extract_verdict_details(raw) {
             Ok((action, repairs)) => json!({
                 "key": key, "raw": raw, "ok": true,
                 "action": Value::Object(action), "repairs": repairs,
@@ -178,8 +178,8 @@ fn the_two_inferences_answer_the_recorded_requests() {
         let message = case["message"].as_str().expect("message");
         let actual = json!({
             "message": message,
-            "file_target": lattice_agent::parse::inference::infer_file_target(message),
-            "manifest": lattice_agent::parse::inference::infer_project_manifest(message),
+            "file_target": lattice_agent_parse::parse::inference::infer_file_target(message),
+            "manifest": lattice_agent_parse::parse::inference::infer_project_manifest(message),
         });
         if canonical(&actual) != canonical(case) {
             failures.push(format!("{message:?}: {actual} != {case}"));
@@ -379,7 +379,7 @@ async fn replay(case: &Value) -> (Value, Value) {
         &server,
         workspace.clone(),
         std::sync::Arc::clone(&proposals)
-            as std::sync::Arc<dyn lattice_agent::kernel::proposals::ProposalStore>,
+            as std::sync::Arc<dyn lattice_governance_core::proposals::ProposalStore>,
     ));
     let request = loop_request(case["message"].as_str().expect("message"));
     let mut ctx = AgentRunContext::new();

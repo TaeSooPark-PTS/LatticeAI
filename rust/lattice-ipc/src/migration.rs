@@ -1,12 +1,12 @@
 use std::path::Path;
 
-use lattice_harness::runtime::now_ms;
+use lattice_base::runtime::now_ms;
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::fsutil::{atomic_write, storage};
+use lattice_ipc_proto::fsutil::{atomic_write, storage};
 
 pub const SECRET_SERVICE: &str = "ai.lattice.ltcai";
 pub const MIGRATION_RECORD_FILE: &str = "secret_migration.json";

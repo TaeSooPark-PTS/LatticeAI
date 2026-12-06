@@ -2,13 +2,13 @@ use std::collections::BTreeSet;
 
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::read::read_tables;
-use lattice_retrieval::hybrid::HybridOptions;
-use lattice_retrieval::shape::{context_quality_signal, multimodal_signal};
-use lattice_retrieval::temporal::ranked_hybrid_search;
+use lattice_retrieval_engine::hybrid::HybridOptions;
+use lattice_retrieval_engine::shape::{context_quality_signal, multimodal_signal};
+use lattice_retrieval_engine::temporal::ranked_hybrid_search;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
-use crate::pyvalue::field;
+use lattice_chat_core::pyvalue::field;
 
 pub const TRACE_LIMIT: i64 = 8;
 const EDGE_SEED_MATCHES: usize = 5;
@@ -43,7 +43,7 @@ pub fn build_context_quality_with_query(
     allowed_workspaces: Option<&BTreeSet<String>>,
     limit: i64,
     now_secs: f64,
-    query_embedding: Option<lattice_retrieval::QueryVectorOverride>,
+    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
     semantic_degraded: Option<String>,
 ) -> Value {
     let query = query.trim();
@@ -63,7 +63,7 @@ pub fn build_context_quality_with_query(
         semantic_degraded,
         ..Default::default()
     };
-    let ranking = lattice_retrieval::temporal::TemporalRanking::from_env();
+    let ranking = lattice_retrieval_engine::temporal::TemporalRanking::from_env();
     match ranked_hybrid_search(conn, model, query, &options, &ranking) {
         Ok(result) => {
             let matches: Vec<Value> = result
@@ -153,7 +153,7 @@ pub fn build_graph_trace(
     let Some(conn) = conn else {
         return traceless(question, context);
     };
-    let (matches, search_error) = match lattice_retrieval::keyword::search(
+    let (matches, search_error) = match lattice_retrieval_engine::keyword::search(
         conn,
         question,
         limit,
@@ -233,7 +233,7 @@ pub fn build_graph_trace(
         "source_files": source_files,
         "graph_nodes": matches,
         "graph_edges": edges,
-        "confidence": lattice_core::pytext::round4(confidence),
+        "confidence": lattice_base::pytext::round4(confidence),
         "retrieval_metadata": {
             "query": question,
             "matched_nodes": matches.len(),
@@ -251,7 +251,7 @@ fn json_hash(values: &[Value]) -> String {
         .map(|value| serde_json::to_string(value).unwrap_or_else(|_| "null".into()))
         .collect();
     let payload = format!("[{}]", rendered.join(", "));
-    lattice_core::graph_write::pyaux::sha256_text(&payload)
+    lattice_base::runtime::sha256_text(&payload)
 }
 
 pub fn trace_record(

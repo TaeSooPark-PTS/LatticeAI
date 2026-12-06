@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use lattice_platform::shell::static_ui::StaticUiConfig;
+use lattice_platform_core::shell::static_ui::StaticUiConfig;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -94,8 +94,8 @@ impl Install {
         let static_dir = scratch(config);
         materialise(&static_dir, config);
         let router =
-            lattice_platform::shell::static_ui::router(config_for(static_dir.clone(), config))
-                .merge(lattice_platform::shell::ui_redirects::router());
+            lattice_platform_core::shell::static_ui::router(config_for(static_dir.clone(), config))
+                .merge(lattice_platform_core::shell::ui_redirects::router());
         Self::serve(router, static_dir).await
     }
 

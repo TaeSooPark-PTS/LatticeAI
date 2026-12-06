@@ -4,15 +4,16 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.4.0 — Teach by Example**.
+현재 릴리스: **15.5.0 — Peak Local Engine**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.4.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.5.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.4.x (최신) | 지원 |
+| 15.5.x (최신) | 지원 |
+| 15.4.x | 지원 |
 | 15.3.x | 지원 |
 | 15.1.x | 지원 |
 | 14.9.x | 지원 |
@@ -52,11 +53,11 @@
 
 Lattice AI는 로컬 우선(local-first) Digital Brain입니다. 사용자 지식, 대화 컨텍스트, 지식 그래프 데이터, 아카이브를 기본값으로 로컬에 보관하며 모든 외부 통신 경로는 명시적 옵트인을 통해서만 활성화됩니다.
 
-Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제품 라우팅을 담당하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **12개** 허용 목록 연산 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
+Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제품 라우팅을 담당하고, 루프백 전용 Python AI 연산 워커(`latticeai.worker_app`)는 **6개** 허용 목록 MLX 추론·상태 라우트(`rust/fixtures/worker_allowlist.json`, Python·Rust 양측 고정; 목록 외 비네이티브 경로는 `404`)로 엄격히 제한됩니다. 보안 책임은 명확한 도메인 주소에 매핑됩니다:
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
-- `rust/lattice-agent/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
+- `rust/lattice-agent-parse/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS 수준 TOCTOU 방지 워크스페이스 I/O(Unix `openat` + `O_NOFOLLOW` + `fstat` 루트 고정; Windows 컴포넌트별 핸들 고정 `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`).
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
 
@@ -75,6 +76,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 | 레이트 리미팅 | 상한 인메모리(`10,000` 키) | 만료 우선·최고령 축출, 뮤텍스 포이즈닝 복구, `check_ip`/`enforce` 통합 HTTP `429` + `Retry-After` |
 | CSRF 보호 | 엄격 Origin 가드 | 구조화된 `CsrfReason` 열거형(`csrf.rs`) 및 중앙 영문 오류 상수(`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
 | 데스크톱 Tauri 포트 & CSP | `PortPolicy::PinnedProduction` (`127.0.0.1:4825`) | 프로덕션 빌드는 포트 `4825`를 엄격 고정하며 충돌 시 조용한 폴백 없이 즉시 실패(fail-fast)하여 `'unsafe-inline'` 없는 CSP 및 `capabilities/default.json`과 오리진 불일치 방지 |
+| 관리형 llama.cpp 엔진 | 루프백, 무작위 포트, 실행별 키 | 호스트는 `llama-server`를 `127.0.0.1`의 빈 포트에서 시작하고, 256비트 무작위 키를 명령행이 아닌 `LLAMA_API_KEY`로 넘긴다. 매니페스트나 SHA-256이 맞지 않는 고정 빌드는 실행하지 않는다. `--api-key`를 지원하지 않는 빌드도 실행하지 않는다 |
 | API 키 저장 | 가능 시 OS 키링 | 의도적 평문 비밀 저장 금지 |
 | 인스톨러 & `/setup/install` | 확인 토큰 및 허용 목록 게이트 | 마스킹된 명령 계획, 로컬 프로세스 감사, 서버 도출 `brew`/`pip`/`uv` 허용 목록만 실행 |
 | 폴더 정리(삭제 파일 정리) | Dry-run | `POST /api/ingestion/folder/prune`은 명시적 `confirm` 시 그래프 서브트리만 제거(디스크 미수정) |
@@ -102,6 +104,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - **아카이브 가져오기 및 복원**: 암호화 아카이브의 기본 가져오기 모드는 병합입니다. 기존 행과 첨부 파일의 내용은 보존되며 충돌은 병합 보고서에 표시됩니다. 교체 적용에는 `confirm: true`가 필요합니다. 미리보기는 현재 저장소 기준의 예상 결과입니다. ZIP 읽기와 쓰기에는 크기 제한이 적용됩니다. 새 파일은 `workspace_exports` 또는 플랫폼 경로 목록 `LATTICEAI_ARCHIVE_EXPORT_ROOTS`에 지정한 기존 디렉터리에 저장됩니다. 복원할 그래프와 첨부 파일은 적용 전에 준비되며 복원 전 백업은 보존됩니다.
 - **데스크톱 및 확장 보안**: Tauri 프로덕션 빌드는 `PortPolicy::PinnedProduction`으로 `127.0.0.1:4825`를 고정해 포트 충돌 시 조용한 `4826+` 스캔 대신 실행 가능한 `gateway_error` 안내로 즉시 실패하며, 게이트웨이 생명주기를 직렬화하고 `'unsafe-inline'` 없는 CSP를 강제합니다. `vscode-extension`은 선택적 Bearer 인증과 TTL 단일 사용 승인 토큰 캐시를 적용하고, `browser-extension`은 포트 `4825` 한정 권한과 승인 결정 비노출 원칙을 유지합니다.
 - **정적 보안 분석 및 공급망 게이트**: Python CI는 Ruff `"BLE"`(포괄적 `except Exception` 금지), McCabe `max-complexity <= 20`, 프로덕션 `S608` SQL 규칙, 최소 범위 Bandit 파일별 예외(`S603`, `S105`, `S108`)를 강제합니다. 모든 GitHub Actions `uses:`는 불변 커밋 SHA로 고정되고, 멀티스테이지 `Dockerfile`은 모든 베이스 이미지를 SHA256 다이제스트로 고정합니다.
+- **신뢰할 수 없는 모델 헤더**: GGUF, safetensors, `config.json` 헤더는 의존성이 가벼운 `lattice-model-manifest` 크레이트가 파싱합니다. 이 크레이트는 할당하기 전에 키·텐서·문자열·배열·헤더 길이를 제한하고 층 수를 1,024개로 묶습니다. 파서는 `cargo-fuzz` 대상(`rust/fuzz`: `gguf_header`, `safetensors_header`, `model_config`)이며, CI가 AddressSanitizer와 디버그 단언을 켜고 대상마다 60초씩 돌립니다. 안정 툴체인의 변이 시험은 풀 리퀘스트마다 모든 잘린 입력과 시드 변이 18,000개를 다시 돌립니다.
 
 ### 에이전트 및 도구 안전성
 
@@ -130,6 +133,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 | --- | --- | --- |
 | `LATTICEAI_PERMISSION_UI_URL` | 선택 | 권한 검토 UI 기본 URL(승인 토큰은 절대 첨부하지 않음) |
 | `LATTICEAI_REQUIRE_AUTH` | 선택, 루프백 기본 꺼짐 | 로컬 모드에서도 인증 강제(공개 또는 비루프백 바인딩 시 필수) |
+| `LATTICEAI_ENGINE_DIR` | 선택 | SHA-256으로 검증하는 고정 엔진 빌드 디렉터리(기본값 `<데이터 디렉터리>/engines`) |
 | `LATTICEAI_INVITE_GATE_ENABLED` | 선택, 기본 꺼짐 | 무제한 회원가입을 열지 않고 서명 초대 온보딩 활성화 |
 | `LATTICEAI_INVITE_CODE` | 초대 게이트 활성화 시 권장 | 운영자가 생성한 무작위 초대 코드(미지정 시 설치별 비공개 값 자동 생성, 공용 기본값 없음) |
 

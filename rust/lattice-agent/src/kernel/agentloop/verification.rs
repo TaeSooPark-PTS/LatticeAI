@@ -10,9 +10,9 @@ use crate::kernel::transcript::{
     contains_ascii_word, delivered_answer, format_artifact_checklist, format_requirement_coverage,
     request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage, truncate_strings,
 };
-use crate::parse::action::extract_verdict_details;
-use crate::parse::pystr::py_str;
 use crate::seam::worker::{Completion, WorkerError};
+use lattice_agent_parse::parse::action::extract_verdict_details;
+use lattice_agent_parse::parse::pystr::py_str;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -110,6 +110,7 @@ impl Runtime {
             .worker
             .llm(Completion {
                 model_id,
+                history: &[],
                 message: "Review the execution transcript and return your verdict JSON.",
                 context,
                 max_tokens: self.deps.phase_budgets.verify_tokens,
@@ -133,6 +134,7 @@ impl Runtime {
                     .worker
                     .llm(Completion {
                         model_id,
+                        history: &[],
                         message: "Return your verdict as one strict JSON object.",
                         context: &strict_context,
                         max_tokens: self.deps.phase_budgets.verify_tokens,
@@ -587,7 +589,7 @@ fn last_rung_token_verdict(
     if !has_evidence || !coverage_complete {
         return None;
     }
-    let plain = match crate::parse::channel::strip_channel_frames(raw) {
+    let plain = match lattice_agent_parse::parse::channel::strip_channel_frames(raw) {
         Some(stripped) => stripped,
         None => raw.to_string(),
     };

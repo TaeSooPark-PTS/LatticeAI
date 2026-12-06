@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lattice_core::db::Store;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::graph_write::dump::{digest_dump, dump_store, Blobs};
 use lattice_core::graph_write::types::{
@@ -10,6 +9,7 @@ use lattice_core::graph_write::types::{
     RebuildRequest,
 };
 use lattice_core::graph_write::{FrozenClock, GraphWriter};
+use lattice_store::Store;
 use serde_json::{json, Map, Value};
 
 const WORK_PLACEHOLDER: &str = "{{WORK}}";

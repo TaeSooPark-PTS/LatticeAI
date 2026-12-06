@@ -19,15 +19,122 @@ pub enum ToolOutcome {
     Error(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TurnRole {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TurnMessage {
+    pub role: TurnRole,
+    pub content: String,
+}
+
+impl TurnMessage {
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: TurnRole::User,
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self {
+            role: TurnRole::Assistant,
+            content: content.into(),
+        }
+    }
+
+    pub fn role_name(&self) -> &'static str {
+        match self.role {
+            TurnRole::User => "user",
+            TurnRole::Assistant => "assistant",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Completion<'a> {
     pub model_id: Option<&'a str>,
     pub message: &'a str,
     pub context: &'a str,
+    pub history: &'a [TurnMessage],
     pub max_tokens: u32,
     pub temperature: f64,
     pub stop: &'a [&'a str],
     pub prefix: &'a str,
+}
+
+impl From<&Completion<'_>> for lattice_harness_api::exec::InferenceRequest {
+    fn from(value: &Completion<'_>) -> Self {
+        use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
+        use lattice_harness_api::ids::ModelId;
+        use lattice_harness_api::model::{
+            ChatMessage, Role, SamplingIntent, SamplingParams, TaskClass,
+        };
+
+        let mut segments = Vec::with_capacity(value.history.len() + 2);
+        if !value.context.is_empty() {
+            segments.push(PromptSegment {
+                category: ContextCategory::SystemPolicy,
+                stability: Stability::Static,
+                message: ChatMessage::text(Role::System, value.context),
+            });
+        }
+        for (index, turn) in value.history.iter().enumerate() {
+            let (category, stability, role) = match turn.role {
+                TurnRole::User if index == 0 => (
+                    ContextCategory::ProceduralMemory,
+                    Stability::SessionStable,
+                    Role::User,
+                ),
+                TurnRole::User => (ContextCategory::ToolResults, Stability::History, Role::User),
+                TurnRole::Assistant => (
+                    ContextCategory::History,
+                    Stability::History,
+                    Role::Assistant,
+                ),
+            };
+            segments.push(PromptSegment {
+                category,
+                stability,
+                message: ChatMessage::text(role, turn.content.as_str()),
+            });
+        }
+        segments.push(PromptSegment {
+            category: ContextCategory::UserTurn,
+            stability: if value.history.is_empty() {
+                Stability::Turn
+            } else {
+                Stability::TurnVolatile
+            },
+            message: ChatMessage::text(Role::User, value.message),
+        });
+        let stops: Vec<String> = value
+            .stop
+            .iter()
+            .copied()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        let mut req = Self::new(TaskClass::AgentAction, segments);
+        req.model = value
+            .model_id
+            .filter(|id| !id.trim().is_empty())
+            .map(ModelId::new);
+        req.max_tokens = value.max_tokens;
+        req.stop = stops.clone();
+        req.prefill = value.prefix.to_string();
+        req.sampling = SamplingIntent::Override(SamplingParams {
+            temperature: value.temperature as f32,
+            max_tokens: value.max_tokens,
+            stop: stops,
+            ..SamplingParams::default()
+        });
+        req
+    }
 }
 
 pub type CompletionFuture<'a> =
@@ -73,13 +180,21 @@ impl std::fmt::Debug for OpenAiCompatTransport {
 }
 
 impl OpenAiCompatTransport {
-    pub fn new(endpoint: &str, model: &str, api_key: Option<String>) -> Self {
-        Self {
+    pub fn new(
+        endpoint: &str,
+        model: &str,
+        api_key: Option<String>,
+    ) -> Result<Self, lattice_inference::http_client::HttpClientError> {
+        let client = lattice_inference::http_client::HttpClientSpec::new(
+            lattice_inference::http_client::HttpPurpose::ModelProvider,
+        )
+        .build()?;
+        Ok(Self {
             endpoint: endpoint.trim().trim_end_matches('/').to_string(),
             model: model.trim().to_string(),
             api_key: api_key.filter(|key| !key.trim().is_empty()),
-            client: reqwest::Client::new(),
-        }
+            client,
+        })
     }
 
     pub fn from_env() -> Option<Self> {
@@ -88,18 +203,19 @@ impl OpenAiCompatTransport {
         if endpoint.trim().is_empty() || model.trim().is_empty() {
             return None;
         }
-        Some(Self::new(
-            &endpoint,
-            &model,
-            std::env::var(DIRECT_KEY_ENV).ok(),
-        ))
+        Self::new(&endpoint, &model, std::env::var(DIRECT_KEY_ENV).ok()).ok()
     }
 
-    fn body(&self, request: &Completion<'_>) -> Value {
-        let mut messages = vec![
-            json!({"role": "system", "content": request.context}),
-            json!({"role": "user", "content": request.message}),
-        ];
+    pub(crate) fn body(&self, request: &Completion<'_>) -> Value {
+        let mut messages = Vec::with_capacity(request.history.len() + 3);
+        messages.push(json!({"role": "system", "content": request.context}));
+        messages.extend(
+            request
+                .history
+                .iter()
+                .map(|turn| json!({"role": turn.role_name(), "content": turn.content})),
+        );
+        messages.push(json!({"role": "user", "content": request.message}));
         if !request.prefix.is_empty() {
             messages.push(json!({"role": "assistant", "content": request.prefix}));
         }
@@ -169,7 +285,7 @@ impl CompletionTransport for OpenAiCompatTransport {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    transport: lattice_core::worker::WorkerSeamClient,
+    transport: lattice_inference::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
 }
@@ -177,7 +293,7 @@ pub struct WorkerClient {
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
         Self {
-            transport: lattice_core::worker::WorkerSeamClient::new(origin)
+            transport: lattice_inference::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
@@ -186,7 +302,7 @@ impl WorkerClient {
 
     pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
         Self {
-            transport: lattice_core::worker::WorkerSeamClient::with_client(client, origin),
+            transport: lattice_inference::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
             direct: None,
         }
@@ -198,6 +314,16 @@ impl WorkerClient {
     ) -> Self {
         self.direct = Some(transport);
         self
+    }
+
+    pub fn with_inference(
+        self,
+        label: impl Into<String>,
+        port: std::sync::Arc<dyn lattice_harness_api::exec::InferencePort>,
+    ) -> Self {
+        self.with_direct_completion(std::sync::Arc::new(
+            super::gateway_wire::GatewayCompletionTransport::new(label, port),
+        ))
     }
 
     pub fn with_direct_completion_from_env(self) -> Self {
@@ -273,6 +399,9 @@ impl WorkerClient {
         if !request.prefix.is_empty() {
             body["prefix"] = json!(request.prefix);
         }
+        if !request.history.is_empty() {
+            body["history"] = json!(request.history);
+        }
         let (status, value) = self
             .until_disconnect(self.post("/agent/llm", body))
             .await
@@ -286,7 +415,7 @@ impl WorkerClient {
         }
         match value.get("text") {
             Some(Value::String(text)) => Ok(text.clone()),
-            Some(other) => Ok(crate::parse::pystr::py_str(other)),
+            Some(other) => Ok(lattice_agent_parse::parse::pystr::py_str(other)),
             None => Err(WorkerError(
                 "worker seam /agent/llm returned no text field".into(),
             )),
@@ -296,8 +425,8 @@ impl WorkerClient {
 
 fn detail_of(value: &Value) -> String {
     match value.get("detail") {
-        Some(detail) => crate::parse::pystr::py_str(detail),
-        None => crate::parse::pystr::py_str(value),
+        Some(detail) => lattice_agent_parse::parse::pystr::py_str(detail),
+        None => lattice_agent_parse::parse::pystr::py_str(value),
     }
 }
 
@@ -325,6 +454,7 @@ mod tests {
                 model_id: None,
                 message: "m",
                 context: "c",
+                history: &[],
                 max_tokens: 16,
                 temperature: 0.1,
                 stop: &[],
@@ -362,6 +492,7 @@ mod tests {
             model_id: None,
             message: "m",
             context: "c",
+            history: &[],
             max_tokens: 16,
             temperature: 0.1,
             stop: &[],
@@ -377,8 +508,27 @@ mod tests {
             })
             .await
             .expect("full");
+        let turns = vec![
+            TurnMessage::user("User request: write"),
+            TurnMessage::assistant("{\"action\":\"list_dir\"}"),
+        ];
+        client
+            .llm(Completion {
+                history: &turns,
+                ..bare
+            })
+            .await
+            .expect("staged");
 
         let bodies = seen.lock().expect("lock").clone();
+        assert_eq!(bodies[0].get("history"), None, "an empty history is absent");
+        assert_eq!(
+            bodies[2]["history"],
+            json!([
+                {"role": "user", "content": "User request: write"},
+                {"role": "assistant", "content": "{\"action\":\"list_dir\"}"},
+            ])
+        );
         assert_eq!(bodies[0].get("prefix"), None, "an empty prefix is absent");
         assert_eq!(bodies[0].get("stop"), None);
         assert_eq!(bodies[0].get("model_id"), None);
@@ -399,7 +549,8 @@ mod tests {
         assert_eq!(apply_prefix("", "x"), "x");
         assert_eq!(apply_prefix("{\"a", "  {\"a\": 1}"), "{\"a\": 1}");
         assert_eq!(apply_prefix("{\"a", "\": 1}"), "{\"a\": 1}");
-        let transport = OpenAiCompatTransport::new("http://h/v1/", "m", Some("k".into()));
+        let transport =
+            OpenAiCompatTransport::new("http://h/v1/", "m", Some("k".into())).expect("transport");
         assert!(!format!("{transport:?}").contains("\"k\""));
         assert_eq!(transport.label(), "openai-compat:m");
     }
@@ -442,7 +593,8 @@ mod tests {
             &format!("{origin}/v1"),
             "local-model",
             Some("sk-test".into()),
-        );
+        )
+        .expect("transport");
         let client = WorkerClient::new(&origin).with_direct_completion(Arc::new(transport));
         assert_eq!(
             client.completion_route(),
@@ -453,6 +605,7 @@ mod tests {
                 model_id: None,
                 message: "m",
                 context: "sys",
+                history: &[],
                 max_tokens: 32,
                 temperature: 0.1,
                 stop: &["\n\n"],
@@ -475,5 +628,30 @@ mod tests {
     #[test]
     fn the_seam_env_name_is_the_one_the_host_injects() {
         assert_eq!(SEAM_ENV, "LATTICEAI_AGENT_TOOL_SEAM");
+    }
+
+    #[test]
+    fn completion_converts_into_inference_request_preserving_wire_fields() {
+        let completion = Completion {
+            model_id: Some("local-9b"),
+            message: "Execute the next step.",
+            context: "System rules",
+            history: &[],
+            max_tokens: 512,
+            temperature: 0.15,
+            stop: &["\n\n", ""],
+            prefix: "{",
+        };
+        let req = lattice_harness_api::exec::InferenceRequest::from(&completion);
+        assert_eq!(req.model.as_ref().map(|m| m.as_str()), Some("local-9b"));
+        assert_eq!(req.segments.len(), 2);
+        assert_eq!(req.segments[0].message.joined_text(), "System rules");
+        assert_eq!(
+            req.segments[1].message.joined_text(),
+            "Execute the next step."
+        );
+        assert_eq!(req.max_tokens, 512);
+        assert_eq!(req.stop, vec!["\n\n".to_string()]);
+        assert_eq!(req.prefill, "{");
     }
 }

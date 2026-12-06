@@ -112,6 +112,25 @@ connector env vars (`LATTICEAI_TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_TOKEN`) so
 fixture parity tests stay deterministic, and falls back to
 `cargo test --workspace` when `cargo-nextest` is absent.
 
+### Fuzzing model headers
+
+The GGUF, safetensors and `config.json` parsers in `lattice-model-manifest` have
+`cargo-fuzz` targets in `rust/fuzz`, a separate workspace that needs a nightly
+toolchain. Export the seed corpus, then fuzz for as long as you like:
+
+```sh
+cd rust
+cargo test -p lattice-model-manifest --test mutation export_fuzz_seed_corpus -- --ignored
+cd fuzz
+cargo +nightly fuzz run gguf_header -- -max_total_time=600
+```
+
+The other targets are `safetensors_header` and `model_config`. CI runs each for
+60 seconds. Every pull request also runs the stable mutation test in
+`rust/lattice-model-manifest/tests/mutation.rs`. A crash input lands in
+`rust/fuzz/artifacts/<target>/`. Turn it into a case in that test before you
+fix the parser.
+
 ### Docs checks
 
 Run `npm run docs:check-links` and `npm run docs:check-languages` for both translations. Run `npm run docs:check-current` for release notes, artifact references, and README screenshots or GIFs.
@@ -128,6 +147,20 @@ evidence describing a panel the tree no longer produces. Fix: run
 Chromium and `ffmpeg`); the capture writes only to
 `output/release/vX.Y.Z/`. `LTCAI_SKIP_RELEASE_EVIDENCE_BOUND=1` is the
 capture script's own hatch, not a commit-time escape.
+
+## Verifying a crate move
+
+For ingestion changes, run `cargo nextest run -p lattice-ingest-core -p lattice-ingest -p lattice-code-grammar -p lattice-rag` from `rust/`. The core tests cover parsing and reconciliation. The route tests exercise compatibility imports, authorization, and the graph writer. Ingestion and RAG share code segmentation through `lattice_code_grammar::ast`. CI checks ingestion dependencies with `cargo xtask layers`. A new dependency on either ingestion crate fails the check.
+
+For retrieval changes, run `cargo nextest run -p lattice-retrieval-engine -p lattice-retrieval -p lattice-rag -p lattice-chat` from `rust/`. `lattice-retrieval-engine` (L2) owns the search engines: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, and context assembly. It has no HTTP dependency. `lattice-retrieval` (L3) keeps the memory, brain, chronicle, command-center, collections, evidence, garden, knowledge-graph, and search routes and callers import engine modules from `lattice_retrieval_engine::` directly. `lattice-platform`, `lattice-chat`, `lattice-rag`, and `lattice-bench` depend on the engine directly, so a route change no longer recompiles them. `lattice-rag` is an L3 feature crate because it composes the engine and only the host uses it; its recall tests reach `lattice_retrieval_eval::rag_eval` as a development dependency. `cargo xtask layers` also rejects any new cross-crate `pub use lattice_*` re-export, so a moved module is imported from its owning crate rather than kept at its old path.
+
+For platform changes, run `cargo nextest run -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform -p lattice-host` from `rust/`. `lattice-platform-state` tests the workspace writer and review ledger. The host mounts knowledge routes directly, and the parity tests exercise their compatibility exports. `lattice-platform-core` owns the other agent-free routes and `lattice-platform` keeps the tool surface and the governance handlers that call the agent kernel; the [`lattice-platform` map](../rust/lattice-platform/ARCHITECTURE.md) lists which domain lives where.
+
+Verify the knowledge and state extraction at its commit with `cargo xtask move-proof 25d3fa9b --map crate::knowledge=crate --map crate::http_reply=lattice_auth::http_reply --map crate::adminops::admin=crate::org_policy --map crate::workspaceos::workspace=lattice_platform_state::workspace --map crate::governance::review_queue=lattice_platform_state::review_queue --map super::audit=lattice_audit::audit --map lattice_auth::workspace_scope_from_request=crate::workspace_scope_from_request --allow rust/xtask/move_proofs/platform_knowledge.json -- rust/lattice-platform-core/src rust/lattice-platform-knowledge/src rust/lattice-platform-state/src rust/lattice-auth/src rust/lattice-host/src/gateway/product.rs`.
+
+The ingestion and retrieval moves have recorded proofs: `cargo xtask move-proof 680dfe59 --map lattice_ingest=lattice_ingest_core --map lattice_core::tokens=lattice_base::tokens --allow rust/xtask/move_proofs/ingest_core.json -- …` and `cargo xtask move-proof 369859c3 --map lattice_retrieval=lattice_retrieval_engine -- rust/lattice-retrieval/src rust/lattice-retrieval-engine/src`. The platform move is `cargo xtask move-proof 24679d5c --map lattice_platform=lattice_platform_core -- rust/lattice-platform/src rust/lattice-platform-core/src rust/lattice-agent/src/kernel/workflow`. The worker seam move is `cargo xtask move-proof cd6889d2 --map lattice_core::worker=lattice_inference::worker --map lattice_core::llm_http=lattice_inference::llm_http --map lattice_core::embedding_contract=lattice_inference::embedding_contract --map lattice_core::sha256_bytes=lattice_base::runtime::sha256_bytes --map lattice_core::graph_write::pyaux::hex_lower=lattice_base::runtime::hex_lower --map crate::embeddings::EmbeddingIndexContract=crate::embedding_contract::EmbeddingIndexContract --map crate::chat_layout=lattice_base::chat_layout --map crate::db=lattice_store --map crate::sha256_bytes=lattice_base::runtime::sha256_bytes -- rust/lattice-core/src rust/lattice-base/src rust/lattice-inference/src rust/lattice-agent/src`. The connection and redaction move is `cargo xtask move-proof 2ee122e6 --map lattice_core::redact_pii_and_secrets_value=lattice_base::redact::redact_pii_and_secrets_value --map lattice_core::redact_pii_and_secrets=lattice_base::redact::redact_pii_and_secrets --map lattice_core::messages=lattice_base::messages --map lattice_core::db::open_read_write=lattice_store::open_read_write --map lattice_core::redact=lattice_base::redact --map lattice_core::chat_layout=lattice_base::chat_layout --map lattice_core::db=lattice_store --allow rust/xtask/move_proofs/store_base.json -- rust/lattice-core/src rust/lattice-base/src rust/lattice-store/src rust/lattice-agent/src`.
+
+Run `cargo xtask move-proof BASE -- OLD_PATH NEW_PATH` from the repository root. Include the source files donating methods and the destination crate. The command compares the number of occurrences of each function name and SHA-256 of its tokenized body, including methods and default trait implementations. It reads the base commit and the working tree, including untracked Rust sources. An explicit `--map old::module=new::module` recognizes a moved module prefix in a Rust path, and `--map old::item=new::module::item` matches a re-exported item named in full. Paths inside macro bodies such as `json!` are not normalized, so a renamed call there appears as a difference to record with `--allow`. For deliberate edits, `--allow FILE` reads a JSON object mapping each exact reported difference to a reason. Unused exceptions fail verification.
 
 ## House rules
 

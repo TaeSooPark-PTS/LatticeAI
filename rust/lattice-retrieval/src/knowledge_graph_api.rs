@@ -3,13 +3,13 @@ use std::sync::Arc;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::CoreError;
+use lattice_store::CoreError;
 
 use rusqlite::Connection;
 
 use crate::search_api::{engine_error, RetrievalApiState};
 #[cfg(test)]
-use crate::service::Scope;
+use lattice_retrieval_engine::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/knowledge-graph/ingest"),
@@ -33,33 +33,7 @@ pub const GRAPH_SCHEMA_VERSION: i64 = 1;
 pub const KG_SCHEMA_V2_VERSION: i64 = 2;
 pub const DEFAULT_EMBED_DIM: i64 = 1024;
 
-pub const GRAPH_VISIBLE_TYPES: &[&str] = &[
-    "Computer",
-    "Drive",
-    "Folder",
-    "File",
-    "Chat",
-    "Document",
-    "CodeFile",
-    "Spreadsheet",
-    "SlideDeck",
-    "Image",
-    "ImageText",
-    "Audio",
-    "Concept",
-    "Person",
-    "Error",
-    "Code",
-    "Feature",
-    "Task",
-    "Decision",
-    "Source",
-    "Repository",
-    "Meeting",
-    "Organization",
-    "Workflow",
-    "Agent",
-];
+use lattice_retrieval_engine::shape::GRAPH_VISIBLE_TYPES;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
@@ -125,7 +99,7 @@ pub use crate::search_api::detail as json_detail;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_core::pytext::parse_iso;
+    use lattice_base::pytext::parse_iso;
     use serde_json::{json, Value};
 
     fn store() -> (tempfile::TempDir, Connection) {

@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::kernel::agentloop::guided;
-use crate::parse::pystr::is_truthy;
+use lattice_agent_parse::parse::pystr::is_truthy;
 
 fn value_as_i64(value: &Value) -> Option<i64> {
     value

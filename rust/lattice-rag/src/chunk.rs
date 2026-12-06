@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
-use lattice_core::tokens::{estimate_tokens, TokenPrefix};
+use lattice_base::tokens::{estimate_tokens, TokenPrefix};
+use lattice_code_grammar::ast::{ast_segments, CodeLanguage};
 use lattice_harness_api::ids::ChunkId;
 use lattice_harness_api::retrieval::RetrievedChunk;
-use lattice_ingest::chunk::ast::{ast_segments, CodeLanguage};
 use serde_json::{Map, Value};
 
 use crate::rrf::FusedHit;
@@ -54,7 +54,7 @@ pub fn source_of(id: &str, metadata: &Map<String, Value>) -> String {
 pub fn section_of(metadata: &Map<String, Value>) -> String {
     let found = metadata_string(metadata, &SECTION_KEYS);
     if found.is_empty() {
-        lattice_core::pytext::citation_locator(metadata)
+        lattice_base::pytext::citation_locator(metadata)
     } else {
         found
     }

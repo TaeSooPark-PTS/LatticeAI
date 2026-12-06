@@ -141,7 +141,8 @@ impl SeamLog {
 }
 
 fn native_document_id(document: &[u8]) -> String {
-    use lattice_core::graph_write::pyaux::{scoped_hash_id, sha256_bytes};
+    use lattice_base::runtime::sha256_bytes;
+    use lattice_core::graph_write::pyaux::scoped_hash_id;
     scoped_hash_id("file", &sha256_bytes(document), Some("personal"))
 }
 
@@ -358,7 +359,7 @@ impl Install {
             agent_root: agent.path().to_path_buf(),
             ..ChatConfig::default()
         };
-        let store = Arc::new(lattice_core::db::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
         let graph = lattice_core::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
@@ -626,7 +627,7 @@ async fn with_model_stream_passthrough_records_then_dones() {
         ..ChatConfig::default()
     };
     let store = Arc::new(
-        lattice_core::db::Store::open(&data.path().join("knowledge_graph.sqlite")).expect("store"),
+        lattice_store::Store::open(&data.path().join("knowledge_graph.sqlite")).expect("store"),
     );
     let graph = lattice_core::graph_write::GraphWriter::open(
         store,

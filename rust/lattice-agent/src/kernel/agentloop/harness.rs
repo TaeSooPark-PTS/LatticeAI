@@ -94,7 +94,9 @@ impl ToolHost for RecordingHost {
         Box::pin(async move {
             match (answer.get("result"), answer.get("error")) {
                 (Some(result), _) => ToolOutcome::Result(result.clone()),
-                (None, Some(error)) => ToolOutcome::Error(crate::parse::pystr::py_str(error)),
+                (None, Some(error)) => {
+                    ToolOutcome::Error(lattice_agent_parse::parse::pystr::py_str(error))
+                }
                 _ => ToolOutcome::Error("the fake worker answered nothing".into()),
             }
         })
@@ -152,6 +154,19 @@ impl Harness {
     }
 }
 
+pub(crate) fn prompt_text(body: &Value) -> String {
+    let mut parts = vec![body["context"].as_str().unwrap_or_default().to_string()];
+    if let Some(history) = body["history"].as_array() {
+        parts.extend(
+            history
+                .iter()
+                .map(|turn| turn["content"].as_str().unwrap_or_default().to_string()),
+        );
+    }
+    parts.push(body["message"].as_str().unwrap_or_default().to_string());
+    parts.join("\n\n")
+}
+
 pub(crate) async fn harness(completions: &[&str]) -> Harness {
     let (dir, workspace) = workspace();
     let fake = Arc::new(FakeWorker {
@@ -190,7 +205,9 @@ pub(crate) async fn harness(completions: &[&str]) -> Harness {
     let root = workspace.root().to_path_buf();
     let data_dir = dir.path().join("data");
     let mut deps = LoopDeps::new(WorkerClient::new(&origin), workspace.clone());
-    deps.proposals = Arc::new(crate::kernel::proposals::JsonProposalStore::new(&data_dir));
+    deps.proposals = Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+        &data_dir,
+    ));
     deps.native = Arc::new(RecordingHost {
         inner: NativeTools::new(
             workspace,
