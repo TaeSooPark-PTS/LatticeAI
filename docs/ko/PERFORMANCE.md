@@ -201,6 +201,58 @@ HNSW 층 탐색은 방문한 노드를 표준 무작위 해셔를 쓰는 `HashSe
 
 macOS에서는 `system`(`libmalloc`)이 해제 직후 피크 물리 점유량의 98.9%를 즉시 OS에 반환(`898.69 MiB -> 9.88 MiB`)한 반면, `mimalloc`과 `jemalloc`은 명시적 퍼지 없이 60초 뒤에도 각각 979.64 MiB, 1,272.13 MiB를 유지했다. `system` 할당자로 이어서 실행한 5주기 혼합 수집·질의 시험(`--documents 1000 --settle-seconds 5 --mixed-seconds 30`)에서도 해제 직후 `phys_footprint`가 5주기 모두 정확히 `5.13 MiB`(`5,374,744 B`, 주기당 증가 `0 B`)로 유지되었다. 따라서 macOS에서는 로컬 LLM 가중치와 KV 캐시에 최대 통합 메모리를 남기기 위해 기본 시스템 할당자를 유지하며, Linux와 Windows의 D5 선택은 각 OS 실측 후 결정한다.
 
+## 실기기 Metal GPU 게이트 실측 (M5 32 GiB)
+
+아래 측정은 모두 Apple M5(통합 메모리 32 GiB, macOS arm64, AC 전원, 정상 열 상태)에서 온도 `0`, 시드 `42`, 검증된 로컬 모델 다이제스트로 실행했다.
+
+### MLX 워커 다회차 프롬프트 캐시 (WP1.4)
+
+`latticeai/worker_app.py`(`mlx 0.31.2`, `mlx_lm 0.31.3`, `mlx_vlm 0.5.0`)와 `perf_bench run --engine-kind mlx-worker --workloads w1 --repetitions 3 --max-tokens 64`로 측정했다.
+
+| 모델 | 로더 | 프롬프트 캐시 | TTFT p50 | 웜 TTFT p50 | 웜 TTFT 변화 | 웜 재사용률 | 디코드 tok/s |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Llama-3.2-3B-Instruct-4bit` | `mlx_lm` | `off` | 280.3 ms | 282.4 ms | — | 0.0% | 58.7 |
+| `Llama-3.2-3B-Instruct-4bit` | `mlx_lm` | `on` | 116.5 ms | 116.3 ms | **−58.8%** | 94.1% | 59.7 |
+| `Qwen3.8-27B-4bit` | `mlx_vlm` (APC) | `off` | 2,879.2 ms | 3,047.0 ms | — | 0.0% | 7.8 |
+| `Qwen3.8-27B-4bit` | `mlx_vlm` (APC) | `on` | 2,501.0 ms | 2,698.7 ms | −11.4% | 15.4% | 7.5 |
+
+`mlx_lm` 경로는 WP1.4의 다회차 채팅 TTFT p50 50% 이상 감소 기준을 충족한다(웜 −58.8%, 전체 −58.4%). 하이브리드 순환+어텐션 VLM인 `Qwen3.8-27B-4bit`의 APC 캐시는 웜 TTFT −11.4%, 재사용률 15.4%로 측정되어 한계와 함께 별도 기록한다.
+
+### 엔진 카탈로그 대조 (Phase 0 D3) 및 KV 양자화 행렬 (Phase 0 D4)
+
+- **D3 카탈로그 스냅샷 (M5 32 GiB)**: `llama-server` 9270에서 `Qwen3.5-9B-Q4_K_M`은 W1 웜 TTFT 992.8 ms / 디코드 20.5 tok/s, `Qwen3.6-35B-A3B-Q4_K_M`은 671.9 ms / 31.3 tok/s를 기록했다. `mlx-lm`/`mlx-worker`에서는 `Qwen3.8-27B-4bit`이 731.8 ms(`mlx-lm` 서버) / 7.5–7.8 tok/s, `Llama-3.2-3B-Instruct-4bit`이 116.3 ms(캐시 켬) / 59.7 tok/s였다. 동일 아키텍처의 GGUF+MLX 쌍이 로컬에 아직 없어 엔진 간 직접 순위 확정은 열어 둔다.
+- **D4 KV 양자화 (짝지은 33건: RAG 27 + 16k 바늘 3 + 32k 바늘 3, 최대 128토큰)**:
+
+| 모델 및 엔진 | 정밀도 | 바늘 (16k+32k) | RAG 통과 | 바뀐 응답 | 회귀 | 최대 메모리 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 문맥, FA 켬) | `f16` | 6/6 | 12/27 | 기준 | 0 | 2.56 GB (`peak_physical_bytes`) |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 문맥, FA 켬) | `q8_0` | 6/6 | 12/27 | 3/27 (`q-037`) | 0 | 2.22 GB |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 문맥, FA 켬) | `q4_0` | 6/6 | 12/27 | 0/33 | 0 | 2.02 GB |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV층) | `f16` | 6/6 | 12/27 | 기준 | 0 | 6.09 GB (`mlx_peak_bytes`) |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV층) | `q8` | 6/6 | 12/27 | 0/33 | 0 | 6.42 GB |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV층) | `q4` | 6/6 | 9/27 | 9/27 | 6 (`q-006`, `q-037`) | 5.47 GB |
+
+MLX에서는 `q8`이 `f16`과 바이트 단위로 동일(0/33 변동)하지만 최대 Metal 메모리가 오히려 늘어(`6.09 -> 6.42 GB`) 기본값으로 `f16`을 유지할 근거가 되었고, `q4`는 RAG 회귀(`12/27 -> 9/27`)가 발생해 압력 전용으로 유지한다. `llama-server` 9270의 `Qwen3.6-35B-A3B-Q4_K_M`에서는 `q8_0`과 `q4_0` 모두 회귀가 0건이었다.
+
+### 25과제 적응형 하네스 행렬 (WP1.1, WP1.2, WP2.4)
+
+`scripts/benchmark_adaptive_harness.py`로 고정 `llama-server` 9270(16,384 문맥, 1슬롯, `--reasoning off --cache-ram 0`, `LATTICEAI_AGENT_EXECUTE_TOKENS=512`, `LATTICEAI_AGENT_VERIFY_TOKENS=256`)에서 측정했다.
+
+| 모델 | 조건 | 통과 | 배치 재사용률 | 엔진 재사용률 | 복구 수 | 과제 벽시계 p50 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3.5-9B-Q4_K_M` | `standard:legacy` | 20/25 (80.0%) | 73.60% | 35.74% | 0 | 15.6 s |
+| `Qwen3.5-9B-Q4_K_M` | `adaptive:legacy` | 20/25 (80.0%) | 73.60% | 35.74% | 0 | 19.0 s |
+| `Qwen3.5-9B-Q4_K_M` | `adaptive:stable` | **21/25 (84.0%)** | 78.76% | 38.86% | 0 | 19.3 s |
+| `Qwen3.5-0.8B-Q4_K_M` | `standard:legacy` | 5/25 (20.0%) | 74.57% | 45.31% | 16 | 5.1 s |
+| `Qwen3.5-0.8B-Q4_K_M` | `adaptive:stable` | **10/25 (40.0%, +20.0pp)** | 72.96% | 27.70% | 32 | 5.8 s |
+
+- **WP1.2 루프율 감사**: 9B/0.8B 25과제 실행과 D4 35B/3B 행렬의 실모델 생성 323건 전수 검사에서 반복 루프 종료는 `0/323`(`0.000%`, `< 0.5%` 게이트 충족)이었다.
+- **남은 격차**: WP1.1은 9B 무회귀(`20/25 -> 21/25`, 배치 재사용률 +5.16pp)를 확인했으나 에이전트 배치 재사용률(`78.76%`)이 85% 미만이고 채팅 재사용률도 70% 미만이다. WP2.4 향상폭(0.8B +20.0pp, 9B +4.0pp)은 목표(+40pp / +15pp) 아래이며, WP3.3 병렬 `best_of_n`은 아직 `harness_bench` 실모델 A/B에 연결되지 않았다.
+
+### 연속 혼합 부하 메모리 실측 (§9.13)
+
+M5 32 GiB에서 `allocator_system --documents 2000 --settle-seconds 60 --mixed-seconds 180`으로 측정했다. 유휴 `5.95 MiB`, 초기 2,000건(8,001노드) 배치 피크 `521.45 MiB`, 해제 직후 및 60초 안정화 `385.61 MiB`, 이어진 `181.7 s` 동안의 12주기 연속 혼합 수집+BM25 부하에서 해제 후 `phys_footprint`는 `115.16–161.66 MiB` 범위로 상한을 유지했고(11주기에서 `131.84 MiB`로 재수렴), OOM `0`회, BM25 `87.0–95.7 qps`, 고정 메모리 예약 상수 `0`개(`SYSTEM_RESERVE_MB` 제거)를 확인했다. 실물 8 GiB/16 GiB 2시간 혼합 부하, 60초 내 유휴 +20% 이내 복귀, 이전 기준선 대비 유휴 −30%, 10분 라이브 호스트 원장 미추적량 증가는 미측정으로 남긴다.
+
 ## 과거 참고 베이스라인 (퇴역한 Python 하니스)
 
 > **과거 시점의 스냅샷 (현재 실행 불가).** 세대 간 비교 맥락을 위해서만 보존됩니다. `scripts/profile_kg.py`(v9.6.0)와 `scripts/bench_vector_index.py`(v11.1.0)는 결정론적 해시 임베더와 합성 코퍼스를 사용하여 퇴역한 Python `lattice_brain` 스토어를 측정했습니다.

@@ -260,6 +260,58 @@ Run the three `lattice-bench` allocator examples in release mode (`allocator_sys
 
 On macOS, `system` (`libmalloc`) immediately returned 98.9% of peak physical footprint on drop (`898.69 MiB -> 9.88 MiB`), whereas `mimalloc` and `jemalloc` retained 979.64 MiB and 1,272.13 MiB after 60 seconds without explicit purge. In a follow-up five-cycle mixed ingest-and-query soak (`--documents 1000 --settle-seconds 5 --mixed-seconds 30`) on `system`, post-release `phys_footprint` remained exactly `5.13 MiB` (`5,374,744 B`) across all five cycles (`0 B/cycle` drift). macOS therefore keeps the system allocator as its default to preserve maximum unified memory for local LLM weights and KV caches; Linux and Windows D5 selections remain to be measured on those operating systems.
 
+## Real-device Metal GPU gate measurements (M5 32 GiB)
+
+All runs below were executed on an Apple M5 (32 GiB unified memory, macOS arm64, AC power, nominal thermal state) with temperature `0`, seed `42`, and verified local model digests.
+
+### MLX worker multi-turn prompt cache (WP1.4)
+
+Measured with `latticeai/worker_app.py` (`/opt/homebrew/bin/python3.11`, `mlx 0.31.2`, `mlx_lm 0.31.3`, `mlx_vlm 0.5.0`) and `perf_bench run --engine-kind mlx-worker --workloads w1 --repetitions 3 --max-tokens 64`:
+
+| Model | Loader | Prompt cache | TTFT p50 | Warm TTFT p50 | Warm TTFT delta | Warm reuse | Decode tok/s |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Llama-3.2-3B-Instruct-4bit` | `mlx_lm` | `off` | 280.3 ms | 282.4 ms | — | 0.0% | 58.7 |
+| `Llama-3.2-3B-Instruct-4bit` | `mlx_lm` | `on` | 116.5 ms | 116.3 ms | **−58.8%** | 94.1% | 59.7 |
+| `Qwen3.8-27B-4bit` | `mlx_vlm` (APC) | `off` | 2,879.2 ms | 3,047.0 ms | — | 0.0% | 7.8 |
+| `Qwen3.8-27B-4bit` | `mlx_vlm` (APC) | `on` | 2,501.0 ms | 2,698.7 ms | −11.4% | 15.4% | 7.5 |
+
+`mlx_lm` satisfies the WP1.4 ≥50% multi-turn TTFT p50 reduction gate (−58.8% warm, −58.4% overall). The hybrid recurrent-plus-attention VLM `Qwen3.8-27B-4bit` achieved −11.4% warm TTFT with 15.4% APC reuse and is recorded separately.
+
+### Engine catalog comparison (Phase 0 D3) and KV quantization matrix (Phase 0 D4)
+
+- **D3 catalog snapshot (M5 32 GiB)**: `llama-server` build 9270 ran `Qwen3.5-9B-Q4_K_M` at 992.8 ms W1 warm TTFT / 20.5 tok/s decode and `Qwen3.6-35B-A3B-Q4_K_M` at 671.9 ms W1 warm TTFT / 31.3 tok/s decode; `mlx-lm`/`mlx-worker` ran `Qwen3.8-27B-4bit` at 731.8 ms (`mlx-lm` server) / 7.5–7.8 tok/s decode and `Llama-3.2-3B-Instruct-4bit` at 116.3 ms warm TTFT (cache on) / 59.7 tok/s decode. Because no paired same-architecture GGUF+MLX snapshot is installed locally yet, cross-engine ranking remains open.
+- **D4 KV quantization (33 paired cases: 27 RAG + 3 needle-16k + 3 needle-32k, max 128 tokens)**:
+
+| Model & Engine | Precision | Needles (16k+32k) | RAG passed | Changed replies | Regressions | Peak memory |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 ctx, FA on) | `f16` | 6/6 | 12/27 | baseline | 0 | 2.56 GB (`peak_physical_bytes`) |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 ctx, FA on) | `q8_0` | 6/6 | 12/27 | 3/27 (`q-037`) | 0 | 2.22 GB |
+| `Qwen3.6-35B-A3B-Q4_K_M` (`llama-server` 9270, 36,864 ctx, FA on) | `q4_0` | 6/6 | 12/27 | 0/33 | 0 | 2.02 GB |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV layers) | `f16` | 6/6 | 12/27 | baseline | 0 | 6.09 GB (`mlx_peak_bytes`) |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV layers) | `q8` | 6/6 | 12/27 | 0/33 | 0 | 6.42 GB |
+| `Llama-3.2-3B-Instruct-4bit` (`mlx_lm 0.31.3`, 28 KV layers) | `q4` | 6/6 | 9/27 | 9/27 | 6 (`q-006`, `q-037`) | 5.47 GB |
+
+On MLX, `q8` matched `f16` byte-for-byte (0/33 changed) but raised peak Metal memory (`6.09 -> 6.42 GB`), supporting `f16` as the MLX default; `q4` regressed RAG (`12/27 -> 9/27`) and stays pressure-only. On `llama-server` 9270 with `Qwen3.6-35B-A3B-Q4_K_M`, both `q8_0` and `q4_0` showed zero regressions.
+
+### 25-task adaptive harness matrix (WP1.1, WP1.2, WP2.4)
+
+Measured with `scripts/benchmark_adaptive_harness.py` against pinned `llama-server` 9270 (16,384 ctx, 1 slot, `--reasoning off --cache-ram 0`, `LATTICEAI_AGENT_EXECUTE_TOKENS=512`, `LATTICEAI_AGENT_VERIFY_TOKENS=256`):
+
+| Model | Arm | Passed | Layout reuse | Engine reuse | Repairs | Task wall p50 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3.5-9B-Q4_K_M` | `standard:legacy` | 20/25 (80.0%) | 73.60% | 35.74% | 0 | 15.6 s |
+| `Qwen3.5-9B-Q4_K_M` | `adaptive:legacy` | 20/25 (80.0%) | 73.60% | 35.74% | 0 | 19.0 s |
+| `Qwen3.5-9B-Q4_K_M` | `adaptive:stable` | **21/25 (84.0%)** | 78.76% | 38.86% | 0 | 19.3 s |
+| `Qwen3.5-0.8B-Q4_K_M` | `standard:legacy` | 5/25 (20.0%) | 74.57% | 45.31% | 16 | 5.1 s |
+| `Qwen3.5-0.8B-Q4_K_M` | `adaptive:stable` | **10/25 (40.0%, +20.0pp)** | 72.96% | 27.70% | 32 | 5.8 s |
+
+- **WP1.2 loop-rate audit**: across all 323 real-model generations in the 9B/0.8B harness runs and the D4 35B/3B matrices, `0/323` (`0.000%`, below the `< 0.5%` gate) terminated in a repetition loop.
+- **Open gaps**: WP1.1 non-regression passed on 9B (`20/25 -> 21/25`, +5.16pp layout reuse), but agent layout reuse (`78.76%`) remains below 85% and chat reuse below 70%; WP2.4 uplift (+20.0pp on 0.8B, +4.0pp on 9B) remains below the +40pp / +15pp targets; WP3.3 parallel `best_of_n` has not yet been A/B-measured in `harness_bench`.
+
+### Sustained mixed-load memory soak (§9.13)
+
+Measured with `allocator_system --documents 2000 --settle-seconds 60 --mixed-seconds 180` on M5 32 GiB: idle `5.95 MiB`, initial 2,000-document (8,001-node) batch live peak `521.45 MiB`, post-release / 60 s settle `385.61 MiB`, followed by 12 continuous mixed ingest+BM25 cycles over `181.7 s` with post-release `phys_footprint` bounded at `115.16–161.66 MiB` (reclaiming to `131.84 MiB` on cycle 11), `0` OOMs, steady `87.0–95.7 qps`, and `0` static memory-reserve constants (`SYSTEM_RESERVE_MB` removed). Physical 8 GiB / 16 GiB 2-hour soak, 60-second return within +20% of idle, pre-plan idle −30% comparison, and 10-minute live host untracked drift remain open.
+
 ## Historical Reference Baselines (Retired Python Harnesses)
 
 > **Dated snapshots (not runnable today).** Preserved for cross-era context
