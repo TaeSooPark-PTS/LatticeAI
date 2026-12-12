@@ -4,7 +4,6 @@ const path = require("node:path");
 
 const runners = Object.freeze({
   "darwin-arm64": "macos-latest",
-  "darwin-x64": "macos-15-intel",
   "linux-x64": "ubuntu-24.04",
   "linux-arm64": "ubuntu-24.04-arm",
   "win32-x64": "windows-latest",
