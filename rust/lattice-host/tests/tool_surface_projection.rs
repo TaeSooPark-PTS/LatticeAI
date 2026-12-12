@@ -206,7 +206,9 @@ fn the_projection_matches_the_checked_in_snapshot() {
     if std::env::var(UPDATE_ENV).as_deref() == Ok("1") {
         std::fs::write(&path, &rendered).expect("write snapshot");
     }
-    let stored = std::fs::read_to_string(&path).unwrap_or_default();
+    let stored = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     assert_eq!(
         stored, rendered,
         "tool surface projection changed; review the diff and rerun with {UPDATE_ENV}=1"
