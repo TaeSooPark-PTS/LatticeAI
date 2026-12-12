@@ -136,3 +136,16 @@ test("staging and validation reject unexpected targets, corrupted sums and modif
   fs.appendFileSync(path.join(dir, `ltcai-${version}.tgz`), "forged");
   assert.throws(() => validate(true), /signed manifest/);
 });
+
+test("normalizeDownloadedReleaseNames restores GitHub dotted installer filenames before bundle validation", async t => {
+  const { dir, release, version, pem } = await releaseFixture(t);
+  release.validateBundle(dir, version, pem, true);
+  for (const name of [...release.windowsNames(version), release.dmgName(version)]) {
+    const dotted = name.replace(`Lattice AI_${version}_`, `Lattice.AI_${version}_`);
+    fs.renameSync(path.join(dir, name), path.join(dir, dotted));
+    fs.renameSync(path.join(dir, `${name}.sha256`), path.join(dir, `${dotted}.sha256`));
+  }
+  assert.throws(() => release.validateBundle(dir, version, pem, false), /Unexpected release file: Lattice\.AI_/);
+  release.normalizeDownloadedReleaseNames(dir, version);
+  release.validateBundle(dir, version, pem, false);
+});

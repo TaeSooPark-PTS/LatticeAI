@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { coreNames, inspect, signHosts, validateBundle } from "./release_files.mjs";
+import { coreNames, inspect, normalizeDownloadedReleaseNames, signHosts, validateBundle } from "./release_files.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, appendFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -48,6 +48,7 @@ if (command === "sign-hosts") {
 } else if (command === "fetch") {
   mkdirSync(assetsDir, { recursive: true });
   execFileSync("gh", ["release", "download", tag, "--dir", assetsDir, "--clobber"], { stdio: "inherit" });
+  normalizeDownloadedReleaseNames(assetsDir, version);
   validateBundle(assetsDir, version, process.env.HOST_PUBLIC_KEY);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "need_macos_dmg=false\n");
 } else if (command === "upload") {
