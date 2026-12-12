@@ -6,8 +6,9 @@ WORKDIR /build
 COPY package.json package-lock.json vite.config.mts postcss.config.cjs tsconfig.json ./
 COPY frontend/ ./frontend/
 COPY scripts/build_frontend_assets.mjs ./scripts/build_frontend_assets.mjs
+COPY scripts/postinstall.mjs ./scripts/postinstall.mjs
 COPY static/ ./static/
-RUN npm ci --no-audit --no-fund && npm run build:assets
+RUN LTCAI_SKIP_POSTINSTALL=1 npm ci --no-audit --no-fund && npm run build:assets
 
 FROM rust:1.100-slim-trixie@sha256:331d9dba6516301a0f22f629a544e74d4ae0e331fc8c2f7dd2a035050712bb95 AS host-builder
 
