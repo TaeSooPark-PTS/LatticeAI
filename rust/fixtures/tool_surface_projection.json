@@ -1,0 +1,1021 @@
+{
+  "schema": "lattice.tool_surface_projection.v1",
+  "excluded_from_harness": [
+    "build_project",
+    "computer_click",
+    "computer_drag",
+    "computer_key",
+    "computer_move",
+    "computer_open_app",
+    "computer_open_url",
+    "computer_scroll",
+    "computer_type",
+    "deploy_project",
+    "run_command"
+  ],
+  "tools": {
+    "build_project": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "chrome_status": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "computer_click": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_drag": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_key": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_move": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_open_app": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_open_url": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": true
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_screenshot": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "computer_scroll": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_status": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "computer_type": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "computer_ui_inspect": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "computer_use_status": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "create_docx": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "create_pdf": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "create_pptx": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "create_web_project": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "create_xlsx": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "deploy_project": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": true
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "edit_file": {
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "the file to change"
+          },
+          "old_string": {
+            "type": "string",
+            "description": "the exact text to replace",
+            "format": "multiline"
+          },
+          "new_string": {
+            "type": "string",
+            "description": "what it becomes",
+            "format": "multiline"
+          }
+        },
+        "required": [
+          "path",
+          "old_string",
+          "new_string"
+        ]
+      },
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "git_diff": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "git_log": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "git_show": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "git_status": {
+      "parameters": null,
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      }
+    },
+    "grep": {
+      "parameters": null,
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "default": "."
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 50
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      }
+    },
+    "inspect_html": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "knowledge_save": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "knowledge_search": {
+      "parameters": null,
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 5
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "hybrid",
+              "bm25",
+              "graph",
+              "subgraph"
+            ]
+          },
+          "hops": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2,
+            "default": 2
+          },
+          "include_graph": {
+            "type": "boolean",
+            "default": false
+          },
+          "sort_by": {
+            "type": "string",
+            "enum": [
+              "relevance",
+              "newest",
+              "auto"
+            ],
+            "description": "Result order. Omit for automatic ordering from time words in the query."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      }
+    },
+    "knowledge_tree": {
+      "parameters": null,
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      }
+    },
+    "list_dir": {
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "workspace-relative path",
+            "default": "."
+          }
+        },
+        "required": []
+      },
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Workspace-relative directory. Defaults to the workspace root.",
+            "default": "."
+          }
+        }
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      }
+    },
+    "local_list": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "local_read": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "local_write": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "network_status": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "network_read",
+        "requires_approval": false,
+        "open_world": true
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "obsidian_save": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "obsidian_search": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "obsidian_tree": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "preview_url": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "read_document": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "read_file": {
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "workspace-relative path"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Workspace-relative file path."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      }
+    },
+    "run_command": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "process_exec",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": null,
+      "mcp": null
+    },
+    "search_files": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "todo_read": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "todo_write": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "vision_analyze": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    },
+    "web_fetch": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "network_read",
+        "requires_approval": false,
+        "open_world": true
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "network_read",
+        "requires_approval": false,
+        "open_world": true
+      },
+      "mcp": null
+    },
+    "web_search": {
+      "parameters": null,
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "network_read",
+        "requires_approval": false,
+        "open_world": true
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "network_read",
+        "requires_approval": false,
+        "open_world": true
+      },
+      "mcp": null
+    },
+    "workspace_tree": {
+      "parameters": null,
+      "mcp_parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "default": "."
+          },
+          "max_depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 3
+          }
+        }
+      },
+      "agent_loop": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": {
+        "read_only": true,
+        "side_effect": "none",
+        "requires_approval": false,
+        "open_world": false
+      }
+    },
+    "write_file": {
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "workspace-relative file path, e.g. notes/hello.md"
+          },
+          "content": {
+            "type": "string",
+            "description": "the file's whole content, written out plainly",
+            "format": "multiline"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      },
+      "mcp_parameters": null,
+      "agent_loop": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": true,
+        "open_world": false
+      },
+      "harness": {
+        "read_only": false,
+        "side_effect": "workspace_write",
+        "requires_approval": false,
+        "open_world": false
+      },
+      "mcp": null
+    }
+  }
+}

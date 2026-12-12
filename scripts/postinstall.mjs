@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import assets from "./host_assets.cjs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,21 +8,13 @@ import { fileURLToPath } from "node:url";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_RELEASE_BASE = "https://github.com/TaeSooPark-PTS/LatticeAI/releases/download";
 
-export function resolveReleaseAsset(platform = process.platform, arch = process.arch, version = "") {
-  const ext = platform === "win32" ? ".exe" : "";
-  const supported = new Set(["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"]);
-  const key = `${platform}-${arch}`;
-  if (!supported.has(key)) return null;
-  const assetName = `lattice-host-${key}${ext}`;
-  const base = (process.env.LTCAI_RELEASE_BASE_URL || DEFAULT_RELEASE_BASE).replace(/\/+$/, "");
-  const tag = version.startsWith("v") ? version : `v${version}`;
-  return {
-    key,
-    assetName,
-    binaryName: platform === "win32" ? "lattice-host.exe" : "lattice-host",
-    url: `${base}/${tag}/${assetName}`,
-    checksumUrl: `${base}/${tag}/${assetName}.sha256`,
-  };
+export function resolveReleaseAsset(platform = process.platform, arch = process.arch, version = "", env = process.env) {
+  const asset = assets.target(`${platform}-${arch}`);
+  if (!asset) return null;
+  const base = (env.LTCAI_RELEASE_BASE_URL || DEFAULT_RELEASE_BASE).replace(/\/+$/, "");
+  const number = version.replace(/^v/, "");
+  const url = `${base}/v${number}/${asset.assetName}`;
+  return { ...asset, url, checksumUrl: url + ".sha256", manifestUrl: `${base}/v${number}/${assets.manifestName(number)}` };
 }
 
 export function parseChecksumText(raw) {
@@ -30,9 +22,7 @@ export function parseChecksumText(raw) {
   return /^[0-9a-f]{64}$/i.test(first) ? first.toLowerCase() : null;
 }
 
-export function sha256Buffer(buffer) {
-  return createHash("sha256").update(buffer).digest("hex");
-}
+export const sha256Buffer = assets.digest;
 
 export function verifyBufferChecksum(buffer, expectedHex) {
   const normalized = parseChecksumText(expectedHex);
@@ -40,72 +30,67 @@ export function verifyBufferChecksum(buffer, expectedHex) {
   return sha256Buffer(buffer) === normalized;
 }
 
-function packageVersion() {
-  try {
-    const pkg = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
-    return String(pkg.version || "").trim();
-  } catch {
-    return "";
-  }
-}
-
-export async function installHostBinary({ fetchImpl = globalThis.fetch, env = process.env } = {}) {
-  if (env.LTCAI_SKIP_POSTINSTALL === "1" || env.CI === "true") {
+export async function installHostBinary({
+  fetchImpl = globalThis.fetch, env = process.env, root = REPO_ROOT, home = os.homedir(),
+  platform = process.platform, arch = process.arch,
+} = {}) {
+  if (env.LTCAI_SKIP_POSTINSTALL === "1" || env.CI === "true" || env.CI === "1") {
     return { status: "skipped", reason: "env" };
   }
-  if (existsSync(path.join(REPO_ROOT, "rust", "Cargo.toml"))) {
-    return { status: "skipped", reason: "source-checkout" };
-  }
-  const version = packageVersion();
-  const asset = resolveReleaseAsset(process.platform, process.arch, version);
+  if (existsSync(path.join(root, "rust", "Cargo.toml"))) return { status: "skipped", reason: "source-checkout" };
+  const { version } = JSON.parse(readFileSync(path.join(root, "package.json")));
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid package version");
+  const asset = resolveReleaseAsset(platform, arch, version, env);
   if (!asset) {
-    console.warn(`[LTCAI] No prebuilt lattice-host asset for ${process.platform}-${process.arch}. Build with: cargo install --git https://github.com/TaeSooPark-PTS/LatticeAI lattice-host`);
+    console.warn(`[LTCAI] Unsupported target ${platform}-${arch}. Set LATTICEAI_HOST_BIN to a custom build.`);
     return { status: "unsupported" };
   }
-  const destDir = path.join(REPO_ROOT, "bin", "native", asset.key);
-  const destPath = path.join(destDir, asset.binaryName);
-  const homePath = path.join(os.homedir(), ".ltcai", "bin", asset.binaryName);
-  if (existsSync(destPath) || existsSync(homePath)) {
-    return { status: "present", path: existsSync(destPath) ? destPath : homePath };
+  const custom = env.LATTICEAI_HOST_BIN || env.LTCAI_HOST || [
+    path.join(home, ".ltcai", "bin", asset.binaryName), path.join(root, "bin", asset.binaryName),
+  ].find(file => existsSync(file));
+  if (custom) return { status: "custom", path: custom };
+  const cached = assets.cachedHost(root, asset, version);
+  if (cached) return { status: "present", path: cached };
+  const dir = assets.cacheDir(root, asset.key, version);
+  if (existsSync(dir)) {
+    console.warn(`[LTCAI] Invalid cache at ${dir}. Move it aside and run npm rebuild ltcai.`);
+    return { status: "invalid-cache" };
   }
-  if (typeof fetchImpl !== "function") {
-    return { status: "skipped", reason: "no-fetch" };
+  async function download(url) {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw Error(`HTTP ${response.status} fetching ${url}`);
+    return Buffer.from(await response.arrayBuffer());
   }
+  let temp;
   try {
-    const [binRes, sumRes] = await Promise.all([fetchImpl(asset.url), fetchImpl(asset.checksumUrl)]);
-    if (!binRes.ok || !sumRes.ok) {
-      console.warn(
-        `[LTCAI] Could not download prebuilt ${asset.assetName} (HTTP ${binRes.status}/${sumRes.status}). ` +
-        `Download from GitHub Releases into ~/.ltcai/bin/${asset.binaryName} or install the desktop app.`,
-      );
-      return { status: "unavailable", httpStatus: binRes.status };
-    }
-    const binBytes = Buffer.from(await binRes.arrayBuffer());
-    const sumText = await sumRes.text();
-    if (!verifyBufferChecksum(binBytes, sumText)) {
-      console.warn(`[LTCAI] SHA-256 verification failed for ${asset.assetName}; refusing to install.`);
+    const pem = assets.publicKey(root);
+    const manifest = await download(asset.manifestUrl);
+    const signature = await download(asset.manifestUrl + ".sig");
+    const entries = assets.verifyManifest(manifest, signature, pem, version);
+    const entry = entries.find(item => item.key === asset.key);
+    const checksum = await download(asset.checksumUrl);
+    const bytes = await download(asset.url);
+    if (entry.size !== bytes.length || parseChecksumText(checksum) !== entry.sha256 || !verifyBufferChecksum(bytes, entry.sha256)) {
+      console.warn(`[LTCAI] SHA-256 or size mismatch for ${asset.assetName}`);
       return { status: "checksum-mismatch" };
     }
-    mkdirSync(destDir, { recursive: true });
-    const tmpPath = `${destPath}.tmp`;
-    writeFileSync(tmpPath, binBytes);
-    if (process.platform !== "win32") chmodSync(tmpPath, 0o755);
-    renameSync(tmpPath, destPath);
-    console.log(`[LTCAI] Installed verified ${asset.assetName} -> ${destPath}`);
-    return { status: "installed", path: destPath };
+    mkdirSync(path.dirname(dir), { recursive: true });
+    temp = mkdtempSync(dir + "-");
+    const file = path.join(temp, assets.manifestName(version));
+    writeFileSync(file, manifest);
+    writeFileSync(file + ".sig", signature);
+    writeFileSync(path.join(temp, asset.binaryName), bytes, { mode: 0o755 });
+    renameSync(temp, dir);
+    temp = null;
+    return { status: "installed", path: path.join(dir, asset.binaryName) };
   } catch (error) {
-    try {
-      unlinkSync(`${destPath}.tmp`);
-    } catch {
-      void 0;
-    }
-    console.warn(`[LTCAI] Skipping prebuilt lattice-host download (${error?.message || "network error"}).`);
+    console.warn(`[LTCAI] Host download failed (${error.message}). Retry with npm rebuild ltcai or set LATTICEAI_HOST_BIN.`);
     return { status: "error" };
+  } finally {
+    if (temp) rmSync(temp, { recursive: true, force: true });
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  installHostBinary().catch(() => {
-    process.exitCode = 0;
-  });
+  await installHostBinary();
 }

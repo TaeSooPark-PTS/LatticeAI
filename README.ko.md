@@ -14,9 +14,11 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.6.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+가져오기에서 **분기별 견적서 예제 가져오기**를 선택하세요. 견적서 A와 정정 PDF는 현재 공간에 공유하고 B는 개인 전용으로 저장합니다. 모델 없이 파일 이름으로 검색해 추출 결과와 표 위치를 확인할 수 있습니다. 정정 파일은 별도 자료입니다. 계산하기 전에 최신 금액과 출처를 직접 확인하세요.
 
-[화면 둘러보기](output/release/v15.6.0/SCREENSHOT_INDEX.md)
+[**Lattice AI_15.7.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+
+[화면 둘러보기](output/release/v15.7.0/SCREENSHOT_INDEX.md)
 
 ## 로컬에서 실행하는 기능
 
@@ -35,7 +37,7 @@ Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.6.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.7.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -53,10 +55,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.6.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.7.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
-[멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 로컬 모델이 로드되면 실제 역할별 LLM 추론을 실행하며, 모델이 없을 때는 결정론적 모드로 안전하게 폴백합니다.
+[멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 로컬 모델이 로드되면 실제 역할별 LLM 추론을 실행합니다. 모델이 없으면 각 역할이 `unavailable`을 표시하고 결과를 흉내 내지 않고 실행을 멈춥니다. 모의 실행은 명시적으로 요청해야 하며 검증 완료로 표시될 수 없습니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.6.0 — Complete Local Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.6.0.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.7.0 — Verified Runtime & Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.7.0.md) · [변경 이력](docs/ko/CHANGELOG.md)

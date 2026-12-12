@@ -22,7 +22,11 @@ pub struct HwpxOutcome {
     pub sections: usize,
     pub paragraphs: usize,
     pub tables: Vec<HwpxTable>,
+    pub expanded_bytes: u64,
+    pub merged_cells: usize,
 }
+
+const MANIFEST: &str = "META-INF/manifest.xml";
 
 pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome, ParseError> {
     let mut archive = ZipArchive::new(Cursor::new(bytes))?;
@@ -30,6 +34,7 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome,
         ArchiveBudget::with_limits(MAX_ENTRIES, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES);
     let mut names = HashSet::new();
     let mut section_entries: Vec<(u32, String)> = Vec::new();
+    let mut has_manifest = false;
     for index in 0..archive.len() {
         let entry = archive.by_index_raw(index)?;
         scan_budget
@@ -47,6 +52,12 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome,
         if let Some(order) = section_order(&name) {
             section_entries.push((order, name.to_string()));
         }
+        has_manifest |= name.eq_ignore_ascii_case(MANIFEST);
+    }
+    if has_manifest && manifest_declares_encryption(&mut archive)? {
+        return Err(ParseError::Unsupported(
+            "password-protected HWPX document".into(),
+        ));
     }
     section_entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     if section_entries.is_empty() {
@@ -60,6 +71,7 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome,
         ..HwpxOutcome::default()
     };
 
+    let mut cell_count = 0usize;
     for (section_idx, (_, entry_name)) in section_entries.iter().enumerate() {
         let entry = archive.by_name(entry_name)?;
         let size = entry.size();
@@ -74,10 +86,36 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome,
         if xml.len() as u64 != size {
             return Err(ParseError::Part(entry_name.clone()));
         }
-        parse_section_xml(&xml, (section_idx + 1) as u32, output, &mut outcome)?;
+        outcome.expanded_bytes += size;
+        parse_section_xml(
+            &xml,
+            (section_idx + 1) as u32,
+            output,
+            &mut outcome,
+            &mut cell_count,
+        )?;
     }
 
     Ok(outcome)
+}
+
+fn manifest_declares_encryption(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+) -> Result<bool, ParseError> {
+    let entry = archive.by_name(MANIFEST)?;
+    let size = entry.size();
+    let xml = archive_limits::read_bounded(entry, size.min(MAX_DOC_ENTRY_BYTES))
+        .map_err(|_| ParseError::Part(MANIFEST.into()))?;
+    Ok(xml
+        .windows(b"encryption-data".len())
+        .any(|window| window == b"encryption-data"))
+}
+
+fn span_attribute(tag: &quick_xml::events::BytesStart<'_>, name: &str) -> Option<usize> {
+    tag.attributes()
+        .flatten()
+        .find(|attribute| attribute.key.local_name().as_ref() == name)
+        .and_then(|attribute| attribute.value.trim().parse().ok())
 }
 
 fn section_order(name: &str) -> Option<u32> {
@@ -95,6 +133,7 @@ fn parse_section_xml(
     section_number: u32,
     output: &mut TextOutput,
     outcome: &mut HwpxOutcome,
+    cell_count: &mut usize,
 ) -> Result<(), ParseError> {
     let mut reader = Reader::from_reader(xml);
     let mut depth = 0usize;
@@ -105,6 +144,8 @@ fn parse_section_xml(
     let mut current_row: Vec<String> = Vec::new();
     let mut current_cell = String::new();
     let mut in_cell = false;
+    let mut cell_column: Option<usize> = None;
+    let mut cell_span = 1usize;
 
     loop {
         let event = reader.read_event().map_err(|_| ParseError::Xml)?;
@@ -127,6 +168,14 @@ fn parse_section_xml(
                     "tc" if table_depth == 1 => {
                         in_cell = true;
                         current_cell.clear();
+                        cell_column = None;
+                        cell_span = 1;
+                    }
+                    "cellAddr" if table_depth == 1 && in_cell => {
+                        cell_column = span_attribute(&tag, "colAddr");
+                    }
+                    "cellSpan" if table_depth == 1 && in_cell => {
+                        cell_span = span_attribute(&tag, "colSpan").unwrap_or(1).clamp(1, 256);
                     }
                     "lineBreak" => {
                         push_fragment(in_cell, &mut current_cell, &mut current_paragraph, "\n")
@@ -140,6 +189,12 @@ fn parse_section_xml(
             Event::Empty(tag) => {
                 let local = tag.local_name().as_ref().to_string();
                 match local.as_str() {
+                    "cellAddr" if table_depth == 1 && in_cell => {
+                        cell_column = span_attribute(&tag, "colAddr");
+                    }
+                    "cellSpan" if table_depth == 1 && in_cell => {
+                        cell_span = span_attribute(&tag, "colSpan").unwrap_or(1).clamp(1, 256);
+                    }
                     "lineBreak" => {
                         push_fragment(in_cell, &mut current_cell, &mut current_paragraph, "\n")
                     }
@@ -191,12 +246,28 @@ fn parse_section_xml(
                         }
                     }
                     "tc" if table_depth == 1 => {
+                        if let Some(column) = cell_column.filter(|column| *column <= 256) {
+                            while current_row.len() < column {
+                                current_row.push(String::new());
+                            }
+                        }
+                        if current_row.len().saturating_add(cell_span) > 16_384 {
+                            return Err(ParseError::Limit);
+                        }
                         current_row.push(current_cell.trim().to_string());
+                        if cell_span > 1 {
+                            outcome.merged_cells += 1;
+                            current_row.extend(std::iter::repeat_n(String::new(), cell_span - 1));
+                        }
                         current_cell.clear();
                         in_cell = false;
                     }
                     "tr" if table_depth == 1 => {
                         if current_row.iter().any(|cell| !cell.is_empty()) {
+                            *cell_count = cell_count.saturating_add(current_row.len());
+                            if *cell_count > 1_000_000 {
+                                return Err(ParseError::Limit);
+                            }
                             let line = current_row.join(" | ");
                             if outcome.paragraphs != 0 {
                                 output.push("\n\n");
@@ -220,6 +291,7 @@ fn parse_section_xml(
                     _ => {}
                 }
             }
+            Event::Eof if depth != 0 => return Err(ParseError::Xml),
             Event::Eof => break,
             _ => {}
         }

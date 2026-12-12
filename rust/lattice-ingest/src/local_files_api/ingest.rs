@@ -526,13 +526,11 @@ pub(super) async fn upload_document(
         Ok(user) => user,
         Err(refusal) => return refusal,
     };
+    let workspace_id = match state.watch_workspace(&headers, None, &user) {
+        Ok(scope) => scope.filter(|id| id != "personal"),
+        Err(refusal) => return refusal,
+    };
     let owner = Some(user).filter(|email| !email.is_empty());
-    let workspace_id = headers
-        .get("x-workspace-id")
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| !value.is_empty() && *value != "personal")
-        .map(str::to_string);
     let lang = language(&headers);
     let Some(graph) = state.graph().cloned() else {
         return http_error(503, "capture.ingestion_disabled", lang);
@@ -614,6 +612,22 @@ pub(super) async fn upload_document(
         &extracted_map,
         state.ocr_provider(),
     );
+    let mut receipt = serde_json::Map::new();
+    for key in [
+        "truncated",
+        "char_limit",
+        "extraction",
+        "ocr_pending_pages",
+        "section_count",
+        "page_count",
+        "table_count",
+        "expanded_bytes",
+    ] {
+        if let Some(value) = structure_plan.structure.get(key) {
+            receipt.insert(key.into(), value.clone());
+        }
+    }
+    receipt.insert("parse_failed".into(), json!(parse_failed));
     let chunk_set = lattice_ingest_core::chunk_pieces::chunk_set_for(
         &text,
         &filename,
@@ -745,6 +759,7 @@ pub(super) async fn upload_document(
     let mut payload = outcome.to_json();
     if let Some(object) = payload.as_object_mut() {
         telemetry.apply_to_json(object);
+        object.extend(receipt);
         if let Some(warning) = overlay_warning {
             object.insert("structure_overlay_warning".into(), json!(warning));
         }

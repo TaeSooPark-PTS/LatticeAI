@@ -128,7 +128,8 @@ function requestPortPermission(port, knownGranted, api = chrome) {
   return port === DEFAULT_PORT || knownGranted ? Promise.resolve(true) : api.permissions.request(originPermission(port));
 }
 
-function localRequest(settings, path, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+async function localRequest(settings, path, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+  if (!await hasPortPermission(settings.port)) throw new Error(runtimeI18n.t(settings.language, "connection.permission"));
   const headers = { "X-Lattice-Language": settings.language };
   if (settings.token) headers.Authorization = `Bearer ${settings.token}`;
   const options = { credentials: "include", headers, redirect: "error", cache: "no-store" };
@@ -169,6 +170,14 @@ function capturePayload(page, selectionOnly, tagInput) {
   const overhead = new TextEncoder().encode(url + title + captured_at + suffix).length;
   const content = trimUtf8(text, Math.min(selectionOnly ? 200_000 : Infinity, 4 * 1024 * 1024 - overhead)) + suffix;
   return { url, title, captured_at, text: selectionOnly ? "" : content, selected_text: selectionOnly ? content : "" };
+}
+
+function capturePreview(settings, page, payload, selectionOnly) {
+  const text = payload.selected_text || payload.text;
+  const original = selectionOnly ? page.selected_text : page.text;
+  const clipped = (selectionOnly ? page.selection_truncated : page.text_truncated) || text.length < original.trim().length;
+  const label = runtimeI18n.t(settings.language, clipped ? "capture.clipped" : "capture.preview");
+  return [label, "127.0.0.1:" + settings.port, payload.url, text.slice(0, 500) + (text.length > 500 ? "…" : "")].join("\n");
 }
 
 function captureMessage(language, data) {

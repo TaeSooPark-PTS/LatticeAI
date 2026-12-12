@@ -8716,6 +8716,7 @@ export interface components {
             status: string;
             summary: string | null;
             tool_calls: number;
+            mode?: "live" | "mock" | "unavailable" | "error" | null;
         };
         MultiAgentRunView: {
             blackboard: components["schemas"]["MultiAgentBlackboardArtifact"][];
@@ -8729,6 +8730,11 @@ export interface components {
             run_id: string;
             status: string;
             workspace_id: string;
+            verification?: {
+                verdict: "verified" | "needs_review" | "rejected";
+                reasons: string[];
+                evidence: string[];
+            } | null;
         };
         ObsidianSyncRequest: {
             approval_token?: string | null;
@@ -10471,6 +10477,7 @@ export interface operations {
                     run_id?: string;
                     wait?: boolean;
                     workspace_id?: string;
+                    mode?: "live" | "mock" | "deterministic";
                 };
             };
         };
@@ -10482,6 +10489,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         run: components["schemas"]["MultiAgentRunView"];
+                        execution_mode?: "live" | "mock" | "unavailable";
                     };
                 };
             };
@@ -10493,6 +10501,7 @@ export interface operations {
                     "application/json": {
                         run: components["schemas"]["MultiAgentRunView"];
                         run_id: string;
+                        execution_mode?: "live" | "mock" | "unavailable";
                     };
                 };
             };
@@ -12594,7 +12603,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, unknown>;
+                "application/json": {
+                    allow_file_fallback?: boolean;
+                };
             };
         };
         responses: {
@@ -12647,6 +12658,16 @@ export interface operations {
                         mode: "api_key" | "cli_oauth" | "none";
                         model?: string | null;
                         provider?: string | null;
+                        key_storage?: {
+                            location: "keychain" | "file" | "none";
+                            keychain_available: boolean;
+                            file_permissions: string | null;
+                            cleanup: {
+                                state: "clean" | "pending";
+                                pending: number;
+                                last_error: string | null;
+                            };
+                        };
                     };
                 };
             };

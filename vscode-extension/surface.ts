@@ -25,7 +25,15 @@ export function groundingBadge(payload: unknown): Grounded {
   const grounding = asRecord(asRecord(payload).grounding);
   const status = text(grounding.status);
   const sources = asArray(grounding.cited)
-    .map((entry) => text(asRecord(entry).title))
+    .map((entry) => {
+      const source = asRecord(entry);
+      const fields = { ...asRecord(source.metadata), ...source };
+      const details = ["page_number", "section_number", "table_index", "row_start", "row_end", "cell_range", "ocr_status", "extraction"]
+        .filter((key) => typeof fields[key] === "number" || text(fields[key]))
+        .map((key) => key + "=" + fields[key]);
+      if (fields.truncated === true) details.push("truncated");
+      return [text(source.title), ...details].filter(Boolean).join(" · ");
+    })
     .filter(Boolean);
   const reason = text(grounding.reason);
   if (status === "supported") {

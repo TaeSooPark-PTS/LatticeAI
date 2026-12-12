@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.6.0)
+# Lattice AI — Operations Guide (v15.7.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -377,7 +377,7 @@ exits immediately with code `1` if a git tag (`vX.Y.Z`) matching `package.json`
 already exists. Always follow this order when recapturing screenshots after a
 layout or UI change:
 
-1. **Bump the version first** — `node scripts/run_python.mjs scripts/bump_version.py`
+1. **Bump the version first** — `cargo xtask bump-version X.Y.Z`
    (or bump `package.json` / `pyproject.toml` / extension versions together)
    **before** capturing.
 2. `npm run build:assets` — capture renders the built `static/app` bundle.

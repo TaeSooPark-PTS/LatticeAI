@@ -236,3 +236,14 @@ def test_prefix_cache_stats_merge_with_the_text_cache_stats(fake_mlx_vlm: dict) 
     merged: Any = runtime.cache_stats()["v"]
     assert merged["entries"] == 1
     assert "prefix_cache" in merged
+
+
+def test_prefixes_do_not_cross_sessions_or_workspaces(fake_mlx_vlm: dict) -> None:
+    runtime = vision_runtime()
+    for scope in ("a/session", "b/session", "b/new", "a/session"):
+        req = conversation(1)
+        req.cache_scope = scope
+        metrics: dict = {}
+        runtime.generate(req, metrics)
+        assert metrics["cached_tokens"] == 0
+    assert len(fake_mlx_vlm["managers"]) == 4

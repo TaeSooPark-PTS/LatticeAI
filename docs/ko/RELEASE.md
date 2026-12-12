@@ -19,6 +19,25 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## Windows 서명과 의존성 증빙
+
+릴리스 작업에 비밀값 `WINDOWS_PFX_BASE64`, `WINDOWS_PFX_PASSWORD`와 별도로 확인한 변수 `WINDOWS_PUBLISHER`(인증서 주체 전체 문자열), `WINDOWS_CERT_SHA256`(16진수 64자리)을 등록합니다. PowerShell 7.4 이상과 x64 Windows SDK가 있는 격리 실행기를 사용합니다. 만료까지 30일 미만이 되기 전에 인증서와 고정 해시를 함께 교체합니다. 값이 없거나 일치하지 않으면 배포가 중단됩니다.
+
+먼저 번들 없이 앱을 빌드해 서명하고, 해당 실행 파일로 설치 파일 두 개를 만든 뒤 각각 서명합니다. SignTool과 Authenticode로 신뢰 체인, 타임스탬프, 게시자를 검증한 후 해시를 계산합니다. 종료 시 임시 PFX와 가져온 키를 정리합니다. 승격 전 깨끗한 가상 머신에서 두 형식을 각각 설치·업그레이드·제거하고 시험용 사용자 데이터가 보존되는지 대조합니다.
+
+Dependency Audit에서 Python과 npm 외에 Cargo 잠금 파일 두 개와 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
+
+## v15.7.0 — Verified Runtime & Studio (2026-12-13)
+
+- 릴리스 CI·npm 호스트 설치·Linux 크레이트 커버리지: `scripts/verify_release_ci.mjs`가 태그·CD 전 체크아웃 트리 SHA, PR head/병합 커밋, 전체 CI 시도를 검증합니다. `scripts/postinstall.mjs`와 `bin/ltcai.js`는 중앙화된 5종 대상 매트릭스, 서명된 호스트 매니페스트, 버전별 캐시, 사용자 지정 바이너리 보존을 적용하며, `scripts/check_rust_ci.mjs`가 Linux 52/52 크레이트 커버리지를 보장하고 `dependency-audit.yml`에 Rust·Tauri·VS Code 확장 SBOM과 `release.yml` Windows 설치 프로그램 서명/검증 단계를 강화했습니다.
+- 멀티 에이전트 소유권 격리·근거 기반 검증·클라우드 키 보안: `multi_agent_registry.rs`가 생성 시 호출자/워크스페이스를 고정하고 목록·상세·중지·SSE(500ms 재검사 및 `access_revoked` 종료)마다 멤버십을 확인하며 64건 초과 시에도 중지 핸들을 보존합니다. `multi_agent_verify.rs`는 `live`/`mock`/`unavailable`/`error`를 구분하고 `role_outputs`를 `mode=mock` 전용으로 제한하며, 실제 역할 근거·출처·도구 영수증·충돌 해결이 모두 있을 때만 `completed`를 반환합니다. `keyref.rs`는 키체인 재읽기 검증, `allow_file_fallback` 명시적 옵트인 및 Unix `0600` 검사, 직렬화된 원자적 쓰기, 공급자/엔드포인트 변경 시 키 미승계, 비밀값 없는 `key_storage` 상태 반환을 구현했습니다.
+- 실행 컨텍스트 통합·대형 모듈 분리·추론 거버넌스: `lattice-host`·`lattice-agent`·`lattice-gateway-core` 전역에 `ExecContext`/`InferencePort` 주입과 불변 설정을 통합하고 `servers.rs`·`runtime_api.rs`·`orchestrator.rs`를 1,000줄 미만 모듈로 분리했으며, 토큰/비용/KV 메모리 거버넌스와 100회 취소 복구 테스트를 추가했습니다.
+- 한국어 수집·검색 품질·Studio UX: 합성 `.hwp`/`.hwpx` 코퍼스와 퍼징 타겟으로 출처 보존·증분 복구를 검증하고, `bm25/fusion.rs`·`rerank.rs`·`grounding.rs` 개선으로 320개 질의 Recall@5 `1.000`·MRR `0.919`(유출 0건) 및 오프라인 ONNX 평가를 연결했습니다. Studio는 잘림·OCR 대기·규칙 시험 실패·XLSX 근거 시트와 키보드 전용 완료를 지원하며 PostgreSQL 계획은 관리자 동의 후에만 생성합니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.7.0.md).
+
+빌드 산출물 — `dist/ltcai-15.7.0-py3-none-any.whl`, `dist/ltcai-15.7.0.tar.gz`, `ltcai-15.7.0.tgz`, `dist/ltcai-15.7.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.7.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.7.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.7.0_x64_en-US.msi`.
+
 ## v15.6.0 — Complete Local Studio (2026-12-12)
 
 - 장문 문서 전체 파싱 및 네이티브 한국어 HWP/HWPX 지원: `native_parse_full`(`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` 입력 상한, `truncated` 플래그, PDF 전체 페이지 추출)로 기존 50,000자 하드 절단을 해제하면서 레거시 동등성 픽스처용 `native_parse` 호환성을 유지했습니다. `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·구조화 표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가하고, 37개 감시 문서 확장자의 기본 파일 상한(`DEFAULT_MAX_FILE_BYTES`)을 `4 MB`에서 `32 MB`로 상향하며 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.

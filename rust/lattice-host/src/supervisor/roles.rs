@@ -43,7 +43,7 @@ pub fn prepare_socket_dir(data_dir: &Path) -> std::io::Result<PathBuf> {
 }
 
 pub fn bootstrap_socket_dir_from_env() -> Option<std::io::Result<PathBuf>> {
-    if !lattice_gateway_core::settings::flag_from_env() {
+    if !lattice_gateway_core::settings::GatewaySettings::current().harness_enabled() {
         return None;
     }
     let config = lattice_store::RuntimeConfig::from_env();

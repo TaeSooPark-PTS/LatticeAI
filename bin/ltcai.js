@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+const { cachedHost, target } = require("../scripts/host_assets.cjs");
 const root = path.resolve(__dirname, "..");
 const managedVenv = process.env.LTCAI_NPM_VENV || path.join(os.homedir(), ".ltcai", "npm-python");
 const managedPython = process.platform === "win32"
@@ -121,17 +122,23 @@ function whichHost() {
 
 function existingHostBinary() {
   const pinned = process.env.LATTICEAI_HOST_BIN || process.env.LTCAI_HOST;
-  if (pinned && fs.existsSync(pinned)) return path.resolve(pinned);
+  if (pinned) {
+    if (fs.existsSync(pinned)) return path.resolve(pinned);
+    console.error(`[LTCAI] Configured host does not exist: ${pinned}`);
+    process.exit(1);
+  }
   const home = os.homedir();
   const platformKey = `${process.platform}-${process.arch}`;
+  const custom = path.join(home, ".ltcai", "bin", hostName);
+  if (fs.existsSync(custom)) return custom;
+  const managed = cachedHost(root, target(platformKey), require("../package.json").version);
+  if (managed) return managed;
   const candidates = [
-    path.join(root, "bin", "native", platformKey, hostName),
     path.join(root, "bin", hostName),
     path.join(root, "rust", "target", "release", hostName),
     path.join(root, "rust", "target", "debug", hostName),
     path.join(root, "src-tauri", "target", "release", hostName),
     path.join(root, "src-tauri", "target", "debug", hostName),
-    home ? path.join(home, ".ltcai", "bin", hostName) : null,
     home ? path.join(home, ".cargo", "bin", hostName) : null,
     process.platform !== "win32" ? path.join("/opt/homebrew/bin", hostName) : null,
     process.platform !== "win32" ? path.join("/usr/local/bin", hostName) : null,

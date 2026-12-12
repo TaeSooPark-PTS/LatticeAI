@@ -30,6 +30,7 @@ const ProductFlow = React.lazy(() =>
 
 export default function App() {
   const { language, rawRoute, parsed, brainState, intensity, setBrain } = useAppBootstrap();
+  const workspaceId = useAppStore((state) => state.workspaceId);
   const [flowComplete, setFlowComplete] = React.useState(readProductFlowComplete);
 
   if (!flowComplete) {
@@ -49,7 +50,7 @@ export default function App() {
   });
 
   return (
-    <div className="brain-space">
+    <div className="brain-space" key={workspaceId}>
       <div className="brain-field" />
       <CoreServiceUnavailableBanner />
       <ActionableErrorHost />

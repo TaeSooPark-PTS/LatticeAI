@@ -289,6 +289,7 @@ pub struct ModelRuntime {
     inference_events: Arc<delegate::RecentInferenceEvents>,
     inference_runs: std::sync::atomic::AtomicU64,
     coverage: lattice_harness_api::coverage::GatewayCoverage,
+    resource_port: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
     cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
 }
@@ -320,6 +321,7 @@ impl ModelRuntime {
             inference_events: Arc::default(),
             inference_runs: std::sync::atomic::AtomicU64::new(0),
             coverage: lattice_harness_api::coverage::GatewayCoverage::default(),
+            resource_port: std::sync::OnceLock::new(),
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         }
@@ -347,6 +349,12 @@ impl ModelRuntime {
             .map(|(_, v)| v.clone())
     }
 
+    pub fn install_resource_port(
+        &self,
+        port: Arc<dyn lattice_harness_api::exec::ResourcePort>,
+    ) -> bool {
+        self.resource_port.set(port).is_ok()
+    }
     pub fn install_cpu_governor(&self, governor: Arc<lattice_resource::CpuGovernor>) -> bool {
         self.cpu_governor.set(governor).is_ok()
     }
@@ -525,6 +533,14 @@ impl ModelRuntime {
     }
 
     pub async fn generate(&self, request: &Generation) -> Result<String, RuntimeError> {
+        self.generate_within(request, None).await
+    }
+
+    pub async fn generate_within(
+        &self,
+        request: &Generation,
+        scope: Option<&lattice_harness_api::exec::ExecContext>,
+    ) -> Result<String, RuntimeError> {
         let Some((key, model)) = self.resolve(request.model_id.as_deref())? else {
             return Ok(if request.document {
                 "No model loaded."
@@ -541,8 +557,14 @@ impl ModelRuntime {
         self.record_call();
         let routed = match self.inference.get() {
             Some(port) => Some(
-                self.generate_routed(port, &key, request, Self::bound_image(&model, request))
-                    .await?,
+                self.generate_routed(
+                    port,
+                    &key,
+                    request,
+                    Self::bound_image(&model, request),
+                    scope,
+                )
+                .await?,
             ),
             None => None,
         };

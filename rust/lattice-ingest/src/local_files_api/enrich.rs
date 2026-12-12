@@ -23,7 +23,13 @@ pub(crate) async fn parse_document(
     }) {
         return Ok(native);
     }
-    let native = native.filter(|parsed| !parsed_text(parsed).trim().is_empty());
+    let native = native.filter(|parsed| {
+        !parsed_text(parsed).trim().is_empty()
+            || parsed
+                .get("pages")
+                .and_then(Value::as_array)
+                .is_some_and(|pages| !pages.is_empty())
+    });
     let Some(seam) = seam else {
         return Ok(native);
     };
@@ -41,7 +47,8 @@ pub(crate) async fn parse_document(
         .and_then(|value| match value {
             Value::Object(object)
                 if native.as_ref().is_none_or(|parsed| {
-                    parsed_text(parsed).trim().is_empty() || !parsed_text(&object).trim().is_empty()
+                    !parsed_text(&object).trim().is_empty()
+                        || (!parsed.contains_key("pages") && parsed_text(parsed).trim().is_empty())
                 }) =>
             {
                 Some(object)

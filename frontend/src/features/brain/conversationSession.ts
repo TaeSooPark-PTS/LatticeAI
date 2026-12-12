@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import type { Message } from "./types";
 
 type ConversationSessionState = {
+  scope: AbortController;
   messages: Message[];
   conversationId: string | null;
   preferLocalOnly: boolean;
@@ -12,7 +13,8 @@ type ConversationSessionState = {
   resetConversation: () => void;
 };
 
-export const useConversationSession = create<ConversationSessionState>((set) => ({
+export const useConversationSession = create<ConversationSessionState>((set, get) => ({
+  scope: new AbortController(),
   messages: [],
   conversationId: null,
   preferLocalOnly: false,
@@ -30,6 +32,7 @@ export const useConversationSession = create<ConversationSessionState>((set) => 
   setPreferLocalOnly: (preferLocalOnly) => set({ preferLocalOnly }),
   resetConversation: () => {
     useAppStore.getState().setActiveFiringTrace(null);
-    set({ messages: [], conversationId: null, preferLocalOnly: false });
+    get().scope.abort();
+    set({ scope: new AbortController(), messages: [], conversationId: null, preferLocalOnly: false });
   },
 }));

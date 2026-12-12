@@ -64,3 +64,24 @@ test.describe("sidecar first-value loop", () => {
     expect(errors.filter((e) => !/ResizeObserver|favicon/i.test(e)).length).toBeLessThan(5);
   });
 });
+
+test("opens synthetic quarterly evidence and restores focus without a pointer", async ({ page }) => {
+  await bypassProductFlow(page);
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto("/app#/capture");
+  const example = page.getByRole("button", { name: "분기별 견적서 예제 가져오기" });
+  await example.focus();
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("searchbox", { name: "이름으로 찾기" });
+  await search.focus();
+  await page.keyboard.type("quote-B");
+  const source = page.getByRole("button", { name: /quote-B.*미리보기/ });
+  await expect(source).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(source).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("source-chunk-text")).toContainText("11,500,000");
+  await page.keyboard.press("Escape");
+  await expect(source).toBeFocused();
+  await expect(search).toHaveValue("quote-B");
+});

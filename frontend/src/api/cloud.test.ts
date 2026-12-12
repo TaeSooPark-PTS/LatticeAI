@@ -7,6 +7,7 @@ import {
   cloudStatus,
   configureCloudProvider,
   normalizeCloudStatus,
+  normalizeKeyStorage,
 } from "./cloud";
 
 describe("normalizeCloudStatus", () => {
@@ -77,5 +78,52 @@ describe("cloudStatus", () => {
     expect(calls[1]!.method).toBe("DELETE");
     expect(calls[1]!.url.pathname).toBe("/api/cloud/config");
     expect(cleared.ok).toBe(true);
+  });
+});
+
+describe("normalizeKeyStorage", () => {
+  it("keeps the storage location and cleanup state without secrets", () => {
+    const status = normalizeCloudStatus({
+      configured: true,
+      mode: "api_key",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      key_storage: {
+        location: "file",
+        keychain_available: false,
+        file_permissions: "0600",
+        cleanup: { state: "pending", pending: 2, last_error: "keychain delete failed for sk-live-secret-123" },
+      },
+    });
+    expect(status.key_storage).toEqual({
+      location: "file",
+      keychain_available: false,
+      file_permissions: "0600",
+      cleanup: { state: "pending", pending: 2, last_error: "keychain delete failed for [redacted]" },
+    });
+    expect(JSON.stringify(status)).not.toContain("sk-live-secret-123");
+  });
+
+  it("surfaces pending cleanup even when no provider is configured", () => {
+    const status = normalizeCloudStatus({
+      configured: false,
+      mode: "none",
+      key_storage: { location: "none", keychain_available: true, cleanup: { state: "pending", pending: 1 } },
+    });
+    expect(status.configured).toBe(false);
+    expect(status.key_storage?.cleanup).toEqual({ state: "pending", pending: 1, last_error: null });
+  });
+
+  it("drops malformed storage payloads", () => {
+    expect(normalizeKeyStorage({ location: "file" })?.cleanup.pending).toBe(0);
+    expect(normalizeKeyStorage({ location: "none", cleanup: [] })?.cleanup.pending).toBe(0);
+    expect(normalizeKeyStorage(null)).toBeUndefined();
+    expect(normalizeKeyStorage({ location: "cloud" })).toBeUndefined();
+    expect(normalizeKeyStorage({ location: "keychain", cleanup: { pending: -3 } })).toEqual({
+      location: "keychain",
+      keychain_available: false,
+      file_permissions: null,
+      cleanup: { state: "clean", pending: 0, last_error: null },
+    });
   });
 });

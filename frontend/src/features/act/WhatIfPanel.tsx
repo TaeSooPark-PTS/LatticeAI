@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calculator, FolderOpen, Plus, Save, Trash2 } from "lucide-react";
 
+import { apiBase, workspaceHeaders } from "@/api/base";
 import { latticeApi } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,16 +18,19 @@ type CostOptionDraft = {
   per_unit: string;
   currency: string;
   unit: string;
+  evidence?: string[];
+};
+
+type Ranking = {
+  quantity: string;
+  lines: Array<{ model_id: string; total: string; receipt: { label: string; formula: string } }>;
 };
 
 type WhatIfResult = {
   withheld?: boolean;
   message?: string;
   breakpoints?: Array<{ left: string; right: string; quantity: string; exact?: boolean }>;
-  rankings?: Array<{
-    quantity: string;
-    ranked?: Array<{ id: string; label: string; total: string }>;
-  }>;
+  rankings?: Ranking[];
 };
 
 type SavedScenarioSummary = {
@@ -69,8 +73,26 @@ export function WhatIfPanel({ language }: { language: Language }) {
       per_unit: opt.per_unit.trim() || "0",
       currency: opt.currency.trim() || "KRW",
       unit: opt.unit.trim() || "ea",
-      evidence: [],
+      evidence: opt.evidence?.filter(Boolean) ?? [],
     }));
+
+  const download = useMutation({
+    mutationFn: async () => {
+      const headers = workspaceHeaders();
+      const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const response = await fetch((await apiBase()) + "/api/brain/whatif/compute", {
+        method: "POST", credentials: "include", redirect: "error",
+        headers: { ...headers, "Content-Type": "application/json", Accept: mime },
+        body: JSON.stringify({ models: buildModels(), quantities: parseQuantities(quantitiesText) }),
+      });
+      if (!response.ok || response.headers.get("content-type") !== mime) throw new Error("XLSX " + response.status);
+      const anchor = document.createElement("a");
+      anchor.href = URL.createObjectURL(await response.blob());
+      anchor.download = "what-if.xlsx";
+      try { anchor.click(); } finally { URL.revokeObjectURL(anchor.href); }
+    },
+    onError: (error) => setStatus({ ok: false, text: t(language, "act.whatif.failed", { detail: error.message }) }),
+  });
 
   const compute = useMutation({
     mutationFn: () =>
@@ -118,9 +140,10 @@ export function WhatIfPanel({ language }: { language: Language }) {
         return;
       }
       const data = res.data as {
-        scenario?: { title?: string; models?: CostOptionDraft[] };
+        scenario?: { title?: string; models?: CostOptionDraft[]; assumptions?: Array<{ name: string; value: string }> };
         result?: WhatIfResult;
       };
+      if (data.scenario?.assumptions) setQuantitiesText(data.scenario.assumptions.filter((item) => item.name === "quantity").map((item) => item.value).join(", "));
       if (data.scenario?.title) setTitle(data.scenario.title);
       if (Array.isArray(data.scenario?.models) && data.scenario.models.length > 0) {
         setOptions(
@@ -131,10 +154,11 @@ export function WhatIfPanel({ language }: { language: Language }) {
             per_unit: String(m.per_unit ?? "0"),
             currency: m.currency || "KRW",
             unit: m.unit || "ea",
+            evidence: m.evidence,
           })),
         );
       }
-      if (data.result) setResult(data.result);
+      setResult(data.result ?? null);
       setStatus({ ok: true, text: t(language, "act.whatif.loaded") });
     },
   });
@@ -157,12 +181,13 @@ export function WhatIfPanel({ language }: { language: Language }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <Input
+          aria-label={t(language, "act.whatif.scenarioPlaceholder")}
           data-testid="whatif-title"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           placeholder={t(language, "act.whatif.scenarioPlaceholder")}
         />
-        <div className="space-y-2">
+        <fieldset className="space-y-2" disabled={compute.isPending || loadScenario.isPending} onChange={() => setResult(null)}>
           {options.map((opt, idx) => (
             <div key={opt.id} className="grid gap-2 rounded-lg border border-border p-2 sm:grid-cols-6">
               <Input
@@ -195,12 +220,18 @@ export function WhatIfPanel({ language }: { language: Language }) {
                 onChange={(event) => updateOption(idx, { unit: event.target.value })}
                 placeholder={t(language, "act.whatif.unit")}
               />
+              <Input
+                aria-label={t(language, "act.whatif.evidence")}
+                placeholder={t(language, "act.whatif.evidence")}
+                value={opt.evidence?.join(" · ") ?? ""}
+                onChange={(event) => updateOption(idx, { evidence: [event.target.value] })}
+              />
               {options.length > 2 ? (
                 <Button
                   size="sm"
                   variant="ghost"
                   type="button"
-                  onClick={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
+                  onClick={() => { setResult(null); setOptions((prev) => prev.filter((_, i) => i !== idx)); }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span className="sr-only">{t(language, "act.whatif.removeOption")}</span>
@@ -208,34 +239,35 @@ export function WhatIfPanel({ language }: { language: Language }) {
               ) : null}
             </div>
           ))}
-        </div>
-
-        <Input
-          data-testid="whatif-quantities"
-          value={quantitiesText}
-          onChange={(event) => setQuantitiesText(event.target.value)}
-          placeholder={t(language, "act.whatif.quantitiesPlaceholder")}
-        />
-
+          <Input
+            aria-label={t(language, "act.whatif.quantitiesPlaceholder")}
+            data-testid="whatif-quantities"
+            value={quantitiesText}
+            onChange={(event) => setQuantitiesText(event.target.value)}
+            placeholder={t(language, "act.whatif.quantitiesPlaceholder")}
+          />
+        </fieldset>
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="outline"
             type="button"
             data-testid="whatif-add-option"
-            onClick={() =>
+            disabled={compute.isPending || loadScenario.isPending}
+            onClick={() => {
+              setResult(null);
               setOptions((prev) => [
                 ...prev,
                 {
-                  id: `opt-${prev.length + 1}`,
+                  id: crypto.randomUUID(),
                   label: t(language, "act.whatif.defaultOption", { index: prev.length + 1 }),
                   fixed: "0",
                   per_unit: "0",
                   currency: prev[0]?.currency || "KRW",
                   unit: prev[0]?.unit || "ea",
                 },
-              ])
-            }
+              ]);
+            }}
           >
             <Plus className="mr-1 h-3.5 w-3.5" />
             {t(language, "act.whatif.addOption")}
@@ -244,7 +276,7 @@ export function WhatIfPanel({ language }: { language: Language }) {
             size="sm"
             type="button"
             data-testid="whatif-compute"
-            disabled={compute.isPending}
+            disabled={compute.isPending || loadScenario.isPending}
             onClick={() => compute.mutate()}
           >
             {t(language, "act.whatif.compute")}
@@ -292,13 +324,14 @@ export function WhatIfPanel({ language }: { language: Language }) {
                 </div>
                 {asArray(result.rankings).length > 0 ? (
                   <div className="space-y-1 border-t border-border pt-2">
+                    <Button type="button" size="sm" disabled={download.isPending} onClick={() => download.mutate()}>{t(language, "act.whatif.export")}</Button>
                     <p className="text-xs font-semibold">{t(language, "act.whatif.rankings")}</p>
                     <ul className="space-y-1 text-xs">
-                      {asArray<{ quantity: string; ranked?: Array<{ id: string; label: string; total: string }> }>(result.rankings).map((row, idx) => (
+                      {asArray<Ranking>(result.rankings).map((row, idx) => (
                         <li key={idx} className="font-mono">
                           {t(language, "act.whatif.rankingRow", {
                             quantity: row.quantity,
-                            items: asArray(row.ranked).map((r) => `${r.label}=${r.total}`).join(" < "),
+                            items: row.lines.map((line) => line.receipt.label + "=" + line.total + " (" + line.receipt.formula + ")").join(" · "),
                           })}
                         </li>
                       ))}

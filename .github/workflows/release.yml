@@ -20,6 +20,7 @@ concurrency:
 
 # GitHub is migrating JS actions to Node.js 24 (Node 20 removed 2026-09-16).
 env:
+  HOST_PUBLIC_KEY: ${{ vars.HOST_PUBLIC_KEY }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
@@ -36,6 +37,7 @@ jobs:
       version: ${{ steps.gate.outputs.version }}
       tag: ${{ steps.gate.outputs.tag }}
       sha: ${{ steps.gate.outputs.sha }}
+      targets: ${{ steps.gate.outputs.targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,16 +76,18 @@ jobs:
           EXISTING="$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] &&
              [ -n "$EXISTING" ] && gh release view "$TAG" --json isDraft --jq '.isDraft == false' | grep -qx true; then
+            git fetch --no-tags origin "refs/tags/$TAG"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
             echo "should_release=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$TAG already has a GitHub Release."
             exit 0
           fi
 
-          node scripts/verify_release_ci.mjs "$SHA" "${PROOF_ARGS[@]}"
           node -e "const p=require('./package.json'); if(p.version!==process.env.VERSION && p.version!==''+process.argv[1]) process.exit(1)" "$VERSION"
           npm run docs:check-current
           npm run docs:check-languages
 
+          node scripts/verify_release_ci.mjs "$SHA" "${PROOF_ARGS[@]}"
           if [ -z "$EXISTING" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -99,6 +103,7 @@ jobs:
           echo "should_release=true" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "targets=$(node scripts/host_assets.cjs)" >> "$GITHUB_OUTPUT"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
   build:
@@ -150,7 +155,10 @@ jobs:
             "dist/ltcai-${{ needs.verify-ci.outputs.version }}.tar.gz"
 
       - name: Pack npm tarball
-        run: npm pack
+        run: |
+          test -n "$HOST_PUBLIC_KEY"
+          printf '%s\n' "$HOST_PUBLIC_KEY" > scripts/host-public.pem
+          npm pack
 
       - name: Smoke-test npm tarball
         env:
@@ -411,12 +419,22 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           npm run build:assets
 
-      - name: Build Tauri Windows NSIS & MSI installers
+      - name: Build the Windows executable before signing
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          npm run desktop:tauri:build -- --bundles nsis,msi
+          npm run desktop:tauri:build -- --no-bundle
+
+      - name: Sign and verify Windows executable, NSIS and MSI before checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.verify-ci.outputs.version }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+          WINDOWS_CERT_SHA256: ${{ vars.WINDOWS_CERT_SHA256 }}
+        run: ./scripts/sign_windows.ps1
 
       - name: Smoke-verify static assets
         shell: pwsh
@@ -453,9 +471,81 @@ jobs:
           path: release-windows-assets/
           retention-days: 7
 
+  native-host:
+    needs: verify-ci
+    if: needs.verify-ci.outputs.should_release == 'true'
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.verify-ci.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.verify-ci.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.0
+      - working-directory: rust
+        run: cargo build --locked --release -p lattice-host --bin lattice-host
+      - shell: bash
+        run: |
+          test "$(rust/target/release/${{ matrix.binaryName }} --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
+          cp "rust/target/release/${{ matrix.binaryName }}" "${{ matrix.assetName }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ matrix.key }}
+          path: ${{ matrix.assetName }}
+          if-no-files-found: error
+
+  host-manifest:
+    needs: [verify-ci, native-host, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.verify-ci.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-core-assets
+          path: release-assets
+      - env:
+          HOST_PRIVATE_KEY: ${{ secrets.HOST_PRIVATE_KEY }}
+        run: node scripts/stage_release_assets.mjs sign-hosts "${{ needs.verify-ci.outputs.version }}" "${{ needs.verify-ci.outputs.tag }}" release-assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-hosts
+          path: release-assets/
+          if-no-files-found: error
+
+  install-host:
+    needs: [verify-ci, host-manifest]
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.verify-ci.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.verify-ci.outputs.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-hosts
+          path: release-assets
+      - run: node scripts/smoke_host_install.mjs release-assets "${{ needs.verify-ci.outputs.version }}" "${{ matrix.key }}"
+
   github-release:
     name: Publish GitHub Release assets
-    needs: [verify-ci, build, macos-dmg, windows-installer]
+    needs: [verify-ci, build, macos-dmg, windows-installer, install-host]
     if: needs.verify-ci.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -466,10 +556,10 @@ jobs:
         with:
           ref: ${{ needs.verify-ci.outputs.sha }}
 
-      - name: Download core release assets
+      - name: Download verified hosts and core assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-core-assets
+          name: signed-hosts
           path: release-assets
 
       - name: Download macOS DMG assets
@@ -499,18 +589,8 @@ jobs:
         run: |
           V="${{ needs.verify-ci.outputs.version }}"
           TARGET_TAG="${{ needs.verify-ci.outputs.tag }}"
-          if [ -z "$(git ls-remote --tags origin "refs/tags/${TARGET_TAG}")" ]; then
-            echo "No tag ${TARGET_TAG} on origin; skipping GitHub Release attachment."
-            exit 0
-          fi
-          NOTES_FILE="docs/releases/RELEASE_NOTES_v${V}.md"
-          if ! gh release view "${TARGET_TAG}" >/dev/null 2>&1; then
-            if [ -f "${NOTES_FILE}" ]; then
-              gh release create "${TARGET_TAG}" --title "Lattice AI v${V}" --notes-file "${NOTES_FILE}"
-            else
-              gh release create "${TARGET_TAG}" --title "Lattice AI v${V}" --generate-notes
-            fi
-          fi
+          git fetch --no-tags origin "refs/tags/$TARGET_TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "${{ needs.verify-ci.outputs.sha }}"
           SIGNING_ARGS=()
           if [ "${{ needs.macos-dmg.outputs.signing_mode }}" = "ad-hoc" ]; then
             SIGNING_ARGS+=(--ad-hoc)

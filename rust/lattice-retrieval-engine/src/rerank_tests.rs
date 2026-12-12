@@ -257,3 +257,17 @@ fn the_shared_candidate_rules_match_what_the_seam_call_enforces() {
         Err("rerank_candidates_without_text")
     );
 }
+
+#[test]
+fn conflict_queries_keep_the_provisional_peer_of_the_scoped_alias() {
+    let mut results = vec![
+        serde_json::json!({"title":"Orion (오리온) Policy","score":1.0}),
+        serde_json::json!({"title":"Other Draft","score":0.7}),
+        serde_json::json!({"title":"Orion Draft","score":0.1}),
+    ];
+    super::rank_source_status("오리온 정책의 충돌", &mut results);
+    assert_eq!(results[1]["title"], "Orion Draft");
+    assert_eq!(results[2]["score"], 0.7);
+    super::rank_source_status("Orion policy", &mut results);
+    assert!(results[1]["score"].as_f64().expect("score") < 0.5);
+}

@@ -12,6 +12,7 @@ use lattice_agent::kernel::policy::{default_blocked_write_prefixes, PolicyTable,
 use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthState, WorkspaceResolver};
+use lattice_harness_api::exec::{ExecContext, Principal, Priority, RunScope, WorkspaceScope};
 use serde_json::{json, Map, Value};
 use tower::util::ServiceExt;
 
@@ -139,6 +140,7 @@ pub async fn bind_agent_run(
             Err(refusal) => return *refusal,
         };
         stamp_verified_headers(&mut parts.headers, &scope);
+        bind_run_scope(&mut parts.extensions, &scope);
         if !scope.identity.email.is_empty() {
             if let Some(forced) = force_user_query(&parts.uri, &scope.identity.email) {
                 parts.uri = forced;
@@ -191,6 +193,7 @@ pub async fn bind_agent_run(
         Err(refusal) => return *refusal,
     };
     stamp_verified_headers(&mut parts.headers, &scope);
+    bind_run_scope(&mut parts.extensions, &scope);
 
     let rewritten = with_verified_scope_and_policies(
         &bytes,
@@ -215,6 +218,39 @@ pub async fn bind_agent_run(
         };
     }
     next.run(request).await
+}
+
+pub fn agent_run_scope(scope: &ResolvedAgentScope, run_id: impl Into<String>) -> RunScope {
+    let principal = if scope.identity.is_local_owner() {
+        Principal::local_owner()
+    } else {
+        Principal {
+            subject: scope.identity.email.clone(),
+            role: scope.identity.role.clone(),
+            local_user: false,
+        }
+    };
+    RunScope::new(
+        run_id,
+        "agent.run",
+        principal,
+        WorkspaceScope {
+            workspace_id: scope.workspace_id.clone(),
+            root: Some(scope.agent_root.to_string_lossy().into_owned()),
+        },
+    )
+}
+
+pub fn bind_run_scope(extensions: &mut axum::http::Extensions, scope: &ResolvedAgentScope) {
+    let parent = extensions.get::<ExecContext>().cloned();
+    let run_id = match &parent {
+        Some(parent) => format!("{}:agent", parent.ids().run_id.as_str()),
+        None => lattice_agent::kernel::runs::token_urlsafe(12)
+            .map(|token| format!("agent-{token}"))
+            .unwrap_or_else(|_| format!("agent-{}", lattice_base::runtime::now_ms())),
+    };
+    let exec = agent_run_scope(scope, run_id).bind(parent.as_ref(), Priority::Agent);
+    extensions.insert(exec);
 }
 
 fn force_user_query(uri: &axum::http::Uri, email: &str) -> Option<axum::http::Uri> {
@@ -470,6 +506,56 @@ mod tests {
             .unwrap()
             .iter()
             .any(|name| name == "write_file"));
+    }
+
+    fn scope_for(email: &str, workspace: &str) -> ResolvedAgentScope {
+        ResolvedAgentScope {
+            identity: lattice_auth::Identity {
+                email: email.to_string(),
+                role: "user".into(),
+            },
+            tenant_id: None,
+            workspace_id: workspace.into(),
+            agent_root: PathBuf::from("/srv/agents/alice"),
+            skills_dir: None,
+            shared_authorized: false,
+            isolated: true,
+        }
+    }
+
+    #[test]
+    fn the_verified_scope_narrows_the_request_context_once() {
+        let request = RunScope::new(
+            "http-1",
+            "POST /agent",
+            Principal::local_owner(),
+            WorkspaceScope {
+                workspace_id: "personal".into(),
+                root: None,
+            },
+        )
+        .bind(None, Priority::Interactive);
+        let mut extensions = axum::http::Extensions::new();
+        extensions.insert(request.clone());
+        bind_run_scope(&mut extensions, &scope_for("alice@example.com", "team-a"));
+        let run = extensions.get::<ExecContext>().expect("run scope").clone();
+        assert_eq!(run.ids().run_id.as_str(), "http-1:agent");
+        assert_eq!(run.principal().subject, "alice@example.com");
+        assert!(!run.principal().local_user);
+        assert_eq!(run.workspace().workspace_id, "team-a");
+        assert_eq!(run.workspace().root.as_deref(), Some("/srv/agents/alice"));
+        request.cancel();
+        assert!(run.is_cancelled());
+    }
+
+    #[test]
+    fn a_scope_without_a_request_context_still_binds_a_run() {
+        let mut extensions = axum::http::Extensions::new();
+        bind_run_scope(&mut extensions, &scope_for("", "personal"));
+        let run = extensions.get::<ExecContext>().expect("run scope");
+        assert!(run.ids().run_id.as_str().starts_with("agent-"));
+        assert!(run.principal().local_user);
+        assert_eq!(run.workspace().workspace_id, "personal");
     }
 
     #[test]

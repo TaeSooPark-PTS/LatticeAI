@@ -9,6 +9,7 @@ use lattice_harness_api::ids::RunId;
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken {
     flag: Arc<AtomicBool>,
+    wake: Arc<tokio::sync::Notify>,
 }
 
 impl CancelToken {
@@ -18,6 +19,14 @@ impl CancelToken {
 
     pub fn cancel(&self) {
         self.flag.store(true, Ordering::SeqCst);
+        self.wake.notify_waiters();
+    }
+
+    pub async fn cancelled(&self) {
+        let wake = self.wake.notified();
+        if !self.is_cancelled() {
+            wake.await;
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {

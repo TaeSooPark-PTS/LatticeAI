@@ -9,7 +9,7 @@ preview response is not proof that a tool ran or that a live model was attached.
 | Path | Implementation and boundary |
 | --- | --- |
 | Single-agent plan, execution, verification, and resume | [`lattice-agent/src/kernel/agentloop`](../rust/lattice-agent/src/kernel/agentloop/) owns the state machine and gates. [Platform run handlers](../rust/lattice-platform-tools/src/toolsurface/agents/run_handlers.rs) expose it over HTTP. |
-| Blackboard role runs | [`MultiAgentRunner`](../rust/lattice-agent/src/kernel/multi_agent_runner.rs) owns the run engine, step budget, and cancellation. [Multi-agent handlers](../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs) use an in-memory registry and stream events. |
+| Blackboard role runs | [`MultiAgentRunner`](../rust/lattice-agent/src/kernel/multi_agent_runner.rs) owns the run engine, step budget, role timeout, and cancellation. [`multi_agent_verify`](../rust/lattice-agent/src/kernel/multi_agent_verify.rs) decides the final verdict from evidence. [Multi-agent handlers](../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs) authorize each call against the owner-bound [in-memory registry](../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_registry.rs), and the [role worker](../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_worker.rs) labels every role output with its execution mode. |
 | Recorded agent history | [Agent routes](../rust/lattice-platform-tools/src/toolsurface/agents/mod.rs) read run history, handoffs, and memory snapshots from the platform store. The in-memory blackboard registry is not the durable history store. |
 | Durable, restartable DAG workflows | [`DurableWorkflowStore`](../rust/lattice-agent/src/kernel/workflow/) is the separate checkpoint and recovery path. See [Workflow Designer](WORKFLOW_DESIGNER.md). |
 
@@ -29,12 +29,43 @@ response schemas. Routes are mounted by the native host, not the Python worker.
 | `GET /agents/api/runtime/{status,health,config}` | Inspect readiness and configuration. Check `ready` before assuming a live model is available. |
 | `GET /agents/api/roles` | List supported roles and their configured pipeline. |
 | `POST /agents/api/run`, `POST /agents/api/run/preview` | Run or preview the platform's single-agent surface. |
-| `POST /agents/api/multi-agent/run` | Start a blackboard run. Requires a nonempty `goal`; optionally accepts `roles`, `workspace_id`, `max_budget_steps`, and `wait`. With `wait` false, it returns HTTP 202 with a run ID. |
-| `GET /agents/api/multi-agent/runs`, `GET /agents/api/multi-agent/runs/{run_id}` | List current blackboard runs or get one snapshot. |
-| `GET /agents/api/multi-agent/runs/{run_id}/events` | Stream blackboard run events. Use `POST /agents/api/multi-agent/runs/{run_id}/stop` to request cancellation. |
+| `POST /agents/api/multi-agent/run` | Start a blackboard run. Requires a nonempty `goal`; optionally accepts `roles`, `workspace_id` (or `x-workspace-id`), `max_budget_steps`, `mode` (`live` by default, or `mock`), `role_outputs` (only with `mode=mock`), and `wait`. With `wait` false, it returns HTTP 202 with a run ID and `execution_mode`. A shared workspace requires write membership. |
+| `GET /agents/api/multi-agent/runs`, `GET /agents/api/multi-agent/runs/{run_id}` | List the caller's visible runs or get one snapshot. A run the caller cannot read answers HTTP 404, the same as a missing run. |
+| `GET /agents/api/multi-agent/runs/{run_id}/events` | Stream blackboard run events. Membership is re-checked while streaming, and removal ends the stream with `event: access_revoked`. `POST /agents/api/multi-agent/runs/{run_id}/stop` requests cancellation and needs the owner or a member with write access. |
 | `GET /agents/api/runs`, `GET /agents/api/runs/{run_id}`, `GET /agents/api/handoffs` | List recorded runs, inspect one record, or look up handoffs. |
 | `GET /agents/api/runs/{run_id}/events`, `POST /agents/api/runs/{run_id}/stop` | Stream platform-run events or request a stop. These are separate from the blackboard endpoints. |
 | `GET /agents/api/runs/{run_id}/replay` | Replay recorded history, distinct from live blackboard events. |
+
+### Run ownership
+
+A run is bound when it is created. The owner is the authenticated caller, and the
+workspace comes from the body, header, or query (conflicting values are refused).
+A personal run is visible only to its owner. A run in a shared workspace is
+readable by current members and can be stopped by its owner while still a member,
+or by any member with write access. The registry keeps at most 64 finished runs
+and never evicts a running one, so a stop request still works after many newer
+runs. Up to 256 runs may be active. A client-chosen `run_id` only conflicts with
+runs the caller can already see.
+
+### Execution mode and verification
+
+Each role view carries `mode`:
+
+| Mode | Meaning | Effect on the run |
+| --- | --- | --- |
+| `live` | A loaded model answered. The output carries an `llm:` receipt. | Can contribute evidence. |
+| `mock` | The caller asked for `mode=mock`. Receipts are stripped. | The run ends `needs_review`; a mock verifier cannot approve or reject. |
+| `unavailable` | No live model was loaded. | The run stops as `failed`. |
+| `error` | The model call failed or returned empty text. | The run stops as `failed`. |
+
+The live verifier must reply with a `VERDICT:` line, an `EVIDENCE:` list, and a
+`RESOLVE <conflict id>: <rationale>` line for each conflict it settles. The run
+is `completed` only when every role ran live, the verifier said `VERIFIED`, it
+cited evidence that a live role produced, every claim has a source, every tool
+use has a receipt, and every conflict has a written resolution. A missing or
+ambiguous verdict, missing evidence, or a role timeout ends as `needs_review`
+with every reason in `verification.reasons`. An explicit `REJECTED` from a live
+verifier ends as `rejected`. The `loop_traces` summary is unchanged.
 
 For governance, see [Permission Mode](PERMISSION_MODE.md). For crate ownership
 and contributor entry points, see the [agent domain map](../rust/lattice-agent/ARCHITECTURE.md).

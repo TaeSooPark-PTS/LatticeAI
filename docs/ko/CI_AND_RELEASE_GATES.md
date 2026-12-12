@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본** — 2026-12-12 갱신. 현재 릴리스: **15.6.0 — Complete Local Studio**.
+> **상태: 정본** — 2026-12-13 갱신. 현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -10,14 +10,14 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행 | 14개 병렬 검사: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS 매트릭스, 통합 스모크, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행 | 검사 15개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS 매트릭스, 통합 스모크, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
 | Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
 | Visual Smoke | `.github/workflows/visual.yml` | 야간 크론, 수동 실행 | Chromium 캐시 및 공유 라이브러리 패스트패스를 사용하는 예약/수동 Playwright 시각 스모크 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | 결정적 검색 보고서가 필요하며, 워크스페이스 누출, 가짜 인용, 잘못된 지표 또는 설정된 모델 평가 실패가 있으면 실패합니다. 두 엔드포인트가 모두 비어 있으면 경고합니다. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + CycloneDX SBOM 생성 |
-| Postgres Integration | `.github/workflows/postgres-integration.yml` | 수동 실행 전용 | **스킵 / 예정** — 현재 운영 기본 저장소는 SQLite이며 PostgreSQL 라이브 마이그레이션은 예정 상태 |
+| PostgreSQL 계획 검증 | `.github/workflows/postgres-integration.yml` | 수동 실행 | Rust 테스트에서 동의와 모의 실행, 기존 파일 보호를 확인합니다. SQLite만 쓰기를 담당하며 컨테이너를 시작하지 않습니다. |
 
 모든 워크플로우는 `concurrency.group`을 `<workflow-file-stem>-${{ github.ref }}`로 설정하며 `main`을 제외한 진행 중 실행을 취소합니다(`release.yml`은 `cancel-in-progress: false`). `ci.yml`은 최상위 권한을 `permissions: contents: read`로 제한합니다.
 
@@ -49,8 +49,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
-- **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `lattice-core`·`lattice-retrieval-engine`·`lattice-retrieval`·`lattice-ingest`·`lattice-ingest-core`·`lattice-code-grammar`·`lattice-base`·`lattice-store`·`lattice-inference`·`lattice-jobs`·`lattice-auth` nextest 및 doctest.
-- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `lattice-agent`·`lattice-platform-state`·`lattice-platform-knowledge`·`lattice-platform-core`·`lattice-platform`·`lattice-chat`·`lattice-host` nextest 및 doctest.
+`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 52개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `xtask`를 제외한 51개 패키지는 문서 테스트도 한 번씩 실행합니다.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
@@ -81,14 +80,14 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
 1. **실패 시 배포 완전 차단 (fail-closed):**
-   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.py`로 필수 검사 14개의 성공, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
+   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 15개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
    - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
    - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
    - 커밋 메시지에 `[skip release]` 또는 `[no release]`가 포함되어 있으면 자동 태깅과 CD를 안전하게 건너뜁니다.
    - 이미 `origin`에 `v<version>` 태그가 있는 일반 커밋도 자동으로 스킵합니다.
    - 미배포 버전을 자동 태깅하기 전에 다음 3개 게이트를 모두 통과해야 합니다:
-     - `python3 scripts/bump_version.py <version> --check` (Python, npm, Cargo, Tauri, OpenAPI, VS Code 매니페스트 전체 일치 확인),
+     - `cargo xtask bump-version --check` (Python, npm, Cargo, Tauri, OpenAPI, VS Code 매니페스트 전체 일치 확인),
      - `node scripts/check_current_release_docs.mjs` (릴리스 문서·체인지로그·증적 일치 확인),
      - `node scripts/check_doc_languages.mjs` (영문/한국어 문서 언어 분리 순도 및 100% 양방향 패리티 확인).
 3. **중복 빌드 없는 CD (`publish.yml`):**
@@ -99,7 +98,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ## `main` 권장 브랜치 보호 규칙
 
-PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 14개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 15개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
 
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
@@ -111,6 +110,7 @@ PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아�
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
+- `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`
 - `Desktop shell (Linux GTK)`
@@ -126,7 +126,7 @@ PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아�
 
 - 브랜치 보호 규칙은 워크플로우 파일이 아닌 GitHub 저장소 설정에 저장됩니다.
 - Apple 서명 및 공증 시크릿이 모두 비어 있으면 macOS 러너가 ad-hoc 서명을 사용합니다. 일부만 구성하면 빌드가 실패합니다. Developer ID 빌드는 DMG 서명, 마운트한 앱의 강화된 런타임, 첨부된 공증 티켓 및 Gatekeeper 평가를 검증합니다.
-- 릴리스는 매니페스트를 만들기 전에 각 산출물의 SHA-256을 검증합니다. CD는 재사용하거나 다시 빌드한 각 패키지를 스모크 테스트하고 `twine check`를 실행합니다. 재실행은 누락된 GitHub Release 산출물을 채우고 해시 충돌 시 실패합니다.
+- 릴리스는 각 대상에서 실제 npm 패키지 설치와 기동을 검사합니다. CD는 서명된 호스트 및 핵심 패키지 목록과 모든 파일의 체크섬을 검증합니다. 누락되거나 변경된 파일이 있으면 배포를 중단합니다. 키 교체와 캐시 복구 방법은 [개발 안내서](DEVELOPMENT.md)를 참조하세요.
 - 의존성 보안 감사는 상위 취약점 DB(OSV, npm 레지스트리)에 의존합니다.
 
 CI는 Rust 1.100.0을 사용하며 Docker 빌더의 Rust 버전도 1.100으로 고정합니다. Tauri는 최소 1.92, 대화상자 플러그인 2.9.0은 최소 1.94가 필요합니다. CI의 Linux 데스크톱 검사는 GTK/WebKitGTK 빌드와 glib 해석 결과를 확인합니다. Windows nextest와 doctest는 별도 단계로 처리하며 nextest 실패를 숨기지 않습니다.

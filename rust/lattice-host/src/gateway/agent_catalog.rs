@@ -101,17 +101,31 @@ fn first_line(text: &str) -> String {
 
 impl ToolCatalog for PlatformCatalog {
     fn entries(&self) -> Vec<CatalogEntry> {
-        let mut entries: Vec<CatalogEntry> = MCP_TOOLS
+        let mut entries: Vec<CatalogEntry> = lattice_platform_tools::toolsurface::mcp::NATIVE_TOOLS
             .iter()
-            .map(|(name, argument, summary)| CatalogEntry {
-                name: format!("{}{name}", lattice_agent::tools::catalog::MCP_PREFIX),
-                kind: EntryKind::Mcp,
-                summary: (*summary).to_string(),
-                required: if argument.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![ArgSpec::line(argument, summary)]
-                },
+            .filter(|tool| MCP_TOOLS.iter().any(|(name, _, _)| *name == tool.name))
+            .map(|tool| {
+                let schema = tool.input_schema_value();
+                let required = schema["required"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|key| {
+                        ArgSpec::line(
+                            key,
+                            schema["properties"][key]["description"]
+                                .as_str()
+                                .unwrap_or(tool.description),
+                        )
+                    })
+                    .collect();
+                CatalogEntry {
+                    name: format!("{}{}", lattice_agent::tools::catalog::MCP_PREFIX, tool.name),
+                    kind: EntryKind::Mcp,
+                    summary: tool.description.into(),
+                    required,
+                }
             })
             .collect();
         entries.extend(self.skill_entries());

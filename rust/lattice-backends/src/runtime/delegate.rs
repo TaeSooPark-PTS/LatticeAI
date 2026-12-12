@@ -347,7 +347,7 @@ impl ModelRuntime {
                 };
                 let text = self
                     .mlx
-                    .generate(&prompt)
+                    .generate_scoped(&prompt, &request.cache_key)
                     .await
                     .map_err(|detail| RuntimeError::new(503, detail))?;
                 drop(attached);
@@ -399,7 +399,7 @@ impl ModelRuntime {
                     sampling: turn.sampling,
                 };
                 self.mlx
-                    .stream(&prompt, &mut forward)
+                    .stream_scoped(&prompt, &request.cache_key, &mut forward)
                     .await
                     .map_err(|detail| RuntimeError::new(503, detail))?;
                 drop(attached);
@@ -414,13 +414,14 @@ impl ModelRuntime {
         key: &str,
         request: &Generation,
         image: Option<&str>,
+        scope: Option<&ExecContext>,
     ) -> Result<String, RuntimeError> {
         let mut inference = InferenceRequest::from(request);
         inference.model = Some(ModelId::new(key));
         if let Some(raw) = image {
             attach_image(&mut inference, raw);
         }
-        let ctx = self.exec_context(Arc::clone(port));
+        let ctx = self.scoped_exec_context(Arc::clone(port), scope);
         port.infer(&ctx, inference, None)
             .await
             .map(|response| response.text)
@@ -493,6 +494,43 @@ impl ModelRuntime {
         image::prepare_image(raw, &self.config.scratch_dir).ok()
     }
 
+    fn scoped_exec_context(
+        &self,
+        port: Arc<dyn InferencePort>,
+        scope: Option<&ExecContext>,
+    ) -> ExecContext {
+        let Some(parent) = scope else {
+            return self.exec_context(port);
+        };
+        let trace: Arc<dyn TraceSink> = self.inference_events.clone();
+        let mut ports = Ports {
+            inference: Some(port),
+            ..Ports::default()
+        };
+        ports.resources = parent
+            .ports()
+            .resources
+            .clone()
+            .or_else(|| self.resource_port.get().cloned());
+        ExecContext::new_under(
+            parent,
+            ExecContextInit {
+                ids: ExecIds {
+                    run_id: parent.ids().run_id.clone(),
+                    session_id: parent.ids().session_id.clone(),
+                    label: RUNTIME_BACKEND.into(),
+                },
+                principal: parent.principal().clone(),
+                workspace: parent.workspace().clone(),
+                priority: parent.priority(),
+                deadline: parent.deadline(),
+                budget: parent.shared_budget(),
+                trace,
+                ports: Arc::new(ports),
+            },
+        )
+    }
+
     fn exec_context(&self, port: Arc<dyn InferencePort>) -> ExecContext {
         let run = self.inference_runs.fetch_add(1, Ordering::Relaxed) + 1;
         let trace: Arc<dyn TraceSink> = self.inference_events.clone();
@@ -513,6 +551,7 @@ impl ModelRuntime {
             trace,
             ports: Arc::new(Ports {
                 inference: Some(port),
+                resources: self.resource_port.get().cloned(),
                 ..Ports::default()
             }),
         })

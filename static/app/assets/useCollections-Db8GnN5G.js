@@ -1,1 +1,0 @@
-import{Ct as e,vt as t}from"./index-CHf6ZSSZ.js";import{n}from"./collections-BAgeePrs.js";function r(r){let i=t(e=>e.workspaceId);return e({queryKey:[`collections`,i],queryFn:n.list,enabled:r})}export{r as t};

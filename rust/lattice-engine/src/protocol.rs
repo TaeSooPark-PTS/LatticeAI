@@ -171,9 +171,14 @@ pub async fn read_engine_frame<R: AsyncRead + Unpin, T: for<'de> Deserialize<'de
     reader: &mut R,
 ) -> HarnessResult<Option<T>> {
     let mut header = [0u8; 4];
-    match reader.read_exact(&mut header).await {
-        Ok(_) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+    match reader.read(&mut header[..1]).await {
+        Ok(0) => return Ok(None),
+        Ok(_) => {
+            reader
+                .read_exact(&mut header[1..])
+                .await
+                .map_err(|err| HarnessError::ipc(format!("truncated engine header: {err}")))?;
+        }
         Err(err) => {
             return Err(HarnessError::ipc(format!(
                 "engine read header failed: {err}"

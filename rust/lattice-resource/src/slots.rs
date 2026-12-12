@@ -12,7 +12,7 @@ use lattice_base::runtime::lock;
 #[derive(Debug, Clone)]
 struct Resident {
     memory_mb: u64,
-    active: u32,
+    active: std::collections::BTreeSet<u64>,
     pinned: bool,
     last_used: u64,
 }
@@ -83,8 +83,9 @@ impl UnifiedMemorySlots {
         let state = &mut *guard;
         state.tick += 1;
         let tick = state.tick;
+        let next = state.next_lease + 1;
         if let Some(resident) = state.resident.get_mut(&request.model) {
-            resident.active += 1;
+            resident.active.insert(next);
             resident.last_used = tick;
             resident.pinned = resident.pinned || request.pinned;
             let memory_mb = resident.memory_mb;
@@ -107,12 +108,12 @@ impl UnifiedMemorySlots {
             .values()
             .map(|resident| resident.memory_mb)
             .sum();
-        if used + request.memory_mb <= budget {
+        if request.memory_mb <= budget.saturating_sub(used) {
             state.resident.insert(
                 request.model.clone(),
                 Resident {
                     memory_mb: request.memory_mb,
-                    active: 1,
+                    active: [next].into(),
                     pinned: request.pinned,
                     last_used: tick,
                 },
@@ -127,7 +128,7 @@ impl UnifiedMemorySlots {
         let victim = state
             .resident
             .iter()
-            .filter(|(_, resident)| resident.active == 0 && !resident.pinned)
+            .filter(|(_, resident)| resident.active.is_empty() && !resident.pinned)
             .min_by_key(|(_, resident)| resident.last_used)
             .map(|(model, _)| model.clone());
         match victim {
@@ -138,7 +139,7 @@ impl UnifiedMemorySlots {
             None => Step::Fail(HarnessError::BudgetExceeded {
                 budget: "unified_memory".to_string(),
                 limit: budget,
-                requested: used + request.memory_mb,
+                requested: used.saturating_add(request.memory_mb),
             }),
         }
     }
@@ -166,12 +167,15 @@ impl SlotManager for UnifiedMemorySlots {
         })
     }
 
+    fn abandon(&self, lease: SlotLease) {
+        if let Some(resident) = lock(&self.state).resident.get_mut(&lease.model) {
+            resident.active.remove(&lease.lease_id);
+        }
+    }
+
     fn release<'a>(&'a self, lease: SlotLease) -> BoxFuture<'a, HarnessResult<()>> {
         Box::pin(async move {
-            let mut guard = lock(&self.state);
-            if let Some(resident) = guard.resident.get_mut(&lease.model) {
-                resident.active = resident.active.saturating_sub(1);
-            }
+            self.abandon(lease);
             Ok(())
         })
     }
@@ -211,7 +215,7 @@ impl crate::ledger::MemoryConsumer for UnifiedMemorySlots {
         lock(&self.state)
             .resident
             .values()
-            .filter(|resident| resident.active == 0 && !resident.pinned)
+            .filter(|resident| resident.active.is_empty() && !resident.pinned)
             .map(|resident| resident.memory_mb.saturating_mul(1024 * 1024))
             .fold(0u64, u64::saturating_add)
     }
@@ -223,7 +227,7 @@ impl crate::ledger::MemoryConsumer for UnifiedMemorySlots {
         let mut candidates: Vec<(ModelId, u64, u64)> = lock(&self.state)
             .resident
             .iter()
-            .filter(|(_, resident)| resident.active == 0 && !resident.pinned)
+            .filter(|(_, resident)| resident.active.is_empty() && !resident.pinned)
             .map(|(id, resident)| (id.clone(), resident.last_used, resident.memory_mb))
             .collect();
         candidates.sort_by_key(|(_, last_used, _)| *last_used);
@@ -393,5 +397,35 @@ mod tests {
             oversized,
             Err(HarnessError::BudgetExceeded { .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn aborting_100_generations_releases_slots_and_stale_leases_cannot_unlock_replacements() {
+        use lattice_harness_api::model::SlotGuard;
+        let slots = Arc::new(UnifiedMemorySlots::new(1024, 0));
+        for cycle in 0..100 {
+            let owner = slots.clone();
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let task = tokio::spawn(async move {
+                let lease = owner
+                    .acquire(request(&format!("model-{cycle}"), 1024))
+                    .await
+                    .expect("slot");
+                let _guard = SlotGuard::new(owner.as_ref(), lease.clone());
+                tx.send(lease).expect("ready");
+                std::future::pending::<()>().await;
+            });
+            let stale = rx.await.expect("ready");
+            task.abort();
+            assert!(task.await.expect_err("abort").is_cancelled());
+            let fresh = slots
+                .acquire(request(stale.model.as_str(), 1024))
+                .await
+                .expect("restart");
+            slots.release(stale).await.expect("stale");
+            assert!(slots.acquire(request("other", 1024)).await.is_err());
+            slots.release(fresh).await.expect("release");
+        }
+        assert!(slots.acquire(request("other", 1024)).await.is_ok());
     }
 }

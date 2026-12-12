@@ -6,6 +6,7 @@ use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use serde_json::Value;
 
+use crate::cloud::keyref::CloudKeyStore;
 use crate::documents::DocumentSessions;
 use lattice_chat_core::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use lattice_chat_core::inference::{ChatCaller, ChatInference};
@@ -116,6 +117,7 @@ pub struct ChatState {
     pub inference: Option<Arc<ChatInference>>,
     pub coverage: Arc<GatewayCoverage>,
     pub request: Option<ExecContext>,
+    pub cloud_keys: CloudKeyStore,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -134,6 +136,7 @@ impl std::fmt::Debug for ChatState {
             .field("funnel", &self.funnel.is_some())
             .field("traces", &self.traces.is_some())
             .field("cloud_provider", &self.cloud_provider.is_some())
+            .field("cloud_keys", &self.cloud_keys)
             .field("inference", &self.inference.is_some())
             .field("coverage", &self.coverage.snapshot())
             .field("document_sessions", &self.document_sessions.len())
@@ -147,6 +150,7 @@ impl ChatState {
             crate::cloud::keyref::stored_cloud_key,
         );
         let document_sessions = Arc::new(DocumentSessions::with_data_dir(&config.data_dir));
+        let cloud_keys = CloudKeyStore::os_default(&config.data_dir);
         Self {
             auth,
             config,
@@ -165,7 +169,13 @@ impl ChatState {
             inference: None,
             coverage: Arc::default(),
             request: None,
+            cloud_keys,
         }
+    }
+
+    pub fn with_cloud_key_store(mut self, store: CloudKeyStore) -> Self {
+        self.cloud_keys = store;
+        self
     }
 
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {

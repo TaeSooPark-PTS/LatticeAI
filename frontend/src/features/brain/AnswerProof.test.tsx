@@ -43,6 +43,12 @@ beforeAll(() => {
 });
 
 describe("parseSourceNode", () => {
+  it("keeps zero-based cell locations and page recognition state", () => {
+    const metadata = { column_index: 0, page_number: 2, ocr_status: "needs_recognition" };
+    expect(parseSourceNode({ node: { metadata } })?.provenance).toEqual([
+      { key: "column_index", value: "0" }, { key: "page_number", value: "2" }, { key: "ocr_status", value: "needs_recognition" },
+    ]);
+  });
   it("builds the source node with provenance from known metadata keys", () => {
     const node = parseSourceNode({
       node: {

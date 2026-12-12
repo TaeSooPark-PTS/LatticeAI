@@ -68,7 +68,7 @@ function isExcludedPath(rel) {
 }
 
 function isKoreanDoc(rel) {
-  return rel === "README.ko.md" || rel.startsWith("docs/ko/");
+  return rel === "README.ko.md" || rel === "plan.md" || rel.startsWith("docs/ko/");
 }
 
 function extractBadgeTarget(text, label) {

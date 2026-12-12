@@ -338,6 +338,7 @@ data: [DONE]
         hooks: None,
         external: None,
         pointer: None,
+        completion: None,
     };
     let product = OneDoorState::open_with_config(
         config,
@@ -479,6 +480,7 @@ async fn section_16_4_fault_recovery_worker_down_interrupted_indexing_and_approv
         hooks: None,
         external: None,
         pointer: None,
+        completion: None,
     };
     let product =
         OneDoorState::open_with_config(config, &dead_origin, client(), &agent_root, loop_config)

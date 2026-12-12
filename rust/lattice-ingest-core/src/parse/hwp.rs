@@ -17,6 +17,8 @@ const MAX_CHAIN_STEPS: usize = 131_072;
 pub struct HwpOutcome {
     pub sections: usize,
     pub paragraphs: usize,
+    pub expanded_bytes: u64,
+    pub damaged_sections: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -255,8 +257,16 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpOutcome, 
     let flags = le_u32(&header_bytes, 36)?;
     let compressed = (flags & 0x01) != 0;
     let encrypted = (flags & 0x02) != 0;
+    let distribution = (flags & 0x04) != 0;
     if encrypted {
-        return Err(ParseError::Part("encrypted HWP document".into()));
+        return Err(ParseError::Unsupported(
+            "password-protected HWP document".into(),
+        ));
+    }
+    if distribution {
+        return Err(ParseError::Unsupported(
+            "distribution-only HWP document".into(),
+        ));
     }
 
     let body_idx = root_children
@@ -288,17 +298,23 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpOutcome, 
 
     let mut outcome = HwpOutcome {
         sections: sections.len(),
-        paragraphs: 0,
+        ..HwpOutcome::default()
     };
 
     for (_, entry) in sections {
         let raw = cfb.read_stream(entry)?;
+        let remaining = MAX_DOC_EXPANDED_BYTES.saturating_sub(outcome.expanded_bytes);
         let decoded = if compressed {
-            inflate_bounded(&raw, MAX_DOC_EXPANDED_BYTES)?
+            inflate_bounded(&raw, remaining)?
+        } else if raw.len() as u64 > remaining {
+            return Err(ParseError::Limit);
         } else {
             raw
         };
-        extract_section_records(&decoded, output, &mut outcome);
+        outcome.expanded_bytes += decoded.len() as u64;
+        if !extract_section_records(&decoded, output, &mut outcome) {
+            outcome.damaged_sections += 1;
+        }
     }
 
     Ok(outcome)
@@ -326,7 +342,7 @@ fn inflate_bounded(raw: &[u8], limit: u64) -> Result<Vec<u8>, ParseError> {
     Ok(out)
 }
 
-fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut HwpOutcome) {
+fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut HwpOutcome) -> bool {
     let mut pos = 0usize;
     while pos + 4 <= data.len() {
         let header = u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]);
@@ -335,17 +351,17 @@ fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut H
         let mut size = ((header >> 20) & 0xFFF) as usize;
         if size == 0xFFF {
             if pos + 4 > data.len() {
-                break;
+                return false;
             }
             size = u32::from_le_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
                 as usize;
             pos += 4;
         }
         let Some(end) = pos.checked_add(size) else {
-            break;
+            return false;
         };
         if end > data.len() {
-            break;
+            return false;
         }
         if tag_id == HWPTAG_PARA_TEXT {
             let text = decode_hwp_para_text(&data[pos..end]);
@@ -360,6 +376,7 @@ fn extract_section_records(data: &[u8], output: &mut TextOutput, outcome: &mut H
         }
         pos = end;
     }
+    pos == data.len()
 }
 
 fn decode_hwp_para_text(bytes: &[u8]) -> String {

@@ -2,7 +2,7 @@
 
 # Lattice AI Code Sandbox
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 This document covers the `sandbox_exec` boundary: what each operating system enforces, how the Rust harness decides whether a run may start, and what a caller gets back. The source of truth is the code in [`rust/lattice-harness-api/src/sandbox.rs`](../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../rust/lattice-harness/src/sandbox.rs), and [`rust/lattice-sandbox/src/`](../rust/lattice-sandbox/src/).
 

@@ -7,7 +7,7 @@ Rust 호스트가 `lattice-platform`의 에이전트 API를 연결합니다. 단
 | 경로 | 구현 및 경계 |
 | --- | --- |
 | 단일 에이전트 계획, 실행, 검증, 재개 | [`lattice-agent/src/kernel/agentloop`](../../rust/lattice-agent/src/kernel/agentloop/)의 상태 기계와 게이트를 [플랫폼 실행 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/run_handlers.rs)가 HTTP로 제공합니다. |
-| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 취소를 담당합니다. [멀티에이전트 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs)는 메모리 내 레지스트리를 사용하고 이벤트를 스트리밍합니다. |
+| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 역할 시간 제한, 취소를 담당합니다. [`multi_agent_verify`](../../rust/lattice-agent/src/kernel/multi_agent_verify.rs)는 근거로 최종 판정을 내립니다. [멀티에이전트 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs)는 소유자에 묶인 [메모리 내 레지스트리](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_registry.rs)로 매 호출을 인가하고, [역할 워커](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_worker.rs)는 모든 역할 출력에 실행 모드를 표시합니다. |
 | 기록된 에이전트 이력 | [에이전트 경로](../../rust/lattice-platform-tools/src/toolsurface/agents/mod.rs)가 플랫폼 저장소에서 실행 이력, 인계, 메모리 스냅샷을 읽습니다. 블랙보드의 메모리 내 레지스트리는 내구성 이력 저장소가 아닙니다. |
 | 재시작 가능한 내구성 DAG 워크플로 | [`DurableWorkflowStore`](../../rust/lattice-agent/src/kernel/workflow/)가 별도로 체크포인트와 복구를 맡습니다. [워크플로 디자이너](WORKFLOW_DESIGNER.md)를 참고하세요. |
 
@@ -24,12 +24,29 @@ Rust 호스트가 `lattice-platform`의 에이전트 API를 연결합니다. 단
 | `GET /agents/api/runtime/{status,health,config}` | 준비 상태와 설정을 확인합니다. 실제 모델을 쓸 수 있다고 판단하기 전에 `ready`를 확인하세요. |
 | `GET /agents/api/roles` | 지원되는 역할과 설정된 파이프라인을 조회합니다. |
 | `POST /agents/api/run`, `POST /agents/api/run/preview` | 플랫폼의 단일 에이전트 실행 또는 미리보기를 시작합니다. |
-| `POST /agents/api/multi-agent/run` | 블랙보드 실행을 시작합니다. 빈 값이 아닌 `goal`이 필요합니다. `roles`, `workspace_id`, `max_budget_steps`, `wait`는 선택 사항입니다. `wait`가 거짓이면 실행 ID와 HTTP 202를 반환합니다. |
-| `GET /agents/api/multi-agent/runs`, `GET /agents/api/multi-agent/runs/{run_id}` | 현재 블랙보드 실행 목록이나 실행 하나의 스냅샷을 조회합니다. |
-| `GET /agents/api/multi-agent/runs/{run_id}/events` | 블랙보드 실행 이벤트를 스트리밍합니다. 취소 요청은 `POST /agents/api/multi-agent/runs/{run_id}/stop`을 사용하세요. |
+| `POST /agents/api/multi-agent/run` | 블랙보드 실행을 시작합니다. 빈 값이 아닌 `goal`이 필요합니다. `roles`, `workspace_id`(또는 `x-workspace-id`), `max_budget_steps`, `mode`(기본 `live` 또는 `mock`), `role_outputs`(`mode=mock`일 때만), `wait`는 선택 사항입니다. `wait`가 거짓이면 실행 ID, `execution_mode`와 함께 HTTP 202를 반환합니다. 공유 작업 공간에서는 쓰기 권한이 있는 멤버여야 합니다. |
+| `GET /agents/api/multi-agent/runs`, `GET /agents/api/multi-agent/runs/{run_id}` | 호출자가 볼 수 있는 실행 목록이나 실행 하나의 스냅샷을 조회합니다. 읽을 수 없는 실행은 존재하지 않는 실행과 똑같이 HTTP 404로 응답합니다. |
+| `GET /agents/api/multi-agent/runs/{run_id}/events` | 블랙보드 실행 이벤트를 스트리밍합니다. 스트리밍 중에도 멤버십을 다시 확인하며, 제거되면 `event: access_revoked`로 스트림을 끝냅니다. `POST /agents/api/multi-agent/runs/{run_id}/stop`은 취소를 요청하며 소유자나 쓰기 권한이 있는 멤버만 쓸 수 있습니다. |
 | `GET /agents/api/runs`, `GET /agents/api/runs/{run_id}`, `GET /agents/api/handoffs` | 기록된 실행 목록, 실행 한 건 또는 인계 내역을 조회합니다. |
 | `GET /agents/api/runs/{run_id}/events`, `POST /agents/api/runs/{run_id}/stop` | 플랫폼 실행 이벤트를 스트리밍하거나 중지를 요청합니다. 블랙보드 경로와 별개입니다. |
 | `GET /agents/api/runs/{run_id}/replay` | 기록된 이력을 재생합니다. 실시간 블랙보드 이벤트와는 별개입니다. |
+
+### 실행 소유권
+
+실행은 생성할 때 소유자와 작업 공간에 묶입니다. 소유자는 인증된 호출자이고, 작업 공간은 본문, 헤더, 쿼리에서 정하며 값이 서로 다르면 거부합니다. 개인 실행은 소유자만 볼 수 있습니다. 공유 작업 공간의 실행은 현재 멤버가 읽을 수 있고, 멤버 자격이 남아 있는 소유자나 쓰기 권한이 있는 멤버가 중지할 수 있습니다. 레지스트리는 완료된 실행을 최대 64개 보관하고 진행 중인 실행은 정리하지 않으므로 새 실행이 많아져도 중지 요청이 동작합니다. 동시에 진행할 수 있는 실행은 최대 256개입니다. 클라이언트가 지정한 `run_id`는 호출자가 이미 볼 수 있는 실행과만 충돌합니다.
+
+### 실행 모드와 검증
+
+각 역할 보기에는 `mode`가 있습니다.
+
+| 모드 | 의미 | 실행에 미치는 영향 |
+| --- | --- | --- |
+| `live` | 로드된 모델이 응답했습니다. 출력에 `llm:` 영수증이 있습니다. | 근거로 쓸 수 있습니다. |
+| `mock` | 호출자가 `mode=mock`을 요청했습니다. 영수증은 제거됩니다. | 실행은 `needs_review`로 끝나며 모의 검증 역할은 승인하거나 반증할 수 없습니다. |
+| `unavailable` | 로드된 실시간 모델이 없습니다. | 실행이 `failed`로 멈춥니다. |
+| `error` | 모델 호출이 실패했거나 빈 텍스트를 반환했습니다. | 실행이 `failed`로 멈춥니다. |
+
+실시간 검증 역할은 `VERDICT:` 줄, `EVIDENCE:` 목록, 해결한 충돌마다 `RESOLVE <충돌 ID>: <근거>` 줄로 답해야 합니다. 모든 역할이 실시간으로 실행되고, 검증 역할이 `VERIFIED`라고 답하고, 실시간 역할이 만든 근거를 인용하고, 모든 주장에 출처가, 모든 도구 사용에 영수증이, 모든 충돌에 해결 근거가 있을 때만 `completed`가 됩니다. 판정 누락이나 모호한 판정, 근거 누락, 역할 시간 초과는 `needs_review`로 끝나며 모든 사유가 `verification.reasons`에 남습니다. 실시간 검증 역할의 명시적 `REJECTED`는 `rejected`로 끝납니다. `loop_traces` 요약은 그대로 유지합니다.
 
 거버넌스는 [권한 모드](PERMISSION_MODE.md), 크레이트 소유권과 변경 위치는 [에이전트 도메인 지도](crates/lattice-agent-ARCHITECTURE.md)를 참고하세요.
 

@@ -6,6 +6,7 @@ Lattice AI(`v13.0.0` 이후)의 버전별 상세 릴리스 노트입니다. 통�
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 15.7.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.7.0.md](./RELEASE_NOTES_v15.7.0.md) |
 | 15.6.0 | Complete Local Studio | [RELEASE_NOTES_v15.6.0.md](./RELEASE_NOTES_v15.6.0.md) |
 | 15.5.0 | Peak Local Engine | [RELEASE_NOTES_v15.5.0.md](./RELEASE_NOTES_v15.5.0.md) |
 | 15.4.0 | Teach by Example | [RELEASE_NOTES_v15.4.0.md](./RELEASE_NOTES_v15.4.0.md) |

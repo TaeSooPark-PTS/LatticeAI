@@ -117,6 +117,19 @@ describe("NetworkBoundaryPanel", () => {
     mockCloudStatus({}, { ok: false, status: 404 });
   });
 
+  it("selects the actual desktop origin for copying and retries on the same host", async () => {
+    const get = mockGet("local_only", false);
+    useAppStore.setState({ apiBase: "http://127.0.0.1:4834" });
+    renderPanel();
+    const address = await screen.findByLabelText("서버 주소") as HTMLInputElement;
+    await userEvent.click(address);
+    expect(address.value).toBe("http://127.0.0.1:4834");
+    expect(address.selectionEnd).toBe(address.value.length);
+    await userEvent.click(screen.getByRole("button", { name: "연결 다시 확인" }));
+    expect(get.mock.calls.length).toBeGreaterThan(1);
+    useAppStore.setState({ apiBase: null });
+  });
+
   it("renders the catalog the server serves, not a hardcoded mode list", async () => {
     mockGet("local_only");
     renderPanel();

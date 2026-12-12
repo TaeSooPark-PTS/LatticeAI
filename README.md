@@ -14,9 +14,11 @@
 
 ## Try the app
 
-[**Download Lattice AI_15.6.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+In Capture, choose **Import quarterly quote examples**. Quote A and the correction PDF go to the current workspace. Quote B stays private. Search by filename without a model and inspect the extraction receipt and table location. The correction is a separate document. Check which amount is current before using it in a calculation.
 
-[Browse screenshots](output/release/v15.6.0/SCREENSHOT_INDEX.md)
+[**Download Lattice AI_15.7.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.7.0/Lattice.AI_15.7.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+
+[Browse screenshots](output/release/v15.7.0/SCREENSHOT_INDEX.md)
 
 ## What runs locally
 
@@ -35,7 +37,7 @@ Numbers are checked as numbers: `1,200,000`, the same amount written with a Kore
 On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
 
 ```bash
-git clone --branch v15.6.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.7.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -53,10 +55,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.6.0.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.7.0.md) · [Contributing](CONTRIBUTING.md)
 
-The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded and falls back to deterministic mode otherwise.
+The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded. Without one, each role reports `unavailable` and the run stops instead of simulating a result; a mock run must be requested explicitly and can never be marked verified.
 
 ## Current Release
 
-Current release: **15.6.0 — Complete Local Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.6.0.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.7.0 — Verified Runtime & Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.7.0.md) · [Changelog](docs/CHANGELOG.md)

@@ -1,13 +1,5 @@
 name: CD
 
-# Publishes the released version to npm, PyPI, VS Code Marketplace and Open VSX.
-#
-# Independently verifies the CI evidence for the exact tagged tree (including
-# the required Visual Smoke job) before publishing. Reuses exact-version verified
-# assets already uploaded to the GitHub Release by `release.yml` (falling back
-# to building only if assets are absent), and checks macOS DMG presence on
-# Ubuntu so a second `macos-latest` runner is never allocated unnecessarily.
-
 on:
   release:
     types: [published]
@@ -33,6 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  HOST_PUBLIC_KEY: ${{ vars.HOST_PUBLIC_KEY }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
@@ -93,22 +86,6 @@ jobs:
 
       - name: Install upload tooling
         run: pip install --upgrade build twine
-
-      - name: Build core assets (fallback when not on GitHub Release)
-        if: steps.assets.outputs.core_reused != 'true'
-        run: |
-          V="${{ steps.meta.outputs.version }}"
-          npm ci
-          npm run build:assets
-          python -m build
-          npm pack
-          (
-            cd vscode-extension
-            npm ci
-            npm run compile
-            test -f out/extension.js
-            npx --yes @vscode/vsce package --no-yarn -o "../dist/ltcai-${V}.vsix"
-          )
 
       - name: Validate core artifacts and run both package smoke tests
         env:

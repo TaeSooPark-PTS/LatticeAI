@@ -379,6 +379,8 @@ def test_runtime_skips_the_cache_with_a_draft_model_and_reports_cancellation(
     )
     assert list(pieces) == []
     assert metrics["cancelled"] is True
+    assert "kwargs" not in fake_mlx_lm
+    runtime.generate(GenerateRequest(model_id="m", message="hi"))
     assert fake_mlx_lm["kwargs"]["draft_model"] == "draft"
     assert "prompt_cache" not in fake_mlx_lm["kwargs"]
     assert runtime.cache_stats() == {}
@@ -482,3 +484,65 @@ def test_runtime_accepts_multi_turn_messages_and_reuses_prefix(
         turn2,
     )
     assert turn2["cached_tokens"] > 0
+
+
+def test_cache_switch_discards_prior_scope(fake_mlx_lm: dict) -> None:
+    runtime = MlxRuntime(env={"LATTICEAI_MLX_PROMPT_CACHE_BYTES": str(GIB)})
+    runtime._loaded["m"] = LoadedHandle("mlx_lm", object(), Tokenizer())
+    for scope in ("a/session", "b/session", "b/next", "a/session"):
+        metrics: dict = {}
+        runtime.generate(
+            GenerateRequest(model_id="m", message="same text", cache_scope=scope),
+            metrics,
+        )
+        assert metrics["cached_tokens"] == 0
+
+
+def test_slow_reader_and_full_queue_cancellation_soak() -> None:
+    import asyncio
+    import os
+    import threading
+    import time
+
+    from latticeai.mlx_stream import bounded_stream
+
+    metal = threading.Lock()
+    full = threading.Event()
+
+    def pieces(cancelled):
+        with metal:
+            for index in range(32):
+                if cancelled():
+                    return
+                if index == 2:
+                    full.set()
+                yield str(index)
+
+    async def run():
+        deadline = time.monotonic() + float(
+            os.environ.get("LATTICE_MLX_SOAK_SECONDS", "0")
+        )
+        cycles = 0
+        while cycles < 100 or time.monotonic() < deadline:
+            full.clear()
+            stream = bounded_stream(pieces, capacity=1)
+            assert await anext(stream) == "0"
+            assert await asyncio.to_thread(full.wait, 2)
+            await asyncio.wait_for(stream.aclose(), 2)
+            assert not metal.locked()
+            if cycles % 10 == 0:
+                received = []
+                async for piece in bounded_stream(pieces, capacity=1):
+                    await asyncio.sleep(0.001)
+                    received.append(piece)
+                assert received == list(map(str, range(32)))
+            cycles += 1
+        stalled = bounded_stream(pieces, capacity=1, stall_seconds=0.05)
+        assert await anext(stalled) == "0"
+        await asyncio.sleep(0.15)
+        assert not metal.locked()
+        assert await anext(stalled) == "1"
+        with pytest.raises(TimeoutError, match="stalled"):
+            await anext(stalled)
+
+    asyncio.run(run())

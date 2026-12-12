@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAppStore } from "@/store/appStore";
 import { latticeApi } from "@/api/client";
 import { type ApiResult, fail, ok, renderPage } from "@/test/renderPage";
 import {
@@ -168,6 +169,47 @@ describe("CapturePage file intake", () => {
 
   const fileInput = () =>
     document.querySelector<HTMLInputElement>(".capture-station-body input[type=file]")!;
+
+  it("imports synthetic quotes by keyboard with explicit visibility and recoverable errors", async () => {
+    const uploadDocument = vi.fn(async () => ok({}));
+    render({ uploadDocument });
+    const button = await screen.findByRole("button", { name: "분기별 견적서 예제 가져오기" });
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("", { status: 404 })).mockResolvedValue(new Response("sample"));
+    fetcher.mockImplementation(async () => new Response("sample"));
+    try {
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      await screen.findByText(/예제를 불러오지 못했습니다/);
+      await userEvent.click(button);
+      await waitFor(() => expect(uploadDocument).toHaveBeenCalledTimes(3));
+      expect(uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ name: "quote-B.hwpx" }), "private");
+      await userEvent.click(screen.getByRole("checkbox", { name: "나만 보기" }));
+      await userEvent.upload(fileInput(), makeFile("mine.md"));
+      await waitFor(() => expect(uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ name: "mine.md" }), "private"));
+    } finally {
+      fetcher.mockRestore();
+    }
+  });
+
+  it("stops the upload queue when the user switches workspaces", async () => {
+    const first = deferred<ApiResult<AnyRecord>>();
+    const uploadDocument = vi.fn(() => first.promise);
+    const workspaceId = useAppStore.getState().workspaceId;
+    render({ uploadDocument });
+    await screen.findByText("파일을 놓거나 문서를 선택");
+    await userEvent.upload(fileInput(), [makeFile("first.md"), makeFile("private.md")]);
+    await waitFor(() => expect(uploadDocument).toHaveBeenCalledTimes(1));
+    try {
+      await act(async () => {
+        useAppStore.setState({ workspaceId: "different" });
+        first.resolve(ok({ node_id: "old-node" }));
+      });
+      expect(uploadDocument).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/old-node/)).toBeNull();
+    } finally {
+      act(() => useAppStore.setState({ workspaceId }));
+    }
+  });
 
   it("uploads files one by one and reports each outcome, with retry", async () => {
     const first = deferred<ApiResult<AnyRecord>>();
@@ -604,6 +646,10 @@ describe("capture helpers", () => {
       ...over,
     });
     const result = (value: unknown) => value as QueueItem["result"];
+    const detail = uploadResultDetail(item({ result: result(ok({ truncated: true, char_limit: 12, extraction: "partial", parse_failed: true, structure_overlay_warning: "failed", ocr_pending_pages: [2, 3] })) }), "en");
+    expect(detail).toContain("first 12 characters");
+    expect(detail).toContain("2, 3");
+    expect(uploadResultDetail(item({ result: result(ok({ truncated: true, ocr_pending_pages: [] })) }), "ko")).toContain("?");
     expect(uploadResultDetail(item({ status: "queued" }), "ko")).toBe("저장 준비 중");
     expect(uploadResultDetail(item({ status: "uploading" }), "ko")).toBe("내용을 읽어 기억에 넣는 중");
     expect(uploadResultDetail(item({ status: "failed", result: result(fail("이유", {})) }), "ko")).toBe("이유");

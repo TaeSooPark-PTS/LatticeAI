@@ -13,7 +13,35 @@ use serde_json::{json, Map, Value};
 const CONTENT_CHARS: usize = 50_000;
 pub const FULL_CONTENT_CHARS: usize = 4_000_000;
 const PREVIEW_CHARS: usize = 500;
-const INPUT_LIMIT: u64 = 64 * 1024 * 1024;
+pub const INPUT_LIMIT: u64 = 64 * 1024 * 1024;
+pub const COMPAT_CONTENT_CHARS: usize = CONTENT_CHARS;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extraction {
+    Complete,
+    Partial,
+    Truncated,
+}
+
+impl Extraction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Partial => "partial",
+            Self::Truncated => "truncated",
+        }
+    }
+
+    fn of(truncated: bool, damaged: bool) -> Self {
+        if truncated {
+            Self::Truncated
+        } else if damaged {
+            Self::Partial
+        } else {
+            Self::Complete
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
@@ -25,6 +53,8 @@ pub enum ParseError {
     Xml,
     #[error("invalid or missing Office package part: {0}")]
     Part(String),
+    #[error("unsupported document: {0}")]
+    Unsupported(String),
     #[error("invalid PDF: {0}")]
     Pdf(lopdf::Error),
     #[error("document parser task failed")]
@@ -202,13 +232,18 @@ fn parse_bytes(
             ),
             ("pdf_layer".into(), json!(parsed.layer.as_str())),
         ]);
-        if full_mode {
-            map.insert("truncated".into(), json!(output.chars > char_limit as u64));
-        }
+        let truncated = output.chars > char_limit as u64;
+        map.insert("truncated".into(), json!(truncated));
+        map.insert("char_limit".into(), json!(char_limit));
+        map.insert(
+            "extraction".into(),
+            json!(Extraction::of(truncated, false).as_str()),
+        );
         return Ok(map);
     }
     let mut output = TextOutput::with_limit(char_limit);
     let mut extras: Vec<(&'static str, Value)> = Vec::new();
+    let mut damaged = false;
     match format {
         Format::Html => {
             html::read(bytes, &mut output);
@@ -226,6 +261,8 @@ fn parse_bytes(
             let outcome = hwpx::read(bytes, &mut output)?;
             extras.push(("sections", json!(outcome.sections)));
             extras.push(("paragraphs", json!(outcome.paragraphs)));
+            extras.push(("expanded_bytes", json!(outcome.expanded_bytes)));
+            extras.push(("merged_cells", json!(outcome.merged_cells)));
             if !outcome.tables.is_empty() {
                 extras.push(("tables", json!(outcome.tables)));
             }
@@ -234,6 +271,9 @@ fn parse_bytes(
             let outcome = hwp::read(bytes, &mut output)?;
             extras.push(("sections", json!(outcome.sections)));
             extras.push(("paragraphs", json!(outcome.paragraphs)));
+            extras.push(("expanded_bytes", json!(outcome.expanded_bytes)));
+            extras.push(("damaged_sections", json!(outcome.damaged_sections)));
+            damaged = outcome.damaged_sections > 0;
         }
         Format::Pdf => unreachable!(),
     }
@@ -254,9 +294,13 @@ fn parse_bytes(
     for (name, value) in extras {
         map.insert(name.into(), value);
     }
-    if full_mode {
-        map.insert("truncated".into(), json!(output.chars > char_limit as u64));
-    }
+    let truncated = output.chars > char_limit as u64;
+    map.insert("truncated".into(), json!(truncated));
+    map.insert("char_limit".into(), json!(char_limit));
+    map.insert(
+        "extraction".into(),
+        json!(Extraction::of(truncated, damaged).as_str()),
+    );
     Ok(map)
 }
 

@@ -37,17 +37,28 @@ function pruneApprovalTokenCache(approvalTokenCache: Map<string, CachedToken>, n
 }
 
 export class LatticeAIClient {
+  private connectionVersion = 0;
+
+  private invalidateConnection(): void {
+    this.approvalTokenCache.clear();
+    this.connectionVersion++;
+  }
+
+  private checkConnection(version: number): void {
+    if (version !== this.connectionVersion) throw new Error("Lattice AI connection changed. Retry on the current server.");
+  }
+
   private readonly approvalTokenCache = new Map<string, CachedToken>();
   constructor(private baseUrl: string, private authToken?: string) { }
 
   setBaseUrl(baseUrl: string): void {
-    if (this.baseUrl !== baseUrl) this.approvalTokenCache.clear();
+    if (this.baseUrl !== baseUrl) this.invalidateConnection();
     this.baseUrl = baseUrl;
   }
 
   setAuthToken(authToken?: string): void {
     const token = authToken?.trim() || undefined;
-    if (this.authToken !== token) this.approvalTokenCache.clear();
+    if (this.authToken !== token) this.invalidateConnection();
     this.authToken = token;
   }
 
@@ -164,7 +175,9 @@ export class LatticeAIClient {
       source: "vscode",
     });
 
+    const version = this.connectionVersion;
     for await (const { data } of this._streamEvents("/chat", body, options.signal)) {
+      this.checkConnection(version);
       if (data?.error) throw new Error(String(data.error));
       if (data?.grounding) options.onGrounding?.(data);
       if (typeof data?.chunk === "string" && data.chunk) yield data.chunk;
@@ -216,6 +229,7 @@ export class LatticeAIClient {
     executing_model?: string;
     reviewing_model?: string;
   } = {}): Promise<any> {
+    const version = this.connectionVersion;
     const result = await this._post("/agent", {
       message,
       source: "vscode",
@@ -224,6 +238,7 @@ export class LatticeAIClient {
       executing_model: opts.executing_model,
       reviewing_model: opts.reviewing_model,
     });
+    this.checkConnection(version);
     const status = String(result?.status || "");
     if (status === "awaiting_approval" || status === "waiting_approval") {
       const runId = String(result?.run_id || result?.context_id || "");
@@ -271,8 +286,10 @@ export class LatticeAIClient {
       human_in_loop: opts.human_in_loop ?? false,
       project_id: opts.project_id,
     });
+    const version = this.connectionVersion;
     let final: any = null;
     for await (const frame of this._streamEvents("/agent", body)) {
+      this.checkConnection(version);
       if (frame.event === "agent_step") {
         onStep(frame.data);
         continue;
@@ -281,6 +298,7 @@ export class LatticeAIClient {
         final = frame.data.agent;
       }
     }
+    this.checkConnection(version);
     if (final) {
       const status = String(final?.status || "");
       if (status === "awaiting_approval" || status === "waiting_approval") {

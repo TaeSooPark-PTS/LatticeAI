@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use axum::body::Body;
-use axum::extract::{Query, State};
+use axum::extract::{Extension, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -23,8 +23,9 @@ use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::trace::epoch_now;
 use crate::surface::bad_request;
 use crate::surface::runbody::{finish_payload, pause_payload, ResumeBody, RunBody};
-use crate::surface::worker::WorkerClient;
+use crate::surface::worker::{CompletionTransport, WorkerClient};
 use crate::tools::sandbox::Workspace;
+use lattice_harness_api::exec::{ExecContext, Principal, Priority, RunScope, WorkspaceScope};
 
 #[derive(Debug, Clone)]
 pub struct LoopConfig {
@@ -35,6 +36,7 @@ pub struct LoopConfig {
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
+    pub completion: Option<Arc<dyn CompletionTransport>>,
 }
 
 impl LoopConfig {
@@ -47,7 +49,13 @@ impl LoopConfig {
             hooks: None,
             external: None,
             pointer: None,
+            completion: None,
         }
+    }
+
+    pub fn with_completion(mut self, completion: Arc<dyn CompletionTransport>) -> Self {
+        self.completion = Some(completion);
+        self
     }
 
     pub fn with_pointer(
@@ -76,12 +84,66 @@ impl LoopConfig {
         self
     }
 
-    fn worker(&self) -> WorkerClient {
-        match &self.client {
+    pub fn worker(&self) -> WorkerClient {
+        let worker = match &self.client {
             Some(client) => WorkerClient::with_client(&self.worker_origin, client.clone()),
             None => WorkerClient::new(&self.worker_origin),
+        };
+        match &self.completion {
+            Some(completion) => worker.with_direct_completion(Arc::clone(completion)),
+            None => worker,
         }
     }
+
+    pub fn worker_within(&self, exec: ExecContext) -> WorkerClient {
+        self.worker().within(exec)
+    }
+}
+
+pub fn body_run_scope(
+    run_id: impl Into<String>,
+    user_email: Option<&str>,
+    role: Option<&str>,
+    workspace_id: Option<&str>,
+) -> RunScope {
+    let present = |value: Option<&str>| {
+        value
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let principal = match present(user_email) {
+        Some(subject) => Principal {
+            subject,
+            role: present(role).unwrap_or_else(|| "user".into()),
+            local_user: false,
+        },
+        None => Principal::local_owner(),
+    };
+    RunScope::new(
+        run_id,
+        "agent.run",
+        principal,
+        WorkspaceScope {
+            workspace_id: present(workspace_id).unwrap_or_else(|| "personal".into()),
+            root: None,
+        },
+    )
+}
+
+fn run_exec(exec: Option<ExecContext>, body: &RunBody) -> ExecContext {
+    exec.unwrap_or_else(|| {
+        let run_id = token_urlsafe(12)
+            .map(|token| format!("agent-{token}"))
+            .unwrap_or_else(|_| format!("agent-{}", lattice_base::runtime::now_ms()));
+        body_run_scope(
+            run_id,
+            body.user_email.as_deref(),
+            body.user_role.as_deref(),
+            body.workspace_id.as_deref(),
+        )
+        .bind(None, Priority::Agent)
+    })
 }
 
 pub type ScopeAuthorizer =
@@ -182,16 +244,21 @@ impl LoopState {
     }
 
     fn deps_for(&self, body: &RunBody) -> crate::kernel::agentloop::LoopDeps {
-        self.deps_with_workspace(body, self.workspace.clone())
+        self.deps_with_workspace(body, self.workspace.clone(), None)
     }
 
     fn deps_with_workspace(
         &self,
         body: &RunBody,
         workspace: Workspace,
+        exec: Option<ExecContext>,
     ) -> crate::kernel::agentloop::LoopDeps {
+        let worker = match exec {
+            Some(exec) => self.config.worker_within(exec),
+            None => self.config.worker(),
+        };
         let mut deps = body.to_deps_with_ports(
-            self.config.worker(),
+            worker,
             workspace,
             self.config.hooks.clone(),
             self.config.external.clone(),
@@ -243,13 +310,14 @@ async fn drive(
     state: &Arc<LoopState>,
     body: &RunBody,
     request: &RunRequest,
+    exec: ExecContext,
     stream: Option<(mpsc::Sender<String>, Arc<std::sync::atomic::AtomicU64>)>,
 ) -> Outcome {
     let workspace = match state.resolve_workspace_for(body) {
         Ok(ws) => ws,
         Err((status, detail)) => return Outcome::Denied(status, detail),
     };
-    let deps = state.deps_with_workspace(body, workspace.clone());
+    let deps = state.deps_with_workspace(body, workspace.clone(), Some(exec));
     let mut runtime = Runtime::new(deps);
     if let Some((sender, dropped)) = &stream {
         let steps = sender.clone();
@@ -351,7 +419,11 @@ fn pause(
     .into_response()
 }
 
-async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Response {
+async fn run(
+    State(state): State<Arc<LoopState>>,
+    exec: Option<Extension<ExecContext>>,
+    Json(raw): Json<Value>,
+) -> Response {
     let body: RunBody = match serde_json::from_value(raw) {
         Ok(body) => body,
         Err(err) => return bad_request(format!("could not read the run request: {err}")),
@@ -360,8 +432,9 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
         return bad_request("message is required");
     }
     let request = body.to_request();
+    let exec = run_exec(exec.map(|Extension(exec)| exec), &body);
     if !body.stream {
-        return match drive(&state, &body, &request, None).await {
+        return match drive(&state, &body, &request, exec, None).await {
             Outcome::Finished(ctx, audit, workspace) => Json(finish_payload(
                 &ctx,
                 &body,
@@ -379,7 +452,15 @@ async fn run(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Res
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
     lattice_resource::tasks::spawn("agent.loop_stream", async move {
-        let payload = match drive(&state, &body, &request, Some((sender.clone(), dropped))).await {
+        let payload = match drive(
+            &state,
+            &body,
+            &request,
+            exec,
+            Some((sender.clone(), dropped)),
+        )
+        .await
+        {
             Outcome::Finished(ctx, audit, workspace) => {
                 let deps = state.deps_for(&body);
                 finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
@@ -456,7 +537,11 @@ async fn body_json(response: Response) -> Value {
     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
 }
 
-async fn resume(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> Response {
+async fn resume(
+    State(state): State<Arc<LoopState>>,
+    exec: Option<Extension<ExecContext>>,
+    Json(raw): Json<Value>,
+) -> Response {
     let body: ResumeBody = match serde_json::from_value(raw) {
         Ok(body) => body,
         Err(err) => return bad_request(format!("could not read the resume request: {err}")),
@@ -516,7 +601,8 @@ async fn resume(State(state): State<Arc<LoopState>>, Json(raw): Json<Value>) -> 
         Err((status, detail)) => return refuse(status, detail),
     };
     let request = stored_request.to_request();
-    let deps = state.deps_with_workspace(&stored_request, workspace.clone());
+    let exec = run_exec(exec.map(|Extension(exec)| exec), &stored_request);
+    let deps = state.deps_with_workspace(&stored_request, workspace.clone(), Some(exec));
     let file_create_actions = deps.file_create_actions.clone();
     let mut runtime = Runtime::new(deps);
     let mut ctx = AgentRunContext::restore(&record["ctx"]);

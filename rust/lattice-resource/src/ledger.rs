@@ -411,15 +411,7 @@ impl ResourcePort for MemoryLedger {
             Admission::Granted(res)
             | Admission::GrantedAfterReclaim {
                 reservation: res, ..
-            } => {
-                let counters = Arc::clone(&self.reserved);
-                let idx = res.class.index();
-                let amount = res.bytes;
-                std::mem::forget(res);
-                Ok(ResourceReservation::new(amount, move |released| {
-                    counters[idx].fetch_sub(released, Ordering::AcqRel);
-                }))
-            }
+            } => Ok(ResourceReservation::new(res.bytes, move |_| drop(res))),
             Admission::Denied { shortfall, .. } => Err(HarnessError::BudgetExceeded {
                 budget: format!("memory:{consumer}"),
                 limit: self.total_allowance(),

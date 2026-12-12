@@ -1,10 +1,13 @@
 import { Badge } from "@/components/ui/badge";
 import { t, type Language } from "@/i18n";
 
+export type MultiAgentRoleMode = "live" | "mock" | "unavailable" | "error";
+
 export type MultiAgentRoleView = {
   role: string;
   status: string;
   summary?: string;
+  mode?: MultiAgentRoleMode | null;
 };
 
 export type MultiAgentArtifact = {
@@ -30,6 +33,8 @@ export type MultiAgentRunView = {
   blackboard: MultiAgentArtifact[];
   conflicts: MultiAgentConflict[];
   final_answer?: string | null;
+  review_reason?: string | null;
+  verification?: { verdict: string; reasons: string[]; evidence: string[] } | null;
 };
 
 export function BlackboardView({
@@ -49,6 +54,12 @@ export function BlackboardView({
         <Badge variant={run.status === "completed" ? "success" : "muted"}>{run.status}</Badge>
       </div>
 
+      {run.review_reason ? (
+        <div className="text-xs text-muted-foreground" data-testid="multi-agent-review-reason">
+          {run.review_reason}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         {run.roles.map((r) => (
           <Badge
@@ -56,6 +67,7 @@ export function BlackboardView({
             variant={r.status === "completed" ? "success" : r.status === "failed" ? "warning" : "muted"}
           >
             {r.role}: {r.status}
+            {r.mode ? ` · ${r.mode}` : ""}
           </Badge>
         ))}
       </div>

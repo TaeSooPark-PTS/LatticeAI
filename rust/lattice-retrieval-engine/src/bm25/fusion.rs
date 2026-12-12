@@ -695,6 +695,21 @@ pub fn score_and_expand_with_sidecar(
     Ok((hits, ghits))
 }
 
+pub(crate) fn title_alias<'a>(title: &'a str, query: &str) -> Option<&'a str> {
+    let (name, rest) = title.split_once('(')?;
+    let (alias, _) = rest.split_once(')')?;
+    let name = name.trim();
+    let alias = alias.trim();
+    (name.len() >= 3
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == ' ')
+        && alias.chars().count() >= 3
+        && query.contains(alias))
+    .then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

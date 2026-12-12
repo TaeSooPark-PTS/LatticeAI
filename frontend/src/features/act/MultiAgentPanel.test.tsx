@@ -97,14 +97,17 @@ describe("MultiAgentPanel & BlackboardView", () => {
         run={{
           run_id: "ma-conflicts",
           goal: "Conflict run",
-          status: "completed",
-          roles: [{ role: "planner", status: "pending" }],
+          review_reason: "Evidence conflict",
+          status: "needs_review",
+          roles: [{ role: "planner", status: "pending", mode: "mock" }],
           blackboard: [],
           conflicts: [{ conflict_id: "c-2", claim_a: "A", claim_b: "B", resolution: "A" }],
           final_answer: null,
         }}
       />,
     );
+    expect(screen.getByText("Evidence conflict")).toBeTruthy();
+    expect(screen.getByText(/planner: pending · mock/)).toBeTruthy();
     expect(screen.getByText(/A ↔ B/)).toBeTruthy();
   });
 

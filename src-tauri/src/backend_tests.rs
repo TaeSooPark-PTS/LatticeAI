@@ -346,3 +346,19 @@ async fn auto_worker_mode_keeps_the_desktop_idle_with_native_providers() {
     assert!(status.last_error.is_none());
     shell.stop().await;
 }
+
+#[tokio::test]
+async fn production_scan_stops_at_the_last_allowed_port() {
+    let _guard = topology::PORT_4825_TEST_LOCK.lock().await;
+    let probe = StaticProbe::new();
+    let resolve = || topology::resolve_port_with_policy(&probe, PortPolicy::PinnedProduction);
+    let mut occupied = Vec::new();
+    for port in 4825..=4834 {
+        if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+            drop(listener);
+            assert_eq!(resolve().expect("first available"), port);
+            occupied.push(std::net::TcpListener::bind(("127.0.0.1", port)).expect("reserve"));
+        }
+    }
+    assert!(resolve().expect_err("exhausted").contains("4834"));
+}

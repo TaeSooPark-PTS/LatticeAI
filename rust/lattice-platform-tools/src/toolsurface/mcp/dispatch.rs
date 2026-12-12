@@ -6,6 +6,7 @@ use crate::toolsurface::tools::fs::{run_grep, run_list_dir, run_read_file, run_w
 use crate::toolsurface::tools::knowledge::{run_knowledge_search, run_knowledge_tree};
 use crate::toolsurface::tools::shell::run_git_status;
 use crate::toolsurface::tools::{check_governance, ToolExecError, ToolsState};
+use lattice_harness_api::tool::{SideEffect, SurfaceProjection, ToolSurface};
 use lattice_platform_state::workspace::skills::{self, InstalledSkill};
 
 pub const NATIVE_TOOLS: &[NativeTool] = &[
@@ -92,6 +93,37 @@ impl std::fmt::Display for DispatchError {
 
 pub fn is_native_tool(name: &str) -> bool {
     NATIVE_TOOLS.iter().any(|tool| tool.name == name)
+}
+
+pub fn native_projection(name: &str) -> SurfaceProjection {
+    let read_only = lattice_agent::tools::native_readonly::is_readonly(name);
+    let auto_approve = crate::toolsurface::tools::governance_for(name)
+        .get("auto_approve")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    SurfaceProjection {
+        surface: ToolSurface::Mcp,
+        name: name.to_string(),
+        read_only,
+        side_effect: if read_only {
+            SideEffect::None
+        } else {
+            SideEffect::WorkspaceWrite
+        },
+        requires_approval: !read_only || !auto_approve,
+        open_world: false,
+    }
+}
+
+pub fn skill_projection(name: &str) -> SurfaceProjection {
+    SurfaceProjection {
+        surface: ToolSurface::Mcp,
+        name: name.to_string(),
+        read_only: false,
+        side_effect: SideEffect::ProcessExec,
+        requires_approval: true,
+        open_world: false,
+    }
 }
 
 pub fn skill_tool_name(skill: &str) -> String {

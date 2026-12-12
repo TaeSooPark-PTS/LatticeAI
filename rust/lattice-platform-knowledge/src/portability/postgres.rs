@@ -41,14 +41,13 @@ pub(crate) async fn postgres_docker(
         .unwrap_or(false);
     let port = object.get("port").and_then(Value::as_i64).unwrap_or(5432);
     let compose_dir = state.config.data_dir().join("postgres");
-    let _ = std::fs::create_dir_all(&compose_dir);
+    if !(1..=65535).contains(&port) {
+        return detail(
+            axum::http::StatusCode::BAD_REQUEST,
+            "Invalid PostgreSQL port.",
+        );
+    }
     let compose_path = compose_dir.join("postgres.compose.yml");
-    let _ = std::fs::write(
-        &compose_path,
-        format!(
-            "services:\n  postgres:\n    image: pgvector/pgvector:pg16\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: lattice_brain\n      POSTGRES_USER: lattice\n      POSTGRES_PASSWORD: lattice-local-only\n    ports:\n      - \"127.0.0.1:{port}:5432\"\n    volumes:\n      - ./postgres-data:/var/lib/postgresql/data\n"
-        ),
-    );
     let compose_str = compose_path.to_string_lossy().to_string();
     let command = json!([
         "docker",
@@ -69,6 +68,12 @@ pub(crate) async fn postgres_docker(
         map.insert("command", command);
         return json_ok(map);
     }
+    if let Err(error) = write_compose_plan(&compose_dir, port, consent, dry_run) {
+        return detail(
+            axum::http::StatusCode::CONFLICT,
+            &format!("Cannot create compose plan: {error}"),
+        );
+    }
     let mut map = OrderedMap::new();
     map.insert("status", json!("planned"));
     map.insert("started", json!(false));
@@ -80,7 +85,7 @@ pub(crate) async fn postgres_docker(
     map.insert(
         "detail",
         json!(
-            "PostgreSQL Docker compose manifest prepared; container startup is planned only and was not executed automatically."
+            "PostgreSQL Docker compose plan available; container startup is planned only and was not executed automatically."
         ),
     );
     json_ok(map)
@@ -199,4 +204,41 @@ pub(crate) fn stamp() -> String {
         .chars()
         .take(15)
         .collect()
+}
+
+fn write_compose_plan(
+    directory: &Path,
+    port: i64,
+    consent: bool,
+    dry_run: bool,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    if !consent || dry_run {
+        return Ok(());
+    }
+    let manifest = format!(
+            "services:\n  postgres:\n    image: pgvector/pgvector:pg16\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: lattice_brain\n      POSTGRES_USER: lattice\n      POSTGRES_PASSWORD: ${{POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}}\n    ports:\n      - \"127.0.0.1:{port}:5432\"\n    volumes:\n      - ./postgres-data:/var/lib/postgresql/data\n"
+        );
+    std::fs::create_dir_all(directory)?;
+    std::fs::File::create_new(directory.join("postgres.compose.yml"))?
+        .write_all(manifest.as_bytes())
+}
+
+#[test]
+fn postgres_plan_requires_consent_and_never_replaces_a_manifest() -> std::io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("postgres");
+    write_compose_plan(&dir, 5432, false, false)?;
+    write_compose_plan(&dir, 5432, true, true)?;
+    assert!(!dir.exists());
+    write_compose_plan(&dir, 5433, true, false)?;
+    let path = dir.join("postgres.compose.yml");
+    let first = std::fs::read_to_string(&path)?;
+    assert!(first.contains("127.0.0.1:5433:5432"));
+    assert!(first.contains("${POSTGRES_PASSWORD:?"));
+    assert!(
+        matches!(write_compose_plan(&dir, 5434, true, false), Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists)
+    );
+    assert_eq!(std::fs::read_to_string(path)?, first);
+    Ok(())
 }

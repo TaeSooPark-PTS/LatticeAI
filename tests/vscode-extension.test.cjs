@@ -552,3 +552,34 @@ test("Brain Chat renders Markdown as safe DOM and dispatches keyboard and code a
   assert.equal(document.getElementById("send").disabled, false);
   dom.window.close();
 });
+
+test("a late approval cannot cross a server or token change", async () => {
+  const client = new LatticeAIClient("http://localhost:4825");
+  let finish;
+  client._post = () => new Promise((resolve) => { finish = resolve; });
+  const late = client.runAgent("plan");
+  client.cacheApprovalToken("old", "previous");
+  client.setBaseUrl("http://localhost:4826");
+  assert.equal(client.takeCachedApprovalToken("old"), undefined);
+  finish({ status: "waiting_approval", run_id: "late", approval: { token: "secret" } });
+  await assert.rejects(late, /connection changed/);
+  assert.equal(client.takeCachedApprovalToken("late"), undefined);
+  client._streamEvents = async function* () {
+    client.setAuthToken("changed");
+    yield { event: "agent_step", data: {} };
+  };
+  await assert.rejects(client.runAgentLive("plan", () => assert.fail("stale step")), /connection changed/);
+  client._streamEvents = async function* () {
+    client.setBaseUrl("http://localhost:4827");
+    yield { data: { chunk: "stale", grounding: {} } };
+  };
+  const stream = client.streamGenerate("hi", undefined, 10, 0, { onGrounding: () => assert.fail("stale citation") });
+  await assert.rejects(stream.next(), /connection changed/);
+});
+
+test("grounding retains numeric source locations and partial extraction warnings", () => {
+  const badge = require("../vscode-extension/out/surface.js").groundingBadge({
+    grounding: { status: "supported", cited: [{ title: "quote", metadata: { page_number: 2, cell_range: "R2C2", truncated: true } }] },
+  });
+  assert.deepEqual(badge.sources, ["quote · page_number=2 · cell_range=R2C2 · truncated"]);
+});

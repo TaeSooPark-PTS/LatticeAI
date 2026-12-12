@@ -17,7 +17,6 @@ use serde_json::{json, Map, Value};
 
 use crate::kernel::mode::{normalize_mode, PermissionMode};
 use crate::kernel::policy::PolicyTable;
-use crate::kernel::profile::profile_for_model;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::{PhaseBudgets, TranscriptBudget};
 use crate::seam::worker::WorkerClient;
@@ -25,6 +24,7 @@ use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
 use lattice_agent_parse::profile::AgentProfile;
+use lattice_agent_parse::profile::STANDARD;
 use lattice_governance_core::proposals::{JsonProposalStore, ProposalStore};
 
 pub const SNAPSHOT_MAX_BYTES: u64 = 512 * 1024;
@@ -264,10 +264,11 @@ impl Runtime {
         self.deps.worker.disconnected()
     }
 
-    pub fn profile(&self, model_id: Option<&str>) -> AgentProfile {
+    pub fn profile(&self, _model_id: Option<&str>) -> AgentProfile {
         self.resolved_profile
             .or(self.deps.agent_profile)
-            .unwrap_or_else(|| profile_for_model(model_id))
+            .or_else(crate::kernel::probe::env_override)
+            .unwrap_or(STANDARD)
     }
 
     pub async fn resolve_profile(
@@ -300,7 +301,7 @@ impl Runtime {
                 self.emit_step("execute", "profile", &[("profile", detail)]);
                 verdict.profile
             }
-            None => profile_for_model(model_id),
+            None => STANDARD,
         };
         self.resolved_profile = Some(profile);
         profile
@@ -378,6 +379,14 @@ impl Runtime {
                     "에이전트 상태 머신이 최대 반복(200)에 도달해 중단했습니다.".into();
                 ctx.state = AgentState::Failed;
                 break;
+            }
+            if ctx.state != AgentState::Rollback {
+                if let Err(error) = self.deps.worker.check_run() {
+                    ctx.trace.decision("terminal", "execution_interrupted", &[]);
+                    ctx.final_message = error.0;
+                    ctx.state = AgentState::Failed;
+                    break;
+                }
             }
             if ctx.state != AgentState::Rollback && self.disconnected() {
                 ctx.trace.decision("terminal", "client_disconnected", &[]);
@@ -544,17 +553,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_injected_profile_outranks_the_model_heuristic() {
+    fn the_unmeasured_profile_ignores_model_names_and_respects_injection() {
         let (_dir, ws) = workspace();
         let mut deps = LoopDeps::new(WorkerClient::new("http://127.0.0.1:1"), ws);
         assert_eq!(
             Runtime::new(deps.clone()).profile(Some("qwen-1.5b")).name,
-            "compact"
-        );
-        deps.agent_profile = Some(lattice_agent_parse::profile::STANDARD);
-        assert_eq!(
-            Runtime::new(deps).profile(Some("qwen-1.5b")).name,
             "standard"
         );
+        deps.agent_profile = Some(lattice_agent_parse::profile::GUIDED);
+        assert_eq!(Runtime::new(deps).profile(Some("qwen-1.5b")).name, "guided");
     }
 }

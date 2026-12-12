@@ -179,7 +179,7 @@ pub fn resolve_port_with_policy(probe: &dyn HostProbe, policy: PortPolicy) -> Re
                 }
                 match find_free_port(PINNED_PRODUCTION_PORT, PRODUCTION_PORT_SPAN, &[]) {
                     Ok(port) if is_allowed_production_port(port) => Ok(port),
-                    _ => Ok(PINNED_PRODUCTION_PORT),
+                    _ => Err(format!("No free desktop gateway port in {PINNED_PRODUCTION_PORT}..={}", PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN - 1)),
                 }
             }
         },

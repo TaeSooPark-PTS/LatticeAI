@@ -554,7 +554,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> EngineClient<S> {
         )
         .await?;
         match read_engine_frame::<_, EngineReply>(&mut stream).await? {
-            Some(EngineReply::Ready { .. }) => Ok(Self { stream }),
+            Some(EngineReply::Ready {
+                version: ENGINE_PROTO_VERSION,
+            }) => Ok(Self { stream }),
             Some(EngineReply::Error { message }) => Err(HarnessError::ipc(message)),
             _ => Err(HarnessError::ipc("unexpected handshake reply")),
         }
@@ -641,5 +643,74 @@ mod tests {
         let err = EngineClient::connect(client_io, "wrong-token").await;
         assert!(err.is_err());
         let _ = server.await;
+    }
+
+    #[tokio::test]
+    async fn disconnect_and_restart_leave_no_live_sequences() {
+        for cycle in 0..100 {
+            let (io, peer) = tokio::io::duplex(4096);
+            let server = tokio::spawn(serve_stream(peer, "token".into(), 512));
+            let mut client = EngineClient::connect(io, "token").await.expect("connect");
+            assert!(matches!(
+                client
+                    .call(EngineCommand::MemoryReport)
+                    .await
+                    .expect("memory"),
+                EngineReply::Memory(EngineMemoryReport {
+                    active_sequences: 0,
+                    kv_bytes: 0,
+                    ..
+                })
+            ));
+            let EngineReply::SeqCreated { seq_id, .. } = client
+                .call(EngineCommand::CreateSeq { tokens: vec![1, 2] })
+                .await
+                .expect("sequence")
+            else {
+                panic!("missing sequence")
+            };
+            if cycle % 2 == 0 {
+                client
+                    .call(EngineCommand::DeleteSeq { seq_id })
+                    .await
+                    .expect("delete");
+                assert!(matches!(
+                    client
+                        .call(EngineCommand::MemoryReport)
+                        .await
+                        .expect("memory"),
+                    EngineReply::Memory(EngineMemoryReport {
+                        active_sequences: 0,
+                        kv_bytes: 0,
+                        ..
+                    })
+                ));
+            }
+            drop(client);
+            tokio::time::timeout(std::time::Duration::from_secs(2), server)
+                .await
+                .expect("shutdown")
+                .expect("join")
+                .expect("serve");
+        }
+    }
+
+    #[tokio::test]
+    async fn truncated_frame_and_wrong_peer_version_are_rejected() {
+        for frame in [vec![1], vec![1, 0, 0, 0], vec![1, 0, 0, 0, b'{']] {
+            assert!(read_engine_frame::<_, EngineReply>(&mut frame.as_slice())
+                .await
+                .is_err());
+        }
+        let (io, mut peer) = tokio::io::duplex(4096);
+        write_engine_frame(
+            &mut peer,
+            &EngineReply::Ready {
+                version: ENGINE_PROTO_VERSION + 1,
+            },
+        )
+        .await
+        .expect("reply");
+        assert!(EngineClient::connect(io, "token").await.is_err());
     }
 }

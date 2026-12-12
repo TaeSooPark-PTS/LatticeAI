@@ -107,7 +107,7 @@ export function MultiAgentPanel({ language }: { language: Language }) {
           >
             <Play className="h-4 w-4" /> {t(language, "act.multiAgent.start")}
           </Button>
-          {displayedRun && (displayedRun.status === "running" || displayedRun.status === "pending") ? (
+          {displayedRun && (displayedRun.status === "running" || displayedRun.status === "pending" || displayedRun.status === "queued") ? (
             <Button
               variant="outline"
               disabled={stopMutation.isPending}

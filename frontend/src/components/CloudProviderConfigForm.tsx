@@ -28,6 +28,10 @@ export function CloudProviderConfigForm({
   const [baseUrl, setBaseUrl] = React.useState("");
   const [apiKey, setApiKey] = React.useState("");
   const [feedback, setFeedback] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const [allowFileFallback, setAllowFileFallback] = React.useState(false);
+  const [offerFallback, setOfferFallback] = React.useState(false);
+  const storage = status.key_storage;
+  const showFallback = offerFallback || storage?.keychain_available === false;
 
   const save = useMutation({
     mutationFn: () =>
@@ -37,14 +41,17 @@ export function CloudProviderConfigForm({
         api_key: apiKey.trim() || undefined,
         base_url: baseUrl.trim() || undefined,
         model: model.trim() || undefined,
+        ...(showFallback && allowFileFallback ? { allow_file_fallback: true } : {}),
       }),
     onSuccess: async (result) => {
       await qc.invalidateQueries({ queryKey: ["cloudStatus"] });
       if (!result.ok) {
+        if (apiKey.trim()) setOfferFallback(true);
         setFeedback({ ok: false, text: result.error || t(language, "ui.requestUnavailable") });
         return;
       }
       setApiKey("");
+      setAllowFileFallback(false);
       const verified = result.data.configured;
       setFeedback({
         ok: verified,
@@ -135,6 +142,33 @@ export function CloudProviderConfigForm({
           className="rounded-md border border-border bg-background px-2 py-1 text-xs"
         />
       </div>
+      {storage ? (
+        <p className="text-xs text-muted-foreground" data-testid="cloud-config-storage">
+          {storage.location === "file"
+            ? t(language, "system.network.cloudConfig.storage.file", {
+                permissions: storage.file_permissions ?? "?",
+              })
+            : t(language, `system.network.cloudConfig.storage.${storage.location}`)}
+          {storage.cleanup.state === "pending" ? (
+            <span className="ml-1 text-warning" data-testid="cloud-config-cleanup-pending">
+              {t(language, "system.network.cloudConfig.cleanupPending", {
+                count: String(storage.cleanup.pending),
+              })}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      {showFallback ? (
+        <label className="flex items-center gap-1.5 text-xs">
+          <input
+            type="checkbox"
+            data-testid="cloud-config-file-fallback"
+            checked={allowFileFallback}
+            onChange={(event) => setAllowFileFallback(event.target.checked)}
+          />
+          {t(language, "system.network.cloudConfig.fileFallback")}
+        </label>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
@@ -145,7 +179,7 @@ export function CloudProviderConfigForm({
         >
           {t(language, "system.network.cloudConfig.save")}
         </Button>
-        {status.configured ? (
+        {status.configured || storage?.cleanup.state === "pending" ? (
           <Button
             size="sm"
             variant="ghost"

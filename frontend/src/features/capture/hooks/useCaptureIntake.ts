@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAppStore } from "@/store/appStore";
 import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
 import {
@@ -15,10 +16,12 @@ import {
   DOCUMENT_FETCH_LIMIT,
 } from "../captureDomain";
 
-async function uploadFiles(files: File[], setQueue: React.Dispatch<React.SetStateAction<UploadQueueItem[]>>) {
+async function uploadFiles(files: File[], setQueue: React.Dispatch<React.SetStateAction<UploadQueueItem[]>>, visibility: "workspace" | "private" = "workspace") {
+  const workspaceId = useAppStore.getState().workspaceId;
   const rows = files.map((file) => ({
     id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}`,
     file,
+    visibility,
     name: displayFileName(file),
     size: file.size,
     status: "queued" as const,
@@ -27,7 +30,8 @@ async function uploadFiles(files: File[], setQueue: React.Dispatch<React.SetStat
   const results = [];
   for (const row of rows) {
     setQueue((items) => items.map((item) => item.id === row.id ? { ...item, status: "uploading" } : item));
-    const result = await latticeApi.uploadDocument(row.file);
+    const result = await latticeApi.uploadDocument(row.file, row.visibility);
+    if (useAppStore.getState().workspaceId !== workspaceId) break;
     results.push(result);
     setQueue((items) => items.map((item) => item.id === row.id ? { ...item, status: result.ok ? "done" : "failed", result } : item));
   }
@@ -38,17 +42,17 @@ export function useFileIntake() {
   const qc = useQueryClient();
   const [queue, setQueue] = React.useState<UploadQueueItem[]>([]);
   const upload = useMutation({
-    mutationFn: (files: File[]) => uploadFiles(files, setQueue),
+    mutationFn: ({ files, visibility }: { files: File[]; visibility: "private" | "workspace" }) => uploadFiles(files, setQueue, visibility),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["documents"] });
       void qc.invalidateQueries({ queryKey: ["graphStats"] });
       void qc.invalidateQueries({ queryKey: ["memoryManager"] });
     },
   });
-  const beginUpload = React.useCallback((files: FileList | File[]) => {
+  const beginUpload = React.useCallback((files: FileList | File[], visibility: "workspace" | "private" = "workspace") => {
     const nextFiles = Array.from(files);
     if (!nextFiles.length) return;
-    upload.mutate(nextFiles);
+    upload.mutate({ files: nextFiles, visibility });
   }, [upload]);
 
   return { queue, beginUpload };

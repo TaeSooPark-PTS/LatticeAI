@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::routing::{get, post};
 use axum::Router;
 
-use crate::cloud::keyref::{clear_cloud_config, save_cloud_config, CloudConfigRequest};
+use crate::cloud::keyref::CloudConfigRequest;
 use crate::history;
 use crate::history::json_body;
 use crate::pipeline;
@@ -47,6 +47,26 @@ pub fn router_from_arc(state: Arc<ChatState>) -> Router {
         .with_state((*state).clone())
 }
 
+fn cloud_status_body(state: &ChatState, status: serde_json::Value) -> serde_json::Value {
+    let mut body = status;
+    let storage = state.cloud_keys.status(&state.config.data_dir);
+    if let Some(object) = body.as_object_mut() {
+        object.insert(
+            "key_storage".into(),
+            serde_json::to_value(&storage).unwrap_or(serde_json::Value::Null),
+        );
+    }
+    body
+}
+
+async fn status_response(
+    state: &ChatState,
+    code: axum::http::StatusCode,
+) -> axum::response::Response {
+    let status = state.cloud_status().await.to_value();
+    json_body(code, &cloud_status_body(state, status))
+}
+
 async fn cloud_status(
     axum::extract::State(state): axum::extract::State<ChatState>,
     headers: axum::http::HeaderMap,
@@ -54,10 +74,7 @@ async fn cloud_status(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    json_body(
-        axum::http::StatusCode::OK,
-        &state.cloud_status().await.to_value(),
-    )
+    status_response(&state, axum::http::StatusCode::OK).await
 }
 
 async fn configure_cloud(
@@ -73,16 +90,29 @@ async fn configure_cloud(
         Err(error) => {
             return json_body(
                 axum::http::StatusCode::BAD_REQUEST,
-                &serde_json::json!({ "detail": format!("invalid cloud config payload: {error}") }),
+                &serde_json::json!({
+                    "detail": format!(
+                        "invalid cloud config payload ({:?} error at line {}, column {})",
+                        error.classify(),
+                        error.line(),
+                        error.column()
+                    )
+                }),
             );
         }
     };
-    if let Err(detail) = save_cloud_config(&state.config.data_dir, &request).await {
+    if let Err(detail) = state
+        .cloud_keys
+        .save(&state.config.data_dir, &request)
+        .await
+    {
+        let storage = state.cloud_keys.status(&state.config.data_dir);
         return json_body(
             axum::http::StatusCode::BAD_REQUEST,
-            &serde_json::json!({ "detail": detail }),
+            &serde_json::json!({ "detail": detail, "key_storage": storage }),
         );
     }
+    let storage = state.cloud_keys.status(&state.config.data_dir);
     state.audit(
         "cloud_config_updated",
         &serde_json::json!({
@@ -90,12 +120,11 @@ async fn configure_cloud(
             "provider": request.provider,
             "model": request.model,
             "has_api_key": request.api_key.as_deref().is_some_and(|v| !v.trim().is_empty()),
+            "key_location": storage.location,
+            "key_cleanup": storage.cleanup.state,
         }),
     );
-    json_body(
-        axum::http::StatusCode::OK,
-        &state.cloud_status().await.to_value(),
-    )
+    status_response(&state, axum::http::StatusCode::OK).await
 }
 
 async fn delete_cloud_config(
@@ -105,15 +134,19 @@ async fn delete_cloud_config(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    if let Err(detail) = clear_cloud_config(&state.config.data_dir).await {
+    if let Err(detail) = state.cloud_keys.clear(&state.config.data_dir).await {
         return json_body(
             axum::http::StatusCode::BAD_REQUEST,
             &serde_json::json!({ "detail": detail }),
         );
     }
-    state.audit("cloud_config_cleared", &serde_json::json!({}));
-    json_body(
-        axum::http::StatusCode::OK,
-        &state.cloud_status().await.to_value(),
-    )
+    let storage = state.cloud_keys.status(&state.config.data_dir);
+    state.audit(
+        "cloud_config_cleared",
+        &serde_json::json!({
+            "key_cleanup": storage.cleanup.state,
+            "pending": storage.cleanup.pending,
+        }),
+    );
+    status_response(&state, axum::http::StatusCode::OK).await
 }

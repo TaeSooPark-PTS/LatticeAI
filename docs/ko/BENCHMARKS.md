@@ -77,6 +77,24 @@
 - "모든 모델"을 대표하는 통계적 표본 — 스크립트 티어는 대표 전형(archetype)일 뿐 통계적 모집단이 아닙니다. 특정 모델의 실제 수치를 얻으려면 `live` 모드를 사용하십시오.
 
 
+## 네이티브 검색과 취소 검사
+
+기존 v1 데이터와 `ValidFrom` 모드의 결정론적 대화 검색 결과는 Recall@5 1.000000, MRR 0.918683, NDCG@10 0.927078입니다. 상충 자료 Recall@5는 1.000000, 모호한 질문 MRR은 0.885417입니다. 일반 질문에서는 초안임을 표시한 제목의 가중치를 낮춥니다. 상충 질문에서는 괄호 안 별칭을 대조해 이미 접근 범위를 통과한 결과에서 해당 초안을 찾습니다. 근거 검증과 시점별 제외는 별도로 검사합니다.
+
+오프라인 비교 시 아래 경로 두 개를 SHA-256 매니페스트가 포함된 설치된 ONNX 모델 폴더로 변경합니다. 실행마다 빈 출력 폴더를 사용합니다.
+
+```bash
+cd rust
+LATTICE_NEURAL_EVAL_DIR="$PWD/target/neural-$(date +%s)" \
+LATTICE_EVAL_EMBEDDER=/models/embedding \
+LATTICE_EVAL_RERANKER=/models/reranker \
+cargo test --locked --release -p lattice-rag --test neural_onnx run_verified_onnx -- --ignored --exact
+```
+
+실행기는 임베딩 입력과 `embeddings.json`, `candidates.json`, `rerank_scores.json`, `report.json`을 기록합니다. 시점 모드, 모델 해시, 차원, 실행 공급자별로 해시·신경망·재순위화 결과를 비교합니다. 모델이 없으면 검증에서 중단합니다. 동일 장비에서 14회 연속 유효한 결과를 얻고 신경망 임계치를 정하기 전까지 기존 인덱스를 유지합니다. 생성한 ONNX 시험 모델은 파이프라인만 검증합니다.
+
+저장소 루트에서 `LATTICE_MLX_SOAK_SECONDS=28800`으로 설정한 뒤 `python -m pytest tests/unit/test_mlx_worker_engine.py -k cancellation_soak`을 실행하면 느린 소비자를 8시간 모의 시험합니다. 전용 소켓을 사용할 수 있는 Unix 실행기에서 `rust/`로 이동해 `cargo test -p lattice-engine --test sidecar_soak`을 실행합니다. 실제 장비의 유휴 RSS와 큐 길이는 별도로 측정합니다.
+
 ## 실제 모델 검색 평가 (v14.4.0)
 
 `datasets/rag_eval_v1.json` (`rag-eval-v1.0.0`, 문서 40개, 질의 320개, 응답 가능 248개), Apple Silicon (MPS), `sentence-transformers` 6.3.0, `transformers` 5.24.1, `torch` 2.15.0에서 측정했습니다. 여섯 번의 실행 모두에서 워크스페이스 경계 누출은 0, 구버전 제외율은 1.0이었습니다.

@@ -5,6 +5,13 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [15.7.0] - 2026-12-13
+
+- 추론 예산과 취소 신호를 공유합니다. HWP와 HWPX 합성 문서로 추출 한도와 표 변경 후 재개를 검사합니다. Studio에서 잘림과 OCR 대기 상태, 규칙 시험 실패 원인을 확인하고 가정 분석을 근거 시트와 함께 내보낼 수 있습니다. PostgreSQL 구성은 관리자 동의 후 새 파일로만 작성합니다.
+
+- 릴리스와 CD에서 검사한 병합 트리와 전체 CI 시도를 검증합니다. npm 네이티브 호스트는 서명된 목록과 버전별 캐시를 사용합니다. Cargo 메타데이터로 Linux 테스트 범위를 검사하고 워커와 게이트웨이 변경에도 사이드카 테스트를 실행하며 Dependabot 자동 병합 정책을 하나로 통합했습니다.
+- 다중 에이전트 실행은 생성할 때 검증한 호출자와 작업 공간에 묶입니다. 목록, 상세, 중지, 이벤트 스트림은 멤버십을 다시 확인하고, 권한 없는 호출자에게는 존재하지 않는 실행과 같은 응답을 보내며, 멤버십이 제거되면 실시간 스트림을 `access_revoked`로 끝냅니다. 정리 과정에서 진행 중인 실행은 보존하므로 새 실행이 64개를 넘어도 중지할 수 있습니다. 역할마다 `live`, `mock`, `unavailable`, `error`를 표시합니다. `role_outputs`는 `mode=mock`에서만 받고, 모의 출력은 도구 영수증을 만들거나 실행을 승인할 수 없습니다. 검증 역할은 실제 역할이 만든 근거를 인용해야 하고, 모든 주장에 출처가, 모든 도구 사용에 영수증이, 모든 충돌에 해결 근거가 있어야 합니다. 그렇지 않으면 `needs_review`가 되며 명시적 반증은 `rejected`로 남습니다. 클라우드 API 키는 OS 키체인에 저장하고 다시 읽어 확인한 뒤 설정을 전환합니다. 파일 저장은 `allow_file_fallback`과 소유자 전용 `0600` 파일이 필요합니다. 저장 요청은 직렬화하고, 공급자나 엔드포인트가 바뀌면 이전 키를 승계하지 않습니다. 키체인 삭제에 실패하면 재시도 대상으로 남기고 비밀값 없이 `key_storage`로 알립니다.
+
 ## [15.6.0] - 2026-12-12
 
 - 50,000자 문서 파싱 상한을 해제하고 순수 Rust 한국어 `.hwpx`·`.hwp`(5.0) 수집을 추가했습니다: `rust/lattice-ingest-core/src/parse/`에 `native_parse_full`과 `native_parse_bytes_full`(`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` 입력 한도, `truncated` 메타데이터, PDF 전체 페이지 추출)을 추가하고 동결된 레거시 동등성 픽스처용 `native_parse`는 그대로 유지했습니다. 제한된 ZIP/OWPML `.hwpx`(`parse/hwpx.rs`, 문단 및 구조화 `HwpxTable`)와 OLE2/CFB `.hwp` 5.0(`parse/hwp.rs`, `BodyText/Section*` raw-deflate UTF-16LE) 파서를 구현하고, `DOCUMENT_EXTENSIONS`를 37개 형식으로 확장하며 `DEFAULT_MAX_FILE_BYTES`를 `4 MB`에서 `32 MB`로 상향(`filters.rs`)했고, `rust/lattice-ingest/src/local_files_api/{upload_parse.rs,enrich.rs}`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지와 `native_parse_full`을 연결했습니다.

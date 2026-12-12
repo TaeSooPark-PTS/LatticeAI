@@ -18,6 +18,21 @@ afterEach(() => {
 });
 
 describe("useBrainChat agent frames", () => {
+  it.each([true, false])("drops a late stream after resetting the client scope, error=%s", async (fails) => {
+    vi.spyOn(latticeApi, "streamChat").mockImplementation(async (_, handlers) => {
+      handlers?.onChunk?.("first", "first");
+      handlers?.onChunk?.("old", "first old");
+      useConversationSession.getState().resetConversation();
+      expect(handlers?.signal?.aborted).toBe(true);
+      useConversationSession.getState().setMessages([{ role: "assistant", content: "next" }]);
+      if (fails) throw abortError();
+      return { text: "old", trace: null, source: "live", malformedFrames: 0, error: "stale" } as never;
+    });
+    const { result } = setup();
+    await act(async () => { await result.current.sendText("private"); });
+    expect(result.current.messages).toEqual([{ role: "assistant", content: "next" }]);
+  });
+
   it("parks a governed plan on the reply as a pending approval", async () => {
     const stream = fakeChatStream({ frames: [{ kind: "agent", agent: {
       status: "awaiting_approval",

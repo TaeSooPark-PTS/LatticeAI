@@ -189,6 +189,9 @@ impl OneDoorState {
             Arc::new(|| None),
             Arc::new(|| false),
         ));
+        let loop_config = loop_config.with_completion(
+            super::agent_inference::RuntimeCompletion::shared(&native_runtime.models),
+        );
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let preload = Arc::clone(&retrieval_models);
             handle.spawn(async move {
@@ -224,6 +227,11 @@ impl OneDoorState {
     }
 
     pub fn with_native_runtime(mut self, runtime: Arc<super::runtime_api::NativeRuntime>) -> Self {
+        self.loop_config =
+            self.loop_config
+                .with_completion(super::agent_inference::RuntimeCompletion::shared(
+                    &runtime.models,
+                ));
         self.native_runtime = runtime;
         self
     }

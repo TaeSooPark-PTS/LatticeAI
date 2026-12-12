@@ -8,6 +8,7 @@ edition = "2021"
 cargo-fuzz = true
 
 [dependencies]
+lattice-ingest-core = { path = "../lattice-ingest-core" }
 libfuzzer-sys = "0.4"
 lattice-model-manifest = { path = "../lattice-model-manifest" }
 
@@ -31,6 +32,20 @@ bench = false
 [[bin]]
 name = "model_config"
 path = "fuzz_targets/model_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hwp"
+path = "fuzz_targets/hwp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hwpx"
+path = "fuzz_targets/hwpx.rs"
 test = false
 doc = false
 bench = false

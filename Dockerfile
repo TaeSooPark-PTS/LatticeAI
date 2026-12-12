@@ -7,6 +7,7 @@ COPY package.json package-lock.json vite.config.mts postcss.config.cjs tsconfig.
 COPY frontend/ ./frontend/
 COPY scripts/build_frontend_assets.mjs ./scripts/build_frontend_assets.mjs
 COPY scripts/postinstall.mjs ./scripts/postinstall.mjs
+COPY scripts/host_assets.cjs ./scripts/host_assets.cjs
 COPY static/ ./static/
 RUN LTCAI_SKIP_POSTINSTALL=1 npm ci --no-audit --no-fund && npm run build:assets
 

@@ -95,6 +95,14 @@ impl HarnessRegistry {
     }
 
     pub fn build<H: RegistryHost>(runtime: &H, context: &RegistryContext) -> HarnessResult<Self> {
+        Self::build_with_worker(runtime, context, runtime.worker().clone())
+    }
+
+    pub fn build_with_worker<H: RegistryHost>(
+        runtime: &H,
+        context: &RegistryContext,
+        worker: WorkerClient,
+    ) -> HarnessResult<Self> {
         let workspace_root: PathBuf = runtime.workspace_root().to_path_buf();
         let workspace = Workspace::new(&workspace_root).map_err(|error| {
             HarnessError::invalid(format!(
@@ -104,11 +112,7 @@ impl HarnessRegistry {
         })?;
         let mut config = ToolConfig::from_env().with_role(context.role.clone());
         config.brain_dir = runtime.brain_dir().to_path_buf();
-        let native = Arc::new(NativeTools::new(
-            workspace,
-            config,
-            runtime.worker().clone(),
-        ));
+        let native = Arc::new(NativeTools::new(workspace, config, worker));
         let mut tools: Vec<Arc<dyn Tool>> = native_entries(&[])
             .into_iter()
             .filter(|entry| entry.name != "final")

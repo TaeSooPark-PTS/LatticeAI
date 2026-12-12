@@ -1,12 +1,4 @@
-name: Postgres Integration (live)
-
-# The live SQLite -> Postgres/pgvector suite used to start a pgvector
-# container via lattice_brain.storage.DockerPostgresWizard. That writer
-# left in v11.6.0 with the rest of the Python product write path; SQLite
-# is the live Brain store. The job still runs so a Monday cron is not a
-# missing-file failure. The suite now skip-explains the retirement.
-#
-# This job is deliberately NOT wired into the PR path.
+name: PostgreSQL planning contract
 
 on:
   workflow_dispatch:
@@ -22,36 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  postgres-live:
-    name: Live SQLite -> Postgres/pgvector migration
+  postgres-plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Preflight — Docker + compose available
-        run: |
-          docker --version
-          docker compose version
-
-      - name: Install project + test deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e "." pytest pytest-asyncio httpx
-
-      - name: Run live Postgres migration integration test
-        env:
-          # Explicit consent flips the pytest skip marker in the suite.
-          LTCAI_LIVE_POSTGRES_DOCKER_CONSENT: "1"
-        run: |
-          python -m pytest tests/integration/test_postgres_migration_live.py -v --tb=short
-
-      - name: Collect Docker logs on failure
-        if: failure()
-        run: docker ps -a && docker compose ls || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify consent and SQLite-only migration planning
+        working-directory: rust
+        run: cargo test --locked -p lattice-platform --test portability_archive postgres_migration_and_docker_honestly_report_planned -- --exact

@@ -13,7 +13,10 @@ describe("clearScopedClientState", () => {
     });
     expect(queryClient.getQueryCache().getAll().length).toBeGreaterThan(0);
 
+    const signal = useConversationSession.getState().scope.signal;
     clearScopedClientState();
+    expect(signal.aborted).toBe(true);
+    expect(useConversationSession.getState().scope.signal.aborted).toBe(false);
 
     expect(queryClient.getQueryData(["models"])).toBeUndefined();
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);

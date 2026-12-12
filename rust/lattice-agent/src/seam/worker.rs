@@ -143,6 +143,20 @@ pub type CompletionFuture<'a> =
 pub trait CompletionTransport: std::fmt::Debug + Send + Sync {
     fn label(&self) -> String;
     fn complete<'a>(&'a self, request: Completion<'a>) -> CompletionFuture<'a>;
+
+    fn complete_within<'a>(
+        &'a self,
+        scope: Option<&'a lattice_harness_api::exec::ExecContext>,
+        request: Completion<'a>,
+    ) -> CompletionFuture<'a> {
+        let _ = scope;
+        self.complete(request)
+    }
+
+    fn available(&self, model_id: Option<&str>) -> bool {
+        let _ = model_id;
+        true
+    }
 }
 
 pub const DIRECT_ENDPOINT_ENV: &str = "LATTICEAI_AGENT_LLM_ENDPOINT";
@@ -288,6 +302,7 @@ pub struct WorkerClient {
     transport: lattice_inference::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
+    exec: Option<lattice_harness_api::exec::ExecContext>,
 }
 
 impl WorkerClient {
@@ -297,6 +312,7 @@ impl WorkerClient {
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
+            exec: None,
         }
     }
 
@@ -305,6 +321,7 @@ impl WorkerClient {
             transport: lattice_inference::worker::WorkerSeamClient::with_client(client, origin),
             stream: None,
             direct: None,
+            exec: None,
         }
     }
 
@@ -324,6 +341,18 @@ impl WorkerClient {
         self.with_direct_completion(std::sync::Arc::new(
             super::gateway_wire::GatewayCompletionTransport::new(label, port),
         ))
+    }
+
+    pub fn within(mut self, exec: lattice_harness_api::exec::ExecContext) -> Self {
+        if let Some(port) = &exec.ports().inference {
+            self = self.with_inference("agent", std::sync::Arc::clone(port));
+        }
+        self.exec = Some(exec);
+        self
+    }
+
+    pub fn exec(&self) -> Option<&lattice_harness_api::exec::ExecContext> {
+        self.exec.as_ref()
     }
 
     pub fn with_direct_completion_from_env(self) -> Self {
@@ -355,15 +384,49 @@ impl WorkerClient {
         &self,
         wait: impl std::future::Future<Output = T>,
     ) -> Option<T> {
+        let cancelled = async {
+            match &self.exec {
+                Some(exec) => match exec.deadline() {
+                    Some(deadline) => tokio::select! {
+                        _ = exec.cancelled() => (),
+                        _ = tokio::time::sleep_until(deadline.into()) => (),
+                    },
+                    None => exec.cancelled().await,
+                },
+                None => std::future::pending::<()>().await,
+            }
+        };
         if let Some(stream) = &self.stream {
             tokio::select! {
                 biased;
                 _ = stream.closed() => None,
+                _ = cancelled => None,
                 result = wait => Some(result),
             }
         } else {
-            Some(wait.await)
+            tokio::select! {
+                biased;
+                _ = cancelled => None,
+                result = wait => Some(result),
+            }
         }
+    }
+
+    pub(crate) fn check_run(&self) -> Result<(), WorkerError> {
+        if let Some(exec) = &self.exec {
+            if exec.is_cancelled() {
+                return Err(WorkerError("Agent run was cancelled.".into()));
+            }
+            exec.check()
+                .map_err(|error| WorkerError(error.to_string()))?;
+        }
+        Ok(())
+    }
+
+    fn interrupted(&self) -> WorkerError {
+        self.check_run()
+            .err()
+            .unwrap_or_else(|| WorkerError("Agent stream disconnected.".into()))
     }
 
     pub fn origin(&self) -> &str {
@@ -378,11 +441,16 @@ impl WorkerClient {
     }
 
     pub async fn llm(&self, request: Completion<'_>) -> Result<String, WorkerError> {
-        if let Some(direct) = &self.direct {
+        self.check_run()?;
+        if let Some(direct) = self
+            .direct
+            .as_ref()
+            .filter(|direct| direct.available(request.model_id))
+        {
             return self
-                .until_disconnect(direct.complete(request))
+                .until_disconnect(direct.complete_within(self.exec.as_ref(), request))
                 .await
-                .ok_or_else(|| WorkerError("Agent stream disconnected.".into()))?;
+                .ok_or_else(|| self.interrupted())?;
         }
         let mut body = json!({
             "message": request.message,
@@ -405,7 +473,7 @@ impl WorkerClient {
         let (status, value) = self
             .until_disconnect(self.post("/agent/llm", body))
             .await
-            .ok_or_else(|| WorkerError("Agent stream disconnected.".into()))?
+            .ok_or_else(|| self.interrupted())?
             .map_err(WorkerError)?;
         if status != 200 {
             return Err(WorkerError(format!(
@@ -429,6 +497,10 @@ fn detail_of(value: &Value) -> String {
         None => lattice_agent_parse::parse::pystr::py_str(value),
     }
 }
+
+#[cfg(test)]
+#[path = "worker_scope_tests.rs"]
+mod scope_tests;
 
 #[cfg(test)]
 mod tests {

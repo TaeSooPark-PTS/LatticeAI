@@ -1,0 +1,266 @@
+use super::*;
+
+#[derive(Deserialize)]
+pub(super) struct AgentLlmBody {
+    message: String,
+    #[serde(default)]
+    model_id: Option<String>,
+    #[serde(default)]
+    context: Option<String>,
+    #[serde(default = "default_max_tokens")]
+    max_tokens: u32,
+    #[serde(default = "default_temperature")]
+    temperature: f64,
+    #[serde(default)]
+    stop: Vec<String>,
+    #[serde(default)]
+    prefix: Option<String>,
+    #[serde(default)]
+    image_data: Option<String>,
+    #[serde(default)]
+    cite_sources: Option<bool>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    history: Vec<lattice_backends::runtime::remote::WireMessage>,
+}
+
+fn default_max_tokens() -> u32 {
+    4096
+}
+
+fn default_temperature() -> f64 {
+    0.2
+}
+
+pub(super) async fn agent_llm(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    Json(body): Json<AgentLlmBody>,
+) -> Response {
+    if let Err(refusal) = state.auth.require_user(&headers) {
+        return refusal;
+    }
+    let request = Generation {
+        model_id: body.model_id,
+        message: body.message,
+        context: body.context,
+        messages: Vec::new(),
+        max_tokens: body.max_tokens,
+        temperature: body.temperature,
+        stop: body.stop,
+        prefix: body.prefix,
+        image_data: body.image_data,
+        cite_sources: body.cite_sources.unwrap_or(false),
+        document: body.mode.as_deref() == Some("document"),
+        sampling: None,
+        context_in_turn: false,
+    }
+    .with_turns(body.history);
+    match state.models.generate(&request).await {
+        Ok(text) => Json(json!({
+            "text": text,
+            "model": state.models.current_model(),
+        }))
+        .into_response(),
+        Err(error) => runtime_error_response(&error),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct StreamLlmBody {
+    #[serde(default)]
+    model_id: Option<String>,
+    message: String,
+    #[serde(default)]
+    context: Option<String>,
+    #[serde(default = "default_max_tokens")]
+    max_tokens: u32,
+    #[serde(default = "default_temperature")]
+    temperature: f64,
+    #[serde(default)]
+    image_data: Option<String>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    messages: Vec<lattice_backends::runtime::remote::WireMessage>,
+    #[serde(default)]
+    layout: Option<String>,
+}
+
+fn stream_generation(body: StreamLlmBody) -> Generation {
+    let document = body.mode.as_deref() == Some("document");
+    let context_in_turn =
+        !document && body.layout.as_deref() == Some(lattice_base::chat_layout::TURN_CONTEXT_LAYOUT);
+    Generation {
+        model_id: body.model_id,
+        message: body.message,
+        context: body.context,
+        messages: if context_in_turn {
+            body.messages
+        } else {
+            Vec::new()
+        },
+        max_tokens: body.max_tokens,
+        temperature: body.temperature,
+        stop: Vec::new(),
+        prefix: None,
+        image_data: body.image_data,
+        cite_sources: true,
+        document,
+        sampling: None,
+        context_in_turn,
+    }
+}
+
+struct FrameQueue {
+    tx: tokio::sync::mpsc::Sender<Result<String, Infallible>>,
+    pending: std::collections::VecDeque<String>,
+    closed: bool,
+}
+
+impl FrameQueue {
+    fn new(tx: tokio::sync::mpsc::Sender<Result<String, Infallible>>) -> Self {
+        Self {
+            tx,
+            pending: std::collections::VecDeque::new(),
+            closed: false,
+        }
+    }
+
+    fn push(&mut self, frame: String) -> bool {
+        if self.closed {
+            return false;
+        }
+        self.pending.push_back(frame);
+        while let Some(next) = self.pending.pop_front() {
+            match self.tx.try_send(Ok(next)) {
+                Ok(()) => {}
+                Err(tokio::sync::mpsc::error::TrySendError::Full(Ok(next))) => {
+                    self.pending.push_front(next);
+                    return true;
+                }
+                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                    self.pending.clear();
+                    self.closed = true;
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    async fn finish(mut self, tail: Vec<String>) {
+        if self.closed {
+            return;
+        }
+        self.pending.extend(tail);
+        while let Some(frame) = self.pending.pop_front() {
+            if self.tx.send(Ok(frame)).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+pub(super) async fn worker_llm_stream(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    Json(body): Json<StreamLlmBody>,
+) -> Response {
+    if let Err(refusal) = state.auth.require_user(&headers) {
+        return refusal;
+    }
+    let request = stream_generation(body);
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
+    let models = Arc::clone(&state.models);
+    lattice_resource::tasks::spawn("runtime.stream", async move {
+        let mut queue = FrameQueue::new(tx);
+        let outcome = models
+            .stream(&request, |chunk| {
+                queue.push(format!(
+                    "data: {}\n\n",
+                    serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
+                ))
+            })
+            .await;
+        let mut tail = Vec::new();
+        if let Err(error) = outcome {
+            tail.push(format!(
+                "data: {}\n\n",
+                serde_json::to_string(&json!({"error": error.message()}))
+                    .unwrap_or_else(|_| "{}".into())
+            ));
+        }
+        tail.push("data: [DONE]\n\n".to_string());
+        queue.finish(tail).await;
+    });
+    let stream = ReceiverStream(rx);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/event-stream")
+        .header("x-accel-buffering", "no")
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn a_slow_stream_reader_receives_every_frame_in_order() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let mut queue = FrameQueue::new(tx);
+        for index in 0..5 {
+            assert!(queue.push(format!("frame {index}")));
+        }
+        let finish = tokio::spawn(queue.finish(vec!["done".into()]));
+        let mut received = Vec::new();
+        while let Some(Ok(frame)) = rx.recv().await {
+            received.push(frame);
+        }
+        finish.await.unwrap();
+        let expected: Vec<String> = (0..5)
+            .map(|index| format!("frame {index}"))
+            .chain(["done".to_string()])
+            .collect();
+        assert_eq!(received, expected);
+    }
+
+    #[tokio::test]
+    async fn a_closed_stream_stops_generation() {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let mut queue = FrameQueue::new(tx);
+        drop(rx);
+        assert!(!queue.push("frame".into()));
+        assert!(!queue.push("next".into()));
+        queue.finish(vec!["done".into()]).await;
+    }
+
+    #[test]
+    fn worker_stream_body_selects_the_turn_context_layout_only_for_chat() {
+        let parse = |body: Value| -> Generation {
+            stream_generation(serde_json::from_value(body).expect("body"))
+        };
+        let turn = parse(json!({
+            "message": "q2",
+            "context": "[1] doc",
+            "layout": "turn_context",
+            "messages": [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}],
+        }));
+        assert!(turn.context_in_turn);
+        assert_eq!(turn.messages.len(), 2);
+        let document = parse(json!({
+            "message": "q2",
+            "context": "system",
+            "layout": "turn_context",
+            "mode": "document",
+            "messages": [{"role": "user", "content": "q1"}],
+        }));
+        assert!(!document.context_in_turn);
+        assert!(document.messages.is_empty());
+        let legacy = parse(json!({"message": "q2", "context": "[1] doc"}));
+        assert!(!legacy.context_in_turn);
+        assert!(legacy.messages.is_empty());
+    }
+}

@@ -5,7 +5,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
@@ -17,7 +17,8 @@ use lattice_harness::orchestrator::{
 use lattice_harness::runtime::CancelToken;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::eval::{TrajectoryRecord, TrajectorySink};
-use lattice_harness_api::ids::{RunId, SessionId};
+use lattice_harness_api::exec::{ExecContext, Principal, Priority, RunScope, WorkspaceScope};
+use lattice_harness_api::ids::SessionId;
 use lattice_harness_api::model::{ModelRouter, TaskKind};
 use lattice_harness_api::retrieval::CodeGraph;
 use lattice_harness_api::security::{ApprovalBroker, AutonomyMode, PolicyEngine};
@@ -59,12 +60,44 @@ pub struct RunBody {
     pub workspace_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct RunCaller {
     pub email: String,
     pub role: String,
     pub workspace_id: Option<String>,
     pub viewer: Option<String>,
+    pub request: Option<ExecContext>,
+}
+
+impl RunCaller {
+    pub fn run_scope(&self, run_id: impl Into<String>, workspace_root: &str) -> RunScope {
+        let principal = if self.email.is_empty() {
+            Principal::local_owner()
+        } else {
+            Principal {
+                subject: self.email.clone(),
+                role: self.role.clone(),
+                local_user: false,
+            }
+        };
+        RunScope::new(
+            run_id,
+            "harness.run",
+            principal,
+            WorkspaceScope {
+                workspace_id: self
+                    .workspace_id
+                    .clone()
+                    .unwrap_or_else(|| "personal".into()),
+                root: Some(workspace_root.to_string()),
+            },
+        )
+    }
+
+    pub fn bind(&self, run_id: impl Into<String>, workspace_root: &str) -> ExecContext {
+        self.run_scope(run_id, workspace_root)
+            .bind(self.request.as_ref(), Priority::Agent)
+    }
 }
 
 pub fn refuse(status: StatusCode, error: &str, detail: impl Into<String>) -> Response {
@@ -110,6 +143,7 @@ pub struct RunPlan {
     pub deps: OrchestratorDeps,
     pub config: OrchestratorConfig,
     pub request: TaskRequest,
+    pub exec: ExecContext,
 }
 
 fn run_policy(runtime: &HarnessRuntime, allow_cloud: bool) -> Arc<dyn PolicyEngine> {
@@ -138,7 +172,16 @@ pub fn plan_run(
         broker = broker.with_user_email(email);
     }
     let approvals: Arc<dyn ApprovalBroker> = Arc::new(broker);
-    let registry = HarnessRegistry::build(
+    let run_id = lattice_agent::kernel::runs::token_urlsafe(12)
+        .map(|token| format!("harness-{token}"))
+        .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
+    let workspace_root = settings.workspace_root.to_string_lossy().into_owned();
+    let exec = caller.bind(run_id, &workspace_root);
+    let exec = exec.with_inference(Arc::new(lattice_harness::gateway::InferenceGateway::new(
+        Arc::clone(&router),
+    )));
+    let worker = runtime.worker().clone().within(exec.clone());
+    let registry = HarnessRegistry::build_with_worker(
         runtime,
         &RegistryContext {
             scope: CallScope {
@@ -149,6 +192,7 @@ pub fn plan_run(
             approvals: Some(Arc::clone(&approvals)),
             autonomy,
         },
+        worker,
     )?;
     let policy = run_policy(runtime, body.allow_cloud);
     let mut deps = OrchestratorDeps::new(Arc::clone(&router), Arc::new(registry), policy);
@@ -171,21 +215,16 @@ pub fn plan_run(
         &settings.data_dir,
     ))));
     deps.slots = Some(runtime.slots());
-    deps.verifier = Some(Arc::new(ModelVerifier::new(
-        router,
-        body.allow_cloud,
-        body.sensitive,
-    )));
+    deps.verifier = Some(Arc::new(
+        ModelVerifier::new(router, body.allow_cloud, body.sensitive).within(exec.clone()),
+    ));
     let mut config = runtime.orchestrator_config().clone();
     config.autonomy = autonomy;
     config.allow_cloud = body.allow_cloud;
     if let Some(steps) = body.max_steps {
         config.max_steps = steps.clamp(1, MAX_STEPS);
     }
-    let run_id = lattice_agent::kernel::runs::token_urlsafe(12)
-        .map(|token| format!("harness-{token}"))
-        .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
-    let mut request = TaskRequest::new(RunId::new(run_id), body.task.trim());
+    let mut request = TaskRequest::new(exec.ids().run_id.clone(), body.task.trim());
     request.session = body
         .session
         .as_deref()
@@ -193,7 +232,7 @@ pub fn plan_run(
         .filter(|session| !session.is_empty())
         .map(SessionId::new);
     request.task_kind = body.task_kind.unwrap_or(TaskKind::Execute);
-    request.workspace_root = Some(settings.workspace_root.to_string_lossy().into_owned());
+    request.workspace_root = Some(workspace_root);
     request.workspace_id = caller.workspace_id.clone();
     request.viewer = caller.viewer.clone();
     request.focus_files = body.focus_files.clone();
@@ -202,6 +241,7 @@ pub fn plan_run(
         deps,
         config,
         request,
+        exec,
     })
 }
 
@@ -225,6 +265,34 @@ pub fn final_payload(records: &[TrajectoryRecord], outcome: HarnessResult<RunOut
     }
 }
 
+async fn send_frame(
+    frames: &mpsc::Sender<String>,
+    message: String,
+    exec: &ExecContext,
+    stopped: impl Fn() -> bool,
+) -> bool {
+    let reserve = frames.reserve();
+    tokio::pin!(reserve);
+    loop {
+        tokio::select! {
+            biased;
+            slot = &mut reserve => {
+                if let Ok(slot) = slot {
+                    slot.send(message);
+                    return true;
+                }
+                return false;
+            }
+            _ = exec.cancelled() => return false,
+            _ = tokio::time::sleep(Duration::from_millis(200)) => {
+                if stopped() || exec.check().is_err() {
+                    return false;
+                }
+            }
+        }
+    }
+}
+
 async fn stream_run(
     runtime: Arc<HarnessRuntime>,
     plan: RunPlan,
@@ -232,7 +300,8 @@ async fn stream_run(
     frames: mpsc::Sender<String>,
 ) {
     let cancel = CancelToken::new();
-    let orchestrator = Orchestrator::new(plan.deps, plan.config);
+    let exec = plan.exec;
+    let orchestrator = Orchestrator::new(plan.deps, plan.config).within(exec.clone());
     let request = plan.request;
     let run_cancel = cancel.clone();
     let mut handle = lattice_resource::tasks::spawn("harness.run", async move {
@@ -240,12 +309,14 @@ async fn stream_run(
     });
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
     let mut watch = tokio::time::interval(Duration::from_millis(200));
+    let stopped = || runtime.kill_switch().engaged();
     let outcome = loop {
         tokio::select! {
             Some(record) = records.recv() => {
                 let payload = serde_json::to_value(&record).unwrap_or(Value::Null);
                 collected.push(record);
-                if frames.send(frame("trajectory", &payload)).await.is_err() {
+                if !send_frame(&frames, frame("trajectory", &payload), &exec, stopped).await {
+                    exec.cancel();
                     cancel.cancel();
                 }
             }
@@ -255,7 +326,8 @@ async fn stream_run(
                 });
             }
             _ = watch.tick() => {
-                if runtime.kill_switch().engaged() {
+                if runtime.kill_switch().engaged() || exec.check().is_err() || frames.is_closed() {
+                    exec.cancel();
                     cancel.cancel();
                 }
             }
@@ -264,15 +336,19 @@ async fn stream_run(
     while let Ok(record) = records.try_recv() {
         let payload = serde_json::to_value(&record).unwrap_or(Value::Null);
         collected.push(record);
-        let _ = frames.send(frame("trajectory", &payload)).await;
+        if !send_frame(&frames, frame("trajectory", &payload), &exec, stopped).await {
+            return;
+        }
     }
     let payload = final_payload(&collected, outcome);
-    let _ = frames.send(frame("outcome", &payload)).await;
-    let _ = frames.send("data: [DONE]\n\n".to_string()).await;
+    if send_frame(&frames, frame("outcome", &payload), &exec, stopped).await {
+        send_frame(&frames, "data: [DONE]\n\n".to_string(), &exec, stopped).await;
+    }
 }
 
 pub async fn run(
     State(runtime): State<Arc<HarnessRuntime>>,
+    request: Option<Extension<ExecContext>>,
     headers: HeaderMap,
     Json(raw): Json<Value>,
 ) -> Response {
@@ -345,6 +421,7 @@ pub async fn run(
         role: identity.role.clone(),
         workspace_id,
         viewer: runtime.auth().graph_viewer(&identity.email),
+        request: request.map(|Extension(request)| request),
     };
     let plan = match plan_run(&runtime, router, &caller, &body, autonomy, sink) {
         Ok(plan) => plan,
@@ -403,5 +480,67 @@ impl futures_core::Stream for FrameStream {
                 .poll_tick(context)
                 .map(|_| Some(Ok(": keepalive\n\n".into()))),
         }
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    fn request_ctx() -> ExecContext {
+        RunScope::new(
+            "http-9",
+            "POST /harness/run",
+            Principal::local_owner(),
+            WorkspaceScope {
+                workspace_id: "personal".into(),
+                root: None,
+            },
+        )
+        .bind(None, Priority::Interactive)
+    }
+
+    #[tokio::test]
+    async fn cancellation_releases_a_backpressured_stream() {
+        let (sender, mut receiver) = mpsc::channel(1);
+        let request = request_ctx();
+        assert!(send_frame(&sender, "first".into(), &request, || false).await);
+        let blocked = send_frame(&sender, "second".into(), &request, || false);
+        let cancel = async {
+            tokio::task::yield_now().await;
+            request.cancel();
+        };
+        let (sent, ()) = tokio::join!(blocked, cancel);
+        assert!(!sent);
+        assert_eq!(receiver.try_recv().as_deref(), Ok("first"));
+        assert!(receiver.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_harness_run_is_bound_once_to_the_verified_caller_and_workspace() {
+        let request = request_ctx();
+        let caller = RunCaller {
+            email: "bob@example.com".into(),
+            role: "user".into(),
+            workspace_id: Some("team-b".into()),
+            viewer: None,
+            request: Some(request.clone()),
+        };
+        let exec = caller.bind("harness-abc", "/srv/work");
+        assert_eq!(exec.ids().run_id.as_str(), "harness-abc");
+        assert_eq!(exec.principal().subject, "bob@example.com");
+        assert_eq!(exec.workspace().workspace_id, "team-b");
+        assert_eq!(exec.workspace().root.as_deref(), Some("/srv/work"));
+        assert!(!exec.is_cancelled());
+        request.cancel();
+        assert!(exec.is_cancelled());
+    }
+
+    #[test]
+    fn a_local_caller_without_a_request_gets_a_detached_owner_scope() {
+        let exec = RunCaller::default().bind("harness-local", "/srv/work");
+        assert!(exec.principal().local_user);
+        assert_eq!(exec.workspace().workspace_id, "personal");
+        assert_eq!(exec.priority(), Priority::Agent);
     }
 }
