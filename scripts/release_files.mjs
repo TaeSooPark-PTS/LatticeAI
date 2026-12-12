@@ -1,11 +1,21 @@
 import { createPrivateKey, sign } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import assets from "./host_assets.cjs";
 
 export const coreNames = v => [`ltcai-${v}-py3-none-any.whl`, `ltcai-${v}.tar.gz`, `ltcai-${v}.vsix`, `ltcai-${v}.tgz`];
 export const windowsNames = v => [`Lattice AI_${v}_x64-setup.exe`, `Lattice AI_${v}_x64_en-US.msi`];
 export const dmgName = v => `Lattice AI_${v}_aarch64.dmg`;
+
+export function normalizeDownloadedReleaseNames(dir, version) {
+  const canonical = new Set([...windowsNames(version), dmgName(version)].flatMap(name => [name, `${name}.sha256`]));
+  for (const name of readdirSync(dir)) {
+    const restored = name.replace(`Lattice.AI_${version}_`, `Lattice AI_${version}_`);
+    if (restored !== name && canonical.has(restored)) {
+      renameSync(path.join(dir, name), path.join(dir, restored));
+    }
+  }
+}
 
 export function inspect(file) {
   const stat = lstatSync(file);
