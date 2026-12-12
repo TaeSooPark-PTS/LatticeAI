@@ -44,6 +44,7 @@ fn spawn_memory_watchdog(
 }
 
 pub(crate) fn kill_group(pid: u32) {
+    // SAFETY: Negating the child process group leader PID targets only the isolated process group created with `process_group(0)`.
     unsafe {
         libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
     }
@@ -75,6 +76,7 @@ pub(crate) async fn launch(
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    // SAFETY: `limits::apply` invokes only async-signal-safe `setrlimit` syscalls without heap allocation.
     unsafe {
         command.pre_exec(move || limits::apply(&plan));
     }

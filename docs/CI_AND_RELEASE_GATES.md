@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-04. Current release: **15.5.0 — Peak Local Engine**.
+> **Status: canonical** — updated 2026-12-12. Current release: **15.6.0 — Complete Local Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

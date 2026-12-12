@@ -2,7 +2,7 @@
 
 # Privacy
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can
@@ -47,7 +47,9 @@ External paths include:
   Knowledge extracted from a cloud answer is staged as a Review Center
   `kg_cloud_expansion` proposal — it is not written to the graph until a
   person approves it (`auto_commit` default off). Two credential modes:
-  `api_key` (OpenAI-compatible; `GET /models` probe, no billed completion) and
+  `api_key` (OpenAI-compatible; configurable from the Web Studio via
+  `POST/DELETE /api/cloud/config`, stored in the OS keychain when available
+  with `0600` atomic fallback; `GET /models` probe, no billed completion) and
   `cli_oauth` (locally OAuth-authenticated `agy` / `grok`).
 - **Model downloads**: model identifiers and download requests go to model
   registries such as Hugging Face or Ollama registries after user consent.

@@ -1,9 +1,11 @@
 use axum::http::HeaderMap;
 
 const PARSEABLE_EXTS: &[&str] = &[
-    ".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".html", ".htm",
+    ".pdf", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp", ".txt", ".md", ".csv", ".html", ".htm",
 ];
-const BINARY_EXTS: &[&str] = &[".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".odt", ".epub"];
+const BINARY_EXTS: &[&str] = &[
+    ".pdf", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp", ".doc", ".odt", ".epub",
+];
 
 #[cfg(test)]
 pub(crate) fn unwrap_upload(headers: &HeaderMap, body: &[u8]) -> (String, Vec<u8>) {
@@ -60,6 +62,8 @@ pub(crate) fn mime_hint(filename: &str) -> Option<String> {
         ".pptx" => {
             Some("application/vnd.openxmlformats-officedocument.presentationml.presentation".into())
         }
+        ".hwpx" => Some("application/hwp+zip".into()),
+        ".hwp" => Some("application/x-hwp".into()),
         ".md" | ".markdown" => Some("text/markdown".into()),
         ".txt" => Some("text/plain".into()),
         ".csv" => Some("text/csv".into()),
@@ -163,7 +167,11 @@ fn refine_filename(name: &str, bytes: &[u8]) -> String {
     } else if looks_like_zip(bytes) {
         sniff_office_zip(bytes)
     } else if looks_like_ole(bytes) {
-        ".doc"
+        if bytes.windows(17).any(|w| w == b"HWP Document File") {
+            ".hwp"
+        } else {
+            ".doc"
+        }
     } else {
         return name.to_string();
     };
@@ -200,6 +208,8 @@ fn sniff_office_zip(bytes: &[u8]) -> &'static str {
         ".xlsx"
     } else if hay.contains("ppt/") {
         ".pptx"
+    } else if hay.contains("Contents/section") || hay.contains("application/hwp+zip") {
+        ".hwpx"
     } else {
         ".zip"
     }

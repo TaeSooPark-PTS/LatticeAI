@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)

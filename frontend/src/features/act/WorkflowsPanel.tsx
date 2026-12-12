@@ -36,6 +36,10 @@ const WorkflowGraph = React.lazy(() =>
   import("./WorkflowGraph").then((module) => ({ default: module.WorkflowGraph })),
 );
 
+const WhatIfPanel = React.lazy(() =>
+  import("./WhatIfPanel").then((module) => ({ default: module.WhatIfPanel })),
+);
+
 export function WorkflowsPanel() {
   const qc = useQueryClient();
   const mode = useAppStore((state) => state.mode);
@@ -175,6 +179,9 @@ export function WorkflowsPanel() {
       <AutomationSuggestions language={language} />
       <InstalledAutomations language={language} />
       <TaughtTasks language={language} />
+      <LazyPanel language={language} resetKey="whatif-simulator">
+        <WhatIfPanel language={language} />
+      </LazyPanel>
       <DataPanel title={t(language, "act.automation.title")} result={recipes.data}>
         {(data) => {
           const items = asArray<Record<string, unknown>>((data as Record<string, unknown>).recipes);

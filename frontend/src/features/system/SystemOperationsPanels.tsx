@@ -1,7 +1,6 @@
 import { Network } from "lucide-react";
 import { latticeApi } from "@/api/client";
-import { ActionButton, DataPanel, EntityList, KeyValueList, ModeGate, OperationResult, StructuredView } from "@/components/primitives";
-import { Badge } from "@/components/ui/badge";
+import { ActionButton, DataPanel, EntityList, KeyValueList, ModeGate, OperationResult } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -155,7 +154,7 @@ export function NetworkPanel() {
 export function AdminPanel() {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
-  const { summary, users, audit, roles, policies, hardening, security, vpc } = useAdminPanel();
+  const { summary, users, audit, roles, policies, hardening, security } = useAdminPanel();
 
   if (mode !== "admin") {
     return <ModeGate title={t(language, "system.admin.controls")} detail={t(language, "system.admin.controlsDetail")} target="admin" />;
@@ -169,14 +168,6 @@ export function AdminPanel() {
       <DataPanel title={t(language, "system.admin.policies")} result={policies.data}>{(data) => <EntityList items={(data as Record<string, unknown>).policies || data} titleKey="label" metaKey="enforced" />}</DataPanel>
       <DataPanel title={t(language, "system.admin.hardening")} result={hardening.data}>{(data) => <HardeningView data={data as Record<string, unknown>} />}</DataPanel>
       <DataPanel title={t(language, "system.admin.security")} result={security.data}>{(data) => <SecurityView data={data as Record<string, unknown>} />}</DataPanel>
-      <DataPanel title={t(language, "system.admin.vpc")} result={vpc.data}>
-        {(data) => (
-          <div className="space-y-2">
-            <Badge variant="muted">{t(language, "system.admin.communityUnavailable")}</Badge>
-            <StructuredView value={data} />
-          </div>
-        )}
-      </DataPanel>
     </div>
   );
 }

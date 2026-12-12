@@ -14,7 +14,7 @@ Apple Silicon Mac에서 [최신 Apple Silicon DMG](https://github.com/TaeSooPark
 
 macOS 또는 Linux에서 [Developer Quick Start](../../README.ko.md#developer-quick-start)를 따라 하면 네이티브 CLI를 빌드하고 검색을 시험할 수 있습니다. 모델 워커와 함께 웹 스튜디오를 띄우는 방법은 [개발 가이드](DEVELOPMENT.md#소스에서-웹-스튜디오-실행), 서버 운영과 자료 백업은 [운영 가이드](OPERATIONS.md)를 참고하세요.
 
-현재 릴리스: **15.5.0 — Peak Local Engine**.
+현재 릴리스: **15.6.0 — Complete Local Studio**.
 
 첫 실행의 목표는 "앱을 열었다"에서 "내 Brain에 출처, 질문, 그리고 근거가 생겼다"까지 **5분 안에 도달하는 경로**입니다. 이 문서는 그 흐름을 뒷받침하는 제품 계약이며, UI는 새 사용자가 문서를 먼저 읽지 않아도 각 단계를 자연스럽게 따라갈 수 있도록 드러내야 합니다.
 

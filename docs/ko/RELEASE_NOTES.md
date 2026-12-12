@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.6.0 - Complete Local Studio] (2026-12-12)
+
+- 장문 문서 전체 파싱 및 네이티브 `.hwpx`/`.hwp`: `native_parse_full`(`4,000,000`자 상한, `64 MiB` 입력 한도, `truncated` 메타데이터, PDF 전체 페이지 추출)로 50,000자 하드 절단을 해제하고, `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가했으며, 37개 감시 확장자의 기본 파일 상한을 `32 MB`로 상향하고 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
+- 웹 스튜디오 전체 저작 UI 및 클라우드 API 키 설정: OS 키체인 기반 `POST /api/cloud/config`·`DELETE /api/cloud/config`와 `NetworkBoundaryPanel`의 `CloudProviderConfigForm`, 가르친 업무 전체 저작 스튜디오(`TaughtTaskStudio.tsx`: 생성·교정 규칙 초안·시험·활성화·롤백), **작업 → 워크플로우**의 `WhatIfPanel`을 추가하고 시스템 화면의 비활성 Postgres 확장 모드·프라이빗 VPC 카드를 제거했습니다(프론트엔드 커버리지 100.00% 유지).
+- 업무 규칙 방어 강화·실시간 멀티 에이전트·신경망 RAG 평가: `lattice-core::task_spec::draft`의 난독화 한/영 간접 프롬프트 주입 방어와 단위·날짜·경칭·인용 단서 규칙 일반화를 강화하고, `lattice-platform-tools` 멀티 에이전트를 `WorkerClient::llm` 기반 실시간 로컬 모델 실행(미가용 시 결정론적 폴백)으로 연결했으며, `lattice-retrieval-eval`에 실제 비-해시 신경망 임베딩 평가 API를 추가했습니다.
+- 패키징·Tauri 포트 폴백·안전 경계 주석: `npm install -g ltcai`용 SHA-256 검증 릴리스 바이너리 설치기(`scripts/postinstall.mjs`), 프로덕션 Tauri 루프백 범위(`127.0.0.1:4825..=4834`, 명시적 10개 CSP/권한 오리진) 자동 폴백, `scripts/check_no_comments.mjs`의 Rust `// SAFETY:` 및 `///`/`//!` 문서 주석 허용, VS Code 확장 설치 문서 최신화를 포함합니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.6.0.md).
+
 # [v15.5.0 - Peak Local Engine] (2026-12-06)
 
 - 로컬 LLM 엔진 및 멀티모달 Qwen4 35B A3B: 고정 `llama.cpp`와 `lattice-engine-sys` FFI를 `1.1.1`(빌드 `12977`, 커밋 `1579b0254`)으로 업그레이드하고, 멀티모달 **Qwen4 35B A3B**를 48 GB+ 플래그십 MoE 추천으로 편입(32 GB `Qwen3.8 27B` / `Gemma 4 26B A4B` 및 `Qwen3.6 35B A3B` 호환 유지)했으며, 분할 GGUF 보조 샤드 필터, Engram SSD 지연 오프로드(`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), GGUF 헤더 검증 기반 동반 `--lora` 자동 감지를 추가했습니다(M5 32 GiB 실측: 한국어 장문 한자 `0/2,184`자, VLM 정상, 웜 TTFT 중앙값 `266.9 ms`, 프리필 `630.2 tok/s`, 디코드 중앙값 `34.62 tok/s`, 최대 `phys_footprint` `3.16 GB`).
@@ -264,10 +273,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.5.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.6.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.6.0 - Complete Local Studio](./releases/RELEASE_NOTES_v15.6.0.md)
 - [v15.5.0 - Peak Local Engine](./releases/RELEASE_NOTES_v15.5.0.md)
 - [v15.4.0 - Teach by Example](./releases/RELEASE_NOTES_v15.4.0.md)
 - [v15.3.1 - Native Runtime, Living Studio](./releases/RELEASE_NOTES_v15.3.1.md)

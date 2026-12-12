@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "app": {
     "security": {
-      "csp": "default-src 'self' asset: tauri: http://127.0.0.1:4825; script-src 'self'; style-src 'self'; img-src 'self' asset: data: blob: http://127.0.0.1:4825; font-src 'self' data:; connect-src 'self' ipc: http://127.0.0.1:4825; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+      "csp": "default-src 'self' asset: tauri: http://127.0.0.1:4825 http://127.0.0.1:4826 http://127.0.0.1:4827 http://127.0.0.1:4828 http://127.0.0.1:4829 http://127.0.0.1:4830 http://127.0.0.1:4831 http://127.0.0.1:4832 http://127.0.0.1:4833 http://127.0.0.1:4834; script-src 'self'; style-src 'self'; img-src 'self' asset: data: blob: http://127.0.0.1:4825 http://127.0.0.1:4826 http://127.0.0.1:4827 http://127.0.0.1:4828 http://127.0.0.1:4829 http://127.0.0.1:4830 http://127.0.0.1:4831 http://127.0.0.1:4832 http://127.0.0.1:4833 http://127.0.0.1:4834; font-src 'self' data:; connect-src 'self' ipc: http://127.0.0.1:4825 http://127.0.0.1:4826 http://127.0.0.1:4827 http://127.0.0.1:4828 http://127.0.0.1:4829 http://127.0.0.1:4830 http://127.0.0.1:4831 http://127.0.0.1:4832 http://127.0.0.1:4833 http://127.0.0.1:4834; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
       "devCsp": "default-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
     },
     "windows": [
@@ -53,5 +53,5 @@
     }
   },
   "productName": "Lattice AI",
-  "version": "15.5.0"
+  "version": "15.6.0"
 }

@@ -12,7 +12,7 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**15.5.0 — Peak Local Engine**은 Rust 호스트에 맞춘 버전입니다. 호스트에서는 이제 Rust 하네스(`ExecContext`, `InferenceGateway`, 봉인 `HarnessRouter`)가 기본 활성화되며, `llama.cpp`가 1.1.1(빌드 12977)로 업그레이드되어 멀티모달 Qwen4 35B A3B(Engram SSD 지연 오프로드·동반 `--lora` 자동 감지)를 지원하고, Apple Silicon MLX에 다회차 프롬프트 캐시가 추가되었습니다. 확장의 통신 프로토콜은 바뀌지 않았습니다. 최소 지원 버전은 그대로 VS Code 1.105이며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.5.0 릴리스 노트](./releases/RELEASE_NOTES_v15.5.0.md)를 참고하세요.
+**15.6.0 — Complete Local Studio**는 Rust 호스트에 맞춘 버전입니다. 호스트에서는 50,000자 파싱 절단을 해제(`native_parse_full` 최대 4,000,000자, 감시 파일 32 MB 상한)하고 순수 Rust `.hwpx`·`.hwp` 5.0 추출을 추가했으며, 웹 스튜디오에 OS 키체인 기반 클라우드 API 키 설정·가르친 업무 저작 스튜디오·What-If 시나리오 모델링을, `npm install -g ltcai`에 SHA-256 검증 바이너리 자동 설치를 추가했습니다. 확장의 통신 프로토콜은 바뀌지 않았습니다. 최소 지원 버전은 그대로 VS Code 1.105이며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.6.0 릴리스 노트](./releases/RELEASE_NOTES_v15.6.0.md)를 참고하세요.
 
 **핵심 프로토콜은 기존과 호환됩니다.** 동기화, 상태, 회상, 임시 제안, `POST /agent`(`stream:true`), `strict`/`trusted`/`bypass` 모드는 이전과 동일하게 동작하며, 클라우드 에스컬레이션과 MCP는 에디터가 아닌 호스트에서 실행됩니다.
 
@@ -20,14 +20,17 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 빠른 시작
 
-Lattice AI 워크스페이스를 설치하고 실행합니다.
+데스크톱 앱 또는 npm CLI로 Lattice AI Rust 호스트를 설치하고 실행합니다.
+
+1. **데스크톱 앱(권장)**: [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases)에서 macOS `.dmg` 또는 Windows 설치 파일을 받아 Lattice AI를 실행합니다.
+2. **npm CLI**:
 
 ```bash
-pip install ltcai
-LTCAI
+npm install -g ltcai
+ltcai
 ```
 
-Apple Silicon 로컬 모델 지원을 함께 설치하려면:
+선택형 Apple Silicon MLX 로컬 모델 워커를 함께 설치하려면:
 
 ```bash
 pip install "ltcai[local]"

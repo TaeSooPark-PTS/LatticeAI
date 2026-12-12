@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.5.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.6.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.5.x (latest) | Supported |
+| 15.6.x (latest) | Supported |
+| 15.5.x | Supported |
 | 15.4.x | Supported |
 | 15.3.x | Supported |
 | 15.1.x | Supported |
@@ -93,9 +94,9 @@ responsibilities map to explicit domain addresses:
 | Password hashing | Versioned `$scrypt$` | `Result`-based `hash_password` (`$scrypt$n=14,r=8,p=1$...`), with legacy `{salt}:{key}` verification compatibility |
 | Rate limiting | Bounded in-memory (`10,000` keys) | Expired-first/oldest eviction, mutex poison recovery, unified HTTP `429` + `Retry-After` across `check_ip` and `enforce` |
 | CSRF protection | Strict origin guard | Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
-| Desktop Tauri port & CSP | `PortPolicy::PinnedProduction` (`127.0.0.1:4825`) | Production desktop builds strictly require port `4825` and fail fast on conflict rather than drifting off `tauri.conf.json` CSP (no `'unsafe-inline'`) and `capabilities/default.json` remote IPC origins |
+| Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards) and `capabilities/default.json` |
 | Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
-| API key storage | OS keyring where available | No intentional plaintext secret storage |
+| API key storage | OS keyring (`KeychainSecretStore`) with `0600` atomic fallback | Managed via auth-guarded `POST/DELETE /api/cloud/config`; secrets are never logged or returned in plaintext API responses |
 | Installer & `/setup/install` | Confirmation-token & allowlist gated | Redacted command plans, local process audit events, and server-derived `brew`/`pip`/`uv` allowlist only |
 | Folder prune | Dry-run | `POST /api/ingestion/folder/prune` removes a graph subtree only on explicit `confirm`; never touches disk |
 | Brain storage | SQLite WAL | Single-writer `GraphWriter`; PostgreSQL remains `Planned` |
@@ -151,13 +152,15 @@ responsibilities map to explicit domain addresses:
   New files are written under `workspace_exports` or existing directories listed
   in the platform path list `LATTICEAI_ARCHIVE_EXPORT_ROOTS`. Restores stage
   graph and attachment data before applying it and retain a pre-restore backup.
-- **Desktop & extension hardening:** Tauri production builds enforce
-  `PortPolicy::PinnedProduction` on `127.0.0.1:4825` (failing fast with clear
-  `gateway_error` diagnostics if port `4825` is occupied instead of silently
-  scanning `4826+`), serialize gateway lifecycle transitions, and enforce strict
-  CSP without `'unsafe-inline'`. `vscode-extension` enforces optional Bearer auth
-  and single-use TTL approval tokens; `browser-extension` restricts host
-  permissions to port `4825` and keeps approval decisions off-surface.
+- **Desktop & extension hardening:** Tauri production builds prefer
+  `127.0.0.1:4825` and fall back within the bounded loopback range
+  `127.0.0.1:4825..=4834` (with all 10 exact origins explicitly enumerated in
+  `tauri.conf.json` CSP without `'unsafe-inline'` or wildcards and in
+  `capabilities/default.json`, failing closed with `gateway_error` if all 10
+  ports are occupied), while serializing gateway lifecycle transitions.
+  `vscode-extension` enforces optional Bearer auth and single-use TTL approval
+  tokens; `browser-extension` restricts host permissions to port `4825` and
+  keeps approval decisions off-surface.
 - **Static security & supply-chain gates:** Python CI enforces Ruff `"BLE"`
   (no broad blind `except Exception`), McCabe `max-complexity <= 20`, production
   `S608` SQL-injection checks, and minimal Bandit per-file ignores (`S603`,

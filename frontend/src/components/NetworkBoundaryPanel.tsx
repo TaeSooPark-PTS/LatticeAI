@@ -11,6 +11,7 @@ import {
   type NetworkBoundaryOption,
   type NetworkBoundaryState,
 } from "@/api/client";
+import { CloudProviderConfigForm } from "@/components/CloudProviderConfigForm";
 import { EmptyState } from "@/components/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -321,6 +322,10 @@ export function NetworkBoundaryPanel() {
             <CloudProviderStatusRow
               language={language}
               loading={cloud.isLoading}
+              status={normalizeCloudStatus(cloud.data?.data, Boolean(cloud.data?.ok))}
+            />
+            <CloudProviderConfigForm
+              language={language}
               status={normalizeCloudStatus(cloud.data?.data, Boolean(cloud.data?.ok))}
             />
             <p className="text-xs font-medium">{t(language, "system.network.policy.title")}</p>

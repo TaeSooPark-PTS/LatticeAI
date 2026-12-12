@@ -177,6 +177,10 @@
       "family": "mcp_market",
       "module": "latticeai.api.agent_registry"
     },
+    "DELETE /api/cloud/config": {
+      "family": "chat",
+      "module": "latticeai.api.chat"
+    },
     "DELETE /api/collections/{id}": {
       "family": "knowledge_search",
       "module": "latticeai.api.search"
@@ -1408,6 +1412,10 @@
     "POST /api/capture/voice": {
       "family": "portability_network",
       "module": "latticeai.api.voice_capture"
+    },
+    "POST /api/cloud/config": {
+      "family": "chat",
+      "module": "latticeai.api.chat"
     },
     "POST /api/collections": {
       "family": "knowledge_search",

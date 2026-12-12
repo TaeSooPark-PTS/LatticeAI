@@ -185,6 +185,7 @@ pub struct SeccompPolicy {
     pub deny_inet_sockets: bool,
 }
 
+/// Compiled classic BPF seccomp filter program enforcing sandbox syscall isolation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeccompProgram {
     pub filters: Vec<SockFilter>,
@@ -260,6 +261,7 @@ pub(crate) fn sealed_memfd(bytes: &[u8]) -> HarnessResult<std::os::fd::OwnedFd> 
     use std::io::{Seek, SeekFrom, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
+    // SAFETY: `memfd_create` receives a valid NUL-terminated static C string and bitflags.
     let raw = unsafe {
         libc::memfd_create(
             c"lattice-seccomp".as_ptr(),
@@ -272,12 +274,14 @@ pub(crate) fn sealed_memfd(bytes: &[u8]) -> HarnessResult<std::os::fd::OwnedFd> 
             std::io::Error::last_os_error()
         )));
     }
+    // SAFETY: `raw` is a newly created non-negative file descriptor exclusively owned here.
     let owned = unsafe { OwnedFd::from_raw_fd(raw) };
     let mut file = std::fs::File::from(owned);
     file.write_all(bytes)
         .and_then(|()| file.seek(SeekFrom::Start(0)).map(|_| ()))
         .map_err(|error| HarnessError::internal(format!("write seccomp filter: {error}")))?;
     let seals = libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE | libc::F_SEAL_SEAL;
+    // SAFETY: `file` owns a live memfd created with `MFD_ALLOW_SEALING`; `F_ADD_SEALS` takes an integer bitmask.
     if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } < 0 {
         return Err(HarnessError::internal(format!(
             "seal seccomp filter: {}",
@@ -289,6 +293,7 @@ pub(crate) fn sealed_memfd(bytes: &[u8]) -> HarnessResult<std::os::fd::OwnedFd> 
 
 #[cfg(target_os = "linux")]
 pub(crate) fn inherit_into_child(fd: libc::c_int) -> std::io::Result<()> {
+    // SAFETY: Called in the post-fork `pre_exec` hook on a live parent-owned memfd to clear `FD_CLOEXEC`.
     if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } < 0 {
         return Err(std::io::Error::last_os_error());
     }

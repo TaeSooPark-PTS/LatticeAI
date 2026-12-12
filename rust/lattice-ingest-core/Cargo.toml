@@ -10,6 +10,7 @@ lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-core = { workspace = true }
+flate2 = { workspace = true }
 html5ever = { workspace = true }
 lopdf = { workspace = true }
 notify = { workspace = true }

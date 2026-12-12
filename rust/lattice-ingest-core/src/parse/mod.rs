@@ -1,5 +1,7 @@
 mod docx;
 mod html;
+pub mod hwp;
+pub mod hwpx;
 mod ooxml;
 pub mod pdf;
 pub mod pdf_walk;
@@ -9,8 +11,9 @@ mod xlsx;
 use serde_json::{json, Map, Value};
 
 const CONTENT_CHARS: usize = 50_000;
+pub const FULL_CONTENT_CHARS: usize = 4_000_000;
 const PREVIEW_CHARS: usize = 500;
-const INPUT_LIMIT: u64 = 32 * 1024 * 1024;
+const INPUT_LIMIT: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
@@ -34,6 +37,8 @@ enum Format {
     Docx,
     Xlsx,
     Pptx,
+    Hwpx,
+    Hwp,
     Pdf,
 }
 
@@ -44,6 +49,8 @@ impl Format {
             ".docx" => Some(Self::Docx),
             ".xlsx" => Some(Self::Xlsx),
             ".pptx" => Some(Self::Pptx),
+            ".hwpx" => Some(Self::Hwpx),
+            ".hwp" => Some(Self::Hwp),
             ".pdf" => Some(Self::Pdf),
             _ => None,
         }
@@ -58,6 +65,23 @@ pub async fn native_parse(
     filename: &str,
     bytes: &[u8],
 ) -> Result<Option<Map<String, Value>>, ParseError> {
+    run_native_parse(filename, bytes, CONTENT_CHARS, false).await
+}
+
+/// Parses a supported document up to `FULL_CONTENT_CHARS` without the legacy 50,000-char cap.
+pub async fn native_parse_full(
+    filename: &str,
+    bytes: &[u8],
+) -> Result<Option<Map<String, Value>>, ParseError> {
+    run_native_parse(filename, bytes, FULL_CONTENT_CHARS, true).await
+}
+
+async fn run_native_parse(
+    filename: &str,
+    bytes: &[u8],
+    char_limit: usize,
+    full_mode: bool,
+) -> Result<Option<Map<String, Value>>, ParseError> {
     let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
@@ -67,7 +91,7 @@ pub async fn native_parse(
     let bytes = bytes.to_vec();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        parse_bytes(&filename, &bytes, format, ext).map(Some)
+        parse_bytes(&filename, &bytes, format, ext, char_limit, full_mode).map(Some)
     })
     .await
     .map_err(|_| ParseError::Task)?
@@ -80,7 +104,18 @@ pub fn native_parse_bytes(
     let Some((format, ext)) = checked_format(filename, bytes)? else {
         return Ok(None);
     };
-    parse_bytes(filename, bytes, format, ext).map(Some)
+    parse_bytes(filename, bytes, format, ext, CONTENT_CHARS, false).map(Some)
+}
+
+/// Synchronous full-document native parser without the legacy 50,000-character truncation cap.
+pub fn native_parse_bytes_full(
+    filename: &str,
+    bytes: &[u8],
+) -> Result<Option<Map<String, Value>>, ParseError> {
+    let Some((format, ext)) = checked_format(filename, bytes)? else {
+        return Ok(None);
+    };
+    parse_bytes(filename, bytes, format, ext, FULL_CONTENT_CHARS, true).map(Some)
 }
 
 fn checked_format(filename: &str, bytes: &[u8]) -> Result<Option<(Format, String)>, ParseError> {
@@ -111,6 +146,8 @@ fn parse_bytes(
     bytes: &[u8],
     format: Format,
     ext: String,
+    char_limit: usize,
+    full_mode: bool,
 ) -> Result<Map<String, Value>, ParseError> {
     if matches!(format, Format::Pdf) {
         let parsed = match pdf::parse(bytes) {
@@ -119,9 +156,9 @@ fn parse_bytes(
             }
             result => result?,
         };
-        let mut output = TextOutput::default();
+        let mut output = TextOutput::with_limit(char_limit);
         output.push(&parsed.text);
-        return Ok(Map::from_iter([
+        let mut map = Map::from_iter([
             ("ext".into(), json!(".pdf")),
             ("filename".into(), json!(filename)),
             ("chars".into(), json!(output.chars)),
@@ -139,15 +176,23 @@ fn parse_bytes(
                 json!(parsed
                     .pages
                     .iter()
-                    .map(|page| json!({
-                        "page": page.page,
-                        "chars": page.chars,
-                        "preview": page.text.chars().take(PREVIEW_CHARS).collect::<String>(),
-                        "layer": page.layer.as_str(),
-                        "glyphs": page.glyphs,
-                        "broken_glyphs": page.broken_glyphs,
-                        "images": page.images,
-                    }))
+                    .map(|page| {
+                        let mut page_obj = json!({
+                            "page": page.page,
+                            "chars": page.chars,
+                            "preview": page.text.chars().take(PREVIEW_CHARS).collect::<String>(),
+                            "layer": page.layer.as_str(),
+                            "glyphs": page.glyphs,
+                            "broken_glyphs": page.broken_glyphs,
+                            "images": page.images,
+                        });
+                        if full_mode {
+                            if let Some(obj) = page_obj.as_object_mut() {
+                                obj.insert("text".into(), json!(page.text));
+                            }
+                        }
+                        page_obj
+                    })
                     .collect::<Vec<_>>()),
             ),
             ("tables".into(), json!(parsed.tables)),
@@ -156,19 +201,42 @@ fn parse_bytes(
                 json!(parsed.needs_ocr_fallback),
             ),
             ("pdf_layer".into(), json!(parsed.layer.as_str())),
-        ]));
+        ]);
+        if full_mode {
+            map.insert("truncated".into(), json!(output.chars > char_limit as u64));
+        }
+        return Ok(map);
     }
-    let mut output = TextOutput::default();
-    let count = match format {
+    let mut output = TextOutput::with_limit(char_limit);
+    let mut extras: Vec<(&'static str, Value)> = Vec::new();
+    match format {
         Format::Html => {
             html::read(bytes, &mut output);
-            None
         }
-        Format::Docx => Some(("paragraphs", docx::read(bytes, &mut output)?)),
-        Format::Xlsx => Some(("sheets", xlsx::read(bytes, &mut output)?)),
-        Format::Pptx => Some(("slides", pptx::read(bytes, &mut output)?)),
+        Format::Docx => {
+            extras.push(("paragraphs", json!(docx::read(bytes, &mut output)?)));
+        }
+        Format::Xlsx => {
+            extras.push(("sheets", json!(xlsx::read(bytes, &mut output)?)));
+        }
+        Format::Pptx => {
+            extras.push(("slides", json!(pptx::read(bytes, &mut output)?)));
+        }
+        Format::Hwpx => {
+            let outcome = hwpx::read(bytes, &mut output)?;
+            extras.push(("sections", json!(outcome.sections)));
+            extras.push(("paragraphs", json!(outcome.paragraphs)));
+            if !outcome.tables.is_empty() {
+                extras.push(("tables", json!(outcome.tables)));
+            }
+        }
+        Format::Hwp => {
+            let outcome = hwp::read(bytes, &mut output)?;
+            extras.push(("sections", json!(outcome.sections)));
+            extras.push(("paragraphs", json!(outcome.paragraphs)));
+        }
         Format::Pdf => unreachable!(),
-    };
+    }
     let mut map = Map::from_iter([
         ("ext".into(), Value::String(ext)),
         ("filename".into(), json!(filename)),
@@ -183,26 +251,47 @@ fn parse_bytes(
         ),
         ("content".into(), json!(output.content)),
     ]);
-    if let Some((name, count)) = count {
-        map.insert(name.into(), json!(count));
+    for (name, value) in extras {
+        map.insert(name.into(), value);
+    }
+    if full_mode {
+        map.insert("truncated".into(), json!(output.chars > char_limit as u64));
     }
     Ok(map)
 }
 
-#[derive(Default)]
 struct TextOutput {
     content: String,
     chars: u64,
+    limit: usize,
+}
+
+impl Default for TextOutput {
+    fn default() -> Self {
+        Self::with_limit(CONTENT_CHARS)
+    }
 }
 
 impl TextOutput {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            content: String::new(),
+            chars: 0,
+            limit,
+        }
+    }
+
+    fn sub_buffer(&self) -> Self {
+        Self::with_limit(self.limit)
+    }
+
     fn push(&mut self, text: &str) {
         let length = if text.is_ascii() {
             text.len()
         } else {
             text.chars().count()
         };
-        let remaining = CONTENT_CHARS.saturating_sub(self.chars as usize);
+        let remaining = self.limit.saturating_sub(self.chars as usize);
         if length <= remaining {
             self.content.push_str(text);
         } else if remaining != 0 {
@@ -233,7 +322,7 @@ impl TextOutput {
         if width == 0 || count == 0 {
             return;
         }
-        let remaining = CONTENT_CHARS.saturating_sub(self.chars as usize);
+        let remaining = self.limit.saturating_sub(self.chars as usize);
         let kept = remaining.div_ceil(width).min(count);
         if kept == 1 {
             self.push(text);
@@ -241,5 +330,195 @@ impl TextOutput {
             self.push(&text.repeat(kept));
         }
         self.chars += (count - kept) as u64 * width as u64;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Cursor, Write};
+
+    use flate2::write::DeflateEncoder;
+    use flate2::Compression;
+    use zip::write::SimpleFileOptions;
+
+    use super::*;
+
+    fn build_zip(items: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in items {
+            writer
+                .start_file(*name, SimpleFileOptions::default())
+                .expect("start_file");
+            writer.write_all(body).expect("write");
+        }
+        writer.finish().expect("finish").into_inner()
+    }
+
+    #[test]
+    fn native_parse_full_lifts_the_50000_char_cap_for_large_documents() {
+        let repeated =
+            "<p>LatticeAI long-form enterprise specification paragraph. </p>".repeat(2_000);
+        let html = format!("<html><body>{repeated}</body></html>");
+        let legacy = native_parse_bytes("long.html", html.as_bytes())
+            .expect("legacy parse")
+            .expect("some");
+        let full = native_parse_bytes_full("long.html", html.as_bytes())
+            .expect("full parse")
+            .expect("some");
+        assert_eq!(legacy["content"].as_str().unwrap().chars().count(), 50_000);
+        let full_len = full["content"].as_str().unwrap().chars().count();
+        assert!(full_len > 100_000, "expected >100k chars, got {full_len}");
+        assert_eq!(full["truncated"], json!(false));
+        assert_eq!(full["chars"], json!(full_len as u64));
+    }
+
+    #[test]
+    fn hwpx_parses_korean_paragraphs_and_tables() {
+        let section0 = r#"<?xml version="1.0" encoding="UTF-8"?>
+<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">
+  <hp:p><hp:run><hp:t>2026년 공공조달 표준계약서</hp:t></hp:run></hp:p>
+  <hp:tbl>
+    <hp:tr>
+      <hp:tc><hp:p><hp:run><hp:t>항목</hp:t></hp:run></hp:p></hp:tc>
+      <hp:tc><hp:p><hp:run><hp:t>금액</hp:t></hp:run></hp:p></hp:tc>
+    </hp:tr>
+    <hp:tr>
+      <hp:tc><hp:p><hp:run><hp:t>클라우드 인프라</hp:t></hp:run></hp:p></hp:tc>
+      <hp:tc><hp:p><hp:run><hp:t>1억 2천만 원</hp:t></hp:run></hp:p></hp:tc>
+    </hp:tr>
+  </hp:tbl>
+</hs:sec>"#
+            .as_bytes();
+        let bytes = build_zip(&[
+            ("mimetype", b"application/hwp+zip"),
+            ("Contents/section0.xml", section0),
+        ]);
+        assert!(supports("contract.hwpx"));
+        let parsed = native_parse_bytes_full("contract.hwpx", &bytes)
+            .expect("parse hwpx")
+            .expect("some");
+        let content = parsed["content"].as_str().unwrap();
+        assert!(content.contains("2026년 공공조달 표준계약서"));
+        assert!(content.contains("클라우드 인프라 | 1억 2천만 원"));
+        assert_eq!(parsed["sections"], json!(1));
+        assert_eq!(parsed["tables"].as_array().unwrap().len(), 1);
+    }
+
+    fn build_minimal_hwp(paragraph: &str) -> Vec<u8> {
+        let mut para_payload = Vec::new();
+        for unit in paragraph.encode_utf16() {
+            para_payload.extend_from_slice(&unit.to_le_bytes());
+        }
+        let header_word: u32 = 67u32 | ((para_payload.len() as u32) << 20);
+        let mut raw_section = Vec::new();
+        raw_section.extend_from_slice(&header_word.to_le_bytes());
+        raw_section.extend_from_slice(&para_payload);
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&raw_section).expect("deflate write");
+        let compressed_section = encoder.finish().expect("deflate finish");
+
+        let mut file_header = vec![0u8; 256];
+        file_header[..17].copy_from_slice(b"HWP Document File");
+        file_header[36..40].copy_from_slice(&1u32.to_le_bytes());
+
+        let mut header_sec = vec![0u8; 512];
+        header_sec[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+        header_sec[24..26].copy_from_slice(&0x003Eu16.to_le_bytes());
+        header_sec[26..28].copy_from_slice(&3u16.to_le_bytes());
+        header_sec[28..30].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        header_sec[30..32].copy_from_slice(&9u16.to_le_bytes());
+        header_sec[32..34].copy_from_slice(&6u16.to_le_bytes());
+        header_sec[44..48].copy_from_slice(&1u32.to_le_bytes());
+        header_sec[48..52].copy_from_slice(&1u32.to_le_bytes());
+        header_sec[56..60].copy_from_slice(&0u32.to_le_bytes());
+        header_sec[60..64].copy_from_slice(&0xFFFF_FFFEu32.to_le_bytes());
+        header_sec[68..72].copy_from_slice(&0xFFFF_FFFEu32.to_le_bytes());
+        for idx in 0..109 {
+            let val = if idx == 0 { 0u32 } else { 0xFFFF_FFFFu32 };
+            header_sec[76 + idx * 4..80 + idx * 4].copy_from_slice(&val.to_le_bytes());
+        }
+
+        let mut fat_sec = vec![0xFFu8; 512];
+        let set_fat = |buf: &mut [u8], sid: usize, val: u32| {
+            buf[sid * 4..sid * 4 + 4].copy_from_slice(&val.to_le_bytes());
+        };
+        set_fat(&mut fat_sec, 0, 0xFFFF_FFFD);
+        set_fat(&mut fat_sec, 1, 0xFFFF_FFFE);
+        set_fat(&mut fat_sec, 2, 0xFFFF_FFFE);
+        set_fat(&mut fat_sec, 3, 0xFFFF_FFFE);
+
+        let make_dir =
+            |name: &str, obj_type: u8, left: u32, right: u32, child: u32, start: u32, size: u32| {
+                let mut e = vec![0u8; 128];
+                let utf16: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+                for (i, u) in utf16.iter().enumerate() {
+                    e[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+                }
+                e[64..66].copy_from_slice(&((utf16.len() * 2) as u16).to_le_bytes());
+                e[66] = obj_type;
+                e[68..72].copy_from_slice(&left.to_le_bytes());
+                e[72..76].copy_from_slice(&right.to_le_bytes());
+                e[76..80].copy_from_slice(&child.to_le_bytes());
+                e[116..120].copy_from_slice(&start.to_le_bytes());
+                e[120..124].copy_from_slice(&size.to_le_bytes());
+                e
+            };
+        let mut dir_sec = Vec::with_capacity(512);
+        dir_sec.extend_from_slice(&make_dir(
+            "Root Entry",
+            5,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            1,
+            0xFFFF_FFFE,
+            0,
+        ));
+        dir_sec.extend_from_slice(&make_dir(
+            "FileHeader",
+            2,
+            0xFFFF_FFFF,
+            2,
+            0xFFFF_FFFF,
+            2,
+            file_header.len() as u32,
+        ));
+        dir_sec.extend_from_slice(&make_dir("BodyText", 1, 0xFFFF_FFFF, 0xFFFF_FFFF, 3, 0, 0));
+        dir_sec.extend_from_slice(&make_dir(
+            "Section0",
+            2,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            0xFFFF_FFFF,
+            3,
+            compressed_section.len() as u32,
+        ));
+
+        let mut sec2 = vec![0u8; 512];
+        sec2[..file_header.len()].copy_from_slice(&file_header);
+        let mut sec3 = vec![0u8; 512];
+        sec3[..compressed_section.len()].copy_from_slice(&compressed_section);
+
+        let mut cfb = Vec::with_capacity(512 * 5);
+        cfb.extend_from_slice(&header_sec);
+        cfb.extend_from_slice(&fat_sec);
+        cfb.extend_from_slice(&dir_sec);
+        cfb.extend_from_slice(&sec2);
+        cfb.extend_from_slice(&sec3);
+        cfb
+    }
+
+    #[test]
+    fn hwp5_parses_compressed_korean_body_text() {
+        let bytes = build_minimal_hwp("한글 5.0 공문서 본문 테스트: 단가 120만 원");
+        assert!(supports("notice.hwp"));
+        let parsed = native_parse_bytes_full("notice.hwp", &bytes)
+            .expect("parse hwp")
+            .expect("some");
+        assert_eq!(parsed["sections"], json!(1));
+        assert_eq!(parsed["paragraphs"], json!(1));
+        assert!(parsed["content"]
+            .as_str()
+            .unwrap()
+            .contains("한글 5.0 공문서 본문 테스트: 단가 120만 원"));
     }
 }

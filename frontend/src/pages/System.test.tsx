@@ -535,28 +535,11 @@ describe("SystemPage — settings panels", () => {
     }));
   });
 
-  it("plans and starts Docker Postgres and plans a migration", async () => {
+  it("hides the retired Postgres Scale mode card in advanced settings", async () => {
     render();
     await userEvent.click(screen.getByRole("tab", { name: "환경설정" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Docker 계획" })).toBeTruthy());
-
-    await userEvent.click(screen.getByRole("button", { name: "Docker 계획" }));
-    await waitFor(() => expect(latticeApi.dockerPostgres).toHaveBeenCalledWith({ consent: false, dry_run: true, port: 5432 }));
-    await userEvent.click(screen.getByLabelText("Docker 시작 동의"));
-    await userEvent.click(screen.getByRole("button", { name: "Docker 시작" }));
-    await waitFor(() => expect(latticeApi.dockerPostgres).toHaveBeenCalledWith({ consent: true, dry_run: false, port: 5432 }));
-
-    fireEvent.change(screen.getByPlaceholderText("Postgres 연결 문자열"), { target: { value: "postgres://x" } });
-    await userEvent.click(screen.getByRole("button", { name: "마이그레이션 계획" }));
-    await waitFor(() => expect(latticeApi.migratePostgres).toHaveBeenCalledWith({
-      dsn: "postgres://x", schema_name: "lattice_brain", dry_run: true,
-    }));
-    fireEvent.change(screen.getByPlaceholderText("데이터베이스 스키마"), { target: { value: "" } });
-    await userEvent.click(screen.getByRole("button", { name: "마이그레이션 계획" }));
-    await waitFor(() => expect(latticeApi.migratePostgres).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(latticeApi.migratePostgres).mock.calls[1]![0]).toEqual({
-      dsn: "postgres://x", schema_name: "lattice_brain", dry_run: true,
-    });
+    await waitFor(() => expect(screen.getByTestId("permission-mode-panel")).toBeTruthy());
+    expect(screen.queryByPlaceholderText("Postgres 연결 문자열")).toBeNull();
   });
 
   it("toggles computer memory through its action buttons", async () => {
@@ -597,7 +580,6 @@ describe("SystemPage — admin tab", () => {
           risk_rate: 0.25,
           field_counts: { email: 1 },
         }),
-        vpcStatus: ok({ status: "community" }),
       },
     });
     await waitFor(() => expect(screen.getByText("adm@x.io")).toBeTruthy());
@@ -606,11 +588,12 @@ describe("SystemPage — admin tab", () => {
     expect(screen.getByText("policy-retention")).toBeTruthy();
     expect(screen.getByText("vv-10")).toBeTruthy();
     expect(screen.getByText("55")).toBeTruthy();
+    expect(screen.queryByText("비공개 VPC")).toBeNull();
   });
 
   it("keeps the admin panels honest when every service reports nothing", async () => {
     renderPage(<SystemPage initialTab="admin" />, { mode: "admin" });
-    await waitFor(() => expect(document.querySelectorAll(".data-panel").length).toBeGreaterThanOrEqual(8));
+    await waitFor(() => expect(document.querySelectorAll(".data-panel").length).toBeGreaterThanOrEqual(7));
     await waitFor(() => expect(document.querySelectorAll(".data-stat-grid").length).toBeGreaterThanOrEqual(2));
     expect(document.body.textContent).not.toMatch(/undefined|\[object Object\]/);
   });

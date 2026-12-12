@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -125,8 +125,11 @@ When refactoring:
 
 ## No-Comments Policy
 
-- Never write comments of any kind in source code (including inline comments, block comments, docstrings, JSDoc, and linter/type-checker suppressions such as `# noqa`, `# type: ignore`, `// @ts-expect-error`, or `// eslint-disable`). Always fix the underlying code instead.
-- Only machine-parsed directives strictly required by the OS or compiler (such as line-1 shebangs `#!/usr/bin/env ...` and TypeScript `/// <reference ... />`) are permitted, and enforced by `npm run check:no-comments`.
+- Never write ordinary inline comments, block comments, docstrings, JSDoc, or linter/type-checker suppressions (such as `# noqa`, `# type: ignore`, `// @ts-expect-error`, or `// eslint-disable`) in source code. Always fix the underlying code instead.
+- Permitted exceptions enforced by `npm run check:no-comments`:
+  - Machine-parsed OS/compiler directives (line-1 shebangs `#!/usr/bin/env ...` and TypeScript `/// <reference ... />`).
+  - Rust `// SAFETY: <reason>` invariant comments directly documenting `unsafe` FFI, `seccomp-bpf`, OS sandbox, and crypto/IPC boundaries.
+  - Rust `///` and `//!` doc comments documenting public crate/module APIs.
 
 ---
 

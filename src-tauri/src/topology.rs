@@ -5,6 +5,11 @@ pub const NO_BACKEND_ENV: &str = "LATTICEAI_DESKTOP_NO_BACKEND";
 pub const DIRECT_ENV: &str = "LATTICEAI_DESKTOP_DIRECT";
 pub const PORT_ENV: &str = "LATTICEAI_PORT";
 pub const PINNED_PRODUCTION_PORT: u16 = DEFAULT_PORT;
+pub const PRODUCTION_PORT_SPAN: u16 = 10;
+
+pub const fn is_allowed_production_port(port: u16) -> bool {
+    port >= PINNED_PRODUCTION_PORT && port < PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -157,20 +162,25 @@ pub fn resolve_port_with_policy(probe: &dyn HostProbe, policy: PortPolicy) -> Re
 
     match policy {
         PortPolicy::PinnedProduction => match pinned {
-            Some(port) if port == PINNED_PRODUCTION_PORT => Ok(PINNED_PRODUCTION_PORT),
+            Some(port) if is_allowed_production_port(port) => Ok(port),
             Some(port) => Err(format!(
                 "{PORT_ENV}={port} conflicts with production desktop security policy: \
-                 tauri.conf.json CSP and capabilities/default.json pin http://127.0.0.1:{PINNED_PRODUCTION_PORT}. \
-                 Unset {PORT_ENV} or set it to {PINNED_PRODUCTION_PORT}."
+                 tauri.conf.json CSP and capabilities/default.json allow http://127.0.0.1:{PINNED_PRODUCTION_PORT}..={}. \
+                 Unset {PORT_ENV} or choose a port in that loopback range.",
+                PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN - 1
             )),
             None => {
                 if let Some(invalid) = raw_port {
                     return Err(format!(
                         "{PORT_ENV}={invalid:?} is invalid; production desktop security policy \
-                         pins http://127.0.0.1:{PINNED_PRODUCTION_PORT}."
+                         allows http://127.0.0.1:{PINNED_PRODUCTION_PORT}..={}.",
+                        PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN - 1
                     ));
                 }
-                Ok(PINNED_PRODUCTION_PORT)
+                match find_free_port(PINNED_PRODUCTION_PORT, PRODUCTION_PORT_SPAN, &[]) {
+                    Ok(port) if is_allowed_production_port(port) => Ok(port),
+                    _ => Ok(PINNED_PRODUCTION_PORT),
+                }
             }
         },
         PortPolicy::AllowDynamicFallback => match pinned {
@@ -199,7 +209,15 @@ fn loopback(port: u16) -> String {
 
 pub fn is_pinned_production_origin(origin: &str) -> bool {
     let trimmed = origin.trim().trim_end_matches('/');
-    trimmed.eq_ignore_ascii_case(&format!("http://127.0.0.1:{PINNED_PRODUCTION_PORT}"))
+    let Some(port_str) = trimmed
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| trimmed.strip_prefix("HTTP://127.0.0.1:"))
+    else {
+        return false;
+    };
+    port_str
+        .parse::<u16>()
+        .is_ok_and(is_allowed_production_port)
 }
 
 pub fn resolve_with_policy(probe: &dyn HostProbe, policy: PortPolicy) -> Result<Plan, String> {
@@ -455,45 +473,38 @@ mod tests {
     }
 
     #[test]
-    fn production_policy_pins_default_port_even_when_occupied() {
+    fn production_policy_falls_back_within_bounded_csp_range_when_4825_is_occupied() {
         let _guard = PORT_4825_TEST_LOCK.blocking_lock();
-        let _occupied = std::net::TcpListener::bind(("127.0.0.1", PINNED_PRODUCTION_PORT)).ok();
+        let occupied = std::net::TcpListener::bind(("127.0.0.1", PINNED_PRODUCTION_PORT)).ok();
 
         let port = resolve_port_with_policy(&StaticProbe::new(), PortPolicy::PinnedProduction)
-            .expect("unset LATTICEAI_PORT resolves to pinned 4825");
-        assert_eq!(
-            port, PINNED_PRODUCTION_PORT,
-            "production policy must never silently scan upward to 4826+"
+            .expect("unset LATTICEAI_PORT resolves inside the bounded production range");
+        assert!(
+            is_allowed_production_port(port),
+            "resolved port {port} must stay inside 4825..=4834"
         );
-
-        let plan = resolve_with_policy(&StaticProbe::new(), PortPolicy::PinnedProduction)
-            .expect("gateway plan pins 4825");
-        assert_eq!(plan.gateway_port, Some(PINNED_PRODUCTION_PORT));
-        assert_eq!(
-            plan.origin,
-            format!("http://127.0.0.1:{PINNED_PRODUCTION_PORT}")
-        );
-        assert_ne!(
-            plan.worker_port, PINNED_PRODUCTION_PORT,
-            "internal worker still moves behind the pinned gateway port"
-        );
-
-        if _occupied.is_some() {
-            let dev_port =
-                resolve_port_with_policy(&StaticProbe::new(), PortPolicy::AllowDynamicFallback)
-                    .expect("dev fallback port");
+        if occupied.is_some() {
             assert!(
-                dev_port > PINNED_PRODUCTION_PORT,
-                "dev fallback scans upward when 4825 is held, got {dev_port}"
+                port > PINNED_PRODUCTION_PORT,
+                "when 4825 is occupied, production policy falls back cleanly within 4826..=4834, got {port}"
             );
         }
+
+        let plan = resolve_with_policy(&StaticProbe::new(), PortPolicy::PinnedProduction)
+            .expect("gateway plan stays in bounded production range");
+        assert_eq!(plan.gateway_port, Some(port));
+        assert_eq!(plan.origin, format!("http://127.0.0.1:{port}"));
+        assert_ne!(
+            plan.worker_port, port,
+            "internal worker still moves behind the gateway port"
+        );
     }
 
     #[test]
-    fn production_policy_rejects_mismatched_ports_and_accepts_pinned_4825() {
-        let bad_port = StaticProbe::new().with_env(PORT_ENV, "4826");
+    fn production_policy_rejects_out_of_range_ports_and_accepts_bounded_range() {
+        let bad_port = StaticProbe::new().with_env(PORT_ENV, "4899");
         let err = resolve_port_with_policy(&bad_port, PortPolicy::PinnedProduction)
-            .expect_err("non-4825 LATTICEAI_PORT must fail fast in production");
+            .expect_err("out-of-range LATTICEAI_PORT must fail fast in production");
         assert!(err.contains("4825"), "{err}");
         assert!(err.contains("CSP"), "{err}");
 
@@ -502,11 +513,13 @@ mod tests {
             .expect_err("invalid LATTICEAI_PORT must fail fast in production");
         assert!(err.contains("4825"), "{err}");
 
-        let ok_port = StaticProbe::new().with_env(PORT_ENV, "4825");
-        assert_eq!(
-            resolve_port_with_policy(&ok_port, PortPolicy::PinnedProduction),
-            Ok(4825)
-        );
+        for port in PINNED_PRODUCTION_PORT..PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN {
+            let ok_port = StaticProbe::new().with_env(PORT_ENV, &port.to_string());
+            assert_eq!(
+                resolve_port_with_policy(&ok_port, PortPolicy::PinnedProduction),
+                Ok(port)
+            );
+        }
 
         for rejected_origin in [
             "http://127.0.0.1:9100",
@@ -520,12 +533,16 @@ mod tests {
             assert!(err.contains("http://127.0.0.1:4825"), "{err}");
         }
 
-        for accepted_origin in ["http://127.0.0.1:4825", "http://127.0.0.1:4825/"] {
+        for accepted_origin in [
+            "http://127.0.0.1:4825",
+            "http://127.0.0.1:4825/",
+            "http://127.0.0.1:4834",
+        ] {
             let ok_external = StaticProbe::new().with_env(ORIGIN_ENV, accepted_origin);
             let plan = resolve_with_policy(&ok_external, PortPolicy::PinnedProduction)
-                .expect("http://127.0.0.1:4825 matches production CSP and capabilities");
+                .expect("bounded loopback origin matches production CSP and capabilities");
             assert_eq!(plan.topology, Topology::External);
-            assert_eq!(plan.worker_port, 4825);
+            assert!(is_allowed_production_port(plan.worker_port));
         }
     }
 
@@ -536,12 +553,6 @@ mod tests {
         let csp = conf["app"]["security"]["csp"]
             .as_str()
             .expect("app.security.csp string");
-        let pinned_origin = format!("http://127.0.0.1:{PINNED_PRODUCTION_PORT}");
-        assert!(
-            csp.contains(&pinned_origin),
-            "tauri.conf.json CSP must allow {pinned_origin}, got: {csp}"
-        );
-
         let caps: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/default.json"))
                 .expect("valid capabilities/default.json");
@@ -551,9 +562,16 @@ mod tests {
             .iter()
             .filter_map(|v| v.as_str())
             .collect();
-        assert!(
-            urls.contains(&pinned_origin.as_str()),
-            "capabilities/default.json must allow {pinned_origin}, got: {urls:?}"
-        );
+        for port in PINNED_PRODUCTION_PORT..PINNED_PRODUCTION_PORT + PRODUCTION_PORT_SPAN {
+            let origin = format!("http://127.0.0.1:{port}");
+            assert!(
+                csp.contains(&origin),
+                "tauri.conf.json CSP must allow {origin}, got: {csp}"
+            );
+            assert!(
+                urls.contains(&origin.as_str()),
+                "capabilities/default.json must allow {origin}, got: {urls:?}"
+            );
+        }
     }
 }

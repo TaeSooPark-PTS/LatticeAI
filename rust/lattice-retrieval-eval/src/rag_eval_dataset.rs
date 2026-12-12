@@ -224,9 +224,29 @@ pub fn evaluate_versioned_dataset_retrieval(
     dataset: &VersionedRagDataset,
     live_target: Option<&LiveModelTarget>,
 ) -> Result<VersionedDatasetEvalReport, CoreError> {
+    evaluate_versioned_dataset_retrieval_with_embeddings(dataset, live_target, None)
+}
+
+/// Evaluates retrieval over a versioned dataset using either neural `precomputed` embeddings or the local hash fallback.
+pub fn evaluate_versioned_dataset_retrieval_with_embeddings(
+    dataset: &VersionedRagDataset,
+    live_target: Option<&LiveModelTarget>,
+    precomputed: Option<&EvalEmbeddings>,
+) -> Result<VersionedDatasetEvalReport, CoreError> {
     let embedder = LocalEmbeddingModel::new(384);
-    let model_name = embedder.model_id().to_string();
-    let conn = seed_versioned_dataset(dataset, &embedder, UpdatedAtMode::Constant)?;
+    let is_hash = precomputed.is_none();
+    let model_name = precomputed.map_or_else(
+        || embedder.model_id().to_string(),
+        |vectors| vectors.model_id.clone(),
+    );
+    let embedding_version = if let Some(vectors) = precomputed {
+        let dim = vectors.documents.values().next().map_or(0, Vec::len);
+        format!("{dim}d-neural-v1")
+    } else {
+        "384d-hash-v1".to_string()
+    };
+    let conn =
+        seed_versioned_dataset_with(dataset, &embedder, UpdatedAtMode::Constant, precomputed)?;
 
     let mut cat_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut answerable_n = 0usize;
@@ -242,7 +262,10 @@ pub fn evaluate_versioned_dataset_retrieval(
 
     for q in &dataset.queries {
         *cat_counts.entry(q.category.clone()).or_insert(0) += 1;
-        let qvec = embedder.embed(&q.query);
+        let qvec = match precomputed {
+            Some(vectors) => vectors.query(&q.id)?.clone(),
+            None => embedder.embed(&q.query),
+        };
         let include_historical = q.as_of.is_some();
         let opts = GraphRagOptions {
             limit: 10,
@@ -252,7 +275,7 @@ pub fn evaluate_versioned_dataset_retrieval(
             query_embedding: Some(QueryVectorOverride {
                 model_id: model_name.clone(),
                 vector: qvec,
-                is_hash_fallback: true,
+                is_hash_fallback: is_hash,
             }),
             ..GraphRagOptions::default()
         };
@@ -344,8 +367,8 @@ pub fn evaluate_versioned_dataset_retrieval(
             dataset_version: dataset.dataset_version.clone(),
             prompt_version: "retrieval-only-v1".to_string(),
             embedding_model: model_name,
-            embedding_version: "384d-hash-v1".to_string(),
-            is_hash_embedding: true,
+            embedding_version,
+            is_hash_embedding: is_hash,
             config_params: serde_json::json!({
                 "limit": 10,
                 "dataset_schema": dataset.schema_version,
@@ -413,6 +436,78 @@ mod tests {
         );
         assert!(report.mrr >= 0.86, "mrr={}", report.mrr);
         assert!(report.ndcg_at_10 >= 0.87, "ndcg@10={}", report.ndcg_at_10);
+    }
+
+    #[test]
+    fn evaluates_precomputed_neural_embeddings_with_honest_non_hash_metadata() {
+        let dataset = VersionedRagDataset {
+            dataset_version: "neural-smoke-v1".into(),
+            schema_version: "1.0".into(),
+            total_documents: 2,
+            total_queries: 1,
+            categories: vec!["korean_long_doc".into()],
+            documents: vec![
+                RagEvalDatasetDocument {
+                    doc_id: "doc-active".into(),
+                    workspace_id: "personal".into(),
+                    title: "2026 표준계약서 개정안".into(),
+                    text: "본 계약의 단가는 1억 2천만 원이며 납품 기한은 2026-06-30이다.".into(),
+                    valid_from: Some("2026-01-01T00:00:00".into()),
+                    valid_to: None,
+                    superseded_by: None,
+                    source_uri: "file:///contracts/2026.hwpx".into(),
+                },
+                RagEvalDatasetDocument {
+                    doc_id: "doc-old".into(),
+                    workspace_id: "personal".into(),
+                    title: "2024 구버전 계약서".into(),
+                    text: "기존 단가는 8천만 원이었다.".into(),
+                    valid_from: Some("2024-01-01T00:00:00".into()),
+                    valid_to: Some("2025-12-31T23:59:59".into()),
+                    superseded_by: Some("doc-active".into()),
+                    source_uri: "file:///contracts/2024.hwpx".into(),
+                },
+            ],
+            queries: vec![RagEvalDatasetQuery {
+                id: "q1".into(),
+                category: "korean_long_doc".into(),
+                workspace_id: "personal".into(),
+                as_of: None,
+                query: "현재 계약 단가와 납품 기한은?".into(),
+                expected_key_claims: vec!["1억 2천만 원".into()],
+                supporting_span_doc_ids: vec!["doc-active".into()],
+                acceptable_alternatives: Vec::new(),
+                forbidden_or_trap_doc_ids: vec!["doc-old".into()],
+                expect_abstain: false,
+                abstention_condition: None,
+            }],
+        };
+        let mut embeddings = EvalEmbeddings {
+            model_id: "onnx:google/embeddinggemma-2".into(),
+            documents: BTreeMap::new(),
+            queries: BTreeMap::new(),
+        };
+        embeddings
+            .documents
+            .insert("doc-active".into(), vec![0.95, 0.31, 0.0, 0.0]);
+        embeddings
+            .documents
+            .insert("doc-old".into(), vec![0.10, 0.99, 0.0, 0.0]);
+        embeddings
+            .queries
+            .insert("q1".into(), vec![0.96, 0.28, 0.0, 0.0]);
+
+        let report =
+            evaluate_versioned_dataset_retrieval_with_embeddings(&dataset, None, Some(&embeddings))
+                .expect("neural eval");
+        assert!(!report.metadata.is_hash_embedding);
+        assert_eq!(
+            report.metadata.embedding_model,
+            "onnx:google/embeddinggemma-2"
+        );
+        assert_eq!(report.metadata.embedding_version, "4d-neural-v1");
+        assert_eq!(report.recall_at_5, 1.0);
+        assert_eq!(report.superseded_exclusion_rate, 1.0);
     }
 
     #[test]

@@ -152,9 +152,10 @@ function ensureHostBinary() {
   const manifest = path.join(root, "rust", "Cargo.toml");
   if (!fs.existsSync(manifest)) {
     console.error(
-      "[LTCAI] lattice-host binary not found. When installed via npm without a source checkout, install lattice-host first:\n" +
-      "  1. Download lattice-host from GitHub Releases into ~/.ltcai/bin/lattice-host (or set LATTICEAI_HOST_BIN), or\n" +
-      "  2. Build with Rust: cargo install --git https://github.com/TaeSooPark-PTS/LatticeAI lattice-host"
+      "[LTCAI] lattice-host binary not found. Install or restore lattice-host:\n" +
+      "  1. Re-run postinstall: node \"" + path.join(root, "scripts", "postinstall.mjs") + "\" (or npm rebuild ltcai),\n" +
+      "  2. Download the Desktop App or lattice-host from GitHub Releases into ~/.ltcai/bin/lattice-host (or set LATTICEAI_HOST_BIN), or\n" +
+      "  3. Build with Rust: cargo install --git https://github.com/TaeSooPark-PTS/LatticeAI lattice-host"
     );
     process.exit(1);
   }

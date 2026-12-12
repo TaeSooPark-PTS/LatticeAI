@@ -132,7 +132,9 @@ export function StorageView({ data, mode, language }: { data: Record<string, unk
       <div className="flex flex-col sm:flex-row gap-3">
         <StatusCard title={t(language, "system.storage.sqlite")} status={active.available === false ? t(language, "system.value.unavailable") : t(language, "system.value.default")} detail={localizedTextValue(language, active.reason || active.path || data.path, t(language, "system.storage.sqliteDetail"))} />
         <StatusCard title={t(language, "system.storage.vector")} status={localizedTextValue(language, vector, t(language, "system.value.reported"))} detail={localizedTextValue(language, active.vector_reason || active.sqlite_vec_reason || data.vector_reason, t(language, "system.storage.vectorDetail"))} />
-        <StatusCard title={t(language, "system.storage.postgres")} status={postgresAvailable ? t(language, "system.value.available") : t(language, "system.value.notEnabled")} detail={localizedTextValue(language, postgres.reason || postgres.dsn || postgres.status, t(language, "system.storage.postgresDetail"))} />
+        {postgresAvailable ? (
+          <StatusCard title={t(language, "system.storage.postgres")} status={t(language, "system.value.available")} detail={localizedTextValue(language, postgres.reason, t(language, "system.storage.postgresDetail"))} />
+        ) : null}
       </div>
       {Object.keys(backup).length ? <StructuredView value={{ backup_health: backup }} /> : null}
     </div>

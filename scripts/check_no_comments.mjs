@@ -166,8 +166,18 @@ function checkRust(rel) {
       continue;
     }
     if (ch === "/" && i + 1 < n && text[i + 1] === "/") {
-      hits.push(`${rel}:${line}`);
+      const start = i;
+      const startLine = line;
       while (i < n && text[i] !== "\n") advance(1);
+      const comment = text.slice(start, i);
+      const isDocComment =
+        (comment.startsWith("///") && !comment.startsWith("////")) ||
+        (comment.startsWith("//!") && !comment.startsWith("//!!"));
+      const isSafetyComment = /^\/\/\s*SAFETY:\s+\S/.test(comment);
+      if (isDocComment || isSafetyComment) {
+        continue;
+      }
+      hits.push(`${rel}:${startLine}`);
       continue;
     }
     if (ch === "/" && i + 1 < n && text[i + 1] === "*") {

@@ -8,7 +8,10 @@ use super::TextOutput;
 pub(super) fn read(bytes: &[u8], output: &mut TextOutput) {
     let input = BufferQueue::default();
     input.push_back(String::from_utf8_lossy(bytes).as_ref().into());
-    let tokenizer = Tokenizer::new(Sink(RefCell::new(HtmlText::default())), Default::default());
+    let tokenizer = Tokenizer::new(
+        Sink(RefCell::new(HtmlText::with_limit(output.limit))),
+        Default::default(),
+    );
     let _ = tokenizer.feed(&input);
     tokenizer.end();
     *output = tokenizer.sink.0.into_inner().output;
@@ -16,7 +19,6 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) {
 
 struct Sink(RefCell<HtmlText>);
 
-#[derive(Default)]
 struct HtmlText {
     output: TextOutput,
     skipped: usize,
@@ -28,6 +30,17 @@ struct HtmlText {
 }
 
 impl HtmlText {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            output: TextOutput::with_limit(limit),
+            skipped: 0,
+            heading: false,
+            head: false,
+            line_breaks: 0,
+            horizontal: TextOutput::with_limit(limit),
+            ending_space: false,
+        }
+    }
     fn push(&mut self, text: &str) {
         for ch in text.chars() {
             match ch {

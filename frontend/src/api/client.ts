@@ -13,7 +13,7 @@ import {
   tauriInvoke,
   workspaceHeaders,
 } from "./base";
-import { cloudStatus } from "./cloud";
+import { clearCloudProvider, cloudStatus, configureCloudProvider } from "./cloud";
 import { selfModelApi } from "./selfModel";
 import { memoryApi } from "./memory";
 import { actReviewApi } from "./actReview";
@@ -396,7 +396,26 @@ export const latticeApi = {
   runAutomationNow: (workflowId: string, dryRun = true) =>
     post("/api/automation/run-now", { workflow_id: workflowId, dry_run: dryRun }, {}),
   taskSpecs: () => get("/api/brain/task-specs", { workspace_id: "", task_specs: [] }),
+  getTaskSpec: (specId: string) => get(`/api/brain/task-specs/${encodeURIComponent(specId)}`, {}),
+  createTaskSpec: (body: { title: string; spec: Record<string, unknown> }) => post("/api/brain/task-specs", body, {}),
+  reviseTaskSpec: (specId: string, body: { spec: Record<string, unknown> }) =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/revisions`, body, {}),
+  correctTaskSpec: (specId: string, body: { correction: Record<string, unknown>; revision?: number }) =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/corrections`, body, {}),
+  trialTaskSpec: (specId: string, body: { cases: Array<Record<string, unknown>>; revision?: number }) =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/trial`, body, {}),
+  activateTaskSpec: (specId: string, revision?: number) =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/activate`, revision == null ? {} : { revision }, {}),
   rollbackTaskSpec: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/rollback`, {}, {}),
+  adjudicateTaskSpec: (specId: string, body: { source: string; proposed: Array<Record<string, unknown>> }) =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/adjudicate`, body, {}),
+  computeWhatIf: (body: { models: Array<Record<string, unknown>>; quantities?: string[] }) =>
+    post("/api/brain/whatif/compute", body, { withheld: false, breakpoints: [], rankings: [] }),
+  listWhatIfScenarios: () => get("/api/brain/whatif/scenarios", { workspace_id: "", scenarios: [] }),
+  saveWhatIfScenario: (body: { title: string; models: Array<Record<string, unknown>>; assumptions?: Array<Record<string, unknown>> }) =>
+    post("/api/brain/whatif/scenarios", body, {}),
+  loadWhatIfScenario: (scenarioId: string) =>
+    get(`/api/brain/whatif/scenarios/${encodeURIComponent(scenarioId)}`, {}),
   commandBriefing: () => get("/api/command/briefing", { sections: {}, quick_actions: [] }),
   permissionMode: () => get<PermissionModeState>("/api/permission-mode", {
     mode: "strict", label: "Strict", label_ko: "엄격", risk: "low",
@@ -440,6 +459,8 @@ export const latticeApi = {
       token_budget: {}, would_block: null,
     }),
   cloudStatus,
+  configureCloudProvider,
+  clearCloudProvider,
   proposals: () => get("/api/proposals", { items: [], count: 0, contract: {} }),
   proposalCounts: () => get("/api/proposals/counts", { pending: 0 }),
   proposalDetail: (itemId: string) => get(`/api/proposals/${encodeURIComponent(itemId)}`, { payload: {}, provenance: {} }),

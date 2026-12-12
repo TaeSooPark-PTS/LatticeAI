@@ -23,12 +23,6 @@ export function SettingsPanel() {
     comp,
     storage,
     backupHealth,
-    dsn,
-    setDsn,
-    schema,
-    setSchema,
-    dockerConsent,
-    setDockerConsent,
     archivePath,
     setArchivePath,
     restorePath,
@@ -37,8 +31,6 @@ export function SettingsPanel() {
     setArchivePassphrase,
     restoreConfirm,
     setRestoreConfirm,
-    docker,
-    migration,
     archiveCreate,
     archiveInspect,
     archiveVerify,
@@ -147,29 +139,6 @@ export function SettingsPanel() {
           </CardContent>
         </Card>
       )}
-      {mode !== "basic" ? <Card>
-        <CardHeader>
-          <CardTitle>{t(language, "system.scale.title")}</CardTitle>
-          <CardDescription>{t(language, "system.scale.detail")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input value={dsn} onChange={(e) => setDsn(e.target.value)} placeholder={t(language, "system.scale.dsn")} />
-            <Input value={schema} onChange={(e) => setSchema(e.target.value)} placeholder={t(language, "system.scale.schema")} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => docker.mutate(false)} disabled={docker.isPending}>{t(language, "system.scale.dockerPlan")}</Button>
-            <label className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
-              <input type="checkbox" checked={dockerConsent} onChange={(e) => setDockerConsent(e.target.checked)} />
-              {t(language, "system.scale.dockerConsent")}
-            </label>
-            <Button onClick={() => docker.mutate(true)} disabled={!dockerConsent || docker.isPending}>{t(language, "system.scale.dockerStart")}</Button>
-            <Button variant="outline" onClick={() => migration.mutate()} disabled={!dsn || migration.isPending}>{t(language, "system.scale.migrationPlan")}</Button>
-          </div>
-          {docker.data ? <OperationResult result={docker.data} successLabel={t(language, "system.scale.dockerDone")} /> : null}
-          {migration.data ? <OperationResult result={migration.data} successLabel={t(language, "system.scale.migrationDone")} /> : null}
-        </CardContent>
-      </Card> : null}
       {mode === "basic" ? null : (
         <DataPanel title={t(language, "system.computerMemory.title")} result={comp.data}>
           {(data) => (

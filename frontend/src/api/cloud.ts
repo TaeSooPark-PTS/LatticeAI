@@ -1,6 +1,14 @@
-import { get } from "./base";
+import { del, get, post } from "./base";
 
 export type CloudProviderMode = "api_key" | "cli_oauth" | "none";
+
+export type CloudProviderConfigInput = {
+  mode: CloudProviderMode;
+  provider?: string;
+  api_key?: string;
+  base_url?: string;
+  model?: string;
+};
 
 export type CloudProviderStatus = {
   configured: boolean;
@@ -49,4 +57,12 @@ export function normalizeCloudStatus(value: unknown, ok = true): CloudProviderSt
 
 export function cloudStatus() {
   return get<CloudProviderStatus>("/api/cloud/status", CLOUD_STATUS_UNCONFIGURED);
+}
+
+export function configureCloudProvider(input: CloudProviderConfigInput) {
+  return post<CloudProviderStatus>("/api/cloud/config", input, CLOUD_STATUS_UNCONFIGURED);
+}
+
+export function clearCloudProvider() {
+  return del<CloudProviderStatus>("/api/cloud/config", CLOUD_STATUS_UNCONFIGURED);
 }

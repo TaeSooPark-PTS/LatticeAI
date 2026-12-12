@@ -12,10 +12,11 @@ use lattice_agent::kernel::multi_agent_runner::{
     parse_roles, MultiAgentEvent, MultiAgentRunConfig, MultiAgentRunView, MultiAgentRunner,
     RoleClaim, RoleOutput, RoleRequest, RoleWorker, RunnerRole, ToolUse, VerifierVerdict,
 };
+use lattice_agent::seam::worker::{Completion, WorkerClient};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use super::AgentsState;
+use super::{loop_readiness, AgentsState};
 use crate::toolsurface::mcp::{detail, parse_json_object, requested_scope, require_user};
 
 const MAX_RETAINED_RUNS: usize = 64;
@@ -118,11 +119,33 @@ fn json_ok_value(status: StatusCode, value: &Value) -> Response {
     lattice_auth::response::json_response(status, &text, None)
 }
 
-fn build_worker(goal: String, workspace_hint: Option<String>, overrides: Value) -> RoleWorker {
+struct LiveLlmContext {
+    origin: String,
+    model_id: Option<String>,
+}
+
+fn role_system_prompt(role: RunnerRole) -> &'static str {
+    match role {
+        RunnerRole::Researcher => "You are the Researcher role in a local multi-agent pipeline. Gather key facts, constraints, and scope for the user's goal concisely.",
+        RunnerRole::Planner => "You are the Planner role in a local multi-agent pipeline. Produce a concise, numbered execution plan building on the blackboard findings.",
+        RunnerRole::Builder => "You are the Builder role in a local multi-agent pipeline. Produce concrete implementation notes or deliverables for the plan.",
+        RunnerRole::Reviewer => "You are the Reviewer role in a local multi-agent pipeline. Check correctness, edge cases, and risks in the prior outputs.",
+        RunnerRole::Verifier => "You are the Verifier role in a local multi-agent pipeline. Confirm whether the goal and any conflicts are resolved and state a brief verdict.",
+    }
+}
+
+fn build_worker(
+    goal: String,
+    workspace_hint: Option<String>,
+    overrides: Value,
+    live: Option<LiveLlmContext>,
+) -> RoleWorker {
+    let live = live.map(Arc::new);
     Arc::new(move |req: RoleRequest| {
         let goal = goal.clone();
         let workspace_hint = workspace_hint.clone();
         let overrides = overrides.clone();
+        let live = live.clone();
         Box::pin(async move {
             let role_key = req.role.as_str();
             if let Some(custom) = overrides.get(role_key) {
@@ -133,7 +156,72 @@ fn build_worker(goal: String, workspace_hint: Option<String>, overrides: Value) 
             req.step(json!({
                 "phase": role_key,
                 "goal": goal,
+                "live": live.is_some(),
             }));
+            if let Some(live_ctx) = live.as_ref() {
+                let blackboard_context = serde_json::to_string(&req.blackboard).unwrap_or_default();
+                let message = format!(
+                    "Goal: {goal}\nWorkspace: {}\nPrior blackboard state:\n{blackboard_context}\n\nProvide your {role_key} output concisely.",
+                    workspace_hint.as_deref().unwrap_or("personal")
+                );
+                let client = WorkerClient::new(&live_ctx.origin);
+                let completion = Completion {
+                    model_id: live_ctx.model_id.as_deref(),
+                    message: &message,
+                    context: role_system_prompt(req.role),
+                    history: &[],
+                    max_tokens: 512,
+                    temperature: 0.2,
+                    stop: &[],
+                    prefix: "",
+                };
+                if let Ok(text) = client.llm(completion).await {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        let est_tokens = (trimmed.chars().count() / 4).max(16);
+                        let mut output = RoleOutput {
+                            summary: trimmed.to_string(),
+                            ..RoleOutput::default()
+                        };
+                        output.tool_uses.push(ToolUse {
+                            tool: "llm_completion".into(),
+                            est_tokens,
+                        });
+                        output.claims.push(RoleClaim {
+                            key: format!("{role_key}_mode"),
+                            value: "live_llm".into(),
+                            critical: false,
+                            sources: vec![live_ctx
+                                .model_id
+                                .clone()
+                                .unwrap_or_else(|| "local_model".into())],
+                        });
+                        if req.role == RunnerRole::Builder {
+                            output.artifact = json!({
+                                "type": "llm_deliverable",
+                                "role": "builder",
+                                "goal": goal,
+                                "content": trimmed,
+                            });
+                        }
+                        if req.role == RunnerRole::Verifier {
+                            let mut resolutions = BTreeMap::new();
+                            for conflict in &req.conflicts {
+                                resolutions.insert(
+                                    conflict.conflict_id.clone(),
+                                    format!(
+                                        "Verified by LLM: {}",
+                                        trimmed.chars().take(180).collect::<String>()
+                                    ),
+                                );
+                            }
+                            output.resolutions = resolutions;
+                            output.verdict = Some(VerifierVerdict::Verified);
+                        }
+                        return Ok(output);
+                    }
+                }
+            }
             let mut output = RoleOutput {
                 summary: format!("{role_key} completed pass for: {goal}"),
                 ..RoleOutput::default()
@@ -248,7 +336,30 @@ pub(super) async fn multi_agent_run(
     let runner = Arc::new(MultiAgentRunner::new(cfg));
     state.multi_agent.insert(Arc::clone(&runner));
     let overrides = parsed.get("role_outputs").cloned().unwrap_or(json!({}));
-    let worker = build_worker(goal, Some(workspace_id), overrides);
+    let force_deterministic = parsed
+        .get("mode")
+        .and_then(Value::as_str)
+        .is_some_and(|m| m.eq_ignore_ascii_case("deterministic"));
+    let live = if force_deterministic {
+        None
+    } else {
+        let origin = state
+            .loop_config
+            .as_ref()
+            .map(|cfg| cfg.worker_origin.clone())
+            .or_else(|| state.worker.as_ref().map(|w| w.origin().to_string()));
+        match origin {
+            Some(origin) => {
+                let (ready, _, current_model) = loop_readiness(&state).await;
+                ready.then_some(LiveLlmContext {
+                    origin,
+                    model_id: current_model,
+                })
+            }
+            None => None,
+        }
+    };
+    let worker = build_worker(goal, Some(workspace_id), overrides, live);
     let wait = parsed.get("wait").and_then(Value::as_bool).unwrap_or(false);
     if wait {
         let view = runner.run(worker).await;

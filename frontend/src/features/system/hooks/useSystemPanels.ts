@@ -154,19 +154,12 @@ export function useSettingsPanel() {
   const comp = useQuery({ queryKey: ["computerMemory"], queryFn: latticeApi.computerMemory });
   const storage = useQuery({ queryKey: ["brainStorage"], queryFn: latticeApi.brainStorage });
   const backupHealth = useQuery({ queryKey: ["backupHealth"], queryFn: latticeApi.backupHealth });
-  const [dsn, setDsn] = React.useState("");
-  const [schema, setSchema] = React.useState("lattice_brain");
-  const [dockerConsent, setDockerConsent] = React.useState(false);
   const [archivePath, setArchivePath] = React.useState("");
   const [restorePath, setRestorePath] = React.useState("");
   const [archivePassphrase, setArchivePassphrase] = React.useState("");
   const [restoreConfirm, setRestoreConfirm] = React.useState(false);
   const archiveImport = useArchiveImport();
 
-  const docker = useMutation({ mutationFn: (consent: boolean) => latticeApi.dockerPostgres({ consent, dry_run: !consent, port: 5432 }) });
-  const migration = useMutation({
-    mutationFn: () => latticeApi.migratePostgres({ dsn, schema_name: schema || "lattice_brain", dry_run: true }),
-  });
   const archiveCreate = useMutation({
     mutationFn: () => latticeApi.brainArchive({ path: archivePath.trim() || null, passphrase: archivePassphrase }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["backupHealth"] }),
@@ -194,12 +187,6 @@ export function useSettingsPanel() {
     comp,
     storage,
     backupHealth,
-    dsn,
-    setDsn,
-    schema,
-    setSchema,
-    dockerConsent,
-    setDockerConsent,
     archivePath,
     setArchivePath,
     restorePath,
@@ -208,8 +195,6 @@ export function useSettingsPanel() {
     setArchivePassphrase,
     restoreConfirm,
     setRestoreConfirm,
-    docker,
-    migration,
     archiveCreate,
     archiveInspect,
     archiveVerify,
@@ -227,7 +212,6 @@ export function useAdminPanel() {
   const policies = useQuery({ queryKey: ["adminPolicies"], queryFn: latticeApi.adminPolicies });
   const hardening = useQuery({ queryKey: ["adminProductHardening"], queryFn: latticeApi.adminProductHardening });
   const security = useQuery({ queryKey: ["adminSecurity"], queryFn: latticeApi.adminSecurity });
-  const vpc = useQuery({ queryKey: ["vpcStatus"], queryFn: latticeApi.vpcStatus });
 
-  return { summary, users, audit, roles, policies, hardening, security, vpc };
+  return { summary, users, audit, roles, policies, hardening, security };
 }

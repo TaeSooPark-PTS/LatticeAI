@@ -4,15 +4,16 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.5.0 — Peak Local Engine**.
+현재 릴리스: **15.6.0 — Complete Local Studio**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.5.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.6.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.5.x (최신) | 지원 |
+| 15.6.x (최신) | 지원 |
+| 15.5.x | 지원 |
 | 15.4.x | 지원 |
 | 15.3.x | 지원 |
 | 15.1.x | 지원 |
@@ -75,9 +76,9 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 | 비밀번호 해싱 | 버전화 `$scrypt$` | `Result` 반환 `hash_password`(`$scrypt$n=14,r=8,p=1$...`), 레거시 `{salt}:{key}` 검증 호환 유지 |
 | 레이트 리미팅 | 상한 인메모리(`10,000` 키) | 만료 우선·최고령 축출, 뮤텍스 포이즈닝 복구, `check_ip`/`enforce` 통합 HTTP `429` + `Retry-After` |
 | CSRF 보호 | 엄격 Origin 가드 | 구조화된 `CsrfReason` 열거형(`csrf.rs`) 및 중앙 영문 오류 상수(`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
-| 데스크톱 Tauri 포트 & CSP | `PortPolicy::PinnedProduction` (`127.0.0.1:4825`) | 프로덕션 빌드는 포트 `4825`를 엄격 고정하며 충돌 시 조용한 폴백 없이 즉시 실패(fail-fast)하여 `'unsafe-inline'` 없는 CSP 및 `capabilities/default.json`과 오리진 불일치 방지 |
+| 데스크톱 Tauri 포트 & CSP | 제한된 루프백 범위 (`127.0.0.1:4825..=4834`) | 프로덕션 빌드는 `4825`를 우선 사용하되 충돌 시 `4825..=4834` 10개 명시 오리진(`tauri.conf.json` CSP 및 `capabilities/default.json`, `'unsafe-inline'`·와일드카드 없음) 내에서만 폴백 |
 | 관리형 llama.cpp 엔진 | 루프백, 무작위 포트, 실행별 키 | 호스트는 `llama-server`를 `127.0.0.1`의 빈 포트에서 시작하고, 256비트 무작위 키를 명령행이 아닌 `LLAMA_API_KEY`로 넘긴다. 매니페스트나 SHA-256이 맞지 않는 고정 빌드는 실행하지 않는다. `--api-key`를 지원하지 않는 빌드도 실행하지 않는다 |
-| API 키 저장 | 가능 시 OS 키링 | 의도적 평문 비밀 저장 금지 |
+| API 키 저장 | OS 키링(`KeychainSecretStore`) 및 `0600` 원자적 폴백 | 인증 가드된 `POST/DELETE /api/cloud/config`로 관리하며, 비밀 원문은 로그나 API 응답에 절대 노출하지 않음 |
 | 인스톨러 & `/setup/install` | 확인 토큰 및 허용 목록 게이트 | 마스킹된 명령 계획, 로컬 프로세스 감사, 서버 도출 `brew`/`pip`/`uv` 허용 목록만 실행 |
 | 폴더 정리(삭제 파일 정리) | Dry-run | `POST /api/ingestion/folder/prune`은 명시적 `confirm` 시 그래프 서브트리만 제거(디스크 미수정) |
 | Brain 저장소 | SQLite WAL | 단일 라이터 `GraphWriter`; PostgreSQL은 `Planned` |
@@ -102,7 +103,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - **워크스페이스 소유권 강제**: 무결성 복구, 엔티티 병합·롤백, 지식 교정은 모든 대상의 워크스페이스 소유권을 검증해 교차 워크스페이스 요청을 HTTP `403`으로 차단하며, 전역 복구는 명시적 `require_admin` 권한이 필요합니다.
 - **`.latticebrain` 아카이브 암호화**: Rust(`lattice-platform::knowledge::portability::{archive, crypto}`)에서 RFC 7914 `scrypt` 암호문구 또는 X25519 + HKDF-SHA256 수신자 봉인, 상수 시간 MAC 검증(`ct_eq`)이 포함된 Encrypt-then-MAC(`SHA256-CTR` + `HMAC-SHA256`), ZIP 경로 탐색 차단(`validate_zip_entries`)을 수행합니다. 복원 시 세대 에폭을 올려 재시작 없이 즉시 반영됩니다.
 - **아카이브 가져오기 및 복원**: 암호화 아카이브의 기본 가져오기 모드는 병합입니다. 기존 행과 첨부 파일의 내용은 보존되며 충돌은 병합 보고서에 표시됩니다. 교체 적용에는 `confirm: true`가 필요합니다. 미리보기는 현재 저장소 기준의 예상 결과입니다. ZIP 읽기와 쓰기에는 크기 제한이 적용됩니다. 새 파일은 `workspace_exports` 또는 플랫폼 경로 목록 `LATTICEAI_ARCHIVE_EXPORT_ROOTS`에 지정한 기존 디렉터리에 저장됩니다. 복원할 그래프와 첨부 파일은 적용 전에 준비되며 복원 전 백업은 보존됩니다.
-- **데스크톱 및 확장 보안**: Tauri 프로덕션 빌드는 `PortPolicy::PinnedProduction`으로 `127.0.0.1:4825`를 고정해 포트 충돌 시 조용한 `4826+` 스캔 대신 실행 가능한 `gateway_error` 안내로 즉시 실패하며, 게이트웨이 생명주기를 직렬화하고 `'unsafe-inline'` 없는 CSP를 강제합니다. `vscode-extension`은 선택적 Bearer 인증과 TTL 단일 사용 승인 토큰 캐시를 적용하고, `browser-extension`은 포트 `4825` 한정 권한과 승인 결정 비노출 원칙을 유지합니다.
+- **데스크톱 및 확장 보안**: Tauri 프로덕션 빌드는 `127.0.0.1:4825`를 우선 사용하되 충돌 시 제한된 루프백 범위 `127.0.0.1:4825..=4834` 내에서만 폴백(`tauri.conf.json` CSP 및 `capabilities/default.json`에 10개 오리진을 와일드카드 없이 명시하고 `'unsafe-inline'` 금지, 10개 모두 점유 시 `gateway_error`로 fail-closed)하며, 게이트웨이 생명주기를 직렬화합니다. `vscode-extension`은 선택적 Bearer 인증과 TTL 단일 사용 승인 토큰 캐시를 적용하고, `browser-extension`은 포트 `4825` 한정 권한과 승인 결정 비노출 원칙을 유지합니다.
 - **정적 보안 분석 및 공급망 게이트**: Python CI는 Ruff `"BLE"`(포괄적 `except Exception` 금지), McCabe `max-complexity <= 20`, 프로덕션 `S608` SQL 규칙, 최소 범위 Bandit 파일별 예외(`S603`, `S105`, `S108`)를 강제합니다. 모든 GitHub Actions `uses:`는 불변 커밋 SHA로 고정되고, 멀티스테이지 `Dockerfile`은 모든 베이스 이미지를 SHA256 다이제스트로 고정합니다.
 - **신뢰할 수 없는 모델 헤더**: GGUF, safetensors, `config.json` 헤더는 의존성이 가벼운 `lattice-model-manifest` 크레이트가 파싱합니다. 이 크레이트는 할당하기 전에 키·텐서·문자열·배열·헤더 길이를 제한하고 층 수를 1,024개로 묶습니다. 파서는 `cargo-fuzz` 대상(`rust/fuzz`: `gguf_header`, `safetensors_header`, `model_config`)이며, CI가 AddressSanitizer와 디버그 단언을 켜고 대상마다 60초씩 돌립니다. 안정 툴체인의 변이 시험은 풀 리퀘스트마다 모든 잘린 입력과 시드 변이 18,000개를 다시 돌립니다.
 

@@ -17,7 +17,7 @@ pub(crate) async fn parse_document(
     filename: &str,
     bytes: &[u8],
 ) -> Result<Option<Map<String, Value>>, lattice_ingest_core::parse::ParseError> {
-    let native = lattice_ingest_core::parse::native_parse(filename, bytes).await?;
+    let native = lattice_ingest_core::parse::native_parse_full(filename, bytes).await?;
     if native.as_ref().is_some_and(|parsed| {
         parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
     }) {
@@ -70,7 +70,7 @@ pub(crate) async fn file_text(
     parsed.retain(|key, value| {
         matches!(
             key.as_str(),
-            "chars" | "pages" | "paragraphs" | "sheets" | "slides"
+            "chars" | "pages" | "paragraphs" | "sheets" | "slides" | "sections"
         ) && value.as_u64().is_some()
     });
     Ok((text, parsed))

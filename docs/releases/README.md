@@ -6,6 +6,14 @@ Per-version release notes for Lattice AI (`v13.0.0` and later). The rolling summ
 
 | Version | Theme | Note |
 | --- | --- | --- |
+| 15.6.0 | Complete Local Studio | [RELEASE_NOTES_v15.6.0.md](./RELEASE_NOTES_v15.6.0.md) |
+| 15.5.0 | Peak Local Engine | [RELEASE_NOTES_v15.5.0.md](./RELEASE_NOTES_v15.5.0.md) |
+| 15.4.0 | Teach by Example | [RELEASE_NOTES_v15.4.0.md](./RELEASE_NOTES_v15.4.0.md) |
+| 15.3.1 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.3.1.md](./RELEASE_NOTES_v15.3.1.md) |
+| 15.3.0 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.3.0.md](./RELEASE_NOTES_v15.3.0.md) |
+| 15.2.1 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.2.1.md](./RELEASE_NOTES_v15.2.1.md) |
+| 15.2.0 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.2.0.md](./RELEASE_NOTES_v15.2.0.md) |
+| 15.1.0 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.1.0.md](./RELEASE_NOTES_v15.1.0.md) |
 | 15.0.2 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.2.md](./RELEASE_NOTES_v15.0.2.md) |
 | 15.0.1 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.1.md](./RELEASE_NOTES_v15.0.1.md) |
 | 15.0.0 | Native Runtime, Living Studio | [RELEASE_NOTES_v15.0.0.md](./RELEASE_NOTES_v15.0.0.md) |
@@ -38,4 +46,4 @@ Per-version release notes for Lattice AI (`v13.0.0` and later). The rolling summ
 | 13.1.0 | Living Synthesis | [RELEASE_NOTES_v13.1.0.md](RELEASE_NOTES_v13.1.0.md) |
 | 13.0.0 | Sovereign Synthesis | [RELEASE_NOTES_v13.0.0.md](RELEASE_NOTES_v13.0.0.md) |
 
-Public release history and support in this repository cover the `v13.x–v14.x` eras (`13.0.0+`); see [`SECURITY.md`](../../SECURITY.md).
+Public release history and support in this repository cover the `v13.x–v15.x` eras (`13.0.0+`); see [`SECURITY.md`](../../SECURITY.md).

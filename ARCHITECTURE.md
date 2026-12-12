@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 
@@ -28,7 +28,7 @@ flowchart LR
     chat -->|Generate answer| compute
 ```
 
-1. **Add a source.** `lattice-ingest` accepts the import and checks its workspace scope. `lattice-ingest-core` parses the document, produces chunks with source locations, and reuses unchanged chunks on repeat imports. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
+1. **Add a source.** `lattice-ingest` accepts the import, sniffs file formats (including `.hwpx` and `.hwp` 5.0), and checks workspace scope. `lattice-ingest-core` parses full-length documents up to 4,000,000 characters (`native_parse_full`, including pure-Rust OWPML `.hwpx` and OLE2/CFB `.hwp` 5.0 parsers and a 32 MB folder-watch limit across 37 extensions), produces chunks with source locations, and reuses unchanged chunks on repeat imports. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
 2. **Find it.** `lattice-retrieval-engine` answers a keyword query with BM25F locally and holds the vector, hybrid, temporal, reranking, grounding, and context-assembly engines; `lattice-retrieval` serves the HTTP surfaces on top of it. Hybrid search can also use embeddings and graph relationships. `lattice-jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
 3. **Ask about it.** `lattice-chat` retrieves context and generates an answer through the configured model. Grounding checks evaluate claims against sources. The UI displays citations so the reader can inspect the evidence.
 
@@ -61,8 +61,8 @@ flowchart LR
 
 - **Native runtime.** Markdown ingestion and keyword search can run with the Python worker disabled. Rust also handles PDF text extraction, DOCX, XLSX, PPTX, and PDF generation, and text/image embedding and reranking through ONNX Runtime. Speech transcription and PDF parsing are native too. The Python worker is limited to MLX inference on Apple Silicon, and the launcher installs it only when `LATTICEAI_ENABLE_MLX=1` is set. The [worker allowlist](rust/fixtures/worker_allowlist.json) defines the six routes the host can forward. Unloading the last llama.cpp or vLLM model stops the server process the host started.
 - **Approvals.** The host enforces authentication and workspace scope. Changes to existing user files that require approval go through Review Center. Workflow runs persist checkpoints so they can resume after a restart, including steps waiting for approval.
-- **Teaching a task.** `lattice-core::task_spec` stores owner-only, versioned task specs whose revisions activate only after trial cases pass. `lattice-retrieval` serves `/api/brain/task-specs/*` and `/api/brain/whatif/*`, adjudicates fields against source sentences, and checks numbers as exact decimals (`lattice-core::numeric`, `ComputedReceipt`). Active rules are projected as `skill.*` packages that the agent catalog, the harness registry, and MCP read without letting them shadow installed skills. `lattice-render::xlsx` writes multi-sheet workbooks with exact fixed-point cells and an Evidence sheet.
-- **Storage and networking.** SQLite holds the live graph. Local-only is the default network policy. Cloud model use requires opt-in and goes through egress controls. Encrypted `.latticebrain` archives support backup and restore, including the durable-workflow and harness-memory sidecar databases.
+- **Teaching a task & what-if.** `lattice-core::task_spec` stores owner-only, versioned task specs whose revisions activate only after trial cases pass, generalizes owner corrections (units, ISO dates, honorifics, quotes), and rejects obfuscated EN/KO embedded document instructions. `lattice-retrieval` serves `/api/brain/task-specs/*` and `/api/brain/whatif/*`, adjudicates fields against source sentences, and checks numbers as exact decimals (`lattice-core::numeric`, `ComputedReceipt`); Web Studio exposes full authoring in `TaughtTaskStudio` and `WhatIfPanel`. Active rules are projected as `skill.*` packages that the agent catalog, the harness registry, and MCP read without letting them shadow installed skills. `lattice-render::xlsx` writes multi-sheet workbooks with exact fixed-point cells and an Evidence sheet.
+- **Storage and networking.** SQLite holds the live graph. Local-only is the default network policy. Cloud model use requires opt-in, supports Web Studio configuration via `POST/DELETE /api/cloud/config` backed by the OS keychain (`KeychainSecretStore`) with `0600` atomic fallback, and goes through egress controls. Encrypted `.latticebrain` archives support backup and restore, including the durable-workflow and harness-memory sidecar databases.
 
 [Graph schema](docs/kg-schema.md) · [Trust model](docs/TRUST_MODEL.md) · [Model setup](docs/MODEL_POLICY.md) · [Workflow Studio](docs/WORKFLOW_DESIGNER.md)
 

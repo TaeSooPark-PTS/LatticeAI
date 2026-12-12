@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.5.0 — Peak Local Engine** follows the Rust host. On the host, the Rust harness (`ExecContext`, `InferenceGateway`, sealed `HarnessRouter`) is now enabled by default, `llama.cpp` is upgraded to 1.1.1 (build 12977) with multimodal Qwen4 35B A3B (Engram SSD lazy offload and companion `--lora` auto-detection), and Apple Silicon MLX adds multi-turn prompt caching. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.5.0 release notes](../docs/releases/RELEASE_NOTES_v15.5.0.md).
+**15.6.0 — Complete Local Studio** follows the Rust host. On the host, document ingestion now lifts the 50,000-character parse cutoff (`native_parse_full` up to 4,000,000 characters, 32 MB watch ceiling) and adds pure-Rust `.hwpx` and `.hwp` 5.0 extraction; Web Studio adds keychain-backed Cloud API key configuration, full Teach-a-Task authoring, and What-If scenario modeling; and `npm install -g ltcai` automatically hydrates SHA-256-verified release binaries. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.6.0 release notes](../docs/releases/RELEASE_NOTES_v15.6.0.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 
@@ -22,14 +22,17 @@ The extension connects your editor to the same local-first Digital Brain, explic
 
 ## Quick Start
 
-Install and start the Lattice AI workspace:
+Install and start the Lattice AI Rust host using either the Desktop App or the npm CLI:
+
+1. **Desktop App (recommended)**: Download the macOS `.dmg` or Windows installer from [GitHub Releases](https://github.com/TaeSooPark-PTS/LatticeAI/releases) and launch Lattice AI.
+2. **CLI via npm**:
 
 ```bash
-pip install ltcai
-LTCAI
+npm install -g ltcai
+ltcai
 ```
 
-For Apple Silicon local model support:
+Optional Apple Silicon MLX local-model worker:
 
 ```bash
 pip install "ltcai[local]"

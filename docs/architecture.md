@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

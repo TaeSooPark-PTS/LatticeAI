@@ -138,6 +138,7 @@
     "lint:python": "node scripts/run_python.mjs -m ruff format --check . && node scripts/run_python.mjs -m ruff check . && npm run typecheck:python",
     "lint:visual": "for f in tests/visual/*.js tests/visual/*.cjs tests/visual/mock_server/*.cjs; do node --check \"$f\" || exit 1; done && echo 'visual syntax ok'",
     "package:vsix": "node scripts/build_vsix.mjs",
+    "postinstall": "node scripts/postinstall.mjs",
     "publish:all": "npm run release:artifacts && npm run release:validate && npm publish ltcai-$npm_package_version.tgz --access public && node scripts/run_python.mjs -m twine upload --skip-existing dist/ltcai-$npm_package_version.tar.gz dist/ltcai-$npm_package_version-py3-none-any.whl && cd vscode-extension && npm run publish:vscode && npm run publish:openvsx",
     "publish:npm": "npm pack && npm publish ltcai-$npm_package_version.tgz --access public",
     "publish:openvsx": "cd vscode-extension && npm run package:vsix && npm run publish:openvsx",
@@ -170,5 +171,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "15.5.0"
+  "version": "15.6.0"
 }
