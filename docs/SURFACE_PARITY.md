@@ -10,6 +10,12 @@
 > Purpose: **honestly** record how much of the Brain contract each surface provides.
 > This is the reference contract preventing "a different Lattice per app" without overstating capabilities.
 
+## Quote comparison and access boundaries
+
+- In Web Studio and desktop, Tab to the sample import button and press Enter. Check each file's visibility and extraction receipt. Pending OCR and truncated text indicate gaps in evidence. Verify user-entered sources before relying on the exported calculation.
+- Desktop reports startup failure if all ports from 4825 through 4834 are occupied. Copy the selected address from network settings.
+- VS Code confirms destination changes and clears approvals on address or token changes. The browser extension previews capture content and checks permission for the chosen origin on each request.
+
 ## Surface Definitions
 
 | Surface | Entry Point | Role |

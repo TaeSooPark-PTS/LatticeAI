@@ -141,6 +141,8 @@ export function useBrainChat({
     onBrainChange("thinking", 0.96);
     const controller = new AbortController();
     abortRef.current = controller;
+    const scope = useConversationSession.getState().scope.signal;
+    const signal = AbortSignal.any([controller.signal, scope]);
     const commitStreamText = (content: string) => {
       setMessages((items) => {
         const next = [...items];
@@ -158,7 +160,7 @@ export function useBrainChat({
       if (pendingTextRef.current !== null) {
         const pending = pendingTextRef.current;
         pendingTextRef.current = null;
-        commitStreamText(pending);
+        if (!scope.aborted) commitStreamText(pending);
       }
     };
     try {
@@ -170,7 +172,7 @@ export function useBrainChat({
           ...(preferLocalOnly ? { network_mode: "local_only" } : {}),
         },
         {
-          signal: controller.signal,
+          signal,
           onChunk: (_delta, fullText) => {
             if (rafChunkRef.current === null) {
               commitStreamText(fullText);
@@ -277,6 +279,7 @@ export function useBrainChat({
         },
       );
       flushPendingChunk();
+      if (scope.aborted) return;
       if (result.error) {
         setMessages((items) => replaceTrailingAssistant(items, `${t(language, "brain.unavailable")}: ${result.error}`));
         failIngestion("chat", String(result.error));
@@ -323,6 +326,7 @@ export function useBrainChat({
       }
     } catch (error) {
       flushPendingChunk();
+      if (scope.aborted) return;
       const aborted = error instanceof DOMException && error.name === "AbortError";
       setMessages((items) => {
         const next = [...items];

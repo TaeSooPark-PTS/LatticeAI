@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-12. Current release: **15.6.0 — Complete Local Studio**.
+> **Status: canonical** — updated 2026-12-13. Current release: **15.7.0 — Verified Runtime & Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -13,14 +13,14 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 
 | Workflow | File | Triggers | Purpose |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch | 14-job parallel gate: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS matrix, Integration smoke, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`) |
+| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch | 15 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS matrix, Integration smoke, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`) |
 | Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs before tagging, builds and attaches artifacts, and chains CD |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently verifies CI for the exact tagged tree, reuses checksum-verified release artifacts, and publishes idempotently |
 | Visual Smoke | `.github/workflows/visual.yml` | nightly cron, dispatch | Scheduled / on-demand Playwright visual smoke with cached Chromium and fast-path shared-lib check |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + CycloneDX SBOMs |
-| Postgres Integration | `.github/workflows/postgres-integration.yml` | dispatch only | **Skipped / Planned** — retired Python SQLite-to-Postgres live suite guard (`SQLite` is the live default; PostgreSQL live migration is `Planned`) |
+| PostgreSQL planning contract | `.github/workflows/postgres-integration.yml` | Manual dispatch | Rust checks consent, dry runs and overwrite protection. SQLite remains the sole writer. No container starts. |
 
 Every workflow sets `concurrency.group` to `<workflow-file-stem>-${{ github.ref }}`
 and cancels in-progress runs except on `main` (`cancel-in-progress: false` on
@@ -55,8 +55,7 @@ After `frontend` and `test` pass, both run in parallel:
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
-- **`Rust (lint & core crates)` (`rust-core`)**: `cargo xtask layers`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run` + `cargo test --doc` for `lattice-core`, `lattice-retrieval-engine`, `lattice-retrieval`, `lattice-ingest`, `lattice-ingest-core`, `lattice-code-grammar`, `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-jobs`, and `lattice-auth`.
-- **`Rust (agent, platform, chat & host)` (`rust-runtime`)**: `cargo nextest run` + `cargo test --doc` for `lattice-agent`, `lattice-platform-state`, `lattice-platform-knowledge`, `lattice-platform-core`, `lattice-platform`, `lattice-chat`, and `lattice-host`.
+`rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 52 packages run once under nextest and the 51 with doctest targets run once under `cargo test --doc`. Only `xtask` lacks a doctest target.
 
 ### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
@@ -87,14 +86,14 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
 1. **Strict fail-closed CI verification:**
-   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.py` to verify the 14 required jobs, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
+   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 15 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
    - If any check is missing or non-success, the PR branch is behind, or the trees differ, Release and CD stop. Manual releases may use a successful full CI dispatch on the exact `main` SHA.
 2. **Automatic post-CI release & premature-bump protection:**
    - A push to `main` starts `release.yml` directly without a duplicate full CI run.
    - If the commit message contains `[skip release]` or `[no release]`, auto-release is cleanly skipped (`should_release=false`).
    - If `v<version>` already exists on `origin`, ordinary `main` commits are cleanly skipped.
    - Before auto-creating and pushing tag `v<version>`, `verify-ci` runs:
-     - `python3 scripts/bump_version.py <version> --check` (every manifest across Python, npm, Cargo, Tauri, OpenAPI, and VS Code must match),
+     - `cargo xtask bump-version --check` (every manifest across Python, npm, Cargo, Tauri, OpenAPI, and VS Code must match),
      - `node scripts/check_current_release_docs.mjs` (release docs, changelog, and release evidence must match), and
      - `node scripts/check_doc_languages.mjs` (bilingual language purity and 100% EN↔KO parity must pass).
 3. **Zero-duplicate CD (`publish.yml`):**
@@ -105,7 +104,7 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
-Require pull requests and up-to-date branches (`strict: true`). Keep all 14 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+Require pull requests and up-to-date branches (`strict: true`). Keep all 15 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
 
 Required status checks (blocking):
 - `Frontend, extensions & docs`
@@ -117,6 +116,7 @@ Required status checks (blocking):
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
+- `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`
 - `Desktop shell (Linux GTK)`
@@ -135,10 +135,7 @@ Advisory / scheduled checks:
   secrets are unset. Partial configuration fails the build. Developer ID
   builds verify the DMG signature, the mounted app's hardened runtime, the
   stapled notarization ticket, and Gatekeeper assessment.
-- Release checks the producer's SHA-256 file for each artifact before assembling
-  the manifest. CD verifies the exact asset set and runs both package smoke
-  tests and `twine check` on reused and rebuilt artifacts. Reruns backfill
-  missing GitHub Release assets and reject digest conflicts.
+- Release tests installation and startup from the packed npm archive on each target. CD checks the signed inventory of hosts and core packages plus checksums for the full bundle. Missing or changed files stop publication. See [Development](DEVELOPMENT.md) for key rotation and cache recovery.
 - Dependency audits rely on upstream advisory databases (OSV, npm registry); zero findings means no known advisories rather than formal proof of absence.
 
 CI uses Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.

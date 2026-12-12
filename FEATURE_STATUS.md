@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](FEATURE_STATUS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](docs/ko/FEATURE_STATUS.md)
 
-# Lattice AI Feature Status (v15.6.0)
+# Lattice AI Feature Status (v15.7.0)
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 | Capability | Available today |
 | --- | --- |
@@ -13,7 +13,7 @@ Current release: **15.6.0 — Complete Local Studio**.
 | Document generation | Rust generates DOCX, XLSX, PPTX, and PDF files. Workbooks can hold several sheets, exact fixed-point values, and an Evidence sheet. Existing-file edits and deletions go through change proposals. |
 | Teach by example | Create, inspect, and iterate on versioned task specs directly in **Work → Recipes → Taught tasks** (`TaughtTaskStudio`). Owner corrections draft generalized rules (numeric units, ISO dates, honorifics, owner quotes), rules activate only after their trial cases pass, runs pin a revision, and rollback restores the previous active revision. Unsupported fields stay undecided, and obfuscated EN/KO instructions inside documents are refused as rules. Active rules are `skill.*` tools in agents, the harness, and MCP. |
 | What-if and numbers | **Work → Workflows** (`WhatIfPanel`) and `/api/brain/whatif` compute break-even points and rankings with exact decimals, save/load scenarios, and hold back mismatched units or currencies. Grounding normalizes thousands separators, Korean unit multipliers such as ten thousand and hundred million, and accounting negatives, and accepts computed receipts as evidence. |
-| Workflows and agents | Workflow Studio supports visual editing and run inspection. The runtime persists checkpoints, handles approval pauses, and runs role-based multi-agent sessions with live local models via `WorkerClient::llm` and shared blackboard context (falling back cleanly to deterministic mode when no model is loaded). A durable run can hand off to another model through a checksummed checkpoint of completed steps, open questions, evidence, and approval receipts. Weak models get a numbered-menu tool mode that refuses to invent missing arguments. |
+| Workflows and agents | Workflow Studio supports visual editing and run inspection. The runtime persists checkpoints, handles approval pauses, and runs role-based multi-agent sessions with live local models via `WorkerClient::llm` and shared blackboard context (each role reports `live`, `mock`, `unavailable`, or `error`; with no model loaded the run stops as `unavailable` rather than simulating, and only a live verifier citing evidence from live roles can complete a run). A durable run can hand off to another model through a checksummed checkpoint of completed steps, open questions, evidence, and approval receipts. Weak models get a numbered-menu tool mode that refuses to invent missing arguments. |
 | Local and cloud models | Local execution is the default. Cloud use requires opt-in, supports Web Studio API key configuration (`POST/DELETE /api/cloud/config`) backed by the OS keychain with `0600` atomic fallback, and applies [egress and workspace controls](docs/TRUST_MODEL.md). |
 | Import from other tools | Import local Obsidian vaults, Notion exports, Git logs, and exported mail/calendar files. |
 | Image, audio, and video | Opt-in. OCR, vision, transcription, and video processing depend on the configured models or tools. |

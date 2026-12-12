@@ -448,6 +448,11 @@ pub fn service_hybrid_search(
         })
         .collect();
     let mut matches = crate::service::scope_matches(conn, matches, scope)?;
+    if options.weights.is_none()
+        && options.keyword_ranking == crate::keyword::KeywordRanking::Relevance
+    {
+        crate::rerank::rank_source_status(query, &mut matches);
+    }
     matches.truncate(options.limit.clamp(1, 100) as usize);
     let expansion = expand_matches(conn, &mut matches)?;
     for (index, item) in matches.iter_mut().enumerate() {

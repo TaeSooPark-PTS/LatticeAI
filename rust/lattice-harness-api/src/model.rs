@@ -568,7 +568,37 @@ pub struct MemoryPressure {
     pub resident_mb: u64,
 }
 
+pub struct SlotGuard<'a> {
+    slots: &'a dyn SlotManager,
+    lease: Option<SlotLease>,
+}
+
+impl<'a> SlotGuard<'a> {
+    pub fn new(slots: &'a dyn SlotManager, lease: SlotLease) -> Self {
+        Self {
+            slots,
+            lease: Some(lease),
+        }
+    }
+    pub async fn release(mut self) -> HarnessResult<()> {
+        if let Some(lease) = &self.lease {
+            self.slots.release(lease.clone()).await?;
+            self.lease = None;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(lease) = self.lease.take() {
+            self.slots.abandon(lease);
+        }
+    }
+}
+
 pub trait SlotManager: Send + Sync {
+    fn abandon(&self, lease: SlotLease);
     fn acquire<'a>(&'a self, request: SlotRequest) -> BoxFuture<'a, HarnessResult<SlotLease>>;
     fn release<'a>(&'a self, lease: SlotLease) -> BoxFuture<'a, HarnessResult<()>>;
     fn pressure(&self) -> MemoryPressure;

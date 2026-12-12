@@ -105,8 +105,19 @@ impl MlxClient {
     }
 
     async fn call(&self, path: &str, body: &Value, timeout: Duration) -> Result<Value, String> {
+        self.call_scoped(path, body, timeout, "").await
+    }
+
+    async fn call_scoped(
+        &self,
+        path: &str,
+        body: &Value,
+        timeout: Duration,
+        scope: &str,
+    ) -> Result<Value, String> {
         let response = self
             .post(path, body, timeout)?
+            .header("x-lattice-cache-scope", scope)
             .send()
             .await
             .map_err(|error| format!("MLX worker request failed: {error}"))?;
@@ -160,8 +171,20 @@ impl MlxClient {
     }
 
     pub async fn generate(&self, prompt: &MlxPrompt) -> Result<String, String> {
+        self.generate_scoped(prompt, "").await
+    }
+    pub(super) async fn generate_scoped(
+        &self,
+        prompt: &MlxPrompt,
+        scope: &str,
+    ) -> Result<String, String> {
         let value = self
-            .call("/mlx/generate", &prompt.body(), Duration::from_secs(1800))
+            .call_scoped(
+                "/mlx/generate",
+                &prompt.body(),
+                Duration::from_secs(1800),
+                scope,
+            )
             .await?;
         Ok(value
             .get("text")
@@ -173,10 +196,20 @@ impl MlxClient {
     pub async fn stream(
         &self,
         prompt: &MlxPrompt,
+        on_text: impl FnMut(String) -> bool,
+    ) -> Result<(), String> {
+        self.stream_scoped(prompt, "", on_text).await
+    }
+
+    pub(super) async fn stream_scoped(
+        &self,
+        prompt: &MlxPrompt,
+        scope: &str,
         mut on_text: impl FnMut(String) -> bool,
     ) -> Result<(), String> {
         let mut response = self
             .post("/mlx/stream", &prompt.body(), Duration::from_secs(1800))?
+            .header("x-lattice-cache-scope", scope)
             .send()
             .await
             .map_err(|error| format!("MLX worker request failed: {error}"))?;

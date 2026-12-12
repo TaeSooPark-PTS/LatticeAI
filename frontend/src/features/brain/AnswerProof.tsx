@@ -415,6 +415,8 @@ const PROVENANCE_KEYS = [
   "filename",
   "conversation_id",
   "provenance_id",
+  "section_number", "paragraph_index", "table_index", "row_start", "row_end",
+  "column_index", "cell_range", "cell_address", "page_number", "ocr_status", "extraction", "char_limit",
 ];
 
 export function parseSourceNode(data: unknown): SourceNode | null {
@@ -423,7 +425,7 @@ export function parseSourceNode(data: unknown): SourceNode | null {
   if (!node) return null;
   const metadata = isRecord(node.metadata) ? node.metadata : {};
   const provenance = PROVENANCE_KEYS.flatMap((key) => {
-    const value = textValue(metadata, [key]);
+    const value = typeof metadata[key] === "number" ? String(metadata[key]) : textValue(metadata, [key]);
     return value ? [{ key, value }] : [];
   });
   return {

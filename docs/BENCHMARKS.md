@@ -120,6 +120,24 @@ not parse.
   statistical population. For real numbers on a specific model, use `live` mode.
 
 
+## Native retrieval and cancellation checks
+
+With the unchanged v1 dataset and `ValidFrom`, the deterministic chat path scored 1.000000 Recall@5, 0.918683 MRR and 0.927078 NDCG@10. Conflict Recall@5 reached 1.000000 and ambiguous MRR reached 0.885417. The ranker discounts provisional titles for ordinary queries. For disagreements it uses a matching parenthetical alias to surface a corresponding draft already in the scoped results. Grounding and temporal exclusion remain separate checks.
+
+For an offline comparison, replace both model directories below with installed ONNX bundles containing SHA-256 manifests. Use an empty output directory for each run.
+
+```bash
+cd rust
+LATTICE_NEURAL_EVAL_DIR="$PWD/target/neural-$(date +%s)" \
+LATTICE_EVAL_EMBEDDER=/models/embedding \
+LATTICE_EVAL_RERANKER=/models/reranker \
+cargo test --locked --release -p lattice-rag --test neural_onnx run_verified_onnx -- --ignored --exact
+```
+
+The runner writes embedding inputs, `embeddings.json`, `candidates.json`, `rerank_scores.json` and `report.json`. Compare hash, neural and reranked scores separately for each timestamp mode, model digest, dimension and provider. Missing models fail at verification. Keep the existing index until 14 consecutive valid runs on the same hardware support separate neural thresholds. The generated ONNX fixture only checks the pipeline.
+
+From the repository root, set `LATTICE_MLX_SOAK_SECONDS=28800` when running `python -m pytest tests/unit/test_mlx_worker_engine.py -k cancellation_soak` for an eight-hour synthetic slow-consumer run. Run `cargo test -p lattice-engine --test sidecar_soak` from `rust/` on a Unix runner with private sockets. Measure idle RSS and queue depth separately on real hardware.
+
 ## Real-model retrieval evaluation (v14.4.0)
 
 Measured on `datasets/rag_eval_v1.json` (`rag-eval-v1.0.0`, 40 documents, 320 queries, 248 answerable), Apple Silicon (MPS), `sentence-transformers` 6.3.0, `transformers` 5.24.1, `torch` 2.15.0. Workspace boundary leaks were 0 and the superseded exclusion rate 1.0 in all six runs.

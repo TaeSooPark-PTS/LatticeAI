@@ -1,15 +1,87 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use lattice_governance_core::policy::PolicyConfig;
 
 pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
 pub const LEGACY_INFERENCE_ENV: &str = "LATTICEAI_LEGACY_INFERENCE";
+pub const HOME_ENV: &str = "HOME";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InferencePath {
+    Gateway,
+    LegacyDirect,
+    HarnessDisabled,
+}
+
+impl InferencePath {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gateway => "gateway",
+            Self::LegacyDirect => "legacy_direct",
+            Self::HarnessDisabled => "harness_disabled",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewaySettings {
+    legacy_inference: bool,
+    harness_switch_off: bool,
+    home_dir: PathBuf,
+}
+
+impl GatewaySettings {
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let legacy = lookup(LEGACY_INFERENCE_ENV);
+        let harness = lookup(HARNESS_ENV);
+        Self {
+            legacy_inference: flag_value(legacy.as_deref()),
+            harness_switch_off: !harness_enabled_from_values(None, harness.as_deref()),
+            home_dir: lookup(HOME_ENV)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("/")),
+        }
+    }
+
+    pub fn from_env() -> Self {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    pub fn current() -> &'static Self {
+        static SNAPSHOT: OnceLock<GatewaySettings> = OnceLock::new();
+        SNAPSHOT.get_or_init(Self::from_env)
+    }
+
+    pub fn harness_enabled(&self) -> bool {
+        !self.legacy_inference && !self.harness_switch_off
+    }
+
+    pub fn inference_path(&self) -> InferencePath {
+        if self.legacy_inference {
+            InferencePath::LegacyDirect
+        } else if self.harness_switch_off {
+            InferencePath::HarnessDisabled
+        } else {
+            InferencePath::Gateway
+        }
+    }
+
+    pub fn home_dir(&self) -> &Path {
+        &self.home_dir
+    }
+
+    pub fn harness(
+        &self,
+        data_dir: impl Into<PathBuf>,
+        workspace_root: impl Into<PathBuf>,
+    ) -> HarnessSettings {
+        HarnessSettings::new(data_dir, workspace_root).with_home_dir(self.home_dir.clone())
+    }
+}
 
 pub fn flag_from_env() -> bool {
-    harness_enabled_from_values(
-        std::env::var(LEGACY_INFERENCE_ENV).ok().as_deref(),
-        std::env::var(HARNESS_ENV).ok().as_deref(),
-    )
+    GatewaySettings::current().harness_enabled()
 }
 
 pub fn harness_enabled_from_values(legacy_raw: Option<&str>, harness_raw: Option<&str>) -> bool {
@@ -39,9 +111,7 @@ pub struct HarnessSettings {
 
 impl HarnessSettings {
     pub fn new(data_dir: impl Into<PathBuf>, workspace_root: impl Into<PathBuf>) -> Self {
-        let home_dir = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home_dir = GatewaySettings::current().home_dir().to_path_buf();
         let data_dir = data_dir.into();
         Self {
             brain_dir: data_dir.join("brain"),
@@ -79,6 +149,66 @@ pub fn physical_memory_mb() -> u64 {
 
 fn physical_memory_bytes() -> Option<u64> {
     lattice_sys::total_memory_bytes()
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use std::collections::BTreeMap;
+
+    use super::{GatewaySettings, HarnessSettings, InferencePath};
+
+    fn settings(pairs: &[(&str, &str)]) -> GatewaySettings {
+        let values: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        GatewaySettings::from_lookup(|name| values.get(name).cloned())
+    }
+
+    #[test]
+    fn the_default_routes_every_call_through_the_gateway() {
+        let defaults = settings(&[]);
+        assert!(defaults.harness_enabled());
+        assert_eq!(defaults.inference_path(), InferencePath::Gateway);
+        assert_eq!(defaults.inference_path().as_str(), "gateway");
+        assert_eq!(defaults.home_dir(), std::path::Path::new("/"));
+    }
+
+    #[test]
+    fn both_compatibility_switches_keep_working_during_the_verification_window() {
+        let legacy = settings(&[("LATTICEAI_LEGACY_INFERENCE", "1")]);
+        assert!(!legacy.harness_enabled());
+        assert_eq!(legacy.inference_path(), InferencePath::LegacyDirect);
+        let off = settings(&[("LATTICEAI_HARNESS", "off")]);
+        assert!(!off.harness_enabled());
+        assert_eq!(off.inference_path(), InferencePath::HarnessDisabled);
+        let both = settings(&[
+            ("LATTICEAI_HARNESS", "0"),
+            ("LATTICEAI_LEGACY_INFERENCE", "1"),
+        ]);
+        assert_eq!(both.inference_path(), InferencePath::LegacyDirect);
+        let ignored = settings(&[("LATTICEAI_LEGACY_INFERENCE", "true")]);
+        assert!(ignored.harness_enabled());
+    }
+
+    #[test]
+    fn the_process_snapshot_is_read_once_and_shared() {
+        let first = GatewaySettings::current();
+        let second = GatewaySettings::current();
+        assert!(std::ptr::eq(first, second));
+        assert_eq!(super::flag_from_env(), first.harness_enabled());
+    }
+
+    #[test]
+    fn harness_settings_take_their_home_from_the_snapshot() {
+        let explicit = settings(&[("HOME", "/home/alice")]);
+        let harness = explicit.harness("/data", "/work");
+        assert_eq!(
+            harness,
+            HarnessSettings::new("/data", "/work").with_home_dir("/home/alice")
+        );
+        assert_eq!(harness.brain_dir, std::path::PathBuf::from("/data/brain"));
+    }
 }
 
 #[cfg(all(test, any(unix, windows)))]

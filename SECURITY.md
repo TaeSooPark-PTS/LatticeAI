@@ -5,17 +5,18 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.6.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.7.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.6.x (latest) | Supported |
+| 15.7.x (latest) | Supported |
+| 15.6.x | Supported |
 | 15.5.x | Supported |
 | 15.4.x | Supported |
 | 15.3.x | Supported |

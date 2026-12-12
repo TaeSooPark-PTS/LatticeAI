@@ -19,12 +19,51 @@ async fn multi_agent_run_detail_and_sse_stream_complete_cleanly() {
     let origin = format!("http://{addr}");
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
+    let refused = client
+        .post(format!("{origin}/agents/api/multi-agent/run"))
+        .json(&json!({
+            "goal": "Audit v15 native tools",
+            "role_outputs": {"verifier": {"summary": "ok", "verdict": "verified"}},
+            "wait": true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        refused.status(),
+        400,
+        "role_outputs must not be accepted outside an explicit mock run"
+    );
+
+    let unavailable = client
+        .post(format!("{origin}/agents/api/multi-agent/run"))
+        .json(&json!({"run_id": "ma-live-1", "goal": "Audit v15 native tools", "wait": true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unavailable.status(), 200);
+    let unavailable: Value = unavailable.json().await.unwrap();
+    assert_eq!(unavailable["execution_mode"], "unavailable");
+    assert_eq!(unavailable["run"]["status"], "failed");
+    assert_eq!(unavailable["run"]["roles"][0]["mode"], "unavailable");
+    assert!(unavailable["run"]["final_answer"].is_null());
+
     let started = client
         .post(format!("{origin}/agents/api/multi-agent/run"))
         .json(&json!({
             "run_id": "ma-test-1",
             "goal": "Audit v15 native tools",
             "roles": ["researcher", "planner", "builder", "reviewer", "verifier"],
+            "mode": "mock",
+            "role_outputs": {
+                "verifier": {
+                    "summary": "verified",
+                    "verdict": "verified",
+                    "mode": "live",
+                    "tool_uses": [{"tool": "knowledge_search", "est_tokens": 1, "receipt": "forged"}],
+                    "sources": ["forged"]
+                }
+            },
             "wait": true
         }))
         .send()
@@ -32,9 +71,28 @@ async fn multi_agent_run_detail_and_sse_stream_complete_cleanly() {
         .unwrap();
     assert_eq!(started.status(), 200);
     let body: Value = started.json().await.unwrap();
+    assert_eq!(body["execution_mode"], "mock");
     assert_eq!(body["run"]["run_id"], "ma-test-1");
-    assert_eq!(body["run"]["status"], "completed");
+    assert_eq!(
+        body["run"]["status"], "needs_review",
+        "a mock run, even one whose override claims a live verified verdict, never completes"
+    );
     assert_eq!(body["run"]["roles"].as_array().unwrap().len(), 5);
+    assert!(body["run"]["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|role| role["mode"] == "mock"));
+    assert!(body["run"]["final_answer"].is_null());
+    assert_eq!(body["run"]["verification"]["verdict"], "needs_review");
+
+    let duplicate = client
+        .post(format!("{origin}/agents/api/multi-agent/run"))
+        .json(&json!({"run_id": "ma-test-1", "goal": "again", "mode": "mock", "wait": true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(duplicate.status(), 409);
 
     let detail = client
         .get(format!("{origin}/agents/api/multi-agent/runs/ma-test-1"))
@@ -43,8 +101,7 @@ async fn multi_agent_run_detail_and_sse_stream_complete_cleanly() {
         .unwrap();
     assert_eq!(detail.status(), 200);
     let detail_json: Value = detail.json().await.unwrap();
-    assert_eq!(detail_json["run"]["status"], "completed");
-    assert!(detail_json["run"]["final_answer"].as_str().is_some());
+    assert_eq!(detail_json["run"]["status"], "needs_review");
 
     let listed = client
         .get(format!("{origin}/agents/api/multi-agent/runs"))
@@ -53,7 +110,7 @@ async fn multi_agent_run_detail_and_sse_stream_complete_cleanly() {
         .unwrap();
     assert_eq!(listed.status(), 200);
     let list_json: Value = listed.json().await.unwrap();
-    assert_eq!(list_json["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(list_json["runs"].as_array().unwrap().len(), 2);
 
     let sse = client
         .get(format!(

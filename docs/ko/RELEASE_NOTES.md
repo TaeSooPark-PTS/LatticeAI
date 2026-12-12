@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.7.0 - Verified Runtime & Studio] (2026-12-13)
+
+- 릴리스 CI·npm 호스트 설치·Linux 크레이트 커버리지: `scripts/verify_release_ci.mjs`가 체크아웃 트리 SHA 일치와 전체 CI 시도를 검증하고, `scripts/postinstall.mjs`와 `bin/ltcai.js`가 서명된 호스트 매니페스트와 버전별 캐시를 적용하며, `scripts/check_rust_ci.mjs`로 Linux 52/52 크레이트 커버리지를 검증하고 `dependency-audit.yml` SBOM과 `release.yml` Windows 서명 검사를 강화했습니다.
+- 멀티 에이전트 격리·근거 기반 검증·클라우드 키 보안: `multi_agent_registry.rs`가 소유자/워크스페이스 고정 및 500ms SSE 해지를 적용하고, `multi_agent_verify.rs`가 역할 실행 모드 분리 및 근거·출처·도구 영수증·충돌 해결을 검증하며, `keyref.rs`가 키체인 재읽기 검증·명시적 파일 폴백(`0600`)·직렬화 저장·키 미승계·비밀 없는 `key_storage` 상태를 제공합니다.
+- 실행 컨텍스트 통합·대형 모듈 분리·추론 거버넌스: `ExecContext`/`InferencePort` 주입과 불변 설정을 통합하고, `servers.rs`·`runtime_api.rs`·`orchestrator.rs`를 1,000줄 미만으로 분리했으며, 토큰/비용/KV 메모리 거버넌스와 100회 취소 복구 테스트를 추가했습니다.
+- 한국어 수집·검색 품질·Studio UX: 합성 `.hwp`/`.hwpx` 코퍼스와 퍼징 타겟을 추가하고, 320개 질의 검색 Recall@5 `1.000`·MRR `0.919`(유출 0건) 및 오프라인 ONNX 평가를 연결했으며, Studio 잘림·OCR 대기·규칙 실패·XLSX 근거 시트·키보드 전용 제어 및 동의 기반 PostgreSQL 계획을 구현했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.7.0.md).
+
 # [v15.6.0 - Complete Local Studio] (2026-12-12)
 
 - 장문 문서 전체 파싱 및 네이티브 `.hwpx`/`.hwp`: `native_parse_full`(`4,000,000`자 상한, `64 MiB` 입력 한도, `truncated` 메타데이터, PDF 전체 페이지 추출)로 50,000자 하드 절단을 해제하고, `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가했으며, 37개 감시 확장자의 기본 파일 상한을 `32 MB`로 상향하고 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
@@ -273,10 +282,11 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.6.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.7.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 
+- [v15.7.0 - Verified Runtime & Studio](./releases/RELEASE_NOTES_v15.7.0.md)
 - [v15.6.0 - Complete Local Studio](./releases/RELEASE_NOTES_v15.6.0.md)
 - [v15.5.0 - Peak Local Engine](./releases/RELEASE_NOTES_v15.5.0.md)
 - [v15.4.0 - Teach by Example](./releases/RELEASE_NOTES_v15.4.0.md)

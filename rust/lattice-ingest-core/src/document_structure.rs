@@ -33,6 +33,9 @@ pub trait OcrVisionProvider: Send + Sync {
     ) -> Option<OcrVisionObservation>;
 }
 
+pub const OCR_NEEDS_RECOGNITION: &str = "needs_recognition";
+pub const OCR_RECOGNIZED: &str = "recognized";
+
 #[derive(Debug, Clone, Default)]
 pub struct DocumentStructurePlan {
     pub structure: Map<String, Value>,
@@ -53,6 +56,7 @@ pub fn extract_document_structure(
     let lower_name = filename.to_lowercase();
 
     let mut page_count = 0usize;
+    let mut ocr_pending_pages: Vec<u64> = Vec::new();
     if let Some(pages) = extracted.get("pages").and_then(Value::as_array) {
         for (idx, page) in pages.iter().enumerate() {
             let page_num = page
@@ -80,13 +84,21 @@ pub fn extract_document_structure(
 
             let garbled = page.get("layer").and_then(Value::as_str) == Some("scanned");
             if preview.is_empty() || garbled {
+                let mut status = OCR_NEEDS_RECOGNITION;
                 if let Some(provider) = ocr_provider {
                     let mut img_req = Map::new();
                     img_req.insert("page".into(), json!(page_num));
                     img_req.insert("scanned_page".into(), json!(true));
                     if let Some(obs) = provider.describe_or_ocr(filename, mime_type, &img_req) {
                         plan.multimodal_observations.push(obs);
+                        status = OCR_RECOGNIZED;
                     }
+                }
+                if status == OCR_NEEDS_RECOGNITION {
+                    ocr_pending_pages.push(page_num);
+                }
+                if let Some(node) = plan.structure_nodes.last_mut() {
+                    node.payload.insert("ocr_status".into(), json!(status));
                 }
             }
         }
@@ -188,13 +200,20 @@ pub fn extract_document_structure(
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("Table {}", idx + 1));
             let page_num = tbl.get("page").and_then(Value::as_u64).map(|n| n as u32);
+            let section_num = tbl.get("section").and_then(Value::as_u64);
             if let Some(rows) = tbl.get("rows").and_then(Value::as_array) {
-                let chunks = build_table_chunks_from_json_rows(
+                let mut chunks = build_table_chunks_from_json_rows(
                     &label,
                     rows,
                     tbl.get("caption").and_then(Value::as_str),
                     page_num,
                 );
+                for chunk in &mut chunks {
+                    chunk.fields.insert("table_index".into(), json!(idx + 1));
+                    if let Some(section) = section_num {
+                        chunk.fields.insert("section_number".into(), json!(section));
+                    }
+                }
                 if !chunks.is_empty() {
                     table_count += 1;
                     plan.table_chunks.extend(chunks);
@@ -339,6 +358,26 @@ pub fn extract_document_structure(
         "ocr_applied".into(),
         json!(!plan.multimodal_observations.is_empty()),
     );
+    plan.structure
+        .insert("ocr_pending_pages".into(), json!(ocr_pending_pages));
+    for key in [
+        "sections",
+        "truncated",
+        "char_limit",
+        "extraction",
+        "expanded_bytes",
+        "damaged_sections",
+        "merged_cells",
+    ] {
+        if let Some(value) = extracted.get(key) {
+            let name = if key == "sections" {
+                "section_count"
+            } else {
+                key
+            };
+            plan.structure.insert(name.into(), value.clone());
+        }
+    }
 
     plan
 }

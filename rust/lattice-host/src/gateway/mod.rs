@@ -1,5 +1,6 @@
 pub mod agent_bind;
 pub mod agent_catalog;
+pub mod agent_inference;
 pub mod harness;
 pub mod isolation;
 pub mod metrics;
@@ -68,6 +69,7 @@ pub struct GatewayState {
     product: Option<Arc<onedoor::OneDoorState>>,
     allowlist: Option<Arc<allowlist::Allowlist>>,
     harness_enabled: bool,
+    settings: &'static lattice_gateway_core::settings::GatewaySettings,
     harness: Option<Arc<harness::HarnessRuntime>>,
     supervisor: Option<Supervisor>,
     exec: Arc<exec_layer::RequestExecState>,
@@ -100,11 +102,17 @@ impl GatewayState {
             observed_posture: Mutex::new(None),
             product: None,
             allowlist: None,
-            harness_enabled: lattice_gateway_core::settings::flag_from_env(),
+            harness_enabled: lattice_gateway_core::settings::GatewaySettings::current()
+                .harness_enabled(),
+            settings: lattice_gateway_core::settings::GatewaySettings::current(),
             harness: None,
             supervisor: None,
             exec: Arc::new(exec_layer::RequestExecState::new()),
         })
+    }
+
+    pub fn settings(&self) -> &'static lattice_gateway_core::settings::GatewaySettings {
+        self.settings
     }
 
     pub fn with_supervisor(mut self, supervisor: Supervisor) -> Self {

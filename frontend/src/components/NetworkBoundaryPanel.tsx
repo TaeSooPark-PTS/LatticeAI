@@ -42,6 +42,7 @@ export function NetworkBoundaryPanel() {
   const qc = useQueryClient();
   const language = useAppStore((state) => state.language);
   const workspaceId = useAppStore((state) => state.workspaceId);
+  const origin = useAppStore((store) => store.apiBase) || window.location.origin;
   const [selected, setSelected] = React.useState<string | null>(null);
   const [acknowledged, setAcknowledged] = React.useState(false);
   const [probe, setProbe] = React.useState("");
@@ -94,6 +95,16 @@ export function NetworkBoundaryPanel() {
     ? preview.data.data
     : undefined;
 
+  const connection = (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <label className="min-w-0">
+        {t(language, "system.network.serverAddress")}
+        <input className="ml-1 max-w-full rounded border bg-background px-2 py-1" readOnly value={origin} onFocus={(event) => event.currentTarget.select()} />
+      </label>
+      <Button size="sm" variant="outline" onClick={() => void state.refetch()}>{t(language, "system.network.retry")}</Button>
+    </div>
+  );
+
   if (state.isLoading) {
     return (
       <Card>
@@ -114,6 +125,7 @@ export function NetworkBoundaryPanel() {
           <CardTitle>{t(language, "system.network.title")}</CardTitle>
         </CardHeader>
         <CardContent>
+          {connection}
           <EmptyState title={t(language, "ui.requestUnavailable")} detail={state.data?.error} />
         </CardContent>
       </Card>
@@ -137,6 +149,7 @@ export function NetworkBoundaryPanel() {
         <CardDescription>{t(language, "system.network.hint")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        {connection}
         <p className="text-sm text-muted-foreground">
           {t(language, "system.network.current")}:{" "}
           <strong data-testid="network-boundary-active">

@@ -27,7 +27,26 @@ export async function activate(context: vscode.ExtensionContext) {
   });
   setExtensionVersion(String(context.extension.packageJSON?.version || ""));
 
-  const client = new LatticeAIClient(serverUrl(), await savedAuthToken(context.secrets));
+  const confirmServer = async (address: string) => {
+    let url: URL;
+    try {
+      url = new URL(address);
+    } catch {
+      return false;
+    }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return false;
+    const accept = "Connect";
+    return await vscode.window.showWarningMessage(
+      "Allow Lattice AI to send workspace requests and the saved token to " + url.origin + "?",
+      { modal: true }, accept,
+    ) === accept && address === serverUrl();
+  };
+  const initial = serverUrl();
+  if (initial !== "http://localhost:4825" && !await confirmServer(initial)) {
+    vscode.window.showWarningMessage("Lattice AI is disconnected. Check the server URL and reload the window.");
+    return;
+  }
+  const client = new LatticeAIClient(initial, await savedAuthToken(context.secrets));
   setClient(client);
   const drafts = new FileProposals();
   registerStudioTrees(context, client, drafts);
@@ -41,9 +60,15 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.languages.registerCodeActionsProvider([{ scheme: "file" }, { scheme: "untitled" }, { scheme: "vscode-remote" }], new BrainCodeActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
-    vscode.workspace.onDidChangeConfiguration((event) => {
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration("ltcai.serverUrl")) {
-        client.setBaseUrl(serverUrl());
+        const next = serverUrl();
+        client.setBaseUrl("");
+        if (!await confirmServer(next)) {
+          vscode.window.showWarningMessage("Lattice AI is disconnected. Review the server URL to reconnect.");
+          return;
+        }
+        client.setBaseUrl(next);
         void refreshSyncStatus(false);
         void vscode.commands.executeCommand("ltcai.refreshReview");
       }

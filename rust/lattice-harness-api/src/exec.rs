@@ -71,7 +71,42 @@ pub struct BudgetCell {
     wall_deadline_ms: AtomicU64,
 }
 
+pub struct TokenReservation<'a> {
+    budget: &'a BudgetCell,
+    held: u64,
+}
+
+impl TokenReservation<'_> {
+    pub fn settle(mut self, used: u64) -> HarnessResult<()> {
+        if used > self.held {
+            let extra = used - self.held;
+            self.held = 0;
+            self.budget.consume_tokens(extra)?;
+        } else {
+            self.held -= used;
+        }
+        Ok(())
+    }
+}
+impl Drop for TokenReservation<'_> {
+    fn drop(&mut self) {
+        if self.held != 0 {
+            self.budget
+                .tokens_left
+                .fetch_add(self.held, Ordering::AcqRel);
+        }
+    }
+}
+
 impl BudgetCell {
+    pub fn reserve_tokens(&self, amount: u64) -> HarnessResult<TokenReservation<'_>> {
+        let left = self.consume_tokens(amount)?;
+        Ok(TokenReservation {
+            budget: self,
+            held: if left == u64::MAX { 0 } else { amount },
+        })
+    }
+
     pub fn new(tokens: u64, tool_calls: u32, wall_deadline_ms: u64) -> Self {
         Self {
             tokens_left: AtomicU64::new(tokens),
@@ -388,7 +423,7 @@ impl ResourcePort for AtomicResourcePort {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Ports {
     pub inference: Option<Arc<dyn InferencePort>>,
     pub tools: Option<Arc<dyn ToolRegistry>>,
@@ -411,6 +446,52 @@ struct ExecInner {
     ports: Arc<Ports>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunScope {
+    pub ids: ExecIds,
+    pub principal: Principal,
+    pub workspace: WorkspaceScope,
+    pub deadline: Option<Instant>,
+}
+
+impl RunScope {
+    pub fn new(
+        run_id: impl Into<String>,
+        label: impl Into<String>,
+        principal: Principal,
+        workspace: WorkspaceScope,
+    ) -> Self {
+        let run_id = run_id.into();
+        Self {
+            ids: ExecIds {
+                run_id: RunId::new(run_id.clone()),
+                session_id: run_id,
+                label: label.into(),
+            },
+            principal,
+            workspace,
+            deadline: None,
+        }
+    }
+
+    pub fn with_session(mut self, session_id: impl Into<String>) -> Self {
+        self.ids.session_id = session_id.into();
+        self
+    }
+
+    pub fn with_deadline(mut self, deadline: Option<Instant>) -> Self {
+        self.deadline = deadline;
+        self
+    }
+
+    pub fn bind(self, parent: Option<&ExecContext>, priority: Priority) -> ExecContext {
+        match parent {
+            Some(parent) => parent.narrow(self),
+            None => ExecContext::detached(self, priority),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ExecContext {
     inner: Arc<ExecInner>,
@@ -425,6 +506,18 @@ pub struct ExecContextInit {
     pub budget: Arc<BudgetCell>,
     pub trace: Arc<dyn TraceSink>,
     pub ports: Arc<Ports>,
+}
+
+impl std::fmt::Debug for ExecContext {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ExecContext")
+            .field("ids", &self.inner.ids)
+            .field("principal", &self.inner.principal)
+            .field("workspace", &self.inner.workspace)
+            .field("priority", &self.inner.priority)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ExecContext {
@@ -452,6 +545,48 @@ impl ExecContext {
         }
     }
 
+    pub fn detached(scope: RunScope, priority: Priority) -> Self {
+        Self::new(ExecContextInit {
+            ids: scope.ids,
+            principal: scope.principal,
+            workspace: scope.workspace,
+            priority,
+            deadline: scope.deadline,
+            budget: Arc::new(BudgetCell::unlimited()),
+            trace: Arc::new(RecentTraceSink::new(64)),
+            ports: Arc::new(Ports::default()),
+        })
+    }
+
+    pub fn narrow(&self, scope: RunScope) -> Self {
+        let deadline = match (self.inner.deadline, scope.deadline) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        Self::with_cancel(
+            ExecContextInit {
+                ids: scope.ids,
+                principal: scope.principal,
+                workspace: scope.workspace,
+                priority: self.inner.priority,
+                deadline,
+                budget: Arc::clone(&self.inner.budget),
+                trace: Arc::clone(&self.inner.trace),
+                ports: Arc::clone(&self.inner.ports),
+            },
+            self.inner.cancel.child(),
+        )
+    }
+
+    pub fn scope(&self) -> RunScope {
+        RunScope {
+            ids: self.inner.ids.clone(),
+            principal: self.inner.principal.clone(),
+            workspace: self.inner.workspace.clone(),
+            deadline: self.inner.deadline,
+        }
+    }
+
     pub fn ids(&self) -> &ExecIds {
         &self.inner.ids
     }
@@ -476,6 +611,73 @@ impl ExecContext {
         self.inner
             .deadline
             .map(|d| d.saturating_duration_since(Instant::now()))
+    }
+
+    pub fn with_inference(&self, port: Arc<dyn InferencePort>) -> Self {
+        let mut ports = self.ports().clone();
+        ports.inference = Some(port);
+        Self::with_cancel(
+            ExecContextInit {
+                ids: self.ids().clone(),
+                principal: self.principal().clone(),
+                workspace: self.workspace().clone(),
+                priority: self.priority(),
+                deadline: self.deadline(),
+                budget: self.shared_budget(),
+                trace: Arc::clone(&self.inner.trace),
+                ports: Arc::new(ports),
+            },
+            self.cancel_handle(),
+        )
+    }
+
+    pub async fn generate(
+        &self,
+        generation: crate::model::GenerationRequest,
+        task: TaskClass,
+    ) -> HarnessResult<GenerationResponse> {
+        use crate::context::{ContextCategory, Stability};
+        self.check()?;
+        if generation
+            .run_id
+            .as_ref()
+            .is_some_and(|id| id != &self.ids().run_id)
+        {
+            return Err(HarnessError::invalid("generation belongs to another run"));
+        }
+        let segments = generation
+            .messages
+            .into_iter()
+            .enumerate()
+            .map(|(index, message)| PromptSegment {
+                category: ContextCategory::History,
+                stability: if index < generation.stable_prefix_messages {
+                    Stability::SessionStable
+                } else {
+                    Stability::TurnVolatile
+                },
+                message,
+            })
+            .collect();
+        let request = InferenceRequest {
+            model: Some(generation.model),
+            task,
+            segments,
+            tools: generation.tools,
+            constraint: generation.constraint,
+            reasoning: ReasoningControl::Auto,
+            max_tokens: generation.sampling.max_tokens,
+            stop: generation.sampling.stop.clone(),
+            sampling: SamplingIntent::Override(generation.sampling),
+            prefill: generation.prefill,
+            cache_key: generation.cache_key,
+            timeout_ms: generation.timeout_ms,
+        };
+        self.inference()?.infer(self, request, None).await
+    }
+
+    pub fn shared_budget(&self) -> Arc<BudgetCell> {
+        Arc::clone(&self.inner.budget)
     }
 
     pub fn budget(&self) -> &BudgetCell {
@@ -595,6 +797,10 @@ impl ExecContext {
         self.inner.trace.record_inference(event);
     }
 }
+
+#[cfg(test)]
+#[path = "exec_scope_tests.rs"]
+mod scope_tests;
 
 #[cfg(test)]
 mod tests {

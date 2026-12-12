@@ -628,6 +628,11 @@
           "content": {
             "application/json": {
               "schema": {
+                "properties": {
+                  "allow_file_fallback": {
+                    "type": "boolean"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -670,6 +675,69 @@
                         }
                       ],
                       "title": "Detail"
+                    },
+                    "key_storage": {
+                      "properties": {
+                        "cleanup": {
+                          "properties": {
+                            "last_error": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pending": {
+                              "type": "integer"
+                            },
+                            "state": {
+                              "enum": [
+                                "clean",
+                                "pending"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "pending",
+                            "last_error"
+                          ],
+                          "type": "object"
+                        },
+                        "file_permissions": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "keychain_available": {
+                          "type": "boolean"
+                        },
+                        "location": {
+                          "enum": [
+                            "keychain",
+                            "file",
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "location",
+                        "keychain_available",
+                        "file_permissions",
+                        "cleanup"
+                      ],
+                      "title": "CloudKeyStorage",
+                      "type": "object"
                     },
                     "mode": {
                       "enum": [

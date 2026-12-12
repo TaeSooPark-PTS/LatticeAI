@@ -69,11 +69,15 @@
   const rawText = extractVisibleText();
   const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
   const selected = selection ? selection.toString() : "";
+  const text = truncateUtf8(rawText, MAX_TEXT_BYTES);
+  const selectedText = truncateUtf8(selected, MAX_SELECTED_BYTES);
   return {
+    text_truncated: text.length < rawText.length,
+    selection_truncated: selectedText.length < selected.length,
     url: location.href,
     title: document.title || location.href,
-    text: truncateUtf8(rawText, MAX_TEXT_BYTES),
-    selected_text: truncateUtf8(selected, MAX_SELECTED_BYTES),
+    text,
+    selected_text: selectedText,
     captured_at: new Date().toISOString(),
   };
 })();

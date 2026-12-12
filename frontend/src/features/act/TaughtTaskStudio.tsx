@@ -49,6 +49,7 @@ export function CreateTaskSpecForm({
       latticeApi.createTaskSpec({
         title: title.trim(),
         spec: {
+          goal: title.trim(),
           fields: fields
             .filter((f) => f.name.trim().length > 0)
             .map((f) => ({
@@ -176,6 +177,7 @@ export function TaskSpecStudio({
   const rules = asArray<{ id: string; field?: string | null; text: string }>(payload.latest?.body?.rules);
   const latestRevision = payload.latest?.revision ?? payload.spec?.latest_revision ?? 1;
 
+  const [lastCorrection, setLastCorrection] = React.useState<string>("");
   const [selectedField, setSelectedField] = React.useState("");
   const [beforeVal, setBeforeVal] = React.useState("");
   const [afterVal, setAfterVal] = React.useState("");
@@ -208,6 +210,7 @@ export function TaskSpecStudio({
         setFeedback({ ok: false, text: t(language, "act.taught.actionFailed", { detail: result.error || String(result.status) }) });
         return;
       }
+      setLastCorrection([activeField, beforeVal, "→", afterVal].join(" "));
       setBeforeVal("");
       setAfterVal("");
       setReason("");
@@ -221,7 +224,7 @@ export function TaskSpecStudio({
         revision: latestRevision,
         cases: [
           {
-            id: "ui-trial-1",
+            example_id: "ui-trial-1",
             source: trialSource.trim(),
             proposed: [
               {
@@ -241,13 +244,15 @@ export function TaskSpecStudio({
         return;
       }
       const raw = (result.data ?? {}) as Record<string, unknown>;
-      const report = (raw.trial_report ?? raw) as Record<string, unknown>;
-      const passed = Number(report.passed ?? 0);
-      const total = Number(report.total ?? 1);
-      const ok = Boolean(report.all_passed);
+      const report = (raw.trial ?? raw.trial_report ?? raw) as Record<string, unknown>;
+      const cases = asArray<{ passed: boolean; mismatches: string[]; injection_flags: string[] }>(report.cases);
+      const passed = cases.length ? cases.filter((item) => item.passed).length : Number(report.passed ?? 0);
+      const total = cases.length || Number(report.total ?? 1);
+      const ok = cases.length ? report.passed === true && passed === total : Boolean(report.all_passed);
+      const reasons = cases.flatMap((item) => [...asArray<string>(item.mismatches), ...asArray<string>(item.injection_flags)]);
       setFeedback({
         ok,
-        text: t(language, ok ? "act.taught.trialPassed" : "act.taught.trialFailed", { passed, total }),
+        text: [t(language, ok ? "act.taught.trialPassed" : "act.taught.trialFailed", { passed, total }), ...reasons].join(" · "),
       });
     },
   });
@@ -397,6 +402,7 @@ export function TaskSpecStudio({
         </>
       ) : null}
 
+      {lastCorrection ? <p className="break-words text-xs" data-testid="last-correction">{lastCorrection}</p> : null}
       {feedback ? (
         <p role="status" data-testid="task-spec-studio-feedback" className={feedback.ok ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>
           {feedback.text}

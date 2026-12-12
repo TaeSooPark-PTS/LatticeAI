@@ -59,7 +59,13 @@ async fn evaluates_cross_model_consistency_repairs_claims_and_safe_aborts() {
         ]);
 
         let store = Arc::new(JsonProposalStore::new(dir.join("data")));
-        let mut runtime = Runtime::new(loop_deps_with(&server, ws.clone(), store));
+        let mut deps = loop_deps_with(&server, ws.clone(), store);
+        deps.agent_profile = Some(if profile_name == "compact" {
+            lattice_agent_parse::profile::COMPACT
+        } else {
+            lattice_agent_parse::profile::STANDARD
+        });
+        let mut runtime = Runtime::new(deps);
         let mut req = loop_request("Create hello.txt");
         req.executing_model = Some(model_id.into());
         assert_eq!(runtime.profile(req.executing_model.as_deref()).name, profile_name);

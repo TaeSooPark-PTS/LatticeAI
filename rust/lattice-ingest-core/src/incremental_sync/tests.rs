@@ -197,3 +197,58 @@ mod ownership_tests {
         assert_eq!(chunks(&second.node_id), 0);
     }
 }
+
+#[test]
+fn a_corrected_korean_cell_survives_interruption_move_and_replay() {
+    let dir = tempfile::tempdir().expect("workspace");
+    let open = || {
+        GraphWriter::open(
+            Arc::new(Store::open(&dir.path().join("brain.sqlite")).expect("db")),
+            dir.path().join("blobs"),
+        )
+        .expect("writer")
+    };
+    let model = LocalEmbeddingModel::new(384);
+    let contract = model.contract();
+    let embed = |texts: &[String]| Ok(texts.iter().map(|text| model.embed(text)).collect());
+    let mut request = IncrementalSyncRequest {
+        title: "quote.md".into(),
+        source_uri: "/vault/quote.md".into(),
+        text: format!(
+            "# 계약\n{}\n\n# 견적\n| 품목 | 금액 |\n|---|---|\n| 설치비 | 1200 |\n\n# 조건\n{}",
+            "거래처별 계약 내용입니다. ".repeat(60),
+            "정산은 분기별로 처리합니다. ".repeat(60)
+        ),
+        moved_from_uri: None,
+        workspace_id: Some("personal".into()),
+        owner: Some("owner@local".into()),
+        modified_at: None,
+        metadata: Map::new(),
+    };
+    let writer = open();
+    let first = sync_document_incremental(&writer, &request, &contract, embed).expect("initial");
+    request.text = request.text.replace("1200", "1080");
+    assert!(
+        sync_document_incremental(&writer, &request, &contract, |_| Err("interrupted".into()))
+            .is_err()
+    );
+    drop(writer);
+    let writer = open();
+    let resumed = sync_document_incremental(&writer, &request, &contract, embed).expect("resume");
+    assert_eq!(resumed.previous_node_id.as_ref(), Some(&first.node_id));
+    assert!(resumed.reused_chunks > 0);
+    assert_eq!(resumed.reembedded_chunks, 1);
+    request.moved_from_uri = Some(std::mem::replace(
+        &mut request.source_uri,
+        "/vault/final.md".into(),
+    ));
+    let moved = sync_document_incremental(&writer, &request, &contract, embed).expect("move");
+    assert_eq!(moved.reembedded_chunks, 0);
+    request.moved_from_uri = None;
+    let replay = sync_document_incremental(&writer, &request, &contract, |_| {
+        Err("unexpected embedding".into())
+    })
+    .expect("replay");
+    assert!(replay.duplicate);
+    assert_eq!(replay.node_id, moved.node_id);
+}

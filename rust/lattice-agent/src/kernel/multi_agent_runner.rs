@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,8 +14,10 @@ use crate::kernel::multi_agent::{
     AgentRole, BlackboardArtifact, ConflictRecord, ConflictResolution, ConflictSeverity,
     MultiAgentSession, OrchestrationBudget, OrchestrationStatus, RoleToolScope,
 };
+use crate::kernel::multi_agent_verify::{adjudicate, VerificationInput, VerificationReport};
 
 const EVENT_CAPACITY: usize = 1024;
+const DEFAULT_ROLE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,6 +69,29 @@ impl RunnerRole {
 pub struct ToolUse {
     pub tool: String,
     pub est_tokens: usize,
+    #[serde(default)]
+    pub receipt: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleMode {
+    Live,
+    #[default]
+    Mock,
+    Unavailable,
+    Error,
+}
+
+impl RoleMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::Mock => "mock",
+            Self::Unavailable => "unavailable",
+            Self::Error => "error",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -85,7 +111,9 @@ pub enum VerifierVerdict {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RoleOutput {
+    pub mode: RoleMode,
     pub summary: String,
     pub artifact: Value,
     pub tool_uses: Vec<ToolUse>,
@@ -178,6 +206,7 @@ pub struct MultiAgentRunConfig {
     pub workspace_id: String,
     pub roles: Vec<RunnerRole>,
     pub budget: OrchestrationBudget,
+    pub role_timeout: Duration,
 }
 
 impl MultiAgentRunConfig {
@@ -192,6 +221,7 @@ impl MultiAgentRunConfig {
             workspace_id: workspace_id.into(),
             roles: RunnerRole::ALL.to_vec(),
             budget: OrchestrationBudget::default(),
+            role_timeout: DEFAULT_ROLE_TIMEOUT,
         }
     }
 
@@ -199,11 +229,17 @@ impl MultiAgentRunConfig {
         self.budget.max_total_tool_calls = steps.max(1);
         self
     }
+
+    pub fn with_role_timeout(mut self, timeout: Duration) -> Self {
+        self.role_timeout = timeout.max(Duration::from_millis(1));
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RoleView {
     pub role: RunnerRole,
+    pub mode: Option<RoleMode>,
     pub status: String,
     pub summary: Option<String>,
     pub error: Option<String>,
@@ -221,6 +257,7 @@ pub struct MultiAgentRunView {
     pub conflicts: Vec<ConflictRecord>,
     pub final_answer: Option<String>,
     pub review_reason: Option<String>,
+    pub verification: Option<VerificationReport>,
     pub loop_traces: BTreeMap<String, Value>,
     pub metrics: Value,
 }
@@ -231,6 +268,34 @@ pub struct MultiAgentRunner {
     cancel: CancellationToken,
     session: Arc<Mutex<MultiAgentSession>>,
     view: Arc<Mutex<MultiAgentRunView>>,
+    outputs: Arc<Mutex<Vec<(RunnerRole, RoleOutput)>>>,
+}
+
+pub const TERMINAL_STATUSES: &[&str] = &[
+    "completed",
+    "failed",
+    "cancelled",
+    "needs_review",
+    "rejected",
+    "budget_exhausted",
+    "cycle_halted",
+];
+
+pub fn is_terminal_status(status: &str) -> bool {
+    TERMINAL_STATUSES.contains(&status)
+}
+
+fn sanitize_mock(output: &mut RoleOutput) {
+    if output.mode == RoleMode::Live {
+        return;
+    }
+    for tool in &mut output.tool_uses {
+        tool.receipt = None;
+    }
+    if output.mode != RoleMode::Mock {
+        output.verdict = None;
+        output.resolutions.clear();
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -271,6 +336,7 @@ impl MultiAgentRunner {
                 .iter()
                 .map(|role| RoleView {
                     role: *role,
+                    mode: None,
                     status: "pending".into(),
                     summary: None,
                     error: None,
@@ -281,6 +347,7 @@ impl MultiAgentRunner {
             conflicts: Vec::new(),
             final_answer: None,
             review_reason: None,
+            verification: None,
             loop_traces: BTreeMap::new(),
             metrics: json!({}),
         };
@@ -290,7 +357,12 @@ impl MultiAgentRunner {
             cancel: CancellationToken::new(),
             session: Arc::new(Mutex::new(session)),
             view: Arc::new(Mutex::new(view)),
+            outputs: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        is_terminal_status(&lock(&self.view).status)
     }
 
     pub fn run_id(&self) -> &str {
@@ -315,6 +387,13 @@ impl MultiAgentRunner {
 
     fn emit(&self, event: MultiAgentEvent) {
         let _ = self.events.send(event);
+    }
+
+    fn set_mode(&self, role: RunnerRole, mode: RoleMode) {
+        let mut view = lock(&self.view);
+        if let Some(entry) = view.roles.iter_mut().find(|entry| entry.role == role) {
+            entry.mode = Some(mode);
+        }
     }
 
     fn set_role(
@@ -366,19 +445,49 @@ impl MultiAgentRunner {
             role,
         });
         let pending = worker(self.request(role));
+        let timeout = self.config.role_timeout;
         let outcome = tokio::select! {
             biased;
             _ = self.cancel.cancelled() => return Err(Halt::Cancelled),
+            _ = tokio::time::sleep(timeout) => {
+                let reason = format!(
+                    "{} timed out after {} ms, so its outcome cannot be verified",
+                    role.as_str(),
+                    timeout.as_millis()
+                );
+                self.set_role(role, "timed_out", None, Some(reason.clone()));
+                return Err(Halt::Stopped("needs_review".into(), reason));
+            }
             outcome = pending => outcome,
         };
-        match outcome {
-            Ok(output) => {
+        let mut output = match outcome {
+            Ok(output) => output,
+            Err(error) => RoleOutput {
+                mode: RoleMode::Error,
+                summary: error,
+                ..RoleOutput::default()
+            },
+        };
+        if output.mode == RoleMode::Live && output.summary.trim().is_empty() {
+            output.mode = RoleMode::Error;
+            output.summary = "the model returned an empty output".into();
+        }
+        sanitize_mock(&mut output);
+        self.set_mode(role, output.mode);
+        match output.mode {
+            RoleMode::Live | RoleMode::Mock => {
                 self.absorb(role, &output)?;
+                lock(&self.outputs).push((role, output.clone()));
                 Ok(output)
             }
-            Err(error) => {
-                let reason = format!("{} failed: {error}", role.as_str());
-                self.set_role(role, "failed", None, Some(error));
+            RoleMode::Unavailable => {
+                let reason = format!("{} unavailable: {}", role.as_str(), output.summary);
+                self.set_role(role, "unavailable", None, Some(output.summary));
+                Err(Halt::Stopped("failed".into(), reason))
+            }
+            RoleMode::Error => {
+                let reason = format!("{} failed: {}", role.as_str(), output.summary);
+                self.set_role(role, "failed", None, Some(output.summary));
                 Err(Halt::Stopped("failed".into(), reason))
             }
         }
@@ -403,7 +512,12 @@ impl MultiAgentRunner {
             role.agent_role(),
             &format!("{}:{}", self.config.run_id, role.as_str()),
             role.as_str(),
-            json!({"summary": output.summary, "artifact": output.artifact, "claims": output.claims}),
+            json!({
+                "summary": output.summary,
+                "artifact": output.artifact,
+                "claims": output.claims,
+                "mode": output.mode,
+            }),
             output.sources.clone(),
         );
         drop(session);
@@ -486,7 +600,12 @@ impl MultiAgentRunner {
                 if conflict.resolution != ConflictResolution::Open {
                     continue;
                 }
-                if let Some(choice) = verifier.resolutions.get(&conflict.conflict_id) {
+                let choice = verifier
+                    .resolutions
+                    .get(&conflict.conflict_id)
+                    .map(|text| text.trim())
+                    .filter(|text| !text.is_empty());
+                if let Some(choice) = choice {
                     conflict.resolution = ConflictResolution::AdjudicatedBySupervisor;
                     conflict.rationale = Some(format!("verifier accepted {choice}"));
                     resolved.push(conflict.clone());
@@ -570,6 +689,7 @@ impl MultiAgentRunner {
         let started = tokio::time::Instant::now();
         lock(&self.view).status = "running".into();
         let outcome = self.pipeline(&worker).await;
+        let mut verification = None;
         let (status, reason) = match outcome {
             Err(Halt::Cancelled) => (
                 "cancelled".to_string(),
@@ -582,31 +702,36 @@ impl MultiAgentRunner {
             ),
             Ok(Some(verifier)) => {
                 let settled = lock(&self.session).finalize_by_supervisor();
-                match (verifier.verdict, settled) {
-                    (Some(VerifierVerdict::Verified), OrchestrationStatus::Completed) => {
-                        ("completed".to_string(), None)
-                    }
-                    (_, OrchestrationStatus::NeedsReview) => (
-                        "needs_review".to_string(),
-                        Some("high-severity conflicts were left unresolved".to_string()),
-                    ),
-                    (Some(VerifierVerdict::Rejected), _) => (
-                        "needs_review".to_string(),
-                        Some("the verifier rejected the outcome".to_string()),
-                    ),
-                    (Some(VerifierVerdict::NeedsReview), _) => (
-                        "needs_review".to_string(),
-                        Some("the verifier asked for human review".to_string()),
-                    ),
-                    (Some(VerifierVerdict::Verified), other) => (
-                        session_status(other).to_string(),
+                let conflicts = lock(&self.session).conflicts.clone();
+                let outputs: Vec<(RunnerRole, RoleOutput)> = lock(&self.outputs)
+                    .iter()
+                    .filter(|(role, _)| *role != RunnerRole::Verifier)
+                    .cloned()
+                    .collect();
+                let report = adjudicate(&VerificationInput {
+                    verifier: &verifier,
+                    outputs: &outputs,
+                    conflicts: &conflicts,
+                    settled,
+                });
+                let mapped = match (report.verdict, settled) {
+                    (
+                        _,
+                        OrchestrationStatus::BudgetExhausted | OrchestrationStatus::CycleHalted,
+                    ) => (
+                        session_status(settled).to_string(),
                         Some("orchestration did not settle cleanly".to_string()),
                     ),
-                    (None, _) => (
-                        "needs_review".to_string(),
-                        Some("the verifier returned no verdict".to_string()),
-                    ),
-                }
+                    (VerifierVerdict::Verified, _) => ("completed".to_string(), None),
+                    (VerifierVerdict::Rejected, _) => {
+                        ("rejected".to_string(), Some(report.reasons.join("; ")))
+                    }
+                    (VerifierVerdict::NeedsReview, _) => {
+                        ("needs_review".to_string(), Some(report.reasons.join("; ")))
+                    }
+                };
+                verification = Some(report);
+                mapped
             }
         };
         let session = lock(&self.session).clone();
@@ -630,6 +755,7 @@ impl MultiAgentRunner {
         }
         view.status = status.clone();
         view.review_reason = reason.clone();
+        view.verification = verification;
         view.conflicts = session.conflicts.clone();
         view.metrics = json!({
             "total_tool_calls": session.total_tool_calls,
@@ -641,7 +767,9 @@ impl MultiAgentRunner {
         drop(view);
         let run_id = self.config.run_id.clone();
         self.emit(match (status.as_str(), reason) {
-            ("completed" | "needs_review", _) => MultiAgentEvent::RunCompleted { run_id, status },
+            ("completed" | "needs_review" | "rejected", _) => {
+                MultiAgentEvent::RunCompleted { run_id, status }
+            }
             (_, reason) => MultiAgentEvent::RunFailed {
                 run_id,
                 status,

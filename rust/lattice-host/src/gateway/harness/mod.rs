@@ -224,6 +224,10 @@ impl HarnessRuntime {
             .native_runtime
             .models
             .install_cpu_governor(Arc::clone(&runtime.cpu_governor));
+        product
+            .native_runtime
+            .models
+            .install_resource_port(runtime.ledger.clone());
         let sqlite_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
             Arc::new(memory::SqliteStoreConsumer::new(Arc::clone(&product.store)));
         runtime.ledger.register(&sqlite_consumer);

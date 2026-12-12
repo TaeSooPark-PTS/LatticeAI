@@ -363,6 +363,7 @@ async fn scrape(
         &lattice_resource::TaskRegistry::process().snapshot(),
     );
     render_exec_scopes(&mut out, state.exec_scope().counts());
+    render_inference_path(&mut out, state.settings().inference_path());
     if let Some(product) = state.product() {
         render_inference_calls(
             &mut out,
@@ -413,6 +414,26 @@ fn render_exec_scopes(out: &mut String, counts: super::exec_layer::ExecScopeCoun
          # TYPE lattice_http_exec_contexts_live gauge\nlattice_http_exec_contexts_live {}\n",
         counts.created, counts.exempt, counts.cancelled, counts.live,
     );
+}
+
+fn render_inference_path(
+    out: &mut String,
+    selected: lattice_gateway_core::settings::InferencePath,
+) {
+    use lattice_gateway_core::settings::InferencePath;
+    out.push_str("# TYPE lattice_inference_path gauge\n");
+    for path in [
+        InferencePath::Gateway,
+        InferencePath::LegacyDirect,
+        InferencePath::HarnessDisabled,
+    ] {
+        let _ = writeln!(
+            out,
+            "lattice_inference_path{{path=\"{}\"}} {}",
+            path.as_str(),
+            u8::from(path == selected)
+        );
+    }
 }
 
 fn render_inference_calls(out: &mut String, surfaces: &[(&str, CoverageSnapshot)]) {
@@ -547,6 +568,22 @@ mod tests {
              lattice_inference_calls_total{surface=\"runtime\",path=\"direct\"} 0\n\
              lattice_inference_calls_total{surface=\"chat\",path=\"gateway\"} 2\n\
              lattice_inference_calls_total{surface=\"chat\",path=\"direct\"} 1\n"
+        );
+    }
+
+    #[test]
+    fn the_configured_inference_path_is_published_as_a_one_hot_gauge() {
+        let mut out = String::new();
+        render_inference_path(
+            &mut out,
+            lattice_gateway_core::settings::InferencePath::LegacyDirect,
+        );
+        assert_eq!(
+            out,
+            "# TYPE lattice_inference_path gauge\n\
+             lattice_inference_path{path=\"gateway\"} 0\n\
+             lattice_inference_path{path=\"legacy_direct\"} 1\n\
+             lattice_inference_path{path=\"harness_disabled\"} 0\n"
         );
     }
 

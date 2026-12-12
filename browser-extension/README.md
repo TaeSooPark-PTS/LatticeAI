@@ -2,7 +2,7 @@
 
 # Lattice AI — Browser Extension (Manifest V3)
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 The Chrome and Edge extension connects to Lattice AI over loopback. It uses the local browser session or an optional Bearer token saved in this browser profile.
 
@@ -27,6 +27,8 @@ The popup aborts a local ingestion request if it has not completed within 30
 seconds, then restores the capture button so the capture can be retried.
 
 ## Backend contract
+
+Before sending a capture, check the destination, page URL and text preview. The preview shows up to 500 characters. Cancelling stops the upload. Requests to a custom port require the browser permission to remain granted.
 
 | Endpoint | Source type | Notes |
 |---|---|---|

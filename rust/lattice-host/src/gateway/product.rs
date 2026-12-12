@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use axum::Router;
+use lattice_auth::WorkspaceResolver;
 use lattice_platform::governance::{
     automation, change_proposals, hooks, review_queue, workflow_designer,
 };
@@ -349,6 +350,7 @@ fn platform_router_with_files(
         .merge(agents::router(
             agents::AgentsState::new(auth(), &data_dir)
                 .with_worker(state.seam.clone())
+                .with_workspace_resolver(Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>)
                 .with_agent_loop(state.workspace.clone(), state.loop_config.clone()),
         ))
         .merge(portability::router(portability_state))

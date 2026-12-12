@@ -10,7 +10,7 @@ use axum::Router;
 use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::{AuthState, OrderedMap, WorkspaceResolver};
 use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Value};
 
@@ -20,6 +20,8 @@ use crate::toolsurface::mcp::{
 
 mod eval;
 mod multi_agent;
+mod multi_agent_registry;
+mod multi_agent_worker;
 mod run_handlers;
 use run_handlers::{
     agent_approvals, agent_http, agent_resume, agent_run, agent_run_preview, resolve_skills_dir,
@@ -90,6 +92,7 @@ pub struct AgentsState {
     pub skills_root: PathBuf,
     pub worker: Option<WorkerSeamClient>,
     pub multi_agent: Arc<multi_agent::MultiAgentRegistry>,
+    multi_agent_access: multi_agent_registry::RunAccessPolicy,
     data_dir: PathBuf,
 }
 
@@ -105,6 +108,7 @@ impl AgentsState {
             skills_root: resolve_skills_dir(data_dir),
             worker: None,
             multi_agent: Arc::new(multi_agent::MultiAgentRegistry::default()),
+            multi_agent_access: multi_agent_registry::RunAccessPolicy::default(),
             data_dir: data_dir.to_path_buf(),
         }
     }
@@ -117,6 +121,11 @@ impl AgentsState {
 
     pub fn with_worker(mut self, worker: WorkerSeamClient) -> Self {
         self.worker = Some(worker);
+        self
+    }
+
+    pub fn with_workspace_resolver(mut self, resolver: Arc<dyn WorkspaceResolver>) -> Self {
+        self.multi_agent_access = multi_agent_registry::RunAccessPolicy::new(Some(resolver));
         self
     }
 

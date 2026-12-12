@@ -2888,6 +2888,7 @@ dependencies = [
  "lattice-core",
  "lattice-extract",
  "lattice-graph-integrity",
+ "lattice-render",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
  "lattice-store",

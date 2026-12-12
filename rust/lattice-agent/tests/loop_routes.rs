@@ -78,6 +78,7 @@ async fn harness(name: &str, completions: &[&str]) -> Harness {
             hooks: None,
             external: None,
             pointer: None,
+            completion: None,
         },
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -425,6 +426,7 @@ async fn an_unreachable_worker_ends_the_run_as_a_bad_gateway() {
             hooks: None,
             external: None,
             pointer: None,
+            completion: None,
         },
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

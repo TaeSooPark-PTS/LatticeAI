@@ -35,8 +35,9 @@ export function useBrainHistory({
       if (state.workspaceId !== previous.workspaceId) request.abort();
     });
     try {
-      const result = await latticeApi.conversation(id, request.signal);
-      if (request.signal.aborted) return;
+      const signal = AbortSignal.any([request.signal, useConversationSession.getState().scope.signal]);
+      const result = await latticeApi.conversation(id, signal);
+      if (signal.aborted) return;
       if (!result.ok) {
         setMemoryFeedback(t(language, "brain.history.loadFailed", { reason: result.error || "unavailable" }));
         return;

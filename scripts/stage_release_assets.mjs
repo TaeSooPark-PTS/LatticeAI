@@ -1,20 +1,13 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
+import { coreNames, inspect, signHosts, validateBundle } from "./release_files.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, appendFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
 const [command, version, tag, assetsDir] = process.argv.slice(2);
-if (!command || !version || !tag || !assetsDir) {
-  console.error("usage: node scripts/stage_release_assets.mjs <stage-windows|prepare-core|fetch|upload> <version> <tag> <dir>");
-  process.exit(1);
-}
-
-function sha256File(filePath) {
-  const hash = createHash("sha256");
-  hash.update(readFileSync(filePath));
-  return hash.digest("hex");
+if (!/^\d+\.\d+\.\d+$/.test(version) || tag !== `v${version}` || !assetsDir) {
+  throw Error("Expected command, X.Y.Z, matching vX.Y.Z tag and assets directory");
 }
 
 function writeChecksums(dir) {
@@ -25,39 +18,40 @@ function writeChecksums(dir) {
   const lines = [];
   for (const name of entries) {
     const full = path.join(dir, name);
-    const digest = sha256File(full);
+    const digest = inspect(full).sha256;
     writeFileSync(`${full}.sha256`, `${digest}  ${name}\n`);
     lines.push(`${digest}  ${name}`);
   }
   writeFileSync(path.join(dir, `SHA256SUMS-${version}.txt`), `${lines.join("\n")}\n`);
 }
 
-function copyIfExists(src, destDir) {
-  if (!existsSync(src)) return false;
+function copyRequired(src, destDir) {
+  inspect(src);
   mkdirSync(destDir, { recursive: true });
   copyFileSync(src, path.join(destDir, path.basename(src)));
-  return true;
 }
 
-if (command === "stage-windows") {
+if (command === "sign-hosts") {
+  signHosts(assetsDir, version, process.env.HOST_PRIVATE_KEY, process.env.HOST_PUBLIC_KEY);
+} else if (command === "stage-windows") {
   mkdirSync(assetsDir, { recursive: true });
   const nsis = path.join("src-tauri", "target", "release", "bundle", "nsis", `Lattice AI_${version}_x64-setup.exe`);
   const msi = path.join("src-tauri", "target", "release", "bundle", "msi", `Lattice AI_${version}_x64_en-US.msi`);
-  copyIfExists(nsis, assetsDir);
-  copyIfExists(msi, assetsDir);
+  copyRequired(nsis, assetsDir);
+  copyRequired(msi, assetsDir);
   writeChecksums(assetsDir);
 } else if (command === "prepare-core") {
-  mkdirSync("dist", { recursive: true });
-  for (const name of [`ltcai-${version}-py3-none-any.whl`, `ltcai-${version}.tar.gz`, `ltcai-${version}.vsix`]) {
-    copyIfExists(path.join(assetsDir, name), "dist");
+  validateBundle(assetsDir, version, process.env.HOST_PUBLIC_KEY);
+  for (const name of coreNames(version)) {
+    copyRequired(path.join(assetsDir, name), name.endsWith(".tgz") ? "." : "dist");
   }
-  const tgz = path.join(assetsDir, `ltcai-${version}.tgz`);
-  if (existsSync(tgz)) copyFileSync(tgz, `ltcai-${version}.tgz`);
 } else if (command === "fetch") {
   mkdirSync(assetsDir, { recursive: true });
   execFileSync("gh", ["release", "download", tag, "--dir", assetsDir, "--clobber"], { stdio: "inherit" });
+  validateBundle(assetsDir, version, process.env.HOST_PUBLIC_KEY);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "need_macos_dmg=false\n");
 } else if (command === "upload") {
-  writeChecksums(assetsDir);
+  validateBundle(assetsDir, version, process.env.HOST_PUBLIC_KEY);
   const files = readdirSync(assetsDir)
     .filter((name) => statSync(path.join(assetsDir, name)).isFile())
     .map((name) => path.join(assetsDir, name));
@@ -69,7 +63,7 @@ if (command === "stage-windows") {
   }
   if (!exists) {
     const notesFile = path.join("docs", "releases", `RELEASE_NOTES_v${version}.md`);
-    const args = ["release", "create", tag, "--title", `Lattice AI ${tag}`];
+    const args = ["release", "create", tag, "--verify-tag", "--title", `Lattice AI ${tag}`];
     if (existsSync(notesFile)) args.push("--notes-file", notesFile);
     else args.push("--generate-notes");
     args.push(...files);

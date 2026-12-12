@@ -43,6 +43,68 @@ impl ToolDescriptor {
             parameters: self.parameters.clone(),
         }
     }
+
+    pub fn is_read_only(&self) -> bool {
+        self.side_effect.is_read_only()
+            && matches!(self.risk, RiskLevel::ReadOnly | RiskLevel::External)
+    }
+
+    pub fn projection(&self, surface: ToolSurface) -> SurfaceProjection {
+        SurfaceProjection {
+            surface,
+            name: self.name.clone(),
+            read_only: self.is_read_only(),
+            side_effect: self.side_effect,
+            requires_approval: matches!(
+                self.risk,
+                RiskLevel::Mutation | RiskLevel::Destructive | RiskLevel::Exec
+            ) || self.side_effect == SideEffect::ExternalWrite,
+            open_world: self.side_effect.is_open_world(),
+        }
+    }
+}
+
+impl SideEffect {
+    pub fn is_read_only(self) -> bool {
+        matches!(self, SideEffect::None | SideEffect::NetworkRead)
+    }
+
+    pub fn is_open_world(self) -> bool {
+        matches!(self, SideEffect::NetworkRead | SideEffect::ExternalWrite)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolSurface {
+    AgentLoop,
+    Harness,
+    Mcp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceProjection {
+    pub surface: ToolSurface,
+    pub name: String,
+    pub read_only: bool,
+    pub side_effect: SideEffect,
+    pub requires_approval: bool,
+    pub open_world: bool,
+}
+
+impl SurfaceProjection {
+    pub fn mcp_annotations(&self) -> Value {
+        serde_json::json!({
+            "readOnlyHint": self.read_only,
+            "destructiveHint": !self.read_only,
+            "idempotentHint": self.read_only,
+            "openWorldHint": self.open_world,
+        })
+    }
+
+    pub fn grants_more_than(&self, other: &SurfaceProjection) -> bool {
+        (other.read_only && !self.read_only) || (other.requires_approval && !self.requires_approval)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

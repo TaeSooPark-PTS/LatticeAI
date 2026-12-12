@@ -201,22 +201,26 @@ impl NativeTool {
     }
 }
 
+pub fn native_descriptor(entry: &CatalogEntry) -> ToolDescriptor {
+    let risk = declared_risk(&entry.name);
+    ToolDescriptor {
+        name: entry.name.clone(),
+        summary: entry.summary.clone(),
+        parameters: parameters(entry),
+        risk,
+        side_effect: side_effect(&entry.name, risk),
+        idempotent: risk == RiskLevel::ReadOnly,
+        parallel_safe: risk == RiskLevel::ReadOnly,
+        timeout_ms: 60_000,
+        max_output_tokens: 2_048,
+        owner: ProcessRole::Orchestrator,
+        tags: vec!["native".to_string()],
+    }
+}
+
 impl Tool for NativeTool {
     fn descriptor(&self) -> ToolDescriptor {
-        let risk = declared_risk(&self.entry.name);
-        ToolDescriptor {
-            name: self.entry.name.clone(),
-            summary: self.entry.summary.clone(),
-            parameters: parameters(&self.entry),
-            risk,
-            side_effect: side_effect(&self.entry.name, risk),
-            idempotent: risk == RiskLevel::ReadOnly,
-            parallel_safe: risk == RiskLevel::ReadOnly,
-            timeout_ms: 60_000,
-            max_output_tokens: 2_048,
-            owner: ProcessRole::Orchestrator,
-            tags: vec!["native".to_string()],
-        }
+        native_descriptor(&self.entry)
     }
 
     fn claims(&self, arguments: &Value) -> ResourceClaim {

@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use lattice_platform_state::workspace::skills;
 
 use super::dispatch::{
-    dispatch, is_native_tool, mcp_text_content, parse_skill_name, skill_tool_name, DispatchError,
-    NATIVE_TOOLS,
+    dispatch, is_native_tool, mcp_text_content, native_projection, parse_skill_name,
+    skill_projection, skill_tool_name, DispatchError, NATIVE_TOOLS,
 };
 use super::http::{json_text, require_user};
 use super::McpState;
@@ -152,6 +152,7 @@ fn tools_list(state: &McpState) -> Value {
             "name": tool.name,
             "description": tool.description,
             "inputSchema": tool.input_schema_value(),
+            "annotations": native_projection(tool.name).mcp_annotations(),
         }));
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -164,8 +165,10 @@ fn tools_list(state: &McpState) -> Value {
         let input_schema = skill
             .input_schema
             .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
+        let name = skill_tool_name(&skill.name);
         tools.push(json!({
-            "name": skill_tool_name(&skill.name),
+            "annotations": skill_projection(&name).mcp_annotations(),
+            "name": name,
             "description": skill.description,
             "inputSchema": input_schema,
         }));

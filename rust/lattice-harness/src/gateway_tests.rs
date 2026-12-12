@@ -12,6 +12,13 @@ use lattice_harness_api::model::{ChatMessage, ModelTier, Role};
 fn make_gateway(
     replies: Vec<String>,
 ) -> (Arc<InferenceGateway>, Arc<InMemoryTraceSink>, ExecContext) {
+    gateway_with_resources(replies, None)
+}
+
+fn gateway_with_resources(
+    replies: Vec<String>,
+    resources: Option<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
+) -> (Arc<InferenceGateway>, Arc<InMemoryTraceSink>, ExecContext) {
     let profile = mock_profile("local-test", ModelTier::Slm);
     let scripted = ScriptedBackend::new(profile);
     for reply in replies {
@@ -24,6 +31,7 @@ fn make_gateway(
     let trace = Arc::new(InMemoryTraceSink::new());
     let ports = Arc::new(Ports {
         inference: Some(gateway.clone()),
+        resources,
         ..Ports::default()
     });
     let ctx = ExecContext::new(ExecContextInit {
@@ -201,6 +209,9 @@ impl ModelBackend for ChunkedStreamBackend {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::AcqRel);
             let mut text = String::new();
+            if self.chunks.is_empty() {
+                std::future::pending::<()>().await;
+            }
             for chunk in &self.chunks {
                 if let Some(sink) = &sink {
                     if !sink.emit(chunk) {
@@ -602,4 +613,104 @@ async fn gateway_applies_template_derived_stop_strings_when_caller_omits_them() 
     let recorded = capturing.seen_stops.lock().unwrap();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0], vec!["<|im_end|>".to_string()]);
+}
+
+#[tokio::test]
+async fn governor_denies_excess_before_dispatch_and_releases_every_permit() {
+    use lattice_harness_api::exec::{AtomicResourcePort, ResourcePort};
+    let memory = Arc::new(AtomicResourcePort::new(1024 * 1024));
+    let (_, _, ctx) = gateway_with_resources(vec![], Some(memory.clone()));
+    let mut profile = mock_profile("local", ModelTier::Slm);
+    profile.cost_per_mtok_out = 2.;
+    let backend = ScriptedBackend::new(profile);
+    let governor = InferenceGovernor {
+        kv_bytes_per_token: 1024,
+        max_attempt_microunits: Some(100),
+    };
+    let mut req = GenerationRequest::new(ModelId::new("local"), vec![]);
+    req.sampling.max_tokens = 51;
+    assert!(matches!(
+        governor.generate(&ctx, &backend, req.clone(), None).await,
+        Err(HarnessError::BudgetExceeded { .. })
+    ));
+    req.sampling.max_tokens = 1025;
+    assert!(matches!(
+        InferenceGovernor::default()
+            .generate(&ctx, &backend, req.clone(), None)
+            .await,
+        Err(HarnessError::BudgetExceeded { .. })
+    ));
+    assert!(backend.requests().is_empty());
+    assert_eq!(ctx.budget().tokens_left(), 10000);
+    req.sampling.max_tokens = 32;
+    backend.push_error(HarnessError::internal("fixture"));
+    assert!(governor
+        .generate(&ctx, &backend, req.clone(), None)
+        .await
+        .is_err());
+    assert_eq!(ctx.budget().tokens_left(), 10000);
+    backend.push_text("ok");
+    governor
+        .generate(&ctx, &backend, req, None)
+        .await
+        .expect("recovery");
+    assert_eq!(ctx.budget().tokens_left(), 9880);
+    assert_eq!(memory.reserved_bytes(), 0);
+}
+
+#[tokio::test]
+async fn cancellation_during_decode_releases_memory_tokens_and_waiters() {
+    use lattice_harness_api::exec::{AtomicResourcePort, ResourcePort};
+    let memory = Arc::new(AtomicResourcePort::new(1024 * 1024));
+    let pending = ChunkedStreamBackend {
+        profile: mock_profile("pending", ModelTier::Slm),
+        chunks: vec![],
+        calls: AtomicU64::new(0),
+    };
+    let governor = InferenceGovernor::default();
+    let mut request = GenerationRequest::new(ModelId::new("pending"), vec![]);
+    request.sampling.max_tokens = 4;
+    for _ in 0..100 {
+        let (_, _, ctx) = gateway_with_resources(vec![], Some(memory.clone()));
+        let future = governor.generate(&ctx, &pending, request.clone(), None);
+        tokio::pin!(future);
+        tokio::select! {
+            biased;
+            _=&mut future=>panic!("generation should be pending"),
+            _=tokio::task::yield_now()=>{}
+        }
+        assert_eq!(memory.reserved_bytes(), 1024 * 1024);
+        assert_eq!(ctx.budget().tokens_left(), 9996);
+        ctx.cancel();
+        assert!(matches!(future.await, Err(HarnessError::Cancelled { .. })));
+        assert_eq!(ctx.budget().tokens_left(), 10000);
+        assert_eq!(memory.reserved_bytes(), 0);
+    }
+    assert_eq!(pending.calls.load(Ordering::Acquire), 100);
+}
+
+#[tokio::test]
+async fn prepared_calls_use_the_bound_run_budget_trace_and_port() {
+    let (gateway, trace, ctx) = make_gateway(vec!["approved".into()]);
+    let bound = ctx.with_inference(gateway.clone());
+    let mut request = GenerationRequest::new(
+        ModelId::new("local-test"),
+        vec![ChatMessage::text(Role::User, "verify")],
+    );
+    request.run_id = Some(RunId::new("another-run"));
+    assert!(bound
+        .generate(request.clone(), TaskClass::AgentAction)
+        .await
+        .is_err());
+    assert_eq!(gateway.call_count(), 0);
+    request.run_id = Some(ctx.ids().run_id.clone());
+    let result = bound
+        .generate(request, TaskClass::GroundedAnswer)
+        .await
+        .expect("verified");
+    assert_eq!(result.text, "approved");
+    assert!(ctx.budget().tokens_left() < 10_000);
+    assert_eq!(trace.snapshot()[0].call_id, "run-gw-call-1");
+    ctx.cancel();
+    assert!(bound.is_cancelled());
 }

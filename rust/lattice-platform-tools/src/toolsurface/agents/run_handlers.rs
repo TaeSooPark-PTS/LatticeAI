@@ -6,10 +6,12 @@ use axum::response::Response;
 use lattice_agent::kernel::agentloop::{default_file_create_actions, Runtime};
 use lattice_agent::kernel::state::AgentRunContext;
 use lattice_agent::seam::worker::WorkerClient;
+use lattice_agent::surface::looproutes::{body_run_scope, LoopConfig};
 use lattice_agent::surface::runbody::{finish_payload, RunBody};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
 use lattice_auth::OrderedMap;
+use lattice_harness_api::exec::Priority;
 use serde_json::{json, Value};
 
 use super::{
@@ -22,12 +24,15 @@ use crate::toolsurface::mcp::{
 
 pub(super) async fn agent_run(
     State(state): State<AgentsState>,
+    parent: Option<axum::Extension<lattice_harness_api::exec::ExecContext>>,
     headers: HeaderMap,
+    uri: axum::http::Uri,
     body: axum::body::Bytes,
 ) -> Response {
-    if let Err(r) = require_user(&state.auth, &headers) {
-        return r;
-    }
+    let identity = match require_user(&state.auth, &headers) {
+        Ok(identity) => identity,
+        Err(r) => return r,
+    };
     let parsed = match parse_json_object(&body) {
         Ok(v) => v,
         Err(r) => return r,
@@ -47,17 +52,46 @@ pub(super) async fn agent_run(
     if goal.is_empty() {
         return detail(StatusCode::BAD_REQUEST, "goal is required");
     }
+    let requested = match lattice_auth::requested_workspace(
+        &headers,
+        uri.query(),
+        parsed.get("workspace_id").and_then(Value::as_str),
+    ) {
+        Ok(value) => value.unwrap_or_else(|| "personal".into()),
+        Err(response) => return response,
+    };
+    let Some(owner) = state
+        .multi_agent_access
+        .authorize_create(&identity, &requested)
+    else {
+        return detail(StatusCode::FORBIDDEN, "workspace access denied");
+    };
     let (ready, detail_msg, current) = loop_readiness(&state).await;
     if !ready {
         return detail(StatusCode::CONFLICT, &detail_msg);
     }
-    run_single_agent_pass(&state, goal, current.as_deref()).await
+    let scope = body_run_scope(
+        lattice_agent::kernel::runs::token_urlsafe(12)
+            .map(|token| format!("agents-api-{token}"))
+            .unwrap_or_else(|_| format!("agents-api-{}", lattice_base::runtime::now_ms())),
+        Some(identity.email.as_str()),
+        Some(identity.role.as_str()),
+        Some(&owner.workspace_id),
+    );
+    run_single_agent_pass(
+        &state,
+        goal,
+        current.as_deref(),
+        scope.bind(parent.as_deref(), Priority::Agent),
+    )
+    .await
 }
 
 async fn run_single_agent_pass(
     state: &AgentsState,
     goal: &str,
     current_model: Option<&str>,
+    exec: lattice_harness_api::exec::ExecContext,
 ) -> Response {
     let workspace = match state
         .workspace
@@ -72,12 +106,12 @@ async fn run_single_agent_pass(
             );
         }
     };
-    let origin = state
+    let worker = state
         .loop_config
         .as_ref()
-        .map(|cfg| cfg.worker_origin.clone())
-        .or_else(|| state.worker.as_ref().map(|w| w.origin().to_string()));
-    let Some(origin) = origin else {
+        .map(LoopConfig::worker)
+        .or_else(|| state.worker.as_ref().map(|w| WorkerClient::new(w.origin())));
+    let Some(worker) = worker else {
         return detail(
             StatusCode::CONFLICT,
             "worker origin is not configured; POST /agent is the working loop surface when the host wires LoopConfig",
@@ -85,6 +119,9 @@ async fn run_single_agent_pass(
     };
     let body = RunBody {
         message: goal.to_string(),
+        workspace_id: Some(exec.workspace().workspace_id.clone()),
+        user_role: Some(exec.principal().role.clone()),
+        user_email: (!exec.principal().local_user).then(|| exec.principal().subject.clone()),
         executing_model: current_model.map(str::to_string),
         planning_model: current_model.map(str::to_string),
         reviewing_model: current_model.map(str::to_string),
@@ -92,7 +129,7 @@ async fn run_single_agent_pass(
         ..RunBody::default()
     };
     let request = body.to_request();
-    let worker = WorkerClient::new(&origin);
+    let worker = worker.within(exec);
     let deps = body.to_deps(worker, workspace.clone());
     let mut runtime = Runtime::new(deps);
     let mut ctx = AgentRunContext::new();

@@ -161,13 +161,30 @@ impl CompletionTransport for GatewayCompletionTransport {
     }
 
     fn complete<'a>(&'a self, request: Completion<'a>) -> CompletionFuture<'a> {
+        self.complete_within(None, request)
+    }
+
+    fn complete_within<'a>(
+        &'a self,
+        scope: Option<&'a ExecContext>,
+        request: Completion<'a>,
+    ) -> CompletionFuture<'a> {
         let inference = InferenceRequest::from(&request);
+        if let Some(parent) = scope {
+            let port = Arc::clone(&self.port);
+            return Box::pin(async move {
+                port.infer(parent, inference, None)
+                    .await
+                    .map(|response| response.text)
+                    .map_err(|error| WorkerError(error.to_string()))
+            });
+        }
         let run = self.runs.fetch_add(1, Ordering::Relaxed) + 1;
         let port = Arc::clone(&self.port);
         let trace: Arc<dyn TraceSink> = self.events.clone();
         let label = self.label.clone();
         Box::pin(async move {
-            let ctx = ExecContext::new(ExecContextInit {
+            let init = ExecContextInit {
                 ids: ExecIds {
                     run_id: RunId::new(format!("agent-direct-{run}")),
                     session_id: label.clone(),
@@ -186,7 +203,8 @@ impl CompletionTransport for GatewayCompletionTransport {
                     inference: Some(Arc::clone(&port)),
                     ..Ports::default()
                 }),
-            });
+            };
+            let ctx = ExecContext::new(init);
             port.infer(&ctx, inference, None)
                 .await
                 .map(|response| response.text)

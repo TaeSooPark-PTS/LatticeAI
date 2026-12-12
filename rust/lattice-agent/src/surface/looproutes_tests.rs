@@ -57,6 +57,7 @@ async fn a_full_step_queue_is_counted_on_the_approval_checkpoint() {
         &state,
         &body,
         &body.to_request(),
+        run_exec(None, &body),
         Some((sender, dropped.clone())),
     )
     .await;
@@ -106,6 +107,7 @@ async fn closing_the_stream_cancels_a_planning_wait() {
             &state,
             &body,
             &body.to_request(),
+            run_exec(None, &body),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await
@@ -194,6 +196,7 @@ async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() 
             &state,
             &body,
             &body.to_request(),
+            run_exec(None, &body),
             Some((sender, Arc::new(AtomicU64::new(0)))),
         )
         .await
@@ -213,4 +216,53 @@ async fn a_disconnect_lets_an_in_flight_mutation_finish_and_stops_later_steps() 
     assert_eq!(mutations.load(Ordering::Relaxed), 1);
     assert_eq!(completions.load(Ordering::Relaxed), 2);
     server.abort();
+}
+
+#[test]
+fn a_run_without_a_host_scope_binds_the_body_identity() {
+    let body: RunBody = serde_json::from_value(json!({
+        "message": "hi",
+        "user_email": "carol@example.com",
+        "user_role": "user",
+        "workspace_id": "team-c",
+    }))
+    .unwrap();
+    let exec = run_exec(None, &body);
+    assert!(exec.ids().run_id.as_str().starts_with("agent-"));
+    assert_eq!(exec.principal().subject, "carol@example.com");
+    assert_eq!(exec.workspace().workspace_id, "team-c");
+    let local: RunBody = serde_json::from_value(json!({"message": "hi"})).unwrap();
+    assert!(run_exec(None, &local).principal().local_user);
+    let host = body_run_scope("host-1", None, None, Some("  ")).bind(None, Priority::Agent);
+    let kept = run_exec(Some(host), &body);
+    assert_eq!(kept.ids().run_id.as_str(), "host-1");
+    assert_eq!(kept.workspace().workspace_id, "personal");
+}
+
+#[test]
+fn the_loop_config_hands_its_completion_transport_to_every_worker() {
+    #[derive(Debug)]
+    struct Fixed;
+    impl CompletionTransport for Fixed {
+        fn label(&self) -> String {
+            "fixed".into()
+        }
+        fn complete<'a>(
+            &'a self,
+            _request: crate::seam::worker::Completion<'a>,
+        ) -> crate::seam::worker::CompletionFuture<'a> {
+            Box::pin(async { Ok("ok".to_string()) })
+        }
+    }
+    let config = LoopConfig::new("http://127.0.0.1:1");
+    assert_eq!(config.worker().completion_route(), "worker:/agent/llm");
+    let config = config.with_completion(Arc::new(Fixed));
+    assert_eq!(config.worker().completion_route(), "direct:fixed");
+    let scoped = config.worker_within(
+        body_run_scope("agent-x", Some("dan@example.com"), None, None).bind(None, Priority::Agent),
+    );
+    assert_eq!(
+        scoped.exec().map(|exec| exec.principal().subject.clone()),
+        Some("dan@example.com".to_string())
+    );
 }

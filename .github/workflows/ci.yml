@@ -20,9 +20,28 @@ jobs:
     name: Frontend, extensions & docs
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      tree: ${{ steps.checkout-proof.outputs.tree }}
+      base: ${{ steps.checkout-proof.outputs.base }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Record tested checkout
+        id: checkout-proof
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            test "$(git rev-parse HEAD^2)" = "$PR_HEAD"
+            echo "base=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=$GITHUB_REF" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -48,7 +67,7 @@ jobs:
           npm run check:max-file-lines
           npm run check:no-comments
           npm run docs:check-current
-          node --test tests/check-current-release-docs.test.cjs
+          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs
           npm run docs:check-links
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic
@@ -59,6 +78,13 @@ jobs:
       - name: Run frontend tests (100% coverage)
         # vitest.config.mts pins 100% thresholds on all four metrics.
         run: npm run test:frontend:coverage
+
+  checkout-proof:
+    needs: frontend
+    name: Checkout ${{ github.event.pull_request.number || '0' }} ${{ github.event.pull_request.head.sha || github.sha }} ${{ needs.frontend.outputs.base }} ${{ needs.frontend.outputs.tree }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: test -n "${{ needs.frontend.outputs.tree }}"
 
   test:
     name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
@@ -232,11 +258,14 @@ jobs:
         working-directory: rust
         run: cargo xtask layers
 
+      - name: Check Linux workspace test coverage
+        run: node scripts/check_rust_ci.mjs
+
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask
-          cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
+          cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
 
   rust-runtime:
     name: Rust (agent, platform, chat & host)
@@ -265,8 +294,8 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host
-          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host
+          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
+          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
 
   rust-fuzz:
     name: Rust (model header fuzzing)

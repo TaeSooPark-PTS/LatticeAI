@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlertCircle, CheckCircle2, ClipboardPaste, FolderOpen, FolderPlus, Globe2, Loader2, RotateCcw, ScanLine, Upload } from "lucide-react";
 import { OperationResult } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
@@ -10,15 +11,46 @@ import { useFileIntake, useFolderIntake, useWebIntake } from "./hooks/useCapture
 export function FileIntake() {
   const language = useAppStore((state) => state.language);
   const { queue, beginUpload } = useFileIntake();
+  const [personal, setPersonal] = useState(false);
+  const visibility = personal ? "private" : "workspace";
+  const [sample, setSample] = useState<"idle" | "loading" | "failed">("idle");
+  const loadQuotes = async () => {
+    setSample("loading");
+    try {
+      const load = async (name: string) => {
+        const response = await fetch("/static/app/quotes/" + name, { redirect: "error" });
+        if (!response.ok) throw new Error(name);
+        return new File([await response.blob()], name);
+      };
+      const [first, second, correction] = await Promise.all([load("quote-A.hwpx"), load("quote-B.hwpx"), load("quote-A-correction.pdf")]);
+      beginUpload([first, correction], "workspace");
+      beginUpload([second], "private");
+      setSample("idle");
+    } catch {
+      setSample("failed");
+    }
+  };
 
   return (
     <div className="space-y-4">
+      <div className="space-y-2 text-sm">
+        <p>{t(language, "capture.files.limits")}</p>
+        <Button variant="outline" disabled={sample === "loading"} onClick={() => void loadQuotes()}>
+          {t(language, "capture.files.quotes")}
+        </Button>
+        <p>{t(language, "capture.files.quoteScope")}</p>
+        {sample === "failed" ? <p role="alert">{t(language, "capture.files.sampleError")}</p> : null}
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={personal} onChange={(event) => setPersonal(event.target.checked)} />
+          {t(language, "capture.files.private")}
+        </label>
+      </div>
       <label
-        className="capture-dropzone"
+        className="capture-dropzone focus-within:ring-2 focus-within:ring-ring"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          beginUpload(event.dataTransfer.files);
+          beginUpload(event.dataTransfer.files, visibility);
         }}
       >
         <div className="capture-dropzone-mark">
@@ -28,18 +60,18 @@ export function FileIntake() {
           <span className="text-lg font-semibold block">{t(language, "capture.files.drop")}</span>
           <span className="max-w-md text-sm text-muted-foreground block">{t(language, "capture.files.dropDetail")}</span>
         </div>
-        <input type="file" multiple className="sr-only" onChange={(e) => e.target.files && beginUpload(e.target.files)} />
+        <input type="file" multiple className="sr-only" onChange={(e) => e.target.files && beginUpload(e.target.files, visibility)} />
       </label>
-      <DocumentUploadQueue queue={queue} onRetry={(file) => beginUpload([file])} />
+      <DocumentUploadQueue queue={queue} onRetry={(file, scope) => beginUpload([file], scope)} />
     </div>
   );
 }
 
-function DocumentUploadQueue({ queue, onRetry }: { queue: UploadQueueItem[]; onRetry: (file: File) => void }) {
+function DocumentUploadQueue({ queue, onRetry }: { queue: UploadQueueItem[]; onRetry: (file: File, scope?: "private" | "workspace") => void }) {
   const language = useAppStore((state) => state.language);
   if (!queue.length) return null;
   return (
-    <div className="mt-4 space-y-2">
+    <div aria-live="polite" className="mt-4 space-y-2">
       {queue.map((item) => {
         const detail = uploadResultDetail(item, language);
         return (
@@ -55,7 +87,7 @@ function DocumentUploadQueue({ queue, onRetry }: { queue: UploadQueueItem[]; onR
                 </div>
               </div>
               {item.status === "failed" ? (
-                <Button size="sm" variant="outline" onClick={() => onRetry(item.file)}>
+                <Button size="sm" variant="outline" onClick={() => onRetry(item.file, item.visibility)}>
                   <RotateCcw className="h-3.5 w-3.5" /> {t(language, "capture.retry")}
                 </Button>
               ) : null}

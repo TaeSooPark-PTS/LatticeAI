@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
@@ -32,6 +32,15 @@ External communication requires configuration plus a user/admin action:
   explicit `/cloud` prefix — uses them. Every such turn writes a shape-only
   egress audit (provider / model / reason, never content) and stages extracted
   knowledge as a Review Center proposal;
+- cloud API keys saved through `POST /api/cloud/config` go to the OS keychain
+  and are read back before `cloud_provider.json` switches to the new reference.
+  Where the keychain is unavailable or refuses the write, the key is stored in
+  the config file only when the request sets `allow_file_fallback`, and the
+  file must verify as owner-only `0600` on Unix. A save that changes the
+  provider or endpoint must supply a new key. Saves are serialized. Old
+  keychain entries that cannot be deleted stay listed for retry, and
+  `GET /api/cloud/status` reports `key_storage` (location, keychain
+  availability, file permissions, cleanup state) without any secret;
 - model downloads from registries after install consent;
 - package installs from `/setup/install` (brew / pip / uv) — only for an item
   the request names that the **server-derived** allowlist also contains, with

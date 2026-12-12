@@ -1,10 +1,11 @@
 use axum::extract::{Path, Request, State};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_core::numeric::Decimal;
 use lattice_core::scenario::{breakpoints, rank_at, Assumption, CostModel};
 use lattice_core::scenario_store::{list_scenarios, load_scenario, save_scenario};
+use lattice_render::{evidence_sheet, render_workbook, Cell, EvidenceRow, Sheet};
 use serde_json::{json, Value};
 
 use super::{auth_scope, map_domain_err, parse_json_body};
@@ -26,6 +27,132 @@ pub fn router(state: BrainState) -> Router {
 fn decode<T: for<'de> serde::Deserialize<'de>>(body: &Value, key: &str) -> Result<T, Response> {
     serde_json::from_value(body.get(key).cloned().unwrap_or(Value::Null))
         .map_err(|error| detail_response(400, &format!("invalid `{key}`: {error}")))
+}
+
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+fn decode_models(body: &mut Value) -> Result<Vec<CostModel>, Response> {
+    if let Some(models) = body.get_mut("models").and_then(Value::as_array_mut) {
+        if models.len() > 64 {
+            return Err(detail_response(400, "too many cost options"));
+        }
+        for model in models {
+            let krw = model["currency"]
+                .as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case("KRW"));
+            for field in ["fixed", "per_unit"] {
+                let Some(raw) = model[field].as_str() else {
+                    continue;
+                };
+                let trimmed = raw.trim();
+                let value = if krw {
+                    trimmed.strip_suffix('원').unwrap_or(trimmed).trim()
+                } else {
+                    trimmed
+                };
+                if !value.contains(',') && Decimal::parse(value).is_some() {
+                    model[field] = json!(value);
+                    continue;
+                }
+                let mentions = lattice_core::numeric::parse_numbers(value);
+                let [amount] = mentions.as_slice() else {
+                    return Err(detail_response(400, "expected a single decimal amount"));
+                };
+                if amount.start != 0 || amount.end != value.len() {
+                    return Err(detail_response(400, "invalid decimal amount"));
+                }
+                model[field] = json!(amount.value);
+            }
+        }
+    }
+    decode(body, "models")
+}
+
+fn workbook(result: &Value, models: &[CostModel]) -> Response {
+    if result["withheld"] != false {
+        return detail_response(
+            422,
+            result["message"].as_str().unwrap_or("comparison withheld"),
+        );
+    }
+    let mut rows = vec![["Quantity", "Option", "Currency", "Total", "Unit"]
+        .into_iter()
+        .map(|name| Cell::Text(name.into()))
+        .collect()];
+    let mut evidence = Vec::new();
+    for ranking in result["rankings"].as_array().into_iter().flatten() {
+        for line in ranking["lines"].as_array().into_iter().flatten() {
+            let Some(model) = models.iter().find(|model| line["model_id"] == model.id) else {
+                return detail_response(422, "missing cost option");
+            };
+            let total = line["total"].as_str().unwrap_or_default();
+            rows.push(vec![
+                Cell::Fixed {
+                    fixed: ranking["quantity"].as_str().unwrap_or_default().into(),
+                },
+                Cell::Text(model.label.clone()),
+                Cell::Text(model.currency.clone()),
+                Cell::Fixed {
+                    fixed: total.into(),
+                },
+                Cell::Text(model.unit.clone()),
+            ]);
+            evidence.push(EvidenceRow {
+                cell: format!("Costs!D{}", rows.len()),
+                source: if model.evidence.is_empty() {
+                    "User assumption".into()
+                } else {
+                    model.evidence.join(", ")
+                },
+                quote: line["receipt"]["label"].as_str().unwrap_or_default().into(),
+                formula: line["receipt"]["formula"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into(),
+            });
+        }
+    }
+    if evidence.is_empty() {
+        return detail_response(422, "enter a quantity to export");
+    }
+    let mut points = vec![vec![
+        Cell::Text("Left".into()),
+        Cell::Text("Right".into()),
+        Cell::Text("Quantity".into()),
+        Cell::Text("Formula".into()),
+    ]];
+    for point in result["breakpoints"].as_array().into_iter().flatten() {
+        points.push(vec![
+            Cell::Text(point["left"].as_str().unwrap_or_default().into()),
+            Cell::Text(point["right"].as_str().unwrap_or_default().into()),
+            Cell::Text(point["quantity"].as_str().unwrap_or_default().into()),
+            Cell::Text(
+                point["receipt"]["formula"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .into(),
+            ),
+        ]);
+    }
+    match render_workbook(&[
+        Sheet::new("Costs", rows),
+        Sheet::new("Breakpoints", points),
+        evidence_sheet(&evidence),
+    ]) {
+        Ok(bytes) => (
+            [
+                (axum::http::header::CONTENT_TYPE, XLSX),
+                (
+                    axum::http::header::CONTENT_DISPOSITION,
+                    "attachment; filename=what-if.xlsx",
+                ),
+                (axum::http::header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(error) => detail_response(422, &error.to_string()),
+    }
 }
 
 pub fn evaluate(models: &[CostModel], quantities: &[Decimal]) -> Value {
@@ -50,11 +177,15 @@ pub fn evaluate(models: &[CostModel], quantities: &[Decimal]) -> Value {
     probes.sort();
     probes.dedup();
     probes.truncate(MAX_QUANTITIES);
-    let rankings: Vec<Value> = probes
-        .iter()
-        .filter_map(|quantity| rank_at(models, *quantity).ok())
-        .map(|ranking| json!(ranking))
-        .collect();
+    let mut rankings = Vec::new();
+    for quantity in probes {
+        match rank_at(models, quantity) {
+            Ok(ranking) => rankings.push(ranking),
+            Err(error) => {
+                return json!({"withheld":true, "reason":error, "message":error.to_string()})
+            }
+        }
+    }
     json!({"withheld": false, "breakpoints": points, "rankings": rankings})
 }
 
@@ -62,11 +193,15 @@ async fn compute(State(state): State<BrainState>, req: Request) -> Response {
     if let Err(refusal) = auth_scope(&state, &req, false) {
         return refusal;
     }
-    let body = match parse_json_body(req).await {
+    let export = req
+        .headers()
+        .get(axum::http::header::ACCEPT)
+        .is_some_and(|value| value == XLSX);
+    let mut body = match parse_json_body(req).await {
         Ok(body) => body,
         Err(refusal) => return refusal,
     };
-    let models: Vec<CostModel> = match decode(&body, "models") {
+    let models = match decode_models(&mut body) {
         Ok(models) => models,
         Err(refusal) => return refusal,
     };
@@ -80,7 +215,12 @@ async fn compute(State(state): State<BrainState>, req: Request) -> Response {
     if quantities.len() > MAX_QUANTITIES {
         return detail_response(400, "too many quantities");
     }
-    ok_json(&evaluate(&models, &quantities))
+    let result = evaluate(&models, &quantities);
+    if export {
+        workbook(&result, &models)
+    } else {
+        ok_json(&result)
+    }
 }
 
 async fn list_saved(State(state): State<BrainState>, req: Request) -> Response {
@@ -104,11 +244,11 @@ async fn save_saved(State(state): State<BrainState>, req: Request) -> Response {
         Ok(scope) => scope,
         Err(refusal) => return refusal,
     };
-    let body = match parse_json_body(req).await {
+    let mut body = match parse_json_body(req).await {
         Ok(body) => body,
         Err(refusal) => return refusal,
     };
-    let models: Vec<CostModel> = match decode(&body, "models") {
+    let models = match decode_models(&mut body) {
         Ok(models) => models,
         Err(refusal) => return refusal,
     };
@@ -167,6 +307,23 @@ async fn load_saved(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn korean_cost_receipts_and_accounting_negatives_export_without_a_model() {
+        let mut body = json!({"models":[{"id":"a","label":"A","currency":"KRW","unit":"ea","fixed":"1억 2천만 원","per_unit":"(1,000)"}]});
+        let models = decode_models(&mut body).expect("amounts");
+        let result = evaluate(&models, &[Decimal::from_int(2)]);
+        assert_eq!(result["rankings"][0]["lines"][0]["total"], "119998000");
+        let response = workbook(&result, &models);
+        assert_eq!(response.headers()[axum::http::header::CONTENT_TYPE], XLSX);
+        let bytes = axum::body::to_bytes(response.into_body(), 1_000_000)
+            .await
+            .expect("xlsx");
+        assert!(bytes.starts_with(b"PK"));
+        body["models"][0]["fixed"] = json!("120만 원 + 9");
+        assert!(decode_models(&mut body).is_err());
+        assert_eq!(workbook(&json!({"withheld":true}), &models).status(), 422);
+    }
 
     #[test]
     fn evaluation_probes_both_sides_of_every_exact_breakpoint() {

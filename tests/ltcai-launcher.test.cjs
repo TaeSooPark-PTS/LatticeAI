@@ -48,3 +48,91 @@ test("postinstall resolves exact release assets and verifies SHA-256 digests", a
   const skipped = await mod.installHostBinary({ env: { LTCAI_SKIP_POSTINSTALL: "1" } });
   assert.equal(skipped.status, "skipped");
 });
+
+const fs = require("node:fs");
+const os = require("node:os");
+const crypto = require("node:crypto");
+const assets = require("../scripts/host_assets.cjs");
+
+async function releaseFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, "home");
+  const dir = path.join(root, "release");
+  for (const folder of [dir, home, path.join(root, "scripts")]) fs.mkdirSync(folder);
+  const version = "1.2.3";
+  fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version }));
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const pem = publicKey.export({ type: "spki", format: "pem" });
+  fs.writeFileSync(path.join(root, "scripts", "host-public.pem"), pem);
+  const release = await import("../scripts/release_files.mjs");
+  for (const name of [...release.coreNames(version), ...release.windowsNames(version), release.dmgName(version),
+    ...assets.targets.map(item => item.assetName)]) fs.writeFileSync(path.join(dir, name), name);
+  release.signHosts(dir, version, privateKey.export({ type: "pkcs8", format: "pem" }), pem);
+  const fetchImpl = async url => new Response(fs.readFileSync(path.join(dir, path.basename(url))));
+  const { installHostBinary } = await import("../scripts/postinstall.mjs");
+  const install = options => installHostBinary({ root, home, env: {}, platform: "linux", arch: "x64", fetchImpl, ...options });
+  return { install, dir, root, home, version, pem, release, asset: assets.target("linux-x64") };
+}
+
+test("clean home installs every target and validates offline reuse", async t => {
+  const { install, root, version } = await releaseFixture(t);
+  for (const asset of assets.targets) {
+    const [platform, arch] = asset.key.split("-");
+    const installed = await install({ platform, arch });
+    assert.equal(installed.status, "installed");
+    assert.equal(assets.cachedHost(root, asset, version), installed.path);
+    assert.equal((await install({ platform, arch, fetchImpl: null })).status, "present");
+  }
+});
+
+test("stale caches are isolated and modified binaries are never replaced or selected", async t => {
+  const { install, root, version, asset } = await releaseFixture(t);
+  const stale = assets.cacheDir(root, asset.key, "1.2.2");
+  fs.mkdirSync(stale, { recursive: true });
+  fs.writeFileSync(path.join(stale, asset.binaryName), "old");
+  const result = await install();
+  assert.equal(result.status, "installed");
+  assert.equal(fs.readFileSync(path.join(stale, asset.binaryName), "utf8"), "old");
+  fs.writeFileSync(result.path, "x".repeat(asset.assetName.length));
+  assert.equal(assets.cachedHost(root, asset, version), null);
+  assert.equal((await install()).status, "invalid-cache");
+  assert.equal(fs.readFileSync(result.path, "utf8"), "x".repeat(asset.assetName.length));
+});
+
+test("pinned and home binaries remain untouched without fetching", async t => {
+  const { install, home, asset } = await releaseFixture(t);
+  const file = path.join(home, ".ltcai", "bin", asset.binaryName);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "custom");
+  for (const env of [{}, { LTCAI_HOST: file }, { LATTICEAI_HOST_BIN: file }]) {
+    assert.deepEqual(await install({ env, fetchImpl: null }), { status: "custom", path: file });
+    assert.equal(fs.readFileSync(file, "utf8"), "custom");
+  }
+});
+
+test("unsupported, offline, bad digest and forged manifest leave no host", async t => {
+  const { install, dir, root, version, asset } = await releaseFixture(t);
+  assert.equal((await install({ arch: "mips" })).status, "unsupported");
+  assert.equal((await install({ fetchImpl: async () => { throw Error("offline"); } })).status, "error");
+  fs.writeFileSync(path.join(dir, asset.assetName), "x".repeat(asset.assetName.length));
+  assert.equal((await install()).status, "checksum-mismatch");
+  fs.writeFileSync(path.join(dir, assets.manifestName(version) + ".sig"), "fake");
+  assert.equal((await install()).status, "error");
+  assert.equal(fs.existsSync(assets.cacheDir(root, asset.key, version)), false);
+});
+
+test("staging and validation reject unexpected targets, corrupted sums and modified npm archives", async t => {
+  const { dir, release, version, pem } = await releaseFixture(t);
+  const validate = assemble => release.validateBundle(dir, version, pem, assemble);
+  validate(true);
+  validate(false);
+  const extra = path.join(dir, "lattice-host-unknown");
+  fs.writeFileSync(extra, "x");
+  assert.throws(() => validate(false), /Unexpected/);
+  fs.unlinkSync(extra);
+  fs.appendFileSync(path.join(dir, `SHA256SUMS-${version}.txt`), "forged");
+  assert.throws(() => validate(false), /SHA256SUMS/);
+  fs.appendFileSync(path.join(dir, `ltcai-${version}.tgz`), "forged");
+  assert.throws(() => validate(true), /signed manifest/);
+});

@@ -1,5 +1,14 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v15.7.0 - Verified Runtime & Studio] (2026-12-13)
+
+- Release CI, npm host provisioning & Linux crate coverage: `scripts/verify_release_ci.mjs` verifies exact checkout tree-SHA identity and complete CI job attempts before tagging or CD; `scripts/postinstall.mjs` & `bin/ltcai.js` enforce signed host manifests, 5-target parity, and versioned caches; `scripts/check_rust_ci.mjs` enforces 52/52 Rust crate coverage on Linux; and `dependency-audit.yml` adds Rust/Tauri/VS Code CycloneDX SBOMs alongside Windows signing/verification in `release.yml`.
+- Multi-agent ownership isolation, evidence-backed verification & Cloud key hardening: `multi_agent_registry.rs` binds owner/workspace scope with 500ms SSE revocation and preserved stop handles; `multi_agent_verify.rs` separates `live`/`mock`/`unavailable`/`error` and requires live evidence, source citations, tool receipts, and conflict resolutions; and `keyref.rs` verifies keychain read-back, explicit `allow_file_fallback` (`0600`), serialized saves, no key carry-over, and secret-free `key_storage` diagnostics.
+- Unified runtime context, module splits & inference governance: unified `ExecContext`/`InferencePort` injection and immutable settings; split `servers.rs`, `runtime_api.rs`, and `orchestrator.rs` below 1,000 lines; and added token/cost/KV memory admission governance plus 100-cycle cancellation recovery tests.
+- Korean ingestion, search quality & Studio UX: added synthetic `.hwp`/`.hwpx` corpus and fuzz targets; improved 320-query retrieval to 1.000 Recall@5 and 0.919 MRR (0 workspace leaks) plus offline ONNX neural evaluation; surfaced truncation, pending OCR, trial failures, and XLSX Evidence sheets with keyboard-only controls; and gated PostgreSQL planning behind admin consent.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.7.0.md).
+
 # [v15.6.0 - Complete Local Studio] (2026-12-12)
 
 - Full-length document ingestion & native `.hwpx`/`.hwp`: lifted the 50,000-character parse ceiling via `native_parse_full` (`4,000,000`-char ceiling, `64 MiB` input limit, explicit `truncated` metadata, full PDF page extraction), added pure-Rust `.hwpx` (OWPML XML paragraphs + tables) and `.hwp` 5.0 (OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) parsers in `lattice-ingest-core`, raised `DEFAULT_MAX_FILE_BYTES` from `4 MB` to `32 MB` across all 37 watched extensions, and wired `.hwpx`/`.hwp` MIME/magic sniffing in `lattice-ingest`.
@@ -273,10 +282,11 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.6.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 15.7.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v15.7.0 - Verified Runtime & Studio](docs/releases/RELEASE_NOTES_v15.7.0.md)
 - [v15.6.0 - Complete Local Studio](docs/releases/RELEASE_NOTES_v15.6.0.md)
 - [v15.5.0 - Peak Local Engine](docs/releases/RELEASE_NOTES_v15.5.0.md)
 - [v15.4.0 - Teach by Example](docs/releases/RELEASE_NOTES_v15.4.0.md)

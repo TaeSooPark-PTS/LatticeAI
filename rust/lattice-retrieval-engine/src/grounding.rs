@@ -561,6 +561,25 @@ pub fn verify_grounding_and_abstention(
     }
 }
 
+pub(crate) fn seeks_disagreement(query: &str) -> bool {
+    let lower = query.to_lowercase();
+    [
+        "conflict",
+        "contradict",
+        "disagree",
+        "inconsistent",
+        "draft",
+        "unverified",
+        "충돌",
+        "상충",
+        "모순",
+        "초안",
+        "미검증",
+    ]
+    .iter()
+    .any(|term| lower.contains(term))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

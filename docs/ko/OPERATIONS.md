@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.6.0)
+# Lattice AI — 운영 가이드 (v15.7.0)
 
-> **상태: 정본 (15.6.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.7.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -280,7 +280,7 @@ Ctrl+C  또는  kill <pid>
 `package.json` 버전과 동일한 git 태그(`vX.Y.Z`)가 이미 있으면 **즉시 exit 1** 한다.
 레이아웃/UI를 바꾼 뒤 스크린샷을 다시 찍을 때는 반드시 아래 순서를 지킨다.
 
-1. **버전 범프 먼저** — `node scripts/run_python.mjs scripts/bump_version.py`
+1. **버전 범프 먼저** — `cargo xtask bump-version X.Y.Z`
    (또는 동등한 package/pyproject/extension 버전 일괄 상향). 캡처 **전에** 한다.
 2. `npm run build:assets` — 캡처는 빌드된 `static/app` 을 본다.
 3. `npm run release:evidence` — `output/release/v<새버전>/` 에만 기록한다.

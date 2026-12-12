@@ -424,6 +424,22 @@
               }
             ]
           },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "live",
+                  "mock",
+                  "unavailable",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "role": {
             "type": "string"
           },
@@ -511,6 +527,43 @@
           },
           "status": {
             "type": "string"
+          },
+          "verification": {
+            "anyOf": [
+              {
+                "properties": {
+                  "evidence": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "reasons": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "verdict": {
+                    "enum": [
+                      "verified",
+                      "needs_review",
+                      "rejected"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "verdict",
+                  "reasons",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "workspace_id": {
             "type": "string"
@@ -1511,6 +1564,14 @@
                   "max_budget_steps": {
                     "type": "integer"
                   },
+                  "mode": {
+                    "enum": [
+                      "live",
+                      "mock",
+                      "deterministic"
+                    ],
+                    "type": "string"
+                  },
                   "role_outputs": {
                     "additionalProperties": true,
                     "properties": {},
@@ -1547,6 +1608,14 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "execution_mode": {
+                      "enum": [
+                        "live",
+                        "mock",
+                        "unavailable"
+                      ],
+                      "type": "string"
+                    },
                     "run": {
                       "$ref": "#/components/schemas/MultiAgentRunView"
                     }
@@ -1565,6 +1634,14 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "execution_mode": {
+                      "enum": [
+                        "live",
+                        "mock",
+                        "unavailable"
+                      ],
+                      "type": "string"
+                    },
                     "run": {
                       "$ref": "#/components/schemas/MultiAgentRunView"
                     },

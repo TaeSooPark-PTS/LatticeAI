@@ -45,10 +45,10 @@ export async function uploadDocument(
   file: File,
   visibility: DocumentVisibility = "workspace",
 ): Promise<ApiResult<Record<string, unknown> | null>> {
+  const headers: Record<string, string> = { Accept: "application/json", ...workspaceHeaders() };
   const base = await apiBase();
   const form = new FormData();
   form.append("file", file);
-  const headers: Record<string, string> = { Accept: "application/json", ...workspaceHeaders() };
   if (visibility === "private") {
     form.append("visibility", visibility);
     headers["x-lattice-visibility"] = visibility;

@@ -514,3 +514,77 @@ async fn image_bearing_mlx_requests_route_through_the_gateway_with_the_same_byte
     assert!(runtime.generate(&unloaded).await.is_err());
     assert_eq!(runtime.gateway_coverage(), coverage);
 }
+
+#[derive(Default)]
+struct ScopeCapture {
+    seen: Mutex<Vec<(String, String, String)>>,
+}
+
+impl lattice_harness_api::exec::InferencePort for ScopeCapture {
+    fn infer<'a>(
+        &'a self,
+        ctx: &'a lattice_harness_api::exec::ExecContext,
+        _request: lattice_harness_api::exec::InferenceRequest,
+        _sink: Option<Arc<dyn lattice_harness_api::model::TokenSink>>,
+    ) -> lattice_harness_api::BoxFuture<
+        'a,
+        lattice_harness_api::HarnessResult<lattice_harness_api::model::GenerationResponse>,
+    > {
+        Box::pin(async move {
+            ctx.check()?;
+            self.seen.lock().unwrap().push((
+                ctx.principal().subject.clone(),
+                ctx.workspace().workspace_id.clone(),
+                ctx.ids().run_id.as_str().to_string(),
+            ));
+            Ok(lattice_harness_api::model::GenerationResponse {
+                model: lattice_harness_api::ids::ModelId::new("golden"),
+                text: "scoped".into(),
+                tool_calls: Vec::new(),
+                stop_reason: lattice_harness_api::model::StopReason::EndTurn,
+                usage: lattice_harness_api::model::TokenUsage::default(),
+                latency_ms: 0,
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_scoped_generation_reaches_the_gateway_as_the_verified_caller() {
+    use lattice_harness_api::exec::{Principal, Priority, RunScope, WorkspaceScope};
+    let home = tempfile::tempdir().unwrap();
+    let runtime = runtime(home.path(), "http://127.0.0.1:9/v1");
+    let capture = Arc::new(ScopeCapture::default());
+    assert!(runtime.install_inference(capture.clone()));
+    let run = RunScope::new(
+        "agent-run-42",
+        "agent.run",
+        Principal {
+            subject: "alice@example.com".into(),
+            role: "user".into(),
+            local_user: false,
+        },
+        WorkspaceScope {
+            workspace_id: "team-a".into(),
+            root: None,
+        },
+    )
+    .bind(None, Priority::Agent);
+    let request = Generation::chat("Execute the next step.");
+    let scoped = runtime.generate_within(&request, Some(&run)).await.unwrap();
+    let local = runtime.generate(&request).await.unwrap();
+    assert_eq!(scoped, local);
+    let seen = capture.seen.lock().unwrap().clone();
+    assert_eq!(
+        seen[0],
+        (
+            "alice@example.com".to_string(),
+            "team-a".to_string(),
+            "agent-run-42".to_string()
+        )
+    );
+    assert_eq!(seen[1].0, "local-user");
+    assert_eq!(seen[1].1, "personal");
+    run.cancel();
+    assert!(runtime.generate_within(&request, Some(&run)).await.is_err());
+}

@@ -38,6 +38,7 @@ class StoreStats:
     misses: int = 0
     reused_tokens: int = 0
     evictions: int = 0
+    freed_bytes: int = 0
     dropped_oversize: int = 0
 
 
@@ -121,6 +122,7 @@ class PromptCacheStore:
             self.entries[key].remove(oldest)
             freed += oldest.nbytes
             self.stats.evictions += 1
+            self.stats.freed_bytes += oldest.nbytes
         return freed
 
     def shrink(self, keep: int) -> int:
@@ -130,14 +132,17 @@ class PromptCacheStore:
             self.entries[key].remove(oldest)
             freed += oldest.nbytes
             self.stats.evictions += 1
+            self.stats.freed_bytes += oldest.nbytes
         return freed
 
     def clear(self, key: Optional[str] = None) -> int:
         if key is None:
             freed = self.total_bytes()
             self.entries.clear()
-            return freed
-        return sum(entry.nbytes for entry in self.entries.pop(key, []))
+        else:
+            freed = sum(entry.nbytes for entry in self.entries.pop(key, []))
+        self.stats.freed_bytes += freed
+        return freed
 
     def describe(self) -> Dict[str, Any]:
         return {
@@ -146,6 +151,7 @@ class PromptCacheStore:
             "budget_bytes": self.budget_bytes,
             "max_entries": self.max_entries,
             "hits": self.stats.hits,
+            "freed_bytes": self.stats.freed_bytes,
             "misses": self.stats.misses,
             "reused_tokens": self.stats.reused_tokens,
             "evictions": self.stats.evictions,

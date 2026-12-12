@@ -21,6 +21,7 @@ export function normalizeCaptureMethod(tab?: string): CaptureMethod {
 export type UploadQueueItem = {
   id: string;
   file: File;
+  visibility?: "workspace" | "private";
   name: string;
   size: number;
   status: "queued" | "uploading" | "done" | "failed";
@@ -33,7 +34,16 @@ export function uploadResultDetail(item: UploadQueueItem, language: Language) {
   if (!item.result?.ok) return item.result?.error || t(language, "capture.files.failed");
   const data = item.result.data || {};
   const node = String(data.node_id || data.graph_node || data.provenance_id || "");
-  return node ? t(language, "capture.files.capturedWithNode", { node }) : t(language, "capture.files.captured");
+  const details = [node ? t(language, "capture.files.capturedWithNode", { node }) : t(language, "capture.files.captured")];
+  if (item.visibility) details.push(t(language, item.visibility === "private" ? "capture.files.private" : "capture.files.workspace"));
+  if (data.truncated) details.push(t(language, "capture.files.truncated", { limit: String(data.char_limit || "?") }));
+  if (data.extraction === "partial") details.push(t(language, "capture.files.partial"));
+  if (data.parse_failed) details.push(t(language, "capture.files.unreadable"));
+  if (data.structure_overlay_warning) details.push(t(language, "capture.files.overlay"));
+  if (Array.isArray(data.ocr_pending_pages) && data.ocr_pending_pages.length) {
+    details.push(t(language, "capture.files.ocr", { pages: data.ocr_pending_pages.join(", ") }));
+  }
+  return details.join(" · ");
 }
 
 type BrowserFileHandle = {

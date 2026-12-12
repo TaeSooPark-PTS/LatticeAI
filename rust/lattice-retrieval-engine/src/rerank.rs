@@ -300,6 +300,53 @@ pub async fn rerank_report(
     outcome
 }
 
+fn provisional_title(title: &str) -> bool {
+    title.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        word.eq_ignore_ascii_case("draft")
+            || word.eq_ignore_ascii_case("unverified")
+            || matches!(word, "초안" | "미검증")
+    })
+}
+
+pub(crate) fn rank_source_status(query: &str, matches: &mut [Value]) {
+    let Some(best) = matches.first().and_then(|item| item["score"].as_f64()) else {
+        return;
+    };
+    let conflict = crate::grounding::seeks_disagreement(query);
+    let alias = if conflict {
+        matches.iter().take(5).find_map(|item| {
+            let name = crate::bm25::title_alias(item["title"].as_str()?, query)?;
+            Some((format!("{name} "), item["score"].as_f64()?))
+        })
+    } else {
+        None
+    };
+    for item in matches.iter_mut() {
+        let Some(title) = item["title"].as_str() else {
+            continue;
+        };
+        if !provisional_title(title) {
+            continue;
+        }
+        let Some(score) = item["score"].as_f64() else {
+            continue;
+        };
+        let adjusted = match &alias {
+            Some((prefix, anchor)) if title.starts_with(prefix) => score.max(anchor * 0.85),
+            _ if !conflict && score > best * 0.40 => best * 0.40,
+            _ => continue,
+        };
+        item["source_scores"]["source_status_delta"] = json!(round6(adjusted - score));
+        item["score"] = json!(adjusted);
+    }
+    matches.sort_by(|a, b| {
+        b["score"]
+            .as_f64()
+            .unwrap_or_default()
+            .total_cmp(&a["score"].as_f64().unwrap_or_default())
+    });
+}
+
 #[cfg(test)]
 #[path = "rerank_tests.rs"]
 mod tests;

@@ -118,6 +118,7 @@ describe("TaughtTasks", () => {
     fireEvent.change(screen.getByTestId("task-spec-title-input"), { target: { value: "Vendor Quotes 2" } });
     await userEvent.click(screen.getByTestId("task-spec-create-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(4));
+    expect(createSpy.mock.calls[3]![0].spec.goal).toBe("Vendor Quotes 2");
   });
 
   it("opens the task studio to draft corrections, run trials, and activate revisions", async () => {
@@ -148,6 +149,8 @@ describe("TaughtTasks", () => {
       .mockResolvedValueOnce({ ok: false, status: 400, source: "live", error: "unknown field", data: {} } as never)
       .mockResolvedValueOnce({ ok: false, status: 500, source: "unavailable", data: {} } as never);
     const trialSpy = vi.spyOn(latticeApi, "trialTaskSpec")
+      .mockResolvedValueOnce({ ok: true, data: { trial: { passed: false, cases: [{ passed: false, mismatches: ["amount needs review"], injection_flags: [] }] } } } as never)
+      .mockResolvedValueOnce({ ok: true, data: { trial: { passed: true, cases: [{ passed: true, mismatches: [], injection_flags: [] }] } } } as never)
       .mockResolvedValueOnce({ ok: true, status: 200, source: "live", data: { trial_report: { passed: 1, total: 1, all_passed: true } } } as never)
       .mockResolvedValueOnce({ ok: true, status: 200, source: "live", data: undefined } as never)
       .mockResolvedValueOnce({ ok: false, status: 400, source: "live", error: "bad case", data: {} } as never)
@@ -177,6 +180,12 @@ describe("TaughtTasks", () => {
     fireEvent.change(screen.getByTestId("task-spec-trial-value"), { target: { value: "1,200,000" } });
     fireEvent.change(screen.getByTestId("task-spec-trial-evidence"), { target: { value: "Unit price is 1,200,000 KRW." } });
     fireEvent.change(screen.getByTestId("task-spec-trial-expected"), { target: { value: "1,200,000" } });
+    expect(screen.getByTestId("last-correction").textContent).toContain("120만 원 → 1,200,000원");
+    await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
+    await screen.findByText(/amount needs review/);
+    expect(trialSpy.mock.calls[0]![1].cases[0]).toMatchObject({ example_id: "ui-trial-1" });
+    await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
+    await screen.findByText(/Trial passed/);
     await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
     await waitFor(() => expect(screen.getByTestId("task-spec-studio-feedback").textContent).toContain("Trial passed"));
 
@@ -188,7 +197,7 @@ describe("TaughtTasks", () => {
     await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
     await waitFor(() => expect(screen.getByTestId("task-spec-studio-feedback").textContent).toContain("bad case"));
     await userEvent.click(screen.getByTestId("task-spec-trial-submit"));
-    await waitFor(() => expect(trialSpy).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(trialSpy).toHaveBeenCalledTimes(6));
 
     await userEvent.click(screen.getByTestId("task-spec-activate-submit"));
     await waitFor(() => expect(screen.getByTestId("task-spec-studio-feedback").textContent).toContain("Activated"));

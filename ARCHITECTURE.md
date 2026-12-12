@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 
@@ -56,6 +56,16 @@ flowchart LR
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 
 [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
+
+## Inference ownership and cancellation
+
+The host binds the actor, workspace, run ID, deadline and cancellation signal to one request-scoped `ExecContext`. Role clients and the verifier share its budget and `InferencePort`. Gateway settings stay fixed during a request. Rust retains the `/agent/llm` compatibility route. Each tool surface restricts the published descriptors to its own allowlist and input schemas.
+
+The backend server manager owns child processes. Its binary discovery, server arguments and LM Studio helpers live under `runtime/servers/`. Gateway routing and authorization stay in `runtime_api.rs`. The preparation, generation and perception handlers share those checks. The orchestrator owns transitions and budgets, with recall, history assembly and conclusion checks in separate modules.
+
+`InferenceGateway` admits each generation attempt, including retries, reasoning phases and candidate sampling. The governor reserves estimated prompt and output tokens and charges reported usage when available. Local calls reserve estimated KV bytes through the execution context's resource port. The host attaches its memory ledger. The default estimate is 256 KiB per token. Use `with_governor` to supply a measured value or a per-attempt price ceiling in millionths of the profile currency. The ceiling is optional and relies on configured rates. It cannot enforce a provider billing limit.
+
+Slot managers implement synchronous `abandon` for dropped futures. The unified manager tracks lease IDs to prevent stale releases. MLX receives a digest of the principal, workspace, session and cache key. A model or scope change discards previous text and image caches. A stream buffers at most 16 pieces and stops after 30 seconds of stalled delivery. Legacy callers without distinct session identities share their default scope.
 
 ## Runtime and data boundaries
 

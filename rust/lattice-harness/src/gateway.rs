@@ -13,6 +13,7 @@ use lattice_harness_api::model::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
+mod governor;
 use crate::arbiter::{ArbiterObjective, EngineArbiter, EngineCandidate};
 use crate::compute_controller::{
     CandidateVerifier, ComputeController, ComputeVerdict, VerificationOutcome,
@@ -22,6 +23,7 @@ use crate::output_guard::OutputGuard;
 use crate::prompt::PromptCompiler;
 use crate::reasoning::{ReasoningPlanner, ThinkingDelimiters};
 use crate::sampling::{EngineSamplingCaps, SamplingResolver};
+pub use governor::InferenceGovernor;
 
 #[derive(Clone, Default)]
 pub struct GatewayMetadata {
@@ -41,6 +43,7 @@ pub struct InferenceGateway {
     router: Arc<dyn ModelRouter>,
     metadata: GatewayMetadata,
     metadata_provider: Option<MetadataProvider>,
+    governor: InferenceGovernor,
     calls: AtomicU64,
 }
 
@@ -50,10 +53,15 @@ impl InferenceGateway {
             router,
             metadata: GatewayMetadata::default(),
             metadata_provider: None,
+            governor: InferenceGovernor::default(),
             calls: AtomicU64::new(0),
         }
     }
 
+    pub fn with_governor(mut self, governor: InferenceGovernor) -> Self {
+        self.governor = governor;
+        self
+    }
     pub fn with_metadata(mut self, metadata: GatewayMetadata) -> Self {
         self.metadata = metadata;
         self
@@ -118,7 +126,13 @@ impl InferenceGateway {
         }
         let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
         let call_id = format!("{}-compute-{call_seq}", ctx.ids().run_id.as_str());
-        let (model_id, backend) = self.resolve_backend(&request)?;
+        let (model_id, raw) = self.resolve_backend(&request)?;
+        let governed = governor::GovernedBackend {
+            ctx,
+            inner: raw.as_ref(),
+            governor: &self.governor,
+        };
+        let backend = &governed;
         let metadata = self.effective_metadata(&model_id);
         let profile = backend.profile();
         let compiled = PromptCompiler::compile_with_report(request.segments)?;
@@ -153,16 +167,8 @@ impl InferenceGateway {
         };
         let started = Instant::now();
         let verdict = match verifier {
-            Some(v) => {
-                controller
-                    .best_of_n(backend.as_ref(), base_req, 3, v)
-                    .await?
-            }
-            None => {
-                controller
-                    .self_consistency(backend.as_ref(), base_req, 3)
-                    .await?
-            }
+            Some(v) => controller.best_of_n(backend, base_req, 3, v).await?,
+            None => controller.self_consistency(backend, base_req, 3).await?,
         };
         let elapsed_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
         let decode_tokens = match &verdict {
@@ -340,7 +346,13 @@ impl InferencePort for InferenceGateway {
             ctx.check()?;
             let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
             let call_id = format!("{}-call-{call_seq}", ctx.ids().run_id.as_str());
-            let (model_id, backend) = self.resolve_backend(&request)?;
+            let (model_id, raw) = self.resolve_backend(&request)?;
+            let governed = governor::GovernedBackend {
+                ctx,
+                inner: raw.as_ref(),
+                governor: &self.governor,
+            };
+            let backend = &governed;
             let metadata = self.effective_metadata(&model_id);
             let profile = backend.profile();
             let compiled = PromptCompiler::compile_with_report(request.segments)?;
@@ -414,13 +426,9 @@ impl InferencePort for InferenceGateway {
             } else if let (Some(budget), Some(delimiters)) =
                 (max_think, metadata.thinking_delimiters.as_ref())
             {
-                let forced = ReasoningPlanner::execute_budget_forced(
-                    backend.as_ref(),
-                    gen_req,
-                    delimiters,
-                    budget,
-                )
-                .await?;
+                let forced =
+                    ReasoningPlanner::execute_budget_forced(backend, gen_req, delimiters, budget)
+                        .await?;
                 decisions.extend(forced.decisions);
                 think_tokens = u32::try_from(forced.think_trace.len() / 4).unwrap_or(u32::MAX);
                 let resp = GenerationResponse {
@@ -448,10 +456,6 @@ impl InferencePort for InferenceGateway {
             };
 
             let elapsed_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
-            let total_used = response.usage.total();
-            if total_used > 0 {
-                let _ = ctx.budget().consume_tokens(total_used);
-            }
             let event = InferenceEvent {
                 call_id,
                 task: request.task,

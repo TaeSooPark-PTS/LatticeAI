@@ -205,3 +205,13 @@ treat NULL as "visible to every tenant".
 ## Documentation sync
 
 Update the English and Korean guides affected by your change. Keep the [README](../README.md) focused on the first run and the [architecture map](../ARCHITECTURE.md) focused on code ownership. See the [release guide](../RELEASE.md) for package names and the [changelog](CHANGELOG.md) for version history.
+
+### Release CI and npm host installation
+
+CI records the tree from the checked-out PR merge commit after checking its second parent against the PR head. Release and CD compare that tree with the target commit and require the full job set in the latest CI attempt. When changing job names or the Python matrix, update `requiredJobs` in `scripts/verify_release_ci.mjs`. If evidence is missing, dispatch full CI on the exact main commit, then dispatch Release. Only the explicit manual path accepts that evidence.
+
+Run `node scripts/check_rust_ci.mjs` after changing workspace membership. Each package belongs to one Linux nextest job and each doctestable package to one doctest job. The Windows workspace job remains independent. Only the Dependabot workflow can queue eligible minor or patch updates. It checks the live head and bot identity without checking out PR code.
+
+Before releasing, configure the repository variable `HOST_PUBLIC_KEY` with a PEM Ed25519 SPKI public key and the secret `HOST_PRIVATE_KEY` with its PKCS#8 private key. Generate the pair offline. To rotate, replace both settings together before packing a new version and retain the old public key for verifying earlier versions. Never replace an existing version's manifest with one signed by another key. The npm tarball pins the public key in `scripts/host-public.pem`. The release job signs the version, target names, byte sizes and SHA-256 digests of the hosts and core packages. CD refuses incomplete or modified bundles.
+
+`scripts/host_assets.cjs` drives both runner matrices and the installer. Every listed runner must build the host, install the packed CLI from a temporary home, report the expected version and pass a local health and shutdown check before publication. A failed target blocks release. To withdraw support, remove its entry before rebuilding the release. An offline install can reuse a verified cache under `bin/native/<target>/<version>`. Move an invalid cache aside before running `npm rebuild ltcai`. Explicit `LATTICEAI_HOST_BIN` or `LTCAI_HOST` paths and custom hosts in `~/.ltcai/bin` remain user-managed.

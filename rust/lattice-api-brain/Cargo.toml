@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-render = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 axum = { workspace = true }

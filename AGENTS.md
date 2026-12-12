@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.6.0 — Complete Local Studio**.
+Current release: **15.7.0 — Verified Runtime & Studio**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -368,7 +368,7 @@ For release work:
 - Validate release artifacts before reporting completion
 - Use exact artifact paths
 - Do not use `dist/*` for upload or release commands
-- Require PRs, every core CI check, and an up-to-date branch on `main`. Run the full matrix on PRs targeting `main` or by manual dispatch. A `main` push triggers `release.yml` directly; it verifies the full green PR run and that the tested tree matches the merged release commit, runs `bump_version.py --check` + `docs:check-current` + `docs:check-languages`, tags and attaches exact-version assets, then chains `publish.yml` (CD), which independently verifies the tagged tree. Use `[skip release]` in the squash commit message for maintenance or pre-release changes. CI and Release retain manual dispatch. Consider GitHub Merge Queue for multiple contributors; add the `merge_group` CI trigger and queue evidence verification before enabling it.
+- Require PRs, every core CI check, and an up-to-date branch on `main`. Run the full matrix on PRs targeting `main` or by manual dispatch. A `main` push triggers `release.yml` directly; it verifies the full green PR run and that the tested tree matches the merged release commit, runs `cargo xtask bump-version --check` + `docs:check-current` + `docs:check-languages`, tags and attaches exact-version assets, then chains `publish.yml` (CD), which independently verifies the tagged tree. Use `[skip release]` in the squash commit message for maintenance or pre-release changes. CI and Release retain manual dispatch. Consider GitHub Merge Queue for multiple contributors; add the `merge_group` CI trigger and queue evidence verification before enabling it.
 - Keep GitHub Markdown documentation strictly separated by language (`npm run docs:check-languages`): canonical root and `docs/*.md` files must be pure English (zero Hangul outside the Korean language-switcher badge), and Korean mirrors live in `README.ko.md` and `docs/ko/*.md`.
 
 Expected artifact naming:

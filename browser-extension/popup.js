@@ -115,8 +115,13 @@ async function initializePopup() {
       const connection = await saveConnection();
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab) throw new Error(t(settings.language, "capture.noTab"));
-      const payload = capturePayload(await readTab(tab), selectionOnly, tags);
+      const page = await readTab(tab);
+      const payload = capturePayload(page, selectionOnly, tags);
       if (!payload) throw new Error(t(settings.language, selectionOnly ? "capture.noSelection" : "capture.noContent"));
+      if (!window.confirm(capturePreview(connection, page, payload, selectionOnly))) {
+        setStatus(t(settings.language, "capture.cancelled"));
+        return;
+      }
       setStatus(t(settings.language, "capture.sending"));
       const data = await localRequest(connection, "/api/browser/ingest-current-tab", payload);
       setStatus(captureMessage(settings.language, data), data.status === "ok" ? "ok" : "err");

@@ -28,6 +28,7 @@ from latticeai.mlx_options import (
 )
 from latticeai.mlx_prefix_cache import VlmPrefixCaches
 from latticeai.mlx_prompt_cache import MlxCacheOps, PromptCacheStore
+from latticeai.mlx_stream import bounded_stream
 
 WORKER_TOKEN_HEADER = "x-lattice-worker-token"
 WORKER_TOKEN_ENV = "LATTICEAI_WORKER_TOKEN"
@@ -65,6 +66,7 @@ class GenerateRequest(BaseModel):
     frequency_penalty: Optional[float] = None
     seed: Optional[int] = Field(default=None, ge=0)
     prompt_cache: bool = True
+    cache_scope: str = ""
 
 
 @dataclass
@@ -165,6 +167,7 @@ class MlxRuntime:
         self._loaded: Dict[str, LoadedHandle] = {}
         self.metal = threading.Lock()
         self._env: Dict[str, str] = dict(os.environ if env is None else env)
+        self._cache_owner: Optional[tuple[str, str]] = None
         self._caches: Dict[str, PromptCacheStore] = {}
         self._budget = prompt_cache_budget(self._env, physical_memory())
         self._prefixes = VlmPrefixCaches(self._budget)
@@ -426,6 +429,18 @@ class MlxRuntime:
             if handle is None:
                 raise KeyError(f"model not loaded: {req.model_id}")
             sink: Dict[str, Any] = metrics if metrics is not None else {}
+            if cancelled is not None and cancelled():
+                sink["cancelled"] = True
+                return
+            owner = (req.model_id, req.cache_scope)
+            if owner != self._cache_owner:
+                if self._cache_owner is not None:
+                    sink["released_cache_bytes"] = sum(
+                        store.clear() for store in self._caches.values()
+                    )
+                    self._caches.clear()
+                    self._prefixes.drop_all()
+                self._cache_owner = owner
             relieved = self._relieve_if_pressured()
             if relieved is not None:
                 sink["memory_relief"] = relieved
@@ -538,6 +553,7 @@ def create_worker_app(
     @app.post("/mlx/generate")
     async def mlx_generate(req: GenerateRequest, request: Request) -> Dict[str, Any]:
         _check_token(request, expected_token)
+        req.cache_scope = request.headers.get("x-lattice-cache-scope", "")
         metrics: Dict[str, Any] = {}
         try:
             text = await asyncio.to_thread(mlx.generate, req, metrics)
@@ -550,38 +566,22 @@ def create_worker_app(
     @app.post("/mlx/stream")
     async def mlx_stream(req: GenerateRequest, request: Request) -> StreamingResponse:
         _check_token(request, expected_token)
-        loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[Any] = asyncio.Queue()
-        done = object()
-        stop = threading.Event()
+        req.cache_scope = request.headers.get("x-lattice-cache-scope", "")
         metrics: Dict[str, Any] = {}
 
-        def _produce() -> None:
-            try:
-                for piece in mlx.stream(req, stop.is_set, metrics):
-                    loop.call_soon_threadsafe(queue.put_nowait, piece)
-            except Exception as exc:
-                loop.call_soon_threadsafe(queue.put_nowait, exc)
-            finally:
-                loop.call_soon_threadsafe(queue.put_nowait, done)
-
         async def _frames():
-            producer = loop.run_in_executor(None, _produce)
+            stream = bounded_stream(
+                lambda cancelled: mlx.stream(req, cancelled, metrics)
+            )
             try:
-                while True:
-                    item = await queue.get()
-                    if item is done:
-                        break
-                    if isinstance(item, Exception):
-                        payload = {"error": str(item)}
-                    else:
-                        payload = {"text": item}
-                    yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
-                yield f"data: {json.dumps({'metrics': metrics}, ensure_ascii=False)}\n\n"
-                yield "data: [DONE]\n\n"
+                async for piece in stream:
+                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+            except Exception as exc:
+                yield f"data: {json.dumps({'error': str(exc)})}\n\n"
             finally:
-                stop.set()
-                await producer
+                await stream.aclose()
+            yield f"data: {json.dumps({'metrics': metrics}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
 
         return StreamingResponse(_frames(), media_type="text/event-stream")
 

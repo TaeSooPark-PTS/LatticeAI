@@ -63,6 +63,12 @@ async function captureFromMenu(tab, info) {
       : await readTab(tab);
     const payload = capturePayload(page, selectionOnly);
     if (!payload) throw new Error(t(language, selectionOnly ? "capture.noSelection" : "capture.noContent"));
+    const [preview] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (message) => window.confirm(message),
+      args: [capturePreview(settings, page, payload, selectionOnly)],
+    });
+    if (preview?.result !== true) return showCaptureFeedback(t(language, "capture.cancelled"), false);
     const result = await localRequest(settings, "/api/browser/ingest-current-tab", payload);
     await showCaptureFeedback(captureMessage(language, result), result.status === "ok");
   } catch (error) {

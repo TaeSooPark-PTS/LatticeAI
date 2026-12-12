@@ -488,6 +488,9 @@ test("source chips omit unsafe navigation while retaining cited evidence", () =>
 test("MV3 worker registers context actions, keyboard commands, and periodic approval badges", async () => {
   const listeners = new Map();
   const event = (name) => ({ addListener: (listener) => listeners.set(name, listener) });
+  let granted = true;
+  let confirm = true;
+  let preview;
   const menus = [];
   const alarms = [];
   const badge = [];
@@ -501,7 +504,7 @@ test("MV3 worker registers context actions, keyboard commands, and periodic appr
     i18n: { getUILanguage: () => "en" },
     runtime: { onInstalled: event("installed"), onStartup: event("startup"), getURL: (url) => url },
     storage: { local: { get: async () => ({ latticePort: 7700, latticeToken: "badge-secret" }) }, onChanged: event("storage") },
-    permissions: { contains: async () => true, onRemoved: event("removed") },
+    permissions: { contains: async () => granted, onRemoved: event("removed") },
     action: {
       setBadgeText: async ({ text }) => badge.push(text),
       setBadgeBackgroundColor: async () => {},
@@ -515,7 +518,12 @@ test("MV3 worker registers context actions, keyboard commands, and periodic appr
     },
     commands: { onCommand: event("command") },
     tabs: { create: async (tab) => opened.push(tab) },
-    scripting: { executeScript: async () => [{ result: runCapture("Page content") }] },
+    scripting: { executeScript: async ({ args }) => {
+      if (!args) return [{ result: runCapture("Page content") }];
+      preview = args[0];
+      if (confirm === "revoke") granted = false;
+      return [{ result: Boolean(confirm) }];
+    } },
   });
   context.importScripts = (...paths) => paths.forEach((asset) => run(readAsset(asset)));
   run(readAsset("background.js"));
@@ -531,6 +539,13 @@ test("MV3 worker registers context actions, keyboard commands, and periodic appr
   await listeners.get("menu")({ menuItemId: "save-selection", pageUrl: "https://example.test/", selectionText: "Only this" }, { id: 1 });
   assert.equal(JSON.parse(requests.at(-1).options.body).selected_text, "Only this");
   assert.equal(badge.at(-1), "✓");
+  assert.match(preview, /https:\/\/example.test\/\nOnly this/);
+  const count = requests.length;
+  for (confirm of [false, "revoke", true]) {
+    await listeners.get("command")("save-page", { id: 1 });
+    assert.equal(requests.length, count);
+  }
+  granted = true;
   await listeners.get("command")("save-page", { id: 1 });
   assert.equal(JSON.parse(requests.at(-1).options.body).text, "Page content");
   await listeners.get("command")("ask-brain", { id: 1 });

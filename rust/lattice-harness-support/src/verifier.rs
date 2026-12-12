@@ -13,15 +13,22 @@ pub const VERIFIER_PROMPT: &str = "You are a strict verifier. Decide whether the
 const MAX_EVIDENCE_CHARS: usize = 1_200;
 
 pub struct ModelVerifier {
+    exec: Option<lattice_harness_api::exec::ExecContext>,
     router: Arc<dyn ModelRouter>,
     allow_cloud: bool,
     sensitive: bool,
 }
 
 impl ModelVerifier {
+    pub fn within(mut self, exec: lattice_harness_api::exec::ExecContext) -> Self {
+        self.exec = Some(exec);
+        self
+    }
+
     pub fn new(router: Arc<dyn ModelRouter>, allow_cloud: bool, sensitive: bool) -> Self {
         Self {
             router,
+            exec: None,
             allow_cloud,
             sensitive,
         }
@@ -133,7 +140,16 @@ impl Verifier for ModelVerifier {
             );
             generation.run_id = Some(request.run_id.clone());
             generation.timeout_ms = 60_000;
-            let response = backend.generate(generation, None).await?;
+            let response = match &self.exec {
+                Some(exec) => {
+                    exec.generate(
+                        generation,
+                        lattice_harness_api::model::TaskClass::GroundedAnswer,
+                    )
+                    .await?
+                }
+                None => backend.generate(generation, None).await?,
+            };
             Ok(parse_verdict(&response.text))
         })
     }

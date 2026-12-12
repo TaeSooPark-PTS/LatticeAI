@@ -65,7 +65,7 @@ multi-part program (credentials, model harness, index format, or platform port).
 
 | Item | Why It Remains | Difficulty | Priority | Suggested Path |
 | --- | --- | --- | --- | --- |
-| **PostgreSQL / pgvector live migration** | SQLite WAL is the canonical single-writer store; Postgres export/status and `postgres-integration.yml` remain `Planned`. | L | P3 | Build only when multi-node org deployment demands shared server storage; preserve SQLite as the zero-config local default. |
+| **PostgreSQL / pgvector live migration** | SQLite WAL is the canonical single-writer store; `postgres-integration.yml` tests the Rust planning contract. Live migration remains planned. | L | P3 | Build only when multi-node org deployment demands shared server storage; preserve SQLite as the zero-config local default. |
 | **Native pointer support beyond macOS** | macOS already uses `lattice-computer` with the host-provided actuator. Other platforms currently report unsupported. | L | P3 | Implement native OS support only with equivalent approval, privacy, and fail-closed tests. |
 | **Quantized int8 vector backend efficiency** | Exhaustive int8 scanning is ~2.2× slower than `brute` at 10k rows without meaningful peak-RSS savings because fetched SQLite rows dominate memory. | L | P3 | Retain as a future disk-resident index representation; do not recommend over `brute` or `hnsw`. |
 

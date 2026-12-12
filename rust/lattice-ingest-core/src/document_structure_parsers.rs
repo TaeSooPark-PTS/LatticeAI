@@ -249,6 +249,17 @@ pub(crate) fn build_semantic_table_chunks(
         fields.insert("columns".into(), json!(headers));
         fields.insert("row_start".into(), json!(start_row));
         fields.insert("row_end".into(), json!(end_row));
+        let cell_ranges: Vec<String> = window
+            .iter()
+            .enumerate()
+            .filter_map(|(offset, row)| {
+                let first = row.iter().position(|value| !value.is_empty())? + 1;
+                let last = row.iter().rposition(|value| !value.is_empty())? + 1;
+                let number = start_row + offset + 1;
+                Some(format!("R{number}C{first}:R{number}C{last}"))
+            })
+            .collect();
+        fields.insert("cell_range".into(), json!(cell_ranges.join(", ")));
         if let Some(cap) = caption {
             fields.insert("caption".into(), json!(cap));
         }

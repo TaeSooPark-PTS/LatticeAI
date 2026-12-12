@@ -723,6 +723,16 @@ async fn postgres_migration_and_docker_honestly_report_planned() {
     assert_eq!(d1["status"], json!("consent_required"));
     assert_eq!(d1["started"], json!(false));
 
+    let manifest = node.data_dir.join("postgres/postgres.compose.yml");
+    assert!(!manifest.exists());
+    let (_, preview) = node
+        .post_json(
+            "/api/brain/storage/postgres/docker",
+            &json!({"consent":true, "dry_run":true}),
+        )
+        .await;
+    assert_eq!(preview["started"], false);
+    assert!(!manifest.exists());
     let (d2_st, d2) = node
         .post_json(
             "/api/brain/storage/postgres/docker",
@@ -730,6 +740,17 @@ async fn postgres_migration_and_docker_honestly_report_planned() {
         )
         .await;
     assert_eq!(d2_st, 200);
+    let plan = std::fs::read_to_string(&manifest).expect("manifest");
+    assert!(plan.contains("127.0.0.1:5432:5432"));
+    assert!(plan.contains("POSTGRES_PASSWORD:?"));
+    let (again, _) = node
+        .post_json(
+            "/api/brain/storage/postgres/docker",
+            &json!({"consent":true, "port":5433}),
+        )
+        .await;
+    assert_eq!(again, 409);
+    assert_eq!(std::fs::read_to_string(manifest).expect("unchanged"), plan);
     assert_eq!(d2["status"], json!("planned"));
     assert_eq!(d2["started"], json!(false));
     assert_eq!(d2["executed"], json!(false));

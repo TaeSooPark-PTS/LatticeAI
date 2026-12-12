@@ -124,6 +124,27 @@ fn missing_vector(kind: &str, id: &str) -> CoreError {
 }
 
 impl EvalEmbeddings {
+    pub fn validate(&self) -> Result<usize, CoreError> {
+        let dimension = self.documents.values().next().map_or(0, Vec::len);
+        if self.model_id.trim().is_empty()
+            || dimension == 0
+            || self
+                .documents
+                .values()
+                .chain(self.queries.values())
+                .any(|row| {
+                    row.len() != dimension
+                        || row.iter().any(|v| !(*v as f32).is_finite())
+                        || row.iter().all(|v| *v as f32 == 0.)
+                })
+        {
+            return Err(CoreError::InvalidRequest(
+                "invalid eval model, dimension or vector".into(),
+            ));
+        }
+        Ok(dimension)
+    }
+
     pub fn document(&self, id: &str) -> Result<&Vec<f64>, CoreError> {
         self.documents
             .get(id)
@@ -169,6 +190,9 @@ pub fn seed_versioned_dataset_with(
     mode: UpdatedAtMode,
     precomputed: Option<&EvalEmbeddings>,
 ) -> Result<Connection, CoreError> {
+    if let Some(vectors) = precomputed {
+        vectors.validate()?;
+    }
     let mut conn = Connection::open_in_memory()?;
     {
         let tx = conn.transaction()?;
