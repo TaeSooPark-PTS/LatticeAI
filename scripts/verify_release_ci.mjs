@@ -28,8 +28,8 @@ function latest({ repo, sha, workflow, pr, runs, allowManual }) {
   if (!isSha(sha) || !positive(workflow.id) || workflow.path !== ".github/workflows/ci.yml"
     || (pr ? !merged(pr, repo, sha) : allowManual !== true)) throw Error("Invalid release context");
   const matches = runs.filter(run => run.event === (pr ? "pull_request" : "workflow_dispatch")
-    && (pr ? run.pull_requests.some(link => link.number === pr.number && link.head.sha === pr.head.sha
-      && link.base.ref === "main") : run.head_branch === "main"));
+    && (pr ? (run.pull_requests.length === 0 || run.pull_requests.some(link => link.number === pr.number && link.head.sha === pr.head.sha
+      && link.base.ref === "main")) : run.head_branch === "main"));
   const [run] = matches.sort((a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt);
   if (!run || !positive(run.id) || !positive(run.run_attempt) || !positive(run.run_number)
     || run.workflow_id !== workflow.id || run.repository.full_name !== repo
