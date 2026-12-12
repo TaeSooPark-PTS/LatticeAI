@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.
@@ -26,11 +26,12 @@ Local data can include:
 
 External communication requires configuration plus a user/admin action:
 
-- cloud model calls after credentials resolve (`cloud_provider.json` / env
-  key / locally OAuth-authenticated `agy` or `grok`) and the escalation
-  policy — or an explicit `/cloud` prefix — uses them. Every such turn
-  writes a shape-only egress audit (provider / model / reason, never
-  content) and stages extracted knowledge as a Review Center proposal;
+- cloud model calls after credentials resolve (OS keychain via
+  `POST/DELETE /api/cloud/config` / `cloud_provider.json` / env key / locally
+  OAuth-authenticated `agy` or `grok`) and the escalation policy — or an
+  explicit `/cloud` prefix — uses them. Every such turn writes a shape-only
+  egress audit (provider / model / reason, never content) and stages extracted
+  knowledge as a Review Center proposal;
 - model downloads from registries after install consent;
 - package installs from `/setup/install` (brew / pip / uv) — only for an item
   the request names that the **server-derived** allowlist also contains, with

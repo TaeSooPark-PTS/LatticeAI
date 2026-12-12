@@ -4,7 +4,28 @@
   "description": "Default Lattice AI desktop capability set.",
   "windows": ["main"],
   "remote": {
-    "urls": ["http://127.0.0.1:4825", "http://localhost:4825"]
+    "urls": [
+      "http://127.0.0.1:4825",
+      "http://127.0.0.1:4826",
+      "http://127.0.0.1:4827",
+      "http://127.0.0.1:4828",
+      "http://127.0.0.1:4829",
+      "http://127.0.0.1:4830",
+      "http://127.0.0.1:4831",
+      "http://127.0.0.1:4832",
+      "http://127.0.0.1:4833",
+      "http://127.0.0.1:4834",
+      "http://localhost:4825",
+      "http://localhost:4826",
+      "http://localhost:4827",
+      "http://localhost:4828",
+      "http://localhost:4829",
+      "http://localhost:4830",
+      "http://localhost:4831",
+      "http://localhost:4832",
+      "http://localhost:4833",
+      "http://localhost:4834"
+    ]
   },
   "permissions": ["core:default"]
 }

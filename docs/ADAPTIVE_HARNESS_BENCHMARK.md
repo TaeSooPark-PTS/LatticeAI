@@ -4,7 +4,7 @@
 
 > **Status: canonical** — empirical harness benchmark kept in sync with the current release.
 
-Current release: **15.5.0 — Peak Local Engine**.
+Current release: **15.6.0 — Complete Local Studio**.
 
 This report documents the empirical evaluation of the **LatticeAI Universal Adaptive Agent Harness** introduced in `13.4.0`. The harness measures each loaded model empirically at runtime with **zero per-model code branches** and adapts execution structure so small local instruction-tuned models achieve strong reliability across tool calling, web handling, computer use, grounded answers, and bi-temporal RAG.
 

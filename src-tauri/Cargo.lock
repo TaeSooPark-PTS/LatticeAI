@@ -2823,7 +2823,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2850,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-agent-parse"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "serde_json",
@@ -2858,7 +2858,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ai-desktop"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-host",
  "lattice-jobs",
@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-api-brain"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
@@ -2900,7 +2900,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-api-memory"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
@@ -2920,7 +2920,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-audit"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-auth"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2952,7 +2952,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-backends"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "base64 0.23.1",
  "fancy-regex 0.20.2",
@@ -2980,7 +2980,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-base"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "serde",
@@ -2990,7 +2990,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-chat"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "bytes",
@@ -3023,7 +3023,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-chat-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "bytes",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-code-grammar"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "tree-sitter",
@@ -3061,7 +3061,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-computer"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "block2",
  "core-foundation",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-content"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "lattice-agent-parse",
@@ -3088,7 +3088,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "blake2",
  "bytes",
@@ -3109,7 +3109,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-extract"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "icu_normalizer",
@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-gateway-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3149,7 +3149,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-governance-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-harness-api",
  "serde",
@@ -3159,7 +3159,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-graph-integrity"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-store",
  "rusqlite",
@@ -3169,7 +3169,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "lattice-harness-api",
@@ -3181,7 +3181,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-api"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-support"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-agent",
  "lattice-base",
@@ -3205,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-hnsw"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "rusqlite",
  "sha2",
@@ -3213,7 +3213,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-host"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3273,7 +3273,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-inference"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "bytes",
  "futures-core",
@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -3309,8 +3309,9 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
+ "flate2",
  "html5ever",
  "lattice-base",
  "lattice-code-grammar",
@@ -3330,7 +3331,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ipc"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "lattice-governance-core",
@@ -3348,7 +3349,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ipc-proto"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "lattice-harness-api",
@@ -3362,7 +3363,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-jobs"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "lattice-auth",
@@ -3381,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-memory"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-harness-api",
  "rusqlite",
@@ -3392,7 +3393,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-model-manifest"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-harness-api",
  "serde",
@@ -3402,7 +3403,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3437,7 +3438,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform-core"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3471,7 +3472,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform-knowledge"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3495,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform-state"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3515,7 +3516,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-platform-tools"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3542,7 +3543,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-rag"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fs4",
  "image",
@@ -3565,7 +3566,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-render"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "flate2",
  "pdf-writer",
@@ -3577,7 +3578,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-resource"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "lattice-harness-api",
@@ -3588,7 +3589,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
@@ -3609,7 +3610,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval-engine"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "fancy-regex 0.20.2",
  "lattice-base",
@@ -3628,7 +3629,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-retrieval-state"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
@@ -3646,7 +3647,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-sandbox"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "lattice-code-grammar",
@@ -3666,7 +3667,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-store"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "lattice-base",
  "rusqlite",
@@ -3675,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-supervisor"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "axum",
  "lattice-harness-api",
@@ -3690,7 +3691,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-sys"
-version = "15.5.0"
+version = "15.6.0"
 dependencies = [
  "libc",
  "objc2-foundation",

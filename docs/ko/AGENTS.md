@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.5.0 — Peak Local Engine**.
+현재 릴리스: **15.6.0 — Complete Local Studio**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -122,7 +122,7 @@ LatticeAI는 로컬 우선(Local-first) AI 워크스페이스 플랫폼입니다
 
 ## Rust 핵심 규칙
 
-- `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, 워크스페이스 테스트를 실행하고 경고와 실패가 없어야 합니다. 소스 주석을 금지하고 파일당 1,000줄 제한을 지킵니다.
+- `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, 워크스페이스 테스트를 실행하고 경고와 실패가 없어야 합니다. 일반 소스 주석과 린터 억제는 금지(`npm run check:no-comments`)하되, `unsafe` FFI·`seccomp`·샌드박스 안전 경계의 `// SAFETY:` 불변식 주석과 Rust 공개 API `///`·`//!` 문서 주석만 예외적으로 허용하며 파일당 1,000줄 제한을 지킵니다.
 - 테스트 외 Rust 코드에서는 `unwrap()`과 `expect()` 대신 타입으로 정의된 오류를 전파합니다. 새 `unsafe`는 FFI에 한정하고 경계를 검증한 뒤 최종 보고서에 이유를 명시합니다.
 - 큰 버퍼를 복제하기보다 `&T`로 빌리거나 `Arc<T>`로 공유합니다.
 - 이월 금지(Zero Deferral): 작업과 검증을 이 변경에서 완료합니다. 외부 요인으로 막히면 완료로 처리하지 말고 정확한 장애 원인을 기록합니다.

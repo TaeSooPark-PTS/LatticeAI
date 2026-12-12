@@ -19,6 +19,17 @@
 
 > **릴리스 증거물 보존 정책 (`output/release/`)**: 버전별 스크린샷/영상 증거는 최신 3개 버전만 보관합니다. `npm run release:evidence`가 캡처 후 자동으로 `scripts/prune_release_evidence.mjs`를 실행해 오래된 버전을 정리하며(`LTCAI_RELEASE_EVIDENCE_KEEP`으로 조정), 과거 증거는 언제든 해당 태그를 체크아웃해 재생성할 수 있습니다.
 
+## v15.6.0 — Complete Local Studio (2026-12-12)
+
+- 장문 문서 전체 파싱 및 네이티브 한국어 HWP/HWPX 지원: `native_parse_full`(`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` 입력 상한, `truncated` 플래그, PDF 전체 페이지 추출)로 기존 50,000자 하드 절단을 해제하면서 레거시 동등성 픽스처용 `native_parse` 호환성을 유지했습니다. `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·구조화 표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가하고, 37개 감시 문서 확장자의 기본 파일 상한(`DEFAULT_MAX_FILE_BYTES`)을 `4 MB`에서 `32 MB`로 상향하며 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
+- 웹 스튜디오 전체 저작 UI 및 클라우드 API 키 관리: `lattice-chat`에 OS 키체인(`KeychainSecretStore`) 및 `0600` 원자적 폴백·비밀 미노출 감사 로그를 갖춘 `POST /api/cloud/config`·`DELETE /api/cloud/config`를 추가하고 `NetworkBoundaryPanel`에 `CloudProviderConfigForm`을 연결했습니다. **작업 → 레시피 → 가르친 업무**(`TaughtTaskStudio.tsx`)에 명세 생성·교정 규칙 초안·시험 실행·활성화·롤백 전체 흐름을, **작업 → 워크플로우**에 고정소수점 비용 모델·분기점·순위 시나리오용 `WhatIfPanel`을 추가하고, 시스템 화면의 비활성 Postgres "확장 모드"와 "프라이빗 VPC" 카드를 제거하면서도 프론트엔드 테스트 커버리지 100.00%를 유지했습니다.
+- 일반화 업무 규칙 엔진·실시간 멀티 에이전트·신경망 RAG 평가: `lattice-core::task_spec::draft`에 제로폭 문자 제거·전각 ASCII 정규화·확장 한/영 지시 무시 및 역할 탈취 탐지를 적용해 간접 프롬프트 주입 방어를 강화하고, 숫자 단위·ISO 날짜·경칭 제거·소유자 인용 단서 일반화를 추가했습니다. `lattice-platform-tools` 멀티 에이전트가 로드된 로컬 모델이 있을 때 `WorkerClient::llm`과 공유 블랙보드로 실제 추론을 실행(미가용 시 결정론적 폴백)하도록 연결하고, `lattice-retrieval-eval`에 비-해시 신경망 임베딩 평가 경로(`evaluate_versioned_dataset_retrieval_with_embeddings`)를 추가했습니다.
+- 패키징·데스크톱 포트 복원력·안전 경계 주석 정책: `npm install -g ltcai`용 SHA-256 검증 릴리스 바이너리 설치기(`scripts/postinstall.mjs`)를 추가하고, 프로덕션 Tauri 데스크톱 앱(`src-tauri`)이 와일드카드 없는 10개 명시 CSP·권한 오리진(`127.0.0.1:4825..=4834`) 내에서 포트 충돌 시 자동 폴백하도록 개선했습니다. `scripts/check_no_comments.mjs`에서 Rust `// SAFETY:` 불변 주석과 `///`·`//!` 문서 주석을 허용해 FFI·샌드박스 `unsafe` 경계를 문서화하고, VS Code 확장 빠른 시작 문서를 최신화했습니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.6.0.md).
+
+빌드 산출물 — `dist/ltcai-15.6.0-py3-none-any.whl`, `dist/ltcai-15.6.0.tar.gz`, `ltcai-15.6.0.tgz`, `dist/ltcai-15.6.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.6.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.6.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.6.0_x64_en-US.msi`.
+
 ## v15.5.0 — Peak Local Engine (2026-12-06)
 
 - 로컬 LLM 엔진 및 멀티모달 Qwen4 35B A3B: 고정 `llama.cpp` 런타임과 `lattice-engine-sys` FFI 바인딩을 `1.1.1`(빌드 `12977`, 커밋 `1579b0254`)으로 업그레이드하고, 멀티모달 **Qwen4 35B A3B**(`unsloth/Qwen4-35B-A3B-GGUF` / `mlx-community/Qwen4-35B-A3B-oQ4e-mtp`)를 `model_catalog.json`에 48 GB+ 플래그십 MoE 추천으로 편입하면서 32 GB 이하(`Qwen3.8 27B` / `Gemma 4 26B A4B`) 및 `Qwen3.6 35B A3B` 호환성을 유지했습니다. 분할 GGUF 보조 샤드 필터, Qwen4 Engram SSD 지연 오프로드(`--load-mode mmap --lazy-mode on --override-tensor per_layer_token_embd=CPU`), GGUF 헤더 검증 기반 동반 `--lora` 자동 감지(`general.type=adapter` / `adapter.type=lora`)를 연결했습니다. M5 32 GiB 실측(`UD-IQ4_XS` + `mmproj-BF16.gguf` + `qwen4-35b-a3b-multilingual-fix.gguf`): 한국어 장문 간체자·한자 혼입 `0/2,184`자, VLM 이미지 추론 정상, 웜 TTFT 중앙값 `266.9 ms`(콜드 대비 −88.2%), 프리필 `630.2 tok/s`, 디코드 중앙값 `34.62 tok/s`, 최대 `phys_footprint` `3.16 GB`.

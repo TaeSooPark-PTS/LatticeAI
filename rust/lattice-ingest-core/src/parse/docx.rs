@@ -12,7 +12,7 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
         .ok_or(ParseError::Xml)?;
     let xml = package.part(&document.path)?;
     let mut paragraphs = 0;
-    let mut paragraph = TextOutput::default();
+    let mut paragraph = output.sub_buffer();
     let mut has_text = false;
     let mut body = false;
     let mut seen_body = false;

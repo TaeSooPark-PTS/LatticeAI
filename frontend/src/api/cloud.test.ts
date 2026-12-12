@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { jsonResponse, recordFetch, resetDispatcher } from "@/test/apiClientHarness";
-import { CLOUD_STATUS_UNCONFIGURED, cloudStatus, normalizeCloudStatus } from "./cloud";
+import {
+  CLOUD_STATUS_UNCONFIGURED,
+  clearCloudProvider,
+  cloudStatus,
+  configureCloudProvider,
+  normalizeCloudStatus,
+} from "./cloud";
 
 describe("normalizeCloudStatus", () => {
   it("treats a failed read as not configured, never as a live provider", () => {
@@ -58,5 +64,18 @@ describe("cloudStatus", () => {
     expect(result.ok).toBe(false);
     expect(result.status).toBe(404);
     expect(result.data).toEqual(CLOUD_STATUS_UNCONFIGURED);
+  });
+
+  it("posts POST /api/cloud/config and deletes DELETE /api/cloud/config", async () => {
+    const calls = recordFetch(() => jsonResponse({ configured: true, mode: "api_key", provider: "openai", model: "gpt-4o-mini" }));
+    const saved = await configureCloudProvider({ mode: "api_key", provider: "openai", api_key: "sk-1" });
+    expect(calls[0]!.method).toBe("POST");
+    expect(calls[0]!.url.pathname).toBe("/api/cloud/config");
+    expect(saved.ok).toBe(true);
+
+    const cleared = await clearCloudProvider();
+    expect(calls[1]!.method).toBe("DELETE");
+    expect(calls[1]!.url.pathname).toBe("/api/cloud/config");
+    expect(cleared.ok).toBe(true);
   });
 });

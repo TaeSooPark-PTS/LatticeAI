@@ -2,8 +2,10 @@ pub mod fsutil;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Returns the effective Unix UID of the current process for IPC peer authentication.
 #[cfg(unix)]
 pub fn current_uid() -> u32 {
+    // SAFETY: `libc::getuid` is an infallible, thread-safe POSIX syscall with no preconditions.
     unsafe { libc::getuid() }
 }
 

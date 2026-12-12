@@ -1,0 +1,126 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import "@/i18n/workspace";
+
+import { latticeApi, type CloudProviderStatus } from "@/api/client";
+import { CloudProviderConfigForm } from "./CloudProviderConfigForm";
+
+function renderForm(status: CloudProviderStatus, language: "ko" | "en" = "en") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CloudProviderConfigForm language={language} status={status} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("CloudProviderConfigForm", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("saves and verifies a new provider API key and handles presets", async () => {
+    const saveSpy = vi.spyOn(latticeApi, "configureCloudProvider").mockResolvedValue({
+      ok: true,
+      status: 200,
+      source: "live",
+      data: { configured: true, mode: "api_key", provider: "openrouter", model: "openai/gpt-4o-mini" },
+    } as never);
+
+    renderForm({ configured: false, mode: "none", provider: "", model: "", detail: null });
+
+    expect(screen.getByTestId("cloud-config-save").hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByTestId("cloud-config-provider"), { target: { value: "openrouter" } });
+    fireEvent.change(screen.getByTestId("cloud-config-api-key"), { target: { value: "sk-or-test" } });
+    fireEvent.change(screen.getByTestId("cloud-config-model"), { target: { value: "openai/gpt-4o" } });
+    fireEvent.change(screen.getByTestId("cloud-config-base-url"), { target: { value: "https://alt.openrouter.ai/api/v1" } });
+
+    await userEvent.click(screen.getByTestId("cloud-config-save"));
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledWith({
+      mode: "api_key",
+      provider: "openrouter",
+      api_key: "sk-or-test",
+      base_url: "https://alt.openrouter.ai/api/v1",
+      model: "openai/gpt-4o",
+    }));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toContain("saved and verified"));
+
+    fireEvent.change(screen.getByTestId("cloud-config-provider"), { target: { value: "custom" } });
+    expect((screen.getByTestId("cloud-config-base-url") as HTMLInputElement).value).toBe("");
+  });
+
+  it("reports unverified saves, errors, and clears an existing configuration", async () => {
+    const saveSpy = vi.spyOn(latticeApi, "configureCloudProvider")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        source: "live",
+        data: { configured: false, mode: "api_key", provider: "openai", model: "gpt-4o-mini", detail: "401 unauthorized" },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        source: "live",
+        data: { configured: false, mode: "api_key", provider: "openai", model: "gpt-4o-mini", detail: null },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        source: "unavailable",
+        error: "invalid url",
+        data: { configured: false, mode: "none", provider: "", model: "" },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        source: "unavailable",
+        data: { configured: false, mode: "none", provider: "", model: "" },
+      } as never);
+
+    const clearSpy = vi.spyOn(latticeApi, "clearCloudProvider")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        source: "live",
+        data: { configured: false, mode: "none", provider: "", model: "" },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        source: "unavailable",
+        error: "disk full",
+        data: { configured: false, mode: "none", provider: "", model: "" },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        source: "unavailable",
+        data: { configured: false, mode: "none", provider: "", model: "" },
+      } as never);
+
+    renderForm({ configured: true, mode: "api_key", provider: "openai", model: "gpt-4o-mini", detail: "10 models" });
+    fireEvent.change(screen.getByTestId("cloud-config-provider"), { target: { value: "unknown" } });
+    fireEvent.change(screen.getByTestId("cloud-config-model"), { target: { value: "" } });
+
+    await userEvent.click(screen.getByTestId("cloud-config-save"));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toBe("401 unauthorized"));
+
+    await userEvent.click(screen.getByTestId("cloud-config-save"));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toContain("verification failed"));
+
+    await userEvent.click(screen.getByTestId("cloud-config-save"));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toBe("invalid url"));
+
+    await userEvent.click(screen.getByTestId("cloud-config-save"));
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(4));
+
+    await userEvent.click(screen.getByTestId("cloud-config-clear"));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toContain("cleared"));
+
+    await userEvent.click(screen.getByTestId("cloud-config-clear"));
+    await waitFor(() => expect(screen.getByTestId("cloud-config-feedback").textContent).toBe("disk full"));
+
+    await userEvent.click(screen.getByTestId("cloud-config-clear"));
+    await waitFor(() => expect(clearSpy).toHaveBeenCalledTimes(3));
+  });
+});

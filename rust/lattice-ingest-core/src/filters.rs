@@ -38,8 +38,8 @@ pub const CODE_EXTENSIONS: [&str; 21] = [
     ".py", ".js", ".ts", ".tsx", ".jsx", ".html", ".htm", ".css", ".go", ".rs", ".java", ".c",
     ".h", ".cpp", ".hpp", ".rb", ".php", ".swift", ".kt", ".sh", ".sql",
 ];
-pub const DOCUMENT_EXTENSIONS: [&str; 4] = [".pdf", ".docx", ".xlsx", ".pptx"];
-pub const DEFAULT_MAX_FILE_BYTES: u64 = 4_000_000;
+pub const DOCUMENT_EXTENSIONS: [&str; 6] = [".pdf", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp"];
+pub const DEFAULT_MAX_FILE_BYTES: u64 = 32_000_000;
 pub const LATTICEIGNORE_FILENAME: &str = ".latticeignore";
 
 pub fn default_folder_extensions() -> BTreeSet<String> {
@@ -190,9 +190,9 @@ mod tests {
     #[test]
     fn the_extension_allow_list_is_the_union_python_builds() {
         let extensions = default_folder_extensions();
-        assert_eq!(extensions.len(), 35);
+        assert_eq!(extensions.len(), 37);
         for wanted in [
-            ".md", ".py", ".pdf", ".toml", ".sql", ".ini", ".docx", ".htm",
+            ".md", ".py", ".pdf", ".toml", ".sql", ".ini", ".docx", ".hwpx", ".hwp", ".htm",
         ] {
             assert!(extensions.contains(wanted), "{wanted}");
         }
@@ -201,6 +201,8 @@ mod tests {
         }
         assert!(is_document_extension(".pdf"));
         assert!(is_document_extension(".docx"));
+        assert!(is_document_extension(".hwpx"));
+        assert!(is_document_extension(".hwp"));
         assert!(!is_document_extension(".md"));
         assert!(!is_document_extension(".htm"));
         assert!(default_skip_dirs().contains("node_modules"));

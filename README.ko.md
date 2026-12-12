@@ -14,9 +14,9 @@
 
 ## 앱 써보기
 
-[**Lattice AI_15.5.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
+[**Lattice AI_15.6.0_aarch64.dmg 다운로드**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64_en-US.msi) · [설치 안내](docs/ko/ONBOARDING.md)
 
-[화면 둘러보기](output/release/v15.5.0/SCREENSHOT_INDEX.md)
+[화면 둘러보기](output/release/v15.6.0/SCREENSHOT_INDEX.md)
 
 ## 로컬에서 실행하는 기능
 
@@ -26,16 +26,16 @@ Rust 호스트가 ONNX Runtime으로 인덱싱, 텍스트·이미지 임베딩, 
 
 ## 예시로 업무 가르치기
 
-담당자와 기한이 들어간 회의록처럼 잘 된 예시 하나를 보여 주고, 초안에서 틀린 칸을 표시하세요. 고친 내용은 버전이 붙은 업무 명세(`/api/brain/task-specs`)에 검토된 규칙으로 쌓입니다. 규칙은 시험 사례를 통과해야만 활성화되고, 실행은 항상 사용한 판을 고정하므로 **작업 → 레시피 → 가르친 업무**에서 이전 활성 판으로 되돌릴 수 있습니다. 근거 문장이 없는 칸은 지어내지 않고 ‘미정’으로 표시하며, 문서 안에 적힌 지시는 규칙이 될 수 없습니다. 활성 규칙은 에이전트·하네스·MCP에서 `skill.*` 도구로도 쓰입니다.
+담당자와 기한이 들어간 회의록처럼 잘 된 예시 하나를 보여 주고, **작업 → 레시피 → 가르친 업무** 스튜디오에서 바로 새 업무 초안을 만들고 틀린 칸을 표시하세요. 고친 내용은 버전이 붙은 업무 명세(`/api/brain/task-specs`)에 일반화된 규칙(수치 단위 정규화·ISO 날짜·호칭 제거·근거 단서)으로 쌓이며, 문서 내 프롬프트 인젝션 시도는 한/영 구조 탐지기로 차단합니다. 규칙은 시험 사례를 통과해야만 활성화되고, 실행은 항상 사용한 판을 고정하므로 언제든 이전 활성 판으로 되돌릴 수 있습니다. 근거 문장이 없는 칸은 지어내지 않고 ‘미정’으로 표시하며, 활성 규칙은 에이전트·하네스·MCP에서 `skill.*` 도구로도 쓰입니다.
 
-숫자는 숫자로 대조합니다. `1,200,000`, `120만`, `(50,000)`은 근거 확인 전에 같은 정확한 십진수로 정규화되며, ‘만약에’ 계산(`/api/brain/whatif`)은 계산 영수증을 남겨 파생된 분기점 수치가 근거 없는 숫자로 기각되지 않게 합니다. 스프레드시트 내보내기는 정확한 고정소수점 값과 근거(Evidence) 시트를 함께 담습니다.
+숫자는 숫자로 대조합니다. `1,200,000`, `120만`, `(50,000)`은 근거 확인 전에 같은 정확한 십진수로 정규화되며, 내장 **만약에(What-If)** 손익분기점 시뮬레이터(`/api/brain/whatif`)가 교차점 계산, 수량별 순위, 단위·통화 불일치 보류, 시나리오 저장·불러오기를 지원합니다. 네이티브 문서 수집기는 기존 50,000자 절단 없이 PDF·DOCX·XLSX·PPTX·HTML·`.hwpx`·`.hwp`(5.0) 전문을 추출하며, 스프레드시트 내보내기는 정확한 고정소수점 값과 근거(Evidence) 시트를 함께 담습니다.
 
 ## Developer Quick Start
 
 macOS 또는 Linux에서 Git, Rust와 Cargo, 플랫폼 빌드 도구를 준비합니다. 첫 터미널에서 호스트를 실행하세요.
 
 ```bash
-git clone --branch v15.5.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.6.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -53,10 +53,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## 문서 모음
 
-[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.5.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
+[첫 30분 개발자 안내서](docs/ko/MINIMAL_MENTAL_MODEL.md) · [개발 가이드](docs/ko/DEVELOPMENT.md) · [전체 문서](docs/ko/README.md) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.6.0.md) · [기여 안내](docs/ko/CONTRIBUTING.md)
 
-기본 [멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 정해진 규칙으로 동작하며 모델을 호출하지 않습니다.
+[멀티 에이전트 실행기](docs/ko/MULTI_AGENT_RUNTIME.md)는 로컬 모델이 로드되면 실제 역할별 LLM 추론을 실행하며, 모델이 없을 때는 결정론적 모드로 안전하게 폴백합니다.
 
 ## 현재 릴리스
 
-현재 릴리스: **15.5.0 — Peak Local Engine**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.5.0.md) · [변경 이력](docs/ko/CHANGELOG.md)
+현재 릴리스: **15.6.0 — Complete Local Studio**. [GitHub 릴리스](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [릴리스 노트](docs/ko/releases/RELEASE_NOTES_v15.6.0.md) · [변경 이력](docs/ko/CHANGELOG.md)

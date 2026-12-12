@@ -2,7 +2,7 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.5.0 — Peak Local Engine**.
+현재 릴리스: **15.6.0 — Complete Local Studio**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
 
@@ -28,7 +28,7 @@ flowchart LR
     chat -->|답변 생성| compute
 ```
 
-1. **자료 추가.** `lattice-ingest`가 가져오기 요청을 받고 워크스페이스 범위를 확인합니다. `lattice-ingest-core`는 문서를 파싱해 출처 위치를 가진 청크를 만들고, 다시 가져올 때 바뀌지 않은 청크를 재사용합니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
+1. **자료 추가.** `lattice-ingest`가 가져오기 요청을 받아 파일 형식(`.hwpx`·`.hwp` 5.0 포함)을 감지하고 워크스페이스 범위를 확인합니다. `lattice-ingest-core`는 최대 4,000,000자까지 문서를 전체 파싱(`native_parse_full`, 순수 Rust OWPML `.hwpx`·OLE2/CFB `.hwp` 5.0 파서와 37개 확장자 32 MB 폴더 감시 상한 포함)해 출처 위치를 가진 청크를 만들고, 다시 가져올 때 바뀌지 않은 청크를 재사용합니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
 2. **검색.** `lattice-retrieval-engine`이 로컬에서 BM25F 키워드 검색을 처리하며 벡터·하이브리드·시간 순위·재순위·근거 검증·문맥 조립 엔진을 함께 가집니다. `lattice-retrieval`은 그 위에서 HTTP 표면을 제공합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
 3. **질문.** `lattice-chat`이 문맥을 찾고 설정된 모델로 답변을 생성합니다. 근거 검사는 답변의 주장과 출처를 대조합니다. 화면에 표시된 인용을 열면 근거를 확인할 수 있습니다.
 
@@ -61,8 +61,8 @@ flowchart LR
 
 - **네이티브 런타임.** 마크다운 수집과 키워드 검색은 Python 워커를 끈 상태에서도 동작합니다. PDF 텍스트 추출, DOCX, XLSX, PPTX, PDF 생성, 그리고 ONNX Runtime 기반 텍스트·이미지 임베딩과 텍스트 재랭킹도 Rust에서 처리합니다. 음성 전사와 PDF 파싱도 네이티브입니다. Python 워커는 Apple Silicon의 MLX 추론만 맡으며, 실행기는 `LATTICEAI_ENABLE_MLX=1`일 때만 설치합니다. 호스트가 워커에 전달할 수 있는 여섯 경로는 [워커 허용 목록](../../rust/fixtures/worker_allowlist.json)에 있습니다. llama.cpp나 vLLM의 마지막 모델을 내리면 호스트가 띄운 서버 프로세스도 종료합니다.
 - **승인.** 호스트가 인증과 워크스페이스 범위를 검사합니다. 기존 사용자 파일 변경에 승인이 필요하면 검토 센터를 거칩니다. 워크플로우 실행 상태를 저장하므로 재시작 후에도 승인 대기 단계를 포함해 이어갈 수 있습니다.
-- **업무 가르치기.** `lattice-core::task_spec`이 소유자 전용·버전 관리 업무 명세를 저장하며, 리비전은 시험 사례를 통과해야만 활성화됩니다. `lattice-retrieval`이 `/api/brain/task-specs/*`와 `/api/brain/whatif/*`를 제공하고, 필드를 원문 문장과 대조하며, 숫자를 정확한 십진수로 확인합니다(`lattice-core::numeric`, `ComputedReceipt`). 활성 규칙은 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP가 읽되 설치 스킬을 가리지 못합니다. `lattice-render::xlsx`는 정확한 고정소수점 셀과 근거 시트를 담은 다중 시트 통합 문서를 씁니다.
-- **저장과 네트워크.** 실행 중인 그래프는 SQLite에 저장합니다. 기본 네트워크 정책은 로컬 전용입니다. 클라우드 모델을 쓰려면 직접 활성화해야 하며 외부 전송 제어가 적용됩니다. 암호화된 `.latticebrain` 파일로 내구 워크플로·하네스 기억 사이드카 데이터베이스까지 포함해 백업과 복원을 할 수 있습니다.
+- **업무 가르치기 및 What-If.** `lattice-core::task_spec`이 소유자 전용·버전 관리 업무 명세를 저장하고 소유자 교정(단위·ISO 날짜·경칭·인용)을 일반화하며 난독화된 한/영 문서 속 지시를 거부합니다. 리비전은 시험 사례를 통과해야만 활성화됩니다. `lattice-retrieval`이 `/api/brain/task-specs/*`와 `/api/brain/whatif/*`를 제공하고 필드를 원문 문장과 대조하며 숫자를 정확한 십진수로 확인합니다(`lattice-core::numeric`, `ComputedReceipt`). 웹 스튜디오는 `TaughtTaskStudio`와 `WhatIfPanel`에서 전체 저작 UI를 제공합니다. 활성 규칙은 `skill.*` 패키지로 투영되어 에이전트 카탈로그·하네스 레지스트리·MCP가 읽되 설치 스킬을 가리지 못합니다. `lattice-render::xlsx`는 정확한 고정소수점 셀과 근거 시트를 담은 다중 시트 통합 문서를 씁니다.
+- **저장과 네트워크.** 실행 중인 그래프는 SQLite에 저장합니다. 기본 네트워크 정책은 로컬 전용입니다. 클라우드 모델은 명시적 옵트인으로 활성화하며 OS 키체인(`KeychainSecretStore`) 및 `0600` 원자적 폴백 기반 `POST/DELETE /api/cloud/config`로 설정하고 외부 전송 제어를 거칩니다. 암호화된 `.latticebrain` 파일로 내구 워크플로·하네스 기억 사이드카 데이터베이스까지 포함해 백업과 복원을 할 수 있습니다.
 
 [그래프 스키마](kg-schema.md) · [신뢰 모델](TRUST_MODEL.md) · [모델 설정](MODEL_POLICY.md) · [워크플로우 스튜디오](WORKFLOW_DESIGNER.md)
 

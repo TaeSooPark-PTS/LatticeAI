@@ -75,6 +75,7 @@ pub(crate) async fn launch(
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    // SAFETY: Both `inherit_into_child` (`fcntl`) and `limits::apply_resource_limits` (`setrlimit`) are async-signal-safe and allocate nothing.
     unsafe {
         command.pre_exec(move || {
             inherit_into_child(seccomp_fd)?;

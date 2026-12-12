@@ -2,7 +2,7 @@
 
 # 왜 Lattice AI인가
 
-현재 릴리스: **15.5.0 — Peak Local Engine**.
+현재 릴리스: **15.6.0 — Complete Local Studio**.
 
 **모델은 바꿔도, 내 지식은 남는 로컬 AI 브레인.**
 

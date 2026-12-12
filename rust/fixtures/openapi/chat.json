@@ -457,6 +457,8 @@
     "GET /agent/approvals",
     "POST /agent/eval",
     "POST /agent/resume",
+    "DELETE /api/cloud/config",
+    "POST /api/cloud/config",
     "GET /api/cloud/status",
     "POST /chat",
     "DELETE /history",
@@ -466,12 +468,13 @@
     "GET /history/conversations/{conversation_id}",
     "GET /history/search"
   ],
-  "path_count": 10,
+  "path_count": 11,
   "path_order": [
     "/agent",
     "/agent/approvals",
     "/agent/eval",
     "/agent/resume",
+    "/api/cloud/config",
     "/api/cloud/status",
     "/chat",
     "/history",
@@ -602,6 +605,46 @@
           }
         },
         "summary": "Agent Resume"
+      }
+    },
+    "/api/cloud/config": {
+      "delete": {
+        "operationId": "delete_cloud_config_api_cloud_config_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Cloud Provider Config"
+      },
+      "post": {
+        "operationId": "configure_cloud_api_cloud_config_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Save Cloud Provider Config"
       }
     },
     "/api/cloud/status": {

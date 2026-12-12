@@ -14,9 +14,9 @@
 
 ## Try the app
 
-[**Download Lattice AI_15.5.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.5.0/Lattice.AI_15.5.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+[**Download Lattice AI_15.6.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.6.0/Lattice.AI_15.6.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
 
-[Browse screenshots](output/release/v15.5.0/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.6.0/SCREENSHOT_INDEX.md)
 
 ## What runs locally
 
@@ -26,16 +26,16 @@ The Rust harness is enabled by default (`ExecContext`, `InferenceGateway`, and a
 
 ## Teach Lattice a task
 
-Show Lattice one good example, such as meeting minutes with owners and due dates, and mark the fields its draft got wrong. Each correction becomes a reviewed rule on a versioned task spec (`/api/brain/task-specs`). A rule activates only after it passes trial cases, and runs always pin the revision they used, so you can roll back to the previous active revision from **Work → Recipes → Taught tasks**. A field without a matching source sentence is reported as undecided instead of guessed, and instructions found inside a document can never become a rule. Active rules are also exposed as `skill.*` tools in agents, the harness, and MCP.
+Show Lattice one good example, such as meeting minutes with owners and due dates, and mark the fields its draft got wrong directly in **Work → Recipes → Taught tasks**. Each correction becomes a reviewed rule on a versioned task spec (`/api/brain/task-specs`), with generalized numeric/date/honorific rules and stronger embedded-instruction blocking. A rule activates only after it passes trial cases in the studio, and runs always pin the revision they used, so you can roll back to the previous active revision at any time. A field without a matching source sentence is reported as undecided instead of guessed, and instructions found inside a document can never become a rule. Active rules are also exposed as `skill.*` tools in agents, the harness, and MCP.
 
-Numbers are checked as numbers: `1,200,000`, the same amount written with a Korean ten-thousand unit, and the accounting negative `(50,000)` normalize to exact decimals before grounding, and a what-if calculation (`/api/brain/whatif`) records a computed receipt so a derived break-even point is not rejected as an unsupported number. Spreadsheet exports keep exact fixed-point values and an Evidence sheet.
+Numbers are checked as numbers: `1,200,000`, the same amount written with a Korean ten-thousand unit, and the accounting negative `(50,000)` normalize to exact decimals before grounding, and the built-in **What-If** break-even simulator (`/api/brain/whatif`) computes crossover points, ranks options, refuses mismatched units or currencies, and saves/reloads scenarios. Native document ingestion extracts full-length PDF, DOCX, XLSX, PPTX, HTML, `.hwpx`, and `.hwp` (5.0) files without the legacy 50,000-character truncation cap. Spreadsheet exports keep exact fixed-point values and an Evidence sheet.
 
 ## Developer Quick Start
 
 On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
 
 ```bash
-git clone --branch v15.5.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.6.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -53,10 +53,10 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.5.0.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.6.0.md) · [Contributing](CONTRIBUTING.md)
 
-The default [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) is deterministic and does not call a model.
+The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded and falls back to deterministic mode otherwise.
 
 ## Current Release
 
-Current release: **15.5.0 — Peak Local Engine**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.5.0.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.6.0 — Complete Local Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.6.0.md) · [Changelog](docs/CHANGELOG.md)

@@ -253,11 +253,11 @@ fn degraded_worker_surfaces_explicit_non_silent_warning() {
 #[test]
 fn production_policy_rejects_unpinned_port_override_before_boot() {
     let err = DesktopBackend::with_probe_and_policy(
-        Arc::new(StaticProbe::new().with_env(PORT_ENV, "4826")),
+        Arc::new(StaticProbe::new().with_env(PORT_ENV, "4899")),
         PortPolicy::PinnedProduction,
     )
     .err()
-    .expect("production policy rejects non-4825 port");
+    .expect("production policy rejects out-of-range port");
     assert!(err.contains("4825"), "{err}");
     assert!(err.contains("CSP"), "{err}");
 }
@@ -268,10 +268,10 @@ async fn production_policy_fails_fast_with_clear_error_when_pinned_port_is_occup
     let occupied =
         std::net::TcpListener::bind(("127.0.0.1", topology::PINNED_PRODUCTION_PORT)).ok();
     let shell = DesktopBackend::with_probe_and_policy(
-        Arc::new(StaticProbe::new()),
+        Arc::new(StaticProbe::new().with_env(PORT_ENV, "4825")),
         PortPolicy::PinnedProduction,
     )
-    .expect("production shell resolves to pinned 4825");
+    .expect("explicit LATTICEAI_PORT=4825 resolves to 4825");
     assert_eq!(shell.origin(), "http://127.0.0.1:4825");
 
     if occupied.is_some() {
