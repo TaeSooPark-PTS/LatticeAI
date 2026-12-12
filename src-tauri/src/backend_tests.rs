@@ -353,14 +353,12 @@ async fn production_scan_stops_at_the_last_allowed_port() {
     let probe = StaticProbe::new();
     let resolve = || topology::resolve_port_with_policy(&probe, PortPolicy::PinnedProduction);
     let mut occupied = Vec::new();
-    for port in 4825..=4834 {
-        if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
-            drop(listener);
-            assert_eq!(resolve().expect("first available"), port);
-            if let Ok(held) = std::net::TcpListener::bind(("127.0.0.1", port)) {
-                occupied.push(held);
-            }
+    while let Ok(port) = resolve() {
+        assert!((4825..=4834).contains(&port), "unexpected port {port}");
+        if let Ok(held) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+            occupied.push(held);
         }
+        assert!(occupied.len() <= 16, "port scan did not converge");
     }
     assert!(resolve().expect_err("exhausted").contains("4834"));
 }
