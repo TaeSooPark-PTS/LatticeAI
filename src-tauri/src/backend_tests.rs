@@ -357,7 +357,9 @@ async fn production_scan_stops_at_the_last_allowed_port() {
         if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
             drop(listener);
             assert_eq!(resolve().expect("first available"), port);
-            occupied.push(std::net::TcpListener::bind(("127.0.0.1", port)).expect("reserve"));
+            if let Ok(held) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+                occupied.push(held);
+            }
         }
     }
     assert!(resolve().expect_err("exhausted").contains("4834"));
