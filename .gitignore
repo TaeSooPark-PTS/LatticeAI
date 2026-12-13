@@ -41,6 +41,7 @@ scripts/capture_*.mjs
 server.log
 ai_server.log
 sessions.json
+local_state.sqlite*
 audit_log.json
 sso_config.json
 # verification_report.json is tracked from 11.2.0: it is the model registry's

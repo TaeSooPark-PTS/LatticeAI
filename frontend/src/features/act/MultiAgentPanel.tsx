@@ -15,6 +15,7 @@ const FIVE_ROLES = ["researcher", "planner", "builder", "reviewer", "verifier"] 
 
 export function MultiAgentPanel({ language }: { language: Language }) {
   const qc = useQueryClient();
+  const [source, setSource] = React.useState("");
   const [goal, setGoal] = React.useState("");
   const [selectedRoles, setSelectedRoles] = React.useState<string[]>([...FIVE_ROLES]);
   const [activeRunId, setActiveRunId] = React.useState<string | null>(null);
@@ -31,7 +32,7 @@ export function MultiAgentPanel({ language }: { language: Language }) {
     mutationFn: () =>
       post<{ run_id?: string; run?: MultiAgentRunView }>(
         "/agents/api/multi-agent/run",
-        { goal: goal.trim(), roles: selectedRoles },
+        { goal: goal.trim(), source_text: source.trim(), roles: selectedRoles },
         {},
       ),
     onSuccess: (res) => {
@@ -83,6 +84,12 @@ export function MultiAgentPanel({ language }: { language: Language }) {
           placeholder={t(language, "act.multiAgent.goalPlaceholder")}
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
+        />
+        <Textarea
+          aria-label={t(language, "act.multiAgent.source")}
+          placeholder={t(language, "act.multiAgent.source")}
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
         />
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground">{t(language, "act.multiAgent.roles")}:</span>

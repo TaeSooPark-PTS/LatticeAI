@@ -58,7 +58,7 @@ pub fn default_vpc_config() -> OrderedMap {
 pub fn load_vpc_config(data_dir: &Path) -> OrderedMap {
     let path = data_dir.join(state_files::VPC_CONFIG);
     let mut cfg = default_vpc_config();
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = lattice_store::local_state::read(&path) else {
         return cfg;
     };
     let Ok(stored) = serde_json::from_str::<Map<String, Value>>(&text) else {
@@ -74,7 +74,7 @@ pub fn save_vpc_config(data_dir: &Path, mut cfg: OrderedMap) {
     cfg.insert("updated_at", json!(now_iso()));
     let path = data_dir.join(state_files::VPC_CONFIG);
     if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&cfg) {
-        lattice_auth::atomic::write_text(&path, &text);
+        lattice_auth::atomic::write_state(&path, &text);
     }
 }
 
@@ -93,7 +93,7 @@ pub fn load_sso_config(data_dir: &Path, port: u16) -> OrderedMap {
     cfg.insert("scopes", json!("openid email profile"));
 
     let path = data_dir.join(state_files::SSO_CONFIG);
-    if let Ok(text) = std::fs::read_to_string(&path) {
+    if let Ok(text) = lattice_store::local_state::read(&path) {
         if let Ok(stored) = serde_json::from_str::<Map<String, Value>>(&text) {
             for (key, value) in stored {
                 if !value.is_null() {
@@ -236,7 +236,7 @@ pub fn save_sso_config(data_dir: &Path, port: u16, update: Map<String, Value>) -
     current.insert("enabled", json!(enabled));
     let path = data_dir.join(state_files::SSO_CONFIG);
     if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&current) {
-        lattice_auth::atomic::write_text(&path, &text);
+        lattice_auth::atomic::write_state(&path, &text);
     }
     current
 }

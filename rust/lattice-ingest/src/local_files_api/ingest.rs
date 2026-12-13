@@ -539,7 +539,7 @@ pub(super) async fn upload_document(
         super::enrich::unwrap_upload_with_visibility(&headers, &body);
     let mime = super::enrich::mime_hint(&filename);
     let needs_parse = super::enrich::needs_parse(&filename, &bytes);
-    let parsed = if needs_parse {
+    let mut parsed = if needs_parse {
         match super::enrich::parse_document(state.seam(), &filename, &bytes).await {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -559,6 +559,9 @@ pub(super) async fn upload_document(
     } else {
         None
     };
+    if let Some(recognize) = state.scan_recognizer {
+        super::scans::enrich(&mut parsed, &bytes, recognize).await;
+    }
     let parse_failed = needs_parse && parsed.is_none();
     let text = if needs_parse {
         parsed

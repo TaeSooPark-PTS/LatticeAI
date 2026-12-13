@@ -95,6 +95,12 @@ export class LatticeAIClient {
     this.approvalTokenCache.delete(runId);
   }
 
+  async codeOutline(filename: string, text: string, firstLine: number): Promise<{
+    language: string; partial: boolean; spans: Array<{ kind: string; start: number; end: number }>;
+  }> {
+    return this._post("/agents/api/code/outline", { filename, text, first_line: firstLine });
+  }
+
   async health(): Promise<any> {
     return this._get("/health");
   }

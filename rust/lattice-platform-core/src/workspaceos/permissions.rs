@@ -157,7 +157,7 @@ impl PermissionGateway {
     }
 
     fn read_queue(&self) -> Map<String, Value> {
-        let Ok(text) = std::fs::read_to_string(&self.queue_file) else {
+        let Ok(text) = lattice_store::local_state::read(&self.queue_file) else {
             return Map::new();
         };
         match serde_json::from_str::<Value>(&text) {
@@ -168,7 +168,7 @@ impl PermissionGateway {
 
     fn write_queue(&self, queue: &Map<String, Value>) {
         if let Ok(text) = dumps_indent2(&Value::Object(queue.clone())) {
-            atomic::write_text(&self.queue_file, &text);
+            atomic::write_state(&self.queue_file, &text);
         }
     }
 

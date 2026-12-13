@@ -226,7 +226,7 @@ impl ModeStore {
     }
 
     fn read(&self) -> OrderedMap {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_store::local_state::read(&self.path) else {
             return self.empty();
         };
         let Ok(data) = serde_json::from_str::<OrderedMap>(&text) else {
@@ -249,7 +249,7 @@ impl ModeStore {
         let Ok(text) = dumps_indent2(data) else {
             return;
         };
-        atomic::write_text(&self.path, &text);
+        atomic::write_state(&self.path, &text);
     }
 
     fn resolve_from(

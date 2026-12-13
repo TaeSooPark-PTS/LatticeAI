@@ -232,8 +232,9 @@ async fn llamacpp_reports_an_engine_that_exits_while_loading() {
         std::env::var("PATH").unwrap_or_default()
     );
     let home = dir.path().join("home");
-    let manager =
-        ServerManager::new(reqwest::Client::new()).with_log_dir(Some(dir.path().join("logs")));
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_log_dir(Some(dir.path().join("logs")))
+        .with_hardware(roomy_host());
     let env = move |key: &str| (key == "PATH").then(|| path.clone());
     let binaries = Binaries {
         home: &home,

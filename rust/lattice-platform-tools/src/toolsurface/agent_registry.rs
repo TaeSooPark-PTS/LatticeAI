@@ -57,7 +57,7 @@ impl AgentRegistryState {
     }
 
     fn load(&self) -> Value {
-        if let Ok(text) = std::fs::read_to_string(&self.path) {
+        if let Ok(text) = lattice_store::local_state::read(&self.path) {
             if let Ok(mut value) = serde_json::from_str::<Value>(&text) {
                 if let Some(obj) = value.as_object_mut() {
                     obj.entry("custom").or_insert(json!([]));
@@ -74,7 +74,7 @@ impl AgentRegistryState {
         if let Some(parent) = self.path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        lattice_auth::atomic::write_text(&self.path, &dump_indent2(state));
+        lattice_auth::atomic::write_state(&self.path, &dump_indent2(state));
     }
 }
 

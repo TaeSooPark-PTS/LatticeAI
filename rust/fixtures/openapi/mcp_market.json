@@ -1261,6 +1261,7 @@
     "PATCH /agents/api/registry/{agent_id}",
     "GET /agents/api/roles",
     "POST /agents/api/run",
+    "POST /agents/api/code/outline",
     "POST /agents/api/run/preview",
     "GET /agents/api/runs",
     "GET /agents/api/runs/{run_id}",
@@ -1358,6 +1359,7 @@
     "/agents/api/registry/{agent_id}",
     "/agents/api/roles",
     "/agents/api/run",
+    "/agents/api/code/outline",
     "/agents/api/run/preview",
     "/agents/api/runs",
     "/agents/api/runs/{run_id}",
@@ -2126,6 +2128,22 @@
           }
         },
         "summary": "Agent Run"
+      }
+    },
+    "/agents/api/code/outline": {
+      "post": {
+        "operationId": "outline_code_selection",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object", "required": ["filename", "first_line", "text"],
+          "properties": {"filename": {"type": "string"}, "first_line": {"type": "integer", "minimum": 1}, "text": {"type": "string", "maxLength": 65536}}
+        }}}},
+        "responses": {"200": {"description": "Selection grammar and absolute line spans", "content": {"application/json": {"schema": {
+          "type": "object", "required": ["language", "partial", "spans"],
+          "properties": {"language": {"type": "string"}, "partial": {"type": "boolean"}, "spans": {"type": "array", "items": {
+            "type": "object", "required": ["kind", "start", "end"],
+            "properties": {"kind": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}
+          }}}
+        }}}}}
       }
     },
     "/agents/api/run/preview": {

@@ -458,3 +458,10 @@ describe("AgentApprovalCard TTL countdown", () => {
     expect(screen.queryByTestId("approval-replan")).toBeNull();
   });
 });
+
+it("previews the planned tools and input cost at the entered rate", async () => {
+  render(<AgentApprovalCard language="en" approval={pendingApproval({ expiresAt: "" })} onResolved={() => {}} />);
+  expect(screen.getByText(/1 planned tool steps/)).toBeVisible();
+  await userEvent.type(screen.getByRole("spinbutton"), "10");
+  expect(screen.getByText(/Estimated plan input/)).toBeVisible();
+});

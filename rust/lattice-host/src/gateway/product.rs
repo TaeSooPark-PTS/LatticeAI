@@ -235,6 +235,7 @@ fn local_files_state(
             Some(Arc::clone(&state.store)),
             state.config.clone(),
         )
+        .with_scan_recognizer(lattice_rag::onnx::korean::recognize)
         .with_graph(state.graph.clone())
         .with_text_models(state.text_models.clone())
         .with_permissions(Arc::clone(&state.local_approvals))

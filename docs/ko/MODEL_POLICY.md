@@ -78,3 +78,5 @@ Hub에 더 이상 존재하지 않거나 다운로드에 인증 정보가 필요
 `LATTICEAI_HF_SHA256`에 `org/repo/file=<64자리-SHA-256>` 형식으로 추가 다이제스트를
 설정할 수 있습니다. `LATTICEAI_HF_REQUIRE_SHA256=1`은 관리형 다운로드와 캐시된
 가중치 검사에서 다이제스트를 요구합니다.
+
+한국어 인쇄물에는 [PP-OCRv5 인식 모델](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean)을 사용합니다. 호스트에 포함된 모델과 사전의 SHA-256을 확인하고 로컬에서 실행합니다. 가로쓰기 PNG와 JPEG 업로드 및 페이지당 JPEG가 하나인 스캔 PDF를 최대 8페이지까지 처리합니다. 페이지별 최대 64줄이며 복잡한 레이아웃이나 인식 신뢰도가 낮은 페이지는 직접 확인하세요.

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
@@ -20,10 +20,13 @@ export function openNetworkBoundaryPanel() {
   scrollToBoundaryPanel();
 }
 
-export function CloudBoundaryHint({ language }: { language: Language }) {
+export function CloudBoundaryHint({ language, draft = "" }: { language: Language; draft?: string }) {
   const preferLocalOnly = useConversationSession((state) => state.preferLocalOnly);
   const setPreferLocalOnly = useConversationSession((state) => state.setPreferLocalOnly);
   const workspaceId = useAppStore((state) => state.workspaceId);
+  const preview = useMutation({
+    mutationFn: ({ message }: { message: string; workspace: string | null }) => latticeApi.previewCloudContext(message),
+  });
   const boundary = useQuery({
     queryKey: ["networkBoundary", workspaceId],
     queryFn: latticeApi.networkBoundary,
@@ -42,6 +45,19 @@ export function CloudBoundaryHint({ language }: { language: Language }) {
       >
         {t(language, "brain.cloud.allowed")}
       </button>
+      {draft.trim() && !preferLocalOnly ? (
+        <div>
+          <button type="button" disabled={preview.isPending}
+            onClick={() => preview.mutate({ message: draft, workspace: workspaceId })}>
+            {t(language, "brain.cloud.preview")}
+          </button>
+          {preview.variables?.message === draft && preview.variables.workspace === workspaceId && !preview.isPending ? (
+            <p role="status">{preview.data?.ok && preview.data.data.allows_cloud
+              ? preview.data.data.would_block || preview.data.data.compact_preview
+              : t(language, "brain.cloud.previewUnavailable")}</p>
+          ) : null}
+        </div>
+      ) : null}
       <label className="brain-cloud-hint-toggle">
         <input
           type="checkbox"

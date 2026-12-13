@@ -19,6 +19,7 @@ use crate::toolsurface::mcp::{
     detail, json_status, parse_json_object, requested_scope, require_user, PlatformStore,
 };
 
+mod code_outline;
 mod eval;
 mod multi_agent;
 mod multi_agent_registry;
@@ -29,6 +30,7 @@ use run_handlers::{
 };
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/agents/api/code/outline"),
     ("POST", "/agents/api/multi-agent/run"),
     ("GET", "/agents/api/multi-agent/runs"),
     ("GET", "/agents/api/multi-agent/runs/:run_id"),
@@ -142,6 +144,7 @@ pub fn router(state: AgentsState) -> Router {
         _ => None,
     };
     let mut app = Router::new()
+        .route("/agents/api/code/outline", post(code_outline::inspect))
         .route("/agents/api/runtime/status", get(runtime_status))
         .route("/agents/api/runtime/health", get(runtime_health))
         .route("/agents/api/runtime/config", get(runtime_config))

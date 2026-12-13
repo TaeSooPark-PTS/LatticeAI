@@ -132,7 +132,7 @@ fn load_state(path: &Path) -> Map<String, Value> {
     for name in FIRST_NAMES {
         state.insert((*name).into(), Value::Null);
     }
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = lattice_store::local_state::read(path) else {
         return state;
     };
     let Ok(raw) = serde_json::from_str::<Value>(&text) else {

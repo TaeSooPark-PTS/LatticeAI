@@ -402,3 +402,5 @@ write outside the published path with
 `LTCAI_RELEASE_EVIDENCE_DIR=/tmp/lattice-preview npm run release:evidence`. If
 tagged evidence was polluted, restore the directory from the tagged git tree
 and recapture into a new version directory.
+
+Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.

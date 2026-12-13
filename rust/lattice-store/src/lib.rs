@@ -685,6 +685,7 @@ impl Default for RuntimeConfig {
     }
 }
 
+pub mod local_state;
 pub mod tables;
 pub mod workspace;
 

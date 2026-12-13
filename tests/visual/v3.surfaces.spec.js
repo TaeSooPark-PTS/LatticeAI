@@ -121,10 +121,12 @@ test("memory rings peek previews a layer without leaving home", async ({ page })
   expect(errors).toEqual([]);
 });
 
-test("memory opens with search and can reveal the connections map", async ({ page }) => {
+test("memory switches to search and can reveal the connections map", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openBrain(page);
   await page.getByRole("link", { name: "기억", exact: true }).click();
+  await expect(page).toHaveURL(/#\/memory$/);
+  await page.getByRole("tab", { name: "찾기", exact: true }).click();
   await expect(page).toHaveURL(/#\/hybrid-search$/);
   await expect(page.getByRole("heading", { name: "기억에서 찾아보세요." })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(2);

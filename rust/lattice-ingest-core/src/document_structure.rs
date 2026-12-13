@@ -75,6 +75,23 @@ pub fn extract_document_structure(
             payload.insert("index".into(), json!(page_num));
             payload.insert("page_number".into(), json!(page_num));
             payload.insert("preview".into(), json!(preview));
+            if let (Some(engine), Some(image), Some(confidence)) = (
+                page.get("ocr_engine").and_then(Value::as_str),
+                page.get("ocr_image").and_then(Value::as_str),
+                page.get("ocr_confidence").and_then(Value::as_f64),
+            ) {
+                payload.insert("ocr_status".into(), json!(OCR_RECOGNIZED));
+                payload.insert("ocr_engine".into(), json!(engine));
+                payload.insert("ocr_confidence".into(), json!(confidence));
+                plan.multimodal_observations.push(OcrVisionObservation {
+                    image_key: format!("{image}:{page_num}"),
+                    page_number: u32::try_from(page_num).ok(),
+                    caption: None,
+                    extracted_text: preview.clone(),
+                    confidence,
+                    model_or_engine: engine.to_string(),
+                });
+            }
             plan.structure_nodes.push(StructureChild {
                 kind: "page".into(),
                 payload,

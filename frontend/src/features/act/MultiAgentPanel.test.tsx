@@ -62,10 +62,11 @@ describe("MultiAgentPanel & BlackboardView", () => {
     await userEvent.click(screen.getByRole("button", { name: "builder" }));
     await userEvent.click(screen.getByRole("button", { name: "builder" }));
     await userEvent.type(screen.getByPlaceholderText(/Describe a multi-step goal/), "Audit runtime");
+    await userEvent.type(screen.getByPlaceholderText(/Reference passage/), "Evidence");
     await userEvent.click(screen.getByRole("button", { name: "Start multi-agent run" }));
     expect(postSpy).toHaveBeenCalledWith(
       "/agents/api/multi-agent/run",
-      { goal: "Audit runtime", roles: expect.any(Array) },
+      { goal: "Audit runtime", source_text: "Evidence", roles: expect.any(Array) },
       {},
     );
 
@@ -81,6 +82,7 @@ describe("MultiAgentPanel & BlackboardView", () => {
         run={{
           run_id: "ma-empty",
           goal: "Minimal run",
+          verification: { verdict: "verified", reasons: [], evidence: ["source:abc"] },
           status: "completed",
           roles: [{ role: "planner", status: "pending" }],
           blackboard: [],
@@ -90,6 +92,7 @@ describe("MultiAgentPanel & BlackboardView", () => {
       />,
     );
     expect(screen.getByTestId("multi-agent-blackboard")).toBeTruthy();
+    expect(screen.getByText("출처로 확인됨")).toBeVisible();
 
     render(
       <BlackboardView

@@ -70,7 +70,7 @@ impl SessionStore {
     }
 
     fn load(&self) {
-        let text = match std::fs::read_to_string(&self.path) {
+        let text = match lattice_store::local_state::read(&self.path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
             Err(err) => {
@@ -121,7 +121,7 @@ impl SessionStore {
             guard.clone()
         };
         let text = dumps_indent2(&sessions).map_err(std::io::Error::other)?;
-        crate::atomic::try_write_text(&self.path, &text)
+        lattice_store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
     }
 
     fn schedule_persist(&self) {

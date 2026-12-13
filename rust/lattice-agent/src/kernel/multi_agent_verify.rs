@@ -133,7 +133,7 @@ fn evidence_reasons(input: &VerificationInput<'_>, known: &BTreeSet<String>) -> 
 
 pub fn adjudicate(input: &VerificationInput<'_>) -> VerificationReport {
     let known = known_evidence(input.outputs);
-    let evidence: Vec<String> = input
+    let mut evidence: Vec<String> = input
         .verifier
         .sources
         .iter()
@@ -166,6 +166,10 @@ pub fn adjudicate(input: &VerificationInput<'_>) -> VerificationReport {
         Some(VerifierVerdict::Rejected) | Some(VerifierVerdict::Verified) => {}
     }
     let mut reasons = evidence_reasons(input, &known);
+    match input.verifier.source_support.as_deref() {
+        Some(id) if id.starts_with("source:") => evidence.push(id.to_owned()),
+        _ => reasons.push("the cited builder answer lacks source support".into()),
+    }
     match input.settled {
         OrchestrationStatus::Completed => {}
         OrchestrationStatus::NeedsReview => {
@@ -206,6 +210,7 @@ mod tests {
 
     fn verifier(verdict: VerifierVerdict, cites: &[&str]) -> RoleOutput {
         RoleOutput {
+            source_support: Some("source:fixture".into()),
             verdict: Some(verdict),
             sources: cites.iter().map(|s| s.to_string()).collect(),
             ..live("verdict", "r-verifier")
@@ -237,6 +242,16 @@ mod tests {
         });
         assert_eq!(ok.verdict, VerifierVerdict::Verified, "{:?}", ok.reasons);
 
+        let mut unsupported = verifier(VerifierVerdict::Verified, &["r-builder"]);
+        unsupported.source_support = None;
+        unsupported.artifact = serde_json::json!({"source_support":"source:forged"});
+        let report = adjudicate(&VerificationInput {
+            verifier: &unsupported,
+            outputs: &outputs,
+            conflicts: &[],
+            settled: OrchestrationStatus::Completed,
+        });
+        assert_eq!(report.verdict, VerifierVerdict::NeedsReview);
         let uncited = adjudicate(&VerificationInput {
             verifier: &verifier(VerifierVerdict::Verified, &[]),
             outputs: &outputs,

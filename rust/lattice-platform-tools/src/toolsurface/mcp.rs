@@ -194,10 +194,7 @@ impl McpState {
 
     pub(crate) fn load_custom(&self) -> Vec<Value> {
         let path = self.custom_path();
-        if !path.exists() {
-            return Vec::new();
-        }
-        std::fs::read_to_string(&path)
+        lattice_store::local_state::read(&path)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| v.as_array().cloned())
@@ -209,9 +206,9 @@ impl McpState {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let _ = std::fs::write(
+        lattice_auth::atomic::write_state(
             &path,
-            serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".into()),
+            &serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".into()),
         );
     }
 

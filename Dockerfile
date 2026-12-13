@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /data/agent_workspace \
     && chown -R lattice:lattice /data /app
 
-COPY --from=host-builder --chown=lattice:lattice --chmod=0755 /build/rust/target/release/lattice-host /usr/local/bin/lattice-host
+COPY --from=host-builder --chown=lattice:lattice /build/rust/target/release/lattice-host /usr/local/bin/lattice-host
 COPY --chown=lattice:lattice --from=frontend-builder /build/static/ ./static/
 COPY --chown=lattice:lattice skills/ ./skills/
 COPY --chown=lattice:lattice plugins/ ./plugins/

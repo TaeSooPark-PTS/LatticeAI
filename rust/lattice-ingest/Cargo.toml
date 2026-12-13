@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lopdf = { workspace = true }
 tracing = { workspace = true }
 lattice-pycompat = { workspace = true }
 lattice-inference = { workspace = true }
@@ -25,7 +26,6 @@ zip = { workspace = true }
 
 [dev-dependencies]
 lattice-code-grammar = { workspace = true }
-lopdf = { workspace = true }
 tempfile = { workspace = true }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 

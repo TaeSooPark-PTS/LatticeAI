@@ -223,7 +223,7 @@ impl UserStore {
     }
 
     pub fn load(&self) -> Users {
-        let raw = match std::fs::read_to_string(&self.path) {
+        let raw = match lattice_store::local_state::read(&self.path) {
             Ok(text) => serde_json::from_str::<OrderedMap>(&text).unwrap_or_default(),
             Err(_) => return Users::new(),
         };
@@ -250,7 +250,7 @@ impl UserStore {
     fn try_write(&self, users: &Users) -> std::io::Result<()> {
         let text = dumps_indent2(&users.map)
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-        crate::atomic::try_write_text(&self.path, &text)
+        lattice_store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
     }
 }
 

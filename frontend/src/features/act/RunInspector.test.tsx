@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import "@/i18n/workspace";
@@ -92,4 +92,27 @@ it("downloads the trace and shows failures without changing controls", async () 
   } finally {
     click.mockRestore();
   }
+});
+
+it("replays a saved trace locally and highlights changed and missing steps", async () => {
+  vi.mocked(workflowRunsApi.inspect).mockResolvedValue({ ...ok, data: run });
+  mount();
+  const label = await screen.findByText("Replay saved trace");
+  await userEvent.click(label);
+  const input = screen.getByLabelText("Replay saved trace");
+  fireEvent.change(input, { target: { files: [] } });
+  fireEvent.change(input, { target: { files: [new File([new Uint8Array(4194305)], "big.json")] } });
+  expect(await screen.findByText(/Choose a trace/)).toBeVisible();
+  const upload = (data: unknown) => fireEvent.change(input, { target: { files: [new File([JSON.stringify(data)], "trace.json")] } });
+  const trace = { ...run, schema_version: "lattice.workflow.trace.v2" };
+  upload({ ...trace, run_id: "different" });
+  expect(await screen.findByText(/Choose a trace/)).toBeVisible();
+  upload({ ...trace, steps: [run.steps[0], { ...run.steps[0], status: "pending" }, { ...run.steps[0], id: "gone" }] });
+  expect(await screen.findByText(/→ waiting_approval/)).toBeVisible();
+  expect(screen.getByText(/→ —/)).toBeVisible();
+  const slider = screen.getByRole("slider");
+  slider.focus();
+  fireEvent.change(slider, { target: { value: "0" } });
+  expect(screen.queryByText(/→ —/)).toBeNull();
+  expect(workflowRunsApi.approve).not.toHaveBeenCalled();
 });

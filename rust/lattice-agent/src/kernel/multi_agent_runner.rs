@@ -120,6 +120,8 @@ pub struct RoleOutput {
     pub claims: Vec<RoleClaim>,
     pub sources: Vec<String>,
     pub loop_trace: Option<Value>,
+    #[serde(skip)]
+    pub source_support: Option<String>,
     pub verdict: Option<VerifierVerdict>,
     pub resolutions: BTreeMap<String, String>,
 }

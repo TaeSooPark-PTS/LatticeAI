@@ -6,6 +6,7 @@ pub mod fixture;
 pub mod fixture_media;
 pub mod generate;
 pub mod image;
+pub mod korean;
 pub mod manifest;
 pub mod media_config;
 pub mod reranker;

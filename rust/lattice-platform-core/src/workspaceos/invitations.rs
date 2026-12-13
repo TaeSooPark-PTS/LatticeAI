@@ -50,7 +50,7 @@ impl InvitationStore {
     }
 
     fn load(&self) -> Value {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_store::local_state::read(&self.path) else {
             return json!({"version": 1, "invitations": []});
         };
         match serde_json::from_str::<Value>(&text) {
@@ -65,7 +65,7 @@ impl InvitationStore {
     fn save(&self, mut data: Value) {
         data["version"] = json!(1);
         if let Ok(text) = dumps_indent2(&data) {
-            atomic::write_text(&self.path, &text);
+            atomic::write_state(&self.path, &text);
         }
     }
 
