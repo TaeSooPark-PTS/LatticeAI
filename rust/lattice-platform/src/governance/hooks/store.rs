@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Value};
 
@@ -48,11 +48,11 @@ impl HooksStore {
             "overrides": Value::Object(inner.overrides.clone()),
         });
         if let Ok(text) = serde_json::to_string_pretty(&doc) {
-            lattice_auth::atomic::write_text(&self.path, &format!("{text}\n"));
+            lattice_auth::atomic::write_state(&self.path, &format!("{text}\n"));
         }
         let runs: Vec<&Value> = inner.runs.iter().collect();
         if let Ok(text) = serde_json::to_string_pretty(&runs) {
-            lattice_auth::atomic::write_text(&self.runs_path, &format!("{text}\n"));
+            lattice_auth::atomic::write_state(&self.runs_path, &format!("{text}\n"));
         }
     }
 
@@ -153,7 +153,7 @@ fn builtin_binding(id: &str) -> &'static str {
 }
 
 fn load_hooks(path: &std::path::Path) -> (Vec<Value>, serde_json::Map<String, Value>) {
-    if let Ok(text) = std::fs::read_to_string(path) {
+    if let Ok(text) = lattice_store::local_state::read(path) {
         if let Ok(Value::Object(mut obj)) = serde_json::from_str::<Value>(&text) {
             let custom = obj
                 .remove("custom")
@@ -173,7 +173,7 @@ fn load_hooks(path: &std::path::Path) -> (Vec<Value>, serde_json::Map<String, Va
 }
 
 fn load_runs(path: &std::path::Path) -> VecDeque<Value> {
-    if let Ok(text) = std::fs::read_to_string(path) {
+    if let Ok(text) = lattice_store::local_state::read(path) {
         if let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(&text) {
             return rows.into();
         }

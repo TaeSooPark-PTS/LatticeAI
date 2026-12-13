@@ -16,7 +16,7 @@ jobs:
   nightly-rag-eval:
     name: Grounded RAG Retrieval Eval
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -24,7 +24,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.11"
+          python-version: "3.13"
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -37,6 +42,29 @@ jobs:
         run: |
           cargo test --release -p lattice-retrieval-eval --test neural_rag_eval \
             the_chat_retriever_report_is_written_for_the_nightly_workflow -- --ignored --exact
+
+      - name: Install the SHA-256 pinned embedder and reranker
+        id: models
+        working-directory: rust
+        env:
+          LATTICE_EVAL_MODELS: ${{ runner.temp }}/eval-models
+        run: |
+          cargo test --release -p lattice-host --test nightly_eval_models \
+            the_nightly_eval_models_are_installed -- --ignored --exact
+
+      - name: Measure the chat retriever with real ONNX vectors (English, Korean, long documents)
+        id: neural-eval
+        working-directory: rust
+        env:
+          LATTICE_NEURAL_EVAL_DIR: ${{ runner.temp }}/neural-eval
+          LATTICE_EVAL_EMBEDDER: ${{ runner.temp }}/eval-models/all-minilm-l6-v2-q8
+          LATTICE_EVAL_RERANKER: ${{ runner.temp }}/eval-models/ms-marco-minilm-l6-v2-q8
+        run: |
+          cargo test --release -p lattice-rag --test neural_onnx run_verified_onnx -- --ignored --exact
+
+      - name: Fail on a neural retrieval regression
+        if: steps.neural-eval.outcome == 'success'
+        run: node scripts/check_rag_regression.mjs "${{ runner.temp }}/neural-eval"
 
       - name: Summarize RAG retrieval evaluation
         if: always() && steps.retrieval-eval.outcome != 'skipped'
@@ -88,5 +116,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nightly-rag-eval-report
-          path: chat_retrieval_report.json
+          path: |
+            chat_retrieval_report.json
+            ${{ runner.temp }}/neural-eval/*/report.json
           retention-days: 14

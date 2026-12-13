@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::clock::Clock;
-use crate::pyjson::{dumps_indent2, OrderedMap};
+use lattice_pycompat::pyjson::{dumps_indent2, OrderedMap};
 
 pub const SESSION_TTL: f64 = 60.0 * 60.0 * 24.0;
 pub const SESSION_REFRESH_THRESHOLD: f64 = 60.0 * 15.0;
@@ -70,7 +70,7 @@ impl SessionStore {
     }
 
     fn load(&self) {
-        let text = match std::fs::read_to_string(&self.path) {
+        let text = match lattice_store::local_state::read(&self.path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
             Err(err) => {
@@ -79,7 +79,7 @@ impl SessionStore {
             }
         };
         let Ok(raw) = serde_json::from_str::<OrderedMap>(&text) else {
-            eprintln!("Session load failed: invalid JSON.");
+            tracing::warn!("Session load failed: invalid JSON.");
             return;
         };
         let mut sessions = OrderedMap::new();
@@ -121,7 +121,7 @@ impl SessionStore {
             guard.clone()
         };
         let text = dumps_indent2(&sessions).map_err(std::io::Error::other)?;
-        crate::atomic::try_write_text(&self.path, &text)
+        lattice_store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
     }
 
     fn schedule_persist(&self) {
@@ -246,7 +246,7 @@ impl SessionStore {
 }
 
 pub(crate) fn log_error(operation: &str, err: &std::io::Error) {
-    eprintln!("Session {operation} failed ({:?}).", err.kind());
+    tracing::warn!("Session {operation} failed ({:?}).", err.kind());
 }
 
 fn entry_subject(entry: &Value) -> Option<String> {

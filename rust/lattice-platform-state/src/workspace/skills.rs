@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use super::pyutil::{now_iso, safe_slug};
 use super::store::{StoreError, WorkspaceOsStore};
+use lattice_pycompat::pyutil::{now_iso, safe_slug};
 
 pub fn list_skill_registry(
     store: &WorkspaceOsStore,

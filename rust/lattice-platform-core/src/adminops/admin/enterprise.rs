@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::internal::json_from_ordered;

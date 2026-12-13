@@ -1,5 +1,5 @@
-use lattice_agent_parse::parse::pyjson;
-use lattice_agent_parse::parse::pystr::{char_len, char_slice};
+use lattice_pycompat::pyjson;
+use lattice_pycompat::pystr::{char_len, char_slice};
 
 use super::python::{python_parses, SyntaxFault};
 use super::text::{

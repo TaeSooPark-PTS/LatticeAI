@@ -4,7 +4,7 @@ use super::constants::{
     DEFAULT_AGENTS, DEFAULT_FEATURE_FLAGS, DEFAULT_WORKSPACE_ID, ONBOARDING_STEPS,
     ROLE_PERMISSIONS, WORKSPACE_AREAS, WORKSPACE_OS_VERSION, WORKSPACE_TYPES,
 };
-use super::pyutil::{listify, now_iso};
+use lattice_pycompat::pyutil::{listify, now_iso};
 
 pub fn role_matrix() -> Value {
     let mut map = Map::new();

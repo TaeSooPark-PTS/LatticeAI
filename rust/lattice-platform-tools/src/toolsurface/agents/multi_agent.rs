@@ -88,6 +88,7 @@ async fn live_context(
     identity: &Identity,
     workspace_id: &str,
     run_id: &str,
+    source: &str,
 ) -> Option<LiveLlmContext> {
     let worker = state
         .loop_config
@@ -109,6 +110,7 @@ async fn live_context(
     ready.then(|| LiveLlmContext {
         worker: worker.within(scope.bind(parent, Priority::Agent)),
         model_id: current_model,
+        source: source.to_owned(),
     })
 }
 
@@ -143,6 +145,14 @@ pub(super) async fn multi_agent_run(
         .to_string();
     if goal.is_empty() {
         return detail(StatusCode::BAD_REQUEST, "goal is required");
+    }
+    let source = parsed
+        .get("source_text")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if source.len() > 16384 {
+        return detail(StatusCode::BAD_REQUEST, "source_text exceeds 16384 bytes");
     }
     let raw_roles: Vec<String> = parsed
         .get("roles")
@@ -211,6 +221,7 @@ pub(super) async fn multi_agent_run(
                 &identity,
                 &owner.workspace_id,
                 &run_id,
+                source,
             )
             .await,
         ),

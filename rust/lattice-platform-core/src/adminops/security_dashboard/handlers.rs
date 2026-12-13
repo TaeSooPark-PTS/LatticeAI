@@ -1,7 +1,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::{

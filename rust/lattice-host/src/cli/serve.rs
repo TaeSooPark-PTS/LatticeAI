@@ -159,7 +159,7 @@ fn resolve_bind_ip(options: &Options, probe: &dyn HostProbe) -> Result<IpAddr, S
 }
 
 fn log(message: &str) {
-    eprintln!("lattice-host: {message}");
+    tracing::info!("{message}");
 }
 
 fn choose_gateway_port(options: &Options, probe: &dyn HostProbe) -> Result<u16, String> {
@@ -251,6 +251,9 @@ async fn run(options: Options) -> Result<(), String> {
     } else {
         Arc::new(EnvOverlayProbe::new(Arc::new(SystemProbe), env_overrides))
     };
+    let home = lattice_supervisor::worker_env::ltcai_home(&*probe);
+    let log_path =
+        lattice_host::logging::init(lattice_host::logging::log_dir(home.as_deref()).as_deref());
     ensure_supported_storage_engine(&*probe)?;
     let bind_ip = resolve_bind_ip(&options, &*probe)?;
     let require_auth = parse_require_auth(&*probe);
@@ -286,6 +289,9 @@ async fn run(options: Options) -> Result<(), String> {
         .unwrap_or_else(|_| addr.to_string());
 
     log(&format!("version {}", lattice_host::VERSION));
+    if let Some(path) = &log_path {
+        log(&format!("logging to {}", path.display()));
+    }
     log(&format!("gateway listening on http://{bound}"));
     if !bind_ip.is_loopback() {
         log("non-loopback bind enabled with LATTICEAI_REQUIRE_AUTH=true");
@@ -297,7 +303,8 @@ async fn run(options: Options) -> Result<(), String> {
 
     let mut state = GatewayState::with_client(Arc::new(supervisor.clone()), supervisor.client())
         .map_err(|err| format!("cannot build gateway state: {err}"))?
-        .with_supervisor(supervisor.clone());
+        .with_supervisor(supervisor.clone())
+        .with_bind(bind_ip);
     if let Some(root) = agent_root {
         state = state.with_agent_root(root);
     }
@@ -321,7 +328,28 @@ async fn run(options: Options) -> Result<(), String> {
         product,
         ledger,
     );
+    let auth = Arc::clone(&product.auth);
     let state = Arc::new(state.with_jobs(Arc::clone(&scheduler)));
+    let publication = match listener.local_addr() {
+        Ok(local) => match lattice_host::gateway::discovery::publish(local, Some(&auth)) {
+            Ok(publication) => {
+                log(&format!(
+                    "discovery file {} (local token {})",
+                    publication.path().display(),
+                    auth.local_token_policy().as_str()
+                ));
+                Some(publication)
+            }
+            Err(error) => {
+                log(&format!("discovery file not written: {error}"));
+                None
+            }
+        },
+        Err(_) => None,
+    };
+    if auth.local_token_policy() == lattice_auth::LocalTokenPolicy::Required {
+        log("open the app with `ltcai open` (the browser needs this install's access link)");
+    }
 
     if required {
         let started = supervisor.start().await;
@@ -394,6 +422,7 @@ async fn run(options: Options) -> Result<(), String> {
     if let Some(handle) = triggers_task {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(5), handle).await;
     }
+    drop(publication);
     let final_status = supervisor.stop().await;
     log(&format!(
         "stopped (restarts: {}, last error: {})",

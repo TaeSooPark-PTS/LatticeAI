@@ -6,11 +6,11 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_core::archive_limits::{
     check_size, copy_bounded, ArchiveBudget, MAX_ENTRY_BYTES, MAX_METADATA_BYTES,
 };
 use lattice_core::graph_write::chunk_parents::export_chunk_parents;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use rusqlite::Connection;
 use serde_json::{json, Value};

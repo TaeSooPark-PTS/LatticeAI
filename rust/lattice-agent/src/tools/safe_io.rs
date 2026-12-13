@@ -46,6 +46,7 @@ mod unix_fd {
     impl OwnedDirFd {
         fn open_root(root: &Path) -> io::Result<(Self, u64, u64)> {
             let c_root = path_to_cstring(root)?;
+            // SAFETY: `c_root` is a live NUL-terminated path; open takes plain flags and returns a fresh descriptor or -1.
             let fd = unsafe {
                 libc::open(
                     c_root.as_ptr(),
@@ -63,6 +64,7 @@ mod unix_fd {
         fn open_subdir(&self, name: &str, create: bool) -> io::Result<Self> {
             let c_name = str_to_cstring(name)?;
             if create {
+                // SAFETY: `self.0` is an open directory descriptor owned by this value and `c_name` is a live NUL-terminated name.
                 let rc = unsafe { libc::mkdirat(self.0, c_name.as_ptr(), 0o755) };
                 if rc < 0 {
                     let err = io::Error::last_os_error();
@@ -71,6 +73,7 @@ mod unix_fd {
                     }
                 }
             }
+            // SAFETY: `self.0` is an open directory descriptor owned by this value and `c_name` is a live NUL-terminated name.
             let fd = unsafe {
                 libc::openat(
                     self.0,
@@ -91,6 +94,7 @@ mod unix_fd {
             mode: libc::c_uint,
         ) -> io::Result<File> {
             let c_name = str_to_cstring(name)?;
+            // SAFETY: `self.0` is an open directory descriptor owned by this value and `c_name` is a live NUL-terminated name.
             let fd = unsafe {
                 libc::openat(
                     self.0,
@@ -102,12 +106,14 @@ mod unix_fd {
             if fd < 0 {
                 return Err(io::Error::last_os_error());
             }
+            // SAFETY: `fd` is a non-negative descriptor freshly returned by openat that nothing else owns, so File may take it.
             Ok(unsafe { File::from_raw_fd(fd) })
         }
     }
 
     impl Drop for OwnedDirFd {
         fn drop(&mut self) {
+            // SAFETY: `self.0` is the descriptor this value exclusively owns, and drop runs once, so it is closed exactly once.
             unsafe {
                 libc::close(self.0);
             }
@@ -127,7 +133,9 @@ mod unix_fd {
     }
 
     fn fstat_dev_ino(fd: RawFd) -> io::Result<(u64, u64)> {
+        // SAFETY: `libc::stat` is plain old data, so the all-zero bit pattern is a valid value.
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `fd` is an open descriptor borrowed from the caller and `st` is a writable local.
         let rc = unsafe { libc::fstat(fd, &mut st) };
         if rc < 0 {
             return Err(io::Error::last_os_error());
@@ -270,6 +278,7 @@ mod windows_handle {
         fn into_file(self) -> File {
             let raw = self.0;
             std::mem::forget(self);
+            // SAFETY: `raw` is the valid handle this value owned; `forget` disarms its Drop, so ownership moves to File exactly once.
             unsafe { File::from_raw_handle(raw as RawHandle) }
         }
     }
@@ -277,6 +286,7 @@ mod windows_handle {
     impl Drop for OwnedWinHandle {
         fn drop(&mut self) {
             if self.0 != INVALID_HANDLE_VALUE && self.0 != 0 {
+                // SAFETY: The handle is valid (checked above) and exclusively owned by this value, so it is closed exactly once.
                 unsafe {
                     let _ = CloseHandle(self.0);
                 }
@@ -299,6 +309,7 @@ mod windows_handle {
 
     fn file_info(handle: isize) -> io::Result<ByHandleFileInformation> {
         let mut info = ByHandleFileInformation::default();
+        // SAFETY: `handle` is an open file handle borrowed from the caller and `info` is a writable local of the documented layout.
         let ok = unsafe { GetFileInformationByHandle(handle, &mut info) };
         if ok == 0 {
             return Err(io::Error::last_os_error());
@@ -307,12 +318,14 @@ mod windows_handle {
     }
 
     fn final_path(handle: isize) -> io::Result<String> {
+        // SAFETY: `handle` is an open handle; a null buffer with zero length asks only for the required size.
         let needed =
             unsafe { GetFinalPathNameByHandleW(handle, std::ptr::null_mut(), 0, VOLUME_NAME_DOS) };
         if needed == 0 {
             return Err(io::Error::last_os_error());
         }
         let mut buf = vec![0u16; needed as usize];
+        // SAFETY: `buf` owns `needed` UTF-16 slots and that exact capacity is passed.
         let written =
             unsafe { GetFinalPathNameByHandleW(handle, buf.as_mut_ptr(), needed, VOLUME_NAME_DOS) };
         if written == 0 || written >= needed {
@@ -342,6 +355,7 @@ mod windows_handle {
         let wide = to_wide_null(path)?;
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
         let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+        // SAFETY: `wide` is a live NUL-terminated UTF-16 path; the remaining arguments are plain flags and null optional pointers.
         let raw = unsafe {
             CreateFileW(
                 wide.as_ptr(),
@@ -418,6 +432,7 @@ mod windows_handle {
             cur_path.push(seg);
             if create_missing {
                 let wide = to_wide_null(&cur_path)?;
+                // SAFETY: `wide` is a live NUL-terminated UTF-16 path and a null security descriptor selects the default.
                 let ok = unsafe { CreateDirectoryW(wide.as_ptr(), std::ptr::null()) };
                 if ok == 0 {
                     let err = io::Error::last_os_error();
@@ -447,6 +462,7 @@ mod windows_handle {
         let wide = to_wide_null(&cur_path)?;
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
         let flags = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT;
+        // SAFETY: `wide` is a live NUL-terminated UTF-16 path; the remaining arguments are plain flags and null optional pointers.
         let raw = unsafe {
             CreateFileW(
                 wide.as_ptr(),
@@ -500,6 +516,7 @@ mod windows_handle {
             CREATE_ALWAYS
         };
         let flags = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT;
+        // SAFETY: `wide` is a live NUL-terminated UTF-16 path; the remaining arguments are plain flags and null optional pointers.
         let raw = unsafe {
             CreateFileW(
                 wide.as_ptr(),

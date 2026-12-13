@@ -2,9 +2,10 @@ pub use super::clock::{json_hash, naive_now_secs, now_iso, parse_iso, ParsedIso}
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::response::json_response;
-use lattice_auth::{Identity, OrderedMap};
+use lattice_auth::Identity;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::{GovernanceState, DEFAULT_WORKSPACE_ID};

@@ -54,6 +54,9 @@ export function BlackboardView({
         <Badge variant={run.status === "completed" ? "success" : "muted"}>{run.status}</Badge>
       </div>
 
+      {run.verification?.verdict === "verified" && run.verification.evidence.some((id) => id.startsWith("source:")) ? (
+        <Badge variant="success">{t(language, "act.multiAgent.supported")}</Badge>
+      ) : null}
       {run.review_reason ? (
         <div className="text-xs text-muted-foreground" data-testid="multi-agent-review-reason">
           {run.review_reason}

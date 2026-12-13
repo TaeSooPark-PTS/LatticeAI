@@ -1,4 +1,4 @@
-use lattice_agent_parse::parse::pystr::char_len;
+use lattice_pycompat::pystr::char_len;
 
 use super::extract::slice_json_document;
 use super::python::python_parses;

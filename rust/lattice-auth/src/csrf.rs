@@ -5,15 +5,18 @@ use serde_json::json;
 use crate::cookies::has_session_cookie;
 pub use crate::messages::{CSRF_DENIED_DETAIL as DENIED_DETAIL, CSRF_ERROR_CODE};
 use crate::origin::{effective_host, normalize_origin, same_site, IpNetwork, Origin};
-use crate::pyjson::dumps_spaced;
 use crate::response::json_response_utf8;
+use lattice_pycompat::pyjson::dumps_spaced;
 
 pub const SAFE_METHODS: [&str; 4] = ["GET", "HEAD", "OPTIONS", "TRACE"];
+
+pub const CLIENT_HEADER: &str = "x-lattice-client";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CsrfReason {
     SafeMethod,
     BearerAuth,
+    UnmarkedSimpleRequest,
     NoSessionCookie,
     OpaqueOrigin,
     NoOriginLoopbackBind,
@@ -27,6 +30,7 @@ impl CsrfReason {
         match self {
             Self::SafeMethod => "safe-method",
             Self::BearerAuth => "bearer-auth",
+            Self::UnmarkedSimpleRequest => "unmarked-simple-request",
             Self::NoSessionCookie => "no-session-cookie",
             Self::OpaqueOrigin => "opaque-origin",
             Self::NoOriginLoopbackBind => "no-origin-loopback-bind",
@@ -59,6 +63,31 @@ pub struct CsrfRequest<'a> {
     pub authorization: Option<&'a str>,
     pub forwarded_host: Option<&'a str>,
     pub peer: Option<&'a str>,
+    pub content_type: Option<&'a str>,
+    pub client_marker: Option<&'a str>,
+}
+
+impl CsrfRequest<'_> {
+    pub fn forces_preflight(&self) -> bool {
+        if self
+            .client_marker
+            .is_some_and(|marker| !marker.trim().is_empty())
+        {
+            return true;
+        }
+        self.content_type.is_some_and(is_json_media_type)
+    }
+}
+
+pub fn is_json_media_type(raw: &str) -> bool {
+    let essence = raw
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    essence == "application/json"
+        || (essence.starts_with("application/") && essence.ends_with("+json"))
 }
 
 #[derive(Debug, Clone)]
@@ -123,6 +152,16 @@ impl CsrfOriginPolicy {
         }
     }
 
+    fn stated_origin_is_trusted(&self, request: &CsrfRequest<'_>) -> bool {
+        let stated = match request.origin.filter(|value| !value.is_empty()) {
+            Some(raw) => normalize_origin(Some(raw)),
+            None => normalize_origin(request.referer),
+        };
+        stated.is_some_and(|origin| {
+            self.origin_is_trusted(&origin, request.host, request.forwarded_host, request.peer)
+        })
+    }
+
     pub fn evaluate(&self, request: &CsrfRequest<'_>) -> CsrfDecision {
         let method = request.method.to_ascii_uppercase();
         if SAFE_METHODS.contains(&method.as_str()) {
@@ -136,6 +175,9 @@ impl CsrfOriginPolicy {
             .starts_with("bearer ")
         {
             return allow(CsrfReason::BearerAuth);
+        }
+        if !request.forces_preflight() && !self.stated_origin_is_trusted(request) {
+            return deny(CsrfReason::UnmarkedSimpleRequest);
         }
         if !has_session_cookie(request.cookie_header) {
             return allow(CsrfReason::NoSessionCookie);
@@ -156,11 +198,18 @@ impl CsrfOriginPolicy {
             }
         }
 
-        let stated = stated.expect("checked above");
-        if self.origin_is_trusted(&stated, request.host, request.forwarded_host, request.peer) {
-            allow(CsrfReason::SameSiteOrTrustedOrigin)
-        } else {
-            deny(CsrfReason::CrossSiteOrigin)
+        match stated {
+            Some(origin)
+                if self.origin_is_trusted(
+                    &origin,
+                    request.host,
+                    request.forwarded_host,
+                    request.peer,
+                ) =>
+            {
+                allow(CsrfReason::SameSiteOrTrustedOrigin)
+            }
+            _ => deny(CsrfReason::CrossSiteOrigin),
         }
     }
 
@@ -180,6 +229,8 @@ impl CsrfOriginPolicy {
             authorization: read("authorization"),
             forwarded_host: read("x-forwarded-host"),
             peer,
+            content_type: read("content-type"),
+            client_marker: read(CLIENT_HEADER),
         })
     }
 }
@@ -233,8 +284,115 @@ mod tests {
         CsrfRequest {
             method,
             host: Some("127.0.0.1:4825"),
+            content_type: Some("application/json"),
             ..CsrfRequest::default()
         }
+    }
+
+    #[test]
+    fn a_cookieless_simple_post_from_another_site_is_refused() {
+        for content_type in [
+            Some("text/plain;charset=UTF-8"),
+            Some("application/x-www-form-urlencoded"),
+            Some("multipart/form-data; boundary=x"),
+            None,
+        ] {
+            for method in ["POST", "PUT", "PATCH", "DELETE"] {
+                let probe = CsrfRequest {
+                    method,
+                    host: Some("127.0.0.1:4825"),
+                    origin: Some("https://evil.example"),
+                    content_type,
+                    ..CsrfRequest::default()
+                };
+                assert_eq!(
+                    policy().evaluate(&probe),
+                    deny(CsrfReason::UnmarkedSimpleRequest),
+                    "{method} {content_type:?}"
+                );
+            }
+        }
+        let originless = CsrfRequest {
+            method: "POST",
+            host: Some("127.0.0.1:4825"),
+            content_type: Some("text/plain"),
+            ..CsrfRequest::default()
+        };
+        assert_eq!(
+            policy().evaluate(&originless),
+            deny(CsrfReason::UnmarkedSimpleRequest)
+        );
+        assert_eq!(
+            CsrfReason::UnmarkedSimpleRequest.as_str(),
+            "unmarked-simple-request"
+        );
+    }
+
+    #[test]
+    fn json_or_a_client_marker_or_a_trusted_origin_lets_a_request_through() {
+        let json = CsrfRequest {
+            method: "POST",
+            host: Some("127.0.0.1:4825"),
+            content_type: Some("Application/JSON; charset=utf-8"),
+            ..CsrfRequest::default()
+        };
+        assert_eq!(policy().evaluate(&json), allow(CsrfReason::NoSessionCookie));
+        let problem_json = CsrfRequest {
+            content_type: Some("application/merge-patch+json"),
+            ..json.clone()
+        };
+        assert_eq!(
+            policy().evaluate(&problem_json),
+            allow(CsrfReason::NoSessionCookie)
+        );
+        let marked = CsrfRequest {
+            method: "DELETE",
+            host: Some("127.0.0.1:4825"),
+            client_marker: Some("cli"),
+            ..CsrfRequest::default()
+        };
+        assert_eq!(
+            policy().evaluate(&marked),
+            allow(CsrfReason::NoSessionCookie)
+        );
+        let blank_marker = CsrfRequest {
+            client_marker: Some("  "),
+            ..marked.clone()
+        };
+        assert_eq!(
+            policy().evaluate(&blank_marker),
+            deny(CsrfReason::UnmarkedSimpleRequest)
+        );
+        let same_origin_upload = CsrfRequest {
+            method: "POST",
+            host: Some("127.0.0.1:4825"),
+            origin: Some("http://127.0.0.1:4825"),
+            content_type: Some("multipart/form-data; boundary=x"),
+            ..CsrfRequest::default()
+        };
+        assert_eq!(
+            policy().evaluate(&same_origin_upload),
+            allow(CsrfReason::NoSessionCookie)
+        );
+        let referred = CsrfRequest {
+            origin: None,
+            referer: Some("http://localhost:4825/app"),
+            ..same_origin_upload.clone()
+        };
+        assert_eq!(
+            policy().evaluate(&referred),
+            allow(CsrfReason::NoSessionCookie)
+        );
+    }
+
+    #[test]
+    fn the_media_type_check_reads_only_the_essence() {
+        assert!(is_json_media_type("application/json"));
+        assert!(is_json_media_type(" application/json ; charset=utf-8"));
+        assert!(is_json_media_type("application/vnd.api+json"));
+        assert!(!is_json_media_type("text/json"));
+        assert!(!is_json_media_type("text/plain; x=application/json"));
+        assert!(!is_json_media_type(""));
     }
 
     #[test]
@@ -331,6 +489,7 @@ mod tests {
     fn origin_equal_to_the_host_is_same_site() {
         let mut probe = CsrfRequest {
             method: "POST",
+            content_type: Some("application/json"),
             host: Some("brain.example.org"),
             cookie_header: Some("session_token=x"),
             origin: Some("https://brain.example.org"),
@@ -357,6 +516,7 @@ mod tests {
     fn a_hostless_request_cannot_be_same_site() {
         let probe = CsrfRequest {
             method: "POST",
+            content_type: Some("application/json"),
             cookie_header: Some("session_token=x"),
             origin: Some("https://brain.example.org"),
             ..CsrfRequest::default()
@@ -402,6 +562,13 @@ mod tests {
         headers.insert("cookie", "session_token=x".parse().unwrap());
         headers.insert("origin", "https://evil.example".parse().unwrap());
         headers.insert("host", "127.0.0.1:4825".parse().unwrap());
+        let decision = policy().evaluate_headers(&Method::POST, &headers, Some("127.0.0.1"));
+        assert_eq!(decision, deny(CsrfReason::UnmarkedSimpleRequest));
+        headers.insert("content-type", "application/json".parse().unwrap());
+        let decision = policy().evaluate_headers(&Method::POST, &headers, Some("127.0.0.1"));
+        assert_eq!(decision, deny(CsrfReason::CrossSiteOrigin));
+        headers.remove("content-type");
+        headers.insert(CLIENT_HEADER, "vscode".parse().unwrap());
         let decision = policy().evaluate_headers(&Method::POST, &headers, Some("127.0.0.1"));
         assert_eq!(decision, deny(CsrfReason::CrossSiteOrigin));
     }

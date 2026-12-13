@@ -133,9 +133,13 @@ pub async fn probe_host_capacity(gpu: &dyn GpuSource) -> Value {
 
 async fn sample_cpu_percent() -> Option<f64> {
     let first = lattice_sys::cpu_ticks()?;
-    tokio::time::sleep(CPU_SAMPLE_WINDOW).await;
-    let second = lattice_sys::cpu_ticks()?;
-    second.busy_percent_since(&first)
+    for _ in 0..3 {
+        tokio::time::sleep(CPU_SAMPLE_WINDOW).await;
+        if let Some(percent) = lattice_sys::cpu_ticks()?.busy_percent_since(&first) {
+            return Some(percent);
+        }
+    }
+    None
 }
 
 pub fn host_capacity_readiness(cpu_pct: f64, ram_pct: f64, gpu_mem_pct: f64) -> &'static str {

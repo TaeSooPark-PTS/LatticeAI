@@ -30,6 +30,7 @@ export function ProductFlow({ onComplete }: { onComplete: () => void }) {
   const [analysis, setAnalysis] = React.useState<FlowAnalysis | null>(null);
   const [endpoints, setEndpoints] = React.useState<AnalysisEndpointStatus | null>(null);
   const [reloadToken, setReloadToken] = React.useState(0);
+  const [startNow, setStartNow] = React.useState(false);
   const [selected, setSelected] = React.useState<RecommendedModel | null>(null);
   const [embeddingReadiness, setEmbeddingReadiness] = React.useState<{
     state: "semantic" | "hash";
@@ -115,7 +116,8 @@ export function ProductFlow({ onComplete }: { onComplete: () => void }) {
               onBack={() => setStep("login")}
               onRetry={retryAnalysis}
               onSkipModel={() => completeFlow(onComplete)}
-              onSelect={(model) => {
+              onSelect={(model, start = false) => {
+                setStartNow(start);
                 setSelected(model);
                 setStep("install");
               }}
@@ -163,6 +165,7 @@ export function ProductFlow({ onComplete }: { onComplete: () => void }) {
                     className="ritual-secondary-button"
                     data-testid="flow-select-embedding-model"
                     onClick={() => {
+                      setStartNow(false);
                       setSelected(embeddingModel);
                       setStep("install");
                     }}
@@ -177,6 +180,7 @@ export function ProductFlow({ onComplete }: { onComplete: () => void }) {
 
         {step === "install" && (
           <InstallScreen
+            startNow={startNow}
             model={pickInstallModel(selected, outcome.recommendations)}
             onBack={() => setStep("recommend")}
             onComplete={() => completeFlow(onComplete)}

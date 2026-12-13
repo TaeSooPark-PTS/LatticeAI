@@ -9,17 +9,17 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
-use lattice_auth::pyjson::dumps_indent2;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::dumps_indent2;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::workspaceos::workspace::reqbody::{self, field, Kind};
 use crate::workspaceos::workspace::{WorkspaceService, WorkspaceState};
 use lattice_audit::audit::append_audit_event;
-use lattice_platform_state::workspace::pyutil::{iso_seconds_for, now_iso};
 use lattice_platform_state::workspace::store::StoreError;
+use lattice_pycompat::pyutil::{iso_seconds_for, now_iso};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/invitations"),
@@ -50,7 +50,7 @@ impl InvitationStore {
     }
 
     fn load(&self) -> Value {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_store::local_state::read(&self.path) else {
             return json!({"version": 1, "invitations": []});
         };
         match serde_json::from_str::<Value>(&text) {
@@ -65,7 +65,7 @@ impl InvitationStore {
     fn save(&self, mut data: Value) {
         data["version"] = json!(1);
         if let Ok(text) = dumps_indent2(&data) {
-            atomic::write_text(&self.path, &text);
+            atomic::write_state(&self.path, &text);
         }
     }
 

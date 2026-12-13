@@ -23,6 +23,7 @@ struct Owned(*mut std::ffi::c_void);
 impl Drop for Owned {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: `Owned` only wraps CF objects returned by Create functions, so this value holds the single +1 reference being released, and only when non-null.
             unsafe { CFRelease(self.0 as *const _) };
         }
     }
@@ -46,21 +47,25 @@ fn created(event: ffi::CgEventRef, what: &str) -> HarnessResult<Owned> {
 impl Poster {
     fn new() -> Self {
         Self {
+            // SAFETY: `CGEventSourceCreate` takes a plain state id and returns an owned source (or null), which `Owned` releases.
             source: Owned(unsafe { ffi::CGEventSourceCreate(ffi::SOURCE_HID_STATE) }),
         }
     }
 
     fn post(&self, event: Owned) {
+        // SAFETY: `event` is a non-null CGEvent owned by this frame; posting does not take ownership and it is released when `event` drops.
         unsafe { ffi::CGEventPost(ffi::HID_EVENT_TAP, event.0) };
         thread::sleep(STEP_DELAY);
     }
 
     fn mouse(&self, kind: u32, at: ffi::CgPoint, button: u32, clicks: i64) -> HarnessResult<()> {
         let event = created(
+            // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
             unsafe { ffi::CGEventCreateMouseEvent(self.source.0, kind, at, button) },
             "mouse",
         )?;
         if clicks > 0 {
+            // SAFETY: `event` was checked non-null by `created` and is owned for the rest of this call.
             unsafe {
                 ffi::CGEventSetIntegerValueField(event.0, ffi::FIELD_MOUSE_CLICK_STATE, clicks)
             };
@@ -71,9 +76,11 @@ impl Poster {
 
     fn key(&self, chord: KeyChord, down: bool) -> HarnessResult<()> {
         let event = created(
+            // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
             unsafe { ffi::CGEventCreateKeyboardEvent(self.source.0, chord.key_code, down) },
             "keyboard",
         )?;
+        // SAFETY: `event` was checked non-null by `created` and is owned for the rest of this call.
         unsafe { ffi::CGEventSetFlags(event.0, chord.flags) };
         self.post(event);
         Ok(())
@@ -82,9 +89,11 @@ impl Poster {
     fn text(&self, chunk: &[u16]) -> HarnessResult<()> {
         for down in [true, false] {
             let event = created(
+                // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
                 unsafe { ffi::CGEventCreateKeyboardEvent(self.source.0, 0, down) },
                 "keyboard",
             )?;
+            // SAFETY: `event` is non-null and owned here; `chunk` is a live UTF-16 slice and its exact length is passed.
             unsafe {
                 ffi::CGEventSetFlags(event.0, 0);
                 ffi::CGEventKeyboardSetUnicodeString(event.0, chunk.len(), chunk.as_ptr());
@@ -96,6 +105,7 @@ impl Poster {
 
     fn scroll(&self, dx: i32, dy: i32) -> HarnessResult<()> {
         let event = created(
+            // SAFETY: `self.source` is a live event source (null is accepted by CG); the returned event is checked for null by `created`.
             unsafe {
                 ffi::CGEventCreateScrollWheelEvent2(
                     self.source.0,
@@ -144,6 +154,7 @@ fn locate(display: &DisplayInfo, point: LogicalPoint) -> HarnessResult<ffi::CgPo
 }
 
 pub fn secure_input_enabled() -> bool {
+    // SAFETY: `IsSecureEventInputEnabled` takes no arguments and only reads global input state.
     unsafe { ffi::IsSecureEventInputEnabled() != 0 }
 }
 

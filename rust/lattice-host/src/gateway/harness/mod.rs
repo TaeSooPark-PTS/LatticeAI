@@ -451,7 +451,7 @@ impl HarnessRuntime {
                 SqliteMemoryStore::open_in(&self.settings.data_dir)
                     .map(Arc::new)
                     .map_err(|error| {
-                        eprintln!("lattice-host: harness memory store unavailable: {error}");
+                        tracing::warn!("harness memory store unavailable: {error}");
                     })
                     .ok()
             })
@@ -474,7 +474,7 @@ impl HarnessRuntime {
                 JsonlTrajectorySink::start(TrajectorySinkConfig::new(&self.settings.data_dir))
                     .map(Arc::new)
                     .map_err(|error| {
-                        eprintln!("lattice-host: harness trajectory sink unavailable: {error}");
+                        tracing::warn!("harness trajectory sink unavailable: {error}");
                     })
                     .ok()
             })

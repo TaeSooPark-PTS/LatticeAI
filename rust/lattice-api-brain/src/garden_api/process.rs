@@ -5,11 +5,11 @@ use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::OrderedMap;
 use lattice_core::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::text_models::{TextModels, TextPurpose};
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_retrieval_state::shared::{

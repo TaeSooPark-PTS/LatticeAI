@@ -1,0 +1,515 @@
+{
+  "dataset_version": "rag-eval-longdoc-v1.0.0",
+  "schema_version": "1.0",
+  "total_documents": 10,
+  "total_queries": 26,
+  "categories": [
+    "cross_section",
+    "deep_fact",
+    "long_vs_decoy"
+  ],
+  "documents": [
+    {
+      "doc_id": "doc:long:ops-handbook",
+      "workspace_id": "ws-long-main",
+      "title": "Platform Operations Handbook",
+      "text": "## Purpose\nThis handbook describes how the platform team keeps the production fleet healthy. It applies to every service deployed through the central pipeline and to the shared databases that those services use.\n\n## Service catalogue\nEach service owns a catalogue entry with its owning team, its tier, its runbook link and its dashboards. Tier 1 services are customer facing; tier 2 services support internal tools; tier 3 services are batch jobs.\n\n## On-call rotation\nThe primary on-call engineer rotates weekly. The handoff happens every Monday at 10:00 KST in the operations channel, and the outgoing engineer summarises open incidents and pending alerts.\n\n## Escalation\nA P1 incident pages the primary on-call engineer immediately. If nobody acknowledges within five minutes the secondary is paged, and after fifteen minutes the engineering manager is paged as well.\n\n## Change management\nProduction changes go through the pipeline with an approved pull request. Database migrations need a second reviewer from the data team and must be backwards compatible for one release.\n\n## Backups\nPrimary databases take a full snapshot every night at 02:00 UTC and ship write-ahead logs every five minutes. Snapshots are retained for 35 days. A restore drill is run every quarter and its duration is recorded.\n\n## Capacity\nHosts alert when sustained CPU stays above 75 percent for ten minutes or when free disk drops below 20 percent. Capacity reviews happen monthly and project usage six months ahead.\n\n## Deploy freeze\nThere is a deploy freeze during the last week of December and during the two days before a major marketing launch. Exceptions need written approval from the head of engineering.\n\n## Access\nProduction shell access is granted through short-lived certificates valid for eight hours. The break-glass administrator account requires two approvers and every use is reviewed the next business day.\n\n## Observability\nEvery service exports request rate, error rate and latency histograms. Traces are sampled at one percent in steady state and at one hundred percent for requests that fail.\n\n## Cost reporting\nCloud spend is tagged per team. A monthly report highlights services whose cost grew by more than fifteen percent and asks the owners for an explanation.\n\n## Retirement\nA service is retired by removing traffic, archiving its data for one year, and deleting its catalogue entry after the archive is verified.",
+      "valid_from": "2026-01-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/ops-handbook.md"
+    },
+    {
+      "doc_id": "doc:long:data-design",
+      "workspace_id": "ws-long-main",
+      "title": "Data Platform Design Document",
+      "text": "## Context\nThe data platform collects product events from web, mobile and backend services and makes them available for analytics, experimentation and machine learning.\n\n## Ingestion\nEvents arrive through an HTTP collector that validates them against the schema registry before writing them to the event log. Invalid events go to a quarantine topic and are reviewed daily.\n\n## Schema registry\nThe schema registry is called Iris. Producers must register a new schema version before emitting a changed event, and Iris rejects any change that removes a required field.\n\n## Storage layout\nRaw events are stored as Parquet files partitioned by event_date and by product surface. Small files are compacted every six hours into files of roughly 512 megabytes.\n\n## Retention\nRaw events are retained for 400 days. Aggregated tables are retained indefinitely because they contain no user-level identifiers.\n\n## Privacy\nColumns marked as personal data are hashed with SHA-256 and a salt that is rotated every year. Analysts never see the raw identifiers, and joins happen on the hashed values.\n\n## Freshness\nThe dashboard layer promises data no older than ninety minutes for tier 1 tables. A freshness monitor opens a ticket when a table misses its promise twice in a row.\n\n## Backfills\nBackfills run on a separate cluster so they cannot slow down fresh ingestion. A backfill that touches more than thirty days of data needs approval from the data platform lead.\n\n## Access control\nAccess to tables is granted through groups. Every grant expires after 180 days unless renewed, and the renewal asks the owner to confirm the business reason.\n\n## Cost\nQuery costs are attributed to the team that runs them. Queries scanning more than one terabyte show a warning before they start.",
+      "valid_from": "2026-01-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/data-design.md"
+    },
+    {
+      "doc_id": "doc:long:mobile-arch",
+      "workspace_id": "ws-long-main",
+      "title": "Mobile Client Architecture",
+      "text": "## Overview\nThe mobile clients share a common core written in Kotlin Multiplatform, with native user interfaces on each platform.\n\n## State management\nScreens observe immutable state objects produced by reducers. Side effects run in a separate layer so reducers stay pure and easy to test.\n\n## Networking\nRequests use a single HTTP client with certificate pinning. Responses are cached according to the server headers, and the cache is limited to 50 megabytes.\n\n## Offline queue\nWrites made while offline are stored in a local queue that holds at most 500 events. When the queue is full the oldest analytics events are dropped first; user content is never dropped.\n\n## Retry policy\nFailed requests retry with exponential backoff starting at one second and capped at 64 seconds, with random jitter of up to twenty percent.\n\n## Crash reporting\nCrash reports are sampled at ten percent for stable releases and at one hundred percent for beta builds. Reports strip user identifiers before upload.\n\n## Feature flags\nFeature flags are fetched at launch and refreshed every thirty minutes. A flag that fails to load falls back to its compiled default.\n\n## Accessibility\nEvery screen supports dynamic type and screen readers. Release candidates are tested with VoiceOver and TalkBack before submission.\n\n## Release train\nThe apps ship every two weeks. A release candidate is cut on Wednesday and rolls out to five percent of users on the following Monday.",
+      "valid_from": "2026-01-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/mobile-arch.md"
+    },
+    {
+      "doc_id": "doc:long:security-program",
+      "workspace_id": "ws-long-main",
+      "title": "Security Program Overview",
+      "text": "## Scope\nThe security program covers the product, the corporate network, vendor access and employee devices.\n\n## Governance\nA security council meets every month to review risks, exceptions and progress on the yearly roadmap.\n\n## Vulnerability management\nCritical vulnerabilities must be fixed within 72 hours, high within 14 days and medium within 60 days. Exceptions are recorded with an expiry date.\n\n## Penetration testing\nAn external vendor, Northwind Security, performs a penetration test every year. Findings are tracked like vulnerabilities with the same deadlines.\n\n## Device management\nLaptops are enrolled in device management, use full-disk encryption and lock after five minutes of inactivity.\n\n## Vendor access\nVendors receive accounts that expire after 90 days and can only reach the systems named in their contract.\n\n## Training\nEvery employee completes security awareness training at onboarding and again every year. Engineers also complete secure coding training.\n\n## Incident response\nSecurity incidents follow a dedicated playbook. Customers are notified within 72 hours when their data is affected.",
+      "valid_from": "2026-01-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/security-program.md"
+    },
+    {
+      "doc_id": "doc:long:lab-manual",
+      "workspace_id": "ws-long-main",
+      "title": "연구소 운영 매뉴얼",
+      "text": "## 목적\n이 매뉴얼은 연구소의 장비, 시료, 출입 관리 기준을 설명합니다. 모든 연구원과 방문자에게 적용됩니다.\n\n## 출입 관리\n연구소 출입은 사원증으로만 가능하며, 방문자는 연구원과 동행해야 합니다. 야간 출입은 오후 10시 이후 보안팀에 사전 신청합니다.\n\n## 장비 예약\n고가 장비는 예약 시스템으로 최대 4시간 단위로 예약합니다. 예약 후 15분 안에 사용하지 않으면 자동 취소됩니다.\n\n## 시료 보관\n시료는 영하 80도 냉동고에 보관하며, 온도가 영하 70도 위로 올라가면 담당자에게 문자 경보가 갑니다.\n\n## 폐기물 처리\n화학 폐기물은 종류별로 분리해 매주 금요일 오후 3시에 수거합니다.\n\n## 안전 교육\n신규 연구원은 첫 출근 후 2주 안에 안전 교육 8시간을 이수해야 장비를 사용할 수 있습니다.\n\n## 비상 연락\n화재나 누출 사고가 나면 내선 119로 연락하고, 실험실 비상 샤워기는 각 층 동쪽 끝에 있습니다.",
+      "valid_from": "2026-01-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/lab-manual.md"
+    },
+    {
+      "doc_id": "doc:long:backup-tools",
+      "workspace_id": "ws-long-main",
+      "title": "Backup tooling notes",
+      "text": "Backups are taken with restic and stored in object storage. See the operations handbook for schedules.",
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/backup-tools.md"
+    },
+    {
+      "doc_id": "doc:long:oncall-tips",
+      "workspace_id": "ws-long-main",
+      "title": "On-call tips",
+      "text": "Keep your laptop charged and your phone loud during on-call. Write down what you did during an incident.",
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/oncall-tips.md"
+    },
+    {
+      "doc_id": "doc:long:mobile-faq",
+      "workspace_id": "ws-long-main",
+      "title": "Mobile app FAQ",
+      "text": "The mobile app works offline and syncs when you reconnect. Crash reports help us fix bugs faster.",
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/mobile-faq.md"
+    },
+    {
+      "doc_id": "doc:long:privacy-faq",
+      "workspace_id": "ws-long-main",
+      "title": "Privacy FAQ",
+      "text": "We protect personal data and never sell it. Contact the privacy team with questions about data retention.",
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/privacy-faq.md"
+    },
+    {
+      "doc_id": "doc:long:lab-news",
+      "workspace_id": "ws-long-main",
+      "title": "연구소 소식",
+      "text": "이번 달 연구소에 새 냉동고가 들어왔습니다. 장비 예약 시스템도 새 화면으로 바뀌었습니다.",
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/long/lab-news.md"
+    }
+  ],
+  "queries": [
+    {
+      "id": "long-001",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How long are database snapshots retained?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-002",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "When does the on-call handoff happen?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-003",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How many approvers does the break-glass administrator account need?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-004",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "At what CPU level do hosts alert?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-005",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "When is the deploy freeze?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-006",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What is the schema registry called?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-007",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How often are small Parquet files compacted?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-008",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How long are raw events retained?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-009",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How are personal data columns protected?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-010",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How many events can the offline queue hold?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:mobile-arch"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-011",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What is the maximum retry backoff on mobile?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:mobile-arch"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-012",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "At what rate are crash reports sampled for stable releases?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:mobile-arch"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-013",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "Who performs the yearly penetration test?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:security-program"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-014",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How quickly must critical vulnerabilities be fixed?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:security-program"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-015",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "When do vendor accounts expire?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:security-program"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-016",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "냉동고 온도가 몇 도 위로 올라가면 경보가 가나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:lab-manual"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-017",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "고가 장비는 최대 몇 시간 단위로 예약하나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:lab-manual"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-018",
+      "category": "deep_fact",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "화학 폐기물은 언제 수거하나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:lab-manual"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-019",
+      "category": "long_vs_decoy",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What is the backup schedule for primary databases?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:long:backup-tools"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-020",
+      "category": "long_vs_decoy",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What happens if nobody acknowledges a P1 page?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:ops-handbook"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:long:oncall-tips"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-021",
+      "category": "long_vs_decoy",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What happens to offline writes when the queue is full?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:mobile-arch"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:long:mobile-faq"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-022",
+      "category": "long_vs_decoy",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How often is the salt for hashed personal data rotated?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:long:privacy-faq"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-023",
+      "category": "long_vs_decoy",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "장비 예약 후 사용하지 않으면 어떻게 되나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:lab-manual"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:long:lab-news"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-024",
+      "category": "cross_section",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What freshness does the data platform promise and who approves large backfills?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:data-design"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-025",
+      "category": "cross_section",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "How do feature flags refresh and how often does the mobile app ship?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:mobile-arch"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "long-026",
+      "category": "cross_section",
+      "workspace_id": "ws-long-main",
+      "as_of": null,
+      "query": "What training do engineers complete and how are customers notified of incidents?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:long:security-program"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    }
+  ]
+}

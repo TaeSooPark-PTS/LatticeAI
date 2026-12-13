@@ -12,7 +12,7 @@ Lattice AI 확장은 VS Code, Cursor, VSCodium을 로컬 우선 Digital Brain에
 
 ## 현재 릴리스
 
-**15.7.0 — Verified Runtime & Studio**은 Rust 호스트에 맞춘 버전입니다. 호스트에서는 릴리스 CI 트리 SHA 일치 증명, 멀티 에이전트 소유자/워크스페이스 격리와 근거 기반 검증, 클라우드 API 키 키체인 재읽기 검증 및 직렬화 저장, Studio의 잘림·OCR 대기·규칙 시험 실패·XLSX 근거 시트 표시가 추가되었습니다. 확장의 통신 프로토콜은 바뀌지 않았습니다. 최소 지원 버전은 그대로 VS Code 1.105이며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.7.0 릴리스 노트](./releases/RELEASE_NOTES_v15.7.0.md)를 참고하세요.
+**15.8.0 — Verified Runtime & Studio**은 Rust 호스트에 맞춘 버전입니다. 호스트에서는 릴리스 CI 트리 SHA 일치 증명, 멀티 에이전트 소유자/워크스페이스 격리와 근거 기반 검증, 클라우드 API 키 키체인 재읽기 검증 및 직렬화 저장, Studio의 잘림·OCR 대기·규칙 시험 실패·XLSX 근거 시트 표시가 추가되었습니다. 확장의 통신 프로토콜은 바뀌지 않았습니다. 최소 지원 버전은 그대로 VS Code 1.105이며, 모달리티 모델은 확장이 아닌 호스트에 SHA-256 검증을 거쳐 설치합니다. 자세한 내용은 [15.8.0 릴리스 노트](./releases/RELEASE_NOTES_v15.8.0.md)를 참고하세요.
 
 **핵심 프로토콜은 기존과 호환됩니다.** 동기화, 상태, 회상, 임시 제안, `POST /agent`(`stream:true`), `strict`/`trusted`/`bypass` 모드는 이전과 동일하게 동작하며, 클라우드 에스컬레이션과 MCP는 에디터가 아닌 호스트에서 실행됩니다.
 
@@ -41,7 +41,7 @@ pip install "ltcai[local]"
 - [VS Code Marketplace: parktaesoo.ltcai](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai)
 - [Open VSX: parktaesoo.ltcai](https://open-vsx.org/extension/parktaesoo/ltcai)
 
-확장은 기본적으로 `http://localhost:4825`에 자동 연결됩니다.
+`ltcai.serverUrl`을 지정하지 않으면 VS Code는 `~/.ltcai/host.json`에서 루프백 포트를 읽습니다. 유효한 정보가 없을 때만 `http://127.0.0.1:4825`를 사용합니다. 검토 및 승인 링크는 현재 연결을 따릅니다. 원격 주소와 포트가 일치하지 않는 레코드는 자동 연결에서 제외됩니다. 원격 연결은 주소를 직접 설정한 뒤 요청 전 연결을 승인하세요.
 
 ## 주요 기능
 
@@ -88,7 +88,7 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 
 | 설정 키 | 기본값 | 설명 |
 | --- | --- | --- |
-| `ltcai.serverUrl` | `http://localhost:4825` | Lattice AI 워크스페이스 URL |
+| `ltcai.serverUrl` | `http://127.0.0.1:4825` | Lattice AI 워크스페이스 URL |
 | `ltcai.authToken` | 비어 있음 | 선택적 Bearer 인증 토큰(`LATTICEAI_API_TOKEN` 환경 변수도 지원) |
 | `ltcai.autoLoadModel` | `false` | 확장 활성화 시 기본 모델 자동 로드 |
 | `ltcai.defaultModel` | 비어 있음 | 선택적 기본 모델 ID |
@@ -113,3 +113,5 @@ Lattice AI는 로컬 및 클라우드 모델을 모두 지원합니다.
 ## 라이선스
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
+
+선택 영역 설명 명령은 파일 이름과 선택한 코드를 인증된 `/agents/api/code/outline`에 보냅니다. Rust 문법 분석기가 반환한 행 범위에 맞춰 대화 모델에 인라인 인용을 요청합니다. 모델이 제시한 행 번호를 원문과 대조하세요.

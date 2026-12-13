@@ -42,6 +42,7 @@ fn scripted(verifier: impl Fn() -> RoleOutput + Send + Sync + 'static) -> RoleWo
 
 fn verified_citing(roles: &[RunnerRole]) -> RoleOutput {
     RoleOutput {
+        source_support: Some("source:fixture".into()),
         verdict: Some(VerifierVerdict::Verified),
         sources: roles.iter().map(|role| receipt(*role)).collect(),
         ..live_output(RunnerRole::Verifier, "verified")
@@ -88,6 +89,7 @@ async fn five_role_parallel_blackboard_conflicts_and_evidence_gated_verification
                     ..live_output(RunnerRole::Reviewer, "Reviewed patch")
                 },
                 RunnerRole::Verifier => RoleOutput {
+                    source_support: Some("source:fixture".into()),
                     verdict: Some(VerifierVerdict::Verified),
                     sources: vec!["bench-1".into(), receipt(RunnerRole::Builder)],
                     resolutions: BTreeMap::from([(

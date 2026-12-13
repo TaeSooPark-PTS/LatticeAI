@@ -88,7 +88,7 @@ Pipeline, Planning, My Computer, Marketplace, Tools와 같은 레거시/실험�
 - **런타임 상태:** **동작 불가(broken).** 모든 요청이 **HTTP 500**을 반환하며 런타임 로그에 `could not import "server.py"` 및 서버리스 함수의 Python 임포트 오류가 기록됩니다(`GET /`, `/favicon.ico` → 500).
 - **도메인:** `lattice-ai-sigma.vercel.app`, `lattice-ai-taesoopark-pts-projects.vercel.app`, `lattice-ai-git-main-…vercel.app`.
 - **환경 / 설정:** 저장소에 `.vercel/project.json`이나 `vercel.json`이 없으며 GitHub 연동 자동 배포로 생성된 상태입니다.
-- **준비 상태 결론:** Lattice AI는 **로컬 우선(local-first)** 플랫폼입니다. 로컬 MLX(Apple Silicon), 로컬 파일시스템, 로컬 SQLite 지식 그래프가 필수이므로 **Vercel 서버리스 환경에서는 작동할 수 없으며**, 실제 배포 상태도 이를 증명합니다(모든 라우트 500). **어떤 Vercel URL도 작동하는 제품으로 제시하거나 호스팅/프로덕션 준비 완료 상태로 주장하지 마십시오.** 정직한 입장은 다음과 같습니다. Lattice AI는 로컬(`npm start` / `LTCAI`)에서 실행되며, Vercel 프로젝트는 제품 표면이 아니라 비기능적 아티팩트(또는 제거 대상)로 취급해야 합니다.
+- **준비 상태 결론:** Lattice AI는 **로컬 우선(local-first)** 플랫폼입니다. 로컬 MLX(Apple Silicon), 로컬 파일시스템, 로컬 SQLite 지식 그래프가 필수이므로 **Vercel 서버리스 환경에서는 작동할 수 없으며**, 실제 배포 상태도 이를 증명합니다(모든 라우트 500). **어떤 Vercel URL도 작동하는 제품으로 제시하거나 호스팅/프로덕션 준비 완료 상태로 주장하지 마십시오.** 정직한 입장은 다음과 같습니다. Lattice AI는 로컬(`npm start` / `ltcai`)에서 실행되며, Vercel 프로젝트는 제품 표면이 아니라 비기능적 아티팩트(또는 제거 대상)로 취급해야 합니다.
 
 ### 5.3 프론트엔드 디자인 감사 결과
 

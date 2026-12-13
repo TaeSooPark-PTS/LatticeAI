@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use lattice_auth::OrderedMap;
 use lattice_core::graph_write::{Clock, SystemClock};
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use super::LocalFilesState;

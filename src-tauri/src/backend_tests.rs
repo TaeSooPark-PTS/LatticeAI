@@ -140,6 +140,7 @@ async fn stop_gateway_clears_slot_so_subsequent_restart_is_allowed() {
         shutdown: tx,
         jobs_shutdown: None,
         task,
+        _publication: None,
     });
     shell.stop_gateway().await;
     assert!(
@@ -361,4 +362,73 @@ async fn production_scan_stops_at_the_last_allowed_port() {
         assert!(occupied.len() <= 16, "port scan did not converge");
     }
     assert!(resolve().expect_err("exhausted").contains("4834"));
+}
+
+fn scratch_discovery(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "lattice-desktop-discovery-{name}-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    dir.join("host.json")
+}
+
+fn discovered(port: u16, token: &str) -> discovery::HostDiscovery {
+    discovery::HostDiscovery {
+        schema: discovery::DISCOVERY_SCHEMA.into(),
+        origin: format!("http://127.0.0.1:{port}"),
+        port,
+        token: Some(token.into()),
+        token_policy: "required".into(),
+        pid: 1,
+        version: "test".into(),
+        data_dir: String::new(),
+    }
+}
+
+#[test]
+fn an_attached_host_is_paired_from_its_discovery_record() {
+    let path = scratch_discovery("attached");
+    discovery::write(&path, &discovered(9100, "abc123")).expect("write discovery");
+    let shell = backend(
+        StaticProbe::new()
+            .with_env(ORIGIN_ENV, "http://127.0.0.1:9100/")
+            .with_env(discovery::DISCOVERY_ENV, path.to_str().expect("utf-8")),
+    );
+    assert_eq!(shell.access_token().as_deref(), Some("abc123"));
+    assert_eq!(
+        shell.app_url(),
+        "http://127.0.0.1:9100/app?lattice_token=abc123"
+    );
+
+    discovery::write(&path, &discovered(9200, "other")).expect("rewrite discovery");
+    assert_eq!(
+        shell.access_token(),
+        None,
+        "a record for another port must not leak its token"
+    );
+    assert_eq!(shell.app_url(), "http://127.0.0.1:9100/app");
+    let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
+}
+
+#[test]
+fn the_owned_gateway_pairs_its_webview_with_its_own_token() {
+    let path = scratch_discovery("owned");
+    discovery::write(&path, &discovered(41846, "stale")).expect("write discovery");
+    let shell = backend(
+        StaticProbe::new()
+            .with_env(PORT_ENV, "41846")
+            .with_env(discovery::DISCOVERY_ENV, path.to_str().expect("utf-8")),
+    );
+    assert_eq!(
+        shell.access_token(),
+        None,
+        "a gateway this shell owns never trusts a file another process wrote"
+    );
+    *shell.access_token.lock().expect("token lock") = Some("fresh".into());
+    assert_eq!(
+        shell.app_url(),
+        "http://127.0.0.1:41846/app?lattice_token=fresh"
+    );
+    let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
 }

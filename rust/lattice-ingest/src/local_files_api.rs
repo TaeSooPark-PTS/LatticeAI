@@ -7,10 +7,11 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
@@ -24,6 +25,7 @@ mod jobs_store;
 mod knowledge;
 mod local;
 pub(crate) mod prune;
+mod scans;
 pub(crate) mod upload_parse;
 mod watch_bridge;
 
@@ -285,6 +287,7 @@ pub struct LocalFilesState {
     watch_scan: Arc<tokio::sync::Mutex<()>>,
     workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
     active_jobs: jobs_checkpoint::ActiveJobs,
+    scan_recognizer: Option<scans::Recognizer>,
     ocr_provider: Option<Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>>,
 }
 
@@ -316,7 +319,13 @@ impl LocalFilesState {
             workspaces: None,
             active_jobs: jobs_checkpoint::ActiveJobs::default(),
             ocr_provider: None,
+            scan_recognizer: None,
         }
+    }
+
+    pub fn with_scan_recognizer(mut self, recognize: scans::Recognizer) -> Self {
+        self.scan_recognizer = Some(recognize);
+        self
     }
 
     pub fn with_ocr_provider(

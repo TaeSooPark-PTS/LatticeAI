@@ -1,4 +1,5 @@
 pub mod arena;
+mod cache;
 mod graph;
 mod links;
 mod rows;
@@ -7,11 +8,13 @@ pub mod snapshot;
 pub mod snapshot_v2;
 mod visited;
 
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
+
+use cache::{GraphCache, GraphKey};
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -34,6 +37,7 @@ pub struct HnswCacheStats {
     pub cache_hits: u64,
     pub cache_misses: u64,
     pub syncs: u64,
+    pub incremental_syncs: u64,
     pub snapshot_loads: u64,
     pub snapshot_saves: u64,
     pub snapshot_failures: u64,
@@ -42,6 +46,7 @@ pub struct HnswCacheStats {
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
 static CACHE_MISSES: AtomicU64 = AtomicU64::new(0);
 static SYNCS: AtomicU64 = AtomicU64::new(0);
+static INCREMENTAL_SYNCS: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_LOADS: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_SAVES: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_FAILURES: AtomicU64 = AtomicU64::new(0);
@@ -51,6 +56,7 @@ pub fn cache_stats() -> HnswCacheStats {
         cache_hits: CACHE_HITS.load(Ordering::Relaxed),
         cache_misses: CACHE_MISSES.load(Ordering::Relaxed),
         syncs: SYNCS.load(Ordering::Relaxed),
+        incremental_syncs: INCREMENTAL_SYNCS.load(Ordering::Relaxed),
         snapshot_loads: SNAPSHOT_LOADS.load(Ordering::Relaxed),
         snapshot_saves: SNAPSHOT_SAVES.load(Ordering::Relaxed),
         snapshot_failures: SNAPSHOT_FAILURES.load(Ordering::Relaxed),
@@ -58,41 +64,15 @@ pub fn cache_stats() -> HnswCacheStats {
 }
 
 pub fn resident_bytes() -> usize {
-    cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .values()
-        .map(|cached| cached.graph.heap_bytes())
-        .sum()
+    cache().resident_bytes()
 }
 
 pub fn evict_largest(target_bytes: u64) -> u64 {
-    let mut guard = cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut sized: Vec<_> = guard
-        .iter()
-        .map(|(key, cached)| (cached.graph.heap_bytes() as u64, key.clone()))
-        .collect();
-    sized.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-    let mut freed = 0u64;
-    for (bytes, key) in sized {
-        if freed >= target_bytes {
-            break;
-        }
-        if guard.remove(&key).is_some() {
-            freed = freed.saturating_add(bytes);
-        }
-    }
-    freed
+    cache().evict_largest(target_bytes)
 }
 
 pub fn has_cached_model(model_id: &str) -> bool {
-    cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .keys()
-        .any(|(_, model, _)| model == model_id)
+    cache().any_key(|(_, model, _)| model == model_id)
 }
 
 fn bump(counter: &AtomicU64) {
@@ -121,35 +101,41 @@ pub fn decode_f32_blob(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
     }
 }
 
+type Watermark = (i64, String, i64);
+
 struct CachedGraph {
     monitor: Connection,
     version: Option<i64>,
-    watermark: Option<(i64, String, i64)>,
+    watermark: Option<Watermark>,
+    tail_rowid: i64,
     restored_watermark: Option<String>,
     saved_watermark: Option<String>,
     last_saved: Option<Instant>,
     graph: NativeHnswGraph,
 }
 
-type NativeGraphs = HashMap<(PathBuf, String, usize), CachedGraph>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refresh {
+    Unchanged,
+    Restored,
+    Appended,
+    Rebuilt,
+}
 
-static NATIVE_CACHE: OnceLock<Mutex<NativeGraphs>> = OnceLock::new();
+static NATIVE_CACHE: OnceLock<GraphCache> = OnceLock::new();
 
-fn cache() -> &'static Mutex<NativeGraphs> {
-    NATIVE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+fn cache() -> &'static GraphCache {
+    NATIVE_CACHE.get_or_init(|| GraphCache::new(MAX_CACHED_GRAPHS))
 }
 
 pub fn invalidate_db(path: &Path) {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .retain(|(db_path, _, _), _| {
-            db_path != &path
-                && db_path
-                    .canonicalize()
-                    .map_or(true, |canonical| canonical != path)
-        });
+    cache().retain(|(db_path, _, _)| {
+        db_path != &path
+            && db_path
+                .canonicalize()
+                .map_or(true, |canonical| canonical != path)
+    });
 }
 
 fn native_disabled() -> bool {
@@ -181,6 +167,7 @@ fn open_cached(path: &Path, model_id: &str, dim: usize) -> Result<CachedGraph, S
         monitor,
         version: None,
         watermark: None,
+        tail_rowid: 0,
         saved_watermark: restored_watermark.clone(),
         restored_watermark,
         last_saved: None,
@@ -224,32 +211,64 @@ fn refresh(
     model_id: &str,
     dim: usize,
     cached: &mut CachedGraph,
-) -> Result<(), String> {
+) -> Result<Refresh, String> {
     let version: i64 = cached
         .monitor
         .query_row("PRAGMA data_version", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
     if cached.version == Some(version) {
         bump(&CACHE_HITS);
-        return Ok(());
+        return Ok(Refresh::Unchanged);
     }
-    let watermark = vector_watermark(&cached.monitor, model_id, dim).map_err(|e| e.to_string())?;
+    let read = cached
+        .monitor
+        .unchecked_transaction()
+        .map_err(|e| e.to_string())?;
+    let (watermark, tail_rowid) =
+        watermark_with_tail(&read, model_id, dim).map_err(|e| e.to_string())?;
     if cached.watermark.as_ref() == Some(&watermark) {
+        cached.tail_rowid = tail_rowid;
         cached.version = Some(version);
         bump(&CACHE_HITS);
-        return Ok(());
+        return Ok(Refresh::Unchanged);
     }
     let token = watermark_token(&watermark);
-    if cached.restored_watermark.take().as_deref() != Some(token.as_str()) {
+    let outcome = if cached.restored_watermark.take().as_deref() == Some(token.as_str()) {
+        Refresh::Restored
+    } else {
         cached.version = None;
-        cached.watermark = None;
-        sync_graph_with_conn(&cached.monitor, model_id, dim, &mut cached.graph)
-            .map_err(|e| e.to_string())?;
+        let previous = cached.watermark.take();
+        let appended = match previous {
+            Some((_, since, _)) if since <= watermark.1 => {
+                append_since(
+                    &read,
+                    model_id,
+                    dim,
+                    &since,
+                    cached.tail_rowid,
+                    &mut cached.graph,
+                )
+                .map_err(|e| e.to_string())?
+                    && i64::try_from(cached.graph.active_len()).ok() == Some(watermark.0)
+            }
+            _ => false,
+        };
+        if !appended {
+            sync_graph_with_conn(&read, model_id, dim, &mut cached.graph)
+                .map_err(|e| e.to_string())?;
+        }
+        drop(read);
         persist(path, model_id, cached, token);
-    }
+        if appended {
+            Refresh::Appended
+        } else {
+            Refresh::Rebuilt
+        }
+    };
     cached.watermark = Some(watermark);
+    cached.tail_rowid = tail_rowid;
     cached.version = Some(version);
-    Ok(())
+    Ok(outcome)
 }
 
 pub fn query_native_hnsw(
@@ -270,24 +289,24 @@ pub fn query_native_hnsw(
         sync_graph_with_conn(conn, model_id, dim, &mut graph).map_err(|e| e.to_string())?;
         return Ok((graph.query(query_vector, k), graph.active_len()));
     };
-    let key = (Path::new(path).to_path_buf(), model_id.to_owned(), dim);
-    let mut guard = cache()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !guard.contains_key(&key) {
+    let key: GraphKey = (Path::new(path).to_path_buf(), model_id.to_owned(), dim);
+    let checkout = cache().checkout(&key);
+    if checkout.miss {
         bump(&CACHE_MISSES);
-        if guard.len() >= MAX_CACHED_GRAPHS {
-            if let Some(evict) = guard.keys().next().cloned() {
-                guard.remove(&evict);
-            }
-        }
-        let opened = open_cached(&key.0, model_id, dim)?;
-        guard.insert(key.clone(), opened);
     }
-    let Some(cached) = guard.get_mut(&key) else {
+    let mut slot = checkout.entry.lock();
+    if slot.is_none() {
+        *slot = Some(open_cached(&key.0, model_id, dim)?);
+    }
+    let Some(cached) = slot.as_mut() else {
         return Err("native HNSW cache entry vanished".into());
     };
-    refresh(&key.0, model_id, dim, cached)?;
+    if refresh(&key.0, model_id, dim, cached)? != Refresh::Unchanged {
+        checkout
+            .entry
+            .bytes
+            .store(cached.graph.heap_bytes(), Ordering::Relaxed);
+    }
     Ok((
         cached.graph.query(query_vector, k),
         cached.graph.active_len(),
@@ -305,6 +324,55 @@ pub fn vector_watermark(
         rusqlite::params![model_id, dim as i64],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )
+}
+
+fn watermark_with_tail(
+    conn: &Connection,
+    model_id: &str,
+    dim: usize,
+) -> rusqlite::Result<(Watermark, i64)> {
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(indexed_at), ''), COALESCE(SUM(rowid), 0),
+                COALESCE(MAX(rowid), 0)
+         FROM vector_embeddings WHERE embedding_model=?1 AND embedding_dim=?2",
+        rusqlite::params![model_id, dim as i64],
+        |row| Ok(((row.get(0)?, row.get(1)?, row.get(2)?), row.get(3)?)),
+    )
+}
+
+fn append_since(
+    conn: &Connection,
+    model_id: &str,
+    dim: usize,
+    since: &str,
+    tail_rowid: i64,
+    graph: &mut NativeHnswGraph,
+) -> rusqlite::Result<bool> {
+    bump(&INCREMENTAL_SYNCS);
+    let mut stmt = conn.prepare(
+        "SELECT item_id, COALESCE(text_hash, ''), embedding
+         FROM vector_embeddings
+         WHERE embedding_model=?1 AND embedding_dim=?2 AND (indexed_at >= ?3 OR rowid > ?4)
+         ORDER BY indexed_at ASC, item_id ASC",
+    )?;
+    let rows = stmt.query_map(
+        rusqlite::params![model_id, dim as i64, since, tail_rowid],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+            ))
+        },
+    )?;
+    for row in rows {
+        let (id, hash, blob) = row?;
+        let Some(vector) = decode_f32_blob(&blob, dim) else {
+            return Ok(false);
+        };
+        graph.upsert(id, hash, &vector);
+    }
+    Ok(true)
 }
 
 pub fn sync_graph_with_conn(

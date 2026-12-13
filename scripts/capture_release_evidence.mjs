@@ -283,12 +283,11 @@ async function main() {
   await page.getByText("추천대로 시작하세요.").waitFor();
   await shot(page, "02-recommended-models.png");
 
-  await page.getByRole("button", { name: "추천으로 바로 시작" }).click();
-  await page.getByText("모델을 준비하고 시작합니다.").waitFor();
   await page.getByRole("button", { name: "준비하고 시작하기" }).click();
+  await page.getByText("모델을 준비하고 시작합니다.").waitFor();
   await page.waitForTimeout(180);
   await shot(page, "03-install-load-progress.png", { animations: "disabled" });
-  await page.locator("main[aria-label='Lattice Brain']").waitFor();
+  await page.locator("main[aria-label='Lattice Brain']").waitFor({ timeout: 60000 });
   await shot(page, "04-brain-chat-home.png");
 
   const preload = await preloadRouteChunks(page);
@@ -409,6 +408,8 @@ screenshots even when their mtimes look fresh.
 
 ## Screenshots
 
+Run \`npm run release:evidence\` after building the release tag to regenerate local screenshots. The index records SHA-256 digests of the original capture.
+
 | File | Flow |
 | --- | --- |
 | [01-login.png](screenshots/01-login.png) | Login |
@@ -429,7 +430,11 @@ screenshots even when their mtimes look fresh.
 
 The walkthrough video and GIF are written to \`videos/\` and \`gifs/\` next to this index for local review. They are not committed; regenerate them with \`npm run release:evidence\` from the release tag.
 `;
-  fs.writeFileSync(path.join(root, "SCREENSHOT_INDEX.md"), index);
+  const digestIndex = index.replace(/\[([^\]]+\.png)\]\(screenshots\/[^)]+\)/g, (_, file) => {
+    const hash = createHash("sha256").update(fs.readFileSync(path.join(screenshots, file))).digest("hex");
+    return [file, hash].join(" ");
+  });
+  fs.writeFileSync(path.join(root, "SCREENSHOT_INDEX.md"), digestIndex);
 
   const after = assetManifestFingerprint();
   if (!after || after.sha256 !== fingerprint.sha256) {

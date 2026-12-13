@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
 use super::snapshot::{brain_readiness, json, source_row, sum_counts, Snapshot};

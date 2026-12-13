@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
@@ -37,4 +38,5 @@ tempfile = { workspace = true }
 # Fixture replay talks to a real loopback listener (WP-R5/R6).
 reqwest = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

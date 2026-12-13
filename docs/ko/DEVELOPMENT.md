@@ -69,7 +69,7 @@ npm run release:validate
 1. `lint:python` — `ruff format --check .` 및 `ruff check .`(`"BLE"` 광범위 예외 탐지, `C901` 예외 없는 전역 McCabe `max-complexity <= 20`, 프로덕션 `S608`, 최소 Bandit 파일별 예외 포함) 후 `mypy`.
 2. `lint:visual` — 모든 `tests/visual/*.js`, `*.cjs`, `tests/visual/mock_server/*.cjs`에 `node --check`.
 3. `lint:frontend` — `scripts/lint_frontend.mjs`(TypeScript 7.0.2 `"noUncheckedIndexedAccess": true` `tsc --noEmit` + 정적 검사).
-4. `frontend:openapi:check` — `frontend/openapi.json`과 `frontend/src/api/openapi.ts`의 동기화 확인(`npm run frontend:openapi`로 재생성).
+4. `frontend:openapi:check` — 저장소에서 `npm ci`를 실행하면 Rust 계약 조각에서 OpenAPI 명세와 타입을 만듭니다. 계약을 수정한 뒤 `npm run frontend:openapi`를 실행하세요. 패키징과 화면 검사 전에 `npm run build:assets`를 실행합니다. 생성 파일은 커밋하지 않습니다.
 5. `scripts/check_i18n_literals.mjs` — `frontend/src` TS/TSX 내 사용자 노출 리터럴 금지.
 6. `check:i18n-namespaces` — 지연 로드 청크는 자신이 임포트한 i18n 네임스페이스 키만 참조 가능.
 7. `check:bundle` — 초기 JS gzip 번들 150 KiB 미만 유지(`React.lazy` 활용).

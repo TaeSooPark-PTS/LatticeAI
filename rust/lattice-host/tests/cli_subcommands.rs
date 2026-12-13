@@ -20,6 +20,10 @@ fn cli(port: u16) -> Command {
         .env("LATTICEAI_HOST", "127.0.0.1")
         .env("LATTICEAI_HOST_PORT", port.to_string())
         .env_remove("LATTICEAI_API_TOKEN")
+        .env(
+            "LATTICEAI_HOST_DISCOVERY",
+            std::env::temp_dir().join("lattice-cli-tests-no-discovery.json"),
+        )
         .kill_on_drop(true);
     command
 }

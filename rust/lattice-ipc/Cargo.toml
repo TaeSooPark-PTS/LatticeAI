@@ -26,4 +26,5 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Security_Authorization",
 tempfile = { workspace = true }
 tokio = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

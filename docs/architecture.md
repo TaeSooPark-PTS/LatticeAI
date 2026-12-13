@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

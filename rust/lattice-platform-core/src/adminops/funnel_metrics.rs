@@ -6,7 +6,8 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 
@@ -131,7 +132,7 @@ fn load_state(path: &Path) -> Map<String, Value> {
     for name in FIRST_NAMES {
         state.insert((*name).into(), Value::Null);
     }
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = lattice_store::local_state::read(path) else {
         return state;
     };
     let Ok(raw) = serde_json::from_str::<Value>(&text) else {

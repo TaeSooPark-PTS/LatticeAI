@@ -7,7 +7,7 @@ use crate::kernel::plan::normalize_plan;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::{Completion, WorkerError};
 use lattice_agent_parse::parse::action::extract_action_details;
-use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
+use lattice_pycompat::pystr::{char_slice, is_truthy, py_str};
 
 impl Runtime {
     pub async fn plan(

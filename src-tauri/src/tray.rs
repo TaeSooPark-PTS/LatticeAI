@@ -165,11 +165,15 @@ async fn toggle_watchers(app: &AppHandle, pausing: bool) -> Result<(), String> {
     let dashboard = origin
         .join("/workspace/indexing")
         .map_err(|error| error.to_string())?;
+    let token = shell.access_token();
     let mut request = client
         .get(dashboard.clone())
         .timeout(Duration::from_secs(5));
     if let Some(cookie) = &session {
         request = request.header(COOKIE, cookie);
+    }
+    if let Some(token) = &token {
+        request = request.bearer_auth(token);
     }
     let response = request
         .send()
@@ -200,9 +204,13 @@ async fn toggle_watchers(app: &AppHandle, pausing: bool) -> Result<(), String> {
         let mut request = client
             .post(target)
             .header(ORIGIN, origin.origin().ascii_serialization())
+            .header("x-lattice-client", "desktop")
             .timeout(Duration::from_secs(5));
         if let Some(cookie) = &session {
             request = request.header(COOKIE, cookie);
+        }
+        if let Some(token) = &token {
+            request = request.bearer_auth(token);
         }
         let successful = request
             .send()

@@ -28,7 +28,7 @@ pub(super) async fn deliver(
     let uri = absolute.display().to_string();
     let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
     let size = metadata.len();
-    let mtime = lattice_ingest_core::pystr::round3(mtime_seconds(&metadata));
+    let mtime = lattice_pycompat::pystr::round3(mtime_seconds(&metadata));
     let stored = store.and_then(|store| lattice_ingest_core::fingerprint::lookup(store, &uri));
     if let Some(fp) = stored.as_ref() {
         if fp.stamp_matches(size, mtime) {

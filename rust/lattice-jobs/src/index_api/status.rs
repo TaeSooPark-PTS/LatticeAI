@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use lattice_auth::OrderedMap;
 use lattice_base::pytext::{clean_text, round_to, safe_loads};
 use lattice_core::LocalEmbeddingModel;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};

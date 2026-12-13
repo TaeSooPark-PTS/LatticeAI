@@ -1,3 +1,4 @@
+import { DownloadConsentPanel } from "./DownloadConsentPanel";
 import { Button } from "@/components/ui/button";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
@@ -27,7 +28,7 @@ export function RecommendationScreen({
   onBack: () => void;
   onRetry: () => void;
   onSkipModel: () => void;
-  onSelect: (model: RecommendedModel) => void;
+  onSelect: (model: RecommendedModel, start?: boolean) => void;
 }) {
   const language = useAppStore((state) => state.language);
 
@@ -160,7 +161,11 @@ export function RecommendationScreen({
 
           {items[0].supported ? (
             <>
-              <Button onClick={() => onSelect(items[0]!)} className="ritual-primary-model-button">
+              <DownloadConsentPanel model={items[0]} />
+              <Button onClick={() => onSelect(items[0]!, true)}>
+                {t(language, items[0].downloadRequired ? "flow.install.start" : "flow.install.startReady")}
+              </Button>
+              <Button variant="outline" onClick={() => onSelect(items[0]!)} className="ritual-primary-model-button">
                 {t(language, "flow.recommend.primary")} <ArrowRight size={18} aria-hidden="true" />
               </Button>
               <p className="ritual-hero-next">

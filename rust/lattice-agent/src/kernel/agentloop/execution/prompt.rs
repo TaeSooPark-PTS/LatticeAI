@@ -6,8 +6,8 @@ use super::layout::{turns_with_recordings, ExecutorLayout, ExecutorTurns, NEXT_S
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::AgentRunContext;
 use crate::kernel::transcript::{compact_transcript, files_written};
-use lattice_agent_parse::parse::pystr::py_str;
 use lattice_agent_parse::profile::AgentProfile;
+use lattice_pycompat::pystr::py_str;
 
 pub struct ExecutorFrame {
     pub policy: String,

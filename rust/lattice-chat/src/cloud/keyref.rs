@@ -70,7 +70,7 @@ pub fn stored_cloud_key(data_dir: &Path, object: &Map<String, Value>) -> Option<
     resolve(data_dir, object.get(CLOUD_KEY_REF_FIELD)?)
 }
 
-fn validate_base_url(raw: &str) -> Result<String, String> {
+pub(crate) fn validate_base_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(String::new());
@@ -79,10 +79,37 @@ fn validate_base_url(raw: &str) -> Result<String, String> {
     if !lower.starts_with("https://") && !lower.starts_with("http://") {
         return Err("base_url must start with https:// or http://".into());
     }
-    if trimmed.chars().any(char::is_control) {
-        return Err("base_url contains control characters".into());
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("base_url contains control or whitespace characters".into());
+    }
+    let parsed =
+        reqwest::Url::parse(trimmed).map_err(|error| format!("base_url is not a URL: {error}"))?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("base_url must not embed credentials".into());
+    }
+    if parsed.fragment().is_some() {
+        return Err("base_url must not carry a fragment".into());
+    }
+    let host = parsed
+        .host_str()
+        .filter(|host| !host.is_empty())
+        .ok_or_else(|| "base_url has no host".to_string())?;
+    if parsed.scheme() == "http" && !host_is_loopback(host) {
+        return Err(
+            "base_url must use https:// unless it names a loopback server \
+             (http:// would send prompts and the API key in clear text)"
+                .into(),
+        );
     }
     Ok(trimmed.trim_end_matches('/').to_string())
+}
+
+fn host_is_loopback(host: &str) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    bare.eq_ignore_ascii_case("localhost")
+        || bare
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 fn effective_endpoint(provider: &str, base_url: &str) -> String {

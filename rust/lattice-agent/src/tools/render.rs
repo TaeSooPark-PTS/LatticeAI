@@ -14,7 +14,7 @@ fn text_of(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Null) | None => String::new(),
-        Some(other) => lattice_agent_parse::parse::pystr::py_str(other),
+        Some(other) => lattice_pycompat::pystr::py_str(other),
     }
 }
 
@@ -128,11 +128,11 @@ fn body_to_str(body: Option<&Value>) -> String {
     match body {
         Some(Value::Array(items)) => items
             .iter()
-            .map(lattice_agent_parse::parse::pystr::py_str)
+            .map(lattice_pycompat::pystr::py_str)
             .collect::<Vec<_>>()
             .join("\n\n"),
-        Some(value) if lattice_agent_parse::parse::pystr::is_truthy(value) => {
-            lattice_agent_parse::parse::pystr::py_str(value)
+        Some(value) if lattice_pycompat::pystr::is_truthy(value) => {
+            lattice_pycompat::pystr::py_str(value)
         }
         _ => String::new(),
     }

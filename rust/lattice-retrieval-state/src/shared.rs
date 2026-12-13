@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::{AuthState, Identity, OrderedMap, ScopeMode};
+use lattice_auth::{AuthState, Identity, ScopeMode};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use lattice_store::{RuntimeConfig, Store};
 
@@ -50,6 +51,7 @@ pub struct BrainState {
     active_model: Option<NowFn>,
     brain_dir: PathBuf,
     synthesis_pending: Arc<AtomicI64>,
+    state_writer: Option<Arc<dyn crate::wsos::StateWriter>>,
 }
 
 impl std::fmt::Debug for BrainState {
@@ -77,7 +79,17 @@ impl BrainState {
             active_model: None,
             brain_dir: default_brain_dir(),
             synthesis_pending: Arc::new(AtomicI64::new(0)),
+            state_writer: None,
         }
+    }
+
+    pub fn with_state_writer(mut self, writer: Arc<dyn crate::wsos::StateWriter>) -> Self {
+        self.state_writer = Some(writer);
+        self
+    }
+
+    pub fn state_writer(&self) -> Option<&dyn crate::wsos::StateWriter> {
+        self.state_writer.as_deref()
     }
 
     pub fn with_brain_dir(mut self, dir: impl Into<PathBuf>) -> Self {
@@ -404,7 +416,7 @@ pub fn literal_error(
     expected: &str,
     input: &str,
 ) -> axum::response::Response {
-    let mut entry = lattice_auth::OrderedMap::new();
+    let mut entry = lattice_pycompat::pyjson::OrderedMap::new();
     entry.insert("type", serde_json::json!("literal_error"));
     entry.insert("loc", serde_json::json!([source, name]));
     entry.insert(

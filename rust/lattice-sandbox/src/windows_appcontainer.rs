@@ -30,12 +30,17 @@ pub(crate) fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
     text.encode_wide().chain(std::iter::once(0)).collect()
 }
 
+/// # Safety
+///
+/// `text` must point to a NUL-terminated UTF-16 string that stays valid for the whole call.
 unsafe fn owned_wide_string(text: *const u16) -> std::ffi::OsString {
     use std::os::windows::ffi::OsStringExt;
     let mut len = 0usize;
+    // SAFETY: The caller guarantees `text` is NUL-terminated, so every index up to and including the terminator is in bounds.
     while unsafe { *text.add(len) } != 0 {
         len += 1;
     }
+    // SAFETY: The loop above found the terminator at `len`, so the first `len` units are initialised and in bounds.
     std::ffi::OsString::from_wide(unsafe { std::slice::from_raw_parts(text, len) })
 }
 
@@ -59,6 +64,7 @@ impl AppContainer {
             }
         }
         let mut sid: PSID = std::ptr::null_mut();
+        // SAFETY: `wide_name` is a live NUL-terminated UTF-16 string, no capabilities are passed (null, 0), and `sid` is a writable out-pointer.
         let created = unsafe {
             CreateAppContainerProfile(
                 wide_name.as_ptr(),
@@ -71,6 +77,7 @@ impl AppContainer {
         };
         let already_exists = (0x8007_0000u32 | ERROR_ALREADY_EXISTS) as i32;
         if created == already_exists {
+            // SAFETY: `wide_name` is a live NUL-terminated UTF-16 string and `sid` is a writable out-pointer.
             let derived =
                 unsafe { DeriveAppContainerSidFromAppContainerName(wide_name.as_ptr(), &mut sid) };
             if derived < 0 || sid.is_null() {
@@ -106,6 +113,7 @@ impl AppContainer {
 
     pub(crate) fn folder(&self) -> HarnessResult<std::path::PathBuf> {
         let mut sid_text: windows_sys::core::PWSTR = std::ptr::null_mut();
+        // SAFETY: `self.sid` is the live AppContainer SID this value owns and `sid_text` is a writable out-pointer.
         if unsafe { ConvertSidToStringSidW(self.sid, &mut sid_text) } == 0 || sid_text.is_null() {
             return Err(HarnessError::internal(format!(
                 "ConvertSidToStringSidW failed for the AppContainer SID: {}",
@@ -113,14 +121,18 @@ impl AppContainer {
             )));
         }
         let mut folder: windows_sys::core::PWSTR = std::ptr::null_mut();
+        // SAFETY: `sid_text` is a live NUL-terminated string from ConvertSidToStringSidW and `folder` is a writable out-pointer.
         let status = unsafe { GetAppContainerFolderPath(sid_text, &mut folder) };
+        // SAFETY: `sid_text` was allocated by ConvertSidToStringSidW with LocalAlloc and is freed exactly once after its last use.
         unsafe { LocalFree(sid_text.cast()) };
         if status < 0 || folder.is_null() {
             return Err(HarnessError::internal(format!(
                 "GetAppContainerFolderPath failed: {status:#x}"
             )));
         }
+        // SAFETY: `folder` is a non-null NUL-terminated string returned by GetAppContainerFolderPath.
         let path = unsafe { owned_wide_string(folder) };
+        // SAFETY: `folder` was allocated with CoTaskMemAlloc by GetAppContainerFolderPath, was copied above, and is freed exactly once.
         unsafe { CoTaskMemFree(folder.cast()) };
         Ok(std::path::PathBuf::from(path))
     }
@@ -143,6 +155,7 @@ impl AppContainer {
 
 impl Drop for AppContainer {
     fn drop(&mut self) {
+        // SAFETY: `self.sid` is freed only when non-null and only here, and `self.name` is a live NUL-terminated UTF-16 profile name.
         unsafe {
             if !self.sid.is_null() {
                 FreeSid(self.sid);
@@ -155,6 +168,7 @@ impl Drop for AppContainer {
 fn well_known_sid(kind: i32) -> HarnessResult<Vec<u8>> {
     let mut buffer = vec![0u8; SECURITY_MAX_SID_SIZE as usize];
     let mut size = SECURITY_MAX_SID_SIZE;
+    // SAFETY: `buffer` holds SECURITY_MAX_SID_SIZE writable bytes and `size` carries that capacity in; a null domain SID is allowed for these kinds.
     let ok = unsafe {
         CreateWellKnownSid(
             kind,
@@ -184,6 +198,7 @@ pub(crate) fn access_mask(write: bool) -> u32 {
 fn edit_dacl(path: &[u16], sid: PSID, mode: ACCESS_MODE, access: u32) -> HarnessResult<()> {
     let mut old_dacl: *mut ACL = std::ptr::null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `path` is a live NUL-terminated UTF-16 path; only the DACL and descriptor out-pointers are requested and both are writable locals.
     let read = unsafe {
         GetNamedSecurityInfoW(
             path.as_ptr(),
@@ -219,7 +234,9 @@ fn edit_dacl(path: &[u16], sid: PSID, mode: ACCESS_MODE, access: u32) -> Harness
         },
     };
     let mut new_dacl: *mut ACL = std::ptr::null_mut();
+    // SAFETY: `entry` is a fully initialised EXPLICIT_ACCESS_W, `old_dacl` points into the still-live descriptor, and `new_dacl` is a writable out-pointer.
     let merged = unsafe { SetEntriesInAclW(1, &entry, old_dacl, &mut new_dacl) };
+    // SAFETY: `descriptor` was allocated by GetNamedSecurityInfoW and is no longer needed once SetEntriesInAclW has copied the merged ACL; it is freed exactly once.
     unsafe {
         LocalFree(descriptor);
     }
@@ -229,6 +246,7 @@ fn edit_dacl(path: &[u16], sid: PSID, mode: ACCESS_MODE, access: u32) -> Harness
             std::io::Error::from_raw_os_error(merged as i32)
         )));
     }
+    // SAFETY: `path` is a live NUL-terminated UTF-16 path and `new_dacl` is the ACL just built by SetEntriesInAclW.
     let written = unsafe {
         SetNamedSecurityInfoW(
             path.as_ptr(),
@@ -240,6 +258,7 @@ fn edit_dacl(path: &[u16], sid: PSID, mode: ACCESS_MODE, access: u32) -> Harness
             std::ptr::null(),
         )
     };
+    // SAFETY: `new_dacl` was allocated by SetEntriesInAclW and is freed exactly once after its last use.
     unsafe {
         LocalFree(new_dacl.cast());
     }

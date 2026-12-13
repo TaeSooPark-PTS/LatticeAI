@@ -6,7 +6,7 @@ pub mod extensions;
 pub mod health;
 pub mod proactive;
 pub mod proposals;
-use lattice_retrieval_state::pyutil;
+use lattice_pycompat::pyutil;
 pub mod quality;
 pub mod routes;
 pub mod sampling;

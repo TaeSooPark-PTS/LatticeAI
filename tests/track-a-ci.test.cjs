@@ -25,6 +25,20 @@ test("Linux splits reject missing, unknown and duplicate packages in either comm
   }
 });
 
+test("the macOS job must test every platform crate", async () => {
+  const { checkMacos, MACOS_PLATFORM_CRATES } = await import("../scripts/check_rust_ci.mjs");
+  const metadata = { packages: MACOS_PLATFORM_CRATES.map(name => ({ name })) };
+  const job = list => `  rust-macos:
+    runs-on: macos-latest
+    steps:
+      - run: cargo nextest run --no-fail-fast${list.map(name => ` -p ${name}`).join("")}`;
+  checkMacos(job(MACOS_PLATFORM_CRATES), metadata);
+  assert.throws(() => checkMacos(job(MACOS_PLATFORM_CRATES.slice(1)), metadata), /lattice-sandbox/);
+  assert.throws(() => checkMacos(job(MACOS_PLATFORM_CRATES).replace("macos-latest", "ubuntu-latest"), metadata));
+  assert.throws(() => checkMacos("  other:\n    runs-on: macos-latest", metadata), /rust-macos/);
+  checkMacos(workflow("ci"), metadata);
+});
+
 test("only verified Dependabot patch and minor updates can queue a merge", () => {
   assert.equal(fs.existsSync(".github/workflows/auto-merge.yml"), false);
   const source = workflow("dependabot-auto-merge");
@@ -55,6 +69,11 @@ test("sidecar filters cover runtime and worker changes", () => {
   const pattern = new RegExp(workflow("e2e-sidecar").match(/if grep -E '([^']+)'/)[1]);
   for (const path of ["rust/lattice-supervisor/src/lib.rs", "rust/lattice-gateway-core/src/allowlist.rs",
     "rust/lattice-inference/src/worker.rs", "rust/fixtures/worker_allowlist.json",
-    "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py"]) assert.match(path, pattern);
+    "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py",
+    "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-core/src/lib.rs",
+    "rust/lattice-retrieval/src/lib.rs", "rust/lattice-retrieval-state/src/wsos.rs",
+    "rust/lattice-chat/src/turn.rs", "rust/lattice-chat-core/src/lib.rs",
+    "rust/lattice-auth/src/csrf.rs", "rust/lattice-platform-core/src/lib.rs"]) assert.match(path, pattern);
+  assert.doesNotMatch("rust/lattice-sandbox/src/lib.rs", pattern);
   assert.doesNotMatch("docs/README.md", pattern);
 });

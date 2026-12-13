@@ -2,7 +2,7 @@
 
 # Lattice AI Trust Model
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 Lattice AI is local-first, explicit about external communication, and honest
 when a capability is unavailable.

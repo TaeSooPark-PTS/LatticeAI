@@ -2,7 +2,7 @@
 
 # Lattice AI — Browser Extension (Manifest V3)
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 The Chrome and Edge extension connects to Lattice AI over loopback. It uses the local browser session or an optional Bearer token saved in this browser profile.
 
@@ -12,7 +12,7 @@ The Chrome and Edge extension connects to Lattice AI over loopback. It uses the 
 
 The context menu saves pages or selections and opens **Ask Lattice Brain**. Configure the keyboard shortcuts from the browser's extension shortcuts page. The suggested shortcuts are Alt+Shift+S for page capture and Alt+Shift+L for recall.
 
-All runtime requests go to `http://127.0.0.1:<port>`. The default port is `4825`. To use a custom loopback port, enter it in the popup, click **Save connection**, and grant the browser's permission request.
+On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser EXTENSION_ID`. This registers a Native Messaging host for that ID alone. Without a saved port the extension reads the loopback port and installation token from `~/.ltcai/host.json` on each connection. Click **Save connection** to grant access. The discovered token stays out of browser storage. A manually saved port takes precedence.
 
 Page capture extracts visible text, keeps the UTF-8 payload within the runtime limit, and sends it to `POST /api/browser/ingest-current-tab`. Selection-only mode sends the selected text with its page URL and title. Recall and approval counts use `/chat` and `/agent/approvals`.
 
@@ -21,7 +21,7 @@ Page capture extracts visible text, keeps the UTF-8 payload within the runtime l
 1. Start Lattice AI locally and sign in or set a Bearer token in the extension popup.
 2. Open `chrome://extensions`, enable **Developer mode**.
 3. **Load unpacked** → select this `browser-extension/` folder.
-4. Click the toolbar icon, confirm the port (default `4825`), and press **Save to Brain**.
+4. Click the toolbar icon, confirm the port, and press **Save to Brain**.
 
 The popup aborts a local ingestion request if it has not completed within 30
 seconds, then restores the capture button so the capture can be retried.

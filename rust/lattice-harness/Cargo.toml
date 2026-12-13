@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tracing = { workspace = true }
 lattice-base = { workspace = true }
 lattice-harness-api = { workspace = true }
 serde = { workspace = true }
@@ -16,4 +17,5 @@ sha2 = { workspace = true }
 lattice-governance-core = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

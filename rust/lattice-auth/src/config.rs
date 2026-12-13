@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::install_token::{LocalTokenPolicy, LOCAL_TOKEN_ENV};
 use crate::origin::IpNetwork;
 
 pub const SSO_CALLBACK_PATH: &str = "/auth/sso/callback";
@@ -35,6 +36,7 @@ pub struct AuthConfig {
     pub csrf_trusted_origins: Vec<String>,
     pub trusted_proxies: Vec<IpNetwork>,
     pub sso: SsoSettings,
+    pub local_token: Option<LocalTokenPolicy>,
 }
 
 impl Default for AuthConfig {
@@ -87,7 +89,9 @@ impl AuthConfig {
             .ok()
             .filter(|port| (1..=65535).contains(port))
             .unwrap_or(4825) as u16;
-        let bind_is_loopback = host_is_loopback(&host);
+        let bind = value("LATTICEAI_BIND", "");
+        let bind_is_loopback =
+            host_is_loopback(&host) && (bind.trim().is_empty() || host_is_loopback(bind.trim()));
         let externally_reachable = is_public || !bind_is_loopback;
 
         let data_dir =
@@ -146,7 +150,34 @@ impl AuthConfig {
                 .filter_map(|item| IpNetwork::parse(item))
                 .collect(),
             sso,
+            local_token: env
+                .get(LOCAL_TOKEN_ENV)
+                .and_then(|raw| LocalTokenPolicy::parse(raw)),
         }
+    }
+
+    pub fn with_bind(mut self, bind: std::net::IpAddr) -> Self {
+        if bind.is_loopback() {
+            return self;
+        }
+        self.bind_is_loopback = false;
+        self.externally_reachable = true;
+        self.require_auth = true;
+        self.open_registration = false;
+        self.secure_cookies = true;
+        self
+    }
+
+    pub fn with_local_token_default(mut self, policy: LocalTokenPolicy) -> Self {
+        self.local_token.get_or_insert(policy);
+        self
+    }
+
+    pub fn local_token_policy(&self) -> LocalTokenPolicy {
+        if self.require_auth || self.externally_reachable {
+            return LocalTokenPolicy::Off;
+        }
+        self.local_token.unwrap_or(LocalTokenPolicy::Off)
     }
 
     pub fn with_stored_sso(mut self) -> Self {
@@ -209,6 +240,21 @@ pub fn host_is_loopback(host: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_non_loopback_bind_is_externally_reachable_however_it_was_chosen() {
+        let from_flag = AuthConfig::from_map(&env(&[]), None).with_bind("0.0.0.0".parse().unwrap());
+        assert!(from_flag.externally_reachable && from_flag.require_auth);
+        assert!(!from_flag.open_registration);
+        assert_eq!(from_flag.local_token_policy(), LocalTokenPolicy::Off);
+        let loopback =
+            AuthConfig::from_map(&env(&[]), None).with_bind("127.0.0.1".parse().unwrap());
+        assert!(!loopback.externally_reachable && !loopback.require_auth);
+        let from_env = AuthConfig::from_map(&env(&[("LATTICEAI_BIND", "0.0.0.0")]), None);
+        assert!(from_env.externally_reachable && from_env.require_auth);
+        let loopback_env = AuthConfig::from_map(&env(&[("LATTICEAI_BIND", "::1")]), None);
+        assert!(!loopback_env.externally_reachable);
+    }
+
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
             .iter()
@@ -230,6 +276,31 @@ mod tests {
         assert!(config
             .csrf_trusted_origins
             .contains(&"http://127.0.0.1:4825".to_string()));
+    }
+
+    #[test]
+    fn the_local_token_policy_is_explicit_defaultable_and_moot_under_auth() {
+        let unset = AuthConfig::from_map(&env(&[]), None);
+        assert_eq!(unset.local_token, None);
+        assert_eq!(unset.local_token_policy(), LocalTokenPolicy::Off);
+        let defaulted = unset.with_local_token_default(LocalTokenPolicy::Required);
+        assert_eq!(defaulted.local_token_policy(), LocalTokenPolicy::Required);
+
+        let opted_out = AuthConfig::from_map(&env(&[("LATTICEAI_LOCAL_TOKEN", "off")]), None)
+            .with_local_token_default(LocalTokenPolicy::Required);
+        assert_eq!(opted_out.local_token_policy(), LocalTokenPolicy::Off);
+
+        let garbage = AuthConfig::from_map(&env(&[("LATTICEAI_LOCAL_TOKEN", "sometimes")]), None);
+        assert_eq!(garbage.local_token, None);
+
+        let reachable = AuthConfig::from_map(
+            &env(&[
+                ("LATTICEAI_HOST", "0.0.0.0"),
+                ("LATTICEAI_LOCAL_TOKEN", "on"),
+            ]),
+            None,
+        );
+        assert_eq!(reachable.local_token_policy(), LocalTokenPolicy::Off);
     }
 
     #[test]

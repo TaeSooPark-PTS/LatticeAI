@@ -35,6 +35,47 @@ fn default_profile_denies_by_default_and_has_no_network() {
         seatbelt::quote(&canonical.to_string_lossy())
     )));
     assert!(text.contains("(allow process-exec (literal \"/usr/bin/true\"))"));
+    assert!(
+        !text.contains("(allow file-read-metadata)\n"),
+        "metadata must never be granted machine-wide: {text}"
+    );
+    let metadata = text
+        .lines()
+        .find(|line| line.starts_with("(allow file-read-metadata"))
+        .expect("a scoped metadata rule");
+    assert!(metadata.contains("(literal \"/\")"), "{metadata}");
+    assert!(metadata.contains(&format!(
+        "(subpath {})",
+        seatbelt::quote(&canonical.to_string_lossy())
+    )));
+    for ancestor in canonical.ancestors().skip(1) {
+        assert!(
+            metadata.contains(&format!(
+                "(literal {})",
+                seatbelt::quote(&ancestor.to_string_lossy())
+            )),
+            "{} must be resolvable: {metadata}",
+            ancestor.display()
+        );
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/Users/nobody".into());
+    assert!(!metadata.contains(&format!("(subpath {})", seatbelt::quote(&home))));
+    assert!(!metadata.contains(".ssh"));
+}
+
+#[test]
+fn ancestors_are_unique_and_exclude_the_root() {
+    let list = seatbelt::ancestors(&[
+        std::path::PathBuf::from("/a/b/c"),
+        std::path::PathBuf::from("/a/b/d"),
+    ]);
+    assert_eq!(
+        list,
+        vec![
+            std::path::PathBuf::from("/a/b"),
+            std::path::PathBuf::from("/a")
+        ]
+    );
 }
 
 #[test]
@@ -186,6 +227,28 @@ mod macos {
                 .any(|v| v.contains("Operation not permitted")),
             "{result:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn paths_outside_the_roots_cannot_even_be_probed() {
+        let env = env(false);
+        let outside = tempfile::tempdir().expect("outside");
+        let secret = outside.path().join("id_ed25519");
+        std::fs::write(&secret, "key").expect("secret");
+        let inside = env.work.path().join("visible.txt");
+        std::fs::write(&inside, "x").expect("inside");
+        let script = format!(
+            "print((-e '{}') ? 'seen' : 'hidden'); print((-e '{}') ? ':inside' : ':missing');",
+            secret.display(),
+            inside.display()
+        );
+        let result = env
+            .executor
+            .execute(request(&env.root(), PERL, &["-e", &script]))
+            .await
+            .expect("exec");
+        assert!(result.succeeded(), "{result:?}");
+        assert_eq!(result.stdout, "hidden:inside", "{result:?}");
     }
 
     #[tokio::test]

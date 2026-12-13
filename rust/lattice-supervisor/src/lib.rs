@@ -7,6 +7,7 @@ pub mod port;
 pub mod process;
 pub mod proxy;
 pub mod status;
+pub mod token;
 pub mod worker_env;
 
 use std::fmt;
@@ -31,6 +32,7 @@ pub use port::{
 };
 pub use process::SignalOutcome;
 pub use status::{origin_for, WorkerStatus};
+pub use token::{WorkerToken, WORKER_PORT_ENV, WORKER_TOKEN_ENV};
 pub use worker_env::{
     cors_allowed_origins, csrf_trusted_origins, worker_env, CORS_ALLOWED_ORIGINS_ENV,
     CSRF_TRUSTED_ORIGINS_ENV,
@@ -84,6 +86,7 @@ pub struct SupervisorConfig {
     pub backoff: BackoffPolicy,
     pub stop_grace: Duration,
     pub extra_env: Vec<(String, String)>,
+    pub worker_token: Option<WorkerToken>,
 }
 
 impl SupervisorConfig {
@@ -101,7 +104,13 @@ impl SupervisorConfig {
             backoff: BackoffPolicy::default(),
             stop_grace: Duration::from_secs(5),
             extra_env: Vec::new(),
+            worker_token: WorkerToken::generate().ok(),
         }
+    }
+
+    pub fn with_worker_token(mut self, token: WorkerToken) -> Self {
+        self.worker_token = Some(token);
+        self
     }
 
     pub fn with_worker_mode(mut self, mode: WorkerMode) -> Self {
@@ -113,6 +122,9 @@ impl SupervisorConfig {
         self.log_dir = worker_env::ltcai_home(probe);
         self.runtime_dir = worker_env::desktop_runtime_dir(probe);
         self.inherit_agent_root(probe);
+        if let Ok(token) = WorkerToken::resolve(probe) {
+            self.worker_token = Some(token);
+        }
         self
     }
 
@@ -235,6 +247,10 @@ impl Supervisor {
 
     pub fn port(&self) -> u16 {
         self.shared.config.port
+    }
+
+    pub fn worker_token(&self) -> Option<WorkerToken> {
+        self.shared.config.worker_token.clone()
     }
 
     pub fn worker_origin(&self) -> String {

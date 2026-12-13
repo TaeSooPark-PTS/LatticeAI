@@ -1,9 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use lattice_retrieval_state::wsos::{
-    delete_memory, install_state_writer, mutate_state, record_review_event, save_state,
-    state_writer, StateWriter, REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT,
-    REVIEW_TIMELINE_AREA,
+    delete_memory, mutate_state, record_review_event, save_state, StateWriter,
+    REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT, REVIEW_TIMELINE_AREA,
 };
 use serde_json::{json, Value};
 
@@ -39,35 +38,31 @@ impl StateWriter for Recorder {
 }
 
 #[test]
-fn every_state_write_goes_through_the_installed_owner() {
+fn every_state_write_goes_through_the_injected_owner() {
     let recorder = Arc::new(Recorder {
         document: Mutex::new(json!({"memories": [{"id": "m1"}, {"id": "m2"}]})),
         calls: Mutex::new(0),
         events: Mutex::new(Vec::new()),
     });
-    assert!(state_writer().is_none(), "nothing installed yet");
-    assert!(install_state_writer(recorder.clone()));
-    assert!(
-        !install_state_writer(recorder.clone()),
-        "a second install must not swap the document under a live route"
-    );
+    let writer: Option<&dyn StateWriter> = Some(recorder.as_ref());
 
     let scratch = tempfile::tempdir().expect("tempdir");
     let store =
         Arc::new(lattice_store::Store::open(&scratch.path().join("unused.sqlite")).expect("store"));
     let dir = scratch.path();
 
-    assert!(delete_memory(&store, dir, "m1").expect("delete"));
+    assert!(delete_memory(writer, &store, dir, "m1").expect("delete"));
     assert_eq!(*recorder.calls.lock().unwrap(), 1);
     assert_eq!(
         recorder.document.lock().unwrap()["memories"],
         json!([{"id": "m2"}])
     );
 
-    assert!(!delete_memory(&store, dir, "m1").expect("delete"));
+    assert!(!delete_memory(writer, &store, dir, "m1").expect("delete"));
     assert_eq!(*recorder.calls.lock().unwrap(), 2);
 
     save_state(
+        writer,
         &store,
         dir,
         &json!({"memories": [], "review_items": [{"id": "r1"}]}),
@@ -78,7 +73,7 @@ fn every_state_write_goes_through_the_installed_owner() {
         json!([{"id": "r1"}])
     );
 
-    mutate_state(&store, dir, |state| {
+    mutate_state(writer, &store, dir, |state| {
         state["memories"] = json!([{"id": "m3"}]);
     })
     .expect("mutate");
@@ -87,15 +82,16 @@ fn every_state_write_goes_through_the_installed_owner() {
         json!([{"id": "m3"}])
     );
     assert_eq!(*recorder.calls.lock().unwrap(), 4);
-    assert!(state_writer().is_some());
     assert!(!dir.join("workspace_os.json").exists());
 
     record_review_event(
+        writer,
         &json!({"id": "review-1", "status": "pending", "source": "kg_change_digest",
                 "workspace_id": "personal"}),
         "create",
     );
     record_review_event(
+        writer,
         &json!({"id": "review-1", "status": "approved", "source": "kg_change_digest"}),
         "approve",
     );

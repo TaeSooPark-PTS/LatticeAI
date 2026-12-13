@@ -27,4 +27,5 @@ lattice-harness = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

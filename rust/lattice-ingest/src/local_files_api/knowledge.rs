@@ -5,8 +5,8 @@ use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_base::pytext::safe_loads;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use serde_json::{json, Value};
 

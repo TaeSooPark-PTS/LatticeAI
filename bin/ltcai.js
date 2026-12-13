@@ -214,7 +214,16 @@ function absoluteInterpreter(python) {
   return resolved && fs.existsSync(resolved) ? resolved : python;
 }
 
-function run(args) {
+async function run(args) {
+  if (args[0] === "pair-browser") {
+    try {
+      require("./browser-host.cjs").install(args[1]);
+      return 0;
+    } catch (error) {
+      console.error(error.message);
+      return 1;
+    }
+  }
   loadDotEnv(path.join(process.cwd(), ".env"));
   applyExtraPath();
   return launchHost(args);

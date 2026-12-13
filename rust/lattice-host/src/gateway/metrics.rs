@@ -102,6 +102,7 @@ impl Metrics {
                 "/host/health",
                 "/host/status",
                 "/host/diagnostics",
+                "/host/diagnostics/export",
                 "/host/jobs",
                 "/host/jobs/run",
                 "/rust/search/hybrid",

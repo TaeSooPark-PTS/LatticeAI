@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-base = { workspace = true }
 lattice-store = { workspace = true }
 lattice-inference = { workspace = true }
@@ -43,4 +44,5 @@ tempfile = { workspace = true }
 # assumption about it.
 axum = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

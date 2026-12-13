@@ -1,7 +1,7 @@
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::history::json_body;

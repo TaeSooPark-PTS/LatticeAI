@@ -470,12 +470,14 @@ mod tests {
 
         let bytes = SeccompProgram::native(true).expect("native").to_bytes();
         let fd = sealed_memfd(&bytes).expect("memfd");
+        // SAFETY: `fd` is an owned, open descriptor; F_GETFD only reads its flags.
         let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFD) };
         assert_eq!(flags & libc::FD_CLOEXEC, libc::FD_CLOEXEC);
         let mut file = std::fs::File::from(fd);
         let mut read = Vec::new();
         file.read_to_end(&mut read).expect("read");
         assert_eq!(read, bytes);
+        // SAFETY: `file` owns the open memfd; F_GET_SEALS only reads its seal set.
         let seals = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
         assert_ne!(seals & libc::F_SEAL_WRITE, 0);
     }

@@ -71,26 +71,32 @@ pub struct CgRect {
     pub size: CgSize,
 }
 
+// SAFETY: `CgPoint` is `#[repr(C)]` with two f64 fields, exactly the CGPoint layout this encoding names.
 unsafe impl Encode for CgPoint {
     const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
 }
 
+// SAFETY: A pointer to the `#[repr(C)]` CgPoint has the same encoding as a pointer to CGPoint.
 unsafe impl RefEncode for CgPoint {
     const ENCODING_REF: Encoding = Encoding::Pointer(&Self::ENCODING);
 }
 
+// SAFETY: `CgSize` is `#[repr(C)]` with two f64 fields, exactly the CGSize layout this encoding names.
 unsafe impl Encode for CgSize {
     const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
 }
 
+// SAFETY: A pointer to the `#[repr(C)]` CgSize has the same encoding as a pointer to CGSize.
 unsafe impl RefEncode for CgSize {
     const ENCODING_REF: Encoding = Encoding::Pointer(&Self::ENCODING);
 }
 
+// SAFETY: `CgRect` is `#[repr(C)]` with a CgPoint then a CgSize, exactly the CGRect layout this encoding names.
 unsafe impl Encode for CgRect {
     const ENCODING: Encoding = Encoding::Struct("CGRect", &[CgPoint::ENCODING, CgSize::ENCODING]);
 }
 
+// SAFETY: A pointer to the `#[repr(C)]` CgRect has the same encoding as a pointer to CGRect.
 unsafe impl RefEncode for CgRect {
     const ENCODING_REF: Encoding = Encoding::Pointer(&Self::ENCODING);
 }

@@ -104,8 +104,8 @@ pub fn agent_router_parts(root: &Path, config: LoopConfig, include_loop: bool) -
             lattice_agent::surface::router::kernel_router(workspace)
         }),
         Err(err) => {
-            eprintln!(
-                "lattice-host: /rust/agent is unavailable — cannot use {} as the agent workspace: {err}",
+            tracing::warn!(
+                "/rust/agent is unavailable — cannot use {} as the agent workspace: {err}",
                 root.display()
             );
             None

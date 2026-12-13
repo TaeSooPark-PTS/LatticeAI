@@ -8,7 +8,7 @@ use tokio::sync::{oneshot, watch};
 use super::command::{resolve_worker_command, HostProbe, WorkerCommand};
 use super::health::{check_health, wait_for_health};
 use super::port::{find_free_port, is_port_free, DEFAULT_SCAN_ATTEMPTS};
-use super::process::spawn_worker;
+use super::process::{spawn_worker, WorkerDirs};
 use super::status::{origin_for, WorkerStatus};
 use super::{SupervisorConfig, SupervisorError};
 
@@ -200,10 +200,13 @@ pub(crate) async fn run_monitor(
             &command,
             process_port,
             shared.config.gateway_port,
-            shared.config.runtime_dir.as_deref(),
-            shared.config.log_dir.as_deref(),
+            WorkerDirs {
+                runtime: shared.config.runtime_dir.as_deref(),
+                logs: shared.config.log_dir.as_deref(),
+            },
             shared.probe.as_ref(),
             &shared.config.extra_env,
+            shared.config.worker_token.as_ref(),
         );
         let mut child = match child {
             Ok(child) => child,

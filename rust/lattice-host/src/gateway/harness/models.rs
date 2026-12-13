@@ -281,10 +281,7 @@ pub fn router_for_lanes(
                 router.register(backend);
                 registered += 1;
             }
-            Err(error) => eprintln!(
-                "lattice-host: harness lane {} is unusable: {error}",
-                lane.label
-            ),
+            Err(error) => tracing::warn!("harness lane {} is unusable: {error}", lane.label),
         }
     }
     (registered > 0).then(|| Arc::new(router) as Arc<dyn ModelRouter>)

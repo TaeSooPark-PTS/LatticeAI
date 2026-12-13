@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_retrieval_engine::history::{
     conversation_messages, conversation_title, group_conversations, history as read_history,
     search_history, HistoryScope,

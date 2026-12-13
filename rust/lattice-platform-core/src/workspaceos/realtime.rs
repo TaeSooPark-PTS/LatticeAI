@@ -12,7 +12,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use futures_core::Stream;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, mpsc};
 

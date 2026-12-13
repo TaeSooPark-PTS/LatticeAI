@@ -204,8 +204,8 @@ impl DocumentSessions {
             Ok(serialized) => {
                 if let Some(parent) = path.parent() {
                     if let Err(err) = std::fs::create_dir_all(parent) {
-                        eprintln!(
-                            "lattice-chat: failed to create document session directory {}: {err}",
+                        tracing::error!(
+                            "failed to create document session directory {}: {err}",
                             parent.display()
                         );
                         return;
@@ -214,7 +214,7 @@ impl DocumentSessions {
                 lattice_auth::atomic::write_text(path, &serialized);
             }
             Err(err) => {
-                eprintln!("lattice-chat: failed to serialize document sessions: {err}");
+                tracing::error!("failed to serialize document sessions: {err}");
             }
         }
     }

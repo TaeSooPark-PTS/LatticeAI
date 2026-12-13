@@ -50,6 +50,8 @@ test("fixed-viewport desktop shell, frosted glass HUD, vital pill, command palet
   await expect(palette).toHaveCount(0);
 
   await page.getByRole("link", { name: "기억", exact: true }).click();
+  await expect(page).toHaveURL(/#\/memory$/);
+  await page.getByRole("tab", { name: "찾기", exact: true }).click();
   await expect(page).toHaveURL(/#\/hybrid-search$/);
   const newestToggle = page.getByTestId("toggle-newest-search");
   if (await newestToggle.isVisible().catch(() => false)) {

@@ -39,6 +39,7 @@ fn os_error(context: &str) -> HarnessError {
 }
 
 fn owned(handle: HANDLE) -> OwnedHandle {
+    // SAFETY: Every caller passes a handle freshly returned by a successful Win32 create call that nothing else owns, so OwnedHandle may close it.
     unsafe { OwnedHandle::from_raw_handle(handle) }
 }
 
@@ -69,11 +70,13 @@ pub(crate) struct Job(OwnedHandle);
 
 impl Job {
     pub(crate) fn with_limits(limits: &WindowsJobLimits) -> HarnessResult<Self> {
+        // SAFETY: Null security attributes and a null name create an anonymous job with default security.
         let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if raw.is_null() {
             return Err(os_error("CreateJobObjectW failed"));
         }
         let job = Job(owned(raw));
+        // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is plain old data, so the all-zero bit pattern is valid.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY
             | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
@@ -84,6 +87,7 @@ impl Job {
             };
         info.BasicLimitInformation.ActiveProcessLimit = limits.max_processes;
         info.ProcessMemoryLimit = limits.max_memory_bytes as usize;
+        // SAFETY: `job` owns a live job handle and `info` is a fully initialised struct whose exact size is passed.
         let configured = unsafe {
             SetInformationJobObject(
                 job.raw(),
@@ -103,13 +107,16 @@ impl Job {
     }
 
     pub(crate) fn terminate(&self) {
+        // SAFETY: `self` owns a live job handle; terminating its processes has no memory-safety preconditions.
         unsafe {
             TerminateJobObject(self.raw(), 1);
         }
     }
 
     pub(crate) fn peak_process_memory(&self) -> Option<u64> {
+        // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is plain old data, so the all-zero bit pattern is valid.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `self` owns a live job handle and `info` is a writable struct whose exact size is passed.
         let ok = unsafe {
             QueryInformationJobObject(
                 self.raw(),
@@ -136,6 +143,7 @@ pub(crate) fn pipe(child_reads: bool) -> HarnessResult<Pipe> {
     };
     let mut read: HANDLE = std::ptr::null_mut();
     let mut write: HANDLE = std::ptr::null_mut();
+    // SAFETY: `read` and `write` are writable locals and `attributes` is a live SECURITY_ATTRIBUTES.
     if unsafe { CreatePipe(&mut read, &mut write, &attributes, 0) } == 0 {
         return Err(os_error("CreatePipe failed"));
     }
@@ -145,6 +153,7 @@ pub(crate) fn pipe(child_reads: bool) -> HarnessResult<Pipe> {
     } else {
         (read, write)
     };
+    // SAFETY: `parent` owns a live pipe handle; this only clears its inherit flag.
     if unsafe { SetHandleInformation(parent.as_raw_handle(), HANDLE_FLAG_INHERIT, 0) } == 0 {
         return Err(os_error("SetHandleInformation failed"));
     }
@@ -158,6 +167,7 @@ struct AttributeList {
 impl AttributeList {
     fn new(count: u32) -> HarnessResult<Self> {
         let mut size = 0usize;
+        // SAFETY: A null list with a live `size` asks only for the required byte count.
         unsafe {
             InitializeProcThreadAttributeList(std::ptr::null_mut(), count, 0, &mut size);
         }
@@ -165,6 +175,7 @@ impl AttributeList {
         let mut list = Self {
             buffer: vec![0usize; words],
         };
+        // SAFETY: `list.buffer` holds at least `size` bytes, word-aligned, and `size` carries that capacity in.
         if unsafe { InitializeProcThreadAttributeList(list.ptr(), count, 0, &mut size) } == 0 {
             list.buffer.clear();
             return Err(os_error("InitializeProcThreadAttributeList failed"));
@@ -177,6 +188,7 @@ impl AttributeList {
     }
 
     fn set<T>(&mut self, attribute: u32, value: *const T, bytes: usize) -> HarnessResult<()> {
+        // SAFETY: The list was initialised in `new`; callers pass a pointer to a value that stays alive until CreateProcessW consumes the list, with its exact size.
         let ok = unsafe {
             UpdateProcThreadAttribute(
                 self.ptr(),
@@ -198,6 +210,7 @@ impl AttributeList {
 impl Drop for AttributeList {
     fn drop(&mut self) {
         if !self.buffer.is_empty() {
+            // SAFETY: A non-empty buffer means InitializeProcThreadAttributeList succeeded, so the list is deleted exactly once.
             unsafe { DeleteProcThreadAttributeList(self.ptr()) };
         }
     }
@@ -244,6 +257,7 @@ pub(crate) fn spawn_suspended(
             std::mem::size_of::<SECURITY_CAPABILITIES>(),
         )?;
     }
+    // SAFETY: STARTUPINFOEXW is plain old data, so the all-zero bit pattern is valid.
     let mut startup: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
     startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -258,7 +272,9 @@ pub(crate) fn spawn_suspended(
         .chain(std::iter::once(0))
         .collect();
     let cwd = wide(spec.cwd.as_os_str());
+    // SAFETY: PROCESS_INFORMATION is plain old data, so the all-zero bit pattern is valid.
     let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: `application`, `command`, `cwd` and the environment block are live NUL-terminated UTF-16 buffers; `startup` and its attribute list (with the values it points to) outlive the call, and `info` is writable.
     let created = unsafe {
         CreateProcessW(
             application.as_ptr(),
@@ -292,12 +308,14 @@ impl SuspendedChild {
     }
 
     fn kill(&self) {
+        // SAFETY: `self.process()` is a live process handle owned by this child.
         unsafe {
             TerminateProcess(self.process(), 1);
         }
     }
 
     pub(crate) fn assign_and_resume(&mut self, job: HANDLE) -> HarnessResult<()> {
+        // SAFETY: `job` is a live job handle owned by the caller and the process handle is owned by this child.
         if unsafe { AssignProcessToJobObject(job, self.process()) } == 0 {
             let error = std::io::Error::last_os_error();
             self.kill();
@@ -305,6 +323,7 @@ impl SuspendedChild {
                 "AssignProcessToJobObject failed ({error}); the suspended child was terminated"
             )));
         }
+        // SAFETY: `self.thread` owns the suspended primary thread handle.
         if unsafe { ResumeThread(self.thread.as_raw_handle()) } == u32::MAX {
             let error = std::io::Error::last_os_error();
             self.kill();
@@ -318,6 +337,7 @@ impl SuspendedChild {
 
     pub(crate) fn wait(&self, millis: u64) -> HarnessResult<bool> {
         let timeout = u32::try_from(millis).unwrap_or(u32::MAX - 1);
+        // SAFETY: `self.process()` is a live process handle owned by this child.
         match unsafe { WaitForSingleObject(self.process(), timeout) } {
             WAIT_OBJECT_0 => Ok(true),
             WAIT_TIMEOUT => Ok(false),
@@ -327,6 +347,7 @@ impl SuspendedChild {
 
     pub(crate) fn exit_code(&self) -> i32 {
         let mut code = 0u32;
+        // SAFETY: `self.process()` is a live process handle and `code` is a writable local.
         if unsafe { GetExitCodeProcess(self.process(), &mut code) } == 0 {
             return -1;
         }
@@ -548,7 +569,9 @@ mod tests {
             app_container_profile: "lattice.sandbox.test-limits".to_string(),
         };
         let job = Job::with_limits(&limits).expect("job");
+        // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is plain old data, so the all-zero bit pattern is valid.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `job` owns a live job handle and `info` is a writable struct whose exact size is passed.
         let ok = unsafe {
             QueryInformationJobObject(
                 job.raw(),

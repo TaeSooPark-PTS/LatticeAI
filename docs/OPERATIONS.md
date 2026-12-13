@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.7.0)
+# Lattice AI — Operations Guide (v15.8.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -74,7 +74,7 @@ automatically.
 journalctl -u ltcai -f
 
 # When running directly, redirect to a file
-LTCAI > /var/log/ltcai.log 2>&1
+ltcai serve > /var/log/ltcai.log 2>&1
 ```
 
 ### 3.2 Log Rotation
@@ -348,10 +348,10 @@ Verify every item before exposing an instance to the public internet:
 
 ```bash
 # Start
-LTCAI
+ltcai serve
 
 # Start with environment variables
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true LTCAI
+LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # Bind an external interface such as a container (requires LATTICEAI_REQUIRE_AUTH=true; refuses to start without it)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825
@@ -402,3 +402,5 @@ write outside the published path with
 `LTCAI_RELEASE_EVIDENCE_DIR=/tmp/lattice-preview npm run release:evidence`. If
 tagged evidence was polluted, restore the directory from the tagged git tree
 and recapture into a new version directory.
+
+Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.

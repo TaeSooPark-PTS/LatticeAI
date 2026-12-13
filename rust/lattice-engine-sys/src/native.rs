@@ -23,6 +23,7 @@ impl LlamaRuntime {
     }
 
     pub fn init() -> Result<Self, LlamaError> {
+        // SAFETY: `llama_backend_init` takes no arguments and `call_once` guarantees it runs exactly once per process.
         BACKEND_INIT.call_once(|| unsafe {
             ffi::llama_backend_init();
         });
@@ -35,6 +36,7 @@ impl LlamaRuntime {
         config: LlamaModelConfig,
     ) -> Result<LlamaModel, LlamaError> {
         let c_path = path_to_cstring(path)?;
+        // SAFETY: `llama_model_default_params` takes no arguments and returns a plain struct by value.
         let mut params = unsafe { ffi::llama_model_default_params() };
         let mut no_devices: [ffi::ggml_backend_dev_t; 1] = [std::ptr::null_mut()];
         if config.n_gpu_layers == 0 {
@@ -47,17 +49,21 @@ impl LlamaRuntime {
             (false, true) => ffi::llama_load_mode_LLAMA_LOAD_MODE_MLOCK,
             (false, false) => ffi::llama_load_mode_LLAMA_LOAD_MODE_NONE,
         };
+        // SAFETY: `c_path` is a live NUL-terminated path and `params.devices` (when set) points at `no_devices`, which outlives the call.
         let ptr = unsafe { ffi::llama_model_load_from_file(c_path.as_ptr(), params) };
         let model = NonNull::new(ptr)
             .ok_or_else(|| LlamaError::ModelLoadFailed(path.display().to_string()))?;
+        // SAFETY: `model` is a non-null model just loaded and owned by this function.
         let vocab = unsafe { ffi::llama_model_get_vocab(model.as_ptr()) };
         let vocab_size = if vocab.is_null() {
             0
         } else {
+            // SAFETY: `vocab` is non-null and owned by the live model.
             let count = unsafe { ffi::llama_vocab_n_tokens(vocab) };
             usize::try_from(count).unwrap_or(0)
         };
         if vocab_size == 0 {
+            // SAFETY: `model` is owned by this function, has not been wrapped yet, and is freed exactly once on this error path.
             unsafe { ffi::llama_model_free(model.as_ptr()) };
             return Err(LlamaError::ModelLoadFailed(path.display().to_string()));
         }
@@ -73,11 +79,14 @@ pub struct LlamaModel {
     vocab_size: usize,
 }
 
+// SAFETY: A llama.cpp model is immutable after loading and is designed to be shared by contexts on other threads; LlamaModel owns the only pointer to it.
 unsafe impl Send for LlamaModel {}
+// SAFETY: Shared access only performs read-only llama.cpp calls (vocab lookups, context creation), which the library supports concurrently on one model.
 unsafe impl Sync for LlamaModel {}
 
 impl Drop for LlamaModel {
     fn drop(&mut self) {
+        // SAFETY: `self.ptr` is the model this value exclusively owns, and every LlamaContext borrowing it has been dropped (enforced by the `'m` lifetime).
         unsafe {
             ffi::llama_model_free(self.ptr.as_ptr());
         }
@@ -97,6 +106,7 @@ impl LlamaModel {
     ) -> Result<Vec<i32>, LlamaError> {
         let text_len = i32::try_from(text.len())
             .map_err(|_| LlamaError::InvalidInput("text length exceeds i32::MAX".into()))?;
+        // SAFETY: `self.ptr` is a live model owned by this value.
         let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
         if vocab.is_null() {
             return Err(LlamaError::TokenizeFailed(-1));
@@ -105,6 +115,7 @@ impl LlamaModel {
         let cap_i32 = i32::try_from(initial_cap)
             .map_err(|_| LlamaError::InvalidInput("token buffer exceeds i32::MAX".into()))?;
         let mut out = vec![0i32; initial_cap];
+        // SAFETY: `vocab` belongs to the live model, `text` is a live byte slice of `text_len` bytes, and `out` owns `cap_i32` writable slots.
         let mut count = unsafe {
             ffi::llama_tokenize(
                 vocab,
@@ -124,6 +135,7 @@ impl LlamaModel {
             let needed_i32 =
                 i32::try_from(needed).map_err(|_| LlamaError::TokenizeFailed(count))?;
             out.resize(needed, 0);
+            // SAFETY: `out` was resized to `needed` slots and that exact capacity is passed; the other arguments are unchanged from the first call.
             count = unsafe {
                 ffi::llama_tokenize(
                     vocab,
@@ -145,11 +157,13 @@ impl LlamaModel {
     }
 
     pub fn token_to_piece(&self, token: i32, special: bool) -> Result<String, LlamaError> {
+        // SAFETY: `self.ptr` is a live model owned by this value.
         let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
         if vocab.is_null() {
             return Err(LlamaError::TokenizeFailed(-1));
         }
         let mut buf = vec![0u8; 64];
+        // SAFETY: `vocab` belongs to the live model and `buf` owns exactly the number of writable bytes passed.
         let mut count = unsafe {
             ffi::llama_token_to_piece(
                 vocab,
@@ -168,6 +182,7 @@ impl LlamaModel {
             let needed_i32 =
                 i32::try_from(needed).map_err(|_| LlamaError::TokenizeFailed(count))?;
             buf.resize(needed, 0);
+            // SAFETY: `buf` was resized to `needed` bytes and that exact length is passed.
             count = unsafe {
                 ffi::llama_token_to_piece(
                     vocab,
@@ -193,6 +208,7 @@ impl LlamaModel {
                 "n_ctx, n_batch, and n_seq_max must be > 0".into(),
             ));
         }
+        // SAFETY: `llama_context_default_params` takes no arguments and returns a plain struct by value.
         let mut params = unsafe { ffi::llama_context_default_params() };
         params.n_ctx = config.n_ctx;
         params.n_batch = config.n_batch;
@@ -202,6 +218,7 @@ impl LlamaModel {
         params.n_threads_batch = config.n_threads_batch.max(1);
         params.offload_kqv = config.offload_kqv;
         params.op_offload = config.op_offload;
+        // SAFETY: `self.ptr` is a live model that outlives the returned context through the `'m` lifetime, and `params` is fully initialised.
         let ptr = unsafe { ffi::llama_init_from_model(self.ptr.as_ptr(), params) };
         let ctx = NonNull::new(ptr).ok_or(LlamaError::ContextInitFailed)?;
         Ok(LlamaContext {
@@ -222,6 +239,7 @@ impl OwnedBatch {
     fn new(capacity: usize) -> Result<Self, LlamaError> {
         let cap_i32 = i32::try_from(capacity)
             .map_err(|_| LlamaError::InvalidInput("batch capacity exceeds i32::MAX".into()))?;
+        // SAFETY: `llama_batch_init` takes plain sizes and returns arrays that are null-checked before any use.
         let raw = unsafe { ffi::llama_batch_init(cap_i32, 0, 1) };
         if raw.token.is_null()
             || raw.pos.is_null()
@@ -229,6 +247,7 @@ impl OwnedBatch {
             || raw.seq_id.is_null()
             || raw.logits.is_null()
         {
+            // SAFETY: `raw` came from llama_batch_init and has not been wrapped, so it is freed exactly once on this error path.
             unsafe { ffi::llama_batch_free(raw) };
             return Err(LlamaError::InvalidInput(
                 "llama_batch_init returned null".into(),
@@ -246,6 +265,7 @@ impl OwnedBatch {
         let n_tokens = i32::try_from(tokens.len())
             .map_err(|_| LlamaError::InvalidInput("token count exceeds i32::MAX".into()))?;
         let last = tokens.len().saturating_sub(1);
+        // SAFETY: Every array in `raw` was allocated for `self.capacity` entries, `tokens.len()` was checked against that capacity, and each seq_id slot is null-checked before the write.
         unsafe {
             for (idx, &tok) in tokens.iter().enumerate() {
                 let pos = start_pos
@@ -269,6 +289,7 @@ impl OwnedBatch {
 
 impl Drop for OwnedBatch {
     fn drop(&mut self) {
+        // SAFETY: `self.raw` came from llama_batch_init and is owned solely by this value, so it is freed exactly once.
         unsafe {
             ffi::llama_batch_free(self.raw);
         }
@@ -282,10 +303,12 @@ pub struct LlamaContext<'m> {
     _model: PhantomData<&'m LlamaModel>,
 }
 
+// SAFETY: A llama.cpp context may move between threads as long as only one uses it at a time, which `&mut self` on every mutating call guarantees.
 unsafe impl Send for LlamaContext<'_> {}
 
 impl Drop for LlamaContext<'_> {
     fn drop(&mut self) {
+        // SAFETY: `self.ptr` is the context this value exclusively owns, freed exactly once before the model it borrows.
         unsafe {
             ffi::llama_free(self.ptr.as_ptr());
         }
@@ -317,6 +340,7 @@ impl<'m> LlamaContext<'m> {
         }
         let mut batch = OwnedBatch::new(tokens.len())?;
         batch.populate(seq_id, start_pos, tokens)?;
+        // SAFETY: `self.ptr` is a live context used exclusively through `&mut self`, and `batch` was populated within its capacity.
         let status = unsafe { ffi::llama_decode(self.ptr.as_ptr(), batch.raw) };
         if status != 0 {
             return Err(LlamaError::DecodeFailed(status));
@@ -325,10 +349,12 @@ impl<'m> LlamaContext<'m> {
     }
 
     pub fn last_logits(&self) -> Result<&[f32], LlamaError> {
+        // SAFETY: `self.ptr` is a live context; index -1 asks for the last token's logits.
         let ptr = unsafe { ffi::llama_get_logits_ith(self.ptr.as_ptr(), -1) };
         if ptr.is_null() {
             return Err(LlamaError::SequenceOpFailed("logits unavailable".into()));
         }
+        // SAFETY: `ptr` is non-null and points at `vocab_size` floats owned by the context; the slice borrows `self`, and only `&mut self` calls can decode again and invalidate it.
         Ok(unsafe { std::slice::from_raw_parts(ptr, self.vocab_size) })
     }
 
@@ -341,10 +367,12 @@ impl<'m> LlamaContext<'m> {
     ) -> Result<(), LlamaError> {
         self.validate_seq_id(src_seq)?;
         self.validate_seq_id(dst_seq)?;
+        // SAFETY: `self.ptr` is a live context.
         let mem = unsafe { ffi::llama_get_memory(self.ptr.as_ptr()) };
         if mem.is_null() {
             return Err(LlamaError::SequenceOpFailed("memory handle is null".into()));
         }
+        // SAFETY: `mem` is the non-null memory of the live context and both sequence ids were validated against n_seq_max.
         unsafe {
             ffi::llama_memory_seq_cp(mem, src_seq, dst_seq, p0, p1);
         }
@@ -355,10 +383,12 @@ impl<'m> LlamaContext<'m> {
         if seq_id >= 0 {
             self.validate_seq_id(seq_id)?;
         }
+        // SAFETY: `self.ptr` is a live context.
         let mem = unsafe { ffi::llama_get_memory(self.ptr.as_ptr()) };
         if mem.is_null() {
             return Err(LlamaError::SequenceOpFailed("memory handle is null".into()));
         }
+        // SAFETY: `mem` is the non-null memory of the live context and `seq_id` is either -1 (all) or validated.
         Ok(unsafe { ffi::llama_memory_seq_rm(mem, seq_id, p0, p1) })
     }
 
@@ -370,6 +400,7 @@ impl<'m> LlamaContext<'m> {
     ) -> Result<usize, LlamaError> {
         self.validate_seq_id(seq_id)?;
         let c_path = path_to_cstring(path)?;
+        // SAFETY: `self.ptr` is a live context, `c_path` a live NUL-terminated path, and `tokens` a live slice whose exact length is passed.
         let written = unsafe {
             ffi::llama_state_seq_save_file(
                 self.ptr.as_ptr(),
@@ -401,6 +432,7 @@ impl<'m> LlamaContext<'m> {
         let c_path = path_to_cstring(path)?;
         let mut tokens = vec![0i32; max_tokens];
         let mut count_out: usize = 0;
+        // SAFETY: `self.ptr` is a live context, `c_path` a live NUL-terminated path, `tokens` owns exactly the capacity passed, and `count_out` is writable.
         let read = unsafe {
             ffi::llama_state_seq_load_file(
                 self.ptr.as_ptr(),
@@ -422,6 +454,7 @@ impl<'m> LlamaContext<'m> {
     }
 
     pub fn set_threads(&mut self, n_threads: i32, n_threads_batch: i32) {
+        // SAFETY: `self.ptr` is a live context used exclusively through `&mut self`; thread counts are plain values clamped to at least one.
         unsafe {
             ffi::llama_set_n_threads(self.ptr.as_ptr(), n_threads.max(1), n_threads_batch.max(1));
         }

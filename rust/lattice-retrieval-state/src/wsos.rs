@@ -279,8 +279,8 @@ pub fn review_effective_status(item: &Value, now_utc_secs: f64) -> String {
     }
 }
 
-pub fn record_review_event(item: &Value, action: &str) {
-    let Some(writer) = state_writer() else {
+pub fn record_review_event(writer: Option<&dyn StateWriter>, item: &Value, action: &str) {
+    let Some(writer) = writer else {
         return;
     };
     let workspace = item
@@ -309,38 +309,34 @@ pub fn record_review_event(item: &Value, action: &str) {
     );
 }
 
-static STATE_WRITER: std::sync::OnceLock<Arc<dyn StateWriter>> = std::sync::OnceLock::new();
-
-pub fn install_state_writer(writer: Arc<dyn StateWriter>) -> bool {
-    STATE_WRITER.set(writer).is_ok()
-}
-
-pub fn state_writer() -> Option<&'static Arc<dyn StateWriter>> {
-    STATE_WRITER.get()
-}
-
 pub fn mutate_state(
+    writer: Option<&dyn StateWriter>,
     store: &Arc<Store>,
     data_dir: &Path,
     mut body: impl FnMut(&mut Value),
 ) -> Result<(), CoreError> {
-    if let Some(writer) = state_writer() {
+    if let Some(writer) = writer {
         return writer
             .mutate(&mut body)
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
-    let mut state = load(store, data_dir);
-    body(&mut state);
-    write_through(store, data_dir, &state)
+    store.with_write_txn(|txn| {
+        lattice_store::workspace::migrate(txn)?;
+        let mut state = load_from(txn, data_dir);
+        body(&mut state);
+        let payload = write_row(txn, &state)?;
+        mirror_json(data_dir, &payload)
+    })
 }
 
 pub fn delete_memory(
+    writer: Option<&dyn StateWriter>,
     store: &Arc<Store>,
     data_dir: &Path,
     memory_id: &str,
 ) -> Result<bool, CoreError> {
     let mut removed = false;
-    mutate_state(store, data_dir, |state| {
+    mutate_state(writer, store, data_dir, |state| {
         let rows = memories(state);
         if !rows
             .iter()
@@ -360,17 +356,19 @@ pub fn delete_memory(
     Ok(removed)
 }
 
-pub fn save_state(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(), CoreError> {
-    if let Some(writer) = state_writer() {
-        let replacement = state.clone();
-        return writer
-            .mutate(&mut |current: &mut Value| *current = replacement.clone())
-            .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
-    }
-    write_through(store, data_dir, state)
+pub fn save_state(
+    writer: Option<&dyn StateWriter>,
+    store: &Arc<Store>,
+    data_dir: &Path,
+    state: &Value,
+) -> Result<(), CoreError> {
+    let replacement = state.clone();
+    mutate_state(writer, store, data_dir, move |current| {
+        *current = replacement.clone()
+    })
 }
 
-fn write_through(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(), CoreError> {
+fn write_row(txn: &rusqlite::Transaction<'_>, state: &Value) -> Result<String, CoreError> {
     let payload = serde_json::to_string(state).map_err(|error| {
         CoreError::Runtime(format!("workspace state is not serialisable: {error}"))
     })?;
@@ -379,20 +377,17 @@ fn write_through(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    store.with_write_txn(|txn| {
-        txn.execute(
-            "CREATE TABLE IF NOT EXISTS workspace_os_state (\
-             id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL)",
-            [],
-        )?;
-        txn.execute(
-            "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) VALUES('current', ?, ?)",
-            rusqlite::params![payload, updated_at],
-        )?;
-        Ok(())
-    })?;
-    lattice_auth::atomic::write_text(&data_dir.join("workspace_os.json"), &payload);
-    Ok(())
+    txn.execute(
+        "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) VALUES('current', ?, ?)",
+        rusqlite::params![payload, updated_at],
+    )?;
+    Ok(payload)
+}
+
+fn mirror_json(data_dir: &Path, payload: &str) -> Result<(), CoreError> {
+    lattice_auth::atomic::try_write_text(&data_dir.join("workspace_os.json"), payload).map_err(
+        |error| CoreError::Runtime(format!("workspace state mirror write failed: {error}")),
+    )
 }
 
 pub struct Resolver {

@@ -26,8 +26,28 @@ export function checkCoverage(workflow, metadata) {
   }
 }
 
+export const MACOS_PLATFORM_CRATES = ["lattice-sandbox", "lattice-computer", "lattice-sys", "lattice-ipc"];
+
+export function checkMacos(workflow, metadata) {
+  const known = new Set(metadata.packages.map(pkg => pkg.name));
+  const jobs = workflow.split(/^  (?=[\w-]+:\s*$)/m);
+  const job = jobs.filter(block => block.startsWith("rust-macos:"));
+  if (job.length !== 1 || !/^    runs-on: macos-/m.test(job[0])) throw Error("Missing macOS job rust-macos");
+  const command = "cargo nextest run --no-fail-fast";
+  const lines = job[0].split("\n").map(line => line.trim().replace(/^(?:-\s*)?run:\s*/, "")).filter(line => line.startsWith(command));
+  if (lines.length !== 1) throw Error(`Expected one ${command} line in rust-macos`);
+  const listed = new Set(lines[0].split(" -p ").slice(1));
+  for (const name of MACOS_PLATFORM_CRATES) {
+    if (!known.has(name)) throw Error(`rust-macos names ${name}, which is not a workspace member`);
+    if (!listed.has(name)) throw Error(`rust-macos must test ${name} on macOS`);
+  }
+  console.log(`rust-macos: ${MACOS_PLATFORM_CRATES.length} platform crates tested on macOS`);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const metadata = execFileSync("cargo", ["metadata", "--no-deps", "--locked", "--format-version", "1",
     "--manifest-path", "rust/Cargo.toml"], { encoding: "utf8", maxBuffer: 8 << 20 });
-  checkCoverage(readFileSync(".github/workflows/ci.yml", "utf8"), JSON.parse(metadata));
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  checkCoverage(workflow, JSON.parse(metadata));
+  checkMacos(workflow, JSON.parse(metadata));
 }

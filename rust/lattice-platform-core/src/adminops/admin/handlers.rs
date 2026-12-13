@@ -5,7 +5,8 @@ use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::Response;
 use lattice_auth::policy::capabilities_for_role;
-use lattice_auth::{Identity, OrderedMap};
+use lattice_auth::Identity;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use super::config::{
@@ -691,10 +692,20 @@ pub(crate) async fn admin_enterprise_siem(
     let mut events = scoped_audit(&state, &headers);
     if events.is_empty() {
         let scope = workspace_from_headers(&headers);
-        events = lattice_audit::audit_sqlite::query_events(&state.data_dir, limit)
-            .into_iter()
-            .filter(|item| matches_workspace_scope(item, scope.as_deref()))
-            .collect();
+        events = lattice_audit::audit_sqlite::query_recent_events(
+            &state.data_dir,
+            limit,
+            scope.as_deref(),
+        )
+        .map_err(|message| {
+            lattice_auth::http_reply::detail(
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                &message,
+            )
+        })?
+        .into_iter()
+        .filter(|item| matches_workspace_scope(item, scope.as_deref()))
+        .collect();
     }
     if events.len() > limit {
         events = events.split_off(events.len() - limit);

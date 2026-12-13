@@ -56,7 +56,7 @@ npm run release:validate
 1. `lint:python` — `ruff format --check .` and `ruff check .` (with `"BLE"` blind-except detection, global McCabe `max-complexity <= 20` with zero `C901` exemptions, production `S608`, and minimal Bandit per-file ignores) then `mypy`. Fix formatting with `ruff format .` and lint locally (`ruff check --fix`) before arguing with the rule; mypy errors name the module under `latticeai/`.
 2. `lint:visual` — `node --check` on every `tests/visual/*.js`, `*.cjs`, and `tests/visual/mock_server/*.cjs`. A syntax error in a screenshot spec fails here, not in Playwright.
 3. `lint:frontend` — `scripts/lint_frontend.mjs`: `tsc --noEmit` (TypeScript 7.0.2 with `"noUncheckedIndexedAccess": true`) plus static checks over `frontend/` and `static/app`.
-4. `frontend:openapi:check` — `frontend/openapi.json` and `frontend/src/api/openapi.ts` must match a fresh isolated export. Fix: `npm run frontend:openapi` and commit both artifacts.
+4. `frontend:openapi:check` — Run `npm ci` in the checkout to generate the OpenAPI schema and types from the Rust contract fragments. Run `npm run frontend:openapi` after editing a contract. Build the Studio assets with `npm run build:assets` before packaging or visual tests. Generated files stay outside Git.
 5. `scripts/check_i18n_literals.mjs` — no user-facing string literals in `frontend/src` TS/TSX. Move the words into the matching `frontend/src/i18n/` namespace (both `ko` and `en`).
 6. `check:i18n-namespaces` — a lazy chunk may only read keys whose namespace it imports. Import the namespace module from the route, do not reach into a sibling dictionary.
 7. `check:bundle` — initial JS gzip closure stays under 150 KiB. Heavy UI belongs behind `React.lazy`. Do not raise the budget to hide a sync import.

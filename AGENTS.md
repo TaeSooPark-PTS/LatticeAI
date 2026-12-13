@@ -2,7 +2,7 @@
 
 # LatticeAI Project AGENTS.md
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 This file is part of the release documentation gate
 (`scripts/check_current_release_docs.mjs`): the current-release marker above
@@ -128,8 +128,9 @@ When refactoring:
 - Never write ordinary inline comments, block comments, docstrings, JSDoc, or linter/type-checker suppressions (such as `# noqa`, `# type: ignore`, `// @ts-expect-error`, or `// eslint-disable`) in source code. Always fix the underlying code instead.
 - Permitted exceptions enforced by `npm run check:no-comments`:
   - Machine-parsed OS/compiler directives (line-1 shebangs `#!/usr/bin/env ...` and TypeScript `/// <reference ... />`).
-  - Rust `// SAFETY: <reason>` invariant comments directly documenting `unsafe` FFI, `seccomp-bpf`, OS sandbox, and crypto/IPC boundaries.
+  - Rust `// SAFETY: <reason>` invariant comments directly documenting `unsafe` FFI, `seccomp-bpf`, OS sandbox, and crypto/IPC boundaries. Every `unsafe {}` block and `unsafe impl` must carry one: the gate checks this on every platform's `cfg` code, and `clippy::undocumented_unsafe_blocks` checks it for the host target.
   - Rust `///` and `//!` doc comments documenting public crate/module APIs.
+  - A single-line `// WHY: <reason>` (or `# WHY: <reason>` in Python and shell) rationale comment that records a non-obvious constraint the code cannot express, such as a platform quirk or a security trade-off. It explains why, never what. Do not use it for TODOs or to restate the code.
 
 ---
 
@@ -436,3 +437,9 @@ Include:
 13. Remaining technical debt
 14. Risks or follow-up items
 15. Recommended next refactor
+
+## Changes in 15.8.0
+
+Run `npm ci` in the checkout to generate the OpenAPI schema and types from the Rust contract fragments. Run `npm run frontend:openapi` after editing a contract. Build the Studio assets with `npm run build:assets` before packaging or visual tests. Generated files stay outside Git.
+
+Supply a reference passage with the multi-agent goal. The run model receives that passage. The source badge requires the verifier to cite the builder and the local grounding engine to support every detected claim in the builder answer. Check the authenticity of the reference yourself. Missing evidence or conflicting numbers require review.

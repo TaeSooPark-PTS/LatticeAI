@@ -19,6 +19,7 @@ thread_local! {
     static COUNTING_ACTIVE: Cell<bool> = const { Cell::new(false) };
 }
 
+// SAFETY: Every method forwards to the System allocator with the caller's arguments unchanged, so System's GlobalAlloc guarantees carry over; the counters never allocate.
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if COUNTING_ACTIVE.try_with(Cell::get).unwrap_or(false) {

@@ -1,5 +1,5 @@
-use lattice_agent_parse::parse::pyjson;
-use lattice_agent_parse::parse::pystr::char_len;
+use lattice_pycompat::pyjson;
+use lattice_pycompat::pystr::char_len;
 
 use super::text::{chat_line, ext_of, fence, find_ci, matched, rfind_ci, think_block, think_open};
 

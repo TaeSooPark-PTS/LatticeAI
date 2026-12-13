@@ -223,7 +223,7 @@ fn order_segments(segments: &mut [PromptSegment]) -> HarnessResult<()> {
                 "prompt segments violate stability order",
             ));
         }
-        eprintln!("lattice: restoring prompt stability order");
+        tracing::warn!("restoring prompt stability order");
         segments.sort_by_key(|segment| segment.stability);
     }
     Ok(())

@@ -27,17 +27,21 @@ pub fn rect(rect: ffi::CgRect) -> LogicalRect {
 }
 
 pub fn display_info(display_id: u32) -> DisplayInfo {
+    // SAFETY: `CGDisplayBounds` takes a plain display id and returns a value type; unknown ids yield an empty rect.
     let bounds = rect(unsafe { ffi::CGDisplayBounds(display_id) });
+    // SAFETY: `CGDisplayCopyDisplayMode` takes a plain display id and returns a +1 mode or null, checked next.
     let mode = unsafe { ffi::CGDisplayCopyDisplayMode(display_id) };
     let (pixel_width, pixel_height) = if mode.is_null() {
         (bounds.width as usize, bounds.height as usize)
     } else {
+        // SAFETY: `mode` is non-null and owned until the release below.
         let size = unsafe {
             (
                 ffi::CGDisplayModeGetPixelWidth(mode),
                 ffi::CGDisplayModeGetPixelHeight(mode),
             )
         };
+        // SAFETY: `mode` is non-null, came from a Copy function, and is released exactly once after its last use.
         unsafe { ffi::CGDisplayModeRelease(mode) };
         size
     };
@@ -58,6 +62,7 @@ pub fn display_info(display_id: u32) -> DisplayInfo {
 pub fn displays() -> HarnessResult<Vec<DisplayInfo>> {
     let mut ids = [0u32; MAX_DISPLAYS];
     let mut count = 0u32;
+    // SAFETY: `ids` has MAX_DISPLAYS writable slots, that capacity is passed, and `count` is a writable local.
     let status =
         unsafe { ffi::CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count) };
     if status != 0 {
@@ -67,6 +72,7 @@ pub fn displays() -> HarnessResult<Vec<DisplayInfo>> {
             true,
         ));
     }
+    // SAFETY: `CGMainDisplayID` takes no arguments and returns a plain id.
     let main = unsafe { ffi::CGMainDisplayID() };
     let mut list: Vec<DisplayInfo> = ids[..count as usize]
         .iter()
@@ -81,6 +87,7 @@ pub fn displays() -> HarnessResult<Vec<DisplayInfo>> {
 
 pub fn bundle_path_for_pid(pid: i32) -> Option<String> {
     let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: `buffer` owns PROC_PIDPATHINFO_MAXSIZE writable bytes and that exact length is passed.
     let written =
         unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
     if written <= 0 {
@@ -115,10 +122,12 @@ pub fn app_identity(pid: i32) -> AppIdentity {
     let bundle_id = CFURL::from_path(&path, true)
         .and_then(CFBundle::new)
         .and_then(|bundle| {
+            // SAFETY: `bundle` is a live CFBundle for the duration of the call; the identifier is borrowed under the get rule.
             let identifier = unsafe {
                 core_foundation_sys::bundle::CFBundleGetIdentifier(bundle.as_concrete_TypeRef())
             };
             (!identifier.is_null())
+                // SAFETY: `identifier` is non-null and owned by the live bundle, so the get rule retains it before the bundle can drop.
                 .then(|| unsafe { CFString::wrap_under_get_rule(identifier) }.to_string())
         })
         .unwrap_or(fallback.bundle_id);
@@ -139,6 +148,7 @@ fn number(dict: &CFDictionary<CFString, CFType>, key: &'static str) -> Option<i6
 }
 
 pub fn on_screen_windows() -> HarnessResult<Vec<WindowInfo>> {
+    // SAFETY: The option flags are plain values; the call returns a +1 array or null, checked next.
     let raw = unsafe {
         ffi::CGWindowListCopyWindowInfo(
             ffi::WINDOW_LIST_ON_SCREEN | ffi::WINDOW_LIST_EXCLUDE_DESKTOP,
@@ -152,12 +162,14 @@ pub fn on_screen_windows() -> HarnessResult<Vec<WindowInfo>> {
             true,
         ));
     }
+    // SAFETY: `raw` is non-null and owned at +1 from a Copy function, so the create rule takes that reference.
     let array: CFArray<CFType> = unsafe { CFArray::wrap_under_create_rule(raw) };
     let mut windows = Vec::new();
     for item in array.iter() {
         let Some(dict) = item.downcast::<CFDictionary>() else {
             continue;
         };
+        // SAFETY: `dict` is a live CFDictionary from the retained array, so the get rule adds its own reference.
         let dict: CFDictionary<CFString, CFType> =
             unsafe { CFDictionary::wrap_under_get_rule(dict.as_concrete_TypeRef()) };
         let (Some(pid), Some(layer)) = (
@@ -173,6 +185,7 @@ pub fn on_screen_windows() -> HarnessResult<Vec<WindowInfo>> {
             continue;
         };
         let mut frame = ffi::CgRect::default();
+        // SAFETY: `bounds` is a dictionary borrowed from the live window entry and `frame` is a writable CgRect.
         if !unsafe { ffi::CGRectMakeWithDictionaryRepresentation(bounds, &mut frame) } {
             continue;
         }

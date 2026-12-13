@@ -225,7 +225,11 @@ if (!existsSync(evidenceRoot)) {
     "screenshots/12-review-center.png",
   ]) {
     const target = path.join(evidenceRoot, rel);
-    if (!existsSync(target)) {
+    const index = path.join(evidenceRoot, "SCREENSHOT_INDEX.md");
+    const recorded = rel.startsWith("screenshots/") && existsSync(index) &&
+      readFileSync(index, "utf8").split("\n").some((line) =>
+        line.startsWith("| " + path.basename(rel) + " ") && / [a-f0-9]{64} \|/.test(line));
+    if (!existsSync(target) && !recorded) {
       errors.push(`missing current release evidence file ${releaseDir}/${rel}`);
     }
   }

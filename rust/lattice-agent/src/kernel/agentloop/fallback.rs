@@ -7,8 +7,8 @@ use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::{Completion, WorkerError};
 use crate::tools::catalog::EntryKind;
 use lattice_agent_parse::parse::inference::infer_file_target;
-use lattice_agent_parse::parse::pystr::{char_slice, is_truthy, py_str};
 use lattice_agent_parse::profile::AgentProfile;
+use lattice_pycompat::pystr::{char_slice, is_truthy, py_str};
 
 pub(super) const FORMAT_HINT: &str = "Your last reply was not a single JSON action \
 object. Reply with EXACTLY one JSON object like {\"thoughts\": \"...\", \"action\": \

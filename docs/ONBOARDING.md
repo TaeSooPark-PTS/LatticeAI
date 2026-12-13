@@ -14,7 +14,7 @@ The chat model is separate from the ONNX search models. Keyword search works wit
 
 For macOS or Linux, the [Developer Quick Start](../README.md#developer-quick-start) builds the native CLI and tests search. The [development guide](DEVELOPMENT.md#run-web-studio-from-source) explains how to start Web Studio locally with the model worker. The [operations guide](OPERATIONS.md) covers running a server and backing up your library.
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind
@@ -28,8 +28,7 @@ read the docs first.
    real probe). Since 12.0.0 a listed brew/pip/uv item can be installed
    from here, one item at a time and only when the user says so — the
    default is still to show the command rather than run it.
-3. Pick the recommended Brain voice (`/models/recommendations` probes RAM
-   and the worker catalog) or skip model loading.
+3. Review the model suggested for your memory and runtime. The catalog reserves memory for embeddings using the local `lattice-sys` probe. Check the size, destination and external host, then choose **Download and start** once, or **Check and start** for a cached model. **Review setup steps** opens the manual path. You can also skip loading. For supported native engines, FitPlanner checks the actual model manifest at load time and can refuse a model if memory has become scarce.
 4. Add one source: upload a file, choose and scan a folder, save a note, or
    capture a browser/source event.
 5. Ask one grounded question and inspect the answer proof.
@@ -70,3 +69,13 @@ Onboarding is enforced as a release gate, not marketing copy. The current
 machine-checkable product readiness report requires this five-minute contract,
 the Brain Home surface, setup helpers, graph ingestion tests, and exact release
 artifact documentation before the release can be called complete.
+
+## Changes in 15.8.0
+
+Compare the installer SHA-256 with the official release before opening it. Only for a trusted ad-hoc or unsigned build, use System Settings → Privacy & Security → Open Anyway for macOS Gatekeeper or More info → Run anyway for Windows SmartScreen. If organizational policy blocks the file, contact your administrator.
+
+On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser EXTENSION_ID`. This registers a Native Messaging host for that ID alone. Without a saved port the extension reads the loopback port and installation token from `~/.ltcai/host.json` on each connection. Click **Save connection** to grant access. The discovered token stays out of browser storage. A manually saved port takes precedence.
+
+Enter the input price on an approval card to estimate plan input cost and inspect the planned tool count. In the run inspector, select a trace.v2 file from the same run to replay steps and compare status, attempts and receipt counts with the current checkpoint. Replay executes no tools. Settings shows host reachability and the workspace network mode. Cloud-enabled chat can preview the outgoing context before sending.
+
+Printed Korean scans use the bundled [PP-OCRv5 recognizer](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean). The host checks the SHA-256 of both model and dictionary before local inference. Upload a horizontal PNG or JPEG scan, or a scanned PDF with one JPEG per page. Processing covers up to eight eligible PDF pages and 64 text lines per page. Review complex layouts and low-confidence results manually.

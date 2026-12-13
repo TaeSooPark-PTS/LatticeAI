@@ -56,6 +56,7 @@ describe("workspaceHeaders", () => {
 
     useAppStore.setState({ language: "ko" });
     expect(workspaceHeaders()["X-Lattice-Language"]).toBe("ko");
+    expect(workspaceHeaders()["X-Lattice-Client"]).toBe("web");
   });
 });
 

@@ -9,8 +9,8 @@ use serde_json::{json, Map, Value};
 use super::constants::{
     DEFAULT_WORKSPACE_ID, EXECUTION_EVENT_TYPES, WORKSPACE_AREAS, WORKSPACE_OS_VERSION,
 };
-use super::pyutil::{deep_merge, listify, now_iso};
 use super::state::{default_state, migrate_workspaces};
+use lattice_pycompat::pyutil::{deep_merge, listify, now_iso};
 
 pub const STATE_FILE_NAME: &str = state_files::WORKSPACE_OS;
 pub const SNAPSHOTS_DIR_NAME: &str = state_files::WORKSPACE_SNAPSHOTS;
@@ -105,13 +105,13 @@ impl WorkspaceOsStore {
     }
 
     fn connect(&self) -> Result<rusqlite::Connection, String> {
-        let connection = lattice_store::open_read_write(&self.sqlite_path)
+        let mut connection = lattice_store::open_read_write(&self.sqlite_path)
             .map_err(|error| format!("{error:?}"))?;
+        lattice_store::workspace::ensure_schema(&mut connection)
+            .map_err(|error| error.to_string())?;
         connection
             .execute_batch(
-                "CREATE TABLE IF NOT EXISTS workspace_os_state (\
-                 id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL);\
-                 CREATE TABLE IF NOT EXISTS workspace_os_meta (\
+                "CREATE TABLE IF NOT EXISTS workspace_os_meta (\
                  key TEXT PRIMARY KEY, value TEXT NOT NULL);",
             )
             .map_err(|error| error.to_string())?;
@@ -195,17 +195,24 @@ impl WorkspaceOsStore {
         state["version"] = json!(WORKSPACE_OS_VERSION);
         migrate_workspaces(&mut state);
         if imported {
-            self.persist(&mut state);
+            if let Err(error) = self.try_persist(&mut state) {
+                tracing::error!(
+                    target: "lattice_platform_state",
+                    %error,
+                    path = %self.state_path.display(),
+                    "the imported workspace state could not be written back"
+                );
+            }
         }
         state
     }
 
-    pub fn save_state(&self, state: &mut Value) {
-        self.persist(state);
-    }
-
-    fn persist(&self, state: &mut Value) {
-        let _ = self.try_persist(state);
+    pub fn save_state(&self, state: &mut Value) -> Result<(), StoreError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|error| {
+            self.write_lock.clear_poison();
+            error.into_inner()
+        });
+        self.try_persist(state)
     }
 
     fn try_persist(&self, state: &mut Value) -> Result<(), StoreError> {
@@ -243,7 +250,7 @@ impl WorkspaceOsStore {
         });
         let mut state = self.load_state();
         let outcome = body(&mut state)?;
-        self.persist(&mut state);
+        self.try_persist(&mut state)?;
         drop(guard);
         Ok(outcome)
     }
@@ -270,7 +277,8 @@ impl WorkspaceOsStore {
             self.save_sqlite_state(&state)?;
             let text = serde_json::to_string_pretty(&state)
                 .map_err(|error| StoreError::Value(error.to_string()))?;
-            lattice_auth::atomic::write_text(&self.state_path, &text);
+            lattice_auth::atomic::try_write_text(&self.state_path, &text)
+                .map_err(|error| StoreError::Permission(error.to_string()))?;
             entry
         };
         self.notify_timeline_entry(&entry);
@@ -318,7 +326,7 @@ impl WorkspaceOsStore {
         workspace_id: Option<&str>,
     ) -> Value {
         let mut produced: Option<Value> = None;
-        let _ = self.mutate(|state| {
+        if let Err(error) = self.mutate(|state| {
             produced = Some(Self::append_timeline_to_state(
                 state,
                 area,
@@ -327,7 +335,16 @@ impl WorkspaceOsStore {
                 workspace_id,
             ));
             Ok(())
-        });
+        }) {
+            tracing::error!(
+                target: "lattice_platform_state",
+                area,
+                event_type,
+                %error,
+                "a timeline event could not be persisted"
+            );
+            return json!({});
+        }
         let entry = produced.unwrap_or_else(|| json!({}));
         self.notify_timeline_entry(&entry);
         entry
@@ -465,6 +482,26 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = WorkspaceOsStore::open(dir.path());
         (dir, store)
+    }
+
+    #[test]
+    fn write_failures_surface_instead_of_vanishing() {
+        let (dir, store) = store();
+        std::fs::create_dir(dir.path().join(STATE_FILE_NAME)).expect("block the state file");
+        assert!(matches!(
+            store.mutate(|_| Ok(())),
+            Err(StoreError::Permission(_))
+        ));
+        let mut state = default_state();
+        assert!(store.save_state(&mut state).is_err());
+        assert!(matches!(
+            store.record_durable_notification("personal", json!({"x": 1})),
+            Err(StoreError::Permission(_))
+        ));
+        assert_eq!(
+            store.record_timeline_event("workflow", "notification", json!({}), None),
+            json!({})
+        );
     }
 
     #[test]

@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.7.0)
+# Lattice AI — 운영 가이드 (v15.8.0)
 
-> **상태: 정본 (15.7.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.8.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -70,7 +70,7 @@ rm ~/.ltcai/history.json
 journalctl -u ltcai -f
 
 # 직접 실행 시 파일로 redirect
-LTCAI > /var/log/ltcai.log 2>&1
+ltcai serve > /var/log/ltcai.log 2>&1
 ```
 
 ### 3.2 로그 보관
@@ -260,10 +260,10 @@ pip install --upgrade ltcai
 
 ```bash
 # 시작
-LTCAI
+ltcai serve
 
 # 환경변수와 함께 시작
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true LTCAI
+LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # 컨테이너 등 외부 인터페이스 바인딩 (LATTICEAI_REQUIRE_AUTH=true 필수, 미설정 시 기동 거부)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825
@@ -303,3 +303,5 @@ Ctrl+C  또는  kill <pid>
 `LTCAI_RELEASE_EVIDENCE_DIR=/tmp/lattice-preview npm run release:evidence` 로
 게시 경로 밖을 쓴다. 태그된 버전의 원본 증거가 오염됐다면 태그 시점 트리에서
 해당 디렉터리를 복원한 뒤, 새 버전 디렉터리에 다시 캡처한다.
+
+사용자, 세션, 초대, 권한, 훅, 에이전트, MCP, SSO, VPC 및 퍼널 상태는 비공개 `local_state.sqlite`의 버전별 행에 저장됩니다. 기존 JSON은 최초 읽기에서 가져오고 쓰기 시 호환용 복사본을 유지합니다. 세션 토큰은 해시 처리 후 저장합니다. 이 데이터베이스에는 인증 정보가 있어 공유용 Brain 내보내기에 포함하지 않습니다. 복구하려면 호스트를 종료한 뒤 데이터 디렉터리 전체를 백업하고 함께 복원하세요.

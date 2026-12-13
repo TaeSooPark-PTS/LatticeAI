@@ -1,12 +1,12 @@
 use lattice_extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
-use lattice_auth::OrderedMap;
 use lattice_core::graph_write::types::{
     ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextPurpose;
+use lattice_pycompat::pyjson::OrderedMap;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};

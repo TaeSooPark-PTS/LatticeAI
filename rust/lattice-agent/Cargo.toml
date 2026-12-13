@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tracing = { workspace = true }
+lattice-pycompat = { workspace = true }
 lattice-agent-parse = { workspace = true }
 lattice-base = { workspace = true }
 lattice-resource = { workspace = true }
@@ -37,4 +39,5 @@ lattice-harness = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

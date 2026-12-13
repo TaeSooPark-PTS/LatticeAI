@@ -12,7 +12,7 @@ use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
-use lattice_agent_parse::parse::pystr::{is_truthy, py_str};
+use lattice_pycompat::pystr::{is_truthy, py_str};
 
 fn without_content(args: &Map<String, Value>) -> Value {
     Value::Object(

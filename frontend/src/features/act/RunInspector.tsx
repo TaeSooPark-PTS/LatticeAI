@@ -5,6 +5,7 @@ import { workflowRunsApi } from "@/api/workflowRuns";
 import { Button } from "@/components/ui/button";
 import { t, type Language } from "@/i18n";
 import { downloadJson, runStatusLabel } from "./actHelpers";
+import { TraceReplay } from "./TraceReplay";
 import type { StepAction } from "./StepTimeline";
 
 const StepTimeline = React.lazy(() => import("./StepTimeline"));
@@ -76,6 +77,7 @@ export default function RunInspector({ runId, language }: { runId: string; langu
       <p role="alert" className={action.isError || action.data?.ok === false ? "text-sm" : "sr-only"}>
         {action.isError || action.data?.ok === false ? t(language, "act.inspector.actionError") : ""}
       </p>
+      <TraceReplay key={runId} run={run} language={language} />
       <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
         <StepTimeline steps={run.steps} language={language} pending={action.isPending} onAction={action.mutate} />
       </React.Suspense>

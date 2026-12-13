@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
 
 const REPO = resolve(import.meta.dirname, "..");
@@ -16,6 +17,39 @@ const EXCLUDED_PREFIXES = [
   ".venv/",
   "dist/",
 ];
+
+export const RATIONALE_LINE = /^\/\/\s*WHY:\s+\S/;
+export const HASH_RATIONALE_LINE = /^#\s*WHY:\s+\S/;
+const SAFETY_LINE = /^\/\/\s*SAFETY:\s+\S/;
+
+export function isAllowedLineComment(raw) {
+  return RATIONALE_LINE.test(raw);
+}
+
+export function undocumentedUnsafeLines(text) {
+  const lines = text.split("\n");
+  const missing = [];
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    const trimmed = line.trim();
+    if (trimmed.startsWith("//")) continue;
+    const opensBlock = /\bunsafe\s*\{/.test(line);
+    const implsTrait = /^\s*unsafe\s+impl\b/.test(line);
+    if (!opensBlock && !implsTrait) continue;
+    let documented = /\/\/\s*SAFETY:\s+\S/.test(line);
+    for (let k = idx - 1; !documented && k >= 0 && k >= idx - 12; k -= 1) {
+      const above = lines[k].trim();
+      if (SAFETY_LINE.test(above)) {
+        documented = true;
+        break;
+      }
+      if (above.startsWith("//") || above.startsWith("#[")) continue;
+      if (above === "" || above.endsWith(";") || above.endsWith("}") || above.endsWith("{")) break;
+    }
+    if (!documented) missing.push(idx + 1);
+  }
+  return missing;
+}
 
 function gitLs(patterns) {
   const out = execFileSync("git", ["ls-files", ...patterns], {
@@ -63,6 +97,7 @@ function checkTsJs(rel) {
     const raw = text.slice(c.start, c.end);
     if (c.start === 0 && raw.startsWith("#!")) continue;
     if (raw.startsWith("/// <reference")) continue;
+    if (c.type === "CommentLine" && isAllowedLineComment(raw)) continue;
     hits.push(`${rel}:${c.loc.start.line}`);
   }
   return hits;
@@ -70,6 +105,13 @@ function checkTsJs(rel) {
 
 function checkRust(rel) {
   const text = readFileSync(resolve(REPO, rel), "utf8");
+  return [
+    ...rustCommentLines(text).map((line) => `${rel}:${line}`),
+    ...undocumentedUnsafeLines(text).map((line) => `${rel}:${line} (unsafe without // SAFETY:)`),
+  ];
+}
+
+export function rustCommentLines(text) {
   const hits = [];
   const n = text.length;
   let i = 0;
@@ -173,15 +215,15 @@ function checkRust(rel) {
       const isDocComment =
         (comment.startsWith("///") && !comment.startsWith("////")) ||
         (comment.startsWith("//!") && !comment.startsWith("//!!"));
-      const isSafetyComment = /^\/\/\s*SAFETY:\s+\S/.test(comment);
-      if (isDocComment || isSafetyComment) {
+      const isSafetyComment = SAFETY_LINE.test(comment);
+      if (isDocComment || isSafetyComment || isAllowedLineComment(comment)) {
         continue;
       }
-      hits.push(`${rel}:${startLine}`);
+      hits.push(startLine);
       continue;
     }
     if (ch === "/" && i + 1 < n && text[i + 1] === "*") {
-      hits.push(`${rel}:${line}`);
+      hits.push(line);
       let depth = 1;
       advance(2);
       while (i < n && depth > 0) {
@@ -224,6 +266,7 @@ function checkShell(rel) {
       if (ch === "'" && !inDq) inSq = !inSq;
       else if (ch === '"' && !inSq) inDq = !inDq;
       else if (ch === "#" && !inSq && !inDq && (i === 0 || /\s/.test(line[i - 1]))) {
+        if (HASH_RATIONALE_LINE.test(line.slice(i))) break;
         hits.push(`${rel}:${idx + 1}`);
         break;
       }
@@ -277,7 +320,7 @@ function checkHtml(rel) {
 function checkPython(pyFiles) {
   if (pyFiles.length === 0) return [];
   const pyScript = [
-    "import ast, io, json, sys, tokenize",
+    "import ast, io, json, re, sys, tokenize",
     "from pathlib import Path",
     "hits = []",
     "for rel in sys.argv[1:]:",
@@ -297,6 +340,8 @@ function checkPython(pyFiles) {
     "        if tok.type == tokenize.COMMENT:",
     "            if tok.start == (1, 0) and tok.string.startswith('#!'):",
     "                continue",
+    "            if re.match(r'#\\s*WHY:\\s+\\S', tok.string):",
+    "                continue",
     "            hits.append(f'{rel}:{tok.start[0]}')",
     "print(json.dumps(hits))",
   ].join("\n");
@@ -309,32 +354,38 @@ function checkPython(pyFiles) {
   return JSON.parse(out);
 }
 
-const failures = [];
-for (const rel of gitLs(["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts"])) {
-  failures.push(...checkTsJs(rel));
-}
-for (const rel of gitLs(["*.rs"])) {
-  failures.push(...checkRust(rel));
-}
-for (const rel of gitLs(["*.sh"])) {
-  failures.push(...checkShell(rel));
-}
-for (const rel of gitLs(["*.css"])) {
-  failures.push(...checkCss(rel));
-}
-for (const rel of gitLs(["*.html"])) {
-  failures.push(...checkHtml(rel));
-}
-failures.push(...checkPython(gitLs(["*.py"])));
+function main() {
+  const failures = [];
+  for (const rel of gitLs(["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts"])) {
+    failures.push(...checkTsJs(rel));
+  }
+  for (const rel of gitLs(["*.rs"])) {
+    failures.push(...checkRust(rel));
+  }
+  for (const rel of gitLs(["*.sh"])) {
+    failures.push(...checkShell(rel));
+  }
+  for (const rel of gitLs(["*.css"])) {
+    failures.push(...checkCss(rel));
+  }
+  for (const rel of gitLs(["*.html"])) {
+    failures.push(...checkHtml(rel));
+  }
+  failures.push(...checkPython(gitLs(["*.py"])));
 
-if (failures.length > 0) {
-  console.error(`no-comments gate: found ${failures.length} prohibited comment(s)/docstring(s):`);
-  for (const item of failures.slice(0, 50)) {
-    console.error(`  ${item}`);
+  if (failures.length > 0) {
+    console.error(`no-comments gate: found ${failures.length} prohibited comment(s)/docstring(s):`);
+    for (const item of failures.slice(0, 50)) {
+      console.error(`  ${item}`);
+    }
+    if (failures.length > 50) {
+      console.error(`  ... and ${failures.length - 50} more`);
+    }
+    process.exit(1);
   }
-  if (failures.length > 50) {
-    console.error(`  ... and ${failures.length - 50} more`);
-  }
-  process.exit(1);
+  console.log("no-comments gate: 0 comments/docstrings found across tracked source files.");
 }
-console.log("no-comments gate: 0 comments/docstrings found across tracked source files.");
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

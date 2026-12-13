@@ -23,7 +23,7 @@ pub(crate) async fn drain_once(
             if semantic_upgrade {
                 let upgraded = enqueue_fallback_upgrade_jobs(&db, limit.saturating_mul(2).max(32));
                 if upgraded > 0 {
-                    eprintln!("lattice-jobs: enqueued {upgraded} semantic upgrade job(s)");
+                    tracing::info!("enqueued {upgraded} semantic upgrade job(s)");
                 }
             }
             claim_pending(&db, limit)
@@ -49,10 +49,10 @@ pub(crate) async fn drain_once(
             match tokio::task::spawn_blocking(move || release_claim(&db, &claimed)).await {
                 Ok(Ok(())) => {}
                 Ok(Err(rel_err)) => {
-                    eprintln!("lattice-jobs: failed to release vector job claim: {rel_err}");
+                    tracing::warn!("failed to release vector job claim: {rel_err}");
                 }
                 Err(join_err) => {
-                    eprintln!("lattice-jobs: release_claim task panicked/cancelled: {join_err}");
+                    tracing::warn!("release_claim task panicked/cancelled: {join_err}");
                 }
             }
             return Err(error);

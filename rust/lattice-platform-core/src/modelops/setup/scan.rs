@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::modelops::models_catalog::{

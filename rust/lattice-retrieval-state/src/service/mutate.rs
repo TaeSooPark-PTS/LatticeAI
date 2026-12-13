@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
 use super::report::{nonempty_or, text_or};
@@ -164,7 +164,7 @@ fn delete_all(state: &BrainState, targets: &[String], skipped: Vec<String>) -> P
     let mut removed = Vec::new();
     let mut failed = Vec::new();
     for id in targets {
-        match wsos::delete_memory(state.store(), state.data_dir(), id) {
+        match wsos::delete_memory(state.state_writer(), state.store(), state.data_dir(), id) {
             Ok(true) => removed.push(id.clone()),
             Ok(false) => failed.push((id.clone(), id.clone())),
             Err(error) => failed.push((id.clone(), error.to_string())),

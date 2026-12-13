@@ -69,7 +69,7 @@ for (const [language, copy] of Object.entries(labels)) {
 
         await page.goto("/app#/agents");
         const panel = page.getByTestId("multi-agent-panel");
-        await panel.getByRole("textbox").fill("Compare local index strategies");
+        await panel.getByRole("textbox", { name: /multi-step goal|복합 목표/ }).fill("Compare local index strategies");
         await panel.getByRole("button", { name: "builder", exact: true }).click();
         await panel.getByRole("button", { name: copy.start, exact: true }).click();
         const blackboard = panel.getByTestId("multi-agent-blackboard");

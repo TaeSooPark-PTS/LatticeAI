@@ -1,4 +1,4 @@
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::json;
 
 pub(crate) const TEXT_EXTENSIONS: &[&str] = &[

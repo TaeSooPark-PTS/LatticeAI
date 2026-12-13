@@ -52,6 +52,14 @@ impl Posture {
         }
     }
 
+    pub fn from_auth(auth: &lattice_auth::AuthState) -> Self {
+        if auth.trusted_local_owner() {
+            Posture::Open
+        } else {
+            Posture::Closed
+        }
+    }
+
     pub fn from_report(report: &HealthReport) -> Self {
         match (report.healthy, &report.body) {
             (true, Some(body)) => Posture::from_health(body),

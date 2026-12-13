@@ -29,6 +29,12 @@ pub fn ensure_private_dir(path: &Path) {
     }
 }
 
+pub fn write_state(path: &Path, text: &str) {
+    if let Err(error) = lattice_store::local_state::write(path, text, try_write_text) {
+        tracing::error!(%error, "local state transaction failed");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

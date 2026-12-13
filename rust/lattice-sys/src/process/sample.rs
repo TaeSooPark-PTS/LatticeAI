@@ -100,6 +100,7 @@ pub fn current_process_memory() -> Option<ProcessMemorySample> {
         cb,
         ..Default::default()
     };
+    // SAFETY: `counters` is a live PROCESS_MEMORY_COUNTERS_EX whose size is passed as `cb`; the pseudo-handle from GetCurrentProcess needs no closing.
     let read =
         unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut counters).cast(), cb) };
     (read != 0).then_some(ProcessMemorySample {

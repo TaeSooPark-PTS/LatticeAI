@@ -12,7 +12,7 @@ use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::path_name;
 use crate::surface::worker::WorkerClient;
 use crate::tools::sandbox::Workspace;
-use lattice_agent_parse::parse::pystr::{is_truthy, py_str};
+use lattice_pycompat::pystr::{is_truthy, py_str};
 
 const PREVIEWABLE_EXTENSIONS: [&str; 20] = [
     ".css",

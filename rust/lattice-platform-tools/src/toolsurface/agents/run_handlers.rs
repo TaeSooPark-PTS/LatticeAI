@@ -10,8 +10,8 @@ use lattice_agent::surface::looproutes::{body_run_scope, LoopConfig};
 use lattice_agent::surface::runbody::{finish_payload, RunBody};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
-use lattice_auth::OrderedMap;
 use lattice_harness_api::exec::Priority;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::{

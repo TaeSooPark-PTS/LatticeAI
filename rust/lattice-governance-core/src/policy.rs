@@ -50,6 +50,11 @@ impl PolicyConfig {
                 ".netrc",
                 "users.json",
                 "sessions.json",
+                "host.json",
+                "local_state.sqlite",
+                "local_state.sqlite-journal",
+                "local_state.sqlite-shm",
+                "local_state.sqlite-wal",
                 "cloud_provider.json",
                 "sso_config.json",
             ]),
@@ -689,6 +694,9 @@ mod tests {
             "~/.ssh/id_ed25519",
             "/Users/me/.ltcai/users.json",
             "/Users/me/work/.env",
+            "/Users/me/work/local_state.sqlite",
+            "/Users/me/work/local_state.sqlite-journal",
+            "/Users/me/.ltcai/host.json",
         ] {
             let read = ActionKind::FileRead { path: path.into() };
             assert_eq!(

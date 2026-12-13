@@ -101,3 +101,9 @@ These decisions are intentional product boundaries rather than open defects:
 Close a row only after the implementation and tests merge, then move it to
 **Recently Closed** and record it in the corresponding release note. Do not edit
 this file ahead of landed code.
+
+## Changes in 15.8.0
+
+On first use a SQLite transaction splits the old state into `workspace_fields` and `workspace_entries`. The `workspace_os_state` view accepts legacy reads and writes. The original rows remain in `workspace_os_legacy`. Back up before upgrading and restore that backup when reverting.
+
+Enter the input price on an approval card to estimate plan input cost and inspect the planned tool count. In the run inspector, select a trace.v2 file from the same run to replay steps and compare status, attempts and receipt counts with the current checkpoint. Replay executes no tools. Settings shows host reachability and the workspace network mode. Cloud-enabled chat can preview the outgoing context before sending.

@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -122,7 +122,7 @@ LatticeAI는 로컬 우선(Local-first) AI 워크스페이스 플랫폼입니다
 
 ## Rust 핵심 규칙
 
-- `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, 워크스페이스 테스트를 실행하고 경고와 실패가 없어야 합니다. 일반 소스 주석과 린터 억제는 금지(`npm run check:no-comments`)하되, `unsafe` FFI·`seccomp`·샌드박스 안전 경계의 `// SAFETY:` 불변식 주석과 Rust 공개 API `///`·`//!` 문서 주석만 예외적으로 허용하며 파일당 1,000줄 제한을 지킵니다.
+- `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, 워크스페이스 테스트를 실행하고 경고와 실패가 없어야 합니다. 일반 소스 주석과 린터 억제는 금지(`npm run check:no-comments`)하되, `unsafe` FFI·`seccomp`·샌드박스 안전 경계의 `// SAFETY:` 불변식 주석, Rust 공개 API `///`·`//!` 문서 주석, 코드로 표현할 수 없는 제약(플랫폼 특성, 보안상 절충)을 한 줄로 남기는 `// WHY:`(Python·셸은 `# WHY:`) 근거 주석만 예외적으로 허용하며 파일당 1,000줄 제한을 지킵니다. 모든 `unsafe {}` 블록과 `unsafe impl`에는 `// SAFETY:` 주석이 있어야 하며, 게이트는 모든 플랫폼의 `cfg` 코드에서, `clippy::undocumented_unsafe_blocks`는 호스트 타깃에서 이를 검사합니다. `// WHY:`는 이유만 적고 TODO나 코드 설명에는 쓰지 않습니다.
 - 테스트 외 Rust 코드에서는 `unwrap()`과 `expect()` 대신 타입으로 정의된 오류를 전파합니다. 새 `unsafe`는 FFI에 한정하고 경계를 검증한 뒤 최종 보고서에 이유를 명시합니다.
 - 큰 버퍼를 복제하기보다 `&T`로 빌리거나 `Arc<T>`로 공유합니다.
 - 이월 금지(Zero Deferral): 작업과 검증을 이 변경에서 완료합니다. 외부 요인으로 막히면 완료로 처리하지 말고 정확한 장애 원인을 기록합니다.
@@ -336,7 +336,7 @@ Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이�
 - 대규모 리팩터링 후 빌드 생략
 - 릴리스/버전 작업 후 오래된 현재 릴리스 문서 방치
 - 안전하지 않은 `dist/*` 배포 명령어 문서화
-- 소스 코드에 어떤 종류의 주석도 작성하지 마세요(인라인 주석, 블록 주석, 독스트링, JSDoc, `# noqa`, `# type: ignore`, `// @ts-expect-error`, `// eslint-disable` 등 린터/타입 체커 억제 지시문 포함). 항상 근본 원인이 되는 코드를 직접 수정하세요 (`npm run check:no-comments`로 강제됨).
+- 소스 코드에 어떤 종류의 주석도 작성하지 마세요(인라인 주석, 블록 주석, 독스트링, JSDoc, `# noqa`, `# type: ignore`, `// @ts-expect-error`, `// eslint-disable` 등 린터/타입 체커 억제 지시문 포함). 항상 근본 원인이 되는 코드를 직접 수정하세요 (`npm run check:no-comments`로 강제됨). 예외는 `// SAFETY:`, Rust `///`·`//!`, 한 줄짜리 `// WHY:` 근거 주석뿐입니다.
 
 ---
 
@@ -361,3 +361,9 @@ Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이�
 13. 남은 기술 부채
 14. 리스크 또는 후속 조치 항목
 15. 다음 권장 리팩터링
+
+## 15.8.0 변경 사항
+
+저장소에서 `npm ci`를 실행하면 Rust 계약 조각에서 OpenAPI 명세와 타입을 만듭니다. 계약을 수정한 뒤 `npm run frontend:openapi`를 실행하세요. 패키징과 화면 검사 전에 `npm run build:assets`를 실행합니다. 생성 파일은 커밋하지 않습니다.
+
+멀티 에이전트 실행 시 목표와 함께 참조 문구를 입력합니다. 실행 모델에 이 문구가 전달됩니다. 검증자가 인용한 빌더 답변의 모든 주장을 로컬 근거 엔진이 확인해야 출처 배지가 표시됩니다. 참조 문구의 진위는 사용자가 확인해야 합니다. 근거가 없거나 숫자가 다르면 검토가 필요합니다.

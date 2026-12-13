@@ -27,6 +27,28 @@ The Windows job builds without bundling, signs the application, bundles the sign
 
 Dependency Audit publishes CycloneDX inventories for both Cargo lockfiles and the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
 
+## v15.8.0 — Verified Runtime & Studio (2026-12-13)
+
+Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.
+
+Supply a reference passage with the multi-agent goal. The run model receives that passage. The source badge requires the verifier to cite the builder and the local grounding engine to support every detected claim in the builder answer. Check the authenticity of the reference yourself. Missing evidence or conflicting numbers require review.
+
+Enter the input price on an approval card to estimate plan input cost and inspect the planned tool count. In the run inspector, select a trace.v2 file from the same run to replay steps and compare status, attempts and receipt counts with the current checkpoint. Replay executes no tools. Settings shows host reachability and the workspace network mode. Cloud-enabled chat can preview the outgoing context before sending.
+
+Printed Korean scans use the bundled [PP-OCRv5 recognizer](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean). The host checks the SHA-256 of both model and dictionary before local inference. Upload a horizontal PNG or JPEG scan, or a scanned PDF with one JPEG per page. Processing covers up to eight eligible PDF pages and 64 text lines per page. Review complex layouts and low-confidence results manually.
+
+Explain Selection sends the filename and selection to the authenticated `/agents/api/code/outline` endpoint. Rust parses the selection with the matching grammar. The chat prompt requests inline citations using those line ranges. Check model-generated line references against the original text.
+
+Download a diagnostic report in Studio to inspect cache counters and recent redacted logs. Review the report before sharing it. HNSW now locks and updates graphs independently.
+
+On first use a SQLite transaction splits the old state into `workspace_fields` and `workspace_entries`. The `workspace_os_state` view accepts legacy reads and writes. The original rows remain in `workspace_os_legacy`. Back up before upgrading and restore that backup when reverting.
+
+On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser EXTENSION_ID`. This registers a Native Messaging host for that ID alone. Without a saved port the extension reads the loopback port and installation token from `~/.ltcai/host.json` on each connection. Click **Save connection** to grant access. The discovered token stays out of browser storage. A manually saved port takes precedence.
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.8.0.md).
+
+Build artifacts — `dist/ltcai-15.8.0-py3-none-any.whl`, `dist/ltcai-15.8.0.tar.gz`, `ltcai-15.8.0.tgz`, `dist/ltcai-15.8.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.8.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.8.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.8.0_x64_en-US.msi`.
+
 ## v15.7.0 — Verified Runtime & Studio (2026-12-13)
 
 - Release CI, npm host provisioning & Linux crate coverage: `scripts/verify_release_ci.mjs` proves exact checkout tree-SHA identity, PR head/merge-base, and complete CI job attempts before tagging or CD publication; `scripts/postinstall.mjs` and `bin/ltcai.js` use a centralized 5-target matrix, signed host manifests, versioned caches, and custom-binary preservation; `.github/workflows/ci.yml` enforces 52/52 Rust workspace crate coverage via `scripts/check_rust_ci.mjs`; and `.github/workflows/dependency-audit.yml` generates CycloneDX SBOMs for Rust, Tauri, and VS Code extension dependencies alongside hardened Windows installer signing/verification steps in `.github/workflows/release.yml`.

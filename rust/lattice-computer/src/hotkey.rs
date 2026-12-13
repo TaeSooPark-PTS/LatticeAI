@@ -29,6 +29,7 @@ struct TapContext {
 
 struct LoopHandle(CFRunLoopRef);
 
+// SAFETY: CFRunLoopRef is only used from other threads to call CFRunLoopStop, which Apple documents as thread-safe.
 unsafe impl Send for LoopHandle {}
 
 extern "C" fn on_event(
@@ -40,16 +41,20 @@ extern "C" fn on_event(
     if info.is_null() {
         return event;
     }
+    // SAFETY: `info` is the `Arc<TapContext>` pointer passed to CGEventTapCreate, and `run_tap` keeps that Arc alive until the tap is invalidated, so the reference is valid for this callback.
     let context = unsafe { &*(info as *const TapContext) };
     if kind == ffi::EVENT_TAP_DISABLED_BY_TIMEOUT || kind == ffi::EVENT_TAP_DISABLED_BY_USER {
         let port = context.port.load(Ordering::SeqCst);
         if !port.is_null() {
+            // SAFETY: `port` is the live tap port published by `run_tap`, which clears it before invalidating the tap.
             unsafe { ffi::CGEventTapEnable(port.cast(), true) };
         }
         return event;
     }
     if kind == ffi::EVENT_KEY_DOWN && !event.is_null() {
+        // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
         let code = unsafe { ffi::CGEventGetIntegerValueField(event, ffi::FIELD_KEYBOARD_KEYCODE) };
+        // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
         let flags = unsafe { ffi::CGEventGetFlags(event) };
         context.switch.on_key(&context.chord, code as u16, flags);
     }
@@ -58,6 +63,7 @@ extern "C" fn on_event(
 
 fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandle>>) {
     let info = Arc::as_ptr(&context) as *mut c_void;
+    // SAFETY: `info` points at the TapContext kept alive by `context` until after the tap is invalidated at the end of this function, and `on_event` matches the CGEventTapCallBack signature.
     let port = unsafe {
         ffi::CGEventTapCreate(
             ffi::SESSION_EVENT_TAP,
@@ -76,8 +82,10 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
         return;
     }
     context.port.store(port as *mut c_void, Ordering::SeqCst);
+    // SAFETY: `port` is a non-null tap port owned by this function; the default allocator is always valid.
     let source = unsafe { CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0) };
     if source.is_null() {
+        // SAFETY: `port` is owned here and is invalidated and released exactly once on this early-return path.
         unsafe {
             CFMachPortInvalidate(port);
             CFRelease(port as *const c_void);
@@ -87,15 +95,19 @@ fn run_tap(context: Arc<TapContext>, ready: mpsc::Sender<HarnessResult<LoopHandl
         )));
         return;
     }
+    // SAFETY: `CFRunLoopGetCurrent` takes no arguments and returns this thread's run loop without transferring ownership.
     let run_loop = unsafe { CFRunLoopGetCurrent() };
+    // SAFETY: `run_loop` is this thread's run loop and `source`/`port` are live objects owned by this function.
     unsafe {
         CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
         ffi::CGEventTapEnable(port, true);
     }
     if ready.send(Ok(LoopHandle(run_loop))).is_ok() {
+        // SAFETY: The run loop belongs to this thread and has the tap source attached; it returns when HotkeyGuard stops it.
         unsafe { CFRunLoopRun() };
     }
     context.port.store(ptr::null_mut(), Ordering::SeqCst);
+    // SAFETY: The run loop has stopped and the port was unpublished, so no callback can observe `port`; `source` and `port` are each released exactly once.
     unsafe {
         ffi::CGEventTapEnable(port, false);
         CFMachPortInvalidate(port);
@@ -116,6 +128,7 @@ impl Drop for HotkeyGuard {
             return;
         };
         for _ in 0..STOP_ATTEMPTS {
+            // SAFETY: `run_loop` belongs to the tap thread, which is still alive (it is joined below), and CFRunLoopStop is thread-safe.
             unsafe { CFRunLoopStop(self.run_loop.0) };
             if thread.is_finished() {
                 let _ = thread.join();

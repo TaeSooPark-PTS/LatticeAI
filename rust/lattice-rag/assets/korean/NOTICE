@@ -1,0 +1,5 @@
+Korean PP-OCRv5 mobile recognition, PaddleOCR contributors.
+ONNX conversion by Monkt, Apache License 2.0.
+Unmodified rec.onnx and dict.txt from
+https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean
+The runtime checks both files before inference. The raster test fixture is local.

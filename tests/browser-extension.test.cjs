@@ -49,13 +49,13 @@ function runCapture(text, selectedText = "", opts = {}) {
   return vm.runInNewContext(captureSource, context);
 }
 
-test("browser extension defaults to the Lattice runtime port", () => {
-  assert.equal(DEFAULT_PORT, 4825);
-  assert.match(popupHtml, /id="port"[^>]*value="4825"/);
+test("browser extension requires a discovered or explicit port", () => {
+  assert.equal(DEFAULT_PORT, "");
+  assert.doesNotMatch(popupHtml, /id="port"[^>]*value="4825"/);
   assert.equal(normalizePort("4825"), 4825);
-  assert.equal(normalizePort("0"), 4825);
-  assert.equal(normalizePort("70000"), 4825);
-  assert.equal(normalizePort("not-a-port"), 4825);
+  assert.equal(normalizePort("0"), "");
+  assert.equal(normalizePort("70000"), "");
+  assert.equal(normalizePort("not-a-port"), "");
 });
 
 test("the browser runtime injects the byte-safe capture asset", () => {
@@ -559,5 +559,39 @@ test("MV3 worker registers context actions, keyboard commands, and periodic appr
     const icon = fs.readFileSync(path.join(extension, manifest.icons[size]));
     assert.equal(icon.readUInt32BE(16), size);
     assert.equal(icon.readUInt32BE(20), size);
+  }
+});
+
+test("native discovery is scoped to one Chrome ID and one loopback origin", async (t) => {
+  const { install, discover } = require("../bin/browser-host.cjs");
+  const home = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "lattice-browser-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  assert.throws(() => install("*", home, "linux"));
+  const id = "a".repeat(32);
+  install(id, home, "linux");
+  const manifest = JSON.parse(fs.readFileSync(path.join(home, ".config/google-chrome/NativeMessagingHosts/ai.lattice.discovery.json")));
+  const origin = `chrome-extension://${id}/`;
+  assert.deepEqual(manifest.allowed_origins, [origin]);
+  const file = path.join(home, "host.json");
+  const record = { schema: "lattice.host.v1", port: 7865, token: "test", origin: "http://127.0.0.1:7865" };
+  fs.writeFileSync(file, JSON.stringify(record));
+  const body = Buffer.from(JSON.stringify({ action: "discover" }));
+  const header = Buffer.alloc(4);
+  header.writeUInt32LE(body.length);
+  const reply = require("node:child_process").execFileSync(process.execPath, [manifest.path, origin], {
+    input: Buffer.concat([header, body]), env: { ...process.env, LATTICEAI_HOST_DISCOVERY: file }, timeout: 5000,
+  });
+  assert.equal(reply.readUInt32LE(), reply.length - 4);
+  const host = JSON.parse(reply.subarray(4));
+  assert.deepEqual(host, { port: 7865, token: "test" });
+  const api = {
+    storage: { local: { get: async () => ({}) } },
+    i18n: { getUILanguage: () => "en" },
+    runtime: { sendNativeMessage: async () => host },
+  };
+  assert.deepEqual(await require("../browser-extension/runtime.js").loadSettings(api), { ...host, language: "en", native: true });
+  for (const change of [{ origin: "http://example.org:7865" }, { port: 1 }, { token: null }, { schema: "unknown" }]) {
+    fs.writeFileSync(file, JSON.stringify({ ...record, ...change }));
+    assert.equal(discover(file), null);
   }
 });

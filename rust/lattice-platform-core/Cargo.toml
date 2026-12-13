@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-store = { workspace = true }
 lattice-platform-state.workspace = true
@@ -39,4 +40,5 @@ tempfile = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

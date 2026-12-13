@@ -5,17 +5,18 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine-sys", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-harness-support", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
+members = ["lattice-base", "lattice-pycompat", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine-sys", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-api-brain", "lattice-api-memory", "lattice-retrieval-eval", "lattice-gateway-core", "lattice-supervisor", "lattice-harness-support", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat-core", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
 # guarded by tests/unit/test_version_consistency.py.
-version = "15.7.0"
+version = "15.8.0"
 edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
 lattice-base = { path = "lattice-base" }
+lattice-pycompat = { path = "lattice-pycompat" }
 lattice-store = { path = "lattice-store" }
 lattice-inference = { path = "lattice-inference" }
 lattice-hnsw = { path = "lattice-hnsw" }
@@ -69,6 +70,8 @@ lattice-computer = { path = "lattice-computer" }
 lattice-ipc = { path = "lattice-ipc" }
 lattice-sys = { path = "lattice-sys" }
 serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
 serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-core
 # carries a unit test that creates a trigram fts5 table and fails loudly if
@@ -132,3 +135,4 @@ rc_buffer = "warn"
 inefficient_to_string = "warn"
 format_collect = "warn"
 trivially_copy_pass_by_ref = "warn"
+undocumented_unsafe_blocks = "warn"

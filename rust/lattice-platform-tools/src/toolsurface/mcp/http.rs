@@ -2,8 +2,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::{AuthState, Identity, OrderedMap};
+use lattice_auth::{AuthState, Identity};
 use lattice_base::messages;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub(crate) fn now_iso_seconds() -> String {

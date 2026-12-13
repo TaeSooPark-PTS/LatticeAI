@@ -133,6 +133,23 @@ async function waitForHealth(url, timeoutMs = 120000) {
   throw new Error(`Timed out waiting for ${url}/health: ${lastError}`);
 }
 
+async function readInstallToken(path, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) {
+      try {
+        const record = JSON.parse(readFileSync(path, "utf8"));
+        if (record.schema === "lattice.host.v1") return record.token || null;
+      } catch {
+        await delay(100);
+        continue;
+      }
+    }
+    await delay(100);
+  }
+  return null;
+}
+
 function stop(child) {
   return new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) {
@@ -164,10 +181,12 @@ async function main() {
   let exitCode = 1;
   try {
     await waitForHealth(baseUrl);
-    console.log("[e2e] sidecar healthy — running Playwright");
+    const token = await readInstallToken(join(sandbox.home, ".ltcai", "host.json"));
+    console.log(`[e2e] sidecar healthy — running Playwright (${token ? "paired" : "no install token"})`);
     const playwrightEnv = {
       ...process.env,
       LTCAI_E2E_BASE_URL: baseUrl,
+      ...(token ? { LTCAI_E2E_TOKEN: token } : {}),
     };
     const playwright = spawn(
       "npx",

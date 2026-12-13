@@ -4,15 +4,15 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.7.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.8.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.7.x (최신) | 지원 |
+| 15.8.x (최신) | 지원 |
 | 15.6.x | 지원 |
 | 15.5.x | 지원 |
 | 15.4.x | 지원 |
@@ -64,7 +64,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
 
 - `rust/lattice-ipc/src/` — Unix에서는 피어 인증 비공개 소켓, Windows에서는 프로세스 내부 프레임 스트림을 사용합니다. 역할별 운영체제 프로세스를 보장하지 않습니다.
-- `rust/lattice-sandbox/src/`와 `rust/lattice-harness/src/sandbox.rs` — macOS는 Seatbelt, Linux는 봉인된 `memfd`로 전달하는 seccomp-bpf 필터와 bubblewrap, Windows는 일시 중지 생성·결과를 확인하는 작업 할당·실행별 AppContainer를 갖춘 Job Object에서 코드를 실행합니다. `GovernedSandbox`는 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고, 적용된 격리와 분류된 위반을 보고합니다. [코드 샌드박스](SANDBOX.md)를 참고하세요.
+- `rust/lattice-sandbox/src/`와 `rust/lattice-harness/src/sandbox.rs` — macOS는 Seatbelt, Linux는 봉인된 `memfd`로 전달하는 seccomp-bpf 필터와 bubblewrap, Windows는 일시 중지 생성·결과를 확인하는 작업 할당·실행별 AppContainer를 갖춘 Job Object에서 코드를 실행합니다. `GovernedSandbox`는 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고, 적용된 격리와 분류된 위반을 보고합니다. macOS에서는 메타데이터 읽기(`stat`)도 실행 자신의 루트와 그 상위 디렉터리로 제한됩니다(15.8.0). [코드 샌드박스](SANDBOX.md)를 참고하세요.
 
 ### 기본 보안 설정
 
@@ -76,7 +76,10 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 | 세션 TTL | 24시간 슬라이딩 | 비활성 세션 자동 만료 |
 | 비밀번호 해싱 | 버전화 `$scrypt$` | `Result` 반환 `hash_password`(`$scrypt$n=14,r=8,p=1$...`), 레거시 `{salt}:{key}` 검증 호환 유지 |
 | 레이트 리미팅 | 상한 인메모리(`10,000` 키) | 만료 우선·최고령 축출, 뮤텍스 포이즈닝 복구, `check_ip`/`enforce` 통합 HTTP `429` + `Retry-After` |
-| CSRF 보호 | 엄격 Origin 가드 | 구조화된 `CsrfReason` 열거형(`csrf.rs`) 및 중앙 영문 오류 상수(`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
+| Host 헤더 | 모든 경로에서 허용 목록 검사 | 봉인된 라우터는 `localhost`, IP 리터럴, 바인드 이름, 신뢰 Origin의 호스트, `LATTICEAI_ALLOWED_HOSTS`만 응답합니다. 그 밖의 `Host`는 `421 host_not_allowed`로 거부되어 DNS 리바인딩을 막습니다 |
+| 설치별 토큰 | 로컬 소유자 모드의 데스크톱 앱과 `ltcai serve`에서 필수 | `<data_dir>/install_token`(`0600`)의 256비트 토큰을 포트와 함께 `~/.ltcai/host.json`에 게시합니다. 앱 셸, 정적 자산, 헬스 프로브를 제외한 모든 경로는 `Authorization: Bearer`, `X-Lattice-Token`, 또는 `SameSite=Strict` 페어링 쿠키가 필요합니다. `LATTICEAI_LOCAL_TOKEN=off`는 신뢰할 수 있는 단일 사용자 환경에서만 사용하세요 |
+| CSRF 보호 | 단순 요청 + Origin 가드 | Bearer 인증이 없는 모든 `POST`/`PUT`/`PATCH`/`DELETE`는 JSON이거나, `X-Lattice-Client` 헤더가 있거나, 신뢰된 동일 사이트 `Origin`에서 와야 합니다. 쿠키 기반 요청은 그다음 Origin 검사도 통과해야 합니다. 구조화된 `CsrfReason` 열거형(`csrf.rs`)과 중앙 영문 오류 상수(`messages.rs`) |
+| MLX 워커 | 토큰 필수, 루프백 포트 `4826` | 슈퍼바이저가 실행마다 `LATTICEAI_WORKER_TOKEN`을 생성합니다. 워커는 토큰 없는 모든 호출을 거부하며(`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1`은 개발 전용 해제 옵션), Lattice/Hugging Face 캐시 또는 `LATTICEAI_MODEL_DIRS` 아래의 모델만 로드합니다 |
 | 데스크톱 Tauri 포트 & CSP | 제한된 루프백 범위 (`127.0.0.1:4825..=4834`) | 프로덕션 빌드는 `4825`를 우선 사용하되 충돌 시 `4825..=4834` 10개 명시 오리진(`tauri.conf.json` CSP 및 `capabilities/default.json`, `'unsafe-inline'`·와일드카드 없음) 내에서만 폴백 |
 | 관리형 llama.cpp 엔진 | 루프백, 무작위 포트, 실행별 키 | 호스트는 `llama-server`를 `127.0.0.1`의 빈 포트에서 시작하고, 256비트 무작위 키를 명령행이 아닌 `LLAMA_API_KEY`로 넘긴다. 매니페스트나 SHA-256이 맞지 않는 고정 빌드는 실행하지 않는다. `--api-key`를 지원하지 않는 빌드도 실행하지 않는다 |
 | API 키 저장 | OS 키링(`KeychainSecretStore`) 및 `0600` 원자적 폴백 | 인증 가드된 `POST/DELETE /api/cloud/config`로 관리하며, 비밀 원문은 로그나 API 응답에 절대 노출하지 않음 |
@@ -95,6 +98,15 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - `sessions.json`의 유일한 쓰기 주체는 `lattice-auth`이며, Python 워커는 `mtime_ns`/`size` 변경 시(초당 1회 스로틀링) 재조회하여 부팅 후 로그인도 안전하게 인식합니다.
 - POSIX 파일시스템에서 로컬 데이터 디렉터리는 `0700`, 원자적 JSON/세션 파일은 `0600` 권한으로 생성됩니다.
 - `rust/lattice-auth/src/csrf.rs`는 구조화된 `CsrfReason` 열거형과 `rust/lattice-auth/src/messages.rs`의 상수(`CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`)로 바이트 단위 일관된 HTTP `403` 응답을 반환합니다.
+- 15.8.0부터 가드는 **쿠키 없는** 교차 사이트 "단순" 요청(`X-Lattice-Client` 헤더도 신뢰 `Origin`도 없는 `text/plain`, 폼, multipart 본문)을 `unmarked-simple-request` 사유로 거부합니다. 이전 릴리스는 로컬 소유자 모드에서 위조할 세션 쿠키가 없다는 이유로 이런 요청을 통과시켰습니다. 그래서 어떤 사이트의 페이지든 `fetch(..., {mode: "no-cors"})`로 `/api/cloud/config`에 `POST`해 클라우드 송신 대상을 공격자 엔드포인트로 바꿀 수 있었습니다. 저장된 키는 새 엔드포인트로 다시 전송되지 않았지만(`lattice-chat/src/cloud/keyref.rs`), 이후 클라우드 턴의 프롬프트는 전송될 수 있었습니다. 이제 클라우드 `base_url`은 루프백 서버가 아니면 `https://`여야 하며, 자격 증명이나 프래그먼트를 포함할 수 없습니다.
+
+### 로컬 프런트 도어 (15.8.0)
+
+루프백 호스트는 이 컴퓨터의 모든 프로세스와 모든 브라우저 탭이 접근할 수 있으므로, 더 이상 "localhost만 연결할 수 있다"는 가정에 의존하지 않습니다.
+
+1. **Host 허용 목록**(`rust/lattice-host/src/gateway/host_guard.rs`)은 봉인된 `HarnessRouter`의 가장 바깥 계층입니다. `Host`가 이 컴퓨터가 아닌 요청은 어떤 핸들러, 메트릭 수집, 워커 프록시보다 먼저 `421`로 거부됩니다. 외부 접근이 가능한 배포(비루프백 바인드 또는 `LATTICEAI_MODE=public`)는 이미 인증을 요구하므로, `LATTICEAI_ALLOWED_HOSTS`로 목록을 고정하지 않는 한 모든 호스트 이름을 받습니다.
+2. **설치별 토큰**(`rust/lattice-auth/src/install_token.rs`). 데스크톱 앱과 `ltcai serve`는 `LATTICEAI_LOCAL_TOKEN`의 기본값을 `required`로 둡니다. 토큰은 `O_EXCL` 방식으로 한 번 생성되어 `0600`으로 저장되고 상수 시간으로 비교됩니다. `~/.ltcai/host.json`(`lattice.host.v1`, `0600`)은 CLI와 VS Code 확장을 위해 포트와 함께 토큰을 게시하며, 정상 종료 시 파일을 제거합니다. 브라우저는 `/app?lattice_token=…`으로 페어링합니다. 이 요청은 `HttpOnly`, `SameSite=Strict` 쿠키와 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`를 담아 `/app`으로 `303` 응답합니다. `ltcai open`은 토큰을 프로세스 인자에 두지 않고 비공개 리디렉션 파일로 이 과정을 수행합니다.
+3. **포스처** — 제품 표면이 마운트되면 네이티브 `/host/*`, `/rust/*` 레인은 호스트 자체의 인증 상태로 열림/닫힘을 판단합니다. MLX 워커의 `/health`는 연산 프로세스를 설명할 뿐, 누가 호스트에 접근할 수 있는지를 말하지 않습니다. 15.8.0 이전에는 워커가 실행 중이면 이 레인들이 `401`을 반환했습니다.
 - 초대 인증은 HMAC 서명, 만료 시간 제한, 서버 바인딩을 적용합니다.
 
 ### 파일, 워크스페이스 및 아카이브 안전성
@@ -164,3 +176,9 @@ Lattice AI를 `localhost` 외부에 노출할 경우:
 - 신뢰된 로컬 관리자는 Lattice AI 외부에서 로컬 파일과 프로세스 메모리를 검사할 수 있습니다.
 - 네이티브 ONNX 모델 파일은 설치·로드 시 SHA-256으로 검증합니다. 질의 중에는 모델을 내려받지 않으며, 이미지 인덱스는 소유자 범위로 분리합니다.
 - Linux 데스크톱의 Tauri 2.13과 대화상자 플러그인 2.9.0은 GTK 0.19 및 glib 0.22.11을 사용해 GHSA-wrw7-89jp-8q8g의 영향 범위를 벗어납니다.
+
+## 15.8.0 변경 사항
+
+Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-browser EXTENSION_ID`를 실행하세요. 이 명령은 해당 ID만 허용하는 Native Messaging 호스트를 등록합니다. 저장된 포트가 없으면 확장은 시작할 때마다 `~/.ltcai/host.json`에서 루프백 포트와 설치 토큰을 읽습니다. **연결 설정 저장**을 눌러 접근을 허용하세요. 자동 검색 토큰은 브라우저 저장소에 복사하지 않습니다. 수동으로 저장한 포트가 우선합니다.
+
+사용자, 세션, 초대, 권한, 훅, 에이전트, MCP, SSO, VPC 및 퍼널 상태는 비공개 `local_state.sqlite`의 버전별 행에 저장됩니다. 기존 JSON은 최초 읽기에서 가져오고 쓰기 시 호환용 복사본을 유지합니다. 세션 토큰은 해시 처리 후 저장합니다. 이 데이터베이스에는 인증 정보가 있어 공유용 Brain 내보내기에 포함하지 않습니다. 복구하려면 호스트를 종료한 뒤 데이터 디렉터리 전체를 백업하고 함께 복원하세요.

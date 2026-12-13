@@ -383,7 +383,7 @@ fn from_file(data_dir: &Path, input: &ResolveInput) -> FileResolution {
                     FileResolution::Configured(CloudProvider::api_key(adapter, provider))
                 }
                 Err(error) => {
-                    eprintln!("lattice-chat: cloud provider unavailable: {error}");
+                    tracing::warn!("cloud provider unavailable: {error}");
                     FileResolution::Absent
                 }
             }
@@ -522,7 +522,7 @@ fn from_env_key(input: &ResolveInput) -> Option<CloudProvider> {
         .clone()
         .unwrap_or_else(|| DEFAULT_CLOUD_MODEL.to_string());
     let adapter = OpenAiCompatibleAdapter::from_parts(api_key, base_url, model.clone())
-        .inspect_err(|error| eprintln!("lattice-chat: cloud provider unavailable: {error}"))
+        .inspect_err(|error| tracing::warn!("cloud provider unavailable: {error}"))
         .ok()?;
     Some(CloudProvider {
         mode: CloudMode::ApiKey,

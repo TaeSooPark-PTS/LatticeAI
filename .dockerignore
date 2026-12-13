@@ -41,6 +41,7 @@ chat_history.json
 telegram_chats.json
 codex_telegram_state.json
 sessions.json
+local_state.sqlite*
 users.json
 audit_log.json
 sso_config.json
@@ -81,3 +82,7 @@ playwright-report
 test-results
 vercel-static
 coverage
+
+rust/target
+rust/fixtures/*-shm
+rust/fixtures/*-wal

@@ -9,9 +9,9 @@ use axum::routing::get;
 use axum::Router;
 use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
-use lattice_auth::pyjson::{dumps_indent2, OrderedMap};
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
+use lattice_pycompat::pyjson::{dumps_indent2, OrderedMap};
 use lattice_store::tables::state_files;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -226,7 +226,7 @@ impl ModeStore {
     }
 
     fn read(&self) -> OrderedMap {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        let Ok(text) = lattice_store::local_state::read(&self.path) else {
             return self.empty();
         };
         let Ok(data) = serde_json::from_str::<OrderedMap>(&text) else {
@@ -249,7 +249,7 @@ impl ModeStore {
         let Ok(text) = dumps_indent2(data) else {
             return;
         };
-        atomic::write_text(&self.path, &text);
+        atomic::write_state(&self.path, &text);
     }
 
     fn resolve_from(

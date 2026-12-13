@@ -324,7 +324,7 @@ export function BrainConversation({
               </div>
 
               {modelReady ? null : <ModelMissingNotice language={language} />}
-              <CloudBoundaryHint language={language} />
+              <CloudBoundaryHint language={language} draft={draft} />
               {feedbackNotice}
               <BrainComposer
                 language={language}
@@ -357,7 +357,7 @@ export function BrainConversation({
 
                 <div className="brain-writing-desk">
                   <div className="brain-composer-wrapper">
-                    <CloudBoundaryHint language={language} />
+                    <CloudBoundaryHint language={language} draft={draft} />
                     <BrainComposer
                       language={language}
                       draft={draft}

@@ -1,5 +1,5 @@
 use super::*;
-use lattice_agent_parse::parse::pystr::char_slice;
+use lattice_pycompat::pystr::char_slice;
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

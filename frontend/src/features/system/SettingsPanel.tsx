@@ -12,6 +12,7 @@ import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import { BackupHealthView, HealthView, StorageView } from "./SystemViews";
 import { useSettingsPanel } from "./hooks/useSystemPanels";
+import { DiagnosticsExportCard } from "./DiagnosticsExportCard";
 import { VaultExportCard } from "./VaultExportCard";
 
 export function SettingsPanel() {
@@ -104,6 +105,7 @@ export function SettingsPanel() {
         {(data) => <StorageView data={data as Record<string, unknown>} mode={mode} language={language} />}
       </DataPanel>
       <VaultExportCard />
+      <DiagnosticsExportCard />
       {mode === "basic" ? null : (
         <DataPanel title={t(language, "system.backup.health")} result={backupHealth.data}>
           {(data) => <BackupHealthView data={data as Record<string, unknown>} />}

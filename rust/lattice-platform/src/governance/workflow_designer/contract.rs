@@ -1,4 +1,4 @@
-use lattice_auth::pyjson::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::time::now_iso;

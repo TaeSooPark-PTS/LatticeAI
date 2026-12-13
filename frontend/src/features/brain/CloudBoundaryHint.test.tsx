@@ -98,3 +98,20 @@ describe("CloudBoundaryHint", () => {
     expect(screen.getByLabelText(t("en", "brain.cloud.localOnly.aria"))).toBeTruthy();
   });
 });
+
+it("previews the current turn, blocks, and unavailable results without submitting chat", async () => {
+  useConversationSession.getState().setPreferLocalOnly(false);
+  const preview = vi.fn()
+    .mockResolvedValueOnce(ok({ allows_cloud: true, compact_preview: "Snippet" }))
+    .mockResolvedValueOnce(ok({ allows_cloud: true, would_block: "Policy" }))
+    .mockResolvedValueOnce(fail("offline", {}));
+  renderPage(<CloudBoundaryHint language="en" draft="hello" />, {
+    api: { networkBoundary: ok({ allows_cloud: true }), previewCloudContext: preview },
+  });
+  const button = await screen.findByText("Preview cloud context for this message");
+  for (const value of ["Snippet", "Policy", "No cloud preview available."]) {
+    fireEvent.click(button);
+    expect(await screen.findByText(value)).toBeVisible();
+  }
+  expect(preview).toHaveBeenCalledWith("hello");
+});

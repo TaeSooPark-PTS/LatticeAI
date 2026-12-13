@@ -11,11 +11,13 @@ import { asRecord, formatStreamMetrics, type ApiData, type RecommendedModel } fr
 export type InstallStage = "idle" | "install" | "download" | "validate" | "load" | "done" | "error";
 
 export function InstallScreen({
+  startNow = false,
   model,
   onBack,
   onComplete,
   onLater,
 }: {
+  startNow?: boolean;
   model: RecommendedModel;
   onBack: () => void;
   onComplete: () => void;
@@ -35,6 +37,14 @@ export function InstallScreen({
   const statusText = t(language, `flow.install.stage.${stage}`, { defaultValue: message });
   const activeFallbackRepo = metrics.fallbackRepo || model.loadId;
   const showFallbackNotice = Boolean(metrics.gatedFallback || model.gatedFallback);
+
+  const requested = React.useRef(startNow && model.supported);
+  React.useEffect(() => {
+    if (requested.current) {
+      requested.current = false;
+      void start();
+    }
+  });
 
   function cancelInstall() {
     cancelledRef.current = true;

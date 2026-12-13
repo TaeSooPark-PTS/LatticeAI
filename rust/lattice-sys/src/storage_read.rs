@@ -143,6 +143,7 @@ fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
     use std::os::fd::AsRawFd;
 
     let file = File::open(path)?;
+    // SAFETY: `file` owns the descriptor for the duration of the call; F_NOCACHE only toggles a caching hint on it.
     let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_NOCACHE, 1) };
     Ok((file, rc != -1))
 }
@@ -160,6 +161,7 @@ fn open_uncached(path: &Path) -> io::Result<(File, bool)> {
         Ok(file) => Ok((file, true)),
         Err(_) => {
             let file = File::open(path)?;
+            // SAFETY: `file` owns the descriptor for the duration of the call; posix_fadvise only records an advisory hint.
             let rc =
                 unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
             Ok((file, rc == 0))

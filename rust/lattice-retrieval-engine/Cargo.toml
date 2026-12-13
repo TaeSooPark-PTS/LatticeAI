@@ -22,4 +22,5 @@ sha2 = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

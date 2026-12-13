@@ -19,6 +19,7 @@ const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Sendable<T>(T);
 
+// SAFETY: Sendable only carries retained Objective-C objects and CG images across the completion-handler channel; the receiver takes sole ownership and the sender never touches them again.
 unsafe impl<T> Send for Sendable<T> {}
 
 fn backend(detail: impl Into<String>, transient: bool) -> HarnessError {
@@ -38,10 +39,12 @@ fn ns_string(object: *mut AnyObject) -> String {
     if object.is_null() {
         return String::new();
     }
+    // SAFETY: `object` is a non-null NSString-compatible object; `UTF8String` returns a pointer it keeps alive while `object` lives.
     let utf8: *const c_char = unsafe { msg_send![object, UTF8String] };
     if utf8.is_null() {
         return String::new();
     }
+    // SAFETY: `utf8` is a non-null NUL-terminated string owned by `object`, which outlives this borrow; it is copied immediately.
     unsafe { CStr::from_ptr(utf8) }
         .to_string_lossy()
         .into_owned()
@@ -51,6 +54,7 @@ fn error_text(error: *mut AnyObject) -> String {
     if error.is_null() {
         return "no result and no error".to_string();
     }
+    // SAFETY: `error` is a non-null NSError, which always answers `localizedDescription`.
     let description: *mut AnyObject = unsafe { msg_send![error, localizedDescription] };
     ns_string(description)
 }
@@ -70,12 +74,14 @@ fn shareable_content() -> HarnessResult<Retained<AnyObject>> {
     let content_class = class(c"SCShareableContent")?;
     let (sender, receiver) = mpsc::channel();
     let block = RcBlock::new(move |content: *mut AnyObject, error: *mut AnyObject| {
+        // SAFETY: `content` is either null or a live SCShareableContent the framework passes in; retaining it takes our own reference.
         let result = match unsafe { Retained::retain(content) } {
             Some(content) => Ok(Sendable(content)),
             None => Err(error_text(error)),
         };
         let _ = sender.send(result);
     });
+    // SAFETY: `content_class` is SCShareableContent and the block matches the completion handler's (content, error) signature; the block is copied by the callee.
     unsafe {
         let _: () = msg_send![content_class, getShareableContentWithCompletionHandler: &*block];
     }
@@ -83,17 +89,21 @@ fn shareable_content() -> HarnessResult<Retained<AnyObject>> {
 }
 
 fn array_items(array: &AnyObject) -> Vec<*mut AnyObject> {
+    // SAFETY: `array` is a live NSArray, which always answers `count`.
     let count: usize = unsafe { msg_send![array, count] };
     (0..count)
+        // SAFETY: `index` is below the array's count, so `objectAtIndex:` returns a live element borrowed from the array.
         .map(|index| unsafe { msg_send![array, objectAtIndex: index] })
         .collect()
 }
 
 fn find_display(content: &AnyObject, display_id: u32) -> HarnessResult<*mut AnyObject> {
+    // SAFETY: `content` is a live SCShareableContent whose `displays` returns an NSArray of SCDisplay.
     let displays: Retained<AnyObject> = unsafe { msg_send![content, displays] };
     array_items(&displays)
         .into_iter()
         .find(|display| {
+            // SAFETY: Each item is an SCDisplay borrowed from the retained array, which answers `displayID`.
             let id: u32 = unsafe { msg_send![*display, displayID] };
             id == display_id
         })
@@ -101,10 +111,12 @@ fn find_display(content: &AnyObject, display_id: u32) -> HarnessResult<*mut AnyO
 }
 
 fn find_application(content: &AnyObject, bundle_id: &str) -> HarnessResult<*mut AnyObject> {
+    // SAFETY: `content` is a live SCShareableContent whose `applications` returns an NSArray of SCRunningApplication.
     let applications: Retained<AnyObject> = unsafe { msg_send![content, applications] };
     array_items(&applications)
         .into_iter()
         .find(|application| {
+            // SAFETY: Each item is an SCRunningApplication borrowed from the retained array, which answers `bundleIdentifier`.
             let identifier: *mut AnyObject = unsafe { msg_send![*application, bundleIdentifier] };
             ns_string(identifier) == bundle_id
         })
@@ -115,13 +127,17 @@ fn content_filter(content: &AnyObject, plan: &GrabPlan) -> HarnessResult<Retaine
     let display = find_display(content, plan.display.display_id)?;
     let array_class = class(c"NSArray")?;
     let filter_class = class(c"SCContentFilter")?;
+    // SAFETY: `array_class` is NSArray, whose `array` returns an autoreleased empty array retained by `Retained`.
     let empty: Retained<AnyObject> = unsafe { msg_send![array_class, array] };
+    // SAFETY: `filter_class` is SCContentFilter and `alloc` returns an uninitialised instance that is initialised just below.
     let allocated: Allocated<AnyObject> = unsafe { msg_send![filter_class, alloc] };
     let filter: Option<Retained<AnyObject>> = match &plan.app_bundle_id {
         Some(bundle_id) => {
             let application = find_application(content, bundle_id)?;
+            // SAFETY: `application` is a live SCRunningApplication borrowed from the retained content.
             let applications: Retained<AnyObject> =
                 unsafe { msg_send![array_class, arrayWithObject: application] };
+            // SAFETY: `allocated` is a fresh SCContentFilter and every argument is a live object of the type the initialiser expects.
             unsafe {
                 msg_send![
                     allocated,
@@ -131,6 +147,7 @@ fn content_filter(content: &AnyObject, plan: &GrabPlan) -> HarnessResult<Retaine
                 ]
             }
         }
+        // SAFETY: `allocated` is a fresh SCContentFilter, `display` is a live SCDisplay and `empty` a live NSArray.
         None => unsafe {
             msg_send![allocated, initWithDisplay: display, excludingWindows: &*empty]
         },
@@ -153,8 +170,10 @@ pub fn source_rect(display: &DisplayInfo, region: LogicalRect) -> ffi::CgRect {
 
 fn configuration(plan: &GrabPlan) -> HarnessResult<Retained<AnyObject>> {
     let config_class = class(c"SCStreamConfiguration")?;
+    // SAFETY: `config_class` is SCStreamConfiguration, whose `new` returns a +1 instance.
     let config: Retained<AnyObject> = unsafe { msg_send![config_class, new] };
     let rect = source_rect(&plan.display, plan.region);
+    // SAFETY: `config` is a live SCStreamConfiguration and each setter takes the plain value passed.
     unsafe {
         let _: () = msg_send![&*config, setSourceRect: rect];
         let _: () = msg_send![&*config, setWidth: plan.width as usize];
@@ -171,10 +190,12 @@ fn screenshot(filter: &AnyObject, config: &AnyObject) -> HarnessResult<ffi::CgIm
         let result = if image.is_null() {
             Err(error_text(error))
         } else {
+            // SAFETY: `image` is a non-null CGImage the framework lends to the handler; retaining it keeps it valid after the handler returns.
             Ok(Sendable(unsafe { ffi::CGImageRetain(image) }))
         };
         let _ = sender.send(result);
     });
+    // SAFETY: `manager` is SCScreenshotManager, `filter` and `config` are live objects of the expected types, and the block matches the completion handler's signature.
     unsafe {
         let _: () = msg_send![
             manager,
@@ -188,6 +209,7 @@ fn screenshot(filter: &AnyObject, config: &AnyObject) -> HarnessResult<ffi::CgIm
 
 fn rasterize(image: ffi::CgImageRef, width: u32, height: u32) -> HarnessResult<Frame> {
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
+    // SAFETY: `rgba` owns width*height*4 bytes, matching the row stride and height passed, and it outlives the context, which is released below.
     let context = unsafe {
         let space = ffi::CGColorSpaceCreateDeviceRGB();
         let context = ffi::CGBitmapContextCreate(
@@ -203,6 +225,7 @@ fn rasterize(image: ffi::CgImageRef, width: u32, height: u32) -> HarnessResult<F
         context
     };
     if context.is_null() {
+        // SAFETY: `image` is owned by this function (retained in the completion handler) and is released exactly once on this path.
         unsafe { ffi::CGImageRelease(image) };
         return Err(HarnessError::internal(
             "CGBitmapContextCreate returned null",
@@ -215,6 +238,7 @@ fn rasterize(image: ffi::CgImageRef, width: u32, height: u32) -> HarnessResult<F
             height: f64::from(height),
         },
     };
+    // SAFETY: `context` is non-null and draws into `rgba`, which is still alive; `context` and `image` are each released exactly once.
     unsafe {
         ffi::CGContextDrawImage(context, target, image);
         ffi::CGContextRelease(context);

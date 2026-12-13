@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use lattice_auth::OrderedMap;
 use lattice_platform_state::review_queue::{into_value, now_iso};
+use lattice_pycompat::pyjson::OrderedMap;
 
 const MIN_PATTERN_COUNT: i64 = 2;
 const MAX_HISTORY: i64 = 4000;

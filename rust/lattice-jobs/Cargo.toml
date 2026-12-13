@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tracing = { workspace = true }
+lattice-pycompat = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-resource = { workspace = true }
@@ -32,4 +34,5 @@ sha2 = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

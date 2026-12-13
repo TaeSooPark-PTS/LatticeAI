@@ -51,6 +51,10 @@ export class LatticeAIClient {
   private readonly approvalTokenCache = new Map<string, CachedToken>();
   constructor(private baseUrl: string, private authToken?: string) { }
 
+  get serverOrigin(): string {
+    return new URL(this.baseUrl).origin;
+  }
+
   setBaseUrl(baseUrl: string): void {
     if (this.baseUrl !== baseUrl) this.invalidateConnection();
     this.baseUrl = baseUrl;
@@ -63,10 +67,11 @@ export class LatticeAIClient {
   }
 
   private authHeaders(extra: Record<string, string | number> = {}): Record<string, string | number> {
+    const marked = { ...extra, "X-Lattice-Client": "vscode" };
     if (this.authToken) {
-      return { ...extra, Authorization: `Bearer ${this.authToken}` };
+      return { ...marked, Authorization: `Bearer ${this.authToken}` };
     }
-    return extra;
+    return marked;
   }
 
   cacheApprovalToken(runId: string, token: string): void {
@@ -92,6 +97,12 @@ export class LatticeAIClient {
 
   clearCachedApprovalToken(runId: string): void {
     this.approvalTokenCache.delete(runId);
+  }
+
+  async codeOutline(filename: string, text: string, firstLine: number): Promise<{
+    language: string; partial: boolean; spans: Array<{ kind: string; start: number; end: number }>;
+  }> {
+    return this._post("/agents/api/code/outline", { filename, text, first_line: firstLine });
   }
 
   async health(): Promise<any> {

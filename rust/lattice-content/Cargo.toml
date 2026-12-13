@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 fancy-regex = { workspace = true }
 lattice-agent-parse = { workspace = true }
 serde = { workspace = true }

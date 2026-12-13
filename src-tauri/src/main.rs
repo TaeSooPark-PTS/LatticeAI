@@ -39,17 +39,17 @@ async fn select_folder(app: tauri::AppHandle) -> Result<Option<String>, String> 
 
 fn boot(app: &tauri::App) {
     let Some(window) = app.get_webview_window("main") else {
-        eprintln!("lattice-ai-desktop: main webview window not found during boot");
+        tracing::warn!("main webview window not found during boot");
         return;
     };
     if let Err(err) = window.set_title("Lattice AI") {
-        eprintln!("lattice-ai-desktop: failed to set window title: {err}");
+        tracing::warn!("failed to set window title: {err}");
     }
     if let Err(err) = window.show() {
-        eprintln!("lattice-ai-desktop: failed to show window: {err}");
+        tracing::warn!("failed to show window: {err}");
     }
     if let Err(err) = window.set_focus() {
-        eprintln!("lattice-ai-desktop: failed to focus window: {err}");
+        tracing::warn!("failed to focus window: {err}");
     }
 
     let shell = Arc::clone(&app.state::<Arc<DesktopBackend>>());
@@ -73,15 +73,17 @@ fn stop_worker<R: tauri::Runtime, M: Manager<R>>(manager: &M) {
 }
 
 fn main() {
+    let home = lattice_supervisor::worker_env::ltcai_home(&lattice_supervisor::SystemProbe);
+    let _ = lattice_host::logging::init(lattice_host::logging::log_dir(home.as_deref()).as_deref());
     let shell = match DesktopBackend::resolve() {
         Ok(shell) => Arc::new(shell),
         Err(err) => {
-            eprintln!("lattice-ai-desktop: cannot prepare the backend: {err}");
+            tracing::error!("cannot prepare the backend: {err}");
             std::process::exit(1);
         }
     };
-    eprintln!(
-        "lattice-ai-desktop: backend {} [{}] ({})",
+    tracing::info!(
+        "backend {} [{}] ({})",
         shell.origin(),
         shell.topology().as_str(),
         if shell.supervised() {
@@ -110,10 +112,10 @@ fn main() {
         .setup(|app| {
             deeplink::install(app.handle());
             if let Err(error) = shortcuts::install(app.handle()) {
-                eprintln!("lattice-ai-desktop: global shortcut unavailable: {error}");
+                tracing::warn!("global shortcut unavailable: {error}");
             }
             if let Err(error) = tray::install(app.handle()) {
-                eprintln!("lattice-ai-desktop: tray initialization failed: {error}");
+                tracing::warn!("tray initialization failed: {error}");
             }
             boot(app);
             Ok(())

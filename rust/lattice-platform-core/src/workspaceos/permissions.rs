@@ -10,9 +10,9 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
-use lattice_auth::pyjson::dumps_indent2;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::dumps_indent2;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -157,7 +157,7 @@ impl PermissionGateway {
     }
 
     fn read_queue(&self) -> Map<String, Value> {
-        let Ok(text) = std::fs::read_to_string(&self.queue_file) else {
+        let Ok(text) = lattice_store::local_state::read(&self.queue_file) else {
             return Map::new();
         };
         match serde_json::from_str::<Value>(&text) {
@@ -168,7 +168,7 @@ impl PermissionGateway {
 
     fn write_queue(&self, queue: &Map<String, Value>) {
         if let Ok(text) = dumps_indent2(&Value::Object(queue.clone())) {
-            atomic::write_text(&self.queue_file, &text);
+            atomic::write_state(&self.queue_file, &text);
         }
     }
 

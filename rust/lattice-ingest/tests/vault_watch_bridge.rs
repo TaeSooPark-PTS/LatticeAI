@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use axum::routing::post;
 use axum::{Json, Router};
-use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
+use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_inference::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
@@ -139,7 +140,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

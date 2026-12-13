@@ -1,22 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Lattice AI",
-  "version": "15.7.0",
+  "version": "15.8.0",
   "description": "Capture pages into — and recall from — your local Lattice AI Knowledge Graph. Local-only: talks to 127.0.0.1 on your machine, never to a cloud server.",
   "permissions": [
+    "nativeMessaging",
     "activeTab",
     "scripting",
     "storage",
     "alarms",
     "contextMenus"
   ],
-  "host_permissions": [
-    "http://127.0.0.1:4825/*",
-    "http://localhost:4825/*"
-  ],
   "optional_host_permissions": [
-    "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://127.0.0.1/*"
   ],
   "action": {
     "default_popup": "popup.html",

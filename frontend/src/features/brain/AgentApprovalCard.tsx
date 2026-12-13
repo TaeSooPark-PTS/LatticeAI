@@ -35,6 +35,8 @@ export function AgentApprovalCard({
   onResolved: (resolution: ApprovalResolution) => void;
   onReplan?: (message: string) => void;
 }) {
+  const [rate, setRate] = React.useState("");
+  const tokens = Math.ceil(new TextEncoder().encode(JSON.stringify(approval.plan)).length / 4);
   const [busy, setBusy] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [editText, setEditText] = React.useState("");
@@ -154,6 +156,17 @@ export function AgentApprovalCard({
           </span>
         ) : null}
       </header>
+      {pending && Array.isArray(approval.plan?.steps) ? (
+        <div className="grid gap-1 text-xs">
+          <span>{t(language, "brain.approval.estimate", { tokens, steps: approval.plan.steps.length })}</span>
+          <label>{t(language, "brain.approval.rate")}
+            <input type="number" min="0" step="any" value={rate} onChange={(event) => setRate(event.target.value)} />
+          </label>
+          {rate && Number(rate) >= 0 ? (
+            <span>{t(language, "brain.approval.cost", { cost: (tokens * Number(rate) / 1_000_000).toFixed(6) })}</span>
+          ) : null}
+        </div>
+      ) : null}
       {approval.planSummary ? (
         <div className="brain-approval-summary">
           <span className="brain-approval-summary-label">{t(language, "brain.approval.summaryLabel")}</span>

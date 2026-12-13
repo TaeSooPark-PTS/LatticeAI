@@ -14,7 +14,7 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.7.0 — Verified Runtime & Studio** follows the Rust host. On the host, release CI proves exact tree-SHA identity, multi-agent runs enforce caller/workspace isolation and evidence-backed verification, cloud API keys serialize through OS keychain verification and explicit opt-in file fallback, and Studio surfaces truncation, pending OCR, trial failures, and XLSX Evidence sheets. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.7.0 release notes](../docs/releases/RELEASE_NOTES_v15.7.0.md).
+**15.8.0 — Verified Runtime & Studio** follows the Rust host. On the host, release CI proves exact tree-SHA identity, multi-agent runs enforce caller/workspace isolation and evidence-backed verification, cloud API keys serialize through OS keychain verification and explicit opt-in file fallback, and Studio surfaces truncation, pending OCR, trial failures, and XLSX Evidence sheets. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.8.0 release notes](../docs/releases/RELEASE_NOTES_v15.8.0.md).
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 
@@ -43,7 +43,7 @@ Then install the extension:
 - [VS Code Marketplace: parktaesoo.ltcai](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai)
 - [Open VSX: parktaesoo.ltcai](https://open-vsx.org/extension/parktaesoo/ltcai)
 
-The extension auto-connects to `http://localhost:4825`.
+Unless you set `ltcai.serverUrl`, VS Code reads `~/.ltcai/host.json` and connects to the recorded loopback port. It uses `http://127.0.0.1:4825` only as a fallback. Review and approval links use the active connection. Discovery ignores remote origins and mismatched ports. Set a remote URL explicitly and confirm the connection before sending requests.
 
 ## What It Adds
 
@@ -98,7 +98,7 @@ Confirm the displayed origin before using a non-default server or changing the d
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `ltcai.serverUrl` | `http://localhost:4825` | Lattice AI workspace URL |
+| `ltcai.serverUrl` | `http://127.0.0.1:4825` | Lattice AI workspace URL |
 | `ltcai.autoLoadModel` | `false` | Load the default model on extension activation |
 | `ltcai.defaultModel` | empty | Optional default model id |
 
@@ -124,3 +124,5 @@ Remote or tunnel server example:
 ## License
 
 MIT — [TaeSoo Park](https://github.com/TaeSooPark-PTS)
+
+Explain Selection sends the filename and selection to the authenticated `/agents/api/code/outline` endpoint. Rust parses the selection with the matching grammar. The chat prompt requests inline citations using those line ranges. Check model-generated line references against the original text.

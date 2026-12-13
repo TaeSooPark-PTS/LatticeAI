@@ -13,7 +13,7 @@
 
 - [ ] `python -m pytest tests/unit/ -v`
 - [ ] `python -m pytest tests/integration/ -v`
-- [ ] `LTCAI doctor`
+- [ ] `ltcai doctor`
 
 ## 체크리스트 (Checklist)
 

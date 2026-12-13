@@ -24,6 +24,7 @@ pub fn memory() -> MemoryFacts {
         dwLength: u32::try_from(std::mem::size_of::<MEMORYSTATUSEX>()).unwrap_or(0),
         ..Default::default()
     };
+    // SAFETY: `status` is a live MEMORYSTATUSEX whose `dwLength` was set to its size, as the API requires.
     let ok = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
     MemoryFacts {
         total: if ok { status.ullTotalPhys } else { 0 },
@@ -40,6 +41,7 @@ fn job_memory_limit() -> Option<u64> {
     let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     let size = u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).ok()?;
     let mut returned = 0u32;
+    // SAFETY: `info` is a live JOBOBJECT_EXTENDED_LIMIT_INFORMATION and `size` is its exact length; a null job handle queries the caller's own job.
     let ok = unsafe {
         QueryInformationJobObject(
             std::ptr::null_mut(),
@@ -67,6 +69,7 @@ pub fn cpu_ticks() -> Option<CpuTicks> {
     let mut idle = FILETIME::default();
     let mut kernel = FILETIME::default();
     let mut user = FILETIME::default();
+    // SAFETY: The three FILETIME out-parameters are live, writable locals.
     if unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } == 0 {
         return None;
     }
@@ -102,6 +105,7 @@ pub fn cpu() -> CpuTopology {
 
 fn processor_core_bytes() -> Option<Vec<u8>> {
     let mut length = 0u32;
+    // SAFETY: A null buffer with a zero length asks only for the required size, written into the live `length`.
     unsafe {
         GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut length);
     }
@@ -110,6 +114,7 @@ fn processor_core_bytes() -> Option<Vec<u8>> {
     }
     let mut buffer = vec![0u64; usize::try_from(length).ok()?.div_ceil(8)];
     let mut written = length;
+    // SAFETY: `buffer` holds at least `length` bytes (8-byte aligned words) and `written` carries that capacity in.
     let ok = unsafe {
         GetLogicalProcessorInformationEx(
             RelationProcessorCore,
@@ -136,6 +141,7 @@ fn registry_string(subkey: &str, value: &str) -> Option<String> {
     let subkey = wide(subkey);
     let value = wide(value);
     let mut size = 0u32;
+    // SAFETY: `subkey` and `value` are NUL-terminated UTF-16 strings that outlive the call; null data with a live `size` asks only for the length.
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -152,6 +158,7 @@ fn registry_string(subkey: &str, value: &str) -> Option<String> {
     }
     let mut buffer = vec![0u16; usize::try_from(size).ok()?.div_ceil(2)];
     let mut written = size;
+    // SAFETY: `buffer` holds at least `size` bytes and `written` carries that capacity in; the key strings outlive the call.
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -206,6 +213,7 @@ fn registry_bytes(subkey: &str, value: &str) -> Option<Vec<u8>> {
     let value = wide(value);
     let mut buffer = [0u8; 8];
     let mut size = u32::try_from(buffer.len()).ok()?;
+    // SAFETY: `buffer` is 8 writable bytes and `size` carries that length in; the key strings outlive the call.
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -253,6 +261,7 @@ pub fn isa() -> IsaFeatures {
 
 pub fn power() -> PowerFacts {
     let mut status = SYSTEM_POWER_STATUS::default();
+    // SAFETY: `status` is a live SYSTEM_POWER_STATUS the call fills in.
     if unsafe { GetSystemPowerStatus(&mut status) } == 0 {
         return PowerFacts::default();
     }

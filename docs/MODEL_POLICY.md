@@ -96,3 +96,5 @@ Managed downloads verify published Hub LFS SHA-256 digests when available.
 Use `LATTICEAI_HF_SHA256` to configure additional expected digests as
 `org/repo/file=<64-character-SHA-256>`. Use `LATTICEAI_HF_REQUIRE_SHA256=1`
 to require available digests for managed downloads and cached weight checks.
+
+Printed Korean scans use the bundled [PP-OCRv5 recognizer](https://huggingface.co/monkt/paddleocr-onnx/tree/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/languages/korean). The host checks the SHA-256 of both model and dictionary before local inference. Upload a horizontal PNG or JPEG scan, or a scanned PDF with one JPEG per page. Processing covers up to eight eligible PDF pages and 64 text lines per page. Review complex layouts and low-confidence results manually.

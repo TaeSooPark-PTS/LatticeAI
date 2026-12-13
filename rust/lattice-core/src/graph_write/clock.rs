@@ -82,22 +82,11 @@ impl Clock for FrozenClock {
 }
 
 pub fn iso_seconds_for(secs: i64) -> String {
-    let (year, month, day) = civil_from_days(secs.div_euclid(86_400));
-    let time_of_day = secs.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
-        time_of_day / 3600,
-        (time_of_day % 3600) / 60,
-        time_of_day % 60,
-    )
+    lattice_pycompat::pytime::iso_seconds_for(secs)
 }
 
 fn naive_local_secs_now() -> i64 {
-    let utc = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
-    naive_local_secs(utc).unwrap_or(utc)
+    lattice_pycompat::pytime::naive_local_secs_now()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,29 +128,15 @@ pub fn rfc3339_utc_for(utc_secs: i64) -> String {
 }
 
 pub fn naive_local_secs(utc_secs: i64) -> Option<i64> {
-    Some(utc_secs)
+    lattice_pycompat::pytime::naive_local_secs(utc_secs)
 }
 
-pub fn local_offset_for_naive_wall(_naive_secs: f64) -> f64 {
-    0.0
+pub fn local_offset_for_naive_wall(naive_secs: f64) -> f64 {
+    lattice_pycompat::pytime::local_offset_for_naive_wall(naive_secs)
 }
 
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    } as u32;
-    (year + i64::from(month <= 2), month, day)
+    lattice_pycompat::pytime::civil_from_days(days)
 }
 
 #[cfg(test)]

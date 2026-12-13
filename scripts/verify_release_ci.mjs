@@ -4,12 +4,13 @@ import { pathToFileURL } from "node:url";
 
 export const requiredJobs = [
   "Frontend, extensions & docs",
-  ...["3.11", "3.12", "3.14"].map(v => `Test (Python ${v} on ubuntu-latest)`),
+  ...["3.11", "3.12", "3.13", "3.14"].map(v => `Test (Python ${v} on ubuntu-latest)`),
   "Test (Python 3.11 on macos-latest)",
   "Integration smoke test",
   "Build package",
   "Rust (lint & core crates)",
   "Rust (agent, platform, chat & host)",
+  "Rust (macOS platform crates)",
   "Rust (model header fuzzing)",
   "Rust (Windows workspace tests)",
   "Desktop shell (Tauri check & tests)",

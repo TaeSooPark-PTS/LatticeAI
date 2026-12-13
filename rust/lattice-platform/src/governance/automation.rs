@@ -3,8 +3,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::{Identity, OrderedMap};
+use lattice_auth::Identity;
 use lattice_platform_state::review_queue;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 mod mining;

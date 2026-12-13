@@ -2,7 +2,7 @@
 
 # Lattice AI 코드 샌드박스
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 이 문서는 `sandbox_exec` 경계를 설명합니다. 운영체제별로 무엇을 강제하는지, Rust 하네스가 실행 허용 여부를 어떻게 판단하는지, 호출자가 어떤 결과를 받는지를 다룹니다. 기준이 되는 코드는 [`rust/lattice-harness-api/src/sandbox.rs`](../../rust/lattice-harness-api/src/sandbox.rs), [`rust/lattice-harness/src/sandbox.rs`](../../rust/lattice-harness/src/sandbox.rs), [`rust/lattice-sandbox/src/`](../../rust/lattice-sandbox/src/)입니다.
 
@@ -25,6 +25,15 @@
 | 환경 변수 | 모두 지운 뒤 프로필 변수만 설정 | `--clearenv`, 고정 `PATH`/`TMPDIR`, 프로필 변수 | 모두 지운 뒤 `SystemRoot`, AppContainer 전용 폴더를 가리키는 `LOCALAPPDATA`/`TEMP`/`TMP`(Windows가 컨테이너 프로세스를 시작할 때 요구함), 프로필 변수 설정 |
 
 `NetworkPolicy::Allowlist`는 bubblewrap과 AppContainer로 강제할 수 없습니다. 이 백엔드들은 해당 정책에 `network: unverified`를 보고하고, 하네스는 실행을 거부합니다.
+
+### macOS: Seatbelt
+
+- 프로필(`rust/lattice-sandbox/src/seatbelt.rs`)은 `(deny default)`에서 시작합니다. 시스템 런타임 디렉터리, 실행 파일, 읽기 루트의 읽기만 허용하고, 쓰기는 쓰기 루트에만 허용합니다.
+- 15.8.0부터 `file-read-metadata`도 같은 방식으로 범위를 제한합니다. 실행은 시스템 링크(`/`, `/private`, `/var`, `/tmp`, `/etc`), 자신의 루트의 정확한 상위 디렉터리(하위 트리가 아닌 리터럴), 읽기 가능 트리, 실행 파일만 `stat`할 수 있습니다. 15.8.0 이전 프로필은 메타데이터 읽기를 어디서나 허용했습니다. 샌드박스 코드는 `~/.ssh/id_ed25519`를 읽을 수는 없었지만, 파일의 존재·크기·변경 시각을 알 수 있었고 홈 디렉터리 트리를 순회할 수 있었습니다. `tests/sandbox.rs::paths_outside_the_roots_cannot_even_be_probed`는 실제 Seatbelt 프로세스로 허용된 루트의 형제 경로가 이제 보이지 않음을 검증합니다.
+- **지원 중단 대응 계획.** Apple은 `sandbox-exec`와 `sandbox_init`를 지원 중단(deprecated)으로 표시했지만, 현재 macOS에도 여전히 포함되어 동작하며, 임의 자식 프로세스를 가두는 공개 대체 수단은 없습니다. Lattice는 세 단계로 대응합니다.
+  1. **감지.** 실행기는 고정 경로 `/usr/bin/sandbox-exec`만 사용합니다. 이 파일이 없거나 실행에 프로필을 적용할 수 없으면 계획은 `unverified`를 보고하고 `GovernedSandbox`가 실행을 거부합니다. 샌드박스 없이 실행하는 대체 경로는 없습니다.
+  2. **영향 범위 격리.** 정책 문장은 하나의 생성기에만 있고 테스트가 생성된 프로필을 검사하므로, 다른 강제 지점으로 옮겨도 정책은 바뀌지 않습니다.
+  3. **이전.** 목표는 App Sandbox 헬퍼입니다. `com.apple.security.app-sandbox` 권한을 가진 서명된 XPC 서비스가 실행마다 루트에 대한 보안 범위 북마크를 받는 구조입니다. 이 방식에는 릴리스 빌드에 아직 없는 Developer ID 서명이 필요합니다. 그때까지 macOS 백엔드는 Seatbelt를 유지합니다. 어떤 macOS 릴리스가 이를 제거하면 해당 컴퓨터에서는 `sandbox_exec`가 거부되며, 격리 없이 실행되는 일은 없습니다.
 
 ### Linux: bubblewrap과 seccomp
 

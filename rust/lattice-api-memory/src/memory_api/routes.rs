@@ -2,7 +2,7 @@ use axum::extract::{Path as AxumPath, Request, State};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::Router;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
 use super::brief;

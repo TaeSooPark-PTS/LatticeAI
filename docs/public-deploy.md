@@ -78,11 +78,9 @@ docker run --rm \
 ## Deploying on Render
 
 1. New Web Service → connect the GitHub repository
-2. Environment: `Python 3`
-3. Build Command: `pip install ltcai`
-4. Start Command: `LTCAI`
-5. Set the environment variables above in the Environment Variables tab
-6. Add a persistent Disk mounted at `/data`
+2. Environment: `Docker` (Render builds the repository `Dockerfile`; the image already binds `0.0.0.0:4825` with authentication enforced)
+3. Set the environment variables above in the Environment Variables tab
+4. Add a persistent Disk mounted at `/data`
 
 ## Deploying on Fly.io
 

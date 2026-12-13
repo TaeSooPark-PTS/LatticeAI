@@ -1,8 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use fancy_regex::Regex;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -53,7 +56,33 @@ pub fn load_audit_log(path: &Path) -> Vec<Value> {
     }
 }
 
-pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Value>) {
+fn writer_lock(path: &Path) -> Arc<Mutex<()>> {
+    static WRITERS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+    let registry = WRITERS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut writers = registry
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Arc::clone(writers.entry(path.to_path_buf()).or_default())
+}
+
+fn event_nonce() -> String {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!(
+        "{}:{nanos}:{}",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+pub fn try_append_audit_event(
+    path: &Path,
+    event_type: &str,
+    payload: Map<String, Value>,
+) -> Result<String, String> {
     let safe = match redact_secrets(&Value::Object(payload)) {
         Value::Object(map) => map,
         other => {
@@ -63,10 +92,14 @@ pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Va
         }
     };
     let timestamp = now_iso();
-    let hash_src = json!([event_type, timestamp, Value::Object(safe.clone())]);
-    let Ok(canonical) = serde_json::to_string(&sorted_json(&hash_src)) else {
-        return;
-    };
+    let hash_src = json!([
+        event_type,
+        timestamp,
+        Value::Object(safe.clone()),
+        event_nonce()
+    ]);
+    let canonical = serde_json::to_string(&sorted_json(&hash_src))
+        .map_err(|e| format!("serialize audit event: {e}"))?;
     let digest = Sha256::digest(canonical.as_bytes());
     let mut event_hash = String::with_capacity(24);
     for byte in digest.iter().take(12) {
@@ -84,19 +117,34 @@ pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Va
     let contract = audit_event_contract(&event);
     event.insert("contract".into(), contract);
 
+    let lock = writer_lock(path);
+    let _guard = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut events = load_audit_log(path);
-    events.push(Value::Object(event));
+    events.push(Value::Object(event.clone()));
     if events.len() > AUDIT_CAP {
         events = events.split_off(events.len() - AUDIT_CAP);
     }
-    let Ok(text) = lattice_auth::pyjson::dumps_indent2(&events) else {
-        return;
-    };
-    lattice_auth::atomic::write_text(path, &text);
-    if let Some(last) = events.last().and_then(Value::as_object) {
-        if let Some(data_dir) = path.parent() {
-            crate::audit_sqlite::record_event(data_dir, last);
-        }
+    let text = lattice_pycompat::pyjson::dumps_indent2(&events)
+        .map_err(|e| format!("render audit log: {e}"))?;
+    lattice_auth::atomic::try_write_text(path, &text)
+        .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
+    if let Some(data_dir) = path.parent() {
+        crate::audit_sqlite::record_event(data_dir, &event)?;
+    }
+    Ok(event_id)
+}
+
+pub fn append_audit_event(path: &Path, event_type: &str, payload: Map<String, Value>) {
+    if let Err(error) = try_append_audit_event(path, event_type, payload) {
+        tracing::error!(
+            target: "lattice_audit",
+            event_type,
+            path = %path.display(),
+            %error,
+            "audit event could not be persisted"
+        );
     }
 }
 
@@ -104,7 +152,14 @@ pub fn audit_log_path(data_dir: &Path) -> PathBuf {
     data_dir.join(state_files::AUDIT_LOG)
 }
 
-pub fn prune_audit_events_before(path: &Path, cutoff_iso: &str) -> (usize, usize) {
+pub fn try_prune_audit_events_before(
+    path: &Path,
+    cutoff_iso: &str,
+) -> Result<(usize, usize), String> {
+    let lock = writer_lock(path);
+    let _guard = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let events = load_audit_log(path);
     let total = events.len();
     let kept: Vec<Value> = events
@@ -118,11 +173,23 @@ pub fn prune_audit_events_before(path: &Path, cutoff_iso: &str) -> (usize, usize
         .collect();
     let pruned = total.saturating_sub(kept.len());
     if pruned > 0 {
-        if let Ok(text) = lattice_auth::pyjson::dumps_indent2(&kept) {
-            lattice_auth::atomic::write_text(path, &text);
+        let text = lattice_pycompat::pyjson::dumps_indent2(&kept)
+            .map_err(|e| format!("render audit log: {e}"))?;
+        lattice_auth::atomic::try_write_text(path, &text)
+            .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
+    }
+    Ok((kept.len(), pruned))
+}
+
+pub fn prune_audit_events_before(path: &Path, cutoff_iso: &str) -> (usize, usize) {
+    match try_prune_audit_events_before(path, cutoff_iso) {
+        Ok(counts) => counts,
+        Err(error) => {
+            tracing::error!(target: "lattice_audit", %error, "audit retention prune failed");
+            let total = load_audit_log(path).len();
+            (total, 0)
         }
     }
-    (kept.len(), pruned)
 }
 
 pub fn classify_sensitive_message(item: &Value, index: usize) -> OrderedMap {

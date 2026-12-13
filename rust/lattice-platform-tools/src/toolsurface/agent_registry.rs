@@ -8,7 +8,8 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use lattice_auth::response::json_response;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Value};
 
@@ -56,7 +57,7 @@ impl AgentRegistryState {
     }
 
     fn load(&self) -> Value {
-        if let Ok(text) = std::fs::read_to_string(&self.path) {
+        if let Ok(text) = lattice_store::local_state::read(&self.path) {
             if let Ok(mut value) = serde_json::from_str::<Value>(&text) {
                 if let Some(obj) = value.as_object_mut() {
                     obj.entry("custom").or_insert(json!([]));
@@ -73,7 +74,7 @@ impl AgentRegistryState {
         if let Some(parent) = self.path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        lattice_auth::atomic::write_text(&self.path, &dump_indent2(state));
+        lattice_auth::atomic::write_state(&self.path, &dump_indent2(state));
     }
 }
 

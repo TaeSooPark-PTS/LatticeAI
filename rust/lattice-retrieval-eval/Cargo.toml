@@ -18,4 +18,5 @@ serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"
 lattice-retrieval = { workspace = true }
 tempfile = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

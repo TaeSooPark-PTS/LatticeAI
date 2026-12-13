@@ -76,17 +76,29 @@ export function DeviceIdentityView({ data }: { data: Record<string, unknown> }) 
 export function HealthView({ data }: { data: Record<string, unknown> }) {
   const mode = useAppStore((state) => state.mode);
   const language = useAppStore((state) => state.language);
+  const access = data.access as { externally_reachable?: boolean; require_auth?: boolean } | undefined;
+  const reach = access?.externally_reachable;
+  const boundary = typeof reach === "boolean" ? (
+    <p className="text-sm">
+      {t(language, reach ? "system.health.network" : "system.health.loopback")}
+      {" · "}{t(language, access?.require_auth ? "system.health.auth" : "system.health.checkAuth")}
+    </p>
+  ) : null;
   if (mode === "basic") {
     return (
+      <>
       <StatusCard
         title={t(language, "system.health.title")}
         status={t(language, "system.health.ok")}
         detail={t(language, "system.health.detail")}
       />
+      {boundary}
+      </>
     );
   }
   return (
     <div className="space-y-3">
+      {boundary}
       <StatGrid stats={[
         { label: t(language, "system.health.status"), value: data.status || data.ok || t(language, "system.value.reported") },
         { label: t(language, "system.health.version"), value: data.version || t(language, "system.value.notReported") },

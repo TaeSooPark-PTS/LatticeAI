@@ -1,2 +1,5 @@
 *.pdf binary
 *.hwpx binary
+
+*.onnx binary
+rust/lattice-rag/assets/korean/dict.txt -text

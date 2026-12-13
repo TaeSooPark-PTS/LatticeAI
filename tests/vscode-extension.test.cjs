@@ -258,8 +258,10 @@ test("LatticeAIClient approvalTokenCache is single-use and attaches Bearer Autho
   assert.equal(client.takeCachedApprovalToken("run-1"), undefined, "token must be single-use");
 
   let receivedAuth = null;
+  let receivedClient = null;
   const server = http.createServer((req, res) => {
     receivedAuth = req.headers.authorization || null;
+    receivedClient = req.headers["x-lattice-client"] || null;
     if (req.url === "/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
@@ -280,6 +282,7 @@ test("LatticeAIClient approvalTokenCache is single-use and attaches Bearer Autho
     const health = await client.health();
     assert.equal(health.status, "ok");
     assert.equal(receivedAuth, "Bearer tok-123");
+    assert.equal(receivedClient, "vscode", "every request names its client for the CSRF guard");
 
     await assert.rejects(async () => {
       for await (const _chunk of client.streamGenerate("hi")) {}
@@ -582,4 +585,39 @@ test("grounding retains numeric source locations and partial extraction warnings
     grounding: { status: "supported", cited: [{ title: "quote", metadata: { page_number: 2, cell_range: "R2C2", truncated: true } }] },
   });
   assert.deepEqual(badge.sources, ["quote · page_number=2 · cell_range=R2C2 · truncated"]);
+});
+
+test("host discovery pairs only the loopback port it names", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const discovery = require("../vscode-extension/out/discovery.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ltcai-discovery-"));
+  const file = path.join(dir, "host.json");
+  try {
+    assert.equal(discovery.readHostDiscovery(file), undefined, "a missing file is no record");
+    fs.writeFileSync(file, JSON.stringify({ schema: "other", origin: "http://127.0.0.1:4825", port: 4825, token: "x" }));
+    assert.equal(discovery.readHostDiscovery(file), undefined, "a foreign schema is ignored");
+    fs.writeFileSync(file, JSON.stringify({
+      schema: "lattice.host.v1", origin: "http://127.0.0.1:4830", port: 4830, token: "tok", token_policy: "required",
+    }));
+    const source = fs.readFileSync(file);
+    for (const origin of ["https://other.example:4830", "http://127.0.0.1:4825"]) {
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(source), origin }));
+      assert.equal(discovery.readHostDiscovery(file), undefined);
+    }
+    fs.writeFileSync(file, source);
+    const record = discovery.readHostDiscovery(file);
+    assert.deepEqual(record, { origin: "http://127.0.0.1:4830", port: 4830, token: "tok", tokenPolicy: "required" });
+    assert.equal(discovery.defaultServerUrl(record), "http://127.0.0.1:4830");
+    assert.equal(discovery.defaultServerUrl(null), discovery.DEFAULT_SERVER_URL);
+    assert.equal(discovery.discoveredTokenFor("http://127.0.0.1:4830", record), "tok");
+    assert.equal(discovery.discoveredTokenFor("http://localhost:4830/", record), "tok");
+    assert.equal(discovery.discoveredTokenFor("http://127.0.0.1:4825", record), undefined, "another port gets nothing");
+    assert.equal(discovery.discoveredTokenFor("https://lattice.example:4830", record), undefined, "a remote host gets nothing");
+    assert.equal(discovery.discoveredTokenFor("not a url", record), undefined);
+    assert.equal(discovery.discoveryPath({ LATTICEAI_HOST_DISCOVERY: file }), file);
+    assert.equal(discovery.discoveryPath({ HOME: dir }), path.join(dir, ".ltcai", "host.json"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

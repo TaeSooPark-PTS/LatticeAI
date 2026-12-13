@@ -6,6 +6,7 @@
     "lattice-engine-sys": { "layer": "L0", "enforce": true },
     "lattice-render": { "layer": "L0", "enforce": true },
     "lattice-base": { "layer": "L0", "enforce": true },
+    "lattice-pycompat": { "layer": "L0", "enforce": true },
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
     "lattice-hnsw": { "layer": "L0", "enforce": true },
