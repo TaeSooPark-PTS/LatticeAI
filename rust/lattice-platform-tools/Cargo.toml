@@ -9,6 +9,7 @@ name = "lattice_platform_tools"
 path = "src/lib.rs"
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-content = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }

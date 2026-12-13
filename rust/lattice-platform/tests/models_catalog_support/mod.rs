@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::{AuthConfig, AuthState};
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub const OWNER_EMAIL: &str = "owner@lattice.test";
@@ -80,7 +80,7 @@ fn write_users(dir: &Path) {
     let mut users = OrderedMap::new();
     users.insert(OWNER_EMAIL, serde_json::to_value(owner).unwrap());
     users.insert(MEMBER_EMAIL, serde_json::to_value(member).unwrap());
-    let text = lattice_auth::pyjson::dumps_indent2(&users).expect("users");
+    let text = lattice_pycompat::pyjson::dumps_indent2(&users).expect("users");
     std::fs::write(dir.join("users.json"), text).expect("write users");
 }
 

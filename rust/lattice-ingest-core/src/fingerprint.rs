@@ -6,8 +6,8 @@ use lattice_store::Store;
 use serde_json::{json, Map, Value};
 
 use crate::hashes::file_content_hash;
-use crate::pystr::round3;
 use crate::watch::ScannedFile;
+use lattice_pycompat::pystr::round3;
 
 pub const META_SIZE: &str = "file_size";
 pub const META_MTIME: &str = "file_mtime";

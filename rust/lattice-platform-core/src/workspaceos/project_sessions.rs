@@ -10,8 +10,9 @@ use axum::Router;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use lattice_auth::response::json_response;
-use lattice_auth::{atomic, AuthState, OrderedMap};
+use lattice_auth::{atomic, AuthState};
 use lattice_base::messages;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
@@ -539,36 +540,7 @@ fn token_urlsafe(nbytes: usize) -> String {
 }
 
 fn now_iso() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    civil_utc(secs)
-}
-
-fn civil_utc(secs: u64) -> String {
-    const SECS_PER_DAY: u64 = 86_400;
-    let days = (secs / SECS_PER_DAY) as i64;
-    let rem = secs % SECS_PER_DAY;
-    let hour = rem / 3600;
-    let min = (rem % 3600) / 60;
-    let sec = rem % 60;
-    let (year, month, day) = civil_from_days(days);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}")
-}
-
-fn civil_from_days(days: i64) -> (i32, u32, u32) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if m <= 2 { y + 1 } else { y };
-    (year as i32, m as u32, d as u32)
+    lattice_pycompat::pytime::now_iso()
 }
 
 pub(crate) fn json_ok(body: impl serde::Serialize) -> Response {

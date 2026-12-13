@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::json;
 
 pub(crate) fn seed_users(dir: &Path) {
@@ -31,7 +31,7 @@ pub(crate) fn seed_users(dir: &Path) {
     users.insert("member@lattice.test", serde_json::to_value(member).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

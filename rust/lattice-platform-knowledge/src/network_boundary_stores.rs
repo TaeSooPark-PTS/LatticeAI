@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::{HARD_BLOCK_METADATA_FLAGS, HARD_BLOCK_NODE_TYPES};

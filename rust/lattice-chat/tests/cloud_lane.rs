@@ -14,18 +14,18 @@ use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
     let email = "owner@fixture.local";
-    let mut owner = lattice_auth::OrderedMap::new();
+    let mut owner = lattice_pycompat::pyjson::OrderedMap::new();
     owner.insert("password", json!("x"));
     owner.insert("name", json!("owner"));
     owner.insert("role", json!("admin"));
     owner.insert("disabled", json!(false));
     owner.insert("id", json!(lattice_auth::stable_user_id(email)));
     owner.insert("email", json!(email));
-    let mut users = lattice_auth::OrderedMap::new();
+    let mut users = lattice_pycompat::pyjson::OrderedMap::new();
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

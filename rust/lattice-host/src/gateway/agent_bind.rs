@@ -436,7 +436,7 @@ pub fn product_policy_table() -> PolicyTable {
     }
 }
 
-fn policy_from_gov(gov: &lattice_auth::OrderedMap) -> ToolPolicy {
+fn policy_from_gov(gov: &lattice_pycompat::pyjson::OrderedMap) -> ToolPolicy {
     let get = |key: &str| gov.get(key).and_then(Value::as_str).unwrap_or("");
     ToolPolicy {
         risk: get("risk").to_string(),

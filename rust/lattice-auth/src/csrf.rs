@@ -5,8 +5,8 @@ use serde_json::json;
 use crate::cookies::has_session_cookie;
 pub use crate::messages::{CSRF_DENIED_DETAIL as DENIED_DETAIL, CSRF_ERROR_CODE};
 use crate::origin::{effective_host, normalize_origin, same_site, IpNetwork, Origin};
-use crate::pyjson::dumps_spaced;
 use crate::response::json_response_utf8;
+use lattice_pycompat::pyjson::dumps_spaced;
 
 pub const SAFE_METHODS: [&str; 4] = ["GET", "HEAD", "OPTIONS", "TRACE"];
 

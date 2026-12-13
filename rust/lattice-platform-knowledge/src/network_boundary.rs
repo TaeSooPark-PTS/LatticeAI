@@ -7,8 +7,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
 use lattice_core::cloud_budget::{budget_for, scope_key};
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 

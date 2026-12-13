@@ -3,7 +3,7 @@ use crate::parse::patterns::{compiled, Pattern, PatternCell};
 use fancy_regex::Error;
 use serde_json::{Map, Value};
 
-use crate::parse::pyjson;
+use lattice_pycompat::pyjson;
 
 #[path = "action_salvage.rs"]
 mod salvage;

@@ -10,8 +10,9 @@ use axum::Router;
 use lattice_agent::surface::looproutes::{loop_router, LoopConfig};
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::response::json_response;
-use lattice_auth::{AuthState, OrderedMap, WorkspaceResolver};
+use lattice_auth::{AuthState, WorkspaceResolver};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{

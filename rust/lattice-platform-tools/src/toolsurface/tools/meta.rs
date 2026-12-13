@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{detail, json_text, require_user};

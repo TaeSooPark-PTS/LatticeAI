@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::clock::Clock;
-use crate::pyjson::{dumps_indent2, OrderedMap};
+use lattice_pycompat::pyjson::{dumps_indent2, OrderedMap};
 
 pub const SESSION_TTL: f64 = 60.0 * 60.0 * 24.0;
 pub const SESSION_REFRESH_THRESHOLD: f64 = 60.0 * 15.0;

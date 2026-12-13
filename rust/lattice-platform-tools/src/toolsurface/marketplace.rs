@@ -10,7 +10,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[

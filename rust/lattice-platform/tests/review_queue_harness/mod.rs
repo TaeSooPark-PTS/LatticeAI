@@ -6,13 +6,14 @@ use std::time::Duration;
 
 use axum::routing::post;
 use axum::Router;
-use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
+use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_inference::worker::WorkerSeamClient;
 use lattice_platform::governance::automation;
 use lattice_platform::governance::change_proposals;
 use lattice_platform::governance::hooks::{self, HooksState};
 use lattice_platform::governance::review_queue;
 use lattice_platform_state::review_queue::GovernanceState;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub const FIXTURE: &str = "review_proposals.json";
@@ -537,7 +538,7 @@ fn seed_users(dir: &Path) {
     users.insert("member@lattice.test", serde_json::to_value(member).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

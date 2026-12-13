@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_render::RenderError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

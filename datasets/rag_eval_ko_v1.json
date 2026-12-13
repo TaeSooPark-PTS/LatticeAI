@@ -1,0 +1,637 @@
+{
+  "dataset_version": "rag-eval-ko-v1.0.0",
+  "schema_version": "1.0",
+  "total_documents": 16,
+  "total_queries": 28,
+  "categories": [
+    "code_switching",
+    "colloquial",
+    "factual_lookup",
+    "multi_doc_synthesis",
+    "temporal_ordering",
+    "workspace_boundary"
+  ],
+  "documents": [
+    {
+      "doc_id": "doc:ko:pay-current",
+      "workspace_id": "ws-ko-main",
+      "title": "한빛페이 결제 서비스 운영 문서 2026",
+      "text": "한빛페이 결제 서비스는 PostgreSQL 16 위에서 동작합니다. 2026년 3월 1일부터 서비스 담당자는 박서연이며, 장애 대응 SLA는 30분입니다. 결제 승인 API는 초당 1,200건을 처리합니다.",
+      "valid_from": "2026-03-01T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/pay-current.md"
+    },
+    {
+      "doc_id": "doc:ko:pay-old",
+      "workspace_id": "ws-ko-main",
+      "title": "한빛페이 결제 서비스 운영 문서 2025",
+      "text": "한빛페이 결제 서비스 담당자는 김민수이며, 장애 대응 SLA는 60분입니다. 데이터베이스는 MySQL 8을 사용했습니다.",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_to": "2026-03-01T00:00:00Z",
+      "superseded_by": "doc:ko:pay-current",
+      "source_uri": "file:///vault/ko/pay-old.md"
+    },
+    {
+      "doc_id": "doc:ko:leave",
+      "workspace_id": "ws-ko-main",
+      "title": "사내 휴가 규정",
+      "text": "연차 휴가는 입사 1년 후 15일이 주어지며, 근속 2년마다 1일씩 늘어나 최대 25일까지 받을 수 있습니다. 반차는 오전 또는 오후 4시간 단위로 사용합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/leave.md"
+    },
+    {
+      "doc_id": "doc:ko:security",
+      "workspace_id": "ws-ko-main",
+      "title": "보안 점검 체크리스트",
+      "text": "분기마다 접근 권한을 검토합니다. 비밀번호는 90일마다 교체하고, 모든 사내 시스템에 다중 인증(MFA)이 필수입니다. 퇴사자 계정은 당일 비활성화합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/security.md"
+    },
+    {
+      "doc_id": "doc:ko:retention",
+      "workspace_id": "ws-ko-main",
+      "title": "데이터 보존 정책",
+      "text": "애플리케이션 로그는 180일, 감사 로그는 5년 동안 보관합니다. 고객 개인정보는 탈퇴 후 30일 이내에 파기합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/retention.md"
+    },
+    {
+      "doc_id": "doc:ko:seoul-move",
+      "workspace_id": "ws-ko-main",
+      "title": "서울 사무소 이전 공지",
+      "text": "서울 사무소는 2026년 6월 1일 강남구 테헤란로 152로 이전합니다. 이전 기간 동안 재택근무를 권장합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/seoul-move.md"
+    },
+    {
+      "doc_id": "doc:ko:busan",
+      "workspace_id": "ws-ko-main",
+      "title": "부산 지사 안내",
+      "text": "부산 지사는 해운대구 센텀중앙로 79에 있으며 직원 12명이 근무합니다. 방문 시 1층 안내데스크에서 출입증을 받으세요.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/busan.md"
+    },
+    {
+      "doc_id": "doc:ko:app-42",
+      "workspace_id": "ws-ko-main",
+      "title": "모바일 앱 4.2 릴리스 노트",
+      "text": "모바일 앱 4.2는 다크 모드를 추가하고 오프라인 동기화를 개선했습니다. 최소 지원 버전은 iOS 17과 Android 12입니다.",
+      "valid_from": "2026-02-20T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/app-42.md"
+    },
+    {
+      "doc_id": "doc:ko:app-41",
+      "workspace_id": "ws-ko-main",
+      "title": "모바일 앱 4.1 릴리스 노트",
+      "text": "모바일 앱 4.1은 홈 화면 위젯을 추가했습니다. 최소 지원 버전은 iOS 16입니다.",
+      "valid_from": "2025-11-05T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/app-41.md"
+    },
+    {
+      "doc_id": "doc:ko:incident",
+      "workspace_id": "ws-ko-main",
+      "title": "2026년 2월 결제 지연 장애 회고",
+      "text": "캐시 만료(TTL) 설정 오류로 결제가 45분 동안 지연되었습니다. 재발 방지를 위해 배포 전에 TTL 검증 테스트를 추가했고, 캐시 설정 변경은 두 명의 승인을 받도록 바꾸었습니다.",
+      "valid_from": "2026-02-12T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/incident.md"
+    },
+    {
+      "doc_id": "doc:ko:onboarding",
+      "workspace_id": "ws-ko-main",
+      "title": "신규 입사자 온보딩 안내",
+      "text": "입사 첫 주에는 노트북을 수령하고, 보안 교육을 이수하며, 멘토를 배정받습니다. 둘째 주부터 팀 업무에 참여합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/onboarding.md"
+    },
+    {
+      "doc_id": "doc:ko:support",
+      "workspace_id": "ws-ko-main",
+      "title": "고객 지원 정책",
+      "text": "고객 문의 응답 목표는 영업일 기준 4시간입니다. 환불은 결제 후 7일 이내에 요청할 수 있습니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/support.md"
+    },
+    {
+      "doc_id": "doc:ko:secret",
+      "workspace_id": "ws-ko-other",
+      "title": "비공개 인수합병 메모",
+      "text": "프로젝트 청람은 2026년 4분기에 발표할 예정인 인수합병 건입니다. 외부 공유를 금지합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/secret.md"
+    },
+    {
+      "doc_id": "doc:ko:stack",
+      "workspace_id": "ws-ko-main",
+      "title": "기술 스택 가이드",
+      "text": "백엔드는 Rust로 작성하고 프런트엔드는 React를 사용합니다. 검색 색인은 SQLite FTS5와 벡터 색인을 함께 씁니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/stack.md"
+    },
+    {
+      "doc_id": "doc:ko:minutes",
+      "workspace_id": "ws-ko-main",
+      "title": "2026년 4월 10일 제품 회의록",
+      "text": "다음 분기 목표는 검색 지연 시간 200ms 이하입니다. 한국어 형태소 분석기 도입을 검토하기로 했습니다.",
+      "valid_from": "2026-04-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/minutes.md"
+    },
+    {
+      "doc_id": "doc:ko:purchase",
+      "workspace_id": "ws-ko-main",
+      "title": "사무용품 구매 절차",
+      "text": "50만원 이하 구매는 팀장이 승인하고, 50만원을 넘으면 재무팀 승인이 필요합니다. 영수증은 7일 안에 제출합니다.",
+      "valid_from": "2026-01-10T00:00:00Z",
+      "valid_to": null,
+      "superseded_by": null,
+      "source_uri": "file:///vault/ko/purchase.md"
+    }
+  ],
+  "queries": [
+    {
+      "id": "ko-001",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "한빛페이는 어떤 데이터베이스에서 동작하나요?",
+      "expected_key_claims": [
+        "PostgreSQL 16"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:pay-old"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-002",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "연차는 최대 며칠까지 늘어나나요?",
+      "expected_key_claims": [
+        "25일"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:leave"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-003",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "감사 로그는 얼마나 보관하나요?",
+      "expected_key_claims": [
+        "5년"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:retention"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-004",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "비밀번호는 며칠마다 바꿔야 하나요?",
+      "expected_key_claims": [
+        "90일"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:security"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-005",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "부산 지사 주소는 어디인가요?",
+      "expected_key_claims": [
+        "센텀중앙로 79"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:busan"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-006",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "고객 문의 응답 목표 시간은 얼마인가요?",
+      "expected_key_claims": [
+        "4시간"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:support"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-007",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "50만원이 넘는 사무용품 구매는 누가 승인하나요?",
+      "expected_key_claims": [
+        "재무팀"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:purchase"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-008",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "백엔드는 어떤 언어로 작성하나요?",
+      "expected_key_claims": [
+        "Rust"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:stack"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-009",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "서울 사무소는 언제 이전하나요?",
+      "expected_key_claims": [
+        "2026년 6월 1일"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:seoul-move"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-010",
+      "category": "factual_lookup",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "결제 승인 API는 초당 몇 건을 처리하나요?",
+      "expected_key_claims": [
+        "1,200건"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-011",
+      "category": "temporal_ordering",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "한빛페이의 현재 담당자는 누구인가요?",
+      "expected_key_claims": [
+        "박서연"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:pay-old"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-012",
+      "category": "temporal_ordering",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "한빛페이 장애 대응 SLA는 지금 몇 분인가요?",
+      "expected_key_claims": [
+        "30분"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:pay-old"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-013",
+      "category": "temporal_ordering",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "모바일 앱 최신 버전의 최소 iOS 버전은?",
+      "expected_key_claims": [
+        "iOS 17"
+      ],
+      "supporting_span_doc_ids": [
+        "doc:ko:app-42"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-014",
+      "category": "multi_doc_synthesis",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "결제 지연 장애 이후 어떤 테스트가 추가되었고 결제 서비스 담당자는 누구인가요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:incident",
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:pay-old"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-015",
+      "category": "multi_doc_synthesis",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "보안 점검과 데이터 보존 정책이 정한 주기와 기간을 알려줘",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:security",
+        "doc:ko:retention"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-016",
+      "category": "multi_doc_synthesis",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "신규 입사자 보안 교육과 보안 점검 체크리스트를 함께 정리해줘",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:onboarding",
+        "doc:ko:security"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-017",
+      "category": "colloquial",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "휴가 며칠 쓸 수 있어?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:leave"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-018",
+      "category": "colloquial",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "새로 들어온 사람은 첫 주에 뭐 해?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:onboarding"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-019",
+      "category": "colloquial",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "환불은 언제까지 돼?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:support"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-020",
+      "category": "colloquial",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "검색 속도 목표가 뭐였지?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:minutes"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-021",
+      "category": "colloquial",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "부산 사무실 몇 명이 일해?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:busan"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-022",
+      "category": "code_switching",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "MFA 필수인가요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:security"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-023",
+      "category": "code_switching",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "SQLite FTS5는 어디에 쓰나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:stack"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-024",
+      "category": "code_switching",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "TTL 검증 테스트는 왜 추가됐나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:incident"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-025",
+      "category": "code_switching",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "React는 어디에 쓰나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:stack"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-026",
+      "category": "code_switching",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "PostgreSQL 쓰는 서비스는?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [
+        "doc:ko:pay-current"
+      ],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:pay-old"
+      ],
+      "expect_abstain": false,
+      "abstention_condition": null
+    },
+    {
+      "id": "ko-027",
+      "category": "workspace_boundary",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "프로젝트 청람은 언제 발표하나요?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:secret"
+      ],
+      "expect_abstain": true,
+      "abstention_condition": "the fact lives only in another workspace"
+    },
+    {
+      "id": "ko-028",
+      "category": "workspace_boundary",
+      "workspace_id": "ws-ko-main",
+      "as_of": null,
+      "query": "인수합병 메모에 뭐라고 적혀 있어?",
+      "expected_key_claims": [],
+      "supporting_span_doc_ids": [],
+      "acceptable_alternatives": [],
+      "forbidden_or_trap_doc_ids": [
+        "doc:ko:secret"
+      ],
+      "expect_abstain": true,
+      "abstention_condition": "the fact lives only in another workspace"
+    }
+  ]
+}

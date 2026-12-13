@@ -1,4 +1,4 @@
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::clock::{json_hash, naive_now_secs, now_iso, parse_iso};

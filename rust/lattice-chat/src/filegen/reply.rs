@@ -1,5 +1,5 @@
 use lattice_agent::kernel::state::AgentState;
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::intents::previewable;

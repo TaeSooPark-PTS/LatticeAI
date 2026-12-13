@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use fancy_regex::Regex;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -125,7 +126,7 @@ pub fn try_append_audit_event(
     if events.len() > AUDIT_CAP {
         events = events.split_off(events.len() - AUDIT_CAP);
     }
-    let text = lattice_auth::pyjson::dumps_indent2(&events)
+    let text = lattice_pycompat::pyjson::dumps_indent2(&events)
         .map_err(|e| format!("render audit log: {e}"))?;
     lattice_auth::atomic::try_write_text(path, &text)
         .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
@@ -172,7 +173,7 @@ pub fn try_prune_audit_events_before(
         .collect();
     let pruned = total.saturating_sub(kept.len());
     if pruned > 0 {
-        let text = lattice_auth::pyjson::dumps_indent2(&kept)
+        let text = lattice_pycompat::pyjson::dumps_indent2(&kept)
             .map_err(|e| format!("render audit log: {e}"))?;
         lattice_auth::atomic::try_write_text(path, &text)
             .map_err(|e| format!("write audit log {}: {e}", path.display()))?;

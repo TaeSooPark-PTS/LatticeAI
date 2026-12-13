@@ -4,7 +4,7 @@ use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use lattice_agent::tools::sandbox::{Workspace, MAX_FILE_BYTES};
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{json_status, localized, parse_json_object, require_user};

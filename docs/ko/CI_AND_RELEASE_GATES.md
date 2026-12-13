@@ -49,12 +49,13 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
-`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 52개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `xtask`를 제외한 51개 패키지는 문서 테스트도 한 번씩 실행합니다.
+`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 53개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `xtask`를 제외한 52개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
 
 ### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행해 Windows 핸들 고정 `safe_io.rs`와 경로 동작을 실증 검증합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
 - **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: `macos-latest`에서 `cargo test --manifest-path src-tauri/Cargo.toml`을 실행해 `PortPolicy::PinnedProduction`, 설정/권한 정합성, 게이트웨이 생명주기를 검증합니다.
-- **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고 `docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version`을 스모크 검증합니다.
+- **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
+- **`Rust (macOS platform crates)` (`rust-macos`)**: `macos-latest`에서 네 개의 플랫폼 크레이트에 대해 nextest를 실행합니다.
 
 ### 6. 고속 Playwright Visual Smoke (`visual`, PR 및 `main`)
 - **PR과 `main` 푸시 모두**에서 실행(`ubuntu-24.04`)되어 머지 전에 시각 회귀를 차단합니다.
@@ -98,18 +99,20 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ## `main` 권장 브랜치 보호 규칙
 
-PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 15개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 17개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
 
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
 - `Test (Python 3.12 on ubuntu-latest)`
+- `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
 - `Test (Python 3.11 on macos-latest)`
 - `Integration smoke test`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
+- `Rust (macOS platform crates)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`

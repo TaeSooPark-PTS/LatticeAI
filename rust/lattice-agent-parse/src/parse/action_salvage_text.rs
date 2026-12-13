@@ -3,10 +3,11 @@ use crate::parse::patterns::{Pattern, PatternCell};
 use fancy_regex::Regex;
 use serde_json::{Map, Number, Value};
 
+use lattice_pycompat::pyjson;
+
 use super::{
     accepted_action, compiled, escape_unescaped_newlines, fenced_content_block,
-    first_balanced_object, labeled_action_line, pyjson, trailing_comma, truncation_repairs,
-    usable_labeled,
+    first_balanced_object, labeled_action_line, trailing_comma, truncation_repairs, usable_labeled,
 };
 
 fn qwen_function_open() -> Pattern {

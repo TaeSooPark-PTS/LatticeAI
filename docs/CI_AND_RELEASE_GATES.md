@@ -55,12 +55,13 @@ After `frontend` and `test` pass, both run in parallel:
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
-`rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 52 packages run once under nextest and the 51 with doctest targets run once under `cargo test --doc`. Only `xtask` lacks a doctest target.
+`rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 53 packages run once under nextest and the 52 with doctest targets run once under `cargo test --doc`. Only `xtask` lacks a doctest target. The same script requires a `rust-macos` job on `macos-latest` that runs nextest for `lattice-sandbox`, `lattice-computer`, `lattice-sys`, and `lattice-ipc`, so the real Seatbelt, Accessibility, sysctl, and Unix-socket code paths run on macOS as well as Linux.
 
 ### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
 - **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: runs `cargo test --manifest-path src-tauri/Cargo.toml` on `macos-latest`, verifying `PortPolicy::PinnedProduction`, config/capability parity, and gateway lifecycle state.
-- **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile` and runs `docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version`.
+- **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile`, checks that `lattice-host` links and that the image carries no Python interpreter, then starts the default container with `-p 4825:4825`. `/health` must report `access.require_auth: true`, and an anonymous `GET /api/network-boundary` must answer `401`.
+- **`Rust (macOS platform crates)` (`rust-macos`)**: runs nextest for the four platform crates on `macos-latest`.
 
 ### 6. Fast-Path Playwright Visual Smoke (`visual`, PR & `main`)
 - Runs on **both pull requests and pushes to `main`** (`ubuntu-24.04`) so visual regressions are blocked before merge.
@@ -104,18 +105,20 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
-Require pull requests and up-to-date branches (`strict: true`). Keep all 15 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+Require pull requests and up-to-date branches (`strict: true`). Keep all 17 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
 
 Required status checks (blocking):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
 - `Test (Python 3.12 on ubuntu-latest)`
+- `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
 - `Test (Python 3.11 on macos-latest)`
 - `Integration smoke test`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
+- `Rust (macOS platform crates)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
 - `Desktop shell (Tauri check & tests)`

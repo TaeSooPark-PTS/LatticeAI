@@ -9,6 +9,7 @@ name = "lattice_chat_core"
 path = "src/lib.rs"
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-base = { workspace = true }
 axum = { workspace = true }
 bytes = "1"

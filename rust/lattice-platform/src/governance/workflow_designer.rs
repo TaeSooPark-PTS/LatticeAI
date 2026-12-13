@@ -5,9 +5,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::json;
 

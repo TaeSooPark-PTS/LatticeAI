@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_base::chat_layout::HistoryMessage;
 use lattice_core::embeddings::LocalEmbeddingModel;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::documents;

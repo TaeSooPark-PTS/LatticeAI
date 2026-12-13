@@ -84,6 +84,7 @@ pub struct GatewayState {
     supervisor: Option<Supervisor>,
     exec: Arc<exec_layer::RequestExecState>,
     host_policy: Arc<host_guard::HostPolicy>,
+    bind: Option<std::net::IpAddr>,
 }
 
 impl GatewayState {
@@ -120,7 +121,13 @@ impl GatewayState {
             supervisor: None,
             exec: Arc::new(exec_layer::RequestExecState::new()),
             host_policy: Arc::new(host_guard::HostPolicy::loopback()),
+            bind: None,
         })
+    }
+
+    pub fn with_bind(mut self, bind: std::net::IpAddr) -> Self {
+        self.bind = Some(bind);
+        self
     }
 
     pub fn with_host_policy(mut self, policy: host_guard::HostPolicy) -> Self {
@@ -187,6 +194,7 @@ impl GatewayState {
             self.client.clone(),
             &self.agent_root.clone(),
             self.agent_loop_config(),
+            self.bind,
         )?;
         let worker_token = self.provider.worker_token();
         let native_runtime = Arc::new(runtime_api::NativeRuntime::with_worker_token(

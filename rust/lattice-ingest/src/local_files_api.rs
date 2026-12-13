@@ -7,10 +7,11 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
 use lattice_core::graph_write::GraphWriter;
 use lattice_core::text_models::TextModels;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 

@@ -5,7 +5,8 @@ use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap};
 use axum::response::Response;
 use lattice_auth::policy::capabilities_for_role;
-use lattice_auth::{Identity, OrderedMap};
+use lattice_auth::Identity;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use super::config::{

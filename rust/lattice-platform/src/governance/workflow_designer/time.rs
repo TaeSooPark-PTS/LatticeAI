@@ -4,11 +4,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn now_iso() -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let (year, month, day, hour, min, sec) = utc_parts(now.as_secs());
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}")
+    lattice_pycompat::pytime::now_iso()
 }
 
 pub(crate) fn now_epoch() -> f64 {

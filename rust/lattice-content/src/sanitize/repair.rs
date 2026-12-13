@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::pydiff::splitlines;
-use lattice_agent_parse::parse::pystr::char_slice;
+use lattice_pycompat::pystr::char_slice;
 
 use super::extract::{slice_html_document, slice_json_document};
 use super::python::python_parses;

@@ -67,6 +67,17 @@ Then open:
 http://localhost:4825/
 ```
 
+Since 15.8.0 the image holds only the native `lattice-host` binary (no Python,
+no MLX worker). It listens on `0.0.0.0` inside the container with
+`LATTICEAI_REQUIRE_AUTH=true`, so publishing the port with `-p 4825:4825`
+works without extra flags. Every API route still needs a signed-in session.
+Registration stays closed unless the invitation gate below is enabled; the
+first account created through it becomes the administrator. Set
+`LATTICEAI_ALLOWED_HOSTS=lattice.example.com` to accept only your own host
+name. Serve the container over HTTPS (for example behind a reverse proxy):
+session cookies are marked `Secure`, and browsers send them over plain HTTP
+only to `localhost`.
+
 Public/non-loopback mode forces authentication and closed registration. The
 optional invitation gate is enabled with `LATTICEAI_INVITE_GATE_ENABLED=true`
 and no longer has a shared default code. If it is enabled and

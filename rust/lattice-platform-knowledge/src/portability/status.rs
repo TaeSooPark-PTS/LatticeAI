@@ -3,10 +3,10 @@ use std::path::Path;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_platform_state::storage_status::{
     backup_health_payload, postgres_capabilities, sqlite_capabilities,
 };
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 

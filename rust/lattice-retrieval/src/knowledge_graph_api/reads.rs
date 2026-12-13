@@ -1,6 +1,6 @@
-use lattice_auth::OrderedMap;
 use lattice_base::pytext::{round_to, safe_loads};
 use lattice_core::read::{column_json, read_tables};
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};

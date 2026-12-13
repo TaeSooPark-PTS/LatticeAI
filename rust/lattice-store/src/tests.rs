@@ -424,9 +424,9 @@ fn state_files_carry_the_same_verdicts() {
         Some(Owner::RustPlatform)
     );
     assert_eq!(
-        state_files::owner_of(state_files::TELEGRAM_CHATS),
-        Some(Owner::Worker),
-        "the telegram allowlist is the last thing a Python process writes"
+        state_files::owner_of(state_files::CHAT_HISTORY),
+        Some(Owner::SharedRead),
+        "the legacy chat history file is only read; chat turns live in conversation_messages"
     );
     assert_eq!(state_files::owner_of("nothing.json"), None);
     for row in state_files::STATE_FILES {
@@ -434,6 +434,30 @@ fn state_files_carry_the_same_verdicts() {
         assert!(!row.written_by.is_empty(), "{} has no evidence", row.name);
     }
     assert_eq!(Owner::RustPlatform.as_str(), "RUST_PLATFORM");
-    assert_eq!(Owner::Worker.as_str(), "WORKER");
     assert_eq!(Owner::SharedRead.as_str(), "SHARED_READ");
+}
+
+#[test]
+fn every_writer_named_in_the_registry_is_a_file_in_this_workspace() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("workspace root");
+    let named = crate::tables::TABLES
+        .iter()
+        .map(|row| (row.table, row.written_by))
+        .chain(
+            state_files::STATE_FILES
+                .iter()
+                .map(|row| (row.name, row.written_by)),
+        );
+    for (what, writer) in named {
+        assert!(
+            !writer.ends_with(".py"),
+            "{what} still names a Python writer: {writer}"
+        );
+        assert!(
+            root.join(writer).is_file(),
+            "{what} names {writer}, which does not exist"
+        );
+    }
 }

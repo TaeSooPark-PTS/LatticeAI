@@ -15,7 +15,6 @@ pub mod middleware;
 pub mod origin;
 pub mod password;
 pub mod policy;
-pub mod pyjson;
 pub mod ratelimit;
 pub mod response;
 pub mod routes;
@@ -42,7 +41,6 @@ pub use install_token::{InstallToken, LocalTokenPolicy};
 pub use middleware::csrf_guard;
 pub use password::{hash_password, stored_is_hashed, verify_password, PasswordError};
 pub use policy::{capabilities_for_role, check_role, normalize_role, role_has_capability};
-pub use pyjson::OrderedMap;
 pub use ratelimit::RateLimiter;
 pub use routes::{router, router_with_csrf, AUTH_PATHS};
 pub use scope::{

@@ -14,9 +14,9 @@ use lattice_ingest_core::chunk::{
 };
 use lattice_ingest_core::filters::is_document_extension;
 use lattice_ingest_core::hashes::{chunk_id, vector_text_hash};
-use lattice_ingest_core::pystr::{decode_utf8_ignore, py_strip};
 use lattice_ingest_core::strategy::chunk_strategy_for;
 use lattice_ingest_core::watch::{walk_folder, WatchConfig};
+use lattice_pycompat::pystr::{decode_utf8_ignore, py_strip};
 
 pub const PLAN_PATH: &str = "/rust/ingest/plan";
 pub const CHUNK_PATH: &str = "/rust/ingest/chunk";

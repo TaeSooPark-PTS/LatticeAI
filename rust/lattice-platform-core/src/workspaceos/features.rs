@@ -8,8 +8,9 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::body::{optional, parse_model, required};
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
 use lattice_base::messages;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::adminops::admin;
@@ -217,7 +218,7 @@ impl FeatureService {
         let mut root = OrderedMap::new();
         root.insert("version", json!(STORE_VERSION));
         root.insert("features", Value::Object(features.clone()));
-        if let Ok(text) = lattice_auth::pyjson::dumps_indent2(&root) {
+        if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&root) {
             lattice_auth::atomic::write_text(&self.path(), &text);
         }
     }

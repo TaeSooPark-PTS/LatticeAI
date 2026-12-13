@@ -15,6 +15,7 @@ name = "lattice-host"
 path = "src/main.rs"
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-hnsw = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }

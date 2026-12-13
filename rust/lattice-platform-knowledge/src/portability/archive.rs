@@ -5,10 +5,10 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_auth::OrderedMap;
 use lattice_core::archive_limits::{
     check_size, ArchiveBudget, PayloadBuffer, MAX_ENTRY_BYTES, MAX_PAYLOAD_BYTES,
 };
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, message_detail, parse_json_object};

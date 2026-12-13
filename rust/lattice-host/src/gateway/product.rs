@@ -402,7 +402,8 @@ fn knowledge_router_with_files(
     )
     .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
-    .with_brain_dir(state.brain_dir.clone());
+    .with_brain_dir(state.brain_dir.clone())
+    .with_state_writer(Arc::clone(&state.workspace_writer));
 
     let retrieval = Arc::new(
         lattice_retrieval::search_api::RetrievalApiState::new(

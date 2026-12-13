@@ -18,7 +18,7 @@ fn concurrent_fallback_mutations_lose_no_update() {
             let data_dir = dir.path().to_path_buf();
             std::thread::spawn(move || {
                 for index in 0..10 {
-                    mutate_state(&shared, &data_dir, |state| {
+                    mutate_state(None, &shared, &data_dir, |state| {
                         let mut rows = memories(state);
                         rows.push(json!({"id": format!("m{thread}-{index}")}));
                         state["memories"] = Value::Array(rows);
@@ -45,6 +45,6 @@ fn a_failed_json_mirror_is_reported() {
     let dir = tempfile::tempdir().unwrap();
     let shared = store(dir.path());
     std::fs::create_dir(dir.path().join("workspace_os.json")).unwrap();
-    let error = save_state(&shared, dir.path(), &json!({"memories": []})).unwrap_err();
+    let error = save_state(None, &shared, dir.path(), &json!({"memories": []})).unwrap_err();
     assert!(error.to_string().contains("mirror"), "{error}");
 }

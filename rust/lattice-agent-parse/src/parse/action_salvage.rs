@@ -6,7 +6,7 @@ use super::{
     compiled, escape_unescaped_newlines, first_balanced_object, tag_wrapper, think_block,
     trailing_comma, truncation_repairs, Parsed,
 };
-use crate::parse::pyjson;
+use lattice_pycompat::pyjson;
 
 pub(super) fn fenced_content_block() -> Pattern {
     static RE: PatternCell = PatternCell::new();

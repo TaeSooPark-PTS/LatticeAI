@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use axum::routing::{get, patch};
 use axum::Router;
-use lattice_auth::{AuthState, OrderedMap};
+use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 pub(crate) mod config;
 pub(crate) mod enterprise;

@@ -6,11 +6,12 @@ use std::sync::Arc;
 use axum::extract::Json;
 use axum::routing::post;
 use axum::Router;
-use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap};
+use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_chat::intents::HistoryMeta;
 use lattice_chat::turn::write_chat_turn;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
 use lattice_core::text_models::{FnEmbedder, TextModels};
+use lattice_pycompat::pyjson::OrderedMap;
 
 fn models_answering(provider: &'static str, model_id: String, dim: usize) -> TextModels {
     let embedder = FnEmbedder::new(
@@ -52,7 +53,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

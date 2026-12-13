@@ -1,5 +1,5 @@
 use super::{line_starts, make_chunk, plain_windows, Chunk};
-use crate::pystr::py_strip;
+use lattice_pycompat::pystr::py_strip;
 
 pub const MARKDOWN_MIN_SECTION_CHARS: usize = 200;
 

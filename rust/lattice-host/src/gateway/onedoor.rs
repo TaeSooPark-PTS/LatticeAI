@@ -51,6 +51,7 @@ pub struct OneDoorState {
     pub text_models: TextModels,
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
+    pub workspace_writer: Arc<dyn lattice_retrieval_state::wsos::StateWriter>,
 }
 
 impl OneDoorState {
@@ -59,16 +60,21 @@ impl OneDoorState {
         client: reqwest::Client,
         agent_root: &Path,
         loop_config: LoopConfig,
+        bind: Option<std::net::IpAddr>,
     ) -> Result<Self, GatewayError> {
+        let mut auth = AuthConfig::from_env()
+            .with_stored_sso()
+            .with_local_token_default(lattice_auth::LocalTokenPolicy::Required);
+        if let Some(bind) = bind {
+            auth = auth.with_bind(bind);
+        }
         Self::open_with_auth(
             RuntimeConfig::from_env().with_worker_origin(worker_origin),
             worker_origin,
             client,
             agent_root,
             loop_config,
-            AuthConfig::from_env()
-                .with_stored_sso()
-                .with_local_token_default(lattice_auth::LocalTokenPolicy::Required),
+            auth,
         )
     }
 
@@ -172,8 +178,7 @@ impl OneDoorState {
         let resolver = Arc::new(workspace_state.resolver());
         let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));
-        lattice_retrieval_state::wsos::install_state_writer(shared_writer.clone());
-        lattice_governance_core::proposals::install_document_writer(shared_writer);
+        lattice_governance_core::proposals::install_document_writer(shared_writer.clone());
         let hooks = HooksStore::open(&data_dir);
         let loop_config =
             loop_config.with_hooks(Arc::new(NativeHookSink::new(hooks.clone(), "agent")));
@@ -226,6 +231,7 @@ impl OneDoorState {
             text_models,
             native_runtime,
             chat_coverage: Arc::default(),
+            workspace_writer: shared_writer,
         })
     }
 

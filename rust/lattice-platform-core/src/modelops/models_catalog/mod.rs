@@ -9,11 +9,11 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::body::{optional, parse_model, required};
 use lattice_auth::messages::detail_error;
-use lattice_auth::pyjson::OrderedMap;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
 use lattice_base::messages;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -317,7 +317,7 @@ fn persist_user_api_key(data_dir: &Path, email: &str, provider: &str, key: &str)
     keys.insert(provider.to_string(), json!(key));
     record.insert("api_keys", Value::Object(keys));
     users.insert(email, serde_json::to_value(record).unwrap_or(json!({})));
-    if let Ok(text) = lattice_auth::pyjson::dumps_indent2(&users) {
+    if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&users) {
         lattice_auth::atomic::write_text(&path, &text);
     }
 }

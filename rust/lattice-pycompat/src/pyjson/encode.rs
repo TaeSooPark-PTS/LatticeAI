@@ -53,7 +53,7 @@ impl OrderedMap {
             .map(|(key, value)| (key.as_str(), value))
     }
 
-    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&str, &Value) -> bool) {
+    pub fn retain(&mut self, mut keep: impl FnMut(&str, &Value) -> bool) {
         self.entries.retain(|(name, value)| keep(name, value));
     }
 

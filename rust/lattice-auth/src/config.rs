@@ -89,7 +89,9 @@ impl AuthConfig {
             .ok()
             .filter(|port| (1..=65535).contains(port))
             .unwrap_or(4825) as u16;
-        let bind_is_loopback = host_is_loopback(&host);
+        let bind = value("LATTICEAI_BIND", "");
+        let bind_is_loopback =
+            host_is_loopback(&host) && (bind.trim().is_empty() || host_is_loopback(bind.trim()));
         let externally_reachable = is_public || !bind_is_loopback;
 
         let data_dir =
@@ -152,6 +154,18 @@ impl AuthConfig {
                 .get(LOCAL_TOKEN_ENV)
                 .and_then(|raw| LocalTokenPolicy::parse(raw)),
         }
+    }
+
+    pub fn with_bind(mut self, bind: std::net::IpAddr) -> Self {
+        if bind.is_loopback() {
+            return self;
+        }
+        self.bind_is_loopback = false;
+        self.externally_reachable = true;
+        self.require_auth = true;
+        self.open_registration = false;
+        self.secure_cookies = true;
+        self
     }
 
     pub fn with_local_token_default(mut self, policy: LocalTokenPolicy) -> Self {
@@ -225,6 +239,21 @@ pub fn host_is_loopback(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_non_loopback_bind_is_externally_reachable_however_it_was_chosen() {
+        let from_flag = AuthConfig::from_map(&env(&[]), None).with_bind("0.0.0.0".parse().unwrap());
+        assert!(from_flag.externally_reachable && from_flag.require_auth);
+        assert!(!from_flag.open_registration);
+        assert_eq!(from_flag.local_token_policy(), LocalTokenPolicy::Off);
+        let loopback =
+            AuthConfig::from_map(&env(&[]), None).with_bind("127.0.0.1".parse().unwrap());
+        assert!(!loopback.externally_reachable && !loopback.require_auth);
+        let from_env = AuthConfig::from_map(&env(&[("LATTICEAI_BIND", "0.0.0.0")]), None);
+        assert!(from_env.externally_reachable && from_env.require_auth);
+        let loopback_env = AuthConfig::from_map(&env(&[("LATTICEAI_BIND", "::1")]), None);
+        assert!(!loopback_env.externally_reachable);
+    }
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs

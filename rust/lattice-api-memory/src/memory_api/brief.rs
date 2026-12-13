@@ -1,4 +1,4 @@
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
 use super::service::{nonempty_or, text_or, Snapshot};

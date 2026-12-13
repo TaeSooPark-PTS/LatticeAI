@@ -109,7 +109,7 @@ fn the_split_matches_the_plan() {
     for row in TABLES {
         assert_eq!(row.file, GRAPH_DB);
         match row.owner {
-            Owner::Worker | Owner::SharedRead => assert!(
+            Owner::SharedRead => assert!(
                 !row.owner.rust_may_write(),
                 "{} must not be Rust-writable",
                 row.table
@@ -120,16 +120,16 @@ fn the_split_matches_the_plan() {
 }
 
 #[test]
-fn no_table_in_the_graph_database_is_written_by_the_worker() {
-    let worker: Vec<&str> = TABLES
+fn no_table_in_the_graph_database_names_a_python_writer() {
+    let python: Vec<&str> = TABLES
         .iter()
-        .filter(|row| row.owner == Owner::Worker)
+        .filter(|row| row.written_by.ends_with(".py"))
         .map(|row| row.table)
         .collect();
     assert!(
-        worker.is_empty(),
+        python.is_empty(),
         "v11.6.0 §W3b made Rust the single writer of {GRAPH_DB}; these rows \
-         still name the Python worker: {worker:?}"
+         still name a Python module: {python:?}"
     );
 }
 

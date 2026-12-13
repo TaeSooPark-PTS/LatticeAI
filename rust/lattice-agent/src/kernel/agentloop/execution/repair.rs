@@ -8,7 +8,7 @@ use crate::kernel::state::AgentState;
 use lattice_agent_parse::profile::AgentProfile;
 
 use crate::seam::worker::ToolOutcome;
-use lattice_agent_parse::parse::pystr::{is_truthy, py_str};
+use lattice_pycompat::pystr::{is_truthy, py_str};
 
 #[path = "ui_resolve.rs"]
 mod ui_resolve;

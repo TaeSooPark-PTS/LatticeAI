@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
-use lattice_auth::OrderedMap;
 use lattice_core::read::{
     filter_scoped_nodes, read_tables, scoped_workspace_visible, workspaces_of, DEFAULT_WORKSPACE_ID,
 };
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::RuntimeConfig;
 use rusqlite::Connection;
 use serde_json::Value;

@@ -10,8 +10,9 @@ use axum::response::Response as AxumResponse;
 use axum::routing::{get, post};
 use axum::Router;
 use base64::Engine;
-use lattice_auth::{AuthConfig, AuthState, Clock, OrderedMap, WorkspaceResolver};
+use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -198,7 +199,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_auth::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

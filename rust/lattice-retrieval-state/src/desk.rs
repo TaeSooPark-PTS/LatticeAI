@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use crate::shared::BrainState;
 use crate::wsos;
 
-use super::pyutil;
+use lattice_pycompat::pyutil;
 
 pub const SYNTHESIS_SOURCE: &str = "kg_change_digest";
 
@@ -101,53 +101,60 @@ pub fn create_review(
         hex.chars().take(16).collect::<String>()
     };
     let mut created: Option<Value> = None;
-    let write = wsos::mutate_state(state.store(), state.data_dir(), |doc| {
-        let existing: BTreeSet<String> = doc
-            .get("review_items")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|item| item.get("id").and_then(Value::as_str).map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut item_id = format!("review-{digest}");
-        let mut seq = 0u32;
-        while existing.contains(&item_id) {
-            seq += 1;
-            item_id = format!("review-{digest}{seq}");
-        }
-        let item = json!({
-            "id": item_id,
-            "status": "pending",
-            "title": title,
-            "summary": summary,
-            "source": SYNTHESIS_SOURCE,
-            "kind": kind,
-            "payload": payload,
-            "provenance": {"pipeline": "brain-synthesis", "proposal_key": key},
-            "snoozed_until": null,
-            "user_email": if user_email.is_empty() { Value::Null } else { Value::String(user_email.to_string()) },
-            "workspace_id": workspace,
-            "created_at": now,
-            "updated_at": now,
-        });
-        if let Some(object) = doc.as_object_mut() {
-            let items = object
-                .entry("review_items")
-                .or_insert_with(|| Value::Array(Vec::new()));
-            if let Some(list) = items.as_array_mut() {
-                list.push(item.clone());
-                created = Some(item);
+    let write = wsos::mutate_state(
+        state.state_writer(),
+        state.store(),
+        state.data_dir(),
+        |doc| {
+            let existing: BTreeSet<String> = doc
+                .get("review_items")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            item.get("id").and_then(Value::as_str).map(str::to_string)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut item_id = format!("review-{digest}");
+            let mut seq = 0u32;
+            while existing.contains(&item_id) {
+                seq += 1;
+                item_id = format!("review-{digest}{seq}");
             }
-        }
-    });
+            let item = json!({
+                "id": item_id,
+                "status": "pending",
+                "title": title,
+                "summary": summary,
+                "source": SYNTHESIS_SOURCE,
+                "kind": kind,
+                "payload": payload,
+                "provenance": {"pipeline": "brain-synthesis", "proposal_key": key},
+                "snoozed_until": null,
+                "user_email": if user_email.is_empty() { Value::Null } else { Value::String(user_email.to_string()) },
+                "workspace_id": workspace,
+                "created_at": now,
+                "updated_at": now,
+            });
+            if let Some(object) = doc.as_object_mut() {
+                let items = object
+                    .entry("review_items")
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                if let Some(list) = items.as_array_mut() {
+                    list.push(item.clone());
+                    created = Some(item);
+                }
+            }
+        },
+    );
     if write.is_err() {
         return None;
     }
     let mut item = created?;
-    wsos::record_review_event(&item, "create");
+    wsos::record_review_event(state.state_writer(), &item, "create");
     let effective = wsos::review_effective_status(&item, state.now_utc());
     if let Some(object) = item.as_object_mut() {
         object.insert("effective_status".into(), Value::String(effective));
@@ -158,27 +165,32 @@ pub fn create_review(
 pub fn approve_item(state: &BrainState, item_id: &str) -> String {
     let now = state.now();
     let mut approved: Option<Value> = None;
-    let write = wsos::mutate_state(state.store(), state.data_dir(), |doc| {
-        let Some(items) = doc.get_mut("review_items").and_then(Value::as_array_mut) else {
-            return;
-        };
-        for item in items {
-            if item.get("id").and_then(Value::as_str) != Some(item_id) {
-                continue;
+    let write = wsos::mutate_state(
+        state.state_writer(),
+        state.store(),
+        state.data_dir(),
+        |doc| {
+            let Some(items) = doc.get_mut("review_items").and_then(Value::as_array_mut) else {
+                return;
+            };
+            for item in items {
+                if item.get("id").and_then(Value::as_str) != Some(item_id) {
+                    continue;
+                }
+                if let Some(object) = item.as_object_mut() {
+                    object.insert("status".into(), Value::String("approved".into()));
+                    object.insert("updated_at".into(), Value::String(now.clone()));
+                }
+                approved = Some(item.clone());
             }
-            if let Some(object) = item.as_object_mut() {
-                object.insert("status".into(), Value::String("approved".into()));
-                object.insert("updated_at".into(), Value::String(now.clone()));
-            }
-            approved = Some(item.clone());
-        }
-    });
+        },
+    );
     if write.is_err() {
         return String::new();
     }
     match approved {
         Some(item) => {
-            wsos::record_review_event(&item, "approve");
+            wsos::record_review_event(state.state_writer(), &item, "approve");
             item.get("status")
                 .and_then(Value::as_str)
                 .unwrap_or_default()

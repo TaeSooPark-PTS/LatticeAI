@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;

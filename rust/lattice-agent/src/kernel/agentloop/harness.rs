@@ -94,9 +94,7 @@ impl ToolHost for RecordingHost {
         Box::pin(async move {
             match (answer.get("result"), answer.get("error")) {
                 (Some(result), _) => ToolOutcome::Result(result.clone()),
-                (None, Some(error)) => {
-                    ToolOutcome::Error(lattice_agent_parse::parse::pystr::py_str(error))
-                }
+                (None, Some(error)) => ToolOutcome::Error(lattice_pycompat::pystr::py_str(error)),
                 _ => ToolOutcome::Error("the fake worker answered nothing".into()),
             }
         })

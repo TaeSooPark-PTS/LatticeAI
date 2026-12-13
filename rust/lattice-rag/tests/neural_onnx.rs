@@ -25,15 +25,21 @@ fn write_json(path: &Path, value: &impl serde::Serialize) {
     .expect("write eval output");
 }
 
-fn pinned_dataset() -> VersionedRagDataset {
+const EVAL_SETS: [&str; 3] = ["rag_eval_v1", "rag_eval_ko_v1", "rag_eval_longdoc_v1"];
+
+fn named_dataset(name: &str) -> VersionedRagDataset {
     assert!(
         process_flags_overridden().is_empty(),
         "unset {:?} to run the pinned chat-path evaluation",
         process_flags_overridden()
     );
     let dataset_path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../datasets/rag_eval_v1.json");
-    load_versioned_dataset(&dataset_path).expect("load rag_eval_v1.json")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../datasets/{name}.json"));
+    load_versioned_dataset(&dataset_path).unwrap_or_else(|error| panic!("load {name}: {error}"))
+}
+
+fn pinned_dataset() -> VersionedRagDataset {
+    named_dataset("rag_eval_v1")
 }
 
 fn eval_dir() -> PathBuf {
@@ -84,12 +90,13 @@ fn score_missing(model: &OrtReranker, records: &[RerankRequestRecord], scores: &
 fn run_verified_onnx() {
     let dir = eval_dir();
     let models = |key: &str| PathBuf::from(std::env::var_os(key).expect(key));
-    run_models(
-        &dir,
-        &models("LATTICE_EVAL_EMBEDDER"),
-        &models("LATTICE_EVAL_RERANKER"),
-        &pinned_dataset(),
+    let (embedder, reranker) = (
+        models("LATTICE_EVAL_EMBEDDER"),
+        models("LATTICE_EVAL_RERANKER"),
     );
+    for name in EVAL_SETS {
+        run_models(&dir.join(name), &embedder, &reranker, &named_dataset(name));
+    }
 }
 
 fn run_models(dir: &Path, embed_dir: &Path, rank_dir: &Path, dataset: &VersionedRagDataset) {

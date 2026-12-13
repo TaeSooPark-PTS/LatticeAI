@@ -9,8 +9,8 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_agent_parse::parse::inference::manifest_paths;
-use lattice_auth::OrderedMap;
 use lattice_content::sanitize::validate_file_content;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::helpers::inline_file_action_content;

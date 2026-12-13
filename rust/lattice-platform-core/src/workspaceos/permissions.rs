@@ -10,9 +10,9 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
-use lattice_auth::pyjson::dumps_indent2;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
+use lattice_pycompat::pyjson::dumps_indent2;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 

@@ -65,6 +65,8 @@ docker run --rm -p 4825:4825 \
 http://localhost:4825/
 ```
 
+15.8.0부터 이미지는 네이티브 `lattice-host` 바이너리만 포함합니다(Python과 MLX 워커 없음). 컨테이너 안에서 `LATTICEAI_REQUIRE_AUTH=true`로 `0.0.0.0`에 바인드하므로, 추가 플래그 없이 `-p 4825:4825`로 포트를 게시할 수 있습니다. 모든 API 경로는 여전히 로그인 세션이 필요합니다. 아래 초대 게이트를 켜지 않으면 가입이 닫혀 있으며, 게이트로 처음 만든 계정이 관리자가 됩니다. 자신의 호스트 이름만 받으려면 `LATTICEAI_ALLOWED_HOSTS=lattice.example.com`을 설정하세요. 세션 쿠키에 `Secure`가 붙고 브라우저는 평문 HTTP로는 `localhost`에만 이를 보내므로, 컨테이너는 HTTPS(예: 리버스 프록시 뒤)로 제공하세요.
+
 퍼블릭/비루프백(non-loopback) 모드는 인증과 비공개 가입(closed registration)을 강제합니다. 선택적 초대 게이트는 `LATTICEAI_INVITE_GATE_ENABLED=true`로 활성화되며 더 이상 공유 기본 코드를 사용하지 않습니다. 초대 게이트를 활성화하고 `LATTICEAI_INVITE_CODE`를 생략하면 Lattice AI가 설정된 데이터 디렉터리에 설치별 비공개 초대 코드와 서명 시크릿을 생성합니다. 관리형 퍼블릭 배포 환경에서는 직접 무작위 초대 코드를 설정하고 마운트된 볼륨에 영속화된 시크릿 파일을 유지하십시오. 초대 쿠키는 서명되고 만료 시간이 적용되며, 단순 문자열 쿠키인 `authorized=true`는 허용되지 않습니다. 유효한 서명 클레임은 해당 가입 요청만 인가하며 서명 없는 직접 가입은 닫혀 있습니다.
 
 ## 선택적 Telegram 브리지

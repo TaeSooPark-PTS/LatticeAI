@@ -9,8 +9,8 @@ use serde_json::{json, Map, Value};
 use super::constants::{
     DEFAULT_WORKSPACE_ID, EXECUTION_EVENT_TYPES, WORKSPACE_AREAS, WORKSPACE_OS_VERSION,
 };
-use super::pyutil::{deep_merge, listify, now_iso};
 use super::state::{default_state, migrate_workspaces};
+use lattice_pycompat::pyutil::{deep_merge, listify, now_iso};
 
 pub const STATE_FILE_NAME: &str = state_files::WORKSPACE_OS;
 pub const SNAPSHOTS_DIR_NAME: &str = state_files::WORKSPACE_SNAPSHOTS;

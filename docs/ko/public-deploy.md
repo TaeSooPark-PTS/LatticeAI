@@ -75,11 +75,9 @@ docker run --rm \
 ## Render 배포
 
 1. New Web Service → GitHub 레포 연결
-2. Environment: `Python 3`
-3. Build Command: `pip install ltcai`
-4. Start Command: `ltcai serve`
-5. Environment Variables 탭에서 위 환경변수 입력
-6. Disk 추가: `/data` (영구 저장용)
+2. Environment: `Docker` (Render가 레포의 `Dockerfile`을 빌드합니다. 이미지는 인증을 강제한 채 `0.0.0.0:4825`에 바인드합니다)
+3. Environment Variables 탭에서 위 환경변수 입력
+4. Disk 추가: `/data` (영구 저장용)
 
 ## Fly.io 배포
 

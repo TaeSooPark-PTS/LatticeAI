@@ -1,8 +1,8 @@
 use crate::response::json_response;
-use crate::OrderedMap;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_base::messages;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub fn now_iso_utc() -> String {

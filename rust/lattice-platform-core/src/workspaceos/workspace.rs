@@ -1,4 +1,5 @@
-use lattice_platform_state::workspace::{constants, memories, pyutil, service, skills, store};
+use lattice_platform_state::workspace::{constants, memories, service, skills, store};
+use lattice_pycompat::pyutil;
 
 pub mod computer;
 pub mod deps;

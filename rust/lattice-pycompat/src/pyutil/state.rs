@@ -1,50 +1,11 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde_json::{Map, Value};
 
 pub fn now_iso() -> String {
-    iso_seconds_for(naive_local_secs_now())
+    crate::pytime::now_iso()
 }
 
 pub fn iso_seconds_for(secs: i64) -> String {
-    let (year, month, day) = civil_from_days(secs.div_euclid(86_400));
-    let time_of_day = secs.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
-        time_of_day / 3600,
-        (time_of_day % 3600) / 60,
-        time_of_day % 60,
-    )
-}
-
-fn naive_local_secs_now() -> i64 {
-    let utc = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
-    naive_local_secs(utc).unwrap_or(utc)
-}
-
-fn naive_local_secs(utc_secs: i64) -> Option<i64> {
-    lattice_core::graph_write::clock::naive_local_secs(utc_secs)
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * shifted_month + 2) / 5 + 1) as u32;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    } as u32;
-    (year + i64::from(month <= 2), month, day)
+    crate::pytime::iso_seconds_for(secs)
 }
 
 pub fn py_dumps(value: &Value, sort_keys: bool) -> String {

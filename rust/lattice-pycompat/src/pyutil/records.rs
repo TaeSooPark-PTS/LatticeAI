@@ -130,7 +130,7 @@ pub fn local_epoch(raw: &str) -> Option<f64> {
 }
 
 fn local_offset_at(naive: f64) -> f64 {
-    lattice_core::graph_write::clock::local_offset_for_naive_wall(naive)
+    crate::pytime::local_offset_for_naive_wall(naive)
 }
 
 pub fn word_tokens(text: &str) -> Vec<String> {

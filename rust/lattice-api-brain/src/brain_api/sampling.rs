@@ -83,8 +83,8 @@ pub fn no_graph_reason(graph_available: bool) -> &'static str {
     }
 }
 
-pub fn slim(node: &Value) -> lattice_auth::OrderedMap {
-    let mut out = lattice_auth::OrderedMap::new();
+pub fn slim(node: &Value) -> lattice_pycompat::pyjson::OrderedMap {
+    let mut out = lattice_pycompat::pyjson::OrderedMap::new();
     out.insert("id", node.get("id").cloned().unwrap_or(Value::Null));
     out.insert("type", node.get("type").cloned().unwrap_or(Value::Null));
     out.insert(

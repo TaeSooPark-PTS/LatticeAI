@@ -11,12 +11,12 @@ use serde_json::{json, Map, Value};
 use crate::body::{optional, parse_model, required, Field};
 use crate::messages::{detail_error, http_error, resolve_language};
 use crate::password::{hash_password, stored_is_hashed, verify_password};
-use crate::pyjson::OrderedMap;
 use crate::ratelimit::{LOGIN_LIMIT, REGISTER_LIMIT};
 use crate::response::json_response;
 use crate::setcookie::{delete_session_cookie, session_cookie};
 use crate::state::{peer_of, AuthState};
 use crate::users::{ensure_user_identity, normalize_email, Users};
+use lattice_pycompat::pyjson::OrderedMap;
 
 pub const AUTH_PATHS: [&str; 6] = [
     "/register",

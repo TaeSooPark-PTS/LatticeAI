@@ -14,10 +14,10 @@ use crate::csrf::CsrfOriginPolicy;
 use crate::install_token::{InstallToken, LocalTokenPolicy};
 use crate::messages::{detail_error, ADMIN_REQUIRED_LITERAL, LOGIN_REQUIRED_LITERAL};
 use crate::policy::{check_role, normalize_role};
-use crate::pyjson::OrderedMap;
 use crate::ratelimit::RateLimiter;
 use crate::sessions::SessionStore;
 use crate::users::{normalize_email, UserStore, Users};
+use lattice_pycompat::pyjson::OrderedMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {

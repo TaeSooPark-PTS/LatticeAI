@@ -67,7 +67,7 @@ jobs:
           npm run check:max-file-lines
           npm run check:no-comments
           npm run docs:check-current
-          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs
+          node --test tests/check-current-release-docs.test.cjs tests/verify-release-ci.test.cjs tests/track-a-ci.test.cjs tests/rag-regression.test.cjs
           npm run docs:check-links
           npm run docs:check-languages
           node scripts/check_ubuntu_runner_compat.mjs --diagnostic
@@ -99,6 +99,8 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.12"
           - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
             python-version: "3.14"
           - os: macos-latest
             python-version: "3.11"
@@ -122,10 +124,10 @@ jobs:
       - name: Install dependencies
         run: |
           if [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.11" ]; then
-            pip install -e "." pytest pytest-asyncio httpx ruff "mypy>=1.14,<2"
+            pip install -e ".[dev]"
             npm ci
           else
-            pip install -e "." pytest pytest-asyncio httpx
+            pip install -e ".[dev]"
           fi
 
       - name: Check OpenAPI sync
@@ -264,8 +266,8 @@ jobs:
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
-          cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
+          cargo nextest run --no-fail-fast -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
+          cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
 
   rust-runtime:
     name: Rust (agent, platform, chat & host)
@@ -296,6 +298,34 @@ jobs:
         run: |
           cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
           cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
+
+  rust-macos:
+    name: Rust (macOS platform crates)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: rust-macos
+
+      - name: Install cargo-nextest (verified release action)
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: nextest
+
+      - name: Test macOS platform crates (Seatbelt, computer use, sys probes, IPC)
+        working-directory: rust
+        run: cargo nextest run --no-fail-fast -p lattice-sandbox -p lattice-computer -p lattice-sys -p lattice-ipc
 
   rust-fuzz:
     name: Rust (model header fuzzing)
@@ -441,6 +471,31 @@ jobs:
           docker build -t latticeai:ci-smoke .
           docker run --rm --entrypoint sh latticeai:ci-smoke -ec 'deps="$(ldd /usr/local/bin/lattice-host)"; printf "%s\n" "$deps"; case "$deps" in *"not found"*) exit 1;; esac'
           docker run --rm --entrypoint lattice-host latticeai:ci-smoke --version
+          if docker run --rm --entrypoint sh latticeai:ci-smoke -c 'command -v python3 || command -v python'; then
+            echo "the runtime image must not carry a Python interpreter"
+            exit 1
+          fi
+
+      - name: Serve on a published port with authentication enforced
+        run: |
+          docker run -d --name lattice-smoke -p 4825:4825 latticeai:ci-smoke
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4825/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          node -e 'const h=JSON.parse(require("fs").readFileSync("/tmp/health.json","utf8")); if (!h.access || h.access.require_auth !== true || h.access.externally_reachable !== true) { console.error("health does not report an authenticated, reachable host", h); process.exit(1); }'
+          status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4825/api/network-boundary)"
+          test "$status" = "401" || { echo "anonymous API call answered $status, expected 401"; exit 1; }
+          named="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: lattice.example.com' http://127.0.0.1:4825/health)"
+          test "$named" = "200" || { echo "a published container refused a named Host with $named"; exit 1; }
+          test "$(docker inspect --format '{{.State.Health.Status}}' lattice-smoke)" != "unhealthy"
+
+      - name: Container logs
+        if: always()
+        run: |
+          docker logs lattice-smoke || true
+          docker rm -f lattice-smoke || true
 
   visual:
     name: Playwright visual smoke

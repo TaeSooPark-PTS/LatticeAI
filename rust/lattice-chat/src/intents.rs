@@ -6,10 +6,10 @@ use axum::response::Response;
 use fancy_regex::Regex;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
-use lattice_auth::OrderedMap;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_core::graph_write::types::{IngestionRecord, SuppliedVector};
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::helpers::{file_action_target, format_network_status};

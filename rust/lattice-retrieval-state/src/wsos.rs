@@ -279,8 +279,8 @@ pub fn review_effective_status(item: &Value, now_utc_secs: f64) -> String {
     }
 }
 
-pub fn record_review_event(item: &Value, action: &str) {
-    let Some(writer) = state_writer() else {
+pub fn record_review_event(writer: Option<&dyn StateWriter>, item: &Value, action: &str) {
+    let Some(writer) = writer else {
         return;
     };
     let workspace = item
@@ -309,22 +309,13 @@ pub fn record_review_event(item: &Value, action: &str) {
     );
 }
 
-static STATE_WRITER: std::sync::OnceLock<Arc<dyn StateWriter>> = std::sync::OnceLock::new();
-
-pub fn install_state_writer(writer: Arc<dyn StateWriter>) -> bool {
-    STATE_WRITER.set(writer).is_ok()
-}
-
-pub fn state_writer() -> Option<&'static Arc<dyn StateWriter>> {
-    STATE_WRITER.get()
-}
-
 pub fn mutate_state(
+    writer: Option<&dyn StateWriter>,
     store: &Arc<Store>,
     data_dir: &Path,
     mut body: impl FnMut(&mut Value),
 ) -> Result<(), CoreError> {
-    if let Some(writer) = state_writer() {
+    if let Some(writer) = writer {
         return writer
             .mutate(&mut body)
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
@@ -343,12 +334,13 @@ pub fn mutate_state(
 }
 
 pub fn delete_memory(
+    writer: Option<&dyn StateWriter>,
     store: &Arc<Store>,
     data_dir: &Path,
     memory_id: &str,
 ) -> Result<bool, CoreError> {
     let mut removed = false;
-    mutate_state(store, data_dir, |state| {
+    mutate_state(writer, store, data_dir, |state| {
         let rows = memories(state);
         if !rows
             .iter()
@@ -368,15 +360,14 @@ pub fn delete_memory(
     Ok(removed)
 }
 
-pub fn save_state(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(), CoreError> {
-    if let Some(writer) = state_writer() {
-        let replacement = state.clone();
-        return writer
-            .mutate(&mut |current: &mut Value| *current = replacement.clone())
-            .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
-    }
+pub fn save_state(
+    writer: Option<&dyn StateWriter>,
+    store: &Arc<Store>,
+    data_dir: &Path,
+    state: &Value,
+) -> Result<(), CoreError> {
     let replacement = state.clone();
-    mutate_state(store, data_dir, move |current| {
+    mutate_state(writer, store, data_dir, move |current| {
         *current = replacement.clone()
     })
 }

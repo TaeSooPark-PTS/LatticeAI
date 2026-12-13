@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use lattice_auth::OrderedMap;
 use lattice_core::graph_write::clock::{Clock, SystemClock};
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use serde_json::{json, Value};
 

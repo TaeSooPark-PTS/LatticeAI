@@ -301,7 +301,7 @@ impl Runtime {
                             ("arg", json!(spec.name)),
                             (
                                 "answer",
-                                json!(lattice_agent_parse::parse::pystr::char_slice(&cleaned, 60)),
+                                json!(lattice_pycompat::pystr::char_slice(&cleaned, 60)),
                             ),
                         ],
                     );
@@ -335,7 +335,7 @@ impl Runtime {
                         "guided_path_defaulted",
                         &[(
                             "answer",
-                            json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
                         )],
                     );
                     value = suggested.clone();
@@ -349,7 +349,7 @@ impl Runtime {
                         "guided_path_from_request",
                         &[(
                             "answer",
-                            json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
                         )],
                     );
                     value = suggested.clone();
@@ -384,7 +384,7 @@ impl Runtime {
                             "guided_term_from_request",
                             &[(
                                 "answer",
-                                json!(lattice_agent_parse::parse::pystr::char_slice(&value, 60)),
+                                json!(lattice_pycompat::pystr::char_slice(&value, 60)),
                             )],
                         );
                         value = term;

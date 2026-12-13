@@ -4,7 +4,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_auth::{Identity, OrderedMap};
+use lattice_auth::Identity;
+use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_audit::audit as admin;

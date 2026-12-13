@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_auth::OrderedMap;
+use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 
@@ -73,7 +73,7 @@ pub fn load_vpc_config(data_dir: &Path) -> OrderedMap {
 pub fn save_vpc_config(data_dir: &Path, mut cfg: OrderedMap) {
     cfg.insert("updated_at", json!(now_iso()));
     let path = data_dir.join(state_files::VPC_CONFIG);
-    if let Ok(text) = lattice_auth::pyjson::dumps_indent2(&cfg) {
+    if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&cfg) {
         lattice_auth::atomic::write_text(&path, &text);
     }
 }
@@ -235,7 +235,7 @@ pub fn save_sso_config(data_dir: &Path, port: u16, update: Map<String, Value>) -
             .is_empty();
     current.insert("enabled", json!(enabled));
     let path = data_dir.join(state_files::SSO_CONFIG);
-    if let Ok(text) = lattice_auth::pyjson::dumps_indent2(&current) {
+    if let Ok(text) = lattice_pycompat::pyjson::dumps_indent2(&current) {
         lattice_auth::atomic::write_text(&path, &text);
     }
     current

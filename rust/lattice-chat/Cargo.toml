@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lattice-pycompat = { workspace = true }
 lattice-content = { workspace = true }
 lattice-agent-parse = { workspace = true }
 lattice-store = { workspace = true }

@@ -5,9 +5,9 @@ use super::budget::{ChunkMode, ChunkingConfig, TokenBudget};
 use super::contextual::{context_prefix, document_topics, MAX_TOPICS};
 use super::pack::{apply_overlap, pack, trimmed};
 use super::segments::segment;
-use crate::pystr::py_strip;
 use crate::strategy::chunk_strategy_for;
 use lattice_code_grammar::ast::Segment;
+use lattice_pycompat::pystr::py_strip;
 
 pub const TOKEN_CHUNKER: &str = "token_v1";
 
