@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tracing = { workspace = true }
 lattice-pycompat = { workspace = true }
 lattice-content = { workspace = true }
 lattice-agent-parse = { workspace = true }
@@ -57,4 +58,5 @@ lattice-harness = { workspace = true }
 # copies of an encoder whose bugs would look like product bugs.
 base64 = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

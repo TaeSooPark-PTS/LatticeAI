@@ -89,8 +89,8 @@ pub const MAX_PHASE_TOKENS: u32 = 8192;
 
 fn clamp_phase_tokens(key: &str, asked: i64) -> u32 {
     if asked > MAX_PHASE_TOKENS as i64 {
-        eprintln!(
-            "lattice-agent: {key}={asked} is above the worker's max_tokens \
+        tracing::warn!(
+            "{key}={asked} is above the worker's max_tokens \
              ceiling ({MAX_PHASE_TOKENS}); using {MAX_PHASE_TOKENS}. Anything \
              higher is refused by the completion seam with a 422 the loop \
              cannot explain."

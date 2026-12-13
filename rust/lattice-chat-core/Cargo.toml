@@ -9,6 +9,7 @@ name = "lattice_chat_core"
 path = "src/lib.rs"
 
 [dependencies]
+tracing = { workspace = true }
 lattice-pycompat = { workspace = true }
 lattice-base = { workspace = true }
 axum = { workspace = true }
@@ -31,4 +32,5 @@ tokio = { workspace = true }
 lattice-harness = { workspace = true }
 
 [lints.clippy]
+undocumented_unsafe_blocks = "warn"
 result_large_err = "allow"

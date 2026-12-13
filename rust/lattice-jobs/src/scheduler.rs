@@ -359,7 +359,7 @@ impl std::fmt::Debug for Scheduler {
 }
 
 fn log(message: &str) {
-    eprintln!("lattice-jobs: {message}");
+    tracing::info!("{message}");
 }
 
 #[cfg(test)]

@@ -432,6 +432,10 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
         .route("/host/status", get(routes::host_status))
         .route("/host/diagnostics", get(routes::host_diagnostics))
         .route(
+            "/host/diagnostics/export",
+            get(routes::host_diagnostics_export),
+        )
+        .route(
             "/rust/search/hybrid",
             get(search::hybrid).post(search::hybrid),
         )
@@ -562,7 +566,7 @@ where
     let roles = state.harness().cloned();
     if let Some(runtime) = &roles {
         for failure in runtime.start_roles().await {
-            eprintln!("lattice-host: harness role server did not start: {failure}");
+            tracing::warn!("harness role server did not start: {failure}");
         }
     }
     let served = axum::serve(

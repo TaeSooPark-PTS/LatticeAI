@@ -44,4 +44,5 @@ tempfile = { workspace = true }
 # assumption about it.
 axum = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

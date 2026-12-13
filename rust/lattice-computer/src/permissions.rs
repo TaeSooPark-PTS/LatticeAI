@@ -24,7 +24,9 @@ fn probe() -> TccReport {
             TccState::NotGranted
         }
     };
+    // SAFETY: `AXIsProcessTrusted` takes no arguments and only queries the TCC grant for this process.
     let accessibility = unsafe { crate::ffi::AXIsProcessTrusted() } != 0;
+    // SAFETY: `CGPreflightScreenCaptureAccess` takes no arguments and never prompts; it only reports the current grant.
     let screen_recording = unsafe { crate::ffi::CGPreflightScreenCaptureAccess() };
     TccReport {
         accessibility: state(accessibility),

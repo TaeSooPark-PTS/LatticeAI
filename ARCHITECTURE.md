@@ -85,3 +85,7 @@ The harness is on by default. For one release, `LATTICEAI_LEGACY_INFERENCE=1` or
 Embedded engines (`ort`, `whisper`, `pdfium`) load through `EmbeddedSlot`. A dedicated load lock serializes loads, and the slot is written only once the weights are ready, so status and `acquire()` never wait on a loader. A cancelled load resets the starting flag and reports the cancellation. Turning an engine off during a load discards the result.
 
 Text embedding and reranking and the separate shared-space image/text encoders run on ONNX Runtime. The host only loads verified model assets. Indexes identify their model and dimension; rebuild incompatible indexes instead of mixing vector spaces. Keyword retrieval remains available without the text model; the image lane reports degradation when unavailable. Python retains selected model management and compute, not the torch retrieval stack.
+
+## Local diagnostics and retrieval
+
+Studio downloads a JSON diagnostic report from `/host/diagnostics/export`. Review it before sharing. It includes platform details, cache counters and recent redacted log lines. The Rust host rotates local logs. Each HNSW graph has its own lock, so an incremental update does not serialize unrelated databases. Eviction drops the cache reference while active queries retain their graph.

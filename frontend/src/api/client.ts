@@ -14,6 +14,7 @@ import {
   workspaceHeaders,
 } from "./base";
 import { clearCloudProvider, cloudStatus, configureCloudProvider } from "./cloud";
+import { exportDiagnostics } from "./diagnostics";
 import { selfModelApi } from "./selfModel";
 import { memoryApi } from "./memory";
 import { actReviewApi } from "./actReview";
@@ -48,6 +49,7 @@ export type {
 } from "./transfers";
 
 export type { CloudProviderMode, CloudProviderStatus } from "./cloud";
+export type { DiagnosticsExportResult } from "./diagnostics";
 export { normalizeCloudStatus, CLOUD_STATUS_UNCONFIGURED } from "./cloud";
 export type { SelfModelFact, SelfModelKind, SelfModelSnapshot } from "./selfModel";
 
@@ -530,6 +532,7 @@ export const latticeApi = {
   saveChatFile,
   downloadWorkspaceFile,
   exportBrainVault,
+  exportDiagnostics,
   readWorkspaceFile,
   uploadDocument,
   documents: (limit = 200) => get("/knowledge-graph/documents", { documents: [] }, { limit }),

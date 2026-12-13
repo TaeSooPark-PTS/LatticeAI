@@ -40,4 +40,5 @@ tempfile = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

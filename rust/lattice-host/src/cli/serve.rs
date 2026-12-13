@@ -159,7 +159,7 @@ fn resolve_bind_ip(options: &Options, probe: &dyn HostProbe) -> Result<IpAddr, S
 }
 
 fn log(message: &str) {
-    eprintln!("lattice-host: {message}");
+    tracing::info!("{message}");
 }
 
 fn choose_gateway_port(options: &Options, probe: &dyn HostProbe) -> Result<u16, String> {
@@ -251,6 +251,9 @@ async fn run(options: Options) -> Result<(), String> {
     } else {
         Arc::new(EnvOverlayProbe::new(Arc::new(SystemProbe), env_overrides))
     };
+    let home = lattice_supervisor::worker_env::ltcai_home(&*probe);
+    let log_path =
+        lattice_host::logging::init(lattice_host::logging::log_dir(home.as_deref()).as_deref());
     ensure_supported_storage_engine(&*probe)?;
     let bind_ip = resolve_bind_ip(&options, &*probe)?;
     let require_auth = parse_require_auth(&*probe);
@@ -286,6 +289,9 @@ async fn run(options: Options) -> Result<(), String> {
         .unwrap_or_else(|_| addr.to_string());
 
     log(&format!("version {}", lattice_host::VERSION));
+    if let Some(path) = &log_path {
+        log(&format!("logging to {}", path.display()));
+    }
     log(&format!("gateway listening on http://{bound}"));
     if !bind_ip.is_loopback() {
         log("non-loopback bind enabled with LATTICEAI_REQUIRE_AUTH=true");

@@ -8,7 +8,7 @@ use common::{
 };
 use lattice_host::gateway::{mounts, GatewayState};
 
-const GUARDED: [&str; 8] = [
+const GUARDED: [&str; 9] = [
     "/rust/search/keyword?q=x",
     "/rust/graph/search?q=x",
     "/rust/history",
@@ -16,6 +16,7 @@ const GUARDED: [&str; 8] = [
     "/rust/agent/contract",
     "/host/status",
     "/host/diagnostics",
+    "/host/diagnostics/export",
     "/host/jobs",
 ];
 

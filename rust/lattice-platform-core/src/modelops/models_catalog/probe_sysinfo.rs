@@ -14,10 +14,12 @@ pub(super) fn disk_free_bytes(path: &Path) -> Option<u64> {
     {
         let cstr = std::ffi::CString::new(path.to_string_lossy().as_bytes()).ok()?;
         let mut buf = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: `cstr` is a live NUL-terminated path and `buf` is a writable `statvfs` the call fills on success.
         let rc = unsafe { libc::statvfs(cstr.as_ptr(), buf.as_mut_ptr()) };
         if rc != 0 {
             return None;
         }
+        // SAFETY: `statvfs` returned 0, which guarantees it initialised the struct.
         let buf = unsafe { buf.assume_init() };
         #[allow(clippy::unnecessary_cast)]
         Some((buf.f_bavail as u64).saturating_mul(buf.f_frsize))

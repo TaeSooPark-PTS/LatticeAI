@@ -34,4 +34,5 @@ lattice-retrieval-eval = { workspace = true }
 tempfile = { workspace = true }
 axum = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

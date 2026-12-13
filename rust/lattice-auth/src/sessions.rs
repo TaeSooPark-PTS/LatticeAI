@@ -79,7 +79,7 @@ impl SessionStore {
             }
         };
         let Ok(raw) = serde_json::from_str::<OrderedMap>(&text) else {
-            eprintln!("Session load failed: invalid JSON.");
+            tracing::warn!("Session load failed: invalid JSON.");
             return;
         };
         let mut sessions = OrderedMap::new();
@@ -246,7 +246,7 @@ impl SessionStore {
 }
 
 pub(crate) fn log_error(operation: &str, err: &std::io::Error) {
-    eprintln!("Session {operation} failed ({:?}).", err.kind());
+    tracing::warn!("Session {operation} failed ({:?}).", err.kind());
 }
 
 fn entry_subject(entry: &Value) -> Option<String> {

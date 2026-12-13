@@ -25,7 +25,9 @@ const MESSAGING_TIMEOUT_S: f32 = 1.0;
 
 struct AxRef(CFType);
 
+// SAFETY: AXUIElementRef is an immutable CF handle with thread-safe retain/release, and the AX API may be called from any thread; AxRef exposes no interior mutation.
 unsafe impl Send for AxRef {}
+// SAFETY: Shared references only reach the immutable CF handle, whose AX calls are thread-safe.
 unsafe impl Sync for AxRef {}
 
 impl AxRef {
@@ -78,6 +80,7 @@ impl ElementCache {
             HarnessError::not_found(format!("element {element_id} in the latest UI snapshot"))
         })?;
         let name = CFString::new(action);
+        // SAFETY: `element` is a live retained AX element and `name` a live CFString; both outlive the call.
         let status =
             unsafe { ffi::AXUIElementPerformAction(element.raw(), name.as_concrete_TypeRef()) };
         if status != ffi::AX_SUCCESS {
@@ -94,10 +97,12 @@ impl ElementCache {
 fn copy_attr(element: ffi::AxElementRef, name: &str) -> Option<CFType> {
     let key = CFString::new(name);
     let mut value: CFTypeRef = ptr::null();
+    // SAFETY: `element` is a live AX element, `key` a live CFString, and `value` a writable out-pointer that receives a +1 reference.
     let status = unsafe {
         ffi::AXUIElementCopyAttributeValue(element, key.as_concrete_TypeRef(), &mut value)
     };
     (status == ffi::AX_SUCCESS && !value.is_null())
+        // SAFETY: The copy succeeded with a non-null value, which the Copy rule hands over at +1, so wrapping under the create rule balances it.
         .then(|| unsafe { CFType::wrap_under_create_rule(value) })
 }
 
@@ -116,10 +121,12 @@ fn bool_attr(element: ffi::AxElementRef, name: &str) -> Option<bool> {
 
 fn ax_value<T: Default>(element: ffi::AxElementRef, name: &str, kind: u32) -> Option<T> {
     let value = copy_attr(element, name)?;
+    // SAFETY: `AXValueGetTypeID` takes no arguments and returns a constant type id.
     if value.type_of() != unsafe { ffi::AXValueGetTypeID() } {
         return None;
     }
     let mut out = T::default();
+    // SAFETY: `value` was checked to be an AXValue, and callers pair `T` with the matching `kind` (CgPoint/CgSize), so the write fits `out`'s layout.
     let ok =
         unsafe { ffi::AXValueGetValue(value.as_CFTypeRef(), kind, (&mut out as *mut T).cast()) };
     (ok != 0).then_some(out)
@@ -132,6 +139,7 @@ fn array_attr(value: Option<CFType>) -> Vec<CFType> {
     if value.type_of() != CFArray::<CFType>::type_id() {
         return Vec::new();
     }
+    // SAFETY: `value` was checked to be a CFArray and stays retained by the caller, so wrapping under the get rule adds the reference it needs.
     let array: CFArray<CFType> =
         unsafe { CFArray::wrap_under_get_rule(value.as_CFTypeRef() as CFArrayRef) };
     array.iter().map(|item| item.clone()).collect()
@@ -139,10 +147,12 @@ fn array_attr(value: Option<CFType>) -> Vec<CFType> {
 
 fn actions(element: ffi::AxElementRef) -> Vec<String> {
     let mut names: CFArrayRef = ptr::null();
+    // SAFETY: `element` is a live AX element and `names` a writable out-pointer that receives a +1 array.
     let status = unsafe { ffi::AXUIElementCopyActionNames(element, &mut names) };
     if status != ffi::AX_SUCCESS || names.is_null() {
         return Vec::new();
     }
+    // SAFETY: The copy succeeded with a non-null array owned at +1, so wrapping under the create rule balances it.
     let array: CFArray<CFType> = unsafe { CFArray::wrap_under_create_rule(names) };
     array
         .iter()
@@ -205,13 +215,16 @@ fn now_ms() -> u64 {
 }
 
 fn system_wide() -> HarnessResult<CFType> {
+    // SAFETY: `AXUIElementCreateSystemWide` takes no arguments and returns a +1 element or null, checked next.
     let raw = unsafe { ffi::AXUIElementCreateSystemWide() };
     if raw.is_null() {
         return Err(HarnessError::internal(
             "AXUIElementCreateSystemWide returned null",
         ));
     }
+    // SAFETY: `raw` is non-null and owned at +1 from a Create function, so the create rule takes that reference.
     let element = unsafe { CFType::wrap_under_create_rule(raw) };
+    // SAFETY: `element` is a live AX element for the duration of the call; the timeout is a plain float.
     unsafe { ffi::AXUIElementSetMessagingTimeout(element.as_CFTypeRef(), MESSAGING_TIMEOUT_S) };
     Ok(element)
 }
@@ -225,6 +238,7 @@ fn target_pid(request: &InspectRequest) -> HarnessResult<i32> {
         return desktop::frontmost_pid();
     };
     let mut pid = 0i32;
+    // SAFETY: `app` is a live AX element and `pid` a writable local.
     let status = unsafe { ffi::AXUIElementGetPid(app.as_CFTypeRef(), &mut pid) };
     if status != ffi::AX_SUCCESS {
         return Err(HarnessError::backend(
@@ -302,12 +316,14 @@ fn inspect_blocking(cache: &ElementCache, request: &InspectRequest) -> HarnessRe
     system_wide()?;
     let pid = target_pid(request)?;
     let identity = desktop::app_identity(pid);
+    // SAFETY: `AXUIElementCreateApplication` takes a plain pid and returns a +1 element or null, checked next.
     let app_raw = unsafe { ffi::AXUIElementCreateApplication(pid) };
     if app_raw.is_null() {
         return Err(HarnessError::internal(
             "AXUIElementCreateApplication returned null",
         ));
     }
+    // SAFETY: `app_raw` is non-null and owned at +1 from a Create function, so the create rule takes that reference.
     let app = unsafe { CFType::wrap_under_create_rule(app_raw) };
     let window = copy_attr(app.as_CFTypeRef(), "AXFocusedWindow")
         .or_else(|| copy_attr(app.as_CFTypeRef(), "AXMainWindow"));

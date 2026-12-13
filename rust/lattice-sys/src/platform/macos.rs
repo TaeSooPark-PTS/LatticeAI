@@ -32,6 +32,7 @@ const CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 fn sysctl_bytes(name: &str) -> Option<Vec<u8>> {
     let cname = CString::new(name).ok()?;
     let mut len: libc::size_t = 0;
+    // SAFETY: `cname` is a live NUL-terminated C string; passing a null buffer with a valid `len` out-pointer asks sysctl only for the size.
     let rc = unsafe {
         libc::sysctlbyname(
             cname.as_ptr(),
@@ -45,6 +46,7 @@ fn sysctl_bytes(name: &str) -> Option<Vec<u8>> {
         return None;
     }
     let mut buf = vec![0u8; len];
+    // SAFETY: `buf` owns exactly `len` writable bytes and `len` is passed by pointer so sysctl never writes past it; `cname` outlives the call.
     let rc = unsafe {
         libc::sysctlbyname(
             cname.as_ptr(),
@@ -84,6 +86,7 @@ fn sysctl_string(name: &str) -> Option<String> {
 
 fn host_port() -> libc::mach_port_t {
     static PORT: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
+    // SAFETY: `mach_host_self` takes no arguments and returns a send right for the current host; it has no preconditions.
     *PORT.get_or_init(|| unsafe { mach_host_self() })
 }
 
@@ -92,6 +95,7 @@ fn vm_statistics() -> Option<libc::vm_statistics64> {
     let capacity =
         std::mem::size_of::<libc::vm_statistics64>() / std::mem::size_of::<libc::integer_t>();
     let mut count = libc::mach_msg_type_number_t::try_from(capacity).ok()?;
+    // SAFETY: `stats` is a properly sized `vm_statistics64` buffer and `count` holds its capacity in `integer_t` units, which is the contract `host_statistics64` requires.
     let rc = unsafe {
         libc::host_statistics64(
             host_port(),
@@ -103,6 +107,7 @@ fn vm_statistics() -> Option<libc::vm_statistics64> {
     if rc != libc::KERN_SUCCESS || count == 0 || usize::try_from(count).ok()? > capacity {
         return None;
     }
+    // SAFETY: `host_statistics64` returned KERN_SUCCESS with a count that fits the buffer, so the kernel initialised the struct.
     Some(unsafe { stats.assume_init() })
 }
 
@@ -147,6 +152,7 @@ pub fn cpu_ticks() -> Option<CpuTicks> {
     let capacity =
         std::mem::size_of::<libc::host_cpu_load_info>() / std::mem::size_of::<libc::integer_t>();
     let mut count = libc::mach_msg_type_number_t::try_from(capacity).ok()?;
+    // SAFETY: `info` is a properly sized `host_cpu_load_info` buffer and `count` holds its capacity in `integer_t` units, as `host_statistics` requires.
     let rc = unsafe {
         libc::host_statistics(
             host_port(),
@@ -158,6 +164,7 @@ pub fn cpu_ticks() -> Option<CpuTicks> {
     if rc != libc::KERN_SUCCESS || usize::try_from(count).ok()? != capacity {
         return None;
     }
+    // SAFETY: `host_statistics` returned KERN_SUCCESS and filled exactly `capacity` words, so the struct is initialised.
     let info = unsafe { info.assume_init() };
     let ticks = info.cpu_ticks.map(u64::from);
     let idle = *ticks.get(usize::try_from(libc::CPU_STATE_IDLE).ok()?)?;
@@ -236,13 +243,16 @@ pub fn power() -> PowerFacts {
 }
 
 fn providing_power_source() -> Option<String> {
+    // SAFETY: `IOPSCopyPowerSourcesInfo` takes no arguments; the returned CF object is owned here and released below.
     let snapshot = unsafe { IOPSCopyPowerSourcesInfo() };
     if snapshot.is_null() {
         return None;
     }
+    // SAFETY: `snapshot` was checked non-null and stays alive until the CFRelease below; the returned string is borrowed from it.
     let source = unsafe { IOPSGetProvidingPowerSourceType(snapshot) };
     let mut buffer = [0u8; 64];
     let copied = !source.is_null()
+        // SAFETY: `source` is non-null and borrowed from the live snapshot; `buffer` is 64 writable bytes and its exact length is passed.
         && unsafe {
             CFStringGetCString(
                 source,
@@ -251,6 +261,7 @@ fn providing_power_source() -> Option<String> {
                 CF_STRING_ENCODING_UTF8,
             )
         } != 0;
+    // SAFETY: `snapshot` came from a Copy function, is non-null, and is released exactly once after its last use.
     unsafe { CFRelease(snapshot) };
     if !copied {
         return None;

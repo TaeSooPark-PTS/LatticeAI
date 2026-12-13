@@ -237,7 +237,7 @@ fn session_write_failure<T>(
 ) -> Response {
     match result {
         Ok(Err(err)) => crate::sessions::log_error(operation, &err),
-        Err(_) => eprintln!("Session {operation} task failed."),
+        Err(_) => tracing::error!("Session {operation} task failed."),
         Ok(Ok(_)) => {}
     }
     http_error(

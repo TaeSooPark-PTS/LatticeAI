@@ -6,6 +6,10 @@ The top entry is either the current unreleased main-branch work or the current
 release line. Older entries are historical and may describe behavior as it
 existed at that release.
 
+## Unreleased
+
+Studio downloads a JSON diagnostic report from `/host/diagnostics/export`. Review it before sharing. It includes platform details, cache counters and recent redacted log lines. The Rust host rotates local logs. Each HNSW graph has its own lock, so an incremental update does not serialize unrelated databases. Eviction drops the cache reference while active queries retain their graph.
+
 ## [15.7.0] - 2026-12-13
 
 - Shared inference budgets and cancellation across roles. Synthetic HWP and HWPX cases exercise extraction limits and recovery after a table edit. Studio reports truncation, pending OCR and failed trials and exports what-if calculations with an Evidence sheet. PostgreSQL planning requires administrator consent to create a new manifest.

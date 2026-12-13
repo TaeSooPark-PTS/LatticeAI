@@ -22,11 +22,13 @@ impl RlimitPlan {
 #[cfg(target_os = "macos")]
 pub fn user_process_count() -> u64 {
     const PROC_UID_ONLY: u32 = 4;
+    // SAFETY: `getuid` has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
     let mut capacity = 4096usize;
     loop {
         let mut pids = vec![0 as libc::pid_t; capacity];
         let bytes = (capacity * std::mem::size_of::<libc::pid_t>()) as libc::c_int;
+        // SAFETY: `pids` owns `capacity` pid slots and `bytes` is exactly their size, so the kernel cannot write past the buffer.
         let written =
             unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, pids.as_mut_ptr().cast(), bytes) };
         if written <= 0 {
@@ -51,6 +53,7 @@ fn set(resource: libc::c_int, value: u64) -> std::io::Result<()> {
         rlim_cur: 0,
         rlim_max: 0,
     };
+    // SAFETY: `current` is a live, writable rlimit the call fills in.
     if unsafe { libc::getrlimit(resource as _, &mut current) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
@@ -64,6 +67,7 @@ fn set(resource: libc::c_int, value: u64) -> std::io::Result<()> {
         rlim_cur: wanted.min(hard),
         rlim_max: hard,
     };
+    // SAFETY: `limit` is a fully initialised rlimit that outlives the call; setrlimit only reads it.
     if unsafe { libc::setrlimit(resource as _, &limit) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
@@ -74,6 +78,7 @@ fn set(resource: libc::c_int, value: u64) -> std::io::Result<()> {
 pub fn resident_bytes(pid: u32) -> Option<u64> {
     let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
     let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // SAFETY: `info` is a zeroed `proc_taskinfo` and `size` is its exact byte length, the layout PROC_PIDTASKINFO writes.
     let written = unsafe {
         libc::proc_pidinfo(
             pid as libc::c_int,
@@ -86,6 +91,7 @@ pub fn resident_bytes(pid: u32) -> Option<u64> {
     if written != size {
         return None;
     }
+    // SAFETY: `proc_pidinfo` reported writing the full struct, which also started zeroed.
     Some(unsafe { info.assume_init() }.pti_resident_size)
 }
 

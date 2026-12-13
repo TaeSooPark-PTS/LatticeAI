@@ -476,6 +476,7 @@ const SPECIAL_CASES = new Set([
   "readWorkspaceFile",
   "downloadWorkspaceFile",
   "exportBrainVault",
+  "exportDiagnostics",
   "uploadDocument",
   "resolveApprovedLocalServeUrl",
   "harnessRun",

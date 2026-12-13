@@ -15,6 +15,7 @@ pub enum SignalOutcome {
 
 #[cfg(unix)]
 fn raw_signal(pid: u32, signal: i32) -> SignalOutcome {
+    // SAFETY: `kill` takes plain values and only signals; an invalid pid yields an error code, never undefined behaviour.
     let rc = unsafe { libc::kill(pid as libc::pid_t, signal) };
     if rc == 0 {
         SignalOutcome::Delivered
@@ -56,12 +57,15 @@ pub fn is_alive(pid: u32) -> bool {
         OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
     };
 
+    // SAFETY: `OpenProcess` takes plain values and returns either a fresh handle or null, which is checked next.
     let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
     if raw.is_null() {
         return std::io::Error::last_os_error().raw_os_error()
             != Some(ERROR_INVALID_PARAMETER as i32);
     }
+    // SAFETY: `raw` is a non-null handle just returned by OpenProcess that nothing else owns, so OwnedHandle may close it.
     let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    // SAFETY: `handle` is a live process handle with SYNCHRONIZE access; a zero timeout only polls its state.
     let status = unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) };
     status != WAIT_OBJECT_0
 }

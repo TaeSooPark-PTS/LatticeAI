@@ -1,7 +1,8 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{OriginalUri, Request, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
@@ -47,7 +48,7 @@ pub async fn host_status(State(state): State<Arc<GatewayState>>) -> Response {
     .into_response()
 }
 
-pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Response {
+async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
     let worker_healthy = state.probe_worker_health().await;
     let status = state.status();
     let redacted_error = status
@@ -86,7 +87,7 @@ pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Respons
     .await
     .unwrap_or_else(|_| serde_json::json!({"present": false}));
 
-    Json(serde_json::json!({
+    serde_json::json!({
         "schema_version": "lattice.host.diagnostics.v1",
         "redacted": true,
         "version": VERSION,
@@ -96,8 +97,76 @@ pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Respons
         "worker_last_error": redacted_error,
         "db_size_bytes": db_size_bytes,
         "graph_integrity": integrity_summary,
-    }))
-    .into_response()
+    })
+}
+
+pub async fn host_diagnostics(State(state): State<Arc<GatewayState>>) -> Response {
+    Json(diagnostics_report(&state).await).into_response()
+}
+
+pub const EXPORT_LOG_LINES: usize = 2_000;
+
+pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> Response {
+    let mut report = diagnostics_report(&state).await;
+    let log = crate::logging::active_log().map(Path::to_path_buf);
+    let file_name = log
+        .as_deref()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned());
+    let lines = match log {
+        Some(path) => {
+            tokio::task::spawn_blocking(move || crate::logging::tail(&path, EXPORT_LOG_LINES))
+                .await
+                .unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
+    let hnsw = lattice_hnsw::cache_stats();
+    if let Some(fields) = report.as_object_mut() {
+        fields.insert(
+            "schema_version".into(),
+            "lattice.host.diagnostics-export.v1".into(),
+        );
+        fields.insert(
+            "exported_at".into(),
+            lattice_pycompat::pytime::now_iso().into(),
+        );
+        fields.insert(
+            "platform".into(),
+            serde_json::json!({
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "family": std::env::consts::FAMILY,
+            }),
+        );
+        fields.insert(
+            "hnsw_cache".into(),
+            serde_json::json!({
+                "hits": hnsw.cache_hits,
+                "misses": hnsw.cache_misses,
+                "full_syncs": hnsw.syncs,
+                "incremental_syncs": hnsw.incremental_syncs,
+                "resident_bytes": lattice_hnsw::resident_bytes(),
+            }),
+        );
+        fields.insert(
+            "log".into(),
+            serde_json::json!({ "file": file_name, "lines": lines }),
+        );
+    }
+    let stamp = lattice_pycompat::pytime::unix_secs_now();
+    (
+        [
+            (header::CONTENT_TYPE, "application/json".to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"lattice-diagnostics-{stamp}.json\""),
+            ),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        Json(report),
+    )
+        .into_response()
 }
 
 pub async fn host_not_found(OriginalUri(uri): OriginalUri) -> Response {

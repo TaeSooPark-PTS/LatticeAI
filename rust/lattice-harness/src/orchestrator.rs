@@ -422,6 +422,15 @@ impl Orchestrator {
         request: TaskRequest,
         cancel: CancelToken,
     ) -> HarnessResult<RunOutcome> {
+        let span = tracing::info_span!("harness_run", run_id = %request.run_id.as_str());
+        tracing::Instrument::instrument(self.run_traced(request, cancel), span).await
+    }
+
+    async fn run_traced(
+        &self,
+        request: TaskRequest,
+        cancel: CancelToken,
+    ) -> HarnessResult<RunOutcome> {
         let started = Instant::now();
         let recorder = Arc::new(TrajectoryRecorder::new(
             request.run_id.clone(),

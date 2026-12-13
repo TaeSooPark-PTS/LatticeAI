@@ -372,6 +372,22 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), crate::seam::worker::WorkerError> {
+        let run_id = self
+            .deps
+            .worker
+            .exec()
+            .map(|exec| exec.ids().run_id.as_str().to_owned())
+            .unwrap_or_default();
+        let span = tracing::info_span!("agent_run", run_id = %run_id);
+        tracing::Instrument::instrument(self.drive_to_completion(ctx, req), span).await
+    }
+
+    async fn drive_to_completion(
+        &mut self,
+        ctx: &mut AgentRunContext,
+        req: &RunRequest,
+    ) -> Result<(), crate::seam::worker::WorkerError> {
+        tracing::info!("agent run started");
         while !ctx.state.is_terminal() {
             ctx.state_history.push(ctx.state.as_str().to_string());
             if ctx.state_history.len() > 200 {
@@ -401,6 +417,7 @@ impl Runtime {
             }
         }
         ctx.state_history.push(ctx.state.as_str().to_string());
+        tracing::info!(state = ctx.state.as_str(), "agent run finished");
         self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);
         Ok(())
     }

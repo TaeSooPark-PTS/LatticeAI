@@ -14,6 +14,7 @@ pub fn set_current_thread_qos(qos: ThreadQos) -> bool {
         ThreadQos::Utility => libc::qos_class_t::QOS_CLASS_UTILITY,
         ThreadQos::Background => libc::qos_class_t::QOS_CLASS_BACKGROUND,
     };
+    // SAFETY: `pthread_set_qos_class_self_np` only changes the calling thread's QoS class and takes plain values.
     unsafe { libc::pthread_set_qos_class_self_np(class, 0) == 0 }
 }
 
@@ -27,6 +28,7 @@ pub fn trim_allocator_memory() -> bool {
     extern "C" {
         fn malloc_trim(pad: libc::size_t) -> libc::c_int;
     }
+    // SAFETY: `malloc_trim` is glibc's documented allocator hook; it takes a plain value and is safe to call at any time.
     unsafe { malloc_trim(0) == 1 }
 }
 

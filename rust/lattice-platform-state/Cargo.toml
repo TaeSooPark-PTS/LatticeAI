@@ -26,6 +26,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile.workspace = true
 
 [lints.clippy]
+undocumented_unsafe_blocks = "warn"
 result_large_err = "allow"
 large_futures = "warn"
 large_types_passed_by_value = "warn"

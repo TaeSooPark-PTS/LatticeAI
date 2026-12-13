@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tracing = { workspace = true }
 lattice-pycompat = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-store = { workspace = true }
@@ -28,4 +29,5 @@ lopdf = { workspace = true }
 tempfile = { workspace = true }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

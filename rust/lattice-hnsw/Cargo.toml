@@ -12,4 +12,5 @@ sha2 = { workspace = true }
 tempfile = { workspace = true }
 lattice-core = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

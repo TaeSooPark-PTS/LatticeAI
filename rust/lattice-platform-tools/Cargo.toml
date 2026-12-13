@@ -36,4 +36,5 @@ tokio = { workspace = true }
 tempfile = { workspace = true }
 
 [lints.clippy]
+undocumented_unsafe_blocks = "warn"
 result_large_err = "allow"

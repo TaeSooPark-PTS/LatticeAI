@@ -16,19 +16,23 @@ fn grew(bytes: usize) {
     PEAK.fetch_max(now, Ordering::SeqCst);
 }
 
+// SAFETY: Every method forwards to the System allocator with the caller's arguments unchanged, so System's GlobalAlloc guarantees carry over; the atomics never allocate.
 unsafe impl GlobalAlloc for TrackingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         grew(layout.size());
+        // SAFETY: The caller upholds GlobalAlloc::alloc's contract for `layout`, which is passed through unchanged.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         grew(layout.size());
+        // SAFETY: The caller upholds GlobalAlloc::alloc_zeroed's contract for `layout`, which is passed through unchanged.
         unsafe { System.alloc_zeroed(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         LIVE.fetch_sub(layout.size(), Ordering::SeqCst);
+        // SAFETY: `ptr` was allocated by this allocator (which is System) with the same `layout`, per the caller's contract.
         unsafe { System.dealloc(ptr, layout) }
     }
 
@@ -38,6 +42,7 @@ unsafe impl GlobalAlloc for TrackingAlloc {
         } else {
             LIVE.fetch_sub(layout.size() - new_size, Ordering::SeqCst);
         }
+        // SAFETY: `ptr` was allocated by System with `layout` and the caller guarantees `new_size` is valid for it.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }

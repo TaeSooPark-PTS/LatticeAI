@@ -35,4 +35,5 @@ tempfile = { workspace = true }
 # way `lattice-ingest`'s route tests do, so `ConnectInfo` carries a real peer.
 reqwest = { workspace = true }
 
-[lints]
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

@@ -15,11 +15,13 @@ pub struct ProcessFootprint {
 pub fn process_footprint(pid: u32) -> Option<ProcessFootprint> {
     let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
     let mut stats = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
+    // SAFETY: `stats` is a zeroed `rusage_info_v4` and RUSAGE_INFO_V4 tells the kernel to write exactly that layout.
     let result =
         unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, stats.as_mut_ptr().cast()) };
     if result != 0 {
         return None;
     }
+    // SAFETY: `proc_pid_rusage` returned 0, so the kernel filled the v4 struct (which also started zeroed).
     let stats = unsafe { stats.assume_init() };
     Some(ProcessFootprint {
         physical_bytes: stats.ri_phys_footprint,

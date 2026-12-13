@@ -338,7 +338,7 @@ impl DesktopBackend {
     pub async fn prepare_gateway(&self) -> bool {
         self.start_gateway().await;
         if let Some(reason) = self.gateway_error() {
-            eprintln!("lattice-ai-desktop: staying on the bundled shell — {reason}");
+            tracing::info!("staying on the bundled shell — {reason}");
             return false;
         }
         if self.plan.supervised() {
@@ -353,7 +353,7 @@ impl DesktopBackend {
         }
         let outcome = self.supervisor.start().await;
         if let Err(err) = &outcome {
-            eprintln!("lattice-ai-desktop: worker did not come up: {err}");
+            tracing::warn!("worker did not come up: {err}");
         }
     }
 
@@ -388,16 +388,14 @@ impl DesktopBackend {
                          LATTICEAI_DESKTOP_BACKEND_ORIGIN to an already-running lattice-host"
                     ),
                 };
-                eprintln!("lattice-ai-desktop: {message}");
+                tracing::warn!("{message}");
                 *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
                 return;
             }
         };
 
         if let Some(Err(err)) = lattice_host::supervisor::roles::bootstrap_socket_dir_from_env() {
-            eprintln!(
-                "lattice-ai-desktop: the harness socket directory could not be prepared: {err}"
-            );
+            tracing::warn!("the harness socket directory could not be prepared: {err}");
         }
         let mut state = match GatewayState::with_client(
             Arc::new(self.supervisor.clone()),
@@ -406,7 +404,7 @@ impl DesktopBackend {
             Ok(state) => state,
             Err(err) => {
                 let message = format!("the gateway could not initialize HTTP client: {err}");
-                eprintln!("lattice-ai-desktop: {message}");
+                tracing::warn!("{message}");
                 *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
                 return;
             }
@@ -418,7 +416,7 @@ impl DesktopBackend {
             Ok(state) => state,
             Err(err) => {
                 let message = format!("the gateway could not open the product surface: {err}");
-                eprintln!("lattice-ai-desktop: {message}");
+                tracing::warn!("{message}");
                 *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
                 return;
             }
@@ -434,7 +432,7 @@ impl DesktopBackend {
             let record = discovery::HostDiscovery::for_bound(addr, auth.as_deref());
             Publication::publish(path, &record)
                 .map_err(|err| {
-                    eprintln!("lattice-ai-desktop: could not publish host discovery: {err}");
+                    tracing::warn!("could not publish host discovery: {err}");
                 })
                 .ok()
         });
@@ -446,7 +444,7 @@ impl DesktopBackend {
             })
             .await
             {
-                eprintln!("lattice-ai-desktop: the gateway stopped: {err}");
+                tracing::warn!("the gateway stopped: {err}");
             }
         });
         *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -457,7 +455,7 @@ impl DesktopBackend {
             task,
             _publication: publication,
         });
-        eprintln!("lattice-ai-desktop: gateway listening on {}", self.origin());
+        tracing::info!("gateway listening on {}", self.origin());
     }
 
     fn attach_product_scheduler(&self, mut state: GatewayState) -> GatewayState {
@@ -486,7 +484,7 @@ impl DesktopBackend {
             .unwrap_or_else(|error| error.into_inner())
             .clone()?;
         if !mounts::jobs_enabled_from_env() {
-            eprintln!("lattice-ai-desktop: jobs scheduler off (LATTICEAI_JOBS); /host/jobs is manual only");
+            tracing::info!("jobs scheduler off (LATTICEAI_JOBS); /host/jobs is manual only");
             return None;
         }
         let interval = scheduler.config().interval.as_secs();
@@ -494,7 +492,7 @@ impl DesktopBackend {
         scheduler.spawn(async move {
             let _ = receiver.await;
         });
-        eprintln!("lattice-ai-desktop: jobs scheduler every {interval}s");
+        tracing::info!("jobs scheduler every {interval}s");
         Some(sender)
     }
 

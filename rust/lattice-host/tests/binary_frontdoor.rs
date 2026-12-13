@@ -191,6 +191,7 @@ struct TestConsole(bool);
 impl Drop for TestConsole {
     fn drop(&mut self) {
         if self.0 {
+            // SAFETY: This test allocated the console itself (flag set), so freeing it once on drop is balanced.
             unsafe { windows_sys::Win32::System::Console::FreeConsole() };
         }
     }
@@ -201,9 +202,11 @@ fn connect_test_console(command: &mut Command) -> TestConsole {
     use windows_sys::Win32::System::Console::{AllocConsole, GetConsoleCP};
     use windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP;
 
+    // SAFETY: `GetConsoleCP` takes no arguments and only reports whether a console is attached.
     let needs_console = unsafe { GetConsoleCP() } == 0;
     if needs_console {
         assert_ne!(
+            // SAFETY: `AllocConsole` takes no arguments; the test owns the console it creates and frees it in TestConsole::drop.
             unsafe { AllocConsole() },
             0,
             "{}",
@@ -220,6 +223,7 @@ fn request_shutdown(pid: u32) {
 
     assert_ne!(pid, 0);
     assert_ne!(
+        // SAFETY: `pid` is the process group id of the child spawned with CREATE_NEW_PROCESS_GROUP, and the event constant is valid.
         unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) },
         0,
         "{}",

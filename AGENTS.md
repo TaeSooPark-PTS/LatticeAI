@@ -128,8 +128,9 @@ When refactoring:
 - Never write ordinary inline comments, block comments, docstrings, JSDoc, or linter/type-checker suppressions (such as `# noqa`, `# type: ignore`, `// @ts-expect-error`, or `// eslint-disable`) in source code. Always fix the underlying code instead.
 - Permitted exceptions enforced by `npm run check:no-comments`:
   - Machine-parsed OS/compiler directives (line-1 shebangs `#!/usr/bin/env ...` and TypeScript `/// <reference ... />`).
-  - Rust `// SAFETY: <reason>` invariant comments directly documenting `unsafe` FFI, `seccomp-bpf`, OS sandbox, and crypto/IPC boundaries.
+  - Rust `// SAFETY: <reason>` invariant comments directly documenting `unsafe` FFI, `seccomp-bpf`, OS sandbox, and crypto/IPC boundaries. Every `unsafe {}` block and `unsafe impl` must carry one: the gate checks this on every platform's `cfg` code, and `clippy::undocumented_unsafe_blocks` checks it for the host target.
   - Rust `///` and `//!` doc comments documenting public crate/module APIs.
+  - A single-line `// WHY: <reason>` (or `# WHY: <reason>` in Python and shell) rationale comment that records a non-obvious constraint the code cannot express, such as a platform quirk or a security trade-off. It explains why, never what. Do not use it for TODOs or to restate the code.
 
 ---
 

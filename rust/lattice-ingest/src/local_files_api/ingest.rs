@@ -721,8 +721,8 @@ pub(super) async fn upload_document(
                 ) {
                     Ok(_) => None,
                     Err(err) => {
-                        eprintln!(
-                            "[lattice-ingest] structure overlay persist failed for {}: {err}",
+                        tracing::warn!(
+                            "structure overlay persist failed for {}: {err}",
                             outcome.node_id
                         );
                         Some(err.to_string())
