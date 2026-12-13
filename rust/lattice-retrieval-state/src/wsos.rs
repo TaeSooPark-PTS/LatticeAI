@@ -321,11 +321,7 @@ pub fn mutate_state(
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
     let payload = store.with_write_txn(|txn| {
-        txn.execute(
-            "CREATE TABLE IF NOT EXISTS workspace_os_state (\
-             id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL)",
-            [],
-        )?;
+        lattice_store::workspace::migrate(txn)?;
         let mut state = load_from(txn, data_dir);
         body(&mut state);
         write_row(txn, &state)

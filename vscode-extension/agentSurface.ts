@@ -101,7 +101,7 @@ export async function runAgentLive(c: LatticeAIClient, presetGoal?: string): Pro
 }
 
 export async function openAppSurface(path: string): Promise<void> {
-  const base = vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") || "http://localhost:4825";
+  const base = vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") || "http://127.0.0.1:4825";
   await vscode.env.openExternal(vscode.Uri.parse(`${base.replace(/\/$/, "")}${path}`));
 }
 

@@ -106,3 +106,12 @@ plan261203.md
 output/release/**/gifs/
 output/release/**/videos/
 lattice_ai_full_spec.pptx
+
+/static/app/
+/output/release/*/screenshots/
+/rust/fixtures/*.sqlite-wal
+/rust/fixtures/*.sqlite-shm
+/docs/images/lattice-ai-demo.gif
+/frontend/openapi.json
+/frontend/src/api/openapi.ts
+/coverage/

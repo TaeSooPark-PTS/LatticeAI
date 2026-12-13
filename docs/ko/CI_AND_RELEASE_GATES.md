@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본** — 2026-12-13 갱신. 현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+> **상태: 정본** — 2026-12-13 갱신. 현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -135,3 +135,7 @@ PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아�
 CI는 Rust 1.100.0을 사용하며 Docker 빌더의 Rust 버전도 1.100으로 고정합니다. Tauri는 최소 1.92, 대화상자 플러그인 2.9.0은 최소 1.94가 필요합니다. CI의 Linux 데스크톱 검사는 GTK/WebKitGTK 빌드와 glib 해석 결과를 확인합니다. Windows nextest와 doctest는 별도 단계로 처리하며 nextest 실패를 숨기지 않습니다.
 
 ONNX Runtime의 Linux 배포 바이너리와 호환되도록 Docker 빌더와 런타임 모두 Debian 13(Trixie) 이미지를 다이제스트로 고정합니다. 빌더에는 GCC 14 C++ 개발 라이브러리가 포함됩니다. Smoke 검사는 최종 이미지에서 호스트의 공유 라이브러리가 모두 해석되고 버전 명령이 실행되는지 확인합니다.
+
+## 15.8.0 변경 사항
+
+저장소에서 `npm ci`를 실행하면 Rust 계약 조각에서 OpenAPI 명세와 타입을 만듭니다. 계약을 수정한 뒤 `npm run frontend:openapi`를 실행하세요. 패키징과 화면 검사 전에 `npm run build:assets`를 실행합니다. 생성 파일은 커밋하지 않습니다.

@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-13. Current release: **15.7.0 — Verified Runtime & Studio**.
+> **Status: canonical** — updated 2026-12-13. Current release: **15.8.0 — Verified Runtime & Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -144,3 +144,7 @@ Advisory / scheduled checks:
 CI uses Rust 1.100.0, matching the pinned Docker Rust 1.100 base. Tauri requires Rust 1.92 or newer and dialog 2.9.0 requires 1.94 or newer. Linux desktop CI checks GTK/WebKitGTK linkage and the resolved glib version. The Windows nextest and doctest steps report failures separately.
 
 The Docker builder and runtime use digest-pinned Debian 13 (Trixie) images to match the glibc and libstdc++ ABI used by the native Linux ONNX Runtime build. The builder installs GCC 14 C++ development libraries. Smoke verifies shared-library resolution and the host version command in the final image.
+
+## Changes in 15.8.0
+
+Run `npm ci` in the checkout to generate the OpenAPI schema and types from the Rust contract fragments. Run `npm run frontend:openapi` after editing a contract. Build the Studio assets with `npm run build:assets` before packaging or visual tests. Generated files stay outside Git.

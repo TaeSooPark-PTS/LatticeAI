@@ -82,6 +82,9 @@
           "error": {
             "type": "string"
           },
+          "explanation": {
+            "$ref": "#/components/schemas/HarnessLocalizedText"
+          },
           "message": {
             "type": "string"
           },
@@ -182,6 +185,170 @@
           "verdict"
         ],
         "title": "HarnessCaptionResult",
+        "type": "object"
+      },
+      "HarnessEngineCommandRequest": {
+        "properties": {
+          "command": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "HarnessEngineCommandResponse": {
+        "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineStatus"
+          },
+          "report": {
+            "$ref": "#/components/schemas/HarnessEnginesReport"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "engine",
+          "report"
+        ],
+        "type": "object"
+      },
+      "HarnessEngineHosting": {
+        "enum": [
+          "external_process",
+          "embedded"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineId": {
+        "enum": [
+          "mlx",
+          "llama_cpp",
+          "ort",
+          "whisper",
+          "pdfium"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineMemory": {
+        "properties": {
+          "bytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bytes",
+          "estimated"
+        ],
+        "type": "object"
+      },
+      "HarnessEngineState": {
+        "enum": [
+          "unloaded",
+          "starting",
+          "loaded",
+          "stopping",
+          "failed",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "HarnessEngineStatus": {
+        "properties": {
+          "controllable": {
+            "type": "boolean"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine": {
+            "$ref": "#/components/schemas/HarnessEngineId"
+          },
+          "hosting": {
+            "$ref": "#/components/schemas/HarnessEngineHosting"
+          },
+          "idle_shutdown": {
+            "type": "boolean"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HarnessEngineMemory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/HarnessEngineState"
+          }
+        },
+        "required": [
+          "engine",
+          "hosting",
+          "state",
+          "idle_shutdown",
+          "controllable"
+        ],
+        "type": "object"
+      },
+      "HarnessEnginesReport": {
+        "properties": {
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessEngineStatus"
+            },
+            "type": "array"
+          },
+          "resident_bytes": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engines",
+          "resident_bytes"
+        ],
         "type": "object"
       },
       "HarnessGenerateRequest": {
@@ -627,6 +794,15 @@
         "title": "HarnessIndexedImage",
         "type": "object"
       },
+      "HarnessIsolationLevel": {
+        "enum": [
+          "enforced",
+          "not_applicable",
+          "unverified"
+        ],
+        "title": "HarnessIsolationLevel",
+        "type": "string"
+      },
       "HarnessKillRequest": {
         "properties": {
           "engage": {
@@ -667,6 +843,26 @@
           "engagements"
         ],
         "title": "HarnessKillSwitch",
+        "type": "object"
+      },
+      "HarnessLocalizedText": {
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "ko": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "en",
+          "ko"
+        ],
+        "title": "HarnessLocalizedText",
         "type": "object"
       },
       "HarnessMediaStatus": {
@@ -1247,6 +1443,71 @@
         "title": "HarnessRunRequest",
         "type": "object"
       },
+      "HarnessSandboxIsolation": {
+        "properties": {
+          "app_container": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "backend": {
+            "enum": [
+              "macos_seatbelt",
+              "linux_bwrap",
+              "windows_job_object",
+              "unspecified"
+            ],
+            "type": "string"
+          },
+          "filesystem": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "network": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "process_limits": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          },
+          "syscall_filter": {
+            "$ref": "#/components/schemas/HarnessIsolationLevel"
+          }
+        },
+        "required": [
+          "backend",
+          "filesystem",
+          "network",
+          "syscall_filter",
+          "process_limits",
+          "app_container"
+        ],
+        "title": "HarnessSandboxIsolation",
+        "type": "object"
+      },
+      "HarnessSandboxReport": {
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "isolation": {
+            "$ref": "#/components/schemas/HarnessSandboxIsolation"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "unmet": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "backend",
+          "ready",
+          "unmet",
+          "isolation"
+        ],
+        "title": "HarnessSandboxReport",
+        "type": "object"
+      },
       "HarnessSecretReport": {
         "properties": {
           "ok": {
@@ -1456,6 +1717,9 @@
             },
             "type": "array"
           },
+          "sandbox": {
+            "$ref": "#/components/schemas/HarnessSandboxReport"
+          },
           "tcc": {
             "properties": {
               "accessibility": {
@@ -1536,170 +1800,6 @@
         ],
         "title": "ValidationError",
         "type": "object"
-      },
-      "HarnessEngineId": {
-        "type": "string",
-        "enum": [
-          "mlx",
-          "llama_cpp",
-          "ort",
-          "whisper",
-          "pdfium"
-        ]
-      },
-      "HarnessEngineHosting": {
-        "type": "string",
-        "enum": [
-          "external_process",
-          "embedded"
-        ]
-      },
-      "HarnessEngineState": {
-        "type": "string",
-        "enum": [
-          "unloaded",
-          "starting",
-          "loaded",
-          "stopping",
-          "failed",
-          "unavailable"
-        ]
-      },
-      "HarnessEngineMemory": {
-        "type": "object",
-        "required": [
-          "bytes",
-          "estimated"
-        ],
-        "properties": {
-          "bytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "estimated": {
-            "type": "boolean"
-          }
-        }
-      },
-      "HarnessEngineStatus": {
-        "type": "object",
-        "required": [
-          "engine",
-          "hosting",
-          "state",
-          "idle_shutdown",
-          "controllable"
-        ],
-        "properties": {
-          "engine": {
-            "$ref": "#/components/schemas/HarnessEngineId"
-          },
-          "hosting": {
-            "$ref": "#/components/schemas/HarnessEngineHosting"
-          },
-          "state": {
-            "$ref": "#/components/schemas/HarnessEngineState"
-          },
-          "pid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "memory": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HarnessEngineMemory"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "model_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "idle_shutdown": {
-            "type": "boolean"
-          },
-          "controllable": {
-            "type": "boolean"
-          }
-        }
-      },
-      "HarnessEnginesReport": {
-        "type": "object",
-        "required": [
-          "engines",
-          "resident_bytes"
-        ],
-        "properties": {
-          "engines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HarnessEngineStatus"
-            }
-          },
-          "resident_bytes": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      },
-      "HarnessEngineCommandRequest": {
-        "type": "object",
-        "properties": {
-          "command": {
-            "type": "string",
-            "enum": [
-              "on",
-              "off"
-            ]
-          },
-          "enabled": {
-            "type": "boolean"
-          }
-        }
-      },
-      "HarnessEngineCommandResponse": {
-        "type": "object",
-        "required": [
-          "status",
-          "engine",
-          "report"
-        ],
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "engine": {
-            "$ref": "#/components/schemas/HarnessEngineStatus"
-          },
-          "report": {
-            "$ref": "#/components/schemas/HarnessEnginesReport"
-          }
-        }
       }
     }
   },
@@ -1950,6 +2050,130 @@
           }
         },
         "summary": "Chat Page"
+      }
+    },
+    "/harness/engines": {
+      "get": {
+        "operationId": "harness_engines_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEnginesReport"
+                }
+              }
+            },
+            "description": "Current engine statuses and total resident memory bytes"
+          },
+          "404": {
+            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
+          }
+        },
+        "summary": "List managed inference and perception engines and resident memory"
+      }
+    },
+    "/harness/engines/{engine}": {
+      "post": {
+        "operationId": "harness_engine_command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HarnessEngineCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine on or off"
+      }
+    },
+    "/harness/engines/{engine}/off": {
+      "post": {
+        "operationId": "harness_engine_off",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine off"
+      }
+    },
+    "/harness/engines/{engine}/on": {
+      "post": {
+        "operationId": "harness_engine_on",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HarnessEngineId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
+                }
+              }
+            },
+            "description": "Updated engine status and full engine report"
+          },
+          "404": {
+            "description": "Unknown engine or harness disabled"
+          }
+        },
+        "summary": "Turn a managed engine on"
       }
     },
     "/harness/images/caption": {
@@ -2881,130 +3105,6 @@
           }
         },
         "summary": "Service Worker"
-      }
-    },
-    "/harness/engines": {
-      "get": {
-        "summary": "List managed inference and perception engines and resident memory",
-        "operationId": "harness_engines_list",
-        "responses": {
-          "200": {
-            "description": "Current engine statuses and total resident memory bytes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessEnginesReport"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The harness is off (LATTICEAI_HARNESS is not 1)"
-          }
-        }
-      }
-    },
-    "/harness/engines/{engine}": {
-      "post": {
-        "summary": "Turn a managed engine on or off",
-        "operationId": "harness_engine_command",
-        "parameters": [
-          {
-            "name": "engine",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/HarnessEngineId"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HarnessEngineCommandRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Updated engine status and full engine report",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown engine or harness disabled"
-          }
-        }
-      }
-    },
-    "/harness/engines/{engine}/on": {
-      "post": {
-        "summary": "Turn a managed engine on",
-        "operationId": "harness_engine_on",
-        "parameters": [
-          {
-            "name": "engine",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/HarnessEngineId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Updated engine status and full engine report",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown engine or harness disabled"
-          }
-        }
-      }
-    },
-    "/harness/engines/{engine}/off": {
-      "post": {
-        "summary": "Turn a managed engine off",
-        "operationId": "harness_engine_off",
-        "parameters": [
-          {
-            "name": "engine",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/HarnessEngineId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Updated engine status and full engine report",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessEngineCommandResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown engine or harness disabled"
-          }
-        }
       }
     }
   },

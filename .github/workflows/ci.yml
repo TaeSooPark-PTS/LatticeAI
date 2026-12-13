@@ -53,6 +53,7 @@ jobs:
         run: |
           npm ci
           (cd vscode-extension && npm ci)
+          npm run build:assets
 
       - name: Lint frontend, i18n, bundle & docs
         run: |
@@ -193,6 +194,11 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+
+      - name: Build web assets for the Python package
+        run: |
+          npm ci
+          npm run build:assets
 
       - name: Install build tools
         run: pip install build twine
@@ -512,6 +518,8 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - run: npm run build:assets
 
       - name: Cache Playwright Chromium browser
         id: pw-cache

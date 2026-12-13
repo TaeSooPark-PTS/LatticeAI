@@ -81,3 +81,7 @@ playwright-report
 test-results
 vercel-static
 coverage
+
+rust/target
+rust/fixtures/*-shm
+rust/fixtures/*-wal

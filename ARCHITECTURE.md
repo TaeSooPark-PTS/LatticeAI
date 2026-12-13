@@ -2,7 +2,7 @@
 
 # Lattice AI architecture
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
 
@@ -89,3 +89,7 @@ Text embedding and reranking and the separate shared-space image/text encoders r
 ## Local diagnostics and retrieval
 
 Studio downloads a JSON diagnostic report from `/host/diagnostics/export`. Review it before sharing. It includes platform details, cache counters and recent redacted log lines. The Rust host rotates local logs. Each HNSW graph has its own lock, so an incremental update does not serialize unrelated databases. Eviction drops the cache reference while active queries retain their graph.
+
+## Changes in 15.8.0
+
+On first use a SQLite transaction splits the old state into `workspace_fields` and `workspace_entries`. The `workspace_os_state` view accepts legacy reads and writes. The original rows remain in `workspace_os_legacy`. Back up before upgrading and restore that backup when reverting.

@@ -47,6 +47,7 @@
   "files": [
     "bin/ltcai.js",
     "bin/search.js",
+    "bin/browser-host.cjs",
     "LICENSE",
     "requirements.txt",
     "latticeai/**/*.py",
@@ -113,7 +114,7 @@
   "scripts": {
     "bench:native": "cargo test --release --manifest-path rust/Cargo.toml -p lattice-host --test perf_native_paths -- --ignored --nocapture",
     "build": "npm run build:assets && npm run build:python",
-    "build:assets": "vite build && node scripts/build_frontend_assets.mjs",
+    "build:assets": "npm run frontend:openapi && vite build && node scripts/build_frontend_assets.mjs",
     "build:python": "node scripts/run_python.mjs -m build",
     "check:bundle": "node scripts/check_bundle_budget.mjs",
     "check:i18n-namespaces": "node scripts/check_i18n_namespace_coverage.mjs",
@@ -130,13 +131,14 @@
     "docs:check-links": "node scripts/check_markdown_links.mjs && node scripts/check_doc_status.mjs",
     "docs:check-status": "node scripts/check_doc_status.mjs",
     "frontend:dev": "vite --host 127.0.0.1",
-    "frontend:openapi": "node scripts/generate_openapi_types.mjs frontend/openapi.json -o frontend/src/api/openapi.ts",
-    "frontend:openapi:check": "node scripts/check_openapi_drift.mjs",
+    "frontend:openapi": "node scripts/compose_openapi.mjs",
+    "frontend:openapi:check": "node scripts/compose_openapi.mjs --check",
     "lint": "npm run lint:python && npm run lint:visual && npm run lint:frontend && npm run frontend:openapi:check && node scripts/check_i18n_literals.mjs && npm run check:i18n-namespaces && npm run check:bundle && npm run check:server-i18n && node scripts/check_release_evidence_bound.mjs && npm run check:max-file-lines && npm run check:no-comments",
     "lint:frontend": "node scripts/lint_frontend.mjs",
     "lint:python": "node scripts/run_python.mjs -m ruff format --check . && node scripts/run_python.mjs -m ruff check . && npm run typecheck:python",
     "lint:visual": "for f in tests/visual/*.js tests/visual/*.cjs tests/visual/mock_server/*.cjs; do node --check \"$f\" || exit 1; done && echo 'visual syntax ok'",
     "package:vsix": "node scripts/build_vsix.mjs",
+    "prepare": "node scripts/prepare_checkout.mjs",
     "postinstall": "node scripts/postinstall.mjs",
     "publish:all": "npm run release:artifacts && npm run release:validate && npm publish ltcai-$npm_package_version.tgz --access public && node scripts/run_python.mjs -m twine upload --skip-existing dist/ltcai-$npm_package_version.tar.gz dist/ltcai-$npm_package_version-py3-none-any.whl && cd vscode-extension && npm run publish:vscode && npm run publish:openvsx",
     "publish:npm": "npm pack && npm publish ltcai-$npm_package_version.tgz --access public",
@@ -170,5 +172,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "15.7.0"
+  "version": "15.8.0"
 }

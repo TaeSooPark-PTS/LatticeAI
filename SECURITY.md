@@ -5,17 +5,17 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.7.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.8.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.7.x (latest) | Supported |
+| 15.8.x (latest) | Supported |
 | 15.6.x | Supported |
 | 15.5.x | Supported |
 | 15.4.x | Supported |
@@ -321,3 +321,7 @@ If exposing Lattice AI beyond localhost:
   Lattice AI.
 - The host verifies SHA-256 digests when installing and loading native ONNX assets. Queries never download weights, and image vectors are scoped to their owner.
 - The Linux desktop's Tauri 2.13 and dialog plugin 2.9.0 select GTK 0.19 and glib 0.22.11, outside the affected range of GHSA-wrw7-89jp-8q8g.
+
+## Changes in 15.8.0
+
+On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser EXTENSION_ID`. This registers a Native Messaging host for that ID alone. Without a saved port the extension reads the loopback port and installation token from `~/.ltcai/host.json` on each connection. Click **Save connection** to grant access. The discovered token stays out of browser storage. A manually saved port takes precedence.

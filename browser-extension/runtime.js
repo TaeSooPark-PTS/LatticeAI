@@ -1,5 +1,5 @@
 
-const DEFAULT_PORT = 4825;
+const DEFAULT_PORT = "";
 const REQUEST_TIMEOUT_MS = 30_000;
 const RECALL_TIMEOUT_MS = 120_000;
 
@@ -109,9 +109,16 @@ async function fetchJsonWithTimeout(url, options, timeoutMs = REQUEST_TIMEOUT_MS
 
 async function loadSettings(api = chrome) {
   const stored = await api.storage.local.get(["latticePort", "latticeLanguage", "latticeToken"]);
+  const language = runtimeI18n.resolveLanguage(stored.latticeLanguage, api.i18n.getUILanguage());
+  if (!stored.latticePort && api.runtime?.sendNativeMessage) {
+    const host = await api.runtime.sendNativeMessage("ai.lattice.discovery", { action: "discover" }).catch(() => null);
+    if (normalizePort(host?.port) && typeof host.token === "string" && host.token) {
+      return { port: normalizePort(host.port), language, token: host.token, native: true };
+    }
+  }
   return {
     port: normalizePort(stored.latticePort),
-    language: runtimeI18n.resolveLanguage(stored.latticeLanguage, api.i18n.getUILanguage()),
+    language,
     token: String(stored.latticeToken || "").trim(),
   };
 }
@@ -121,11 +128,12 @@ function originPermission(port) {
 }
 
 async function hasPortPermission(port, api = chrome) {
-  return port === DEFAULT_PORT || api.permissions.contains(originPermission(port));
+  return !!normalizePort(port) && api.permissions.contains(originPermission(port));
 }
 
 function requestPortPermission(port, knownGranted, api = chrome) {
-  return port === DEFAULT_PORT || knownGranted ? Promise.resolve(true) : api.permissions.request(originPermission(port));
+  if (!normalizePort(port)) return Promise.resolve(false);
+  return knownGranted ? Promise.resolve(true) : api.permissions.request(originPermission(port));
 }
 
 async function localRequest(settings, path, body, timeoutMs = REQUEST_TIMEOUT_MS) {

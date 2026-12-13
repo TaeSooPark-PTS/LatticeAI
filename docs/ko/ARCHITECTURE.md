@@ -2,7 +2,7 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
 
@@ -89,3 +89,7 @@ flowchart LR
 ## 로컬 진단과 검색
 
 Studio에서 `/host/diagnostics/export`를 통해 JSON 진단 보고서를 내려받습니다. 플랫폼 정보, 캐시 통계, 민감 정보를 가린 최근 로그가 포함되므로 공유 전에 확인하세요. Rust 호스트는 로그를 순환 저장합니다. HNSW 그래프마다 별도 잠금을 사용하므로 증분 갱신 중에도 다른 데이터베이스를 조회할 수 있습니다. 캐시에서 제거한 그래프도 진행 중인 조회가 끝날 때까지 유지됩니다.
+
+## 15.8.0 변경 사항
+
+처음 열 때 SQLite 트랜잭션에서 기존 상태를 `workspace_fields`와 `workspace_entries`로 분리합니다. `workspace_os_state` 뷰에서 기존 읽기와 쓰기를 지원합니다. 이전 행은 `workspace_os_legacy`에 남습니다. 업그레이드 전에 백업하고 이전 버전으로 돌아갈 때 해당 백업을 복원하세요.

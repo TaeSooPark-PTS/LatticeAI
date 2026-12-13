@@ -409,6 +409,8 @@ screenshots even when their mtimes look fresh.
 
 ## Screenshots
 
+Run \`npm run release:evidence\` after building the release tag to regenerate local screenshots. The index records SHA-256 digests of the original capture.
+
 | File | Flow |
 | --- | --- |
 | [01-login.png](screenshots/01-login.png) | Login |
@@ -429,7 +431,11 @@ screenshots even when their mtimes look fresh.
 
 The walkthrough video and GIF are written to \`videos/\` and \`gifs/\` next to this index for local review. They are not committed; regenerate them with \`npm run release:evidence\` from the release tag.
 `;
-  fs.writeFileSync(path.join(root, "SCREENSHOT_INDEX.md"), index);
+  const digestIndex = index.replace(/\[([^\]]+\.png)\]\(screenshots\/[^)]+\)/g, (_, file) => {
+    const hash = createHash("sha256").update(fs.readFileSync(path.join(screenshots, file))).digest("hex");
+    return [file, hash].join(" ");
+  });
+  fs.writeFileSync(path.join(root, "SCREENSHOT_INDEX.md"), digestIndex);
 
   const after = assetManifestFingerprint();
   if (!after || after.sha256 !== fingerprint.sha256) {

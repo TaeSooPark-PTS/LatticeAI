@@ -2,7 +2,7 @@
 
 # LatticeAI 프로젝트 AGENTS.md
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 이 파일은 릴리스 문서 게이트(`scripts/check_current_release_docs.mjs`)의 일부입니다. 위 현재 릴리스 표기는 버전 상향(version bump)과 동일한 커밋에서 반드시 함께 업데이트되어야 하며, 이를 통해 릴리스 이후 `AGENTS.md`가 뒤처지는 현상을 방지합니다.
 
@@ -361,3 +361,7 @@ Windows CI에서 여러 네이티브 명령을 한 PowerShell 단계에 연이�
 13. 남은 기술 부채
 14. 리스크 또는 후속 조치 항목
 15. 다음 권장 리팩터링
+
+## 15.8.0 변경 사항
+
+저장소에서 `npm ci`를 실행하면 Rust 계약 조각에서 OpenAPI 명세와 타입을 만듭니다. 계약을 수정한 뒤 `npm run frontend:openapi`를 실행하세요. 패키징과 화면 검사 전에 `npm run build:assets`를 실행합니다. 생성 파일은 커밋하지 않습니다.

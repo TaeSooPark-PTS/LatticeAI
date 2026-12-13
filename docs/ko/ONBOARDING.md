@@ -14,7 +14,7 @@ Apple Silicon Mac에서 [최신 Apple Silicon DMG](https://github.com/TaeSooPark
 
 macOS 또는 Linux에서 [Developer Quick Start](../../README.ko.md#developer-quick-start)를 따라 하면 네이티브 CLI를 빌드하고 검색을 시험할 수 있습니다. 모델 워커와 함께 웹 스튜디오를 띄우는 방법은 [개발 가이드](DEVELOPMENT.md#소스에서-웹-스튜디오-실행), 서버 운영과 자료 백업은 [운영 가이드](OPERATIONS.md)를 참고하세요.
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 첫 실행의 목표는 "앱을 열었다"에서 "내 Brain에 출처, 질문, 그리고 근거가 생겼다"까지 **5분 안에 도달하는 경로**입니다. 이 문서는 그 흐름을 뒷받침하는 제품 계약이며, UI는 새 사용자가 문서를 먼저 읽지 않아도 각 단계를 자연스럽게 따라갈 수 있도록 드러내야 합니다.
 
@@ -45,3 +45,9 @@ macOS 또는 Linux에서 [Developer Quick Start](../../README.ko.md#developer-qu
 ## 릴리스 게이트
 
 온보딩은 마케팅 문구가 아니라 릴리스 게이트로 강제됩니다. 현재 자동 검증 가능한 제품 준비도 리포트는 이 5분 계약, Brain Home 화면, 설정 도우미, 그래프 수집 테스트, 정확한 릴리스 아티팩트 문서화가 모두 갖춰져야 릴리스 완료로 인정합니다.
+
+## 15.8.0 변경 사항
+
+설치 파일을 열기 전에 공식 릴리스의 SHA-256과 비교하세요. 서명이 없거나 임시 서명된 빌드를 신뢰할 때만 macOS Gatekeeper의 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기 또는 Windows SmartScreen의 추가 정보 → 실행을 사용하세요. 조직 정책이 차단하면 관리자에게 문의하세요.
+
+Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-browser EXTENSION_ID`를 실행하세요. 이 명령은 해당 ID만 허용하는 Native Messaging 호스트를 등록합니다. 저장된 포트가 없으면 확장은 시작할 때마다 `~/.ltcai/host.json`에서 루프백 포트와 설치 토큰을 읽습니다. **연결 설정 저장**을 눌러 접근을 허용하세요. 자동 검색 토큰은 브라우저 저장소에 복사하지 않습니다. 수동으로 저장한 포트가 우선합니다.

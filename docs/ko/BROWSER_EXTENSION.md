@@ -2,7 +2,7 @@
 
 # Lattice AI — 브라우저 확장 (Manifest V3)
 
-현재 릴리스: **15.7.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 **로컬** Lattice AI 지식 그래프를 위한 경량 Chrome/Edge(Manifest V3) 확장 프로그램입니다. 클라우드 모델 연동은 호스트 측에 머무르며(선택 사항, 기본값 로컬), 이 확장은 오직 `127.0.0.1`로만 요청을 보냅니다. 핵심 기능은 세 가지입니다.
 
@@ -16,7 +16,7 @@
 
 - 오직 사용자 PC의 `http://127.0.0.1:<port>`로만 요청을 전송합니다.
 - 이 확장 내부에는 클라우드 엔드포인트, 텔레메트리, 외부 서버 호출이 **전혀** 없습니다. 소스를 검색해 보면 유일한 `fetch` 대상은 `127.0.0.1`입니다.
-- `host_permissions`는 `http://127.0.0.1:4825/*`과 `http://localhost:4825/*`로만 제한되며, 사용자 지정 루프백 포트는 `optional_host_permissions`를 통한 명시적 동의가 필요합니다.
+Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-browser EXTENSION_ID`를 실행하세요. 이 명령은 해당 ID만 허용하는 Native Messaging 호스트를 등록합니다. 저장된 포트가 없으면 확장은 시작할 때마다 `~/.ltcai/host.json`에서 루프백 포트와 설치 토큰을 읽습니다. **연결 설정 저장**을 눌러 접근을 허용하세요. 자동 검색 토큰은 브라우저 저장소에 복사하지 않습니다. 수동으로 저장한 포트가 우선합니다.
 
 ## 전송되는 데이터
 
@@ -39,7 +39,7 @@
 1. 로컬에서 Lattice AI를 실행하고 로그인합니다(확장은 `credentials: include`로 로컬 세션 쿠키를 재사용합니다).
 2. `chrome://extensions`를 열고 **개발자 모드(Developer mode)**를 켭니다.
 3. **압축해제된 확장 프로그램을 로드합니다(Load unpacked)** → `browser-extension/` 폴더를 선택합니다.
-4. 툴바 아이콘을 클릭하고 포트(기본 `4825`)를 확인한 뒤 **Send this page**를 누릅니다.
+4. 툴바 아이콘을 클릭하고 포트를 확인한 뒤 **Send this page**를 누릅니다.
 
 로컬 인제스트 요청이 30초 내에 완료되지 않으면 팝업이 요청을 중단하고 Send 버튼을 복구하여 다시 시도할 수 있게 합니다.
 

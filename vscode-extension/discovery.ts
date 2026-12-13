@@ -4,7 +4,7 @@ import * as path from "path";
 
 export const DISCOVERY_ENV = "LATTICEAI_HOST_DISCOVERY";
 export const DISCOVERY_SCHEMA = "lattice.host.v1";
-export const DEFAULT_SERVER_URL = "http://localhost:4825";
+export const DEFAULT_SERVER_URL = "http://127.0.0.1:4825";
 
 export type HostDiscovery = {
   origin: string;

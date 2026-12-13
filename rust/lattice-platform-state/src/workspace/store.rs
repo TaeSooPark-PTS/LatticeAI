@@ -105,13 +105,13 @@ impl WorkspaceOsStore {
     }
 
     fn connect(&self) -> Result<rusqlite::Connection, String> {
-        let connection = lattice_store::open_read_write(&self.sqlite_path)
+        let mut connection = lattice_store::open_read_write(&self.sqlite_path)
             .map_err(|error| format!("{error:?}"))?;
+        lattice_store::workspace::ensure_schema(&mut connection)
+            .map_err(|error| error.to_string())?;
         connection
             .execute_batch(
-                "CREATE TABLE IF NOT EXISTS workspace_os_state (\
-                 id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL);\
-                 CREATE TABLE IF NOT EXISTS workspace_os_meta (\
+                "CREATE TABLE IF NOT EXISTS workspace_os_meta (\
                  key TEXT PRIMARY KEY, value TEXT NOT NULL);",
             )
             .map_err(|error| error.to_string())?;

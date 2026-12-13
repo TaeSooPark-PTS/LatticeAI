@@ -686,6 +686,7 @@ impl Default for RuntimeConfig {
 }
 
 pub mod tables;
+pub mod workspace;
 
 #[cfg(test)]
 mod tests;

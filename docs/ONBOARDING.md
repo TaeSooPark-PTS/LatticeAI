@@ -14,7 +14,7 @@ The chat model is separate from the ONNX search models. Keyword search works wit
 
 For macOS or Linux, the [Developer Quick Start](../README.md#developer-quick-start) builds the native CLI and tests search. The [development guide](DEVELOPMENT.md#run-web-studio-from-source) explains how to start Web Studio locally with the model worker. The [operations guide](OPERATIONS.md) covers running a server and backing up your library.
 
-Current release: **15.7.0 — Verified Runtime & Studio**.
+Current release: **15.8.0 — Verified Runtime & Studio**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind
@@ -70,3 +70,9 @@ Onboarding is enforced as a release gate, not marketing copy. The current
 machine-checkable product readiness report requires this five-minute contract,
 the Brain Home surface, setup helpers, graph ingestion tests, and exact release
 artifact documentation before the release can be called complete.
+
+## Changes in 15.8.0
+
+Compare the installer SHA-256 with the official release before opening it. Only for a trusted ad-hoc or unsigned build, use System Settings → Privacy & Security → Open Anyway for macOS Gatekeeper or More info → Run anyway for Windows SmartScreen. If organizational policy blocks the file, contact your administrator.
+
+On macOS or Linux, copy the extension ID from Chrome and run `ltcai pair-browser EXTENSION_ID`. This registers a Native Messaging host for that ID alone. Without a saved port the extension reads the loopback port and installation token from `~/.ltcai/host.json` on each connection. Click **Save connection** to grant access. The discovered token stays out of browser storage. A manually saved port takes precedence.

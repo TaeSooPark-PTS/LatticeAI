@@ -28,8 +28,6 @@ const JSON_VERSION_FILES: &[&str] = &[
     "browser-extension/manifest.json",
 ];
 
-const OPENAPI_VERSION_FILES: &[&str] = &["frontend/openapi.json"];
-
 fn repo_root() -> Result<PathBuf, String> {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest_dir
@@ -202,12 +200,6 @@ fn check_versions(root: &Path) -> Result<String, String> {
             ));
         }
     }
-    for rel in OPENAPI_VERSION_FILES {
-        let found = read_json_version(&root.join(rel), true)?;
-        if found != expected {
-            mismatches.push(format!("{rel}: expected {expected}, found {found}"));
-        }
-    }
     for (rel, prefix) in [
         ("pyproject.toml", "version = "),
         ("latticeai/__init__.py", "__version__ = "),
@@ -232,9 +224,6 @@ fn bump_versions(root: &Path, new_version: &str) -> Result<(), String> {
     }
     if root.join("package-lock.json").is_file() {
         update_json_version(&root.join("package-lock.json"), new_version, false)?;
-    }
-    for rel in OPENAPI_VERSION_FILES {
-        update_json_version(&root.join(rel), new_version, true)?;
     }
     for (rel, prefix) in [
         ("pyproject.toml", "version = "),

@@ -75,8 +75,8 @@ async function initializePopup() {
 
   async function saveConnection() {
     const chosen = normalizePort(port.value);
-    const next = { port: chosen, token: token.value.trim(), language: settings.language };
-    const hadPermission = chosen === DEFAULT_PORT || chosen === permissionPort;
+    const next = { port: chosen, token: settings.native && chosen === settings.port && !token.value ? settings.token : token.value.trim(), language: settings.language };
+    const hadPermission = chosen === permissionPort;
     const granted = await requestPortPermission(chosen, hadPermission);
     if (!granted) throw new Error(t(settings.language, "connection.permission"));
     permissionPort = chosen;
@@ -180,7 +180,7 @@ async function initializePopup() {
     settings = await loadSettings();
     loaded = true;
     port.value = String(settings.port);
-    token.value = settings.token;
+    token.value = settings.native ? "" : settings.token;
     hydrateLanguage(document, settings.language);
     permissionPort = await hasPortPermission(settings.port) ? settings.port : undefined;
   } catch (error) {

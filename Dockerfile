@@ -5,6 +5,8 @@ FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df93
 WORKDIR /build
 COPY package.json package-lock.json vite.config.mts postcss.config.cjs tsconfig.json ./
 COPY frontend/ ./frontend/
+COPY rust/fixtures/openapi/ ./rust/fixtures/openapi/
+COPY scripts/prepare_checkout.mjs scripts/compose_openapi.mjs scripts/generate_openapi_types.mjs ./scripts/
 COPY scripts/build_frontend_assets.mjs ./scripts/build_frontend_assets.mjs
 COPY scripts/postinstall.mjs ./scripts/postinstall.mjs
 COPY scripts/host_assets.cjs ./scripts/host_assets.cjs
@@ -19,7 +21,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY rust/ ./
-COPY frontend/openapi.json /build/frontend/openapi.json
 RUN cargo build --release --locked -p lattice-host
 
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime

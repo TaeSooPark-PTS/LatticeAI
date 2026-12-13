@@ -27,6 +27,18 @@
 
 Dependency Audit에서 Python과 npm 외에 Cargo 잠금 파일 두 개와 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
 
+## v15.8.0 — Verified Runtime & Studio (2026-12-13)
+
+Studio에서 진단 보고서를 내려받아 캐시 통계와 민감 정보를 가린 최근 로그를 확인할 수 있습니다. 공유 전에 내용을 검토하세요. HNSW는 그래프별 잠금과 증분 갱신을 사용합니다.
+
+처음 열 때 SQLite 트랜잭션에서 기존 상태를 `workspace_fields`와 `workspace_entries`로 분리합니다. `workspace_os_state` 뷰에서 기존 읽기와 쓰기를 지원합니다. 이전 행은 `workspace_os_legacy`에 남습니다. 업그레이드 전에 백업하고 이전 버전으로 돌아갈 때 해당 백업을 복원하세요.
+
+Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-browser EXTENSION_ID`를 실행하세요. 이 명령은 해당 ID만 허용하는 Native Messaging 호스트를 등록합니다. 저장된 포트가 없으면 확장은 시작할 때마다 `~/.ltcai/host.json`에서 루프백 포트와 설치 토큰을 읽습니다. **연결 설정 저장**을 눌러 접근을 허용하세요. 자동 검색 토큰은 브라우저 저장소에 복사하지 않습니다. 수동으로 저장한 포트가 우선합니다.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.8.0.md).
+
+빌드 산출물 — `dist/ltcai-15.8.0-py3-none-any.whl`, `dist/ltcai-15.8.0.tar.gz`, `ltcai-15.8.0.tgz`, `dist/ltcai-15.8.0.vsix`, `src-tauri/target/release/bundle/dmg/Lattice AI_15.8.0_aarch64.dmg`, `src-tauri/target/release/bundle/nsis/Lattice AI_15.8.0_x64-setup.exe`, `src-tauri/target/release/bundle/msi/Lattice AI_15.8.0_x64_en-US.msi`.
+
 ## v15.7.0 — Verified Runtime & Studio (2026-12-13)
 
 - 릴리스 CI·npm 호스트 설치·Linux 크레이트 커버리지: `scripts/verify_release_ci.mjs`가 태그·CD 전 체크아웃 트리 SHA, PR head/병합 커밋, 전체 CI 시도를 검증합니다. `scripts/postinstall.mjs`와 `bin/ltcai.js`는 중앙화된 5종 대상 매트릭스, 서명된 호스트 매니페스트, 버전별 캐시, 사용자 지정 바이너리 보존을 적용하며, `scripts/check_rust_ci.mjs`가 Linux 52/52 크레이트 커버리지를 보장하고 `dependency-audit.yml`에 Rust·Tauri·VS Code 확장 SBOM과 `release.yml` Windows 설치 프로그램 서명/검증 단계를 강화했습니다.
