@@ -47,4 +47,14 @@ fn a_failed_json_mirror_is_reported() {
     std::fs::create_dir(dir.path().join("workspace_os.json")).unwrap();
     let error = save_state(None, &shared, dir.path(), &json!({"memories": []})).unwrap_err();
     assert!(error.to_string().contains("mirror"), "{error}");
+    std::fs::remove_dir(dir.path().join("workspace_os.json")).unwrap();
+    assert!(load(&shared, dir.path()).as_object().unwrap().is_empty());
+    save_state(
+        None,
+        &shared,
+        dir.path(),
+        &json!({"memories": [{"id": "retry"}]}),
+    )
+    .unwrap();
+    assert_eq!(memories(&load(&shared, dir.path())).len(), 1);
 }

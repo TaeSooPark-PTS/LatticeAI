@@ -320,13 +320,13 @@ pub fn mutate_state(
             .mutate(&mut body)
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
-    let payload = store.with_write_txn(|txn| {
+    store.with_write_txn(|txn| {
         lattice_store::workspace::migrate(txn)?;
         let mut state = load_from(txn, data_dir);
         body(&mut state);
-        write_row(txn, &state)
-    })?;
-    mirror_json(data_dir, &payload)
+        let payload = write_row(txn, &state)?;
+        mirror_json(data_dir, &payload)
+    })
 }
 
 pub fn delete_memory(

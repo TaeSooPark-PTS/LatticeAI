@@ -8,6 +8,8 @@ existed at that release.
 
 ## [15.8.0] - 2026-12-13
 
+- Keep workspace fallback JSON mirrors inside the SQLite writer transaction so concurrent writes remain ordered and mirror failures roll back. Audit pool tests respect Windows open-file deletion rules.
+
 Users, sessions, invitations, permissions, hooks, agents, MCP, SSO, VPC and funnel state use revisioned rows in a private `local_state.sqlite`. Existing JSON is imported on first read, with compatibility mirrors on writes. Session keys are hashed before persistence. This database includes authentication state and stays outside shared Brain exports. Stop the host and back up the entire data directory for a consistent recovery. Restore the database and mirrors together.
 
 Supply a reference passage with the multi-agent goal. The run model receives that passage. The source badge requires the verifier to cite the builder and the local grounding engine to support every detected claim in the builder answer. Check the authenticity of the reference yourself. Missing evidence or conflicting numbers require review.

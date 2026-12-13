@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn the_connection_is_pooled_and_reopened_when_the_file_vanishes() {
+    fn the_connection_is_pooled_and_follows_platform_file_lifetimes() {
         let dir = tempfile::tempdir().unwrap();
         let first = store_for(dir.path()).unwrap();
         let second = store_for(dir.path()).unwrap();
@@ -231,9 +231,17 @@ mod tests {
             .with_conn(|conn| conn.query_row("PRAGMA busy_timeout", [], |row| row.get(0)))
             .unwrap();
         assert_eq!(timeout, BUSY_TIMEOUT.as_millis() as i64);
-        std::fs::remove_file(sqlite_path(dir.path())).unwrap();
-        let third = store_for(dir.path()).unwrap();
-        assert!(!Arc::ptr_eq(&first, &third));
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(sqlite_path(dir.path())).unwrap();
+            let third = store_for(dir.path()).unwrap();
+            assert!(!Arc::ptr_eq(&first, &third));
+        }
+        #[cfg(windows)]
+        {
+            assert!(std::fs::remove_file(sqlite_path(dir.path())).is_err());
+            assert!(Arc::ptr_eq(&first, &store_for(dir.path()).unwrap()));
+        }
     }
 
     #[test]
