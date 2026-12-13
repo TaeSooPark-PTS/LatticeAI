@@ -100,8 +100,8 @@ export async function runAgentLive(c: LatticeAIClient, presetGoal?: string): Pro
   }
 }
 
-export async function openAppSurface(path: string): Promise<void> {
-  const base = vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") || "http://127.0.0.1:4825";
+async function openAppSurface(c: LatticeAIClient, path: string): Promise<void> {
+  const base = c.serverOrigin;
   await vscode.env.openExternal(vscode.Uri.parse(`${base.replace(/\/$/, "")}${path}`));
 }
 
@@ -140,7 +140,7 @@ export async function showReviewCenter(c: LatticeAIClient): Promise<void> {
     "Open in Web UI",
   );
   if (decision === "Open in Web UI") {
-    await openAppSurface("/app#/act");
+    await openAppSurface(c, "/app#/act");
     return;
   }
   if (!decision) return;

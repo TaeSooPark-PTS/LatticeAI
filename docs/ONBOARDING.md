@@ -28,8 +28,7 @@ read the docs first.
    real probe). Since 12.0.0 a listed brew/pip/uv item can be installed
    from here, one item at a time and only when the user says so — the
    default is still to show the command rather than run it.
-3. Pick the recommended Brain voice (`/models/recommendations` probes RAM
-   and the worker catalog) or skip model loading.
+3. Review the model suggested for your memory and runtime. The catalog reserves memory for embeddings using the local `lattice-sys` probe. Check the size, destination and external host, then choose **Download and start** once, or **Check and start** for a cached model. **Review setup steps** opens the manual path. You can also skip loading. For supported native engines, FitPlanner checks the actual model manifest at load time and can refuse a model if memory has become scarce.
 4. Add one source: upload a file, choose and scan a folder, save a note, or
    capture a browser/source event.
 5. Ask one grounded question and inspect the answer proof.

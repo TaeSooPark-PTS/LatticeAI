@@ -183,7 +183,7 @@ describe("RecommendationScreen", () => {
       screen.getByText(new RegExp(t("en", "flow.recommend.primaryNote", { time: download }))),
     ).toBeTruthy();
     expect(screen.getByText(new RegExp(t("en", "flow.recommend.nextHint")))).toBeTruthy();
-    expect(screen.getByText("8GB")).toBeTruthy();
+    expect(screen.getAllByText("8GB")).toHaveLength(2);
   });
 
   it("admits an unknown download time on the hero card", () => {

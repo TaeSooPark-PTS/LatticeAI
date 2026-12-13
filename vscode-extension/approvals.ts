@@ -68,7 +68,7 @@ export async function showPendingApprovals(c: LatticeAIClient, approveSelected: 
         openWeb
       );
       if (pick === openWeb) {
-        const base = vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") || "http://127.0.0.1:4825";
+        const base = c.serverOrigin;
         await vscode.env.openExternal(vscode.Uri.parse(`${base.replace(/\/$/, "")}/app`));
       }
       return;

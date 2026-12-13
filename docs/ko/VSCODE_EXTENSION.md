@@ -41,7 +41,7 @@ pip install "ltcai[local]"
 - [VS Code Marketplace: parktaesoo.ltcai](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai)
 - [Open VSX: parktaesoo.ltcai](https://open-vsx.org/extension/parktaesoo/ltcai)
 
-확장은 기본적으로 `http://127.0.0.1:4825`에 자동 연결됩니다.
+`ltcai.serverUrl`을 지정하지 않으면 VS Code는 `~/.ltcai/host.json`에서 루프백 포트를 읽습니다. 유효한 정보가 없을 때만 `http://127.0.0.1:4825`를 사용합니다. 검토 및 승인 링크는 현재 연결을 따릅니다. 원격 주소와 포트가 일치하지 않는 레코드는 자동 연결에서 제외됩니다. 원격 연결은 주소를 직접 설정한 뒤 요청 전 연결을 승인하세요.
 
 ## 주요 기능
 

@@ -115,6 +115,22 @@ describe("ProductFlow", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])("prepares the primary recommendation in one click with download consent %s", async (download) => {
+    const prepare = vi.fn(async () => fail("down", {}, 503));
+    renderFlow({
+      ...readyProbes,
+      models: ok({ recommended: [{ ...supportedRow, download_required: download }], catalog: [], loaded: [] }),
+      streamModelPrepare: prepare,
+    });
+    await goToLogin();
+    await signIn();
+    expect(prepare).not.toHaveBeenCalled();
+    const button = await screen.findByRole("button", { name: t("ko", download ? "flow.install.start" : "flow.install.startReady") });
+    await userEvent.click(button);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ allow_download: download }), expect.anything());
+  });
+
   it("completes the flow when the install finishes and the person enters", async () => {
     const prepare = vi.fn(async (_body: unknown, handlers: { onDone?: (d: Record<string, unknown>) => void }) => {
       handlers.onDone?.({ status: "done" });

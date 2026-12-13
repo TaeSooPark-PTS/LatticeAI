@@ -51,6 +51,10 @@ export class LatticeAIClient {
   private readonly approvalTokenCache = new Map<string, CachedToken>();
   constructor(private baseUrl: string, private authToken?: string) { }
 
+  get serverOrigin(): string {
+    return new URL(this.baseUrl).origin;
+  }
+
   setBaseUrl(baseUrl: string): void {
     if (this.baseUrl !== baseUrl) this.invalidateConnection();
     this.baseUrl = baseUrl;

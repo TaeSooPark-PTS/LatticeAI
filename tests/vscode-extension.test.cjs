@@ -600,6 +600,12 @@ test("host discovery pairs only the loopback port it names", () => {
     fs.writeFileSync(file, JSON.stringify({
       schema: "lattice.host.v1", origin: "http://127.0.0.1:4830", port: 4830, token: "tok", token_policy: "required",
     }));
+    const source = fs.readFileSync(file);
+    for (const origin of ["https://other.example:4830", "http://127.0.0.1:4825"]) {
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(source), origin }));
+      assert.equal(discovery.readHostDiscovery(file), undefined);
+    }
+    fs.writeFileSync(file, source);
     const record = discovery.readHostDiscovery(file);
     assert.deepEqual(record, { origin: "http://127.0.0.1:4830", port: 4830, token: "tok", tokenPolicy: "required" });
     assert.equal(discovery.defaultServerUrl(record), "http://127.0.0.1:4830");

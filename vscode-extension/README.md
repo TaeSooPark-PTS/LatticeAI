@@ -43,7 +43,7 @@ Then install the extension:
 - [VS Code Marketplace: parktaesoo.ltcai](https://marketplace.visualstudio.com/items?itemName=parktaesoo.ltcai)
 - [Open VSX: parktaesoo.ltcai](https://open-vsx.org/extension/parktaesoo/ltcai)
 
-The extension auto-connects to `http://127.0.0.1:4825`.
+Unless you set `ltcai.serverUrl`, VS Code reads `~/.ltcai/host.json` and connects to the recorded loopback port. It uses `http://127.0.0.1:4825` only as a fallback. Review and approval links use the active connection. Discovery ignores remote origins and mismatched ports. Set a remote URL explicitly and confirm the connection before sending requests.
 
 ## What It Adds
 

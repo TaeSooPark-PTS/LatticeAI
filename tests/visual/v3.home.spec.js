@@ -29,7 +29,7 @@ test("first-run ritual enters the living Brain", async ({ page }) => {
   await page.getByRole("button", { name: "내 Brain 시작하기" }).click();
 
   await expect(page.locator("body")).toContainText("추천대로 시작하세요.");
-  await page.getByRole("button", { name: "추천으로 바로 시작" }).click();
+  await page.getByRole("button", { name: "설치 단계 살펴보기" }).click();
 
   await expect(page.locator("body")).toContainText("모델을 준비하고 시작합니다.");
   await page.getByRole("button", { name: "준비하고 시작하기" }).click();

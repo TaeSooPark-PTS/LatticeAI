@@ -33,7 +33,7 @@ export function readHostDiscovery(file = discoveryPath()): HostDiscovery | undef
   if (record?.schema !== DISCOVERY_SCHEMA) return undefined;
   const port = Number(record.port);
   const origin = typeof record.origin === "string" ? record.origin : "";
-  if (!Number.isInteger(port) || port <= 0 || port > 65535 || !origin) return undefined;
+  if (!Number.isInteger(port) || port <= 0 || port > 65535 || origin !== `http://127.0.0.1:${port}`) return undefined;
   const token = typeof record.token === "string" && record.token.trim() ? record.token.trim() : undefined;
   return { origin, port, token, tokenPolicy: String(record.token_policy ?? "off") };
 }

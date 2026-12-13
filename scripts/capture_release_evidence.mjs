@@ -283,12 +283,11 @@ async function main() {
   await page.getByText("추천대로 시작하세요.").waitFor();
   await shot(page, "02-recommended-models.png");
 
-  await page.getByRole("button", { name: "추천으로 바로 시작" }).click();
-  await page.getByText("모델을 준비하고 시작합니다.").waitFor();
   await page.getByRole("button", { name: "준비하고 시작하기" }).click();
+  await page.getByText("모델을 준비하고 시작합니다.").waitFor();
   await page.waitForTimeout(180);
   await shot(page, "03-install-load-progress.png", { animations: "disabled" });
-  await page.locator("main[aria-label='Lattice Brain']").waitFor();
+  await page.locator("main[aria-label='Lattice Brain']").waitFor({ timeout: 60000 });
   await shot(page, "04-brain-chat-home.png");
 
   const preload = await preloadRouteChunks(page);
