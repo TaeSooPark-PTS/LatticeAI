@@ -82,7 +82,7 @@ responsibilities map to explicit domain addresses:
   and compiled `OnceLock` PII/secret redaction.
 
 - `rust/lattice-ipc/src/` — private peer-authenticated role sockets on Unix and framed in-process role streams on Windows. Neither transport establishes separate OS processes for roles.
-- `rust/lattice-sandbox/src/` and `rust/lattice-harness/src/sandbox.rs` — code execution under Seatbelt (macOS), bubblewrap with a seccomp-bpf filter passed through a sealed `memfd` (Linux), or a Job Object with a per-run AppContainer, a suspended spawn, and checked job assignment (Windows). `GovernedSandbox` refuses any run whose filesystem, network, or process-limit isolation cannot be enforced, and reports applied isolation and classified violations. See [Code Sandbox](docs/SANDBOX.md).
+- `rust/lattice-sandbox/src/` and `rust/lattice-harness/src/sandbox.rs` — code execution under Seatbelt (macOS), bubblewrap with a seccomp-bpf filter passed through a sealed `memfd` (Linux), or a Job Object with a per-run AppContainer, a suspended spawn, and checked job assignment (Windows). `GovernedSandbox` refuses any run whose filesystem, network, or process-limit isolation cannot be enforced, and reports applied isolation and classified violations. On macOS, metadata reads (`stat`) are limited to the run's own roots and their ancestors (15.8.0). See [Code Sandbox](docs/SANDBOX.md).
 
 ### Default Secure Settings
 
@@ -94,7 +94,10 @@ responsibilities map to explicit domain addresses:
 | Session TTL | 24 hours sliding | Inactive sessions expire |
 | Password hashing | Versioned `$scrypt$` | `Result`-based `hash_password` (`$scrypt$n=14,r=8,p=1$...`), with legacy `{salt}:{key}` verification compatibility |
 | Rate limiting | Bounded in-memory (`10,000` keys) | Expired-first/oldest eviction, mutex poison recovery, unified HTTP `429` + `Retry-After` across `check_ip` and `enforce` |
-| CSRF protection | Strict origin guard | Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`: `CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) |
+| Host header | Allowlisted on every route | The sealed router answers only `localhost`, IP literals, the bind name, trusted-origin hosts, and `LATTICEAI_ALLOWED_HOSTS`; any other `Host` gets `421 host_not_allowed`, which blocks DNS rebinding |
+| Per-install token | Required for the desktop app and `ltcai serve` in local-owner mode | 256-bit token in `<data_dir>/install_token` (`0600`), published with the port in `~/.ltcai/host.json`; every route except the app shell, static assets, and health probes needs `Authorization: Bearer`, `X-Lattice-Token`, or the `SameSite=Strict` pairing cookie. Set `LATTICEAI_LOCAL_TOKEN=off` only for trusted single-user setups |
+| CSRF protection | Simple-request and origin guard | Every `POST`/`PUT`/`PATCH`/`DELETE` without bearer auth must be JSON, carry `X-Lattice-Client`, or come from a trusted same-site `Origin`; cookie-backed requests then also pass the origin check. Structured `CsrfReason` enum (`csrf.rs`) and centralized English error strings (`messages.rs`) |
+| MLX worker | Token required, loopback port `4826` | The supervisor generates `LATTICEAI_WORKER_TOKEN` per launch; the worker refuses every call without it (`LATTICEAI_WORKER_ALLOW_NO_TOKEN=1` is a development-only opt-out) and loads models only from the Lattice/Hugging Face caches or `LATTICEAI_MODEL_DIRS` |
 | Desktop Tauri port & CSP | Bounded loopback range (`127.0.0.1:4825..=4834`) | Production desktop builds prefer port `4825` and fall back cleanly within `4825..=4834` with all 10 exact loopback origins enumerated in `tauri.conf.json` CSP (no `'unsafe-inline'`, zero wildcards) and `capabilities/default.json` |
 | Managed llama.cpp engine | Loopback, random port, per-launch key | The host starts `llama-server` on `127.0.0.1` with a free port and a random 256-bit key passed through `LLAMA_API_KEY`, never on the command line. A pinned build whose manifest or SHA-256 does not match is refused. A build without `--api-key` is not launched |
 | API key storage | OS keyring (`KeychainSecretStore`) with `0600` atomic fallback | Managed via auth-guarded `POST/DELETE /api/cloud/config`; secrets are never logged or returned in plaintext API responses |
@@ -123,6 +126,44 @@ responsibilities map to explicit domain addresses:
   `CsrfReason` enum and centralized constants in `rust/lattice-auth/src/messages.rs`
   (`CSRF_DENIED_DETAIL`, `CSRF_ERROR_CODE`) for byte-consistent HTTP `403`
   responses.
+- Since 15.8.0 the guard also refuses a **cookieless** cross-site "simple"
+  request (`text/plain`, form, or multipart body with no `X-Lattice-Client`
+  header and no trusted `Origin`) with reason `unmarked-simple-request`.
+  Earlier releases let such requests through in local-owner mode because no
+  session cookie existed to forge. A page on any site could then `POST`
+  `/api/cloud/config` with `fetch(..., {mode: "no-cors"})` and point cloud
+  egress at an attacker's endpoint. Stored keys were never re-sent to a new
+  endpoint (`lattice-chat/src/cloud/keyref.rs`), but prompts from later
+  cloud turns would have been. Cloud `base_url` values must now be
+  `https://` unless they name a loopback server, and may not embed
+  credentials or a fragment.
+
+### Local front door (15.8.0)
+
+The loopback host is reachable by every process and every browser tab on the
+machine, so it no longer relies on "only localhost can connect":
+
+1. **Host allowlist** (`rust/lattice-host/src/gateway/host_guard.rs`) is the
+   outermost layer of the sealed `HarnessRouter`. A request whose `Host` is not
+   this machine is refused with `421` before any handler, the metrics scrape,
+   or the worker proxy runs. Externally reachable deployments (non-loopback
+   bind or `LATTICEAI_MODE=public`) already require authentication; they accept
+   any host name unless `LATTICEAI_ALLOWED_HOSTS` pins the list.
+2. **Per-install token** (`rust/lattice-auth/src/install_token.rs`). The
+   desktop app and `ltcai serve` default `LATTICEAI_LOCAL_TOKEN` to `required`.
+   The token is created once with `O_EXCL` semantics, stored `0600`, and
+   compared in constant time. `~/.ltcai/host.json` (`lattice.host.v1`, `0600`)
+   publishes it with the port for the CLI and the VS Code extension. A clean
+   shutdown removes the file. Browsers pair through
+   `/app?lattice_token=…`, which answers `303` to `/app` with an `HttpOnly`,
+   `SameSite=Strict` cookie, `Cache-Control: no-store`, and
+   `Referrer-Policy: no-referrer`. `ltcai open` performs that hand-off through
+   a private redirect file rather than placing the token in a process argument.
+3. **Posture** — native `/host/*` and `/rust/*` lanes now take their open or
+   closed posture from the host's own authentication state when the product
+   surface is mounted. The MLX worker's `/health` describes a compute process,
+   not who may reach the host. Before 15.8.0 those lanes answered `401` whenever
+   a worker was running.
 - Invitation authorization is HMAC-signed, time-limited, and server-bound.
 
 ### File, Workspace & Archive Safety

@@ -2860,6 +2860,7 @@ dependencies = [
 name = "lattice-ai-desktop"
 version = "15.7.0"
 dependencies = [
+ "lattice-auth",
  "lattice-host",
  "lattice-jobs",
  "lattice-supervisor",
@@ -2932,6 +2933,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tracing",
 ]
 
 [[package]]
@@ -2949,6 +2951,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3512,6 +3515,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tracing",
  "zip",
 ]
 
@@ -3680,6 +3684,7 @@ name = "lattice-supervisor"
 version = "15.7.0"
 dependencies = [
  "axum",
+ "getrandom 0.4.3",
  "lattice-harness-api",
  "lattice-inference",
  "libc",

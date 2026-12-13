@@ -74,7 +74,7 @@ automatically.
 journalctl -u ltcai -f
 
 # When running directly, redirect to a file
-LTCAI > /var/log/ltcai.log 2>&1
+ltcai serve > /var/log/ltcai.log 2>&1
 ```
 
 ### 3.2 Log Rotation
@@ -348,10 +348,10 @@ Verify every item before exposing an instance to the public internet:
 
 ```bash
 # Start
-LTCAI
+ltcai serve
 
 # Start with environment variables
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true LTCAI
+LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # Bind an external interface such as a container (requires LATTICEAI_REQUIRE_AUTH=true; refuses to start without it)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825

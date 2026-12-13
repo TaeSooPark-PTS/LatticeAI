@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+getrandom = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-inference = { workspace = true }
 reqwest = { workspace = true }

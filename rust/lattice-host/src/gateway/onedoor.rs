@@ -60,12 +60,15 @@ impl OneDoorState {
         agent_root: &Path,
         loop_config: LoopConfig,
     ) -> Result<Self, GatewayError> {
-        Self::open_with_config(
+        Self::open_with_auth(
             RuntimeConfig::from_env().with_worker_origin(worker_origin),
             worker_origin,
             client,
             agent_root,
             loop_config,
+            AuthConfig::from_env()
+                .with_stored_sso()
+                .with_local_token_default(lattice_auth::LocalTokenPolicy::Required),
         )
     }
 

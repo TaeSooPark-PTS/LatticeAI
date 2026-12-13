@@ -3,6 +3,7 @@ import { LatticeAIClient } from "./client";
 import { BrainChatViewProvider } from "./ChatPanel";
 import { FileProposals } from "./fileProposals";
 import { migrateAuthToken, registerAuthTokenCommands, savedAuthToken } from "./secrets";
+import { DEFAULT_SERVER_URL, defaultServerUrl, discoveredTokenFor } from "./discovery";
 import { BrainCodeActions, registerStudioTrees } from "./studioTrees";
 import { registerCommands } from "./commands";
 import { DiffContentProvider } from "./editorActions";
@@ -18,7 +19,13 @@ import { loadModelSilently, refreshSyncStatus, updateStatusBar } from "./syncSta
 
 export async function activate(context: vscode.ExtensionContext) {
   const config = vscode.workspace.getConfiguration("ltcai");
-  const serverUrl = () => vscode.workspace.getConfiguration("ltcai").get<string>("serverUrl") ?? "http://localhost:4825";
+  const serverUrl = () => {
+    const configured = vscode.workspace.getConfiguration("ltcai").inspect<string>("serverUrl");
+    const chosen = configured?.workspaceFolderValue ?? configured?.workspaceValue ?? configured?.globalValue;
+    return chosen?.trim() || defaultServerUrl();
+  };
+  const tokenFor = async (address: string) =>
+    discoveredTokenFor(address) ?? await savedAuthToken(context.secrets);
   const migrate = async () => {
     await migrateAuthToken(context.secrets, vscode.workspace.getConfiguration("ltcai"));
   };
@@ -42,11 +49,11 @@ export async function activate(context: vscode.ExtensionContext) {
     ) === accept && address === serverUrl();
   };
   const initial = serverUrl();
-  if (initial !== "http://localhost:4825" && !await confirmServer(initial)) {
+  if (initial !== DEFAULT_SERVER_URL && initial !== defaultServerUrl() && !await confirmServer(initial)) {
     vscode.window.showWarningMessage("Lattice AI is disconnected. Check the server URL and reload the window.");
     return;
   }
-  const client = new LatticeAIClient(initial, await savedAuthToken(context.secrets));
+  const client = new LatticeAIClient(initial, await tokenFor(initial));
   setClient(client);
   const drafts = new FileProposals();
   registerStudioTrees(context, client, drafts);
@@ -69,13 +76,14 @@ export async function activate(context: vscode.ExtensionContext) {
           return;
         }
         client.setBaseUrl(next);
+        client.setAuthToken(await tokenFor(next));
         void refreshSyncStatus(false);
         void vscode.commands.executeCommand("ltcai.refreshReview");
       }
     }),
     context.secrets.onDidChange(async (event) => {
       if (event.key !== "ltcai.authToken") return;
-      client.setAuthToken(await savedAuthToken(context.secrets));
+      client.setAuthToken(await tokenFor(serverUrl()));
       void refreshSyncStatus(false);
       void vscode.commands.executeCommand("ltcai.refreshReview");
     }),

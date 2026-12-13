@@ -360,3 +360,34 @@ async fn an_existing_world_readable_config_is_replaced_owner_only() {
         0o600
     );
 }
+
+#[test]
+fn a_base_url_may_only_be_plain_http_on_loopback() {
+    use super::validate_base_url;
+    for accepted in [
+        "https://api.openai.com/v1/",
+        "http://127.0.0.1:11434/v1",
+        "http://localhost:1234/v1",
+        "http://[::1]:8080",
+        "",
+    ] {
+        assert!(validate_base_url(accepted).is_ok(), "{accepted}");
+    }
+    assert_eq!(
+        validate_base_url(" https://api.openai.com/v1/ ").unwrap(),
+        "https://api.openai.com/v1"
+    );
+    for refused in [
+        "http://evil.example/v1",
+        "http://10.0.0.5:8000/v1",
+        "https://user:pass@api.example/v1",
+        "https://token@api.example/v1",
+        "https://api.example/v1#x",
+        "https://api.example/v 1",
+        "https://",
+        "ftp://api.example",
+        "https://api.example/\u{7}",
+    ] {
+        assert!(validate_base_url(refused).is_err(), "{refused}");
+    }
+}

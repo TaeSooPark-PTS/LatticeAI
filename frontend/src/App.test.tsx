@@ -115,7 +115,6 @@ describe("which screen the hash selects", () => {
     ["#/settings", "page-system"],
     ["#/review", "page-act"],
     ["#/runs", "page-act"],
-    ["#/hybrid-search", "page-brain"],
     ["#/knowledge-graph", "page-brain"],
     ["#/admin/users", "page-admin"],
     ["#/memory", "page-brain"],
@@ -124,6 +123,31 @@ describe("which screen the hash selects", () => {
   ])("routes %s to %s", async (hash, testId) => {
     renderApp(hash);
     expect(await screen.findByTestId(testId)).toBeTruthy();
+  });
+
+  it.each([
+    ["#/memory", "memory"],
+    ["#/hybrid-search", "knowledge"],
+  ])("opens %s on the Brain page's %s tab", async (hash, tab) => {
+    renderApp(hash);
+    const page = await screen.findByTestId("page-brain");
+    expect(page.dataset.tab).toBe(tab);
+  });
+
+  it("sends the Memory nav link to the Memory view and lights it there", async () => {
+    renderApp("#/brain");
+    await screen.findByTestId("page-brain-home");
+    const memoryLink = screen
+      .getAllByRole("link")
+      .find((link) => link.textContent?.includes("Memory") && link.getAttribute("href")?.startsWith("#/"));
+    expect(memoryLink?.getAttribute("href")).toBe("#/memory");
+    await act(async () => {
+      window.location.hash = memoryLink!.getAttribute("href")!;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    const page = await screen.findByTestId("page-brain");
+    expect(page.dataset.tab).toBe("memory");
+    expect(screen.getAllByRole("link", { current: "page" })[0]!.textContent).toContain("Memory");
   });
 
   it("contains a throwing route page instead of blanking the shell", async () => {

@@ -71,19 +71,38 @@ pub fn is_alive(_pid: u32) -> bool {
     true
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WorkerDirs<'a> {
+    pub runtime: Option<&'a Path>,
+    pub logs: Option<&'a Path>,
+}
+
 pub fn spawn_worker(
     command: &WorkerCommand,
     port: u16,
     gateway_port: Option<u16>,
-    runtime_dir: Option<&Path>,
-    log_dir: Option<&Path>,
+    dirs: WorkerDirs<'_>,
     probe: &dyn HostProbe,
     extra_env: &[(String, String)],
+    token: Option<&crate::WorkerToken>,
 ) -> std::io::Result<Child> {
+    let WorkerDirs {
+        runtime: runtime_dir,
+        logs: log_dir,
+    } = dirs;
     let mut cmd = Command::new(&command.program);
     cmd.args(&command.args);
     for (key, value) in worker_env(command, port, gateway_port, runtime_dir, probe) {
         cmd.env(key, value);
+    }
+    cmd.env(crate::WORKER_PORT_ENV, port.to_string());
+    match token {
+        Some(token) => {
+            cmd.env(crate::WORKER_TOKEN_ENV, token.expose());
+        }
+        None => {
+            cmd.env_remove(crate::WORKER_TOKEN_ENV);
+        }
     }
     for (key, value) in extra_env {
         cmd.env(key, value);
@@ -221,10 +240,10 @@ mod tests {
             &worker_fixture_command(),
             4899,
             gateway,
-            None,
-            None,
+            WorkerDirs::default(),
             &StaticProbe::new(),
             &env,
+            None,
         )
         .expect("spawn");
         assert!(child.wait().await.expect("wait").success());
@@ -254,10 +273,13 @@ mod tests {
             &worker_fixture_command(),
             4899,
             None,
-            None,
-            Some(dir.path()),
+            WorkerDirs {
+                runtime: None,
+                logs: Some(dir.path()),
+            },
             &StaticProbe::new(),
             &fixture_env("logs", None),
+            None,
         )
         .expect("spawn");
         assert!(child.wait().await.expect("wait").success());
@@ -292,10 +314,10 @@ mod tests {
             &sh_command("while true; do sleep 0.05; done"),
             4899,
             None,
-            None,
-            None,
+            WorkerDirs::default(),
             &StaticProbe::new(),
             &[],
+            None,
         )
         .expect("spawn");
         let pid = child.id().expect("pid");
@@ -331,10 +353,10 @@ mod tests {
             &sh_command(&script),
             4899,
             None,
-            None,
-            None,
+            WorkerDirs::default(),
             &StaticProbe::new(),
             &[],
+            None,
         )
         .expect("spawn");
         let pid = child.id().expect("pid");
@@ -358,10 +380,10 @@ mod tests {
             &worker_fixture_command(),
             4899,
             None,
-            None,
-            None,
+            WorkerDirs::default(),
             &StaticProbe::new(),
             &fixture_env("block", Some(&marker)),
+            None,
         )
         .expect("spawn");
         wait_for_marker(&marker).await;
@@ -401,8 +423,16 @@ mod tests {
             python_root: None,
             origin: CommandOrigin::PythonModule,
         };
-        let err = spawn_worker(&cmd, 4825, None, None, None, &StaticProbe::new(), &[])
-            .expect_err("must fail");
+        let err = spawn_worker(
+            &cmd,
+            4825,
+            None,
+            WorkerDirs::default(),
+            &StaticProbe::new(),
+            &[],
+            None,
+        )
+        .expect_err("must fail");
         assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
     }
 }

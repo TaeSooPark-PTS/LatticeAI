@@ -26,6 +26,15 @@ Every sandboxed run goes through the Rust harness. Backends do not decide on the
 
 A `NetworkPolicy::Allowlist` cannot be enforced by bubblewrap or AppContainer. Those backends report `network: unverified` for it, and the harness refuses the run.
 
+### macOS: Seatbelt
+
+- The profile (`rust/lattice-sandbox/src/seatbelt.rs`) starts from `(deny default)`. It allows reads of the system runtime directories, the program, and the read roots, and writes only to the write roots.
+- Since 15.8.0, `file-read-metadata` is scoped the same way. A run may `stat` the system links (`/`, `/private`, `/var`, `/tmp`, `/etc`), the exact ancestor directories of its own roots (as literals, never subtrees), the readable trees, and the program. Before 15.8.0 the profile allowed metadata reads everywhere. Sandboxed code could not read `~/.ssh/id_ed25519`, but it could learn that the file existed, its size, and when it changed, and it could walk the home directory tree. `tests/sandbox.rs::paths_outside_the_roots_cannot_even_be_probed` runs a real Seatbelt process to show that a sibling of a granted root is now invisible.
+- **Deprecation plan.** Apple marks `sandbox-exec` and `sandbox_init` as deprecated, but they still ship and run on current macOS, and no public replacement exists for confining an arbitrary child process. Lattice handles this in three steps:
+  1. **Detect.** The executor runs only the fixed `/usr/bin/sandbox-exec`. If it is missing or a run cannot apply the profile, the plan reports `unverified` and `GovernedSandbox` refuses the run. There is no unsandboxed fallback.
+  2. **Contain the blast radius.** The policy text lives in one generator, and tests check the generated profile, so moving to another enforcement point does not change the policy.
+  3. **Migrate.** The target is an App Sandbox helper: a signed XPC service with the `com.apple.security.app-sandbox` entitlement and per-run security-scoped bookmarks for the roots. It needs the Developer ID signing that release builds do not have yet. Until then, Seatbelt stays the macOS backend. If a macOS release removes it, `sandbox_exec` is refused on that machine and nothing runs unconfined.
+
 ### Linux: bubblewrap with seccomp
 
 - `bwrap` is used only from the fixed paths `/usr/bin/bwrap`, `/bin/bwrap`, or `/usr/local/bin/bwrap`. If none exists, the plan reports `unverified` and the harness refuses the run.

@@ -63,10 +63,11 @@ export class LatticeAIClient {
   }
 
   private authHeaders(extra: Record<string, string | number> = {}): Record<string, string | number> {
+    const marked = { ...extra, "X-Lattice-Client": "vscode" };
     if (this.authToken) {
-      return { ...extra, Authorization: `Bearer ${this.authToken}` };
+      return { ...marked, Authorization: `Bearer ${this.authToken}` };
     }
-    return extra;
+    return marked;
   }
 
   cacheApprovalToken(runId: string, token: string): void {

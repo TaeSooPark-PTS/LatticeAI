@@ -66,6 +66,14 @@ describe("parseHash", () => {
     expect(parseHashOf("#/timeline").primary).toBe("chronicle");
   });
 
+  it("points the Memory entry points at the Memory view, not the knowledge search", () => {
+    const memory = productShellRoutes.find((route) => route.id === "memory");
+    expect(memory?.path).toBe("memory");
+    setHash(`#/${memory?.path}`);
+    expect(parseHash()).toMatchObject({ primary: "memory" });
+    expect(commandRoutes.find((entry) => entry.id === "page-memory")?.target).toBe("/memory");
+  });
+
   it("resolves a primary route id with no tab of its own", () => {
     setHash("#/memory");
     expect(parseHash()).toMatchObject({ primary: "memory", tab: undefined });
@@ -140,7 +148,7 @@ describe("route tables", () => {
     const expected: Record<string, string> = {
       "page-brain": "brain",
       "page-capture": "capture",
-      "page-memory": "brain",
+      "page-memory": "memory",
       "page-chronicle": "chronicle",
       "page-library": "library",
       "page-act": "act",

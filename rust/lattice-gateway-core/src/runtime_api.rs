@@ -65,6 +65,17 @@ impl NativeRuntime {
         mlx_origin: OriginProbe,
         mlx_ready: ReadyProbe,
     ) -> Self {
+        Self::with_worker_token(auth, data_dir, client, mlx_origin, mlx_ready, None)
+    }
+
+    pub fn with_worker_token(
+        auth: Arc<AuthState>,
+        data_dir: PathBuf,
+        client: reqwest::Client,
+        mlx_origin: OriginProbe,
+        mlx_ready: ReadyProbe,
+        worker_token: Option<Arc<str>>,
+    ) -> Self {
         let scratch_dir = data_dir.join("scratch");
         let whisper_model =
             selected_whisper_model(std::env::var("LATTICEAI_WHISPER_MODEL").ok().as_deref());
@@ -81,7 +92,8 @@ impl NativeRuntime {
         let env: SharedEnv = Arc::new(|name| std::env::var(name).ok());
         let ram_bytes = Some(crate::settings::physical_memory_mb().saturating_mul(1024 * 1024));
         let host = HostFacts::current(ram_bytes);
-        let token = std::env::var(WORKER_TOKEN_ENV).unwrap_or_default();
+        let token: Arc<str> = worker_token
+            .unwrap_or_else(|| std::env::var(WORKER_TOKEN_ENV).unwrap_or_default().into());
         let mlx = MlxClient::new(client.clone(), mlx_origin, token);
         let models = Arc::new(ModelRuntime::new(
             RuntimeConfig {
@@ -260,6 +272,10 @@ async fn health(State(state): State<Arc<NativeRuntime>>) -> Response {
         "current_model": current,
         "mlx_ready": state.models.mlx_ready(),
         "auth_required": state.auth.config().require_auth,
+        "access": {
+            "require_auth": state.auth.config().require_auth,
+            "externally_reachable": state.auth.config().externally_reachable,
+        },
     }))
     .into_response()
 }

@@ -32,6 +32,12 @@ from latticeai.mlx_stream import bounded_stream
 
 WORKER_TOKEN_HEADER = "x-lattice-worker-token"
 WORKER_TOKEN_ENV = "LATTICEAI_WORKER_TOKEN"
+WORKER_INSECURE_ENV = "LATTICEAI_WORKER_ALLOW_NO_TOKEN"
+WORKER_PORT_ENV = "LATTICEAI_WORKER_PORT"
+WORKER_DEFAULT_PORT = 4826
+MODEL_DIRS_ENV = "LATTICEAI_MODEL_DIRS"
+_TRUTHY = {"1", "true", "yes", "on"}
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 class LoadRequest(BaseModel):
@@ -485,22 +491,95 @@ def apply_stops(pieces: Iterable[str], stops: List[str]) -> Iterator[str]:
         yield buffer
 
 
-def _check_token(request: Request, expected: str) -> None:
+def _insecure_opt_out(env: Mapping[str, str]) -> bool:
+    return env.get(WORKER_INSECURE_ENV, "").strip().lower() in _TRUTHY
+
+
+def _check_token(request: Request, expected: str, insecure: bool = False) -> None:
     if not expected:
-        return
+        if insecure:
+            return
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "the MLX worker has no LATTICEAI_WORKER_TOKEN; it refuses every "
+                "request rather than serve unauthenticated callers"
+            ),
+        )
     provided = request.headers.get(WORKER_TOKEN_HEADER, "")
-    if not hmac.compare_digest(provided, expected):
+    if not hmac.compare_digest(provided.encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="invalid worker token")
 
 
+def allowed_model_roots(env: Mapping[str, str]) -> List[str]:
+    home = env.get("HOME") or os.path.expanduser("~")
+    candidates = [
+        os.path.join(home, ".ltcai"),
+        os.path.join(home, ".cache", "huggingface"),
+        env.get("HF_HOME", ""),
+        env.get("HF_HUB_CACHE", ""),
+        env.get("LATTICEAI_DATA_DIR", ""),
+    ]
+    candidates.extend(env.get(MODEL_DIRS_ENV, "").split(os.pathsep))
+    roots: List[str] = []
+    for candidate in candidates:
+        cleaned = candidate.strip()
+        if not cleaned:
+            continue
+        resolved = os.path.realpath(os.path.expanduser(cleaned))
+        if resolved not in roots:
+            roots.append(resolved)
+    return roots
+
+
+def resolve_model_path(raw: Optional[str], roots: Iterable[str]) -> Optional[str]:
+    if raw is None:
+        return None
+    candidate = raw.strip()
+    if not candidate or not os.path.isabs(candidate):
+        raise HTTPException(
+            status_code=400,
+            detail="model path must be an absolute directory on this machine",
+        )
+    resolved = os.path.realpath(candidate)
+    if not os.path.isdir(resolved):
+        raise HTTPException(status_code=400, detail="model path is not a directory")
+    for root in roots:
+        if resolved == root or resolved.startswith(root.rstrip(os.sep) + os.sep):
+            return resolved
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "model path is outside the allowed model directories; add its parent "
+            f"folder to {MODEL_DIRS_ENV} to load it"
+        ),
+    )
+
+
+def worker_bind(env: Mapping[str, str]) -> tuple[str, int]:
+    host = env.get("LATTICEAI_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    raw = env.get(WORKER_PORT_ENV, "").strip()
+    port = int(raw) if raw.isdigit() and 0 < int(raw) < 65536 else WORKER_DEFAULT_PORT
+    return host, port
+
+
 def create_worker_app(
-    runtime: Optional[MlxRuntime] = None, token: Optional[str] = None
+    runtime: Optional[MlxRuntime] = None,
+    token: Optional[str] = None,
+    env: Optional[Mapping[str, str]] = None,
 ) -> FastAPI:
     mlx = runtime or MlxRuntime()
+    source: Mapping[str, str] = os.environ if env is None else env
     expected_token = (
-        token if token is not None else os.environ.get(WORKER_TOKEN_ENV, "")
-    )
+        token if token is not None else source.get(WORKER_TOKEN_ENV, "")
+    ).strip()
+    insecure = _insecure_opt_out(source)
+    model_roots = allowed_model_roots(source)
+    bind_host, _ = worker_bind(source)
     app = FastAPI(title="LatticeAI MLX Worker", version=__version__)
+
+    def guard(request: Request) -> None:
+        _check_token(request, expected_token, insecure)
 
     @app.get("/health")
     async def health() -> Dict[str, Any]:
@@ -510,11 +589,16 @@ def create_worker_app(
             "worker": "mlx",
             "mlx_available": _mlx_available(),
             "loaded": mlx.loaded_ids(),
+            "token_required": bool(expected_token) or not insecure,
+            "access": {
+                "require_auth": False,
+                "externally_reachable": bind_host not in _LOOPBACK_HOSTS,
+            },
         }
 
     @app.get("/mlx/sysinfo")
     async def mlx_sysinfo(request: Request) -> Dict[str, Any]:
-        _check_token(request, expected_token)
+        guard(request)
         info = await asyncio.to_thread(_probe_mlx_memory)
         info["memory_plan"] = dict(mlx.memory)
         info["prompt_cache"] = mlx.cache_stats()
@@ -523,16 +607,18 @@ def create_worker_app(
 
     @app.post("/mlx/load")
     async def mlx_load(req: LoadRequest, request: Request) -> Dict[str, Any]:
-        _check_token(request, expected_token)
+        guard(request)
         limits = {
             "wired_limit_bytes": req.wired_limit_bytes,
             "memory_limit_bytes": req.memory_limit_bytes,
             "cache_limit_bytes": req.cache_limit_bytes,
         }
+        path = resolve_model_path(req.path, model_roots) or ""
+        draft_path = resolve_model_path(req.draft_path, model_roots)
         memory = await asyncio.to_thread(mlx.apply_memory_plan, limits)
         try:
             loader_kind = await asyncio.to_thread(
-                mlx.load, req.model_id, req.path, req.draft_path
+                mlx.load, req.model_id, path, draft_path
             )
         except Exception as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -546,13 +632,13 @@ def create_worker_app(
 
     @app.post("/mlx/unload")
     async def mlx_unload(req: UnloadRequest, request: Request) -> Dict[str, Any]:
-        _check_token(request, expected_token)
+        guard(request)
         removed = await asyncio.to_thread(mlx.unload, req.model_id)
         return {"status": "ok", "model_id": req.model_id, "unloaded": removed}
 
     @app.post("/mlx/generate")
     async def mlx_generate(req: GenerateRequest, request: Request) -> Dict[str, Any]:
-        _check_token(request, expected_token)
+        guard(request)
         req.cache_scope = request.headers.get("x-lattice-cache-scope", "")
         metrics: Dict[str, Any] = {}
         try:
@@ -565,7 +651,7 @@ def create_worker_app(
 
     @app.post("/mlx/stream")
     async def mlx_stream(req: GenerateRequest, request: Request) -> StreamingResponse:
-        _check_token(request, expected_token)
+        guard(request)
         req.cache_scope = request.headers.get("x-lattice-cache-scope", "")
         metrics: Dict[str, Any] = {}
 
@@ -591,12 +677,19 @@ def create_worker_app(
 def main() -> None:
     import uvicorn
 
-    host = os.environ.get("LATTICEAI_HOST", "127.0.0.1")
-    port = int(os.environ.get("LATTICEAI_PORT", "4825"))
+    host, port = worker_bind(os.environ)
     uvicorn.run(create_worker_app(), host=host, port=port, log_level="info")
 
 
-__all__ = ["MlxRuntime", "apply_stops", "create_worker_app", "main"]
+__all__ = [
+    "MlxRuntime",
+    "allowed_model_roots",
+    "apply_stops",
+    "create_worker_app",
+    "main",
+    "resolve_model_path",
+    "worker_bind",
+]
 
 
 if __name__ == "__main__":

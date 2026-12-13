@@ -23,7 +23,7 @@ export type RouteTarget = { primary: PrimaryRoute; tab?: string };
 export const productShellRoutes = [
   { id: "brain", path: "brain", labelKey: "shell.route.brain", icon: Brain, description: "Talk with your living Brain" },
   { id: "capture", path: "capture", labelKey: "shell.route.capture", icon: FolderInput, description: "Bring in files, folders, and pages" },
-  { id: "memory", path: "hybrid-search", labelKey: "shell.route.memory", icon: Database, description: "Search and revisit remembered knowledge" },
+  { id: "memory", path: "memory", labelKey: "shell.route.memory", icon: Database, description: "Search and revisit remembered knowledge" },
   { id: "chronicle", path: "chronicle", labelKey: "shell.route.chronicle", icon: History, description: "See how your Brain grew, day by day" },
   { id: "library", path: "models", labelKey: "shell.route.library", icon: Library, description: "Choose the local model powering your Brain" },
   { id: "act", path: "review", labelKey: "shell.route.act", icon: Workflow, description: "Start work and review what needs attention" },
@@ -82,7 +82,7 @@ export const primaryRoutes = productShellRoutes;
 export const commandRoutes = [
   { id: "page-brain", labelKey: "shell.route.brain", target: "/brain", icon: Brain },
   { id: "page-capture", labelKey: "shell.route.capture", target: "/capture", icon: FolderInput },
-  { id: "page-memory", labelKey: "shell.route.memory", target: "/hybrid-search", icon: Database },
+  { id: "page-memory", labelKey: "shell.route.memory", target: "/memory", icon: Database },
   { id: "page-chronicle", labelKey: "shell.route.chronicle", target: "/chronicle", icon: History },
   { id: "page-library", labelKey: "shell.route.library", target: "/models", icon: Library },
   { id: "page-act", labelKey: "shell.route.act", target: "/review", icon: Workflow },

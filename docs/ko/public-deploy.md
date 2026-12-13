@@ -77,7 +77,7 @@ docker run --rm \
 1. New Web Service → GitHub 레포 연결
 2. Environment: `Python 3`
 3. Build Command: `pip install ltcai`
-4. Start Command: `LTCAI`
+4. Start Command: `ltcai serve`
 5. Environment Variables 탭에서 위 환경변수 입력
 6. Disk 추가: `/data` (영구 저장용)
 

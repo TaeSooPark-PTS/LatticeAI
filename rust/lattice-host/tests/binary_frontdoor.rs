@@ -19,6 +19,7 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
     let scratch = tempfile::tempdir().expect("scratch");
     let agent_root = scratch.path().join("agent_workspace");
     let data_dir = scratch.path().join("data");
+    let discovery = scratch.path().join("home").join("host.json");
     let mut command = Command::new(env!("CARGO_BIN_EXE_lattice-host"));
     #[cfg(windows)]
     let _console = connect_test_console(&mut command);
@@ -32,6 +33,8 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
         ])
         .env("LATTICEAI_DATA_DIR", &data_dir)
         .env("LATTICEAI_AGENT_ROOT", &agent_root)
+        .env("LATTICEAI_HOST_DISCOVERY", &discovery)
+        .env_remove("LATTICEAI_LOCAL_TOKEN")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
@@ -56,6 +59,34 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(ready, "the gateway never answered on {base}/host/health");
+
+    let published: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&discovery).expect("host.json"))
+            .expect("discovery json");
+    assert_eq!(published["schema"], "lattice.host.v1");
+    assert_eq!(published["port"], gateway_port);
+    assert_eq!(published["token_policy"], "required");
+    let token = published["token"].as_str().expect("token").to_string();
+    let anonymous = http
+        .get(format!("{base}/models"))
+        .send()
+        .await
+        .expect("anonymous request");
+    assert_eq!(
+        anonymous.status(),
+        401,
+        "the shipped binary gates the API behind the install token"
+    );
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(
+        reqwest::header::AUTHORIZATION,
+        format!("Bearer {token}").parse().expect("header"),
+    );
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .default_headers(headers)
+        .build()
+        .expect("client");
 
     let body = json(
         http.get(format!("{base}/host/health"))
@@ -137,6 +168,10 @@ async fn the_binary_fronts_an_existing_worker_and_shuts_down_cleanly() {
         .expect("the binary exits after the shutdown signal")
         .expect("wait");
     assert!(status.success(), "clean exit, got {status}");
+    assert!(
+        !discovery.exists(),
+        "a clean shutdown retracts the discovery file it published"
+    );
 
     worker.shutdown();
 }

@@ -25,6 +25,8 @@ lattice-host = { path = "../rust/lattice-host" }
 # The jobs scheduler type the shell holds while the gateway exposes it on
 # `/host/jobs`. Same reason for the path form.
 lattice-jobs = { path = "../rust/lattice-jobs" }
+# The per-install token the shell hands to its own webview and tray requests.
+lattice-auth = { path = "../rust/lattice-auth" }
 # The gateway is an axum server and the shell drives it on tokio's runtime,
 # which tauri already embeds.
 tokio = { version = "1", features = ["sync", "time", "rt"] }

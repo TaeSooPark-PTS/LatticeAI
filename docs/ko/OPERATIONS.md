@@ -70,7 +70,7 @@ rm ~/.ltcai/history.json
 journalctl -u ltcai -f
 
 # 직접 실행 시 파일로 redirect
-LTCAI > /var/log/ltcai.log 2>&1
+ltcai serve > /var/log/ltcai.log 2>&1
 ```
 
 ### 3.2 로그 보관
@@ -260,10 +260,10 @@ pip install --upgrade ltcai
 
 ```bash
 # 시작
-LTCAI
+ltcai serve
 
 # 환경변수와 함께 시작
-LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true LTCAI
+LATTICEAI_SECRET_KEY=xxx LATTICEAI_ENABLE_GRAPH=true ltcai serve
 
 # 컨테이너 등 외부 인터페이스 바인딩 (LATTICEAI_REQUIRE_AUTH=true 필수, 미설정 시 기동 거부)
 LATTICEAI_REQUIRE_AUTH=true lattice-host --bind 0.0.0.0 --port 4825

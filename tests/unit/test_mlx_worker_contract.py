@@ -1,16 +1,24 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Callable, Iterator, Optional
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from latticeai.worker_app import (
+    WORKER_DEFAULT_PORT,
     WORKER_TOKEN_HEADER,
     GenerateRequest,
     LoadedHandle,
     MlxRuntime,
+    allowed_model_roots,
     apply_stops,
     create_worker_app,
+    resolve_model_path,
+    worker_bind,
 )
 
 
@@ -65,15 +73,21 @@ def test_mlx_worker_health_and_token_gate() -> None:
     assert denied.status_code == 403
 
 
-def test_mlx_worker_load_generate_stream_and_unload() -> None:
+def test_mlx_worker_load_generate_stream_and_unload(tmp_path: Path) -> None:
     headers = {WORKER_TOKEN_HEADER: "secret-token"}
-    app = create_worker_app(runtime=FakeMlxRuntime(), token="secret-token")
+    model_dir = tmp_path / "models" / "qwen"
+    model_dir.mkdir(parents=True)
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "LATTICEAI_MODEL_DIRS": str(tmp_path / "models"),
+    }
+    app = create_worker_app(runtime=FakeMlxRuntime(), token="secret-token", env=env)
     client = TestClient(app)
 
     loaded = client.post(
         "/mlx/load",
         headers=headers,
-        json={"model_id": "qwen", "path": "/models/qwen"},
+        json={"model_id": "qwen", "path": str(model_dir)},
     )
     assert loaded.status_code == 200
     assert loaded.json()["loader_kind"] == "mlx_vlm"
@@ -156,3 +170,124 @@ def test_runtime_generate_applies_stops_and_keeps_the_system_prompt() -> None:
         {"role": "user", "content": "hi"},
     ]
     assert not runtime.metal.locked()
+
+
+def test_a_worker_without_a_token_fails_closed_unless_opted_out() -> None:
+    closed = TestClient(create_worker_app(runtime=FakeMlxRuntime(), token="", env={}))
+    refused = closed.post("/mlx/unload", json={"model_id": "m"})
+    assert refused.status_code == 503
+    assert "LATTICEAI_WORKER_TOKEN" in refused.json()["detail"]
+    assert closed.get("/health").json()["token_required"] is True
+
+    dev = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(),
+            token="",
+            env={"LATTICEAI_WORKER_ALLOW_NO_TOKEN": "yes"},
+        )
+    )
+    assert dev.post("/mlx/unload", json={"model_id": "m"}).status_code == 200
+    assert dev.get("/health").json()["token_required"] is False
+
+
+def test_the_token_comes_from_the_environment_and_a_wrong_one_is_refused() -> None:
+    client = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(), env={"LATTICEAI_WORKER_TOKEN": " env-tok "}
+        )
+    )
+    assert (
+        client.post(
+            "/mlx/unload",
+            headers={WORKER_TOKEN_HEADER: "env-tok"},
+            json={"model_id": "m"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/mlx/unload",
+            headers={WORKER_TOKEN_HEADER: "other"},
+            json={"model_id": "m"},
+        ).status_code
+        == 403
+    )
+
+
+def test_health_reports_a_loopback_access_posture() -> None:
+    loopback = TestClient(
+        create_worker_app(runtime=FakeMlxRuntime(), token="t", env={})
+    )
+    assert loopback.get("/health").json()["access"] == {
+        "require_auth": False,
+        "externally_reachable": False,
+    }
+    exposed = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(), token="t", env={"LATTICEAI_HOST": "0.0.0.0"}
+        )
+    )
+    assert exposed.get("/health").json()["access"]["externally_reachable"] is True
+
+
+def test_model_paths_must_be_absolute_directories_inside_an_allowed_root(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    inside = home / ".ltcai" / "hf-models" / "repo"
+    inside.mkdir(parents=True)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "file.txt").write_text("x")
+    roots = allowed_model_roots({"HOME": str(home)})
+    assert resolve_model_path(None, roots) is None
+    assert resolve_model_path(str(inside), roots) == os.path.realpath(inside)
+    for bad, status in [
+        ("mlx-community/some-repo", 400),
+        ("  ", 400),
+        (str(outside / "file.txt"), 400),
+        (str(outside), 403),
+        (str(inside / ".." / ".." / ".." / ".." / "elsewhere"), 403),
+    ]:
+        with pytest.raises(HTTPException) as caught:
+            resolve_model_path(bad, roots)
+        assert caught.value.status_code == status, bad
+    link = home / ".ltcai" / "escape"
+    link.symlink_to(outside)
+    with pytest.raises(HTTPException) as caught:
+        resolve_model_path(str(link), roots)
+    assert caught.value.status_code == 403
+    extended = allowed_model_roots(
+        {
+            "HOME": str(home),
+            "LATTICEAI_MODEL_DIRS": f"{outside}{os.pathsep}{outside}{os.pathsep}",
+        }
+    )
+    assert extended.count(os.path.realpath(outside)) == 1
+    assert resolve_model_path(str(outside), extended) == os.path.realpath(outside)
+
+
+def test_load_refuses_a_path_outside_the_roots(tmp_path: Path) -> None:
+    client = TestClient(
+        create_worker_app(
+            runtime=FakeMlxRuntime(), token="t", env={"HOME": str(tmp_path)}
+        )
+    )
+    refused = client.post(
+        "/mlx/load",
+        headers={WORKER_TOKEN_HEADER: "t"},
+        json={"model_id": "m", "path": str(tmp_path)},
+    )
+    assert refused.status_code == 403
+    assert "LATTICEAI_MODEL_DIRS" in refused.json()["detail"]
+
+
+def test_the_worker_port_is_separate_from_the_host_port() -> None:
+    assert WORKER_DEFAULT_PORT != 4825
+    assert worker_bind({}) == ("127.0.0.1", WORKER_DEFAULT_PORT)
+    assert worker_bind({"LATTICEAI_PORT": "4825"}) == ("127.0.0.1", WORKER_DEFAULT_PORT)
+    assert worker_bind({"LATTICEAI_WORKER_PORT": "4899", "LATTICEAI_HOST": " "}) == (
+        "127.0.0.1",
+        4899,
+    )
+    assert worker_bind({"LATTICEAI_WORKER_PORT": "99999"})[1] == WORKER_DEFAULT_PORT

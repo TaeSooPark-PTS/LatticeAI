@@ -321,7 +321,28 @@ async fn run(options: Options) -> Result<(), String> {
         product,
         ledger,
     );
+    let auth = Arc::clone(&product.auth);
     let state = Arc::new(state.with_jobs(Arc::clone(&scheduler)));
+    let publication = match listener.local_addr() {
+        Ok(local) => match lattice_host::gateway::discovery::publish(local, Some(&auth)) {
+            Ok(publication) => {
+                log(&format!(
+                    "discovery file {} (local token {})",
+                    publication.path().display(),
+                    auth.local_token_policy().as_str()
+                ));
+                Some(publication)
+            }
+            Err(error) => {
+                log(&format!("discovery file not written: {error}"));
+                None
+            }
+        },
+        Err(_) => None,
+    };
+    if auth.local_token_policy() == lattice_auth::LocalTokenPolicy::Required {
+        log("open the app with `ltcai open` (the browser needs this install's access link)");
+    }
 
     if required {
         let started = supervisor.start().await;
@@ -394,6 +415,7 @@ async fn run(options: Options) -> Result<(), String> {
     if let Some(handle) = triggers_task {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(5), handle).await;
     }
+    drop(publication);
     let final_status = supervisor.stop().await;
     log(&format!(
         "stopped (restarts: {}, last error: {})",

@@ -150,7 +150,7 @@ production rail or command palette.
   **cannot function on Vercel serverless**, and the live deployment confirms this
   (500 on all routes). **Do not present any Vercel URL as a working product or
   claim hosted/production readiness.** The honest posture: Lattice AI runs
-  locally (`npm start` / `LTCAI`); the Vercel project should be treated as a
+  locally (`npm start` / `ltcai`); the Vercel project should be treated as a
   non-functional artifact (or removed) rather than a product surface.
 
 ### 5.3 Frontend-design audit findings

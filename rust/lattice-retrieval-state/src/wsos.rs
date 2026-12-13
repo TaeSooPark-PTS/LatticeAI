@@ -329,9 +329,17 @@ pub fn mutate_state(
             .mutate(&mut body)
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
-    let mut state = load(store, data_dir);
-    body(&mut state);
-    write_through(store, data_dir, &state)
+    let payload = store.with_write_txn(|txn| {
+        txn.execute(
+            "CREATE TABLE IF NOT EXISTS workspace_os_state (\
+             id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL)",
+            [],
+        )?;
+        let mut state = load_from(txn, data_dir);
+        body(&mut state);
+        write_row(txn, &state)
+    })?;
+    mirror_json(data_dir, &payload)
 }
 
 pub fn delete_memory(
@@ -367,10 +375,13 @@ pub fn save_state(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<
             .mutate(&mut |current: &mut Value| *current = replacement.clone())
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
-    write_through(store, data_dir, state)
+    let replacement = state.clone();
+    mutate_state(store, data_dir, move |current| {
+        *current = replacement.clone()
+    })
 }
 
-fn write_through(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(), CoreError> {
+fn write_row(txn: &rusqlite::Transaction<'_>, state: &Value) -> Result<String, CoreError> {
     let payload = serde_json::to_string(state).map_err(|error| {
         CoreError::Runtime(format!("workspace state is not serialisable: {error}"))
     })?;
@@ -379,20 +390,17 @@ fn write_through(store: &Arc<Store>, data_dir: &Path, state: &Value) -> Result<(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    store.with_write_txn(|txn| {
-        txn.execute(
-            "CREATE TABLE IF NOT EXISTS workspace_os_state (\
-             id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL)",
-            [],
-        )?;
-        txn.execute(
-            "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) VALUES('current', ?, ?)",
-            rusqlite::params![payload, updated_at],
-        )?;
-        Ok(())
-    })?;
-    lattice_auth::atomic::write_text(&data_dir.join("workspace_os.json"), &payload);
-    Ok(())
+    txn.execute(
+        "INSERT OR REPLACE INTO workspace_os_state(id, state_json, updated_at) VALUES('current', ?, ?)",
+        rusqlite::params![payload, updated_at],
+    )?;
+    Ok(payload)
+}
+
+fn mirror_json(data_dir: &Path, payload: &str) -> Result<(), CoreError> {
+    lattice_auth::atomic::try_write_text(&data_dir.join("workspace_os.json"), payload).map_err(
+        |error| CoreError::Runtime(format!("workspace state mirror write failed: {error}")),
+    )
 }
 
 pub struct Resolver {

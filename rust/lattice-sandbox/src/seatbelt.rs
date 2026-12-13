@@ -31,6 +31,43 @@ const DEVICE_WRITE: &[&str] = &["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtra
 
 const LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "::1"];
 
+const ROOT_LINKS: &[&str] = &["/", "/private", "/var", "/tmp", "/etc"];
+
+pub fn ancestors(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for path in paths {
+        for ancestor in path.ancestors().skip(1) {
+            if ancestor.as_os_str().is_empty() || ancestor == Path::new("/") {
+                continue;
+            }
+            let owned = ancestor.to_path_buf();
+            if !out.contains(&owned) {
+                out.push(owned);
+            }
+        }
+    }
+    out
+}
+
+fn metadata_rule(readable: &[PathBuf], program: &Path) -> String {
+    let mut anchors: Vec<PathBuf> = readable.to_vec();
+    anchors.push(program.to_path_buf());
+    let mut literal_paths: Vec<String> = ROOT_LINKS.iter().map(|p| (*p).to_string()).collect();
+    for ancestor in ancestors(&anchors) {
+        let text = ancestor.to_string_lossy().into_owned();
+        if !literal_paths.contains(&text) {
+            literal_paths.push(text);
+        }
+    }
+    let literal_refs: Vec<&str> = literal_paths.iter().map(String::as_str).collect();
+    format!(
+        "(allow file-read-metadata{}{} (literal {}))\n",
+        literals(&literal_refs),
+        subpaths(readable),
+        quote(&program.to_string_lossy())
+    )
+}
+
 pub fn quote(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -110,9 +147,9 @@ pub fn network_rules(policy: &NetworkPolicy) -> HarnessResult<String> {
 pub fn render(profile: &SandboxProfile, program: &Path) -> HarnessResult<String> {
     let read_roots = canonical_roots(&profile.read_roots, "read")?;
     let write_roots = canonical_roots(&profile.write_roots, "write")?;
+    let program_path = program;
     let program = program.to_string_lossy().into_owned();
     let mut text = String::from("(version 1)\n(deny default)\n");
-    text.push_str("(allow file-read-metadata)\n");
     text.push_str("(allow file-read-data (literal \"/\"))\n");
     text.push_str("(allow sysctl-read)\n");
     text.push_str("(allow signal (target same-sandbox))\n");
@@ -131,6 +168,7 @@ pub fn render(profile: &SandboxProfile, program: &Path) -> HarnessResult<String>
     let mut readable: Vec<PathBuf> = SYSTEM_READ_ROOTS.iter().map(PathBuf::from).collect();
     readable.extend(read_roots.iter().cloned());
     readable.extend(write_roots.iter().cloned());
+    text.push_str(&metadata_rule(&readable, program_path));
     text.push_str(&format!(
         "(allow file-read*{} (literal {}){})\n",
         subpaths(&readable),

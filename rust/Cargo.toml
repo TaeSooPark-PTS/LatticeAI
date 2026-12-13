@@ -69,6 +69,7 @@ lattice-computer = { path = "lattice-computer" }
 lattice-ipc = { path = "lattice-ipc" }
 lattice-sys = { path = "lattice-sys" }
 serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
 serde_json = "1"
 # Storage / retrieval. FTS5 must be verifiably available — lattice-core
 # carries a unit test that creates a trigram fts5 table and fails loudly if

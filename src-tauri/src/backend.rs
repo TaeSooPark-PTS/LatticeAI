@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use lattice_host::gateway::discovery::{self, Publication};
 use lattice_host::gateway::{bind_loopback, mounts, serve_gateway, GatewayState};
 use lattice_supervisor::{
     proxy_client, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig, SystemProbe,
@@ -39,6 +40,7 @@ struct RunningGateway {
     shutdown: tokio::sync::oneshot::Sender<()>,
     jobs_shutdown: Option<tokio::sync::oneshot::Sender<()>>,
     task: tauri::async_runtime::JoinHandle<()>,
+    _publication: Option<Publication>,
 }
 
 pub struct DesktopBackend {
@@ -51,6 +53,26 @@ pub struct DesktopBackend {
     gateway: Mutex<Option<RunningGateway>>,
     jobs: Mutex<Option<Arc<lattice_jobs::Scheduler>>>,
     gateway_error: Mutex<Option<String>>,
+    access_token: Mutex<Option<String>>,
+    discovery: Option<std::path::PathBuf>,
+}
+
+fn discovery_file(probe: &dyn HostProbe) -> Option<std::path::PathBuf> {
+    if let Some(explicit) = probe
+        .env_var(discovery::DISCOVERY_ENV)
+        .filter(|value| !value.is_empty())
+    {
+        return Some(explicit.into());
+    }
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(|key| probe.env_var(key))
+        .find(|home| !home.is_empty())
+        .map(|home| {
+            std::path::PathBuf::from(home)
+                .join(".ltcai")
+                .join(discovery::DISCOVERY_FILE)
+        })
 }
 
 fn bundled_worker_present(probe: &dyn HostProbe) -> bool {
@@ -250,6 +272,8 @@ impl DesktopBackend {
             gateway: Mutex::new(None),
             jobs: Mutex::new(jobs),
             gateway_error: Mutex::new(None),
+            access_token: Mutex::new(None),
+            discovery: discovery_file(&*probe),
         })
     }
 
@@ -258,7 +282,34 @@ impl DesktopBackend {
     }
 
     pub fn app_url(&self) -> String {
-        self.plan.app_url()
+        let url = self.plan.app_url();
+        match self.access_token() {
+            Some(token) => format!(
+                "{url}?{}={token}",
+                lattice_auth::install_token::LOCAL_TOKEN_QUERY
+            ),
+            None => url,
+        }
+    }
+
+    pub fn access_token(&self) -> Option<String> {
+        if let Some(token) = self
+            .access_token
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        {
+            return Some(token);
+        }
+        if self.plan.topology != Topology::External {
+            return None;
+        }
+        let port = topology::origin_port(&self.plan.origin)?;
+        self.discovery
+            .as_deref()
+            .and_then(discovery::read)
+            .filter(|record| record.port == port)
+            .and_then(|record| record.token)
     }
 
     pub fn supervised(&self) -> bool {
@@ -373,6 +424,20 @@ impl DesktopBackend {
             }
         };
         state = self.attach_product_scheduler(state);
+        let auth = state.product().map(|product| Arc::clone(&product.auth));
+        let token = auth
+            .as_deref()
+            .filter(|auth| auth.local_token_policy() == lattice_auth::LocalTokenPolicy::Required)
+            .and_then(|auth| auth.ensure_install_token().ok())
+            .map(|token| token.expose().to_string());
+        let publication = self.discovery.clone().and_then(|path| {
+            let record = discovery::HostDiscovery::for_bound(addr, auth.as_deref());
+            Publication::publish(path, &record)
+                .map_err(|err| {
+                    eprintln!("lattice-ai-desktop: could not publish host discovery: {err}");
+                })
+                .ok()
+        });
 
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
         let task = tauri::async_runtime::spawn(async move {
@@ -385,10 +450,12 @@ impl DesktopBackend {
             }
         });
         *self.gateway_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.access_token.lock().unwrap_or_else(|e| e.into_inner()) = token;
         *self.gateway.lock().unwrap_or_else(|e| e.into_inner()) = Some(RunningGateway {
             shutdown: tx,
             jobs_shutdown: self.start_jobs(),
             task,
+            _publication: publication,
         });
         eprintln!("lattice-ai-desktop: gateway listening on {}", self.origin());
     }

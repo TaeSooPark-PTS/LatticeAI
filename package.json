@@ -1,6 +1,5 @@
 {
   "bin": {
-    "LTCAI": "bin/ltcai.js",
     "ltcai": "bin/ltcai.js"
   },
   "bugs": {
@@ -153,7 +152,7 @@
     "release:validate:signed": "node scripts/validate_release_artifacts.mjs $npm_package_version --require-vsix --require-tgz --require-dmg --require-signed --require-notarized",
     "rust:lint": "cd rust && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
     "rust:test": "node scripts/run_rust_tests.mjs",
-    "start": "LTCAI",
+    "start": "ltcai",
     "test": "node scripts/run_python.mjs -m pytest tests/ -v",
     "test:browser-extension": "node --check browser-extension/popup.js && node --check browser-extension/capture-page.js && node --test tests/browser-extension.test.cjs",
     "test:cli": "node --test tests/ltcai-launcher.test.cjs tests/ltcai-search.test.cjs",

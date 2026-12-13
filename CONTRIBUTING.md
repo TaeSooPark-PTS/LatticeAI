@@ -12,7 +12,7 @@ Start with the [Developer Quick Start](README.md#developer-quick-start), then us
 2. Prefix commit messages with `feat:`, `fix:`, `docs:`, `chore:`, etc.
 3. Briefly explain what changed and why in the PR title and description
 4. Add tests whenever possible
-5. Verify that `LTCAI doctor` passes
+5. Verify that `ltcai doctor` passes
 
 ## Code Style
 

@@ -4,6 +4,7 @@ mod doctor;
 mod ingest;
 mod mcp_stdio;
 mod models;
+mod open;
 mod search;
 mod serve;
 
@@ -81,8 +82,19 @@ struct Gateway {
     token: Option<String>,
 }
 
+fn discovered() -> Option<lattice_host::gateway::discovery::HostDiscovery> {
+    let path = lattice_host::gateway::discovery::discovery_path()?;
+    lattice_host::gateway::discovery::read(&path)
+}
+
 impl Gateway {
     fn new(args: &Args) -> Result<Self> {
+        let discovery = discovered();
+        let explicit_target = args.has("--host")
+            || args.has("--port")
+            || env("LATTICEAI_HOST").is_some()
+            || env("LATTICEAI_HOST_PORT").is_some()
+            || env("LATTICEAI_PORT").is_some();
         let host = args
             .get("--host")
             .map(str::to_owned)
@@ -102,6 +114,12 @@ impl Gateway {
             .map(str::to_owned)
             .or_else(|| env("LATTICEAI_HOST_PORT"))
             .or_else(|| env("LATTICEAI_PORT"))
+            .or_else(|| {
+                discovery
+                    .as_ref()
+                    .filter(|_| !explicit_target)
+                    .map(|record| record.port.to_string())
+            })
             .unwrap_or_else(|| lattice_supervisor::DEFAULT_PORT.to_string());
         let port = port
             .parse::<u16>()
@@ -119,10 +137,18 @@ impl Gateway {
         .read_timeout(Duration::from_secs(120))
         .build()
         .map_err(failure)?;
+        let discovered_token = discovery
+            .filter(|record| {
+                record.port == port
+                    && Url::parse(&record.origin)
+                        .ok()
+                        .is_some_and(|known| known.host_str() == origin.host_str())
+            })
+            .and_then(|record| record.token);
         Ok(Self {
             client,
             origin,
-            token: env("LATTICEAI_API_TOKEN"),
+            token: env("LATTICEAI_API_TOKEN").or(discovered_token),
         })
     }
 
@@ -132,7 +158,10 @@ impl Gateway {
     }
 
     fn at(&self, method: Method, url: Url) -> RequestBuilder {
-        let request = self.client.request(method, url);
+        let request = self
+            .client
+            .request(method, url)
+            .header(lattice_auth::csrf::CLIENT_HEADER, "cli");
         match &self.token {
             Some(token) => request.bearer_auth(token),
             None => request,
@@ -164,9 +193,9 @@ impl Gateway {
         }
         if matches!(status.as_u16(), 401 | 403) {
             let detail = if self.token.is_some() {
-                "LATTICEAI_API_TOKEN was rejected"
+                "the access token was rejected"
             } else {
-                "Set LATTICEAI_API_TOKEN to authenticate"
+                "Set LATTICEAI_API_TOKEN, or start the host with `ltcai serve` so ~/.ltcai/host.json names its token"
             };
             return Err(Error(
                 4,
@@ -242,6 +271,9 @@ pub async fn run(mut raw: Vec<String>) -> ExitCode {
     raw.remove(0);
     if command == "serve" {
         return serve::entry(raw).await;
+    }
+    if command == "open" {
+        return open::entry(raw);
     }
     let (syntax, flags, options): (&str, &[&str], &[&str]) = match command.as_str() {
         "search" => (

@@ -131,6 +131,7 @@ export function emptyFor<T>(shape: T): T {
 export function workspaceHeaders(): Record<string, string> {
   const workspaceId = useAppStore.getState().workspaceId;
   return {
+    "X-Lattice-Client": "web",
     "X-Lattice-Language": uiLanguage(),
     ...(workspaceId ? { "X-Workspace-Id": workspaceId } : {}),
   };

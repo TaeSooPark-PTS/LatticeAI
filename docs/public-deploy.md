@@ -80,7 +80,7 @@ docker run --rm \
 1. New Web Service → connect the GitHub repository
 2. Environment: `Python 3`
 3. Build Command: `pip install ltcai`
-4. Start Command: `LTCAI`
+4. Start Command: `ltcai serve`
 5. Set the environment variables above in the Environment Variables tab
 6. Add a persistent Disk mounted at `/data`
 

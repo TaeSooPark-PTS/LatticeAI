@@ -11,6 +11,7 @@ use crate::clock::Clock;
 use crate::config::AuthConfig;
 use crate::cookies::{cookie_value, SESSION_COOKIE_NAME};
 use crate::csrf::CsrfOriginPolicy;
+use crate::install_token::{InstallToken, LocalTokenPolicy};
 use crate::messages::{detail_error, ADMIN_REQUIRED_LITERAL, LOGIN_REQUIRED_LITERAL};
 use crate::policy::{check_role, normalize_role};
 use crate::pyjson::OrderedMap;
@@ -65,6 +66,7 @@ pub struct AuthState {
     clock: Clock,
     invite_gate: std::sync::OnceLock<InviteGate>,
     audit_sink: std::sync::OnceLock<Arc<dyn crate::enterprise::AuthAuditSink>>,
+    install_token: std::sync::RwLock<Option<InstallToken>>,
 }
 
 impl std::fmt::Debug for AuthState {
@@ -75,6 +77,7 @@ impl std::fmt::Debug for AuthState {
             .field("require_auth", &self.config.require_auth)
             .field("trusted_local_owner", &self.trusted_local_owner())
             .field("invite_gate", &self.invite_gate.get().is_some())
+            .field("local_token", &self.local_token_policy().as_str())
             .finish()
     }
 }
@@ -96,6 +99,20 @@ impl AuthState {
             config.bind_is_loopback,
             config.trusted_proxies.clone(),
         );
+        let install_token = match config.local_token_policy() {
+            LocalTokenPolicy::Required => match InstallToken::load_or_create(&config.data_dir) {
+                Ok(token) => Some(token),
+                Err(error) => {
+                    tracing::error!(
+                        target: "lattice_auth",
+                        %error,
+                        "the per-install token could not be issued; every gated request will be refused"
+                    );
+                    None
+                }
+            },
+            LocalTokenPolicy::Off => None,
+        };
         Arc::new(Self {
             users,
             sessions,
@@ -104,8 +121,49 @@ impl AuthState {
             clock,
             invite_gate: std::sync::OnceLock::new(),
             audit_sink: std::sync::OnceLock::new(),
+            install_token: std::sync::RwLock::new(install_token),
             config,
         })
+    }
+
+    pub fn local_token_policy(&self) -> LocalTokenPolicy {
+        self.config.local_token_policy()
+    }
+
+    pub fn install_token(&self) -> Option<InstallToken> {
+        self.install_token
+            .read()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+
+    pub fn ensure_install_token(&self) -> std::io::Result<InstallToken> {
+        if let Some(existing) = self.install_token() {
+            return Ok(existing);
+        }
+        let token = InstallToken::load_or_create(&self.config.data_dir)?;
+        if let Ok(mut slot) = self.install_token.write() {
+            *slot = Some(token.clone());
+        }
+        Ok(token)
+    }
+
+    pub fn rotate_install_token(&self) -> std::io::Result<InstallToken> {
+        let current = self.ensure_install_token()?;
+        let rotated = current.rotate()?;
+        if let Ok(mut slot) = self.install_token.write() {
+            *slot = Some(rotated.clone());
+        }
+        Ok(rotated)
+    }
+
+    pub fn local_token_satisfied(&self, headers: &HeaderMap) -> bool {
+        match self.local_token_policy() {
+            LocalTokenPolicy::Off => true,
+            LocalTokenPolicy::Required => self
+                .install_token()
+                .is_some_and(|token| token.presented_by(headers)),
+        }
     }
 
     pub fn set_audit_sink(&self, sink: Arc<dyn crate::enterprise::AuthAuditSink>) -> bool {
@@ -637,6 +695,49 @@ mod tests {
             assert!(state.enforce_rate_limit("a@b.com", "agent").is_ok());
         }
         assert!(state.enforce_rate_limit("a@b.com", "agent").is_err());
+    }
+
+    #[test]
+    fn the_install_token_is_required_only_when_the_policy_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let off = build(&[], dir.path());
+        assert_eq!(off.local_token_policy(), LocalTokenPolicy::Off);
+        assert!(off.install_token().is_none());
+        assert!(off.local_token_satisfied(&HeaderMap::new()));
+
+        let required = build(&[("LATTICEAI_LOCAL_TOKEN", "required")], dir.path());
+        assert!(format!("{required:?}").contains("local_token: \"required\""));
+        let token = required.install_token().expect("issued eagerly");
+        assert!(!required.local_token_satisfied(&HeaderMap::new()));
+        let bearer = format!("Bearer {}", token.expose());
+        assert!(required.local_token_satisfied(&headers(&[("authorization", &bearer)])));
+
+        let rotated = required.rotate_install_token().unwrap();
+        assert!(!required.local_token_satisfied(&headers(&[("x-lattice-token", token.expose())])));
+        assert!(required.local_token_satisfied(&headers(&[("x-lattice-token", rotated.expose())])));
+        assert_eq!(off.ensure_install_token().unwrap(), rotated);
+        assert_eq!(off.install_token(), Some(rotated));
+
+        let multi = build(
+            &[
+                ("LATTICEAI_LOCAL_TOKEN", "required"),
+                ("LATTICEAI_REQUIRE_AUTH", "1"),
+            ],
+            dir.path(),
+        );
+        assert_eq!(multi.local_token_policy(), LocalTokenPolicy::Off);
+        assert!(multi.local_token_satisfied(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn an_unissuable_token_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(crate::install_token::INSTALL_TOKEN_FILE)).unwrap();
+        let state = build(&[("LATTICEAI_LOCAL_TOKEN", "on")], dir.path());
+        assert!(state.install_token().is_none());
+        assert!(!state.local_token_satisfied(&headers(&[("x-lattice-token", "anything")])));
+        assert!(state.ensure_install_token().is_err());
+        assert!(state.rotate_install_token().is_err());
     }
 
     #[test]

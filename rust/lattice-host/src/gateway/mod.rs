@@ -1,7 +1,9 @@
 pub mod agent_bind;
 pub mod agent_catalog;
 pub mod agent_inference;
+pub mod discovery;
 pub mod harness;
+pub mod host_guard;
 pub mod isolation;
 pub mod metrics;
 pub mod mounts;
@@ -40,6 +42,10 @@ pub trait StatusProvider: Send + Sync + 'static {
     fn worker_mode(&self) -> WorkerMode {
         WorkerMode::Required
     }
+
+    fn worker_token(&self) -> Option<Arc<str>> {
+        None
+    }
 }
 
 impl StatusProvider for Supervisor {
@@ -53,6 +59,10 @@ impl StatusProvider for Supervisor {
 
     fn worker_mode(&self) -> WorkerMode {
         Supervisor::worker_mode(self)
+    }
+
+    fn worker_token(&self) -> Option<Arc<str>> {
+        Supervisor::worker_token(self).map(|token| token.shared())
     }
 }
 
@@ -73,6 +83,7 @@ pub struct GatewayState {
     harness: Option<Arc<harness::HarnessRuntime>>,
     supervisor: Option<Supervisor>,
     exec: Arc<exec_layer::RequestExecState>,
+    host_policy: Arc<host_guard::HostPolicy>,
 }
 
 impl GatewayState {
@@ -108,7 +119,17 @@ impl GatewayState {
             harness: None,
             supervisor: None,
             exec: Arc::new(exec_layer::RequestExecState::new()),
+            host_policy: Arc::new(host_guard::HostPolicy::loopback()),
         })
+    }
+
+    pub fn with_host_policy(mut self, policy: host_guard::HostPolicy) -> Self {
+        self.host_policy = Arc::new(policy);
+        self
+    }
+
+    pub fn host_policy(&self) -> &host_guard::HostPolicy {
+        &self.host_policy
     }
 
     pub fn settings(&self) -> &'static lattice_gateway_core::settings::GatewaySettings {
@@ -167,7 +188,8 @@ impl GatewayState {
             &self.agent_root.clone(),
             self.agent_loop_config(),
         )?;
-        let native_runtime = Arc::new(runtime_api::NativeRuntime::new(
+        let worker_token = self.provider.worker_token();
+        let native_runtime = Arc::new(runtime_api::NativeRuntime::with_worker_token(
             Arc::clone(&product.auth),
             product.data_dir.clone(),
             self.client.clone(),
@@ -178,9 +200,11 @@ impl GatewayState {
                     .then(|| provider_origin.worker_origin())
             }),
             Arc::new(move || provider_ready.status().healthy),
+            worker_token,
         ));
         let product = Arc::new(product.with_native_runtime(native_runtime));
         self.exec.bind_auth(Arc::clone(&product.auth));
+        self.host_policy = Arc::new(host_guard::HostPolicy::from_env(product.auth.config()));
         self.product = Some(product);
         self.attach_harness();
         Ok(self)
@@ -188,6 +212,7 @@ impl GatewayState {
 
     pub fn with_product(mut self, product: Arc<onedoor::OneDoorState>) -> Self {
         self.exec.bind_auth(Arc::clone(&product.auth));
+        self.host_policy = Arc::new(host_guard::HostPolicy::from_env(product.auth.config()));
         self.product = Some(product);
         self.attach_harness();
         self
@@ -302,14 +327,11 @@ impl GatewayState {
         if let Some(pinned) = self.pinned_posture {
             return pinned;
         }
+        if let Some(product) = self.product() {
+            return Posture::from_auth(&product.auth);
+        }
         if self.worker_optional(&self.status()) {
-            return self.product().map_or(Posture::Unknown, |product| {
-                if product.auth.trusted_local_owner() {
-                    Posture::Open
-                } else {
-                    Posture::Closed
-                }
-            });
+            return Posture::Unknown;
         }
         if let Some(fresh) = self.cached_posture() {
             return fresh;
@@ -459,7 +481,20 @@ pub fn build_router(state: Arc<GatewayState>) -> exec_layer::HarnessRouter {
             ));
     }
     let scope = Arc::clone(state.exec_scope());
-    exec_layer::HarnessRouter::seal(metrics::router(app, state), scope)
+    let hosts = Arc::clone(&state.host_policy);
+    let token_gate = state.product().map(|product| Arc::clone(&product.auth));
+    let mut app = metrics::router(app, state);
+    if let Some(auth) = token_gate {
+        app = app.layer(axum::middleware::from_fn_with_state(
+            auth,
+            host_guard::enforce_local_token,
+        ));
+    }
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        hosts,
+        host_guard::enforce_host,
+    ));
+    exec_layer::HarnessRouter::seal(app, scope)
 }
 
 pub async fn bind_loopback(addr: SocketAddr) -> Result<TcpListener, GatewayError> {
