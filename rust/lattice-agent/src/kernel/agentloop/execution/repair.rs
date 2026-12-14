@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use super::*;
 use crate::kernel::agentloop::guided;
 use crate::kernel::state::AgentState;
-use lattice_agent_parse::profile::AgentProfile;
+use lattice_text::profile::AgentProfile;
 
 use crate::seam::worker::ToolOutcome;
 use lattice_base::pystr::{is_truthy, py_str};
@@ -185,7 +185,7 @@ Retried once with the value {original} documents for {arg}: {default:?}."
         if path.is_empty() {
             return;
         }
-        let declared = lattice_agent_parse::parse::inference::requested_output_paths(&req.message);
+        let declared = lattice_text::parse::inference::requested_output_paths(&req.message);
         let target = declared.iter().any(|wanted| {
             let (wanted, answered) = (
                 wanted.trim_start_matches("./"),
@@ -562,7 +562,7 @@ Send it again with that argument's value."
         &self,
         ctx: &AgentRunContext,
         request: &str,
-        profile: lattice_agent_parse::profile::AgentProfile,
+        profile: lattice_text::profile::AgentProfile,
     ) -> Vec<String> {
         let ui_observed = guided::has_ui_observation(ctx);
         let names = self.prompt_action_names_ranked(request, ui_observed);

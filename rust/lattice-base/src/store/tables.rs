@@ -306,7 +306,7 @@ pub mod state_files {
         StateStore {
             name: AUDIT_LOG,
             owner: Owner::RustPlatform,
-            written_by: "lattice-audit/src/audit.rs",
+            written_by: "lattice-auth/src/audit.rs",
         },
         StateStore {
             name: VPC_CONFIG,

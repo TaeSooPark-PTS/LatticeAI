@@ -139,7 +139,7 @@ async fn multi_user_gateway_isolates_agent_tools_mcp_skills_cu_automation_and_te
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,
@@ -508,7 +508,7 @@ async fn multi_agent_runs_are_bound_to_their_verified_owner_and_workspace() {
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,

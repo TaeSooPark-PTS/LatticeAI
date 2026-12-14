@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 use crate::workspace::store::StoreError;
 use crate::workspaceos::workspace::reqbody::{self, field, Kind};
 use crate::workspaceos::workspace::{WorkspaceService, WorkspaceState};
-use lattice_audit::audit::append_audit_event;
+use lattice_auth::audit::append_audit_event;
 use lattice_base::pyutil::{iso_seconds_for, now_iso};
 
 pub const MOUNTED: &[(&str, &str)] = &[

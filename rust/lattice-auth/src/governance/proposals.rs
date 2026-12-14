@@ -186,7 +186,7 @@ fn read_state(path: &Path) -> Value {
 fn default_workspace_os() -> Value {
     let now = now_iso();
     json!({
-        "version": crate::VERSION,
+        "version": super::VERSION,
         "identity": "AI Workspace OS",
         "created_at": now,
         "updated_at": now,
@@ -214,7 +214,7 @@ fn default_workspace_os() -> Value {
 
 fn write_state(path: &Path, state: &mut Value) -> Result<(), String> {
     if let Some(object) = state.as_object_mut() {
-        object.insert("version".into(), json!(crate::VERSION));
+        object.insert("version".into(), json!(super::VERSION));
         object.insert("updated_at".into(), json!(now_iso()));
     }
     let text = serde_json::to_string_pretty(state).map_err(|error| error.to_string())?;

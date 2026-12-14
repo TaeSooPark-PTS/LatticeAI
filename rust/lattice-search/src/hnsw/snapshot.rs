@@ -540,7 +540,7 @@ mod tests {
         let graph = sample();
         assert!(!save_snapshot(&conn, "default", "m", "1|a|1", &graph).unwrap());
         assert!(load_snapshot(&conn, "m", 3).unwrap().is_none());
-        conn.execute_batch(lattice_knowledge::graph_write::schema_v15::V15_SCHEMA_SQL)
+        conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
             .unwrap();
         assert!(save_snapshot(&conn, "default", "m", "1|a|1", &graph).unwrap());
         assert!(save_snapshot(&conn, "default", "m", "2|b|3", &graph).unwrap());
@@ -561,7 +561,7 @@ mod tests {
     #[test]
     fn streamed_sqlite_payload_matches_the_in_memory_encoding() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(lattice_knowledge::graph_write::schema_v15::V15_SCHEMA_SQL)
+        conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
             .unwrap();
         let graph = sample();
         assert!(save_snapshot(&conn, "default", "m", "1|a|1", &graph).unwrap());
@@ -585,7 +585,7 @@ mod tests {
     #[test]
     fn saving_inside_an_open_transaction_uses_a_savepoint() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(lattice_knowledge::graph_write::schema_v15::V15_SCHEMA_SQL)
+        conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
             .unwrap();
         conn.execute_batch("BEGIN").unwrap();
         assert!(save_snapshot(&conn, "default", "m", "1|a|1", &sample()).unwrap());
@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn a_failed_streaming_write_leaves_the_previous_snapshot() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(lattice_knowledge::graph_write::schema_v15::V15_SCHEMA_SQL)
+        conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
             .unwrap();
         let graph = sample();
         assert!(save_snapshot(&conn, "default", "m", "1|a|1", &graph).unwrap());

@@ -46,12 +46,12 @@ flowchart LR
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
 | 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
 | 네이티브 엔진 사이드카 프로토콜, 시퀀스, 샘플러, 전문가 캐시 | [`lattice-engine`](../../rust/lattice-engine/) |
-| 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-base::resource`](../../rust/lattice-base/src/resource/) |
-| 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/)(Python 호환 텍스트·JSON·시간, `store`, `inference`, `resource`) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-content`](../../rust/lattice-content/) · [`lattice-governance-core`](../../rust/lattice-governance-core/) · [`lattice-audit`](../../rust/lattice-audit/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
+| 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-base`](../../rust/lattice-base/) |
+| 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-base`](../../rust/lattice-base/) · [`lattice-base`](../../rust/lattice-base/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-text`](../../rust/lattice-text/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
 | 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform-agent` 구조](crates/lattice-platform-agent-ARCHITECTURE.md) · [워크스페이스·관리·아카이브·공유·공용 상태](../../rust/lattice-platform/) |
 | 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
-| 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
+| 인증, 감사, 거버넌스와 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../rust/lattice-backends/src/runtime/) |
 | 웹 스튜디오 외의 클라이언트 | [데스크톱 셸](../../src-tauri/) · [VS Code](../../vscode-extension/) · [브라우저 캡처](../../browser-extension/) |
 

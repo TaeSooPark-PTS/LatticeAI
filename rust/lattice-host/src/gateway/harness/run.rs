@@ -10,7 +10,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
-use lattice_governance_core::policy::DefaultPolicyEngine;
+use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };

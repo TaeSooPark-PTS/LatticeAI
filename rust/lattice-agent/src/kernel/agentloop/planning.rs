@@ -6,8 +6,8 @@ use crate::kernel::permission::{non_auto_plan_steps, PlanStep};
 use crate::kernel::plan::normalize_plan;
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::{Completion, WorkerError};
-use lattice_agent_parse::parse::action::extract_action_details;
 use lattice_base::pystr::{char_slice, is_truthy, py_str};
+use lattice_text::parse::action::extract_action_details;
 
 impl Runtime {
     pub async fn plan(

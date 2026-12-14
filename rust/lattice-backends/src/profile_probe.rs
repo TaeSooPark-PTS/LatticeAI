@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use lattice_agent_parse::probe::{parse_choice, score_action, verdict_for, ActionScore};
 use lattice_harness_api::measurement::{
     CapabilityMeasurement, CapabilitySignal, MeasurementKey, Observation,
 };
@@ -10,6 +9,7 @@ use lattice_harness_api::model::{
     ChatMessage, GenerationRequest, ModelBackend, ModelCapabilityProfile, Role, SamplingParams,
 };
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_text::probe::{parse_choice, score_action, verdict_for, ActionScore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 

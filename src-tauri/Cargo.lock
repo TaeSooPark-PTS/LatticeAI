@@ -2830,13 +2830,11 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
- "lattice-agent-parse",
  "lattice-auth",
  "lattice-base",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-render",
+ "lattice-text",
  "libc",
  "reqwest",
  "serde",
@@ -2844,15 +2842,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "lattice-agent-parse"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-base",
- "serde_json",
 ]
 
 [[package]]
@@ -2878,28 +2867,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-audit"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-auth",
- "lattice-base",
- "lattice-knowledge",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tracing",
-]
-
-[[package]]
 name = "lattice-auth"
 version = "15.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "fancy-regex 0.20.2",
  "getrandom 0.4.3",
  "lattice-base",
+ "lattice-harness-api",
+ "rusqlite",
  "scrypt",
  "serde",
  "serde_json",
@@ -2919,12 +2896,12 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "image",
- "lattice-agent-parse",
  "lattice-base",
  "lattice-harness-api",
  "lattice-knowledge",
  "lattice-model-manifest",
  "lattice-sys",
+ "lattice-text",
  "pdfium-render",
  "reqwest",
  "serde",
@@ -2964,16 +2941,14 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "lattice-agent",
- "lattice-agent-parse",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-content",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
  "lattice-render",
  "lattice-search",
+ "lattice-text",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3018,27 +2993,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-content"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-agent-parse",
- "lattice-base",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lattice-governance-core"
-version = "15.8.0"
-dependencies = [
- "lattice-base",
- "lattice-harness-api",
- "serde_json",
- "sha2",
-]
-
-[[package]]
 name = "lattice-harness"
 version = "15.8.0"
 dependencies = [
@@ -3070,13 +3024,11 @@ dependencies = [
  "getrandom 0.4.3",
  "http-body",
  "lattice-agent",
- "lattice-audit",
  "lattice-auth",
  "lattice-backends",
  "lattice-base",
  "lattice-chat",
  "lattice-computer",
- "lattice-governance-core",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ingest",
@@ -3148,8 +3100,8 @@ dependencies = [
 name = "lattice-ipc"
 version = "15.8.0"
 dependencies = [
+ "lattice-auth",
  "lattice-base",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc-proto",
  "security-framework",
@@ -3209,10 +3161,8 @@ dependencies = [
  "ed25519-dalek",
  "futures-core",
  "getrandom 0.4.3",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
@@ -3240,18 +3190,15 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "lattice-agent",
- "lattice-agent-parse",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-knowledge",
  "lattice-platform",
  "lattice-render",
  "lattice-search",
+ "lattice-text",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3316,12 +3263,12 @@ dependencies = [
 name = "lattice-sandbox"
 version = "15.8.0"
 dependencies = [
+ "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc-proto",
+ "lattice-text",
  "libc",
  "serde",
  "serde_json",
@@ -3357,6 +3304,16 @@ dependencies = [
  "serde",
  "sha2",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-text"
+version = "15.8.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-base",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

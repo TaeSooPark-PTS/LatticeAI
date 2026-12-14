@@ -6,9 +6,9 @@ use super::{RunRequest, Runtime};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::{Completion, WorkerError};
 use crate::tools::catalog::EntryKind;
-use lattice_agent_parse::parse::inference::infer_file_target;
-use lattice_agent_parse::profile::AgentProfile;
 use lattice_base::pystr::{char_slice, is_truthy, py_str};
+use lattice_text::parse::inference::infer_file_target;
+use lattice_text::profile::AgentProfile;
 
 pub(super) const FORMAT_HINT: &str = "Your last reply was not a single JSON action \
 object. Reply with EXACTLY one JSON object like {\"thoughts\": \"...\", \"action\": \
@@ -119,9 +119,9 @@ Use {{\"action\": \"final\", \"message\": \"...\"}} to finish.",
         }
         let pending = self.pending_plan_paths(ctx);
         let path = match fence_extensions(&language) {
-            Some(extensions) => pending.into_iter().find(|path| {
-                extensions.contains(&lattice_content::sanitize::ext_of(path).as_str())
-            })?,
+            Some(extensions) => pending
+                .into_iter()
+                .find(|path| extensions.contains(&lattice_text::sanitize::ext_of(path).as_str()))?,
             None => pending.into_iter().next()?,
         };
         let mut args = Map::new();
@@ -436,12 +436,12 @@ anything it does not say):\n{}",
                 })
                 .await?;
             ctx.trace.llm_call("execute", model_id);
-            let (_, meta) = lattice_content::sanitize::sanitize_write_content(path, &content, goal);
+            let (_, meta) = lattice_text::sanitize::sanitize_write_content(path, &content, goal);
             if !meta.repaired {
                 return Ok(content);
             }
             let reason = meta.reason;
-            let (tier, length) = lattice_content::sanitize::salvage_score(&content, path);
+            let (tier, length) = lattice_text::sanitize::salvage_score(&content, path);
             if best
                 .as_ref()
                 .is_none_or(|(best_tier, best_len, _)| (tier, length) > (*best_tier, *best_len))

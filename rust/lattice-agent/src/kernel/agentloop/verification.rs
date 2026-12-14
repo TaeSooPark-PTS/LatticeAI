@@ -11,8 +11,8 @@ use crate::kernel::transcript::{
     request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage, truncate_strings,
 };
 use crate::seam::worker::{Completion, WorkerError};
-use lattice_agent_parse::parse::action::extract_verdict_details;
 use lattice_base::pystr::py_str;
+use lattice_text::parse::action::extract_verdict_details;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -589,7 +589,7 @@ fn last_rung_token_verdict(
     if !has_evidence || !coverage_complete {
         return None;
     }
-    let plain = match lattice_agent_parse::parse::channel::strip_channel_frames(raw) {
+    let plain = match lattice_text::parse::channel::strip_channel_frames(raw) {
         Some(stripped) => stripped,
         None => raw.to_string(),
     };

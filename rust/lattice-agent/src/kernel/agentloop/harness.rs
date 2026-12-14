@@ -203,7 +203,7 @@ pub(crate) async fn harness(completions: &[&str]) -> Harness {
     let root = workspace.root().to_path_buf();
     let data_dir = dir.path().join("data");
     let mut deps = LoopDeps::new(WorkerClient::new(&origin), workspace.clone());
-    deps.proposals = Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+    deps.proposals = Arc::new(lattice_auth::governance::proposals::JsonProposalStore::new(
         &data_dir,
     ));
     deps.native = Arc::new(RecordingHost {

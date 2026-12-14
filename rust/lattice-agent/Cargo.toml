@@ -7,15 +7,8 @@ publish.workspace = true
 
 [dependencies]
 tracing = { workspace = true }
-lattice-agent-parse = { workspace = true }
 lattice-base = { workspace = true }
-lattice-content = { workspace = true }
-lattice-governance-core = { workspace = true }
-# `ROLE_CAPABILITIES` and its lookups live in `lattice_auth::policy` — the crate
-# named for the question — and `tools::authorize` reads them from there rather
-# than carrying a second transcription of the same table. The edge is safe:
-# `lattice-auth` depends on `lattice-base` and on nothing else in the workspace,
-# so nothing here can close a cycle.
+lattice-text = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-render = { workspace = true }

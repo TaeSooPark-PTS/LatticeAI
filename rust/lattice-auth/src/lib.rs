@@ -1,6 +1,8 @@
 #![allow(clippy::result_large_err)]
 
 pub mod atomic;
+pub mod audit;
+pub mod audit_sqlite;
 pub mod body;
 pub mod clock;
 pub mod config;
@@ -8,10 +10,12 @@ pub mod cookies;
 pub mod csrf;
 pub mod enterprise;
 pub mod extract;
+pub mod governance;
 pub mod http_reply;
 pub mod install_token;
 pub mod messages;
 pub mod middleware;
+pub mod org_policy;
 pub mod origin;
 pub mod password;
 pub mod policy;

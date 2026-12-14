@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
+use lattice_auth::governance::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::{AuthConfig, AuthState, Identity};
-use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use lattice_platform::review_queue::GovernanceState;
 use lattice_platform::workspaceos::workspace::WorkspaceOsStore;
 use lattice_platform_agent::governance::change_proposals;

@@ -13,7 +13,7 @@ use super::super::routes::WorkspaceState;
 use super::super::store::StoreError;
 use super::super::{memories, snapshots, timeline};
 use crate::adminops::admin::load_chat_history;
-use lattice_audit::audit::{append_audit_event, load_audit_log};
+use lattice_auth::audit::{append_audit_event, load_audit_log};
 
 const SNAPSHOT: &[reqbody::Field] = &[field("name", Kind::StrDefault("Workspace snapshot"))];
 const COMPARE: &[reqbody::Field] = &[

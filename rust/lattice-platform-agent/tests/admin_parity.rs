@@ -4,7 +4,7 @@ mod admin_support;
 
 use admin_support::*;
 use axum::Router;
-use lattice_audit::audit::{append_audit_event, load_audit_log};
+use lattice_auth::audit::{append_audit_event, load_audit_log};
 use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_platform::adminops::funnel_metrics::{router as funnel_router, FunnelState};
 use lattice_platform::adminops::security_dashboard::{router as security_router, SecurityState};

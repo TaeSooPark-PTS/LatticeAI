@@ -8,7 +8,6 @@ publish.workspace = true
 [dependencies]
 tracing.workspace = true
 ed25519-dalek = "3"
-lattice-governance-core.workspace = true
 rusqlite.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -16,7 +15,6 @@ tokio = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 reqwest = { workspace = true }
 lattice-knowledge = { workspace = true }
-lattice-audit = { workspace = true }
 lattice-auth.workspace = true
 lattice-base = { workspace = true }
 lattice-render = { workspace = true }

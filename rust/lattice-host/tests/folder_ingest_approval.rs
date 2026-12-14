@@ -44,7 +44,7 @@ async fn product_gateway(name: &str) -> (TestGateway, PathBuf, PathBuf) {
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,

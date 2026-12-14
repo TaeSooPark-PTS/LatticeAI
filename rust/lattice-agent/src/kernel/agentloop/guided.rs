@@ -4,7 +4,7 @@ use super::execution::{Chosen, StepFlow};
 use super::{RunRequest, Runtime};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::WorkerError;
-use lattice_agent_parse::profile::AgentProfile;
+use lattice_text::profile::AgentProfile;
 
 mod answers;
 mod args;
@@ -14,7 +14,7 @@ mod verdict;
 use args::*;
 pub(super) use ranking::*;
 
-use lattice_agent_parse::probe::parse_choice;
+use lattice_text::probe::parse_choice;
 
 pub use answers::{
     looks_like_a_path, named_choice, parse_line, parse_verdict_word, strip_control_tokens,

@@ -10,8 +10,8 @@ use super::super::crypto::decode_b64_key32;
 use super::super::status::schema_versions;
 use super::super::{PortabilityState, SUBGRAPH_FORMAT};
 use crate::network_boundary::{HARD_BLOCK_METADATA_FLAGS, HARD_BLOCK_NODE_TYPES};
-use lattice_audit::org_policy::emit_sanitized_governance_audit;
 use lattice_auth::http_reply;
+use lattice_auth::org_policy::emit_sanitized_governance_audit;
 
 pub(super) struct ShareViewer {
     pub viewer: Option<String>,

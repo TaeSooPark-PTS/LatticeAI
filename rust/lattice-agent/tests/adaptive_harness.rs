@@ -18,9 +18,9 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::{
     kernel::probe::cached, kernel::probe::measure, kernel::probe::store, kernel::probe::ProbeConfig,
 };
-use lattice_agent_parse::parse::action::extract_action_details;
-use lattice_agent_parse::probe::{score_action, verdict_for, ActionScore};
-use lattice_agent_parse::profile::{COMPACT, GUIDED, STANDARD};
+use lattice_text::parse::action::extract_action_details;
+use lattice_text::probe::{score_action, verdict_for, ActionScore};
+use lattice_text::profile::{COMPACT, GUIDED, STANDARD};
 use serde_json::{json, Map, Value};
 
 fn scratch(name: &str) -> tempfile::TempDir {

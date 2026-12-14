@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use lattice_auth::governance::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::AuthState;
 use lattice_base::inference::worker::WorkerSeamClient;
-use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use serde_json::{json, Value};
 
 use crate::workspace::store::{StoreError, WorkspaceOsStore};

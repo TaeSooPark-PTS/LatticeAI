@@ -607,7 +607,7 @@ mod tests {
     use super::*;
     use crate::context::HeuristicTokenCounter;
     use crate::mock::{mock_tool, AllowAllPolicy, StaticRegistry};
-    use lattice_governance_core::policy::{DefaultPolicyEngine, PolicyConfig};
+    use lattice_auth::governance::policy::{DefaultPolicyEngine, PolicyConfig};
     use lattice_harness_api::ids::ToolCallId;
     use lattice_harness_api::security::RiskLevel;
     use std::sync::Mutex;

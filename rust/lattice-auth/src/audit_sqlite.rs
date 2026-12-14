@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use lattice_knowledge::graph_write::schema_v15::apply_v15_migrations;
+use lattice_base::store::schema_v15::apply_v15_migrations;
 use rusqlite::{params, Connection};
 use serde_json::{Map, Value};
 

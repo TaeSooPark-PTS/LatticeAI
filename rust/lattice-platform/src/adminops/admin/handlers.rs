@@ -20,7 +20,7 @@ use super::internal::{
     query_bound_error,
 };
 use super::AdminState;
-use lattice_audit::audit::{
+use lattice_auth::audit::{
     append_audit_event, audit_log_path, build_admin_audit_report, build_sensitivity_report,
     load_audit_log,
 };
@@ -692,7 +692,7 @@ pub(crate) async fn admin_enterprise_siem(
     let mut events = scoped_audit(&state, &headers);
     if events.is_empty() {
         let scope = workspace_from_headers(&headers);
-        events = lattice_audit::audit_sqlite::query_recent_events(
+        events = lattice_auth::audit_sqlite::query_recent_events(
             &state.data_dir,
             limit,
             scope.as_deref(),

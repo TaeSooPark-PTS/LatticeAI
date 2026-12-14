@@ -50,7 +50,7 @@ The model catalog obtains memory, CPU topology and OS identity from one `lattice
 
 The host mounts archive, sharing, network-boundary and voice routes from `lattice-platform`. The crate applies organization policy before sharing, stages imports in the review queue, and calls the existing graph writer on approval. After restoring a database it calls the host's cache invalidation hook. Archive formats, key files and sidecar locations use the existing layout.
 
-`lattice-platform` owns the shared workspace store, skill registry helpers, permission resolver, review ledger, review HTTP helpers, device identity, and storage/backup health probes. Organization governance policies (`org_policy`) live in `lattice-audit`, and the common HTTP response helpers live in `lattice-auth`. Both the knowledge routes and the review/admin handlers use these lower-layer crates directly, so they share the same writer and probes for a data directory without L3-to-L3 dependencies.
+`lattice-platform` owns the shared workspace store, skill registry helpers, permission resolver, review ledger, review HTTP helpers, device identity, and storage/backup health probes. `lattice-auth` owns organization policies (`org_policy`), audit logging, change proposals and common HTTP response helpers. Audit and knowledge share `lattice_base::store::schema_v15` so auth stays independent of knowledge. Both the knowledge routes and the review/admin handlers use these lower-layer crates directly, so they share the same writer and probes for a data directory without L3-to-L3 dependencies.
 
 The L4 `lattice-platform-agent` handlers use the L3 `lattice-platform` workspace and review APIs at runtime. The latter owns workspace, admin, shell and model routes and has no dependency on the agent kernel.
 

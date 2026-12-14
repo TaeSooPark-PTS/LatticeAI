@@ -114,7 +114,7 @@ fn seeded_db(dir: &std::path::Path, count: usize) -> (std::path::PathBuf, Connec
             embedding_model TEXT, embedding_dim INTEGER)",
     )
     .unwrap();
-    conn.execute_batch(lattice_knowledge::graph_write::schema_v15::V15_SCHEMA_SQL)
+    conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
         .unwrap();
     let (vectors, _) = corpus(7, count);
     for (i, vector) in vectors.iter().enumerate() {

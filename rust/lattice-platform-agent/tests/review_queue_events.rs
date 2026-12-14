@@ -4,8 +4,8 @@ mod review_queue_harness;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use lattice_auth::governance::proposals::{NewReviewItem, ProposalStore};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use lattice_platform::review_queue::{
     GovernanceState, REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT, REVIEW_TIMELINE_AREA,
 };

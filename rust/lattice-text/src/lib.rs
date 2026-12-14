@@ -1,3 +1,6 @@
+pub mod parse;
+pub mod probe;
+pub mod profile;
 pub mod pydiff;
 pub mod sanitize;
 pub mod untrusted;

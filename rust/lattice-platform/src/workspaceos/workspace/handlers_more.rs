@@ -14,7 +14,7 @@ use super::routes::WorkspaceState;
 use super::runs::{self, AgentRunRequest};
 use super::store::StoreError;
 use super::{computer, relationships, skills, timeline};
-use lattice_audit::audit::{append_audit_event, load_audit_log};
+use lattice_auth::audit::{append_audit_event, load_audit_log};
 use lattice_base::redact::redact_secret_text;
 
 const AGENT_RUN: &[reqbody::Field] = &[

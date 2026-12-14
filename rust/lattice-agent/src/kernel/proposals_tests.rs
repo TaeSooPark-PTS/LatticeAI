@@ -1,5 +1,5 @@
 use super::*;
-use lattice_governance_core::proposals::JsonProposalStore;
+use lattice_auth::governance::proposals::JsonProposalStore;
 use std::path::PathBuf;
 use std::sync::Mutex;
 

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::Router;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_governance_core::proposals::ProposalStore;
+use lattice_auth::governance::proposals::ProposalStore;
 use lattice_ingest::jobs::{parse_flag, Scheduler, SchedulerConfig};
 use lattice_ingest::IngestApiConfig;
 
@@ -207,7 +207,7 @@ mod tests {
             ..agent_loop_config(
                 "http://127.0.0.1:1",
                 crate::supervisor::http_client().expect("client"),
-                Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+                Arc::new(lattice_auth::governance::proposals::JsonProposalStore::new(
                     dir.join("proposals"),
                 )),
             )
@@ -228,7 +228,7 @@ mod tests {
         let config = agent_loop_config(
             "http://127.0.0.1:4899",
             crate::supervisor::http_client().expect("client"),
-            Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+            Arc::new(lattice_auth::governance::proposals::JsonProposalStore::new(
                 dir.path(),
             )),
         );
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn the_loop_stages_into_the_store_the_caller_named() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store = Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+        let store = Arc::new(lattice_auth::governance::proposals::JsonProposalStore::new(
             dir.path().join("named"),
         ));
         let config = agent_loop_config(

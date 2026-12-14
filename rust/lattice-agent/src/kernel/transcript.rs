@@ -575,7 +575,7 @@ pub fn requirement_coverage(
         .map(|path| path_name(path).to_lowercase())
         .collect();
     let mut declared: Vec<String> =
-        lattice_agent_parse::parse::inference::infer_project_manifest(user_message)
+        lattice_text::parse::inference::infer_project_manifest(user_message)
             .and_then(|manifest| manifest["files"].as_array().cloned())
             .map(|files| {
                 files
@@ -587,7 +587,7 @@ pub fn requirement_coverage(
                     .collect()
             })
             .unwrap_or_default();
-    for path in lattice_agent_parse::parse::inference::requested_output_paths(user_message) {
+    for path in lattice_text::parse::inference::requested_output_paths(user_message) {
         let already = declared
             .iter()
             .any(|known| path_name(known).eq_ignore_ascii_case(path_name(&path)));

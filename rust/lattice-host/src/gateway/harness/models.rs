@@ -69,7 +69,7 @@ fn locality_for(base_url: &str) -> ModelLocality {
         key: None,
     };
     match lane.host() {
-        Some(host) if lattice_governance_core::policy::is_loopback_host(&host) => {
+        Some(host) if lattice_auth::governance::policy::is_loopback_host(&host) => {
             ModelLocality::Local
         }
         _ => ModelLocality::Cloud,
