@@ -38,16 +38,6 @@ fn dot_f32_f64(doc_vec: &[f32], query_vec: &[f64]) -> f64 {
 }
 
 impl Bm25SidecarIndex {
-    pub fn clone_nodes_by_ids(&self, ids: &[String]) -> HashMap<String, NodeRow> {
-        let mut out = HashMap::with_capacity(ids.len());
-        for id in ids {
-            if let Some(doc) = self.get_doc(id) {
-                out.insert(id.clone(), doc.node.clone());
-            }
-        }
-        out
-    }
-
     pub fn subword_ready(&self) -> bool {
         self.docs
             .iter()

@@ -36,11 +36,6 @@ impl ScriptedDesktop {
         }
     }
 
-    pub fn with_displays(mut self, displays: Vec<DisplayInfo>) -> Self {
-        self.displays = displays;
-        self
-    }
-
     pub fn set_secure_input(&self, enabled: bool) {
         self.secure_input.store(enabled, Ordering::SeqCst);
     }

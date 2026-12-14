@@ -149,12 +149,6 @@ impl ArchSpec {
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 
-    pub fn has_sliding_window(&self) -> bool {
-        self.layers
-            .iter()
-            .any(|layer| matches!(layer, LayerKind::SlidingAttention { .. }))
-    }
-
     pub fn is_hybrid(&self) -> bool {
         self.layers
             .iter()

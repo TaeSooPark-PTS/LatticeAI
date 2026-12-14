@@ -22,10 +22,6 @@ impl IngestStatus {
             Self::ReindexRequired => "reindex_required",
         }
     }
-
-    pub fn is_degraded(&self) -> bool {
-        !matches!(self, Self::Complete)
-    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

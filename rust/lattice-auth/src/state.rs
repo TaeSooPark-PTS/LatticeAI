@@ -203,16 +203,6 @@ impl AuthState {
         }
     }
 
-    pub fn tenant_for_identity(&self, identity: &Identity) -> Option<String> {
-        if identity.email.is_empty() {
-            return None;
-        }
-        let users = self.users.load();
-        users
-            .get(&identity.email)
-            .and_then(crate::enterprise::tenant_of_user)
-    }
-
     pub fn set_invite_gate(&self, gate: InviteGate) -> bool {
         self.invite_gate.set(gate).is_ok()
     }

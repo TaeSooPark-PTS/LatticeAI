@@ -130,11 +130,6 @@ impl GatewayState {
         self
     }
 
-    pub fn with_host_policy(mut self, policy: host_guard::HostPolicy) -> Self {
-        self.host_policy = Arc::new(policy);
-        self
-    }
-
     pub fn host_policy(&self) -> &host_guard::HostPolicy {
         &self.host_policy
     }

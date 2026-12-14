@@ -136,10 +136,6 @@ pub fn foreign_conversation_sql(columns: &OwnerColumns<'_>, viewer_param: &str) 
     )
 }
 
-pub fn foreign_private_sql(columns: &OwnerColumns<'_>, viewer_param: &str) -> String {
-    foreign_conversation_sql(columns, viewer_param)
-}
-
 pub fn owner_visible_sql(columns: &OwnerColumns<'_>, viewer_param: &str) -> String {
     format!("NOT {}", foreign_conversation_sql(columns, viewer_param))
 }

@@ -126,10 +126,6 @@ impl DebouncedWatchEngine {
         Ok(())
     }
 
-    pub fn has_os_watcher(&self) -> bool {
-        self.watcher.is_some()
-    }
-
     pub fn root(&self) -> &Path {
         &self.root
     }

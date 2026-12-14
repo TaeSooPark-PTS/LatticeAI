@@ -163,21 +163,6 @@ pub fn checkpoint_fold(
     fold
 }
 
-pub fn stable_turns(
-    frame: &ExecutorFrame,
-    transcript: &[Value],
-    result_chars: usize,
-    budget_chars: usize,
-) -> ExecutorTurns {
-    turns_with_recordings(
-        frame,
-        transcript,
-        &BTreeMap::new(),
-        result_chars,
-        budget_chars,
-    )
-}
-
 pub(super) fn turns_with_recordings(
     frame: &ExecutorFrame,
     transcript: &[Value],

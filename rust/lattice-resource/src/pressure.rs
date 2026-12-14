@@ -16,10 +16,6 @@ pub enum PressureLevel {
 }
 
 impl PressureLevel {
-    pub const fn as_u8(self) -> u8 {
-        self as u8
-    }
-
     pub fn user_notice(self) -> Option<PressureNotice> {
         match self {
             Self::L3Severe => Some(PressureNotice {

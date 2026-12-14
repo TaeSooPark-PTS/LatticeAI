@@ -126,18 +126,8 @@ impl BrainState {
         self.graph.as_ref()
     }
 
-    pub fn with_graph_enabled(mut self, enabled: bool) -> Self {
-        self.enable_graph = enabled;
-        self
-    }
-
     pub fn with_clock(mut self, now: NowFn) -> Self {
         self.now = now;
-        self
-    }
-
-    pub fn with_active_model(mut self, active_model: NowFn) -> Self {
-        self.active_model = Some(active_model);
         self
     }
 

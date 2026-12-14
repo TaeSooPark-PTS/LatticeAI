@@ -129,59 +129,6 @@ pub fn load_do_not_merge_pairs(conn: &Connection) -> Result<BTreeSet<(String, St
     Ok(pairs)
 }
 
-pub fn register_persistent_alias(
-    conn: &Connection,
-    workspace_id: &str,
-    canonical_id: &str,
-    alias: &str,
-    source: &str,
-) -> Result<(), CoreError> {
-    ensure_entity_resolution_tables(conn)?;
-    let key = canonical_entity_key(alias);
-    if key.is_empty() {
-        return Err(CoreError::InvalidRequest(
-            "alias cannot be empty".to_string(),
-        ));
-    }
-    conn.execute(
-        "INSERT OR REPLACE INTO entity_aliases(workspace_id, canonical_id, alias, alias_key, source, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![workspace_id, canonical_id, alias.trim(), key, source, utc_now_iso()],
-    )?;
-    Ok(())
-}
-
-pub fn list_persistent_aliases(
-    conn: &Connection,
-    workspace_id: &str,
-    canonical_id: Option<&str>,
-) -> Result<Vec<(String, String, String)>, CoreError> {
-    ensure_entity_resolution_tables(conn)?;
-    let mut out = Vec::new();
-    if let Some(cid) = canonical_id {
-        let mut stmt = conn.prepare(
-            "SELECT canonical_id, alias, source FROM entity_aliases
-             WHERE workspace_id = ?1 AND canonical_id = ?2 ORDER BY alias ASC",
-        )?;
-        for row in stmt.query_map(params![workspace_id, cid], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })? {
-            out.push(row?);
-        }
-    } else {
-        let mut stmt = conn.prepare(
-            "SELECT canonical_id, alias, source FROM entity_aliases
-             WHERE workspace_id = ?1 ORDER BY canonical_id ASC, alias ASC",
-        )?;
-        for row in stmt.query_map(params![workspace_id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })? {
-            out.push(row?);
-        }
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

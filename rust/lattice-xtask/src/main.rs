@@ -34,7 +34,7 @@ fn repo_root() -> Result<PathBuf, String> {
         .parent()
         .and_then(Path::parent)
         .map(Path::to_path_buf)
-        .ok_or_else(|| "cannot resolve repository root from xtask manifest".to_string())
+        .ok_or_else(|| "cannot resolve repository root from lattice-xtask manifest".to_string())
 }
 
 fn run_cmd(root: &Path, program: &str, args: &[&str]) -> Result<(), String> {

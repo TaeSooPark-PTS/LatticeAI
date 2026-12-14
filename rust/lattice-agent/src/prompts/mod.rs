@@ -51,24 +51,6 @@ pub struct SkillBrief {
     pub when: String,
 }
 
-pub const GRAPH_SKILL_BRIEFS: [(&str, &str, &str); 3] = [
-    (
-        "skill.hybrid_graphrag_search",
-        "Run 3-way BM25F + subword vector + Knowledge Graph RRF retrieval (mode='hybrid', hops=2)",
-        "answering questions across notes, Korean/English technical docs, or connected concepts",
-    ),
-    (
-        "skill.graph_neighborhood_explore",
-        "Traverse 1-hop and 2-hop Knowledge Graph edges (RELATES_TO, MENTIONS, PART_OF, wikilinks, tags)",
-        "expanding seed hits to discover structurally related decisions, entities, and linked notes",
-    ),
-    (
-        "skill.entity_subgraph_extract",
-        "Extract an entity/concept subgraph (mode='subgraph', include_graph=true) with nodes and edges",
-        "synthesizing multi-document architecture or relational context before drafting an answer",
-    ),
-];
-
 pub fn signature(name: &str) -> String {
     let bare = name
         .strip_prefix(crate::tools::catalog::MCP_PREFIX)

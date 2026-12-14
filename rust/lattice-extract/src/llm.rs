@@ -6,7 +6,6 @@ use serde_json::Value;
 use super::{node_type, normalize, triples, ExtractKind};
 use lattice_base::extract_types::{ConceptSpec, ExtractReply, TripleSpec};
 
-pub const LLM_EXTRACTION_ENV: &str = "LATTICEAI_LLM_EXTRACTION";
 pub const VERB_EDGE_WEIGHT: f64 = 1.0;
 pub const COOCCURRENCE_EDGE_WEIGHT: f64 = 0.35;
 pub const DEFAULT_RELATION: &str = "관련됨";

@@ -4,7 +4,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::graph_write::clock::{Clock, SystemClock};
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
 use lattice_store::CoreError;
 
 fn utc_now_iso() -> String {
@@ -73,25 +72,6 @@ impl EmbeddingModelSpec {
             && self
                 .distance_metric
                 .eq_ignore_ascii_case(&other.distance_metric)
-    }
-
-    pub fn to_index_contract(&self, index_version: u32) -> EmbeddingIndexContract {
-        EmbeddingIndexContract {
-            provider: self.provider.clone(),
-            model_id: self.model_id.clone(),
-            model_revision: Some(self.version.clone()),
-            dimension: self.dimensions,
-            normalization: self.normalization.clone(),
-            passage_mode: "passage".to_string(),
-            query_mode: "query".to_string(),
-            index_version,
-            grade: if self.semantic {
-                "production".to_string()
-            } else {
-                "fallback".to_string()
-            },
-            semantic: self.semantic,
-        }
     }
 }
 

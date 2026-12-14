@@ -385,7 +385,7 @@ pub fn evaluate(
 }
 
 pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
-    let config_path = root.join("rust/xtask/layers.json");
+    let config_path = root.join("rust/lattice-xtask/layers.json");
     let config = load_config(&config_path)?;
     let graph = load_workspace_graph(root)?;
     let mut lines = BTreeMap::new();
@@ -413,7 +413,7 @@ pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
     let mut blocking = Vec::new();
     for missing in &report.unassigned {
         blocking.push(format!(
-            "unassigned crate `{missing}` (add to rust/xtask/layers.json)"
+            "unassigned crate `{missing}` (add to rust/lattice-xtask/layers.json)"
         ));
     }
     let mut warnings = 0usize;

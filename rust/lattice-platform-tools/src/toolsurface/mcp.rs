@@ -65,8 +65,6 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/mcp/call"),
 ];
 
-pub const STREAMABLE: &[(&str, &str)] = &[("POST", "/mcp")];
-
 pub const CANNED_REMOTE_MCPS: &str = r#"[{"id":"fixture-mcp","name":"Fixture MCP","description":"Canned MCP used by the HTTP fixture generator.","install_mode":"npm","category":"test","package":"fixture-mcp","source":"fixture","capabilities":["search"]},{"id":"fixture-connector","name":"Fixture Connector","description":"Canned connector so /mcp/connectors/{id} has a hit.","install_mode":"connector","category":"connector","source":"fixture","connector_url":"https://example.test/connector"}]"#;
 
 pub const CANNED_SKILLS: &str = r#"[{"skill":"fixture-skill","plugin":"fixture-plugin","category":"development","description":"Canned skill.","author":"Fixture","license":"MIT"}]"#;

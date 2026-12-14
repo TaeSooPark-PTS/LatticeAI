@@ -59,37 +59,9 @@ impl EngineArbiter {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TuneTrial {
-    pub threads: u32,
-    pub n_batch: u32,
-    pub n_ubatch: u32,
-    pub flash_attn: bool,
-    pub kv_format: String,
-    pub spec_mode: String,
-    pub cpu_moe_layers: u16,
-    pub prefill_tps: f32,
-    pub decode_tps: f32,
-    pub ttft_ms: u32,
-    pub peak_memory_bytes: u64,
-}
-
 pub struct AutoTuner;
 
 impl AutoTuner {
-    pub fn select_best(trials: &[TuneTrial], memory_budget_bytes: u64) -> Option<&TuneTrial> {
-        trials
-            .iter()
-            .filter(|t| t.peak_memory_bytes <= memory_budget_bytes && t.decode_tps > 0.0)
-            .max_by(|a, b| {
-                a.decode_tps
-                    .partial_cmp(&b.decode_tps)
-                    .unwrap_or(Ordering::Equal)
-                    .then_with(|| b.ttft_ms.cmp(&a.ttft_ms))
-                    .then_with(|| b.peak_memory_bytes.cmp(&a.peak_memory_bytes))
-            })
-    }
-
     pub fn needs_retune(observed_decode_tps: f32, planned_decode_tps: f32) -> bool {
         planned_decode_tps > 0.0
             && observed_decode_tps < planned_decode_tps * RETUNE_DEGRADATION_RATIO

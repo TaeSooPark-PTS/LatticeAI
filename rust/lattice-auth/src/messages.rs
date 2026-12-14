@@ -9,7 +9,6 @@ pub const SUPPORTED_LANGUAGES: [&str; 2] = ["ko", "en"];
 
 pub const LOGIN_REQUIRED_LITERAL: &str = "인증이 필요합니다.";
 pub const ADMIN_REQUIRED_LITERAL: &str = "관리자 권한이 필요합니다.";
-pub const IP_RATE_LIMITED_LITERAL: &str = "요청이 너무 많습니다. 잠시 후 다시 시도하세요.";
 pub const WORKSPACE_MISMATCH_LITERAL: &str = "Workspace selectors must match.";
 pub const CSRF_DENIED_DETAIL: &str =
     "Request origin could not be verified and was rejected. It may have been sent from another site.";

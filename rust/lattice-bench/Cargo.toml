@@ -3,7 +3,7 @@ name = "lattice-bench"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+publish.workspace = true
 
 [dependencies]
 lattice-hnsw = { workspace = true }
@@ -30,7 +30,6 @@ tokio = { workspace = true }
 lattice-sys = { workspace = true }
 tempfile = { workspace = true }
 gungraun = "=0.20.1"
-lattice-agent = { workspace = true }
 lattice-backends = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-ingest-core = { workspace = true }

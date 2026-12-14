@@ -59,8 +59,10 @@ pub struct HarnessRuntime {
     slots: Arc<UnifiedMemorySlots>,
     ledger: Arc<lattice_resource::MemoryLedger>,
     cpu_governor: Arc<lattice_resource::CpuGovernor>,
-    bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
-    hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
+    /// Owns the BM25 consumer for the runtime's lifetime; the ledger only keeps a weak reference.
+    _bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
+    /// Owns the HNSW consumer for the runtime's lifetime; the ledger only keeps a weak reference.
+    _hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
     sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
     memory_monitor: Arc<memory::MemoryMonitor>,
     kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
@@ -165,8 +167,8 @@ impl HarnessRuntime {
             slots,
             ledger,
             cpu_governor,
-            bm25_consumer,
-            hnsw_consumer,
+            _bm25_consumer: bm25_consumer,
+            _hnsw_consumer: hnsw_consumer,
             sqlite_consumer: None,
             memory_monitor,
             kv_store,
@@ -245,11 +247,6 @@ impl HarnessRuntime {
         &self.engines
     }
 
-    pub fn with_engines(mut self, engines: lattice_resource::engines::EngineController) -> Self {
-        self.engines = engines;
-        self
-    }
-
     pub fn with_router(mut self, router: Arc<dyn ModelRouter>) -> Self {
         self.router_override = Some(router);
         self
@@ -298,16 +295,6 @@ impl HarnessRuntime {
 
     pub fn with_secret_store(mut self, secrets: Arc<dyn SecretStore>) -> Self {
         self.secrets = secrets;
-        self
-    }
-
-    pub fn with_orchestrator_config(mut self, config: OrchestratorConfig) -> Self {
-        self.config = config;
-        self
-    }
-
-    pub fn with_resolver(mut self, resolver: Arc<dyn lattice_auth::WorkspaceResolver>) -> Self {
-        self.resolver = Some(resolver);
         self
     }
 
@@ -395,46 +382,8 @@ impl HarnessRuntime {
         Arc::clone(&self.capability_store)
     }
 
-    pub fn check_model_drift(
-        &self,
-        events: &[lattice_harness_api::exec::InferenceEvent],
-        baseline_repair_rate: f32,
-        baseline_needs_review_rate: f32,
-        baseline_loop_rate: f32,
-    ) -> lattice_harness::capability_probe::DriftVerdict {
-        let total = events.len().max(1) as f32;
-        let repair_rate = events.iter().filter(|e| !e.repairs.is_empty()).count() as f32 / total;
-        let loop_rate = events
-            .iter()
-            .filter(|e| {
-                e.decisions
-                    .contains(&lattice_harness_api::model::DecisionCode::LoopGuardTriggered)
-            })
-            .count() as f32
-            / total;
-        let baseline = lattice_harness::capability_probe::DriftBaseline {
-            repairs_rate: baseline_repair_rate,
-            needs_review_rate: baseline_needs_review_rate,
-            loop_guard_rate: baseline_loop_rate,
-        };
-        let observed = lattice_harness::capability_probe::DriftBaseline {
-            repairs_rate: repair_rate,
-            needs_review_rate: baseline_needs_review_rate,
-            loop_guard_rate: loop_rate,
-        };
-        lattice_harness::capability_probe::check_drift(baseline, observed, 0.15)
-    }
-
     pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {
         Arc::clone(&self.cpu_governor)
-    }
-
-    pub fn bm25_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
-        Arc::clone(&self.bm25_consumer)
-    }
-
-    pub fn hnsw_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
-        Arc::clone(&self.hnsw_consumer)
     }
 
     pub fn code_graph(&self) -> Arc<TreeSitterCodeGraph> {

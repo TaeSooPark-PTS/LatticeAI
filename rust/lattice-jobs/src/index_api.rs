@@ -86,11 +86,6 @@ impl IndexApiState {
         self
     }
 
-    pub fn with_read_gate(mut self, gate: Gate) -> Self {
-        self.gate_read = Some(gate);
-        self
-    }
-
     pub fn db_path(&self) -> std::path::PathBuf {
         self.config.graph_db_path()
     }

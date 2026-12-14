@@ -34,11 +34,6 @@ impl ProposalApprovalBroker {
         self.user_email = Some(email.into());
         self
     }
-
-    pub fn with_workspace_id(mut self, workspace_id: impl Into<String>) -> Self {
-        self.workspace_id = Some(workspace_id.into());
-        self
-    }
 }
 
 pub fn action_risk(kind: &ActionKind) -> RiskLevel {

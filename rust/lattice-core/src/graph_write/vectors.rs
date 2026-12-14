@@ -73,21 +73,6 @@ impl IncrementalOutcome {
         }
         Value::Object(map)
     }
-
-    pub fn to_status_json(&self) -> Value {
-        let mut value = self.to_json();
-        if let Some(map) = value.as_object_mut() {
-            map.insert("semantic".into(), json!(self.semantic));
-            map.insert("reindex_required".into(), json!(self.reindex_required));
-            if let Some(contract) = &self.contract {
-                map.insert(
-                    "contract".into(),
-                    serde_json::to_value(contract).unwrap_or(Value::Null),
-                );
-            }
-        }
-        value
-    }
 }
 
 struct WriteVectorsResult {

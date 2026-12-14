@@ -3,6 +3,7 @@ name = "lattice-retrieval"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-pycompat = { workspace = true }
@@ -24,10 +25,6 @@ rusqlite = { workspace = true }
 # engines also owns their HTTP contract; the host only mounts it.
 axum = { workspace = true }
 tokio = { workspace = true }
-# fancy-regex, not regex: the Python originals this crate ports use lookbehind
-# and negative lookahead (`(?<![A-Za-z0-9_])`, `(?![\s\-]*…)`), and its
-# backtracking leftmost-first semantics are the ones `re` has.
-fancy-regex = "0.20"
 sha2 = { workspace = true }
 
 [dev-dependencies]

@@ -91,10 +91,6 @@ pub fn current_build() -> Option<&'static PdfiumBuild> {
     build_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-pub fn pdfium_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("engines").join("pdfium")
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PdfiumManifest {
     pub release: String,

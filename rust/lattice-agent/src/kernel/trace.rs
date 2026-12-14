@@ -45,18 +45,6 @@ impl LoopTrace {
         self.events.push(Value::Object(event));
     }
 
-    pub fn export_redacted_bundle(&self, run_id: &str, workspace_id: &str) -> Value {
-        json!({
-            "schema_version": "lattice.agent.trace.v1",
-            "run_id": run_id,
-            "workspace_id": workspace_id,
-            "redacted": true,
-            "truncated": self.truncated,
-            "summary": self.summary(),
-            "events": self.events.iter().map(lattice_base::redact::redact_pii_and_secrets_value).collect::<Vec<_>>(),
-        })
-    }
-
     pub fn llm_call(&mut self, phase: &str, model: Option<&str>) {
         self.record(phase, "llm_call", &[("model", json!(model))]);
     }

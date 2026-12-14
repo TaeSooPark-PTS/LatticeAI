@@ -411,13 +411,6 @@ impl Bm25SidecarIndex {
         self.active_docs
     }
 
-    pub fn corpus_nodes(&self) -> Vec<NodeRow> {
-        self.docs
-            .iter()
-            .filter_map(|d| d.as_ref().map(|doc| doc.node.clone()))
-            .collect()
-    }
-
     pub(crate) fn is_synced_with(
         &self,
         conn: &Connection,

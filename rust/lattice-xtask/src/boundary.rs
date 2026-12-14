@@ -150,7 +150,7 @@ pub fn test_only_modules(path: &Path, content: &str) -> Vec<PathBuf> {
 }
 
 pub fn scan_text(rel_path: &str, content: &str, rules: &[BoundaryRule]) -> Vec<Finding> {
-    if rel_path.starts_with("rust/xtask/") || rel_path.starts_with("rust/lattice-bench/") {
+    if rel_path.starts_with("rust/lattice-xtask/") || rel_path.starts_with("rust/lattice-bench/") {
         return Vec::new();
     }
     let body = non_test_prefix(content);
@@ -186,7 +186,7 @@ pub fn scan_text(rel_path: &str, content: &str, rules: &[BoundaryRule]) -> Vec<F
 }
 
 pub fn run(root: &Path, strict_all: bool) -> Result<(), String> {
-    let rules = load_rules(&root.join("rust/xtask/boundary.json"))?;
+    let rules = load_rules(&root.join("rust/lattice-xtask/boundary.json"))?;
     let mut files = Vec::new();
     collect_src_files(&root.join("rust"), &mut files);
     files.sort();

@@ -22,7 +22,6 @@
     "lattice-resource": { "layer": "L1", "enforce": true },
     "lattice-audit": { "layer": "L2", "enforce": true },
     "lattice-agent": { "layer": "L2", "enforce": true },
-    "lattice-agent-tools": { "layer": "L2", "enforce": true },
     "lattice-backends": { "layer": "L2", "enforce": true },
     "lattice-engine": { "layer": "L2", "enforce": true },
     "lattice-inference": { "layer": "L0", "enforce": true },
@@ -54,7 +53,7 @@
     "lattice-bench": { "layer": "Dev", "enforce": true },
     "lattice-perf": { "layer": "Dev", "enforce": true },
     "lattice-retrieval-eval": { "layer": "Dev", "enforce": true },
-    "xtask": { "layer": "Dev", "enforce": true }
+    "lattice-xtask": { "layer": "Dev", "enforce": true }
   },
   "allow_dev": [
     {

@@ -1,2 +1,2 @@
 [alias]
-xtask = "run --manifest-path rust/Cargo.toml --package xtask --"
+xtask = "run --manifest-path rust/Cargo.toml --package lattice-xtask --"

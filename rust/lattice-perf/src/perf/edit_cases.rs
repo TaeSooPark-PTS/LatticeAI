@@ -47,13 +47,6 @@ impl Ledger {
             self.entries.remove(&key);
         }
     }
-
-    pub fn heaviest(&self, count: usize) -> Vec<&Entry> {
-        let mut all: Vec<&Entry> = self.entries.values().collect();
-        all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
-        all.truncate(count);
-        all
-    }
 }
 "#;
 

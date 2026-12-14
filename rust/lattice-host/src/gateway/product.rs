@@ -243,10 +243,6 @@ fn local_files_state(
     )
 }
 
-pub fn platform_router(state: &OneDoorState) -> Router {
-    platform_router_with_files(state, local_files_state(state))
-}
-
 fn platform_router_with_files(
     state: &OneDoorState,
     local_files: Arc<lattice_ingest::local_files_api::LocalFilesState>,
@@ -383,10 +379,6 @@ fn platform_router_with_files(
                 .clone()
                 .with_execution(Arc::new(tools_state), state.config.graph_db_path()),
         ))
-}
-
-pub fn knowledge_router(state: &OneDoorState) -> Router {
-    knowledge_router_with_files(state, local_files_state(state))
 }
 
 fn knowledge_router_with_files(

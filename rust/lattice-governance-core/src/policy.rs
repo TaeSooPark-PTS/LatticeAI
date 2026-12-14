@@ -269,11 +269,6 @@ impl DefaultPolicyEngine {
         Self { config, manifests }
     }
 
-    pub fn with_manifest(mut self, manifest: PrivilegeManifest) -> Self {
-        self.manifests.insert(manifest.role, manifest);
-        self
-    }
-
     pub fn config(&self) -> &PolicyConfig {
         &self.config
     }

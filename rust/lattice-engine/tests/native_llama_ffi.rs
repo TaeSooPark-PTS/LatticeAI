@@ -9,10 +9,26 @@ mod native_tests {
     use lattice_engine_sys::{LlamaContextConfig, LlamaModelConfig};
     use lattice_harness_api::model::SamplingParams;
 
+    fn assets_required() -> bool {
+        std::env::var_os("LATTICEAI_REQUIRE_NATIVE_PARITY").is_some_and(|value| value == "1")
+    }
+
     fn local_test_gguf() -> Option<PathBuf> {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../output/perf-assets/unsloth-Qwen3.5-0.8B-GGUF/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf");
-        path.is_file().then_some(path)
+        let path = std::env::var_os("LATTICEAI_ENGINE_TEST_GGUF")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../output/perf-assets/unsloth-Qwen3.5-0.8B-GGUF/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q4_K_M.gguf")
+            });
+        if path.is_file() {
+            return Some(path);
+        }
+        assert!(
+            !assets_required(),
+            "LATTICEAI_REQUIRE_NATIVE_PARITY=1 but the test GGUF is missing: {}",
+            path.display()
+        );
+        None
     }
 
     fn cpu_context_config() -> LlamaContextConfig {
@@ -262,16 +278,25 @@ mod native_tests {
 
     #[test]
     fn native_llama_matches_pinned_llama_completion_greedy_output() {
-        let llama_completion = [
-            "/opt/homebrew/opt/llama.cpp/bin/llama-completion",
-            "/usr/local/opt/llama.cpp/bin/llama-completion",
-            "/opt/homebrew/Cellar/llama.cpp/1.1.1/bin/llama-completion",
-            "/opt/homebrew/Cellar/llama.cpp/9270/bin/llama-completion",
-        ]
-        .into_iter()
-        .map(PathBuf::from)
-        .find(|path| path.is_file());
+        let llama_completion = std::env::var_os("LATTICEAI_LLAMA_COMPLETION")
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(
+                [
+                    "/opt/homebrew/opt/llama.cpp/bin/llama-completion",
+                    "/usr/local/opt/llama.cpp/bin/llama-completion",
+                    "/opt/homebrew/Cellar/llama.cpp/1.1.1/bin/llama-completion",
+                    "/opt/homebrew/Cellar/llama.cpp/9270/bin/llama-completion",
+                ]
+                .into_iter()
+                .map(PathBuf::from),
+            )
+            .find(|path| path.is_file());
         let Some(llama_completion) = llama_completion else {
+            assert!(
+                !assets_required(),
+                "LATTICEAI_REQUIRE_NATIVE_PARITY=1 but no llama-completion reference binary was found"
+            );
             return;
         };
         let Some(model_path) = local_test_gguf() else {

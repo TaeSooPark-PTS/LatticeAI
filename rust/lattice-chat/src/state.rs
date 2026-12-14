@@ -173,11 +173,6 @@ impl ChatState {
         }
     }
 
-    pub fn with_cloud_key_store(mut self, store: CloudKeyStore) -> Self {
-        self.cloud_keys = store;
-        self
-    }
-
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
         self.request = request;
         self
@@ -265,11 +260,6 @@ impl ChatState {
 
     pub fn with_funnel(mut self, funnel: Arc<dyn FunnelMetrics>) -> Self {
         self.funnel = Some(funnel);
-        self
-    }
-
-    pub fn with_traces(mut self, traces: Arc<dyn TraceSink>) -> Self {
-        self.traces = Some(traces);
         self
     }
 

@@ -36,13 +36,7 @@ pub struct Embeddings {
     pub vectors: Vec<Vec<f64>>,
 }
 
-impl Embeddings {
-    pub fn worker_payload(self) -> Value {
-        json!({"vectors": self.vectors, "model_id": self.contract.model_id,
-            "dim": self.contract.dimension, "provider": self.contract.provider,
-            "contract": self.contract})
-    }
-}
+impl Embeddings {}
 
 impl Embedder {
     pub fn from_env() -> Option<Result<Self, TransportError>> {

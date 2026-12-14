@@ -14,7 +14,6 @@ use lattice_harness_api::model::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 mod governor;
-use crate::arbiter::{ArbiterObjective, EngineArbiter, EngineCandidate};
 use crate::compute_controller::{
     CandidateVerifier, ComputeController, ComputeVerdict, VerificationOutcome,
 };
@@ -58,10 +57,6 @@ impl InferenceGateway {
         }
     }
 
-    pub fn with_governor(mut self, governor: InferenceGovernor) -> Self {
-        self.governor = governor;
-        self
-    }
     pub fn with_metadata(mut self, metadata: GatewayMetadata) -> Self {
         self.metadata = metadata;
         self
@@ -81,13 +76,6 @@ impl InferenceGateway {
 
     pub fn call_count(&self) -> u64 {
         self.calls.load(Ordering::Acquire)
-    }
-
-    pub fn select_engine_candidate(
-        candidates: &[EngineCandidate],
-        objective: ArbiterObjective,
-    ) -> Option<EngineCandidate> {
-        EngineArbiter::select(candidates, objective).cloned()
     }
 
     pub async fn infer_with_compute(

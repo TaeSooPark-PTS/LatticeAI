@@ -4,7 +4,6 @@ use fancy_regex::{Captures, Regex};
 use serde_json::{json, Map, Value};
 
 pub const REDACTION: &str = "[REDACTED_SECRET]";
-pub const PII_REDACTION: &str = "[REDACTED_PII]";
 
 const SECRET_PATTERNS: &[&str] = &[
     r"(?i)\b(api[_ -]?key|secret|token|password|passwd|authorization|bearer|client[_ -]?secret|webhook|dsn)\s*[:=]\s*['\x22]?([^\s'\x22,;]{8,})['\x22]?",

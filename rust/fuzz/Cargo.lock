@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-base"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "fancy-regex",
  "serde",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-code-grammar"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "lattice-base",
  "tree-sitter",
@@ -974,22 +974,19 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "blake2",
  "bytes",
- "fancy-regex",
  "futures-core",
- "futures-util",
- "icu_normalizer",
  "lattice-base",
  "lattice-inference",
+ "lattice-pycompat",
  "lattice-store",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tokio",
 ]
 
@@ -1004,7 +1001,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-api"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1012,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-inference"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "bytes",
  "futures-core",
@@ -1027,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest-core"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "flate2",
  "html5ever",
@@ -1035,6 +1032,7 @@ dependencies = [
  "lattice-code-grammar",
  "lattice-core",
  "lattice-inference",
+ "lattice-pycompat",
  "lattice-store",
  "lopdf",
  "notify",
@@ -1049,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-model-manifest"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "lattice-harness-api",
  "serde",
@@ -1058,8 +1056,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-pycompat"
+version = "15.8.0"
+dependencies = [
+ "lattice-base",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lattice-store"
-version = "15.6.0"
+version = "15.8.0"
 dependencies = [
  "lattice-base",
  "rusqlite",

@@ -181,17 +181,6 @@ pub fn try_prune_audit_events_before(
     Ok((kept.len(), pruned))
 }
 
-pub fn prune_audit_events_before(path: &Path, cutoff_iso: &str) -> (usize, usize) {
-    match try_prune_audit_events_before(path, cutoff_iso) {
-        Ok(counts) => counts,
-        Err(error) => {
-            tracing::error!(target: "lattice_audit", %error, "audit retention prune failed");
-            let total = load_audit_log(path).len();
-            (total, 0)
-        }
-    }
-}
-
 pub fn classify_sensitive_message(item: &Value, index: usize) -> OrderedMap {
     let content = item.get("content").map(value_as_string).unwrap_or_default();
     let found = find_sensitive(&content);

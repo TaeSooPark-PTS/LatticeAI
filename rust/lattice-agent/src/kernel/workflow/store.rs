@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 use super::dag::{WorkflowSpec, WorkflowStatus, WorkflowStepStatus};
@@ -119,25 +118,6 @@ impl DurableWorkflowStore {
             ));
         }
         Ok(Some(record))
-    }
-
-    pub fn export_redacted_trace(
-        &self,
-        workflow_id: &str,
-        workspace_id: &str,
-        now_secs: f64,
-    ) -> Result<Value, String> {
-        let record = self
-            .load_scoped(workflow_id, workspace_id, now_secs)?
-            .ok_or_else(|| format!("workflow '{workflow_id}' not found"))?;
-        let raw = serde_json::to_value(&record).map_err(|e| e.to_string())?;
-        Ok(json!({
-            "schema_version": "lattice.workflow.trace.v1",
-            "workflow_id": workflow_id,
-            "workspace_id": workspace_id,
-            "redacted": true,
-            "record": lattice_base::redact::redact_pii_and_secrets_value(&raw),
-        }))
     }
 
     pub fn export_handoff(

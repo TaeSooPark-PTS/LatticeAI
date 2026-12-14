@@ -3,6 +3,7 @@ name = "lattice-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "lattice-engine"

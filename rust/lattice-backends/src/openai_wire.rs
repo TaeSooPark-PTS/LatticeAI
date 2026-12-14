@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lattice_harness_api::model::{
-    ChatMessage, Constraint, ContentPart, GenerationRequest, ModelCapabilityProfile, Role,
-    StopReason, TokenSink, TokenUsage, ToolCall, ToolSpec,
+    ChatMessage, Constraint, ContentPart, GenerationRequest, Role, StopReason, TokenSink,
+    TokenUsage, ToolCall, ToolSpec,
 };
 use lattice_harness_api::{HarnessError, HarnessResult};
 use reqwest::RequestBuilder;
@@ -458,11 +458,4 @@ pub async fn execute(
 
 pub fn wants_stream(sink: Option<&Arc<dyn TokenSink>>) -> bool {
     sink.is_some()
-}
-
-pub fn prefix_messages(
-    profile: &ModelCapabilityProfile,
-    prefix: &[ChatMessage],
-) -> Vec<ChatMessage> {
-    crate::render::prepare_messages(profile, prefix)
 }

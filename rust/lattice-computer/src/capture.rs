@@ -174,11 +174,6 @@ impl RegionCapturer {
         self
     }
 
-    pub fn with_diff(mut self, diff: DiffConfig) -> Self {
-        self.diff = diff;
-        self
-    }
-
     pub fn store(&self) -> &CaptureStore {
         &self.store
     }

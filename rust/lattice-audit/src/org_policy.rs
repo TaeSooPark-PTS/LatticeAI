@@ -151,14 +151,6 @@ pub fn validate_tenant_scope(
     ))
 }
 
-pub fn sanitize_audit_payload(
-    payload: &serde_json::Map<String, Value>,
-) -> serde_json::Map<String, Value> {
-    let mut sanitized = payload.clone();
-    redact_audit_fields(&mut sanitized);
-    sanitized
-}
-
 fn redact_audit_fields(payload: &mut serde_json::Map<String, Value>) {
     for (key, value) in payload {
         let lower = key.to_ascii_lowercase();
