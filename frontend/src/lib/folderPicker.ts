@@ -24,14 +24,6 @@ type DesktopFolderPickerWindow = Window & {
   latticeDesktop?: { selectFolder?: () => Promise<string | null> };
 };
 
-export const browserDirectoryInputProps: React.InputHTMLAttributes<HTMLInputElement> & {
-  webkitdirectory: string;
-  directory: string;
-} = {
-  webkitdirectory: "",
-  directory: "",
-};
-
 export function hasDesktopFolderPicker() {
   const shell = window as DesktopFolderPickerWindow;
   return Boolean(
@@ -40,7 +32,6 @@ export function hasDesktopFolderPicker() {
       || (shell.__TAURI_INTERNALS__ && window.location.protocol === "tauri:"),
   );
 }
-
 
 export function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";

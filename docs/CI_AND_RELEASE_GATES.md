@@ -148,3 +148,8 @@ The Docker builder and runtime use digest-pinned Debian 13 (Trixie) images to ma
 ## Changes in 15.8.0
 
 Run `npm ci` in the checkout to generate the OpenAPI schema and types from the Rust contract fragments. Run `npm run frontend:openapi` after editing a contract. Build the Studio assets with `npm run build:assets` before packaging or visual tests. Generated files stay outside Git.
+
+
+The native llama.cpp parity job disables the upstream unified app (`LLAMA_BUILD_APP=OFF`) because it builds the shared library and completion tool with server and examples disabled. The app otherwise links server/CLI implementation libraries that this prefix deliberately does not build. The prefix cache key changes with this configuration.
+
+The build number and commit are passed from the checked-in pin to CMake explicitly, so a depth-one source checkout reports the verified build rather than commit count one.

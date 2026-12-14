@@ -594,10 +594,6 @@ function NonModelActionButtons({
   return null;
 }
 
-export function UnavailableModelDialog(props: ActionableErrorDialogProps) {
-  return <ActionableErrorDialog {...props} />;
-}
-
 export function ActionableErrorHost() {
   const error = useActionableErrorStore((state) => state.error);
   const retry = useActionableErrorStore((state) => state.retry);

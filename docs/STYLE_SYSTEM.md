@@ -17,7 +17,7 @@ The React Studio source is the visual source of truth. `frontend/src/main.tsx` l
 | `frontend/src/components/ui/` | Typed React primitives and Tailwind variants |
 | `frontend/src/routes.ts` | Routes and mode visibility |
 
-Use semantic tokens for themed surfaces. Keep dynamic state selectors (`is-*`, depth, progress and third-party graph classes) when auditing CSS. A missing literal alone does not prove a generated class is dead. The 15.9.0 audit removed 181 unreachable rules or selector branches and the unused legacy token sheet.
+Use semantic tokens for themed surfaces. Keep dynamic state selectors (`is-*`, depth, progress and third-party graph classes) when auditing CSS. A missing literal alone does not prove a generated class is dead. The 15.9.0 audit removed 358 unreachable rules or selector branches and the unused legacy token sheet.
 
 ## Setup and verification
 

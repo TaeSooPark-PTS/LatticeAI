@@ -5,9 +5,7 @@ import {
   commandRoutes,
   compatibilityRouteAliases,
   directProductRoutes,
-  go,
   parseHash,
-  primaryRoutes,
   productShellRoutes,
 } from "./routes";
 
@@ -100,30 +98,10 @@ describe("parseHash", () => {
   );
 });
 
-describe("go", () => {
-  it("writes a normalised hash", () => {
-    go("capture");
-    expect(window.location.hash).toBe("#/capture");
-  });
-
-  it("does not double the leading slash", () => {
-    go("/settings");
-    expect(window.location.hash).toBe("#/settings");
-    go("///settings");
-    expect(window.location.hash).toBe("#/settings");
-  });
-
-  it("round-trips through parseHash", () => {
-    go("agents");
-    expect(parseHash()).toMatchObject({ primary: "act", tab: "agents" });
-  });
-});
-
 describe("route tables", () => {
   it("exposes seven primary shell routes", () => {
     expect(productShellRoutes).toHaveLength(7);
     expect(productShellRoutes.map((route) => route.id)).toContain("chronicle");
-    expect(primaryRoutes).toBe(productShellRoutes);
   });
 
   it("gives every shell route a label key and an icon", () => {

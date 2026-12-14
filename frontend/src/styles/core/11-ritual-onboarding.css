@@ -120,13 +120,6 @@
   margin-top: 0.9rem;
 }
 
-.ritual-fact-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.75rem;
-  margin: 1.25rem 0;
-}
-
 .ritual-fact {
   background: hsl(var(--bg) / 0.6);
   border: 1px solid hsl(var(--border) / 0.5);
@@ -143,32 +136,10 @@
   margin-bottom: 0.25rem;
 }
 
-.ritual-fact-value {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: hsl(var(--fg));
-}
-
-.ritual-fact-detail,
 .ritual-muted-text,
 .ritual-muted-hint,
 .ritual-status-card {
   color: hsl(var(--fg-muted));
-}
-
-.ritual-fact-detail {
-  margin-top: 0.2rem;
-  font-size: 0.76rem;
-}
-
-.ritual-analysis-card,
-.ritual-centered-actions {
-  margin-top: 1rem;
-}
-
-.ritual-centered-actions {
-  display: flex;
-  justify-content: center;
 }
 
 .ritual-inline-row {
@@ -187,10 +158,6 @@
 
 .ritual-muted-text {
   font-size: 0.86rem;
-}
-
-.ritual-wide-button {
-  min-width: 260px;
 }
 
 .ritual-primary-model-button {

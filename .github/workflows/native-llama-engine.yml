@@ -61,13 +61,14 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/llama.cpp-prefix
-          key: llama-cpp-${{ runner.os }}-${{ steps.pin.outputs.build }}-${{ steps.pin.outputs.revision }}-shared-cpu-v1
+          key: llama-cpp-${{ runner.os }}-${{ steps.pin.outputs.build }}-${{ steps.pin.outputs.revision }}-shared-cpu-v2
 
       - name: Build pinned llama.cpp
         if: steps.llama-cache.outputs.cache-hit != 'true'
         env:
           LLAMA_REPOSITORY: ${{ steps.pin.outputs.repository }}
           LLAMA_REVISION: ${{ steps.pin.outputs.revision }}
+          LLAMA_BUILD: ${{ steps.pin.outputs.build }}
         run: |
           src="$RUNNER_TEMP/llama.cpp-src"
           git init --quiet "$src"
@@ -76,6 +77,8 @@ jobs:
           test "$(git -C "$src" rev-parse HEAD)" = "$LLAMA_REVISION"
           cmake -S "$src" -B "$src/build" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_NUMBER="$LLAMA_BUILD" \
+            -DLLAMA_BUILD_COMMIT="$LLAMA_REVISION" \
             -DCMAKE_INSTALL_PREFIX="$LATTICEAI_LLAMA_CPP_DIR" \
             -DCMAKE_INSTALL_LIBDIR=lib \
             -DBUILD_SHARED_LIBS=ON \
@@ -83,6 +86,7 @@ jobs:
             -DGGML_OPENMP=OFF \
             -DLLAMA_OPENSSL=OFF \
             -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_APP=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
             -DLLAMA_BUILD_SERVER=OFF \
             -DLLAMA_BUILD_TOOLS=ON

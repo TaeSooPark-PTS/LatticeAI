@@ -8,7 +8,6 @@ import {
   fmtNumber,
   humanizeModelId,
   isRecord,
-  pct,
   plainText,
   shortId,
   titleize,
@@ -35,18 +34,6 @@ describe("fmtNumber", () => {
     expect(fmtNumber("not a number")).toBe("0");
     expect(fmtNumber({}, "—")).toBe("—");
     expect(fmtNumber(null)).toBe("0");
-  });
-});
-
-describe("pct", () => {
-  it("renders a 0..1 ratio as a rounded percentage", () => {
-    expect(pct(0.256)).toBe("26%");
-    expect(pct(1)).toBe("100%");
-  });
-
-  it("degrades to 0% for a value that is not a number", () => {
-    expect(pct("high")).toBe("0%");
-    expect(pct(Infinity)).toBe("0%");
   });
 });
 

@@ -23,8 +23,6 @@
   backdrop-filter: none;
 }
 
-
-
 .brain-home-intro {
   display: grid;
   grid-template-columns: 4.25rem minmax(0, 1fr);
@@ -47,14 +45,6 @@
 .brain-home-welcome {
   max-width: 38rem;
   margin: 0;
-}
-
-.brain-home-kicker {
-  display: block;
-  margin: 0.08rem 0 0.35rem;
-  color: hsl(var(--primary));
-  font-size: 0.76rem;
-  font-weight: 700;
 }
 
 .brain-home-welcome h1 {
@@ -331,8 +321,6 @@
   border: 0;
   border-radius: 10px;
 }
-
-
 
 .brain-home-proactive-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));

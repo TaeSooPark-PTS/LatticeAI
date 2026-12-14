@@ -139,3 +139,8 @@ ONNX Runtime의 Linux 배포 바이너리와 호환되도록 Docker 빌더와 �
 ## 15.8.0 변경 사항
 
 저장소에서 `npm ci`를 실행하면 Rust 계약 조각에서 OpenAPI 명세와 타입을 만듭니다. 계약을 수정한 뒤 `npm run frontend:openapi`를 실행하세요. 패키징과 화면 검사 전에 `npm run build:assets`를 실행합니다. 생성 파일은 커밋하지 않습니다.
+
+
+네이티브 llama.cpp 동등성 검사는 공유 라이브러리와 completion 도구를 만들고 서버와 예제를 끄므로 업스트림 통합 앱도 `LLAMA_BUILD_APP=OFF`로 비활성화합니다. 통합 앱은 이 구성에서 빌드하지 않는 서버/CLI 구현 라이브러리를 링크하기 때문입니다. 이 구성에 맞춰 prefix 캐시 키도 변경합니다.
+
+깊이 1 소스 체크아웃의 커밋 수가 1로 보고되지 않도록 저장소의 고정 빌드 번호와 커밋을 CMake에 명시적으로 전달합니다.
