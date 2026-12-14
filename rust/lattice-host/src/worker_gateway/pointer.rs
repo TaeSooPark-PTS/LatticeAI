@@ -11,7 +11,7 @@ use lattice_harness_api::ids::RunId;
 use lattice_harness_api::security::{AutonomyMode, PolicyEngine};
 use serde_json::{json, Value};
 
-use crate::settings::HarnessSettings;
+use crate::worker_gateway::settings::HarnessSettings;
 
 pub const POINTER_RUN_ID: &str = "pointer";
 

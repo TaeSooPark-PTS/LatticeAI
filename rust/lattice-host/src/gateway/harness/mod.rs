@@ -10,7 +10,7 @@ pub mod retrieval_models;
 pub mod run;
 pub mod setup_jobs;
 
-use lattice_harness_support::{memory, registry, summary, verifier};
+use crate::harness_support::{registry, resource_ledger, summary, verifier};
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -38,7 +38,7 @@ use media_runtime::{generation_enabled, MediaLoader, MediaRuntime, OnnxMediaLoad
 use retrieval_models::{BackendStatus, RetrievalModels};
 use setup_jobs::SetupJobs;
 
-use lattice_gateway_core::settings::{physical_memory_mb, HarnessSettings};
+use crate::worker_gateway::settings::{physical_memory_mb, HarnessSettings};
 
 pub struct HarnessRuntime {
     settings: HarnessSettings,
@@ -64,7 +64,7 @@ pub struct HarnessRuntime {
     /// Owns the HNSW consumer for the runtime's lifetime; the ledger only keeps a weak reference.
     _hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
     sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
-    memory_monitor: Arc<memory::MemoryMonitor>,
+    memory_monitor: Arc<resource_ledger::MemoryMonitor>,
     kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
     capability_store: Arc<lattice_harness::capability_store::CapabilityStore>,
     code_graph: Arc<TreeSitterCodeGraph>,
@@ -127,7 +127,7 @@ impl HarnessRuntime {
         let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
         let budget_plan = lattice_resource::MemoryBudgetPlan::from_host();
         let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
-        let memory_monitor = memory::MemoryMonitor::new(Arc::clone(&ledger));
+        let memory_monitor = resource_ledger::MemoryMonitor::new(Arc::clone(&ledger));
         let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
             Arc::new(lattice_retrieval_engine::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
@@ -209,7 +209,7 @@ impl HarnessRuntime {
         product: &OneDoorState,
         worker_origin: &str,
         client: reqwest::Client,
-        supervisor: Option<lattice_supervisor::Supervisor>,
+        supervisor: Option<crate::supervisor::Supervisor>,
     ) -> Self {
         let mut runtime = Self::assemble(
             HarnessSettings::new(&product.data_dir, &product.agent_root)
@@ -230,8 +230,9 @@ impl HarnessRuntime {
             .native_runtime
             .models
             .install_resource_port(runtime.ledger.clone());
-        let sqlite_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(memory::SqliteStoreConsumer::new(Arc::clone(&product.store)));
+        let sqlite_consumer: Arc<dyn lattice_resource::MemoryConsumer> = Arc::new(
+            resource_ledger::SqliteStoreConsumer::new(Arc::clone(&product.store)),
+        );
         runtime.ledger.register(&sqlite_consumer);
         runtime.sqlite_consumer = Some(sqlite_consumer);
         runtime.engines = engines::build_controller(
@@ -370,7 +371,7 @@ impl HarnessRuntime {
         Arc::clone(&self.ledger)
     }
 
-    pub fn memory_monitor(&self) -> Arc<memory::MemoryMonitor> {
+    pub fn memory_monitor(&self) -> Arc<resource_ledger::MemoryMonitor> {
         Arc::clone(&self.memory_monitor)
     }
 
@@ -431,7 +432,8 @@ impl HarnessRuntime {
     }
 
     pub async fn start_roles(&self) -> Vec<String> {
-        self.memory_monitor.start(memory::RECONCILE_INTERVAL);
+        self.memory_monitor
+            .start(resource_ledger::RECONCILE_INTERVAL);
         self.roles.start().await
     }
 

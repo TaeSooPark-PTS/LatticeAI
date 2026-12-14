@@ -240,7 +240,7 @@ pub async fn gateway_fallback(state: State<Arc<GatewayState>>, request: Request)
     if !state.allowlist().allows(request.method(), &path) {
         return not_found();
     }
-    if state.worker_mode() == lattice_supervisor::WorkerMode::Disabled {
+    if state.worker_mode() == crate::supervisor::WorkerMode::Disabled {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({"error": "worker_disabled"})),

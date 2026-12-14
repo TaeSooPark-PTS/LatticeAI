@@ -7,12 +7,12 @@ use axum::http::header::{CONTENT_LENGTH, HOST, LOCATION};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 
-use lattice_supervisor::proxy::*;
+use crate::supervisor::proxy::*;
 
 use super::GatewayState;
 
 pub fn worker_unavailable(state: &GatewayState, detail: String) -> Response {
-    let mut payload = lattice_supervisor::proxy::actionable_body(
+    let mut payload = crate::supervisor::proxy::actionable_body(
         "worker_unavailable",
         &lattice_harness_api::ActionableError::new(lattice_harness_api::ActionCode::BackendOffline)
             .with_detail(detail),

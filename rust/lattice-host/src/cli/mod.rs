@@ -120,7 +120,7 @@ impl Gateway {
                     .filter(|_| !explicit_target)
                     .map(|record| record.port.to_string())
             })
-            .unwrap_or_else(|| lattice_supervisor::DEFAULT_PORT.to_string());
+            .unwrap_or_else(|| lattice_host::supervisor::DEFAULT_PORT.to_string());
         let port = port
             .parse::<u16>()
             .ok()

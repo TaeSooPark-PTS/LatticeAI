@@ -5,5 +5,3 @@ pub mod params;
 pub mod pointer;
 pub mod runtime_api;
 pub mod settings;
-
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");

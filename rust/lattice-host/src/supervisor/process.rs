@@ -88,7 +88,7 @@ pub fn spawn_worker(
     dirs: WorkerDirs<'_>,
     probe: &dyn HostProbe,
     extra_env: &[(String, String)],
-    token: Option<&crate::WorkerToken>,
+    token: Option<&crate::supervisor::WorkerToken>,
 ) -> std::io::Result<Child> {
     let WorkerDirs {
         runtime: runtime_dir,
@@ -99,13 +99,13 @@ pub fn spawn_worker(
     for (key, value) in worker_env(command, port, gateway_port, runtime_dir, probe) {
         cmd.env(key, value);
     }
-    cmd.env(crate::WORKER_PORT_ENV, port.to_string());
+    cmd.env(crate::supervisor::WORKER_PORT_ENV, port.to_string());
     match token {
         Some(token) => {
-            cmd.env(crate::WORKER_TOKEN_ENV, token.expose());
+            cmd.env(crate::supervisor::WORKER_TOKEN_ENV, token.expose());
         }
         None => {
-            cmd.env_remove(crate::WORKER_TOKEN_ENV);
+            cmd.env_remove(crate::supervisor::WORKER_TOKEN_ENV);
         }
     }
     for (key, value) in extra_env {
@@ -172,9 +172,13 @@ mod tests {
                 .expect("test executable")
                 .to_string_lossy()
                 .into_owned(),
-            args: ["--exact", "process::tests::worker_fixture", "--nocapture"]
-                .map(str::to_string)
-                .into(),
+            args: [
+                "--exact",
+                "supervisor::process::tests::worker_fixture",
+                "--nocapture",
+            ]
+            .map(str::to_string)
+            .into(),
             cwd: None,
             python_root: None,
             origin: CommandOrigin::EnvOverride,

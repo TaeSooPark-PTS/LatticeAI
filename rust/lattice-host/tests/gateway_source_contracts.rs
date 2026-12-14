@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use lattice_gateway_core::allowlist::Allowlist;
+use lattice_host::worker_gateway::allowlist::Allowlist;
 
 const NOT_WORKER_CALLS: &[(&str, &str)] = &[
     (
@@ -70,7 +70,7 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
         "/worker/graph/mutate",
-        "lattice-gateway-core/src/allowlist.rs",
+        "lattice-host/src/worker_gateway/allowlist.rs",
         "the retired graph-write seam, named only by the proxy allowlist's own \
          unit test, which asserts this path is NOT forwarded. Keeping one \
          negative assertion is what stops it being quietly re-allowlisted; no \
@@ -78,7 +78,7 @@ const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     ),
     (
         "/worker/multimodal/describe",
-        "lattice-gateway-core/src/allowlist.rs",
+        "lattice-host/src/worker_gateway/allowlist.rs",
         "the image-describe compute seam, deleted in v11.8.0 for having no \
          caller. Named only by the proxy allowlist's own unit test, which \
          asserts it is NOT forwarded — same reason as the line above: an \

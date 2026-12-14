@@ -2866,7 +2866,6 @@ dependencies = [
  "lattice-auth",
  "lattice-host",
  "lattice-jobs",
- "lattice-supervisor",
  "plist",
  "reqwest",
  "serde",
@@ -3127,34 +3126,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-gateway-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "futures-core",
- "http-body",
- "lattice-agent",
- "lattice-auth",
- "lattice-backends",
- "lattice-base",
- "lattice-computer",
- "lattice-extract",
- "lattice-governance-core",
- "lattice-harness",
- "lattice-harness-api",
- "lattice-ingest-core",
- "lattice-resource",
- "lattice-retrieval-engine",
- "lattice-sys",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tower",
-]
-
-[[package]]
 name = "lattice-governance-core"
 version = "15.8.0"
 dependencies = [
@@ -3196,22 +3167,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-harness-support"
-version = "15.8.0"
-dependencies = [
- "lattice-agent",
- "lattice-base",
- "lattice-harness",
- "lattice-harness-api",
- "lattice-ipc",
- "lattice-resource",
- "lattice-store",
- "lattice-sys",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "lattice-hnsw"
 version = "15.8.0"
 dependencies = [
@@ -3226,6 +3181,8 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "futures-core",
+ "getrandom 0.4.3",
+ "http-body",
  "lattice-agent",
  "lattice-api-brain",
  "lattice-api-memory",
@@ -3238,15 +3195,14 @@ dependencies = [
  "lattice-computer",
  "lattice-core",
  "lattice-extract",
- "lattice-gateway-core",
  "lattice-governance-core",
  "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
- "lattice-harness-support",
  "lattice-hnsw",
  "lattice-inference",
  "lattice-ingest",
+ "lattice-ingest-core",
  "lattice-ipc",
  "lattice-ipc-proto",
  "lattice-jobs",
@@ -3264,7 +3220,8 @@ dependencies = [
  "lattice-retrieval-state",
  "lattice-sandbox",
  "lattice-store",
- "lattice-supervisor",
+ "lattice-sys",
+ "libc",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3689,22 +3646,6 @@ dependencies = [
  "lattice-base",
  "rusqlite",
  "tokio",
-]
-
-[[package]]
-name = "lattice-supervisor"
-version = "15.8.0"
-dependencies = [
- "axum",
- "getrandom 0.4.3",
- "lattice-harness-api",
- "lattice-inference",
- "libc",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -9,7 +9,7 @@ use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
-use crate::proxy::{forwardable_headers, rewrite_location, target_url};
+use crate::supervisor::proxy::{forwardable_headers, rewrite_location, target_url};
 
 use super::{proxy_client, HostProbe, Supervisor, SupervisorError};
 
@@ -73,7 +73,7 @@ async fn forward(State(state): State<LazyWorker>, request: Request) -> Response 
     if let Err(error) = supervisor.ensure_worker().await {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(crate::proxy::actionable_body(
+            Json(crate::supervisor::proxy::actionable_body(
                 "worker_unavailable",
                 &lattice_harness_api::ActionableError::new(
                     lattice_harness_api::ActionCode::BackendOffline,

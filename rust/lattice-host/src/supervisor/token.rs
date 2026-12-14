@@ -57,7 +57,7 @@ impl WorkerToken {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::StaticProbe;
+    use crate::supervisor::StaticProbe;
 
     #[test]
     fn a_generated_token_is_long_random_and_redacted() {

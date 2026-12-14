@@ -5,7 +5,7 @@ use std::sync::Arc;
 use lattice_host::gateway::{
     bind_gateway, ensure_bind_allowed, mounts, serve_gateway_with_auth_guard, GatewayState,
 };
-use lattice_supervisor::{
+use lattice_host::supervisor::{
     find_free_port, preferred_port, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig,
     SystemProbe, WorkerMode, DEFAULT_PORT, DEFAULT_SCAN_ATTEMPTS,
 };
@@ -251,7 +251,7 @@ async fn run(options: Options) -> Result<(), String> {
     } else {
         Arc::new(EnvOverlayProbe::new(Arc::new(SystemProbe), env_overrides))
     };
-    let home = lattice_supervisor::worker_env::ltcai_home(&*probe);
+    let home = lattice_host::supervisor::worker_env::ltcai_home(&*probe);
     let log_path =
         lattice_host::logging::init(lattice_host::logging::log_dir(home.as_deref()).as_deref());
     ensure_supported_storage_engine(&*probe)?;
@@ -314,7 +314,7 @@ async fn run(options: Options) -> Result<(), String> {
     log(&format!(
         "serving {} product routes natively; {} paths proxy to the worker",
         lattice_host::gateway::product::mounted_route_count(),
-        lattice_gateway_core::allowlist::Allowlist::shared().len(),
+        lattice_host::worker_gateway::allowlist::Allowlist::shared().len(),
     ));
 
     let product = state
@@ -460,7 +460,7 @@ pub async fn entry(args: Vec<String>) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_supervisor::StaticProbe;
+    use lattice_host::supervisor::StaticProbe;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

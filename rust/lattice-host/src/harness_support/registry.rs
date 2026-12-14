@@ -14,9 +14,9 @@ use lattice_agent::surface::worker::WorkerClient;
 use lattice_agent::tools::catalog::ToolCatalog;
 use lattice_ipc::IpcClient;
 
-use crate::catalog_tools::catalog_tools;
-use crate::native::NativeTool;
-use crate::role_tools::{RoleTool, RoleToolKind};
+use crate::harness_support::catalog_tools::catalog_tools;
+use crate::harness_support::native::NativeTool;
+use crate::harness_support::role_tools::{RoleTool, RoleToolKind};
 
 pub trait RegistryHost {
     fn workspace_root(&self) -> &std::path::Path;

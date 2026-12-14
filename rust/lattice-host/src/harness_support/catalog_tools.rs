@@ -10,7 +10,7 @@ use lattice_harness_api::tool::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
-use crate::native::{parameters, render_value};
+use crate::harness_support::native::{parameters, render_value};
 
 pub struct CatalogTool {
     entry: CatalogEntry,

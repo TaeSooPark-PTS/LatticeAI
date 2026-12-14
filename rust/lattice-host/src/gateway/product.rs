@@ -435,7 +435,7 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
-    let chat = match chat_inference(lattice_gateway_core::settings::flag_from_env()) {
+    let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,
     };

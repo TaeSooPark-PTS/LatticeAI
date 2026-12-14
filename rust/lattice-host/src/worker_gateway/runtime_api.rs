@@ -90,7 +90,8 @@ impl NativeRuntime {
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(data_dir);
         let env: SharedEnv = Arc::new(|name| std::env::var(name).ok());
-        let ram_bytes = Some(crate::settings::physical_memory_mb().saturating_mul(1024 * 1024));
+        let ram_bytes =
+            Some(crate::worker_gateway::settings::physical_memory_mb().saturating_mul(1024 * 1024));
         let host = HostFacts::current(ram_bytes);
         let token: Arc<str> = worker_token
             .unwrap_or_else(|| std::env::var(WORKER_TOKEN_ENV).unwrap_or_default().into());
@@ -107,7 +108,7 @@ impl NativeRuntime {
             client,
             mlx,
         ));
-        if crate::settings::flag_from_env() {
+        if crate::worker_gateway::settings::flag_from_env() {
             install_runtime_gateway_with_data_dir(&models, Some(&capability_dir));
         }
         Self {
@@ -365,9 +366,12 @@ mod tests {
         let state = test_state(dir.path());
         assert_eq!(
             state.models.inference_installed(),
-            crate::settings::flag_from_env()
+            crate::worker_gateway::settings::flag_from_env()
         );
-        assert!(!install_runtime_gateway(&state.models) || !crate::settings::flag_from_env());
+        assert!(
+            !install_runtime_gateway(&state.models)
+                || !crate::worker_gateway::settings::flag_from_env()
+        );
         assert!(state.models.inference_installed());
     }
     use lattice_auth::AuthConfig;
