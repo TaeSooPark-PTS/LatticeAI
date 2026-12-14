@@ -3,7 +3,7 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 
-use lattice_retrieval_state::shared::{body_str, body_str_list, json_body, ok_json, BrainState};
+use lattice_search::state::shared::{body_str, body_str_list, json_body, ok_json, BrainState};
 
 use super::service;
 

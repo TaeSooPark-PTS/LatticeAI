@@ -3,9 +3,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 
-use lattice_retrieval_state::shared::{
-    message_response, missing_query, ok_json, BrainState, Query,
-};
+use lattice_search::state::shared::{message_response, missing_query, ok_json, BrainState, Query};
 
 use super::pytime;
 use super::service;
@@ -35,7 +33,7 @@ fn authenticate(
     headers: &axum::http::HeaderMap,
     query: Option<&str>,
 ) -> Result<Caller, Response> {
-    let lang = lattice_retrieval_state::shared::lang_of(headers);
+    let lang = lattice_search::state::shared::lang_of(headers);
     let identity = state.require_user(headers)?;
     let scope = state.gate_read(headers, query, &identity.email)?;
     Ok(Caller {

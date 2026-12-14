@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use lattice_base::extract_types::ConceptSpec;
-use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::viewer_scope::workspace_scope;
-use lattice_core::LocalEmbeddingModel;
+use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::viewer_scope::workspace_scope;
+use lattice_knowledge::LocalEmbeddingModel;
 use lattice_retrieval::knowledge_graph_api::{
     filter_scoped, list_documents, neighbors, scoped_documents,
 };
-use lattice_retrieval_engine::bm25::{bm25f_search, Bm25fParams};
-use lattice_retrieval_engine::service::Scope;
-use lattice_retrieval_engine::vector_alignment::{
+use lattice_search::bm25::{bm25f_search, Bm25fParams};
+use lattice_search::service::Scope;
+use lattice_search::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
 use lattice_store::Store;

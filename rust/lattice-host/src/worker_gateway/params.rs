@@ -103,9 +103,9 @@ impl SearchParams {
 
     pub fn temporal_ranking(
         &self,
-    ) -> Result<Option<lattice_retrieval_engine::temporal::TemporalRanking>, ParamError> {
-        lattice_retrieval_engine::temporal::ranking_from_lookup(|key| {
-            lattice_retrieval_engine::temporal::TEMPORAL_PARAM_KEYS
+    ) -> Result<Option<lattice_search::temporal::TemporalRanking>, ParamError> {
+        lattice_search::temporal::ranking_from_lookup(|key| {
+            lattice_search::temporal::TEMPORAL_PARAM_KEYS
                 .iter()
                 .find(|known| **known == key)
                 .and_then(|known| self.first(&[known]))

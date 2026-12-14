@@ -1,6 +1,6 @@
 use lattice_base::runtime::sha256_text;
-use lattice_core::graph_write::types::{ChunkPiece, EdgeSpec, StructureChild};
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::{ChunkPiece, EdgeSpec, StructureChild};
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_store::CoreError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -509,7 +509,7 @@ pub fn persist_structure_and_multimodal_overlay(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_core::graph_write::types::IngestFileRequest;
+    use lattice_knowledge::graph_write::types::IngestFileRequest;
 
     struct StubLocalOcr;
 

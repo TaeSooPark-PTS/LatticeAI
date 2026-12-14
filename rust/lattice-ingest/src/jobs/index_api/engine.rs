@@ -1,7 +1,7 @@
-use lattice_core::embed_http::Embedder;
-use lattice_core::graph_write::types::SuppliedVector;
-use lattice_core::graph_write::{Clock, GraphWriter, SystemClock};
-use lattice_core::text_models::{TextModels, TextPurpose};
+use lattice_knowledge::embed_http::Embedder;
+use lattice_knowledge::graph_write::types::SuppliedVector;
+use lattice_knowledge::graph_write::{Clock, GraphWriter, SystemClock};
+use lattice_knowledge::text_models::{TextModels, TextPurpose};
 
 use super::status;
 
@@ -391,7 +391,7 @@ fn embed_items_on(
             }) {
                 for row in rows.flatten() {
                     let text = lattice_base::pytext::clean_text(
-                        &lattice_core::graph_write::chunk_parents::chunk_index_text_json(
+                        &lattice_knowledge::graph_write::chunk_parents::chunk_index_text_json(
                             row.1.as_deref().unwrap_or(""),
                             row.2.as_deref(),
                         ),

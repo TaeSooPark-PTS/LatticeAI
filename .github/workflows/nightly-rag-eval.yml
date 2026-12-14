@@ -40,7 +40,7 @@ jobs:
         env:
           LATTICE_CHAT_EVAL_REPORT: ${{ github.workspace }}/chat_retrieval_report.json
         run: |
-          cargo test --release -p lattice-retrieval-eval --test neural_rag_eval \
+          cargo test --release -p lattice-search --features eval --test neural_rag_eval \
             the_chat_retriever_report_is_written_for_the_nightly_workflow -- --ignored --exact
 
       - name: Install the SHA-256 pinned embedder and reranker

@@ -42,7 +42,7 @@ External paths include:
   a cloud path is configured and the escalation policy (or an explicit
   `/cloud` prefix) uses it. Default is local. Sensitive/private nodes and secret
   files are filtered, PII and secret-like strings are redacted before egress
-  (`lattice-core::redact`), and every cloud turn writes a shape-only egress
+  (`lattice-base::redact`), and every cloud turn writes a shape-only egress
   audit (provider / model / reason, never content).
   Knowledge extracted from a cloud answer is staged as a Review Center
   `kg_cloud_expansion` proposal — it is not written to the graph until a

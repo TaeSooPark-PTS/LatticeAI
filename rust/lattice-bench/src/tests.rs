@@ -2,7 +2,7 @@ use super::*;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_ingest_pipeline::chunk::ChunkingConfig;
 use lattice_ingest_pipeline::chunk_pieces::chunk_set_with;
-use lattice_retrieval_engine::bm25::Bm25fParams;
+use lattice_search::bm25::Bm25fParams;
 
 #[test]
 fn the_corpus_answers_the_benchmark_query() {

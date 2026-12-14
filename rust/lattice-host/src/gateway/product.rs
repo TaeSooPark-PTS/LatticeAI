@@ -269,7 +269,7 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
-    portability_state.on_database_restored = Some(Arc::new(lattice_hnsw::invalidate_db));
+    portability_state.on_database_restored = Some(Arc::new(lattice_search::hnsw::invalidate_db));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
@@ -388,7 +388,7 @@ fn knowledge_router_with_files(
     let auth = || Arc::clone(&state.auth);
     let store = Some(Arc::clone(&state.store));
 
-    let brain = lattice_retrieval_state::BrainState::new(
+    let brain = lattice_search::state::BrainState::new(
         auth(),
         state.config.clone(),
         Arc::clone(&state.store),

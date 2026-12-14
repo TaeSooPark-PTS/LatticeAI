@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_platform::portability::{self, PortabilityState};
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
@@ -267,17 +267,24 @@ async fn replace_archives_carry_ledgers_and_sidecar_databases() {
     node.sql("INSERT INTO nodes VALUES ('kept','Concept','kept',NULL,'{}','{}','t','t')");
     node.store
         .with_write_conn(|conn| {
-            let model = lattice_core::scenario::CostModel {
+            let model = lattice_knowledge::scenario::CostModel {
                 id: "A".into(),
                 label: "A".into(),
-                fixed: lattice_core::numeric::Decimal::from_int(100),
-                per_unit: lattice_core::numeric::Decimal::from_int(1),
+                fixed: lattice_knowledge::numeric::Decimal::from_int(100),
+                per_unit: lattice_knowledge::numeric::Decimal::from_int(1),
                 currency: "KRW".into(),
                 unit: "ea".into(),
                 evidence: Vec::new(),
             };
-            lattice_core::scenario_store::save_scenario(conn, "personal", "me", "Q1", &[model], &[])
-                .map(|_| ())
+            lattice_knowledge::scenario_store::save_scenario(
+                conn,
+                "personal",
+                "me",
+                "Q1",
+                &[model],
+                &[],
+            )
+            .map(|_| ())
         })
         .unwrap();
     let memory = node.path().join("harness_memory.sqlite");

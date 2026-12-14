@@ -9,10 +9,10 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::graph_write::types::IngestContentRequest;
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_knowledge::graph_write::types::IngestContentRequest;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 use lattice_store::{tables, RuntimeConfig};
 use serde_json::{json, Map, Value};
 

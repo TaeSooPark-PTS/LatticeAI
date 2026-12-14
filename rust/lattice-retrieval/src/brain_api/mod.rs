@@ -1,6 +1,6 @@
 pub mod communities;
 pub mod consistency;
-use lattice_retrieval_state::desk;
+use lattice_search::state::desk;
 pub mod digest;
 pub mod extensions;
 pub mod health;
@@ -20,7 +20,7 @@ use axum::response::Response;
 use lattice_store::CoreError;
 use serde_json::{json, Value};
 
-use lattice_retrieval_state::shared::{detail_response, BrainState};
+use lattice_search::state::shared::{detail_response, BrainState};
 
 fn auth_scope(
     state: &BrainState,

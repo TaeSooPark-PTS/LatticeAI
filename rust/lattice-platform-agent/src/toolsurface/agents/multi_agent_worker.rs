@@ -146,7 +146,7 @@ fn failure(mode: RoleMode, summary: impl Into<String>) -> RoleOutput {
 }
 
 fn source_support(goal: &str, source: &str, answer: &str) -> Option<String> {
-    use lattice_retrieval_engine::grounding::{verify_grounding_and_abstention, EvidencePassage};
+    use lattice_search::grounding::{verify_grounding_and_abstention, EvidencePassage};
     if source.trim().is_empty() || answer.trim().is_empty() {
         return None;
     }

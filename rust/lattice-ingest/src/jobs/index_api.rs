@@ -9,9 +9,9 @@ use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
-use lattice_core::graph_write::types::RebuildRequest;
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
+use lattice_knowledge::graph_write::types::RebuildRequest;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::CoreError;
 use lattice_store::{RuntimeConfig, Store};
@@ -331,7 +331,7 @@ mod tests {
     };
     use super::*;
     use lattice_base::pytext::clean_text;
-    use lattice_core::LocalEmbeddingModel;
+    use lattice_knowledge::LocalEmbeddingModel;
     use rusqlite::Connection;
     use serde_json::{json, Value};
 

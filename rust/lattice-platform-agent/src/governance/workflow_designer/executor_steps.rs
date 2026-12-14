@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use lattice_core::graph_write::types::IngestEventRequest;
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::IngestEventRequest;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_store::tables::GRAPH_DB;
 use serde_json::{json, Map, Value};
 

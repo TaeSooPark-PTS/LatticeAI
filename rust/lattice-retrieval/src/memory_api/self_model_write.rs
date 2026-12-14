@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fancy_regex::Regex;
-use lattice_core::graph_write::types::{EdgeSpec, NodeSpec};
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::{EdgeSpec, NodeSpec};
+use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use lattice_retrieval_engine::self_model::{kind_label, SELF_ID_PREFIX, SELF_ROOT_ID};
-use lattice_retrieval_state::desk;
-use lattice_retrieval_state::shared::{BrainState, SeamRefusal, WRITE_ENGINE_UNCONFIGURED};
+use lattice_search::self_model::{kind_label, SELF_ID_PREFIX, SELF_ROOT_ID};
+use lattice_search::state::desk;
+use lattice_search::state::shared::{BrainState, SeamRefusal, WRITE_ENGINE_UNCONFIGURED};
 
 pub const SELF_MODEL_KIND: &str = "self_model_fact";
 

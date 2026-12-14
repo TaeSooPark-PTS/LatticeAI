@@ -42,8 +42,8 @@
 | 진입점과 수명 주기 | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` | 호스트는 조립, 게이트웨이는 HTTP 변환, 감독자는 프로세스 생명주기를 맡는다 |
 | 공통 기반 | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` | 공통 타입·저장·전송·쓰기 정제·문법 처리를 분리하고 제품 정책이 아래 계층으로 퍼지는 것을 막는다 |
 | 신원과 정책 | `lattice-auth`, `lattice-audit`, `lattice-governance-core` | 검증한 신원, 결정 사유, 감사 이벤트를 같은 실행 ID로 연결한다 |
-| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
-| 검색과 지식 API | `lattice-retrieval`, `lattice-retrieval-engine`, `lattice-retrieval-state`, `lattice-api-brain`, `lattice-api-memory`, `lattice-retrieval-eval`, `lattice-hnsw` | HTTP와 검색 알고리즘을 분리하고 제품의 검색 경로로 품질을 측정한다 |
+| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-knowledge`, `lattice-knowledge`, `lattice-jobs` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
+| 검색과 지식 API | `lattice-retrieval`, `lattice-search`, `lattice-search`, `lattice-api-brain`, `lattice-api-memory`, `lattice-search`, `lattice-search` | HTTP와 검색 알고리즘을 분리하고 제품의 검색 경로로 품질을 측정한다 |
 | 대화와 산출물 | `lattice-chat`, `lattice-chat-core`, `lattice-render` | 대화 흐름, 전송 계약, 문서 생성 사이에 출처와 계산 근거를 유지한다 |
 | 에이전트와 하네스 | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` | 실행 판단과 파싱을 분리하고 공통 계약에 맞춰 도구를 주입한다 |
 | 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
@@ -140,7 +140,7 @@
 1. `rust/lattice-ingest-pipeline/src/parse/hwp.rs`와 `rust/lattice-ingest-pipeline/src/parse/hwpx.rs`에 합성 문서 묶음을 추가한다. 압축 HWP 5.0, 여러 구역, 한글 자모·한자·이모지, 병합 셀, 암호화·손상 문서, 한도 직전·일치·초과를 포함한다. 미지원·오류·부분 추출을 구별하고 `truncated`를 마지막 화면까지 전달한다. 압축 해제 누적량과 최대 메모리를 기록한다.
 2. `rust/lattice-ingest-pipeline/src/document_structure.rs`에서 문단·표·행·셀·PDF 쪽·OCR 여부를 근거 위치로 보존한다. OCR 공급자가 없을 때 스캔 쪽은 ‘인식 필요’로 남긴다. `rust/fuzz/fuzz_targets/`의 기존 모델 입력 시험에 문서 파서 대상도 추가한다. 원본 기밀 자료는 저장소에 넣지 않는다.
 3. `rust/lattice-ingest-pipeline/src/incremental_watch.rs`, `rust/lattice-ingest-pipeline/src/incremental_sync/`, `rust/lattice-ingest/src/local_files_api/jobs_checkpoint.rs`에서 표 한 셀 변경, 이름 변경, 중단 후 재개를 재현한다. 변경되지 않은 청크의 재임베딩 수와 중복 노드는 0을 목표로 한다. 사라진 파일 정리는 사용자 확인 후에만 적용한다.
-4. 모든 영속 변경은 `rust/lattice-core/src/graph_write/`의 단일 `GraphWriter`로 보낸다. `rust/lattice-core/src/viewer_scope.rs`에서 본문과 구조 노드의 공개 범위가 같아야 한다. `rust/lattice-core/src/temporal.rs`와 `rust/lattice-core/src/entity_resolution.rs`에서 유효 시점·기록 시점, 별칭 병합 및 `rollback_entity_consolidation` 전후의 조회 결과를 비교한다.
+4. 모든 영속 변경은 `rust/lattice-knowledge/src/graph_write/`의 단일 `GraphWriter`로 보낸다. `rust/lattice-knowledge/src/viewer_scope.rs`에서 본문과 구조 노드의 공개 범위가 같아야 한다. `rust/lattice-knowledge/src/temporal.rs`와 `rust/lattice-knowledge/src/entity_resolution.rs`에서 유효 시점·기록 시점, 별칭 병합 및 `rollback_entity_consolidation` 전후의 조회 결과를 비교한다.
 
 ### 5.2 검색 평가를 두 경로로 운영한다
 
@@ -155,8 +155,8 @@
 | 상충 자료 32건 Recall@5 | 0.890625 | 0.93 이상을 개선 목표로 둔다 |
 | 모호한 질문 32건 MRR | 0.760417 | 0.80 이상을 개선 목표로 둔다 |
 
-- **PR과 야간 기준선** · `rust/lattice-retrieval-eval/src/rag_eval_chat.rs`로 제품 경로를 측정하고 `rust/lattice-retrieval-eval/src/rag_eval_grounded.rs`에서 검색, 주장별 근거, 답변 보류를 따로 검사한다. 먼저 상충 자료의 누락 문서와 모호한 질의의 첫 정답 순위를 추적한다. `rust/lattice-retrieval-engine/src/bm25/fusion.rs`, `rust/lattice-retrieval-engine/src/rerank.rs`, `rust/lattice-retrieval-engine/src/grounding.rs`를 한 번에 하나씩 바꾼다. 정답 데이터와 순위 변경을 같은 PR에서 조정하지 않는다.
-- **신경망 실험** · `rust/lattice-retrieval-eval/src/rag_eval_dataset.rs`의 임베딩 주입 함수와 `rust/lattice-retrieval-eval/tests/neural_rag_eval.rs`의 무시된 시험을 연결한다. 시험 설명에 있는 `scripts/run_neural_retrieval_eval.py`는 현재 트리에 없다. Rust 평가용 실행기를 추가해 입력 추출 → 사전 검증한 ONNX 모델로 벡터 생성 → 후보 저장 → 재순위화 → 비교 보고 순으로 실행한다. `LATTICE_NEURAL_EVAL_DIR`에서 `embeddings.json`, `candidates.json`, `rerank_scores.json`을 교환한다. 모델 해시·차원·장비·데이터 버전·시간 모드별로 구분한다.
+- **PR과 야간 기준선** · `rust/lattice-search/src/eval/rag_eval_chat.rs`로 제품 경로를 측정하고 `rust/lattice-search/src/eval/rag_eval_grounded.rs`에서 검색, 주장별 근거, 답변 보류를 따로 검사한다. 먼저 상충 자료의 누락 문서와 모호한 질의의 첫 정답 순위를 추적한다. `rust/lattice-search/src/bm25/fusion.rs`, `rust/lattice-search/src/rerank.rs`, `rust/lattice-search/src/grounding.rs`를 한 번에 하나씩 바꾼다. 정답 데이터와 순위 변경을 같은 PR에서 조정하지 않는다.
+- **신경망 실험** · `rust/lattice-search/src/eval/rag_eval_dataset.rs`의 임베딩 주입 함수와 `rust/lattice-search/tests/neural_rag_eval.rs`의 무시된 시험을 연결한다. 시험 설명에 있는 `scripts/run_neural_retrieval_eval.py`는 현재 트리에 없다. Rust 평가용 실행기를 추가해 입력 추출 → 사전 검증한 ONNX 모델로 벡터 생성 → 후보 저장 → 재순위화 → 비교 보고 순으로 실행한다. `LATTICE_NEURAL_EVAL_DIR`에서 `embeddings.json`, `candidates.json`, `rerank_scores.json`을 교환한다. 모델 해시·차원·장비·데이터 버전·시간 모드별로 구분한다.
 - **운영 전환** · 격리된 실행기에서 14회 연속 유효한 보고서를 모은 뒤 별도 임계치를 정한다. 장비 미배정, 모델 누락, 성능 미달을 구분한다. 질의 시 모델을 내려받지 않는다. 모델·차원이 달라지면 새 인덱스를 별도로 만들고 재검증한 후 전환한다. 실패하면 기존 인덱스와 키워드 검색을 유지한다.
 
 ### 5.3 검토·재실행·백업을 한 번에 시험한다
@@ -173,8 +173,8 @@
 |---|---|---|
 | 첫 실행과 가져오기 | `frontend/src/AppRouteView.tsx`, `frontend/src/features/capture/ImportPanel.tsx`, `frontend/src/features/capture/CaptureStatusPanels.tsx` | 모델 없이도 샘플을 가져와 키워드로 찾는다. 모델과 OCR이 필요한 시점만 설명하고, 잘린 범위·재개 위치·공개 범위를 보인다 |
 | 출처 검증 | `frontend/src/features/evidence/SourceFeedback.tsx`, `frontend/src/features/capture/DocumentLibrary.tsx`, `rust/lattice-api-brain/src/evidence_api/` | 주장 → 표의 행·셀 또는 PDF 쪽 → 원문으로 이동하고 뒤로 가면 이전 질문과 초점을 복구한다. 상충과 근거 부족을 구분한다 |
-| 규칙 학습 | `frontend/src/features/act/TaughtTaskStudio.tsx`, `rust/lattice-api-brain/src/brain_api/task_specs.rs`, `rust/lattice-core/src/task_spec/draft.rs`, `rust/lattice-core/src/task_spec/adjudicate.rs` | 소유자 교정 전후와 실패 사례를 나란히 보인다. 문서 속 지시문은 규칙으로 채택하지 않는다. 근거가 없는 필드는 미결로 남긴다. 시험 통과 후 활성화하며 되돌리면 이전 스킬을 다시 투영한다 |
-| 가정 분석과 내보내기 | `frontend/src/features/act/WhatIfPanel.tsx`, `rust/lattice-api-brain/src/brain_api/whatif.rs`, `rust/lattice-core/src/numeric.rs`, `rust/lattice-render/src/xlsx.rs` | 만·억 단위와 회계 음수를 정확한 소수로 처리한다. 다른 통화는 보류한다. 계산 영수증, 저장한 시나리오, 화면과 XLSX의 값을 대조한다. 가정이 사실 그래프에 섞이지 않는다 |
+| 규칙 학습 | `frontend/src/features/act/TaughtTaskStudio.tsx`, `rust/lattice-api-brain/src/brain_api/task_specs.rs`, `rust/lattice-knowledge/src/task_spec/draft.rs`, `rust/lattice-knowledge/src/task_spec/adjudicate.rs` | 소유자 교정 전후와 실패 사례를 나란히 보인다. 문서 속 지시문은 규칙으로 채택하지 않는다. 근거가 없는 필드는 미결로 남긴다. 시험 통과 후 활성화하며 되돌리면 이전 스킬을 다시 투영한다 |
+| 가정 분석과 내보내기 | `frontend/src/features/act/WhatIfPanel.tsx`, `rust/lattice-api-brain/src/brain_api/whatif.rs`, `rust/lattice-knowledge/src/numeric.rs`, `rust/lattice-render/src/xlsx.rs` | 만·억 단위와 회계 음수를 정확한 소수로 처리한다. 다른 통화는 보류한다. 계산 영수증, 저장한 시나리오, 화면과 XLSX의 값을 대조한다. 가정이 사실 그래프에 섞이지 않는다 |
 | 승인과 재개 | `frontend/src/features/act/RunInspector.tsx`, `frontend/src/features/act/StepTimeline.tsx`, `frontend/src/features/review/ReviewCard.tsx` | 실제·모의·검토 필요 상태, 승인할 변경 내역, 중지와 복구 지점을 표시한다. 기존 파일은 `rust/lattice-platform/src/governance/change_proposals.rs`에서 승인한 차이만 반영한다. 앱 재시작 뒤 중복 쓰기가 없어야 한다 |
 | 네트워크 선택 | `frontend/src/components/NetworkBoundaryPanel.tsx`, `frontend/src/components/CloudProviderConfigForm.tsx` | 로컬 전용 여부, 저장 위치, 연결 확인과 비용 발생 가능성을 구분한다. 키를 다시 표시하지 않는다 |
 
@@ -206,7 +206,7 @@ React 19와 Vite 기반 화면은 `frontend/src/App.tsx`와 지연 로딩 경계
 |---|---|---|
 | 조직용 PostgreSQL·pgvector | 두 조직 이상이 다중 노드 쓰기를 요구하고 SQLite 병목을 재현 | `rust/lattice-platform/src/portability/postgres.rs`는 현재 계획만 반환한다. `.github/workflows/postgres-integration.yml`은 수동으로 Rust 계획 검증을 실행한다. 이후 사본에 단방향 내보내기, 행·권한·시점·검색 대조, 복구 훈련 순으로 진행한다. 동등성을 증명하기 전에는 SQLite 단일 쓰기를 유지한다 |
 | Windows·Linux 기기 조작 | 지원 요청과 전용 OS 시험 장비를 확보 | `rust/lattice-computer/src/stub.rs`, `rust/lattice-computer/src/permissions.rs`, `rust/lattice-computer/src/kill_switch.rs`를 기준으로 권한 표시와 즉시 중지부터 검증한다. 승인, 민감 화면 보호, 권한 철회가 불완전하면 미지원 상태를 유지한다 |
-| 디스크 기반 int8 인덱스 | 10만·100만 벡터에서 메모리 초과가 반복 | `rust/lattice-hnsw/src/snapshot.rs`와 `rust/lattice-retrieval-engine/src/vector.rs`에서 brute·HNSW와 동일 질의로 비교한다. 기존 인덱스를 보존하고 새 형식은 별도 파일로 쓴다. RSS 25% 이상 절감, Recall@10 하락 0.01 이내, p95 지연 악화 10% 이내를 동시에 달성해야 한다 |
+| 디스크 기반 int8 인덱스 | 10만·100만 벡터에서 메모리 초과가 반복 | `rust/lattice-search/src/hnsw/snapshot.rs`와 `rust/lattice-search/src/vector.rs`에서 brute·HNSW와 동일 질의로 비교한다. 기존 인덱스를 보존하고 새 형식은 별도 파일로 쓴다. RSS 25% 이상 절감, Recall@10 하락 0.01 이내, p95 지연 악화 10% 이내를 동시에 달성해야 한다 |
 
 세 후보 모두 조건을 충족하지 않으면 M2의 상충 자료 검색과 M4의 취소 안정성에 투자한다. 기본 로컬 저장, 명시적 클라우드 선택, 외부 서비스의 로컬 내보내기 기반 연동은 유지한다.
 
@@ -245,7 +245,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo test --locked -p lattice-host --test roadmap_section16_suite
 LATTICE_CHAT_EVAL_REPORT="$PWD/target/chat_retrieval_report.json" \
-  cargo test --locked --release -p lattice-retrieval-eval --test neural_rag_eval \
+  cargo test --locked --release -p lattice-search --features eval --test neural_rag_eval \
   the_chat_retriever_report_is_written_for_the_nightly_workflow -- --ignored --exact
 ```
 

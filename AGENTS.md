@@ -103,7 +103,7 @@ Only these exceptions are allowed.
 
 - Allow additive creates. Autonomous edits or deletions of existing user files require
   a `change_proposal`. Apply exactly the reviewed change only after approval.
-- In `rust/lattice-core/src/task_spec/` only owners edit taught specs. Models may propose
+- In `rust/lattice-knowledge/src/task_spec/` only owners edit taught specs. Models may propose
   rules. Activate revisions only after trial cases pass and pin each run to its revision.
 - Rollback restores the prior active revision and reprojects `skill.*` under `data_dir/task_skills`.
   Installed skills win name collisions in the agent catalog, harness registry and MCP.

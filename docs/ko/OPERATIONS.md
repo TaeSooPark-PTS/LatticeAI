@@ -241,7 +241,7 @@ pip install --upgrade ltcai
   있을 때만 허용됩니다. 지식 노드는 `KnowledgeLifecycleState`(`active`,
   `superseded`, `deprecated`, `disputed`, `pending_verification`)를 추적하며
   기본 검색에서는 `superseded`/`deprecated` 노드를 제외합니다.
-- **임베딩 계약 및 인제스트 상태**: Rust(`lattice_core::embeddings`)가 `EmbeddingIndexContract`
+- **임베딩 계약 및 인제스트 상태**: Rust(`lattice_knowledge::embeddings`)가 `EmbeddingIndexContract`
   (`provider`, `model_id`, `model_revision`, `dimension`, `normalization`,
   `passage_mode`, `query_mode`, `index_version`, `grade`, `semantic`)를 소유합니다.
   계약이 불일치하거나 인덱스 재구축이 필요하면 `IngestStatus::ReindexRequired`

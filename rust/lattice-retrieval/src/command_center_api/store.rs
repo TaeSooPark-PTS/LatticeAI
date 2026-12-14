@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use lattice_retrieval_engine::shape::{py_str, truthy};
-use lattice_retrieval_state::wsos;
+use lattice_search::shape::{py_str, truthy};
+use lattice_search::state::wsos;
 
 const LAST_NOISE_CURATE_KEY: &str = "last_noise_curate_at";
 

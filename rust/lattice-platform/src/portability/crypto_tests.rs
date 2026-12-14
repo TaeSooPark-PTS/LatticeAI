@@ -152,14 +152,14 @@ fn preflight_rejects_entry_count_and_declared_expansion_limits() {
     assert!(open_zip(file).unwrap_err().contains("entry limit"));
     let mut budget = ArchiveBudget::default();
     assert!(budget
-        .add_entry(lattice_core::archive_limits::MAX_ENTRY_BYTES + 1)
+        .add_entry(lattice_knowledge::archive_limits::MAX_ENTRY_BYTES + 1)
         .is_err());
     let mut budget = ArchiveBudget::default();
     for _ in 0..2 {
         budget
-            .add_entry(lattice_core::archive_limits::MAX_ENTRY_BYTES)
+            .add_entry(lattice_knowledge::archive_limits::MAX_ENTRY_BYTES)
             .unwrap();
     }
     assert!(budget.add_entry(1).is_err());
-    assert!(lattice_core::archive_limits::read_bounded(&b"four"[..], 3).is_err());
+    assert!(lattice_knowledge::archive_limits::read_bounded(&b"four"[..], 3).is_err());
 }

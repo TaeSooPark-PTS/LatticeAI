@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use lattice_retrieval_state::shared::BrainState;
-use lattice_retrieval_state::{kg, wsos};
+use lattice_search::state::shared::BrainState;
+use lattice_search::state::{kg, wsos};
 
 use super::pyutil;
 
@@ -107,7 +107,7 @@ pub fn node_text(node: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_retrieval_state::shared::now_utc_secs;
+    use lattice_search::state::shared::now_utc_secs;
 
     #[test]
     fn an_edge_keeps_both_spellings_of_its_endpoints() {

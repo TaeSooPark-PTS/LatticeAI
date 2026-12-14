@@ -5,11 +5,11 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::store::{clip, py_text};
-use lattice_retrieval_engine::history;
-use lattice_retrieval_engine::history::HistoryScope;
-use lattice_retrieval_engine::service;
-use lattice_retrieval_engine::service::Scope;
-use lattice_retrieval_engine::temporal::{ranked_search, TemporalRanking};
+use lattice_search::history;
+use lattice_search::history::HistoryScope;
+use lattice_search::service;
+use lattice_search::service::Scope;
+use lattice_search::temporal::{ranked_search, TemporalRanking};
 
 const SEARCH_HISTORY_LIMIT: i64 = 2000;
 
@@ -50,10 +50,10 @@ fn knowledge(conn: &Connection, request: &SearchRequest<'_>) -> Vec<Value> {
         return Vec::new();
     }
     let allowed_workspaces = match request.workspace_id {
-        Some(id) => lattice_core::workspace_scope(Some(id), request.viewer),
+        Some(id) => lattice_knowledge::workspace_scope(Some(id), request.viewer),
         None => request.viewer.map(|viewer| {
-            lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(viewer),
             )
         }),

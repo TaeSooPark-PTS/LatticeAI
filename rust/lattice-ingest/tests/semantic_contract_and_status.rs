@@ -8,16 +8,16 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::{
-    FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
-    TextReranker,
-};
-use lattice_core::IngestStatus;
 use lattice_inference::worker::WorkerSeamClient;
 use lattice_ingest::browser_api::{self, BrowserState};
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_ingest::{NoteIngestor, NoteSubmission};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::{
+    FnEmbedder, ModelFuture, TextEmbedder, TextModelError, TextModelSource, TextModels,
+    TextReranker,
+};
+use lattice_knowledge::IngestStatus;
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};

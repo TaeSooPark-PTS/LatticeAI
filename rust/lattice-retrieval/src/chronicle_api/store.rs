@@ -162,14 +162,15 @@ fn retain_viewer<T>(
     viewer: Option<&str>,
     ids_of: impl Fn(&T) -> Vec<String>,
 ) -> Vec<T> {
-    let Some(viewer) = viewer.and_then(lattice_core::viewer_scope::normalize_viewer) else {
+    let Some(viewer) = viewer.and_then(lattice_knowledge::viewer_scope::normalize_viewer) else {
         return rows;
     };
     if rows.is_empty() {
         return rows;
     }
     let all_ids: Vec<String> = rows.iter().flat_map(&ids_of).collect();
-    let Ok(hidden) = lattice_core::viewer_scope::foreign_conversation_ids(conn, &all_ids, &viewer)
+    let Ok(hidden) =
+        lattice_knowledge::viewer_scope::foreign_conversation_ids(conn, &all_ids, &viewer)
     else {
         return Vec::new();
     };
@@ -357,7 +358,7 @@ fn scope_sql(workspace: Option<&str>) -> Option<(String, Vec<String>)> {
     if workspace.is_empty() {
         return Some(("0".to_string(), Vec::new()));
     }
-    if workspace == lattice_core::DEFAULT_WORKSPACE_ID {
+    if workspace == lattice_knowledge::DEFAULT_WORKSPACE_ID {
         return Some((
             "(workspace_id IN (?) OR workspace_id IS NULL OR workspace_id = '')".to_string(),
             vec![workspace.to_string()],

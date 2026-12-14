@@ -13,9 +13,9 @@ use super::{
     ok, optional, required, FieldSpec, Kind, Model, Query, RetrievalApiState,
     IMAGE_FUSION_GATE_DETAIL, IMAGE_FUSION_UNAVAILABLE, TEXT_IMAGE_FUSION_ENV,
 };
-use lattice_retrieval_engine::service::Scope;
-use lattice_retrieval_engine::service::{graph_search, GraphSearchOptions};
-use lattice_retrieval_engine::temporal::ranked_search;
+use lattice_search::service::Scope;
+use lattice_search::service::{graph_search, GraphSearchOptions};
+use lattice_search::temporal::ranked_search;
 
 use super::run;
 use super::{DEFAULT_IMAGE_FUSION_WEIGHT, IMAGE_FUSION_DISABLED};
@@ -229,10 +229,10 @@ pub(super) async fn node(
             } else {
                 depth
             };
-            let neighborhood = lattice_retrieval_engine::graph_reads::traverse(
+            let neighborhood = lattice_search::graph_reads::traverse(
                 conn,
                 &node_id,
-                &lattice_retrieval_engine::graph_reads::TraverseOptions {
+                &lattice_search::graph_reads::TraverseOptions {
                     depth: effective_depth,
                     limit,
                     allowed_workspaces: scope.allowed_workspaces.clone(),
@@ -240,11 +240,10 @@ pub(super) async fn node(
                 },
             )?;
             if include_reasoning {
-                let reasoning =
-                    lattice_retrieval_engine::neighborhood_synthesis::synthesize_neighborhood(
-                        &node_id,
-                        &neighborhood,
-                    );
+                let reasoning = lattice_search::neighborhood_synthesis::synthesize_neighborhood(
+                    &node_id,
+                    &neighborhood,
+                );
                 payload.insert("reasoning", reasoning);
             }
             if include_neighbors {
@@ -317,7 +316,7 @@ pub(super) async fn relationships(
     relationship_type: String,
     limit: i64,
 ) -> Response {
-    let request = lattice_retrieval_engine::graph_reads::RelationshipQuery {
+    let request = lattice_search::graph_reads::RelationshipQuery {
         query,
         node_id,
         relationship_type,
@@ -326,7 +325,7 @@ pub(super) async fn relationships(
         include_legacy_global: scope.include_legacy_global,
     };
     match run(state, move |conn| {
-        lattice_retrieval_engine::graph_reads::relationship_search(conn, &request)
+        lattice_search::graph_reads::relationship_search(conn, &request)
     })
     .await
     {

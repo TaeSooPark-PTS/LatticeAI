@@ -1,18 +1,18 @@
-use lattice_extract::{ExtractKind, Extractor};
+use lattice_knowledge::extract::{ExtractKind, Extractor};
 use std::path::Path;
 
 use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::graph_write::types::{
+use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
-use lattice_core::text_models::{TextModels, TextPurpose};
+use lattice_knowledge::text_models::{TextModels, TextPurpose};
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use lattice_retrieval_state::shared::{
+use lattice_search::state::shared::{
     body_opt_str, body_required_str, json_body, ok_json, BrainState,
 };
 
@@ -51,10 +51,10 @@ async fn garden_put(State(state): State<BrainState>, request: Request) -> Respon
         {
             Ok(Ok(saved)) => saved,
             Ok(Err(error)) => {
-                return lattice_retrieval_state::shared::detail_response(500, &error);
+                return lattice_search::state::shared::detail_response(500, &error);
             }
             Err(error) => {
-                return lattice_retrieval_state::shared::detail_response(
+                return lattice_search::state::shared::detail_response(
                     500,
                     &format!("the task did not finish: {error}"),
                 );
@@ -85,14 +85,14 @@ async fn garden_tree(State(state): State<BrainState>, request: Request) -> Respo
     match tokio::task::spawn_blocking(move || {
         vault::ensure_structure(
             &dir,
-            &vault::stamps(&lattice_retrieval_state::shared::now_iso()).minute,
+            &vault::stamps(&lattice_search::state::shared::now_iso()).minute,
         );
         vault::get_tree(&dir)
     })
     .await
     {
         Ok(tree) => ok_json(&tree),
-        Err(error) => lattice_retrieval_state::shared::detail_response(
+        Err(error) => lattice_search::state::shared::detail_response(
             500,
             &format!("the task did not finish: {error}"),
         ),

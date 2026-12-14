@@ -15,8 +15,8 @@ use crate::jobs::schedule::Backoff;
 use crate::jobs::tick::{self, pick_resumable, DrainOutcome, ResumeOutcome, TickReport};
 
 const MAX_DRAIN_WAVES: u32 = 32;
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobsError(String);

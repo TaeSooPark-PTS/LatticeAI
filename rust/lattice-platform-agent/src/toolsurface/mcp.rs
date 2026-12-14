@@ -146,7 +146,7 @@ impl McpState {
         Self {
             auth,
             skills_dir: resolve_skills_dir(&data_dir),
-            task_skills_dir: lattice_core::task_spec::skill::task_skills_dir(&data_dir),
+            task_skills_dir: lattice_knowledge::task_spec::skill::task_skills_dir(&data_dir),
             data_dir,
             remote_mcps: Arc::new(Mutex::new(parse_arr(CANNED_REMOTE_MCPS))),
             skills_market: Arc::new(Mutex::new(parse_arr(CANNED_SKILLS))),

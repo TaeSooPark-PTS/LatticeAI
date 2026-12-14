@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 use super::constants::WORKSPACE_OS_VERSION;
@@ -102,7 +102,7 @@ impl GraphSeam {
 }
 
 fn native_dispatch(graph: &GraphWriter, op: &str, args: &Value) -> Result<Value, String> {
-    use lattice_core::graph_write::types::{
+    use lattice_knowledge::graph_write::types::{
         CurateNoiseRequest, CurateRequest, ImportRequest, IngestEventRequest, RebuildRequest,
     };
     let result = match op {

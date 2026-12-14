@@ -11,7 +11,7 @@ use axum::routing::{get, MethodRouter};
 use axum::{Json, Router};
 use lattice_store::CoreError;
 
-pub(crate) use lattice_retrieval_engine::clock::naive_local_now;
+pub(crate) use lattice_search::clock::naive_local_now;
 use params::{ParamError, RequestParams, MAX_BODY_BYTES};
 use plan::{Endpoint, Plan};
 

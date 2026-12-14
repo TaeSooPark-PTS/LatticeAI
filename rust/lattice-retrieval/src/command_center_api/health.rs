@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::store::{parse_ts, py_round_int, py_text};
-use lattice_retrieval_engine::shape::{py_str, truthy};
-use lattice_retrieval_state::kg;
+use lattice_search::shape::{py_str, truthy};
+use lattice_search::state::kg;
 
 const STALE_DAYS: i64 = 45;
 pub(crate) const GRAPH_SAMPLE_LIMIT: i64 = 800;

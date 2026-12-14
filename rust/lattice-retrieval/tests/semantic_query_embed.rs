@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::{
+use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::{
     FnEmbedder, FnReranker, TextEmbedder, TextModelError, TextModels, TextPurpose, TextReranker,
 };
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
 use lattice_retrieval::search_api::{self, RetrievalApiState};
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};

@@ -7,12 +7,12 @@ use axum::extract::Json;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_retrieval::garden_api;
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::shared::BrainState;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
@@ -63,7 +63,7 @@ async fn spawn_worker() -> String {
 }
 
 fn local_models() -> TextModels {
-    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let id = model.model_id().to_string();
     let dim = model.dim();
     let embedder = FnEmbedder::new(

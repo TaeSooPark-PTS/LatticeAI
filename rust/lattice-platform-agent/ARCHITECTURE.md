@@ -34,7 +34,7 @@ adminops/      operating the install
 ```
 
 `lattice-platform-agent` depends on `lattice-platform` for shared state and on `lattice-auth` (who is this),
-`lattice-agent` (may it run, and what does it do), `lattice-core` (what is true)
+`lattice-agent` (may it run, and what does it do), `lattice-knowledge` (what is true)
 and the Python worker over `WorkerSeamClient` (compute). A domain never reaches
 sideways into a sibling's internals. Four couplings do cross a domain line, and
 each is named in the relevant `mod.rs`: `governance` writes through
@@ -60,7 +60,7 @@ The L4 `lattice-platform-agent` handlers use the L3 `lattice-platform` workspace
 |---|---|---|
 | **`lattice-platform-agent`** | which agent operations can users request? | Review Center, workflow designer, MCP tools |
 | `lattice-agent` (kernel) | **may** this run, and what does it **do**? | `block_reason_for_tool`, the loop's gates, the native `write_file` |
-| `lattice-core` | what is **true**? | the graph, its one writer, the state files |
+| `lattice-knowledge` | what is **true**? | the graph, its one writer, the state files |
 
 A handler here that re-derives "is this allowed" has forked
 `lattice_agent::kernel::permission`. A module here that opens the graph directly

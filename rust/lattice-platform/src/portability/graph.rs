@@ -6,10 +6,10 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_core::archive_limits::{
+use lattice_knowledge::archive_limits::{
     check_size, copy_bounded, ArchiveBudget, MAX_ENTRY_BYTES, MAX_METADATA_BYTES,
 };
-use lattice_core::graph_write::chunk_parents::export_chunk_parents;
+use lattice_knowledge::graph_write::chunk_parents::export_chunk_parents;
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use rusqlite::Connection;
@@ -240,7 +240,7 @@ pub(crate) async fn import_graph(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     if let Some(graph) = state.graph.clone() {
-        let request = lattice_core::graph_write::types::ImportRequest {
+        let request = lattice_knowledge::graph_write::types::ImportRequest {
             data: artifact.as_object().cloned().unwrap_or_default(),
             mode: mode.to_string(),
             dry_run,

@@ -10,7 +10,7 @@ use super::shared::{detail_response, message_response};
 
 pub const KIND_ORDER: [&str; 5] = ["trait", "preference", "habit", "decision", "relationship"];
 
-pub const SUMMARY_TOKENS: i64 = lattice_retrieval_engine::self_model::DEFAULT_SUMMARY_TOKENS;
+pub const SUMMARY_TOKENS: i64 = lattice_search::self_model::DEFAULT_SUMMARY_TOKENS;
 
 pub fn message_id(code: &str) -> &'static str {
     match code {
@@ -100,34 +100,35 @@ pub fn read_facts(
          FROM nodes WHERE id LIKE ? AND id != ? ORDER BY id ASC",
     )?;
     let mut rows = stmt.query(rusqlite::params![
-        format!("{}%", lattice_retrieval_engine::self_model::SELF_ID_PREFIX),
-        lattice_retrieval_engine::self_model::SELF_ROOT_ID
+        format!("{}%", lattice_search::self_model::SELF_ID_PREFIX),
+        lattice_search::self_model::SELF_ROOT_ID
     ])?;
     let mut facts: Vec<OrderedMap> = Vec::new();
     while let Some(row) = rows.next()? {
         let metadata = safe_loads(row.get::<_, Option<String>>("metadata_json")?.as_deref());
         let Some(fact) = row_to_fact(
             row.get("id")?,
-            lattice_core::sql_json(row.get_ref("type")?),
-            lattice_core::sql_json(row.get_ref("title")?),
+            lattice_knowledge::sql_json(row.get_ref("type")?),
+            lattice_knowledge::sql_json(row.get_ref("title")?),
             &metadata,
-            lattice_core::sql_json(row.get_ref("updated_at")?),
+            lattice_knowledge::sql_json(row.get_ref("updated_at")?),
         ) else {
             continue;
         };
         facts.push(fact);
     }
     if let Some(allowed) = allowed {
-        let workspaces: BTreeSet<&str> = lattice_core::viewer_scope::workspace_entries(allowed)
-            .map(String::as_str)
-            .collect();
+        let workspaces: BTreeSet<&str> =
+            lattice_knowledge::viewer_scope::workspace_entries(allowed)
+                .map(String::as_str)
+                .collect();
         facts.retain(|fact| match fact.get("workspace_id") {
             Some(Value::String(workspace)) if !workspace.is_empty() => {
                 workspaces.contains(workspace.as_str())
             }
             _ => true,
         });
-        facts = lattice_core::viewer_scope::retain_visible_to_viewer(
+        facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
             conn,
             facts,
             Some(allowed),
@@ -167,10 +168,10 @@ pub fn profile(
     now: &str,
 ) -> Result<OrderedMap, CoreError> {
     let allowed: Option<BTreeSet<String>> = match workspace_id {
-        Some(workspace) => lattice_core::workspace_scope(Some(workspace), viewer),
+        Some(workspace) => lattice_knowledge::workspace_scope(Some(workspace), viewer),
         None => viewer.map(|v| {
-            lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
@@ -212,7 +213,7 @@ pub fn profile(
     out.insert("generated_at", Value::String(now.to_string()));
     out.insert(
         "summary",
-        Value::String(lattice_retrieval_engine::self_model::summary_for_prompt(
+        Value::String(lattice_search::self_model::summary_for_prompt(
             conn,
             SUMMARY_TOKENS,
             allowed.as_ref(),

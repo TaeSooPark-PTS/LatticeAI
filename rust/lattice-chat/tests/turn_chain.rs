@@ -10,7 +10,7 @@ use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_chat::intents::HistoryMeta;
 use lattice_chat::turn::write_chat_turn;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_core::text_models::{FnEmbedder, TextModels};
+use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use lattice_pycompat::pyjson::OrderedMap;
 
 fn models_answering(provider: &'static str, model_id: String, dim: usize) -> TextModels {
@@ -26,7 +26,7 @@ fn models_answering(provider: &'static str, model_id: String, dim: usize) -> Tex
 }
 
 fn hash_models() -> TextModels {
-    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),
@@ -273,7 +273,7 @@ async fn an_embedder_this_process_cannot_reproduce_leaves_the_vector_as_backlog(
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -370,7 +370,7 @@ async fn an_embedder_this_process_cannot_reproduce_leaves_the_vector_as_backlog(
         .expect("chat vector");
     assert_eq!(
         native,
-        lattice_core::embeddings::LocalEmbeddingModel::from_env().model_id(),
+        lattice_knowledge::embeddings::LocalEmbeddingModel::from_env().model_id(),
         "nodes the caller did not supply a vector for still hash"
     );
 }
@@ -382,7 +382,7 @@ async fn with_a_graph_but_no_worker_the_turn_still_lands() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -437,7 +437,7 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -505,7 +505,7 @@ async fn agreeing_embedder_supplies_chunk_vectors() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -568,7 +568,7 @@ async fn agreeing_embedder_supplies_chunk_vectors() {
         .expect("chunk vector");
     assert_eq!(
         model,
-        lattice_core::embeddings::LocalEmbeddingModel::from_env().model_id()
+        lattice_knowledge::embeddings::LocalEmbeddingModel::from_env().model_id()
     );
     let messages: i64 = conn
         .query_row(

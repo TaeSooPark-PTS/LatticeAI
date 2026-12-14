@@ -8,8 +8,8 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
@@ -238,7 +238,7 @@ async fn a_local_turn_sends_labelled_evidence_and_reports_the_plan() {
         .await;
     let context = rig.local_context();
     assert!(
-        context.contains(lattice_retrieval_engine::context::EVIDENCE_RULES),
+        context.contains(lattice_search::context::EVIDENCE_RULES),
         "{context}"
     );
     assert!(context.contains("[updated: 2"), "{context}");

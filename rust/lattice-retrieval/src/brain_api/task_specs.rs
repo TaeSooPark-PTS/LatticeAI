@@ -2,14 +2,14 @@ use axum::extract::{Path, Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::learning_loop::{
+use lattice_knowledge::learning_loop::{
     record_knowledge_correction, CorrectionStatus, CorrectionTargetKind, RecordCorrectionRequest,
 };
-use lattice_core::task_spec::store::{
+use lattice_knowledge::task_spec::store::{
     activate, activation_history, create_spec, list_specs, load_revision, load_spec_in,
     pinned_revision, record_trial, require_owner, revise_spec, rollback, CreateSpec,
 };
-use lattice_core::task_spec::{
+use lattice_knowledge::task_spec::{
     adjudicate, draft_rule_from_correction, merge_retry, run_trial, skill, Adjudication,
     FieldCorrection, ProposedField, SpecBody, TaskSpec, TrialCase,
 };
@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{auth_scope, map_domain_err, parse_json_body};
-use lattice_retrieval_state::shared::{detail_response, ok_json, BrainState};
+use lattice_search::state::shared::{detail_response, ok_json, BrainState};
 
 pub fn router(state: BrainState) -> Router {
     Router::new()

@@ -1,5 +1,5 @@
 pub mod json;
-use lattice_retrieval_state::pytime;
+use lattice_search::state::pytime;
 pub mod routes;
 pub mod service;
 pub mod store;

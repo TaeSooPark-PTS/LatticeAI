@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use lattice_core::read::NodeRow;
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_knowledge::read::NodeRow;
 use lattice_store::CoreError;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 

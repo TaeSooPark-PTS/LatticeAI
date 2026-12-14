@@ -1,7 +1,7 @@
 use std::io::Read;
 
 use flate2::read::DeflateDecoder;
-use lattice_core::archive_limits::MAX_DOC_EXPANDED_BYTES;
+use lattice_knowledge::archive_limits::MAX_DOC_EXPANDED_BYTES;
 
 use super::{ParseError, TextOutput};
 

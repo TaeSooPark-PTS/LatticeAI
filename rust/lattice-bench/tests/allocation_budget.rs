@@ -2,12 +2,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use lattice_core::NodeRow;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};
-use lattice_hnsw::NativeHnswGraph;
-use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
+use lattice_knowledge::NodeRow;
+use lattice_search::bm25::{Bm25SidecarIndex, Bm25fParams};
+use lattice_search::hnsw::NativeHnswGraph;
 
 struct CountingAlloc;
 

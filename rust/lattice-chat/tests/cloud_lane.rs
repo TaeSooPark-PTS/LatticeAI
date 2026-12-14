@@ -154,7 +154,7 @@ async fn install(
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let graph_db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -486,14 +486,14 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
 
     let graph_db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("graph");
     let _ = graph
         .upsert_nodes(&[
-            lattice_core::graph_write::types::NodeSpec {
+            lattice_knowledge::graph_write::types::NodeSpec {
                 id: "doc:public".into(),
                 node_type: "Note".into(),
                 title: "Public roadmap alpha".into(),
@@ -507,7 +507,7 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 workspace_id: Some("default".into()),
                 visibility: None,
             },
-            lattice_core::graph_write::types::NodeSpec {
+            lattice_knowledge::graph_write::types::NodeSpec {
                 id: "doc:secret".into(),
                 node_type: "Note".into(),
                 title: "Secret payroll alpha".into(),

@@ -4,10 +4,10 @@ use gungraun::prelude::*;
 use lattice_backends::http::sse_data;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::PromptSegment;
-use lattice_hnsw::NativeHnswGraph;
 use lattice_ingest_pipeline::chunk::ChunkingConfig;
 use lattice_ingest_pipeline::chunk_pieces::chunk_set_with;
-use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
+use lattice_search::bm25::{Bm25SidecarIndex, Bm25fParams};
+use lattice_search::hnsw::NativeHnswGraph;
 
 #[library_benchmark]
 #[bench::corpus_2k(lattice_bench::bm25_index())]

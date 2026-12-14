@@ -310,7 +310,7 @@ fn no_source_file_names_a_stranded_worker_path() {
 
 #[test]
 fn the_review_event_vocabulary_is_one_vocabulary() {
-    use lattice_retrieval_state::wsos;
+    use lattice_search::state::wsos;
     assert_eq!(
         wsos::REVIEW_TIMELINE_AREA,
         lattice_platform::review_queue::REVIEW_TIMELINE_AREA

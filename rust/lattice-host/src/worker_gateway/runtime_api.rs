@@ -25,11 +25,11 @@ use lattice_backends::runtime::{
     Generation, ModelRuntime, ReadyProbe, RuntimeConfig, RuntimeError, SharedEnv,
 };
 use lattice_backends::speech::{selected_whisper_model, whisper_dir, WhisperTranscriber};
-use lattice_extract::llm::{llm_extract, CompletionFuture, LlmCompleter};
-use lattice_extract::ExtractKind;
 use lattice_harness_api::perception::{
     DocumentParseOptions, DocumentParseRequest, DocumentParser, Transcriber, TranscriptionRequest,
 };
+use lattice_knowledge::extract::llm::{llm_extract, CompletionFuture, LlmCompleter};
+use lattice_knowledge::extract::ExtractKind;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

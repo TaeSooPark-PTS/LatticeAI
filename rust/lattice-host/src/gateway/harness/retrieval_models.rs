@@ -3,12 +3,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lattice_base::runtime::lock;
-use lattice_core::embed_http::Protocol;
-use lattice_core::text_models::{
-    ModelFuture, TextEmbedder, TextModelSource, TextModels, TextReranker,
-};
 use lattice_harness_api::retrieval::{CodeGraph, Reranker};
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_knowledge::embed_http::Protocol;
+use lattice_knowledge::text_models::{
+    ModelFuture, TextEmbedder, TextModelSource, TextModels, TextReranker,
+};
 use lattice_rag::embed::IndexedEmbedder;
 use lattice_rag::onnx::{
     active_dir, models_root, ModelKind, OrtEmbedder, OrtReranker, OrtVisionEncoder,

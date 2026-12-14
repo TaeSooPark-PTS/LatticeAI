@@ -5,7 +5,7 @@
 Current release: **15.8.0 — Verified Runtime & Studio**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
-Implementation: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
+Implementation: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
 
 ---
 
@@ -189,7 +189,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
   reassigning a folder to a different workspace.
 
 Implementation: since v11.6.0 the single entry point is Rust's native ingest
-door (`lattice-ingest` → `lattice_core::graph_write`), which normalizes files,
+door (`lattice-ingest` → `lattice_knowledge::graph_write`), which normalizes files,
 local folders, URLs, browser tabs, and text into this shape.
 The HTTP routes live in `lattice-ingest`. The route handlers use content hashes and extraction quality scores from `lattice-ingest-pipeline`. The Python `lattice_brain/` package was removed in 15.3.0.
 
@@ -229,7 +229,7 @@ The HTTP routes live in `lattice-ingest`. The route handlers use content hashes 
 
 Legacy `nodes` / `edges` tables written by pre-v2 releases used free-form
 string types (including Korean verb strings).
-`rust/lattice-core/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
+`rust/lattice-knowledge/src/graph_write/taxonomy.rs` carries `LEGACY_EDGE_MAP` and
 `LEGACY_NODE_MAP` to normalize them into canonical enums (see the
 [Korean mirror](./ko/kg-schema.md) or `taxonomy.rs` for the exact legacy
 Korean verb literals):
@@ -291,7 +291,7 @@ switching and record `PRAGMA user_version=4` and
 
 - Dimension: set by the active embedder (the installed ONNX text model's
   dimension, 384 for the hash fallback); `LATTICEAI_VECTOR_DIM` overrides it
-- Storage: SQLite `BLOB` column of little-endian `f32` values (`lattice-core::embeddings`)
+- Storage: SQLite `BLOB` column of little-endian `f32` values (`lattice-knowledge::embeddings`)
 - Search: defaults to native HNSW with exact cosine rescoring
   (`hnsw+rescore`). Workspace and lifecycle filters constrain the rescoring
   queries. Search falls back to the exact scan when there are too few eligible
@@ -315,10 +315,10 @@ switching and record `PRAGMA user_version=4` and
 ## Usage (Rust)
 
 All graph writes go through the single-writer `GraphWriter`
-(`lattice_core::graph_write`). Ingestion, conversations, curation, and imports
+(`lattice_knowledge::graph_write`). Ingestion, conversations, curation, and imports
 call its typed methods (`upsert_nodes`, `upsert_edges`,
 `upsert_graph_overlay`), which normalize edge types to canonical `EdgeType`
-values and refuse free strings. Reads go through `lattice_core::read` and the
+values and refuse free strings. Reads go through `lattice_knowledge::read` and the
 retrieval crate. From a shell, the same paths are reachable through the host:
 
 ```bash
@@ -336,11 +336,11 @@ projected as graph nodes, so a scenario or a rule can never be retrieved as a
 fact:
 
 - `task_specs`, `task_spec_revisions`, `task_spec_events`: taught task specs,
-  their immutable revisions, and activation history (`lattice-core::task_spec`).
+  their immutable revisions, and activation history (`lattice-knowledge::task_spec`).
   Corrections that produced a rule are recorded in `knowledge_corrections`
   with target kind `task_spec`.
 - `whatif_scenarios`: saved what-if calculations with their inputs and
-  computed receipts (`lattice-core::scenario_store`).
+  computed receipts (`lattice-knowledge::scenario_store`).
 - `collection_runs`: per-owner collection run history with result-id hashes
   and watermarks (128 runs per owner).
 

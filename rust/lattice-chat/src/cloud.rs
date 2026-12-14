@@ -36,7 +36,7 @@ pub(crate) fn hybrid_system_prompt(context: &str) -> String {
     }
     format!(
         "{HYBRID_SYSTEM_PROMPT} {}",
-        lattice_retrieval_engine::context::EVIDENCE_RULES
+        lattice_search::context::EVIDENCE_RULES
     )
 }
 
@@ -54,7 +54,7 @@ mod tests {
         cloud_egress_event, extract_candidates, ingest_expansion, plan_kg_expansion,
         plan_kg_expansion_rich, CloudTurnResult, OpenAiCompatibleAdapter, ReviewSink,
     };
-    use lattice_core::cloud_budget::{
+    use lattice_knowledge::cloud_budget::{
         budget_for, record_budget, reset_budget, scope_key, TokenBudget,
     };
     use serde_json::{json, Value};

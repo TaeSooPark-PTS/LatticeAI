@@ -1,11 +1,11 @@
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
-use lattice_retrieval_engine::history;
-use lattice_retrieval_engine::history::HistoryScope;
-use lattice_retrieval_state::kg;
-use lattice_retrieval_state::shared::BrainState;
-use lattice_retrieval_state::wsos;
+use lattice_search::history;
+use lattice_search::history::HistoryScope;
+use lattice_search::state::kg;
+use lattice_search::state::shared::BrainState;
+use lattice_search::state::wsos;
 
 use super::health;
 use super::store::{self, clip};

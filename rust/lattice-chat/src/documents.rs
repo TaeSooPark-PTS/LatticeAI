@@ -376,30 +376,29 @@ pub fn prepare_for(
         return prepared;
     };
     let allowed_workspaces = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_core::workspace_scope(Some(id), viewer),
+        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer),
         None => viewer.map(|v| {
-            lattice_core::with_viewer(
-                [lattice_core::DEFAULT_WORKSPACE_ID.to_string()]
+            lattice_knowledge::with_viewer(
+                [lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]
                     .into_iter()
                     .collect(),
                 Some(v),
             )
         }),
     };
-    let request = lattice_retrieval_engine::docgen_context::DocumentContextRequest {
+    let request = lattice_search::docgen_context::DocumentContextRequest {
         query: message.to_string(),
         max_results: 10,
         max_hops: 2,
-        scope: lattice_retrieval_engine::service::Scope {
+        scope: lattice_search::service::Scope {
             allowed_workspaces,
             include_legacy_global: false,
         },
         now_secs,
-        temporal: Some(lattice_retrieval_engine::temporal::TemporalRanking::from_env()),
+        temporal: Some(lattice_search::temporal::TemporalRanking::from_env()),
         ..Default::default()
     };
-    let Ok(retrieval) = lattice_retrieval_engine::retrieve_context_for_generation(conn, &request)
-    else {
+    let Ok(retrieval) = lattice_search::retrieve_context_for_generation(conn, &request) else {
         return prepared;
     };
     let graph_context = crate::pyvalue::field(&retrieval, "context_markdown");

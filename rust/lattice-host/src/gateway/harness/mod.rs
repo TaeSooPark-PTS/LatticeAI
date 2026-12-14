@@ -129,10 +129,10 @@ impl HarnessRuntime {
         let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
         let memory_monitor = resource_ledger::MemoryMonitor::new(Arc::clone(&ledger));
         let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval_engine::GlobalBm25MemoryConsumer);
+            Arc::new(lattice_search::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
         let hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval_engine::native_hnsw::GlobalHnswMemoryConsumer);
+            Arc::new(lattice_search::native_hnsw::GlobalHnswMemoryConsumer);
         ledger.register(&hnsw_consumer);
         let cpu_governor = Arc::clone(lattice_resource::CpuGovernor::process());
         let slots = Arc::new(UnifiedMemorySlots::new(
@@ -466,7 +466,7 @@ impl registry::RegistryHost for HarnessRuntime {
     fn tool_catalog(&self) -> Arc<dyn lattice_agent::tools::catalog::ToolCatalog> {
         Arc::new(
             crate::gateway::agent_catalog::PlatformCatalog::new(self.skills_dir()).with_extra_dir(
-                lattice_core::task_spec::skill::task_skills_dir(self.data_dir()),
+                lattice_knowledge::task_spec::skill::task_skills_dir(self.data_dir()),
             ),
         )
     }

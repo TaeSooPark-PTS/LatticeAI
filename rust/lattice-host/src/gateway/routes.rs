@@ -65,7 +65,7 @@ async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
             &db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         ) {
-            Ok(conn) => match lattice_graph_integrity::check_graph_integrity(&conn) {
+            Ok(conn) => match lattice_knowledge::graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,
                     "healthy": rep.healthy,
@@ -121,7 +121,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
         }
         None => Vec::new(),
     };
-    let hnsw = lattice_hnsw::cache_stats();
+    let hnsw = lattice_search::hnsw::cache_stats();
     if let Some(fields) = report.as_object_mut() {
         fields.insert(
             "schema_version".into(),
@@ -146,7 +146,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
                 "misses": hnsw.cache_misses,
                 "full_syncs": hnsw.syncs,
                 "incremental_syncs": hnsw.incremental_syncs,
-                "resident_bytes": lattice_hnsw::resident_bytes(),
+                "resident_bytes": lattice_search::hnsw::resident_bytes(),
             }),
         );
         fields.insert(

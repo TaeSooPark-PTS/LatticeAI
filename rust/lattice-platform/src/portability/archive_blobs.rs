@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 
-use lattice_core::archive_limits::MAX_ENTRY_BYTES;
+use lattice_knowledge::archive_limits::MAX_ENTRY_BYTES;
 
 use super::archive_merge::ChangeCounts;
 use super::bounded_io::copy_entry;
@@ -228,7 +228,7 @@ pub(super) fn walk_blob_files(
         }
         for entry in fs::read_dir(dir).map_err(|err| err.to_string())? {
             visited += 1;
-            if visited > lattice_core::archive_limits::MAX_ENTRIES {
+            if visited > lattice_knowledge::archive_limits::MAX_ENTRIES {
                 return Err("Archive entry count limit exceeded.".into());
             }
             let entry = entry.map_err(|err| err.to_string())?;

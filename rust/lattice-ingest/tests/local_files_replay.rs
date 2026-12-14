@@ -53,7 +53,7 @@ async fn boot(data: &Path) -> (String, String, Arc<LocalApprovals>, PathBuf) {
     let db = data.join("knowledge_graph.sqlite");
     let store = Arc::new(Store::open(&db).unwrap());
     let graph =
-        lattice_core::graph_write::GraphWriter::open(Arc::clone(&store), data.join("blobs"))
+        lattice_knowledge::graph_write::GraphWriter::open(Arc::clone(&store), data.join("blobs"))
             .unwrap();
     let conn = rusqlite::Connection::open(&db).unwrap();
     conn.execute_batch(

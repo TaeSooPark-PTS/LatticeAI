@@ -1,7 +1,7 @@
-use lattice_core::graph_write::schema::bootstrap;
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::service::Scope;
-use lattice_retrieval_engine::vector_alignment::{
+use lattice_knowledge::graph_write::schema::bootstrap;
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::service::Scope;
+use lattice_search::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
 use rusqlite::{params, Connection};

@@ -1,13 +1,11 @@
 use std::collections::BTreeSet;
 
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::bm25::{
-    hybrid_bm25_vector_graph_search, GraphRagOptions, QueryVectorOverride,
-};
-use lattice_retrieval_engine::service::Scope;
-use lattice_retrieval_eval::rag_eval_dataset::{
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::bm25::{hybrid_bm25_vector_graph_search, GraphRagOptions, QueryVectorOverride};
+use lattice_search::eval::rag_eval_dataset::{
     seed_versioned_dataset, UpdatedAtMode, VersionedRagDataset,
 };
+use lattice_search::service::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

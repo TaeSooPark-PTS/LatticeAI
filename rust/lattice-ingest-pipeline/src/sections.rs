@@ -1,5 +1,5 @@
 use lattice_base::runtime::sha256_text;
-use lattice_core::graph_write::types::{ChunkPiece, EdgeSpec, NodeSpec};
+use lattice_knowledge::graph_write::types::{ChunkPiece, EdgeSpec, NodeSpec};
 use serde_json::{json, Map, Value};
 
 pub const SECTION_PARENT_EDGE: &str = "part_of";

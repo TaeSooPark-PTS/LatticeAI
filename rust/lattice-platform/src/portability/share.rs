@@ -1,4 +1,4 @@
-use lattice_core::archive_limits::{PayloadBuffer, MAX_PAYLOAD_BYTES};
+use lattice_knowledge::archive_limits::{PayloadBuffer, MAX_PAYLOAD_BYTES};
 
 use super::bounded_io::{archive_job, destination, open_zip, read_entry, unique_stamp};
 use std::io::{Cursor, Write};
@@ -8,7 +8,7 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_core::graph_write::share_import::SharedSubgraphImport;
+use lattice_knowledge::graph_write::share_import::SharedSubgraphImport;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -614,7 +614,7 @@ pub(crate) async fn share_accept(
         data: payload.as_object().cloned().unwrap_or_default(),
         workspace_id: workspace_id
             .or(stored_ws)
-            .unwrap_or(lattice_core::read::DEFAULT_WORKSPACE_ID)
+            .unwrap_or(lattice_knowledge::read::DEFAULT_WORKSPACE_ID)
             .to_string(),
         owner: Some(identity.email.trim().to_string()).filter(|email| !email.is_empty()),
         origin,

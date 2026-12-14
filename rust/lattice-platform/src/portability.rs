@@ -54,7 +54,7 @@ pub struct PortabilityState {
     pub auth: Arc<AuthState>,
     pub config: Arc<RuntimeConfig>,
     pub identity: Arc<DeviceIdentity>,
-    pub graph: Option<lattice_core::graph_write::GraphWriter>,
+    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
     pub on_database_restored: Option<RestoredDatabaseHook>,
 }
 

@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use crate::search_api::{engine_error, RetrievalApiState};
 #[cfg(test)]
-use lattice_retrieval_engine::service::Scope;
+use lattice_search::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/knowledge-graph/ingest"),
@@ -33,7 +33,7 @@ pub const GRAPH_SCHEMA_VERSION: i64 = 1;
 pub const KG_SCHEMA_V2_VERSION: i64 = 2;
 pub const DEFAULT_EMBED_DIM: i64 = 1024;
 
-use lattice_retrieval_engine::shape::GRAPH_VISIBLE_TYPES;
+use lattice_search::shape::GRAPH_VISIBLE_TYPES;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
@@ -425,13 +425,16 @@ mod tests {
             include_legacy_global: true,
         };
         assert_eq!(scope_sql(&legacy).unwrap().0, "workspace_id IS NULL");
-        let personal = scoped(&[lattice_core::DEFAULT_WORKSPACE_ID]);
+        let personal = scoped(&[lattice_knowledge::DEFAULT_WORKSPACE_ID]);
         let (predicate, params) = scope_sql(&personal).unwrap();
         assert!(
             predicate.contains("workspace_id IS NULL"),
             "personal matches unstamped rows: {predicate}"
         );
-        assert_eq!(params, vec![lattice_core::DEFAULT_WORKSPACE_ID.to_string()]);
+        assert_eq!(
+            params,
+            vec![lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]
+        );
         let named = scoped(&["acme"]);
         let (predicate, _) = scope_sql(&named).unwrap();
         assert_eq!(predicate, "workspace_id IN (?)");

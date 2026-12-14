@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::graph_write::types::IngestContentRequest;
-use lattice_core::graph_write::{schema, GraphWriter};
+use lattice_knowledge::graph_write::types::IngestContentRequest;
+use lattice_knowledge::graph_write::{schema, GraphWriter};
 use lattice_retrieval::search_api::{AllowedScopes, RetrievalApiState};
 use lattice_store::{restore_database, RuntimeConfig, Store};
 use reqwest::{Client, Method, StatusCode};
@@ -484,7 +484,7 @@ async fn graph_view_applies_edge_limit_after_workspace_scope_filtering() {
         .graph
         .store()
         .with_write_txn(|txn| {
-            for idx in 0..=lattice_retrieval_engine::graph_layout::MAX_EDGES {
+            for idx in 0..=lattice_search::graph_layout::MAX_EDGES {
                 let id = format!("edge-bob-{idx}");
                 let kind = format!("RELATES_{idx}");
                 txn.execute(

@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 lattice-code-grammar = { workspace = true }
-lattice-retrieval-engine = { workspace = true }
+lattice-search = { workspace = true }
 lattice-content = { workspace = true }
 getrandom = { workspace = true }
 lattice-pycompat = { workspace = true }
@@ -22,7 +22,7 @@ tokio = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
-lattice-core = { workspace = true }
+lattice-knowledge = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-platform = { workspace = true }
 lattice-audit = { workspace = true }

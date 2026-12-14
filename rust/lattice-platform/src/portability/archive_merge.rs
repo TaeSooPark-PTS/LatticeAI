@@ -221,7 +221,7 @@ impl MergeScopes {
 
 pub(super) fn permits_parent(conn: &Connection, row: &Value) -> Result<bool, CoreError> {
     let metadata = lattice_base::pytext::safe_loads(row["metadata_json"].as_str());
-    let key = lattice_core::graph_write::chunk_parents::PARENT_ID_FIELD;
+    let key = lattice_knowledge::graph_write::chunk_parents::PARENT_ID_FIELD;
     let Some(parent) = metadata.get(key).and_then(Value::as_str) else {
         return Ok(true);
     };

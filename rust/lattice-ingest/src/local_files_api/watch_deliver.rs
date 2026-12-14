@@ -164,7 +164,8 @@ async fn try_incremental_sync_async(
         }
         Some(batch.rows.clone())
     } else {
-        let local_model = lattice_core::embeddings::LocalEmbeddingModel::new(contract.dimension);
+        let local_model =
+            lattice_knowledge::embeddings::LocalEmbeddingModel::new(contract.dimension);
         Some(texts.iter().map(|t| local_model.embed(t)).collect())
     };
 
