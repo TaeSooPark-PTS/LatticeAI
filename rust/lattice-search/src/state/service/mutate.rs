@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::Value;
 
 use super::report::{nonempty_or, text_or};

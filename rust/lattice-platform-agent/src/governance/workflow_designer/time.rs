@@ -4,7 +4,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn now_iso() -> String {
-    lattice_pycompat::pytime::now_iso()
+    lattice_base::pytime::now_iso()
 }
 
 pub(crate) fn now_epoch() -> f64 {

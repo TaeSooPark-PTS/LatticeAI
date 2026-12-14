@@ -7,8 +7,8 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::response::json_response;
 use lattice_auth::{AuthState, Identity};
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::tables::state_files;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::tables::state_files;
 use serde_json::json;
 
 mod contract;
@@ -110,7 +110,9 @@ impl WorkflowDesignerState {
             trigger_tz: std::env::var("LATTICE_TZ").unwrap_or_else(|_| "UTC".into()),
             trigger_tick_seconds: tick,
             tools: None,
-            graph_db: data_dir.as_ref().join(lattice_store::tables::GRAPH_DB),
+            graph_db: data_dir
+                .as_ref()
+                .join(lattice_base::store::tables::GRAPH_DB),
             events_tx: stream::channel(),
         }
     }

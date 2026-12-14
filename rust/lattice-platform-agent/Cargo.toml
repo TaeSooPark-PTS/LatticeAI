@@ -10,12 +10,9 @@ lattice-code-grammar = { workspace = true }
 lattice-search = { workspace = true }
 lattice-content = { workspace = true }
 getrandom = { workspace = true }
-lattice-pycompat = { workspace = true }
 lattice-governance-core = { workspace = true }
 lattice-agent-parse = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
-lattice-resource = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -23,7 +20,6 @@ axum = { workspace = true, features = ["ws"] }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-knowledge = { workspace = true }
-lattice-inference = { workspace = true }
 lattice-platform = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-auth = { workspace = true }

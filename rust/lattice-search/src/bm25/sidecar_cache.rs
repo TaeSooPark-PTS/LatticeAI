@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use lattice_base::pytext::clean_text;
+use lattice_base::store::CoreError;
 use lattice_knowledge::bm25_stats::QueryTerm;
-use lattice_store::CoreError;
 use rusqlite::Connection;
 
 use crate::service::Scope;
@@ -261,7 +261,7 @@ impl SidecarCachePool {
 
     fn from_env() -> Self {
         let host_default =
-            usize::try_from(lattice_resource::MemoryBudgetPlan::from_host().bm25_cache_bytes)
+            usize::try_from(lattice_base::resource::MemoryBudgetPlan::from_host().bm25_cache_bytes)
                 .unwrap_or(DEFAULT_MAX_CACHE_BYTES);
         let max_bytes = std::env::var("LATTICEAI_SIDECAR_CACHE_MAX_BYTES")
             .ok()
@@ -520,13 +520,13 @@ pub fn global_bm25_sidecar_pool() -> &'static SidecarCachePool {
 
 pub struct GlobalBm25MemoryConsumer;
 
-impl lattice_resource::MemoryConsumer for GlobalBm25MemoryConsumer {
+impl lattice_base::resource::MemoryConsumer for GlobalBm25MemoryConsumer {
     fn name(&self) -> &'static str {
         "bm25_sidecar_cache"
     }
 
-    fn class(&self) -> lattice_resource::ConsumerClass {
-        lattice_resource::ConsumerClass::LexicalIndex
+    fn class(&self) -> lattice_base::resource::ConsumerClass {
+        lattice_base::resource::ConsumerClass::LexicalIndex
     }
 
     fn resident_bytes(&self) -> u64 {
@@ -537,9 +537,9 @@ impl lattice_resource::MemoryConsumer for GlobalBm25MemoryConsumer {
         global_pool().total_estimated_bytes() as u64
     }
 
-    fn reclaim(&self, target_bytes: u64, level: lattice_resource::PressureLevel) -> u64 {
+    fn reclaim(&self, target_bytes: u64, level: lattice_base::resource::PressureLevel) -> u64 {
         let desired = match level {
-            lattice_resource::PressureLevel::L4Critical => usize::MAX,
+            lattice_base::resource::PressureLevel::L4Critical => usize::MAX,
             _ => usize::try_from(target_bytes).unwrap_or(usize::MAX),
         };
         global_pool().reclaim_bytes(desired) as u64

@@ -5,6 +5,7 @@ use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use lattice_base::store::open_read_only;
 use lattice_knowledge::LocalEmbeddingModel;
 use lattice_retrieval::routes::brain_not_found;
 use lattice_search::clock::naive_local_now;
@@ -12,7 +13,6 @@ use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use lattice_search::keyword::search as keyword_search;
 use lattice_search::temporal::{ranked_hybrid_search, ranked_search, TemporalRanking};
 use lattice_search::vector::vector_search;
-use lattice_store::open_read_only;
 use serde_json::Value;
 
 use super::params::{ParamError, SearchParams, MAX_BODY_BYTES};

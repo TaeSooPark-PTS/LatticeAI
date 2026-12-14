@@ -7,12 +7,12 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_ingest::local_files_api::{self, LocalApprovals, LocalFilesState};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::{FnEmbedder, TextModels};
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 const TINY_PDF: &[u8] = b"%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Size 2>>\n%%EOF\n";
@@ -140,7 +140,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }
@@ -575,11 +575,12 @@ async fn semantic_watched_edit_reembeds_only_changed_chunks_via_two_phase_sync()
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("writer");
-    let contract = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
-        "huggingface",
-        &model_id,
-        4,
-    );
+    let contract =
+        lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_semantic(
+            "huggingface",
+            &model_id,
+            4,
+        );
     graph
         .record_supplied_contract(&contract)
         .expect("set semantic contract");

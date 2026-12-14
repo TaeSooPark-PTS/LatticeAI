@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lattice_auth::{AuthConfig, AuthState};
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_search::communities::{
@@ -10,7 +11,6 @@ use lattice_search::communities::{
     persist_communities, WeightedGraph,
 };
 use lattice_search::state::shared::BrainState;
-use lattice_store::{RuntimeConfig, Store};
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 
@@ -204,7 +204,7 @@ fn mentions(value: &impl serde::Serialize, needle: &str) -> bool {
 #[test]
 fn private_documents_never_reach_the_shared_or_a_peer_view() {
     let (brain, shared, secret) = Brain::seeded();
-    let conn = lattice_store::open_read_only(brain.store.path()).unwrap();
+    let conn = lattice_base::store::open_read_only(brain.store.path()).unwrap();
     let shared_view = load_input(&conn, "personal", None).unwrap();
     assert!(shared_view.shared_only);
     assert!(shared_view.nodes.iter().all(|n| n.id != secret));

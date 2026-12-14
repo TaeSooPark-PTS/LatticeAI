@@ -4,8 +4,8 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::embeddings::LocalEmbeddingModel;
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
@@ -471,7 +471,7 @@ pub(crate) fn stream_model_turn(
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
-    lattice_resource::tasks::spawn("chat.model_turn", async move {
+    lattice_base::resource::tasks::spawn("chat.model_turn", async move {
         let mut full = String::new();
         let mut stream_error = None;
         if let Some(worker) = state

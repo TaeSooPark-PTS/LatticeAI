@@ -303,10 +303,10 @@ fn sidecar_cache_reuses_unchanged_nodes_and_handles_incremental_updates() {
 
 #[test]
 fn graph_writer_persists_bm25_node_stats_and_read_only_sidecar_hydrates_without_retokenizing() {
+    use lattice_base::store::open_read_only;
+    use lattice_base::store::Store;
     use lattice_knowledge::graph_write::types::{EdgeSpec, NodeSpec};
     use lattice_knowledge::graph_write::GraphWriter;
-    use lattice_store::open_read_only;
-    use lattice_store::Store;
     use std::sync::Arc;
 
     let dir = tempfile::tempdir().unwrap();
@@ -453,7 +453,7 @@ fn sidecar_works_on_readonly_db_without_bm25_node_stats_table() {
         .unwrap();
     }
 
-    let ro = lattice_store::open_read_only(&db_path).unwrap();
+    let ro = lattice_base::store::open_read_only(&db_path).unwrap();
     let hits = bm25f_search(
         &ro,
         "Frozen Golden",

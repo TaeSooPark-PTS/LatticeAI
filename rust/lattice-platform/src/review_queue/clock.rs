@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 pub fn now_iso() -> String {
-    lattice_pycompat::pytime::now_iso()
+    lattice_base::pytime::now_iso()
 }
 
 pub struct ParsedIso {

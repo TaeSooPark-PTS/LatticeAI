@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::graph_write::{Clock, SystemClock};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use super::LocalFilesState;
@@ -131,7 +131,7 @@ pub(super) fn set_desired(
         ensure_poller(state);
         if changed {
             let state = Arc::clone(state);
-            lattice_resource::tasks::spawn("ingest.watch", async move {
+            lattice_base::resource::tasks::spawn("ingest.watch", async move {
                 scan_watches(&state).await;
             });
         }
@@ -395,7 +395,7 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
     let state = Arc::clone(state);
     let interval = interval_from_env();
     let event_tick = std::time::Duration::from_secs(2).min(interval);
-    lattice_resource::tasks::spawn("ingest.watch", async move {
+    lattice_base::resource::tasks::spawn("ingest.watch", async move {
         let engines: Arc<
             Mutex<
                 HashMap<String, lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine>,

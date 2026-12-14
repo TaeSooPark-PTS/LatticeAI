@@ -7,7 +7,7 @@ mod triples;
 use serde_json::{json, Map, Value};
 
 use lattice_base::extract_types::{ConceptSpec, ExtractReply};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ExtractKind {

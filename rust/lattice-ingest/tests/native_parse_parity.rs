@@ -113,10 +113,10 @@ async fn native_upload_folder_and_watch_do_not_call_the_parse_worker() {
         Json, Router,
     };
     use lattice_auth::{AuthConfig, AuthState};
-    use lattice_inference::worker::WorkerSeamClient;
+    use lattice_base::inference::worker::WorkerSeamClient;
+    use lattice_base::store::{RuntimeConfig, Store};
     use lattice_ingest::local_files_api::{self, LocalFilesState};
     use lattice_knowledge::graph_write::GraphWriter;
-    use lattice_store::{RuntimeConfig, Store};
     use serde_json::json;
     use tower::ServiceExt;
 

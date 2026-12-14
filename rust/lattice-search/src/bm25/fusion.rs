@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use lattice_base::pytext::{clean_text, round6, safe_loads};
+use lattice_base::store::CoreError;
 use lattice_knowledge::{FallbackTextEmbedder, LocalEmbeddingModel, NodeRow};
-use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Map, Value};

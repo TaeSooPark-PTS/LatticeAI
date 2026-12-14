@@ -3,7 +3,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 
-use crate::tables::{state_files, Owner};
+use crate::store::tables::{state_files, Owner};
 
 const DATABASE: &str = "local_state.sqlite";
 

@@ -1,4 +1,4 @@
-use lattice_inference::llm_http::Provider;
+use lattice_base::inference::llm_http::Provider;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -633,14 +633,14 @@ pub(crate) async fn run_cli(spec: &CliSpec, prompt: &str, model: &str) -> Result
         .map_err(|error| format!("cloud CLI could not start {}: {error}", spec.bin.display()))?;
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
-    let stdout_task = lattice_resource::tasks::spawn("chat.cloud_cli_io", async move {
+    let stdout_task = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
         let mut buf = Vec::new();
         if let Some(mut pipe) = stdout.take() {
             let _ = pipe.read_to_end(&mut buf).await;
         }
         buf
     });
-    let stderr_task = lattice_resource::tasks::spawn("chat.cloud_cli_io", async move {
+    let stderr_task = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
         let mut buf = Vec::new();
         if let Some(mut pipe) = stderr.take() {
             let _ = pipe.read_to_end(&mut buf).await;
@@ -695,7 +695,7 @@ async fn cli_version_line(bin: &Path) -> Option<String> {
         .kill_on_drop(true);
     let mut child = spawn_retrying_etxtbsy(&mut cmd).await.ok()?;
     let mut stdout = child.stdout.take();
-    let read = lattice_resource::tasks::spawn("chat.cloud_cli_io", async move {
+    let read = lattice_base::resource::tasks::spawn("chat.cloud_cli_io", async move {
         let mut buf = Vec::new();
         if let Some(mut pipe) = stdout.take() {
             let _ = pipe.read_to_end(&mut buf).await;

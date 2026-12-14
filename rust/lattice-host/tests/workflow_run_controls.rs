@@ -259,7 +259,7 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
     std::fs::create_dir_all(&local_root).unwrap();
     let local_origin = "http://127.0.0.1:1";
     let local_state = lattice_host::gateway::onedoor::OneDoorState::open_with_auth(
-        lattice_store::RuntimeConfig::resolve(
+        lattice_base::store::RuntimeConfig::resolve(
             local_dir.path().to_str(),
             None,
             Some(local_origin),

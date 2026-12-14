@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use rusqlite::Connection;
 use serde_json::Value;
 

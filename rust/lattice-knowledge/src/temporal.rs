@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use crate::entity_resolution::canonical_entity_key;
 use crate::read::{scoped_workspace_visible, workspace_is_default, DEFAULT_WORKSPACE_ID};
 use lattice_base::pytext::parse_iso;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 fn parse_temporal_iso(value: Option<&str>) -> Option<f64> {
     let raw = value?.trim();

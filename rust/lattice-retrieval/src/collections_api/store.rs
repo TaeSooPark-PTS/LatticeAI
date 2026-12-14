@@ -1,4 +1,4 @@
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::{Deserialize, Serialize};
 

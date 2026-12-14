@@ -9,8 +9,8 @@ use axum::routing::get;
 use axum::Router;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::tables::state_files;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::tables::state_files;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{
@@ -57,7 +57,7 @@ impl AgentRegistryState {
     }
 
     fn load(&self) -> Value {
-        if let Ok(text) = lattice_store::local_state::read(&self.path) {
+        if let Ok(text) = lattice_base::store::local_state::read(&self.path) {
             if let Ok(mut value) = serde_json::from_str::<Value>(&text) {
                 if let Some(obj) = value.as_object_mut() {
                     obj.entry("custom").or_insert(json!([]));

@@ -4,8 +4,8 @@ use reqwest::{Client, Url};
 use serde_json::{json, Value};
 
 use crate::embeddings::FallbackTextEmbedder;
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_inference::llm_http::{
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::llm_http::{
     append, json_response, parse_endpoint, provider_client, send, TransportError,
 };
 
@@ -68,7 +68,7 @@ impl Embedder {
             .parse()
             .ok()
             .filter(|&dim| dim > 0);
-        let timeout = lattice_inference::worker::deadline_from_env(
+        let timeout = lattice_base::inference::worker::deadline_from_env(
             "LATTICEAI_EMBEDDING_TIMEOUT",
             Duration::from_secs(30),
         );

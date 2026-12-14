@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub const CAPTURED_HEADERS: [&str; 3] = ["content-type", "content-disposition", "cache-control"];
@@ -70,7 +70,7 @@ pub fn seed_users(dir: &Path) {
     );
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).unwrap(),
+        lattice_base::pyjson::dumps_indent2(&users).unwrap(),
     )
     .unwrap();
 }

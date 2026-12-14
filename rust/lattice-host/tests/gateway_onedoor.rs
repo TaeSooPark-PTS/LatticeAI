@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::product;
 use lattice_host::gateway::GatewayState;
 use lattice_host::worker_gateway::allowlist::Allowlist;
 use lattice_host::worker_gateway::exec_layer::{is_exempt, EXEMPT_ROUTES, RUN_ID_HEADER};
-use lattice_store::RuntimeConfig;
 use serde_json::Value;
 
 const KNOWN_STRANDED_SEAM_CALLS: [&str; 0] = [];

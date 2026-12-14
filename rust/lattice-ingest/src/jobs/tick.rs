@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use lattice_base::store::CoreError;
+use lattice_base::store::{open_read_only, Store};
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_store::CoreError;
-use lattice_store::{open_read_only, Store};
 use reqwest::Client;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;

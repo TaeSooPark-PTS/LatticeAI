@@ -7,8 +7,8 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_sys::MemoryPressure as OsMemoryPressure;
 use serde::{Deserialize, Serialize};
 
-use crate::budget::MemoryBudgetPlan;
-use crate::pressure::{PressureLadder, PressureLevel};
+use crate::resource::budget::MemoryBudgetPlan;
+use crate::resource::pressure::{PressureLadder, PressureLevel};
 
 pub const CONSUMER_CLASSES: usize = 11;
 
@@ -139,12 +139,12 @@ pub struct MemoryLedger {
 
 impl MemoryLedger {
     pub fn new(plan: MemoryBudgetPlan) -> Self {
-        Self::with_ladder_config(plan, crate::pressure::LadderConfig::default())
+        Self::with_ladder_config(plan, crate::resource::pressure::LadderConfig::default())
     }
 
     pub fn with_ladder_config(
         plan: MemoryBudgetPlan,
-        config: crate::pressure::LadderConfig,
+        config: crate::resource::pressure::LadderConfig,
     ) -> Self {
         Self {
             budget: RwLock::new(plan),
@@ -191,7 +191,7 @@ impl MemoryLedger {
         self.ladder.level() >= PressureLevel::L3Severe
     }
 
-    pub fn pressure_notice(&self) -> Option<crate::pressure::PressureNotice> {
+    pub fn pressure_notice(&self) -> Option<crate::resource::pressure::PressureNotice> {
         self.ladder.level().user_notice()
     }
 

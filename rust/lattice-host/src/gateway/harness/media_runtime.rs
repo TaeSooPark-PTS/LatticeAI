@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_base::runtime::lock;
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::modality::{
@@ -13,7 +14,6 @@ use lattice_rag::onnx::{
     caption_model_id, image_gen_model_id, models_root, read_active, read_manifest, ModelKind,
     OrtCaptioner, OrtImageGenerator,
 };
-use lattice_resource::slots::UnifiedMemorySlots;
 
 use super::retrieval_models::{provider_preference, EnvReader, ONNX_PROVIDER_ENV};
 

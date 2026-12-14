@@ -56,7 +56,7 @@ pub(super) async fn prepare_model_stream(
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(64);
     let models = Arc::clone(&state.models);
-    lattice_resource::tasks::spawn("runtime.stream", async move {
+    lattice_base::resource::tasks::spawn("runtime.stream", async move {
         let progress_tx = tx.clone();
         let sink: ProgressSink = Arc::new(move |payload| {
             let _ = progress_tx.try_send(Ok(sse_frame("progress", &payload)));

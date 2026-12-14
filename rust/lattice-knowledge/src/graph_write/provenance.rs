@@ -1,7 +1,7 @@
 use rusqlite::{OptionalExtension, Transaction};
 use serde_json::{json, Map, Value};
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::types::{EdgeSpec, ImportRequest, IngestionRecord, NodeSpec, RebuildRequest};
 use super::vectors::RebuildOutcome;

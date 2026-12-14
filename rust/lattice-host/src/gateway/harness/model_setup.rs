@@ -41,8 +41,8 @@ pub struct HttpModelFetcher {
 
 impl HttpModelFetcher {
     pub fn new() -> HarnessResult<Self> {
-        let client = lattice_inference::http_client::HttpClientSpec::new(
-            lattice_inference::http_client::HttpPurpose::ModelDownload,
+        let client = lattice_base::inference::http_client::HttpClientSpec::new(
+            lattice_base::inference::http_client::HttpPurpose::ModelDownload,
         )
         .connect_timeout(Duration::from_secs(30))
         .build()
@@ -257,7 +257,7 @@ pub async fn setup(
     if created {
         let worker = Arc::clone(&runtime);
         let tracked = Arc::clone(&job);
-        lattice_resource::tasks::spawn("harness.model_setup", async move {
+        lattice_base::resource::tasks::spawn("harness.model_setup", async move {
             let outcome = install_observed(&worker, body, &fetcher, tracked.as_ref())
                 .await
                 .map_err(|error| with_recommendations(ActionableError::from_harness(&error)));

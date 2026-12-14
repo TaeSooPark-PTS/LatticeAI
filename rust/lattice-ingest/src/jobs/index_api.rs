@@ -9,12 +9,12 @@ use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::CoreError;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::types::RebuildRequest;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextModels;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -255,7 +255,7 @@ fn should_use_model_embed_with_env(
         return true;
     }
     if db_path.exists() {
-        if let Ok(conn) = lattice_store::open_read_only(db_path) {
+        if let Ok(conn) = lattice_base::store::open_read_only(db_path) {
             let raw: Option<String> = conn
                 .query_row(
                     "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
@@ -265,9 +265,9 @@ fn should_use_model_embed_with_env(
                 .ok();
             if let Some(contract) = raw.and_then(|s| {
                 serde_json::from_str::<
-                        lattice_inference::embedding_contract::EmbeddingIndexContract,
-                    >(&s)
-                    .ok()
+                    lattice_base::inference::embedding_contract::EmbeddingIndexContract,
+                >(&s)
+                .ok()
             }) {
                 if contract.is_semantic() {
                     return true;
@@ -594,11 +594,12 @@ mod tests {
         let db = dir.path().join("knowledge_graph.sqlite");
         assert!(!should_use_model_embed_with_env(false, None, &db));
 
-        let semantic = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
-            "huggingface",
-            "huggingface:google/embeddinggemma-2:768",
-            768,
-        );
+        let semantic =
+            lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_semantic(
+                "huggingface",
+                "huggingface:google/embeddinggemma-2:768",
+                768,
+            );
         conn.execute(
             "INSERT OR REPLACE INTO graph_meta(key, value) VALUES ('embedding_index_contract', ?1)",
             [serde_json::to_string(&semantic).unwrap()],

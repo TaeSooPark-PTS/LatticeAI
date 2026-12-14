@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use super::{skill_name_for, RuleOrigin, SpecBody, SpecRevision, SpecState, TaskSpec, TrialReport};
 use crate::graph_write::clock::{Clock, SystemClock};
 use lattice_base::runtime::sha256_text;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateSpec {

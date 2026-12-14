@@ -1,5 +1,5 @@
 use crate::temporal::stamp_temporal_fact;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::chunk_parents::{purge_document_chunks, purge_stale_chunks};
 use super::identity::{revive_version, supersede_prior_versions};
@@ -87,7 +87,7 @@ mod tests {
     use super::*;
     use crate::graph_write::chunk_parents::{load_chunk_parents, PARENT_INDEX_FIELD};
     use crate::graph_write::types::{ChunkParentPiece, ChunkPiece};
-    use lattice_store::Store;
+    use lattice_base::store::Store;
 
     fn piece(text: &str, parent: Option<usize>) -> ChunkPiece {
         let mut fields = Map::new();

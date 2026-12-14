@@ -1,7 +1,7 @@
 use std::path::Path;
 
+use lattice_base::store::{open_read_only, CoreError};
 use lattice_knowledge::LocalEmbeddingModel;
-use lattice_store::{open_read_only, CoreError};
 use serde_json::{Map, Value};
 
 use super::params::{ParamError, RequestParams};

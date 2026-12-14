@@ -1,4 +1,4 @@
-use lattice_resource::{ConsumerClass, MemoryConsumer, PressureLevel};
+use lattice_base::resource::{ConsumerClass, MemoryConsumer, PressureLevel};
 
 pub struct GlobalHnswMemoryConsumer;
 

@@ -153,8 +153,8 @@ enum Change {
 }
 
 impl BudgetLedger {
-    pub fn open(path: &Path) -> Result<Self, lattice_store::CoreError> {
-        let connection = lattice_store::open_read_write(path)?;
+    pub fn open(path: &Path) -> Result<Self, lattice_base::store::CoreError> {
+        let connection = lattice_base::store::open_read_write(path)?;
         connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS cloud_budget_ledger (
                 scope_key TEXT PRIMARY KEY,

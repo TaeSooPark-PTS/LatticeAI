@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
-use lattice_pycompat::pystr::char_slice;
+use lattice_base::pystr::char_slice;
 
 const MAX_EVENTS: usize = 500;
 

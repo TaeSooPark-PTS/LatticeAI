@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use lattice_store::CoreError;
+use crate::store::CoreError;
 
 pub const DEFAULT_INDEX_VERSION: u32 = 1;
 pub const NORMALIZATION_L2: &str = "l2";

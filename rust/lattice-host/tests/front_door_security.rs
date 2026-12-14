@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
 use lattice_auth::{AuthConfig, InstallToken, LocalTokenPolicy};
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::GatewayState;
-use lattice_store::RuntimeConfig;
 
 const EVIL_ORIGIN: &str = "https://evil.example";
 

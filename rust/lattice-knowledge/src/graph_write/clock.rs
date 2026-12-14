@@ -82,11 +82,11 @@ impl Clock for FrozenClock {
 }
 
 pub fn iso_seconds_for(secs: i64) -> String {
-    lattice_pycompat::pytime::iso_seconds_for(secs)
+    lattice_base::pytime::iso_seconds_for(secs)
 }
 
 fn naive_local_secs_now() -> i64 {
-    lattice_pycompat::pytime::naive_local_secs_now()
+    lattice_base::pytime::naive_local_secs_now()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,15 +128,15 @@ pub fn rfc3339_utc_for(utc_secs: i64) -> String {
 }
 
 pub fn naive_local_secs(utc_secs: i64) -> Option<i64> {
-    lattice_pycompat::pytime::naive_local_secs(utc_secs)
+    lattice_base::pytime::naive_local_secs(utc_secs)
 }
 
 pub fn local_offset_for_naive_wall(naive_secs: f64) -> f64 {
-    lattice_pycompat::pytime::local_offset_for_naive_wall(naive_secs)
+    lattice_base::pytime::local_offset_for_naive_wall(naive_secs)
 }
 
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    lattice_pycompat::pytime::civil_from_days(days)
+    lattice_base::pytime::civil_from_days(days)
 }
 
 #[cfg(test)]

@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{clean_text, safe_loads};
 use lattice_base::runtime::sha256_text;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

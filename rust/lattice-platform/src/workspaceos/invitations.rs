@@ -11,15 +11,15 @@ use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
+use lattice_base::pyjson::dumps_indent2;
 use lattice_base::runtime::sha256_text;
-use lattice_pycompat::pyjson::dumps_indent2;
 use serde_json::{json, Map, Value};
 
 use crate::workspace::store::StoreError;
 use crate::workspaceos::workspace::reqbody::{self, field, Kind};
 use crate::workspaceos::workspace::{WorkspaceService, WorkspaceState};
 use lattice_audit::audit::append_audit_event;
-use lattice_pycompat::pyutil::{iso_seconds_for, now_iso};
+use lattice_base::pyutil::{iso_seconds_for, now_iso};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/invitations"),
@@ -44,13 +44,13 @@ pub struct InvitationStore {
 impl InvitationStore {
     pub fn open(data_dir: &Path) -> Self {
         Self {
-            path: data_dir.join(lattice_store::tables::state_files::INVITATIONS),
+            path: data_dir.join(lattice_base::store::tables::state_files::INVITATIONS),
             lock: Mutex::new(()),
         }
     }
 
     fn load(&self) -> Value {
-        let Ok(text) = lattice_store::local_state::read(&self.path) else {
+        let Ok(text) = lattice_base::store::local_state::read(&self.path) else {
             return json!({"version": 1, "invitations": []});
         };
         match serde_json::from_str::<Value>(&text) {
@@ -404,7 +404,7 @@ async fn create_invitation(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_store::tables::state_files::AUDIT_LOG),
+            .join(lattice_base::store::tables::state_files::AUDIT_LOG),
         "invitation_created",
         payload,
     );
@@ -485,7 +485,7 @@ async fn accept_invitation(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_store::tables::state_files::AUDIT_LOG),
+            .join(lattice_base::store::tables::state_files::AUDIT_LOG),
         "invitation_accepted",
         payload,
     );

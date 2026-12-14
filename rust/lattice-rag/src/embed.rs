@@ -1,8 +1,8 @@
 use std::time::Duration;
 
+use lattice_base::inference::llm_http::TransportError;
 use lattice_harness_api::retrieval::{EmbedKind, Embedder};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_inference::llm_http::TransportError;
 use lattice_knowledge::embed_http::{HttpEmbedder, Protocol};
 use lattice_knowledge::LocalEmbeddingModel;
 

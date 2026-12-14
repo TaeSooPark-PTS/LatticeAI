@@ -78,7 +78,7 @@ pub(super) async fn ingest_folder_native(
         let workspace_id = workspace_id.map(str::to_string);
         let job_id_task = job_id.clone();
         let walk_root = root.to_path_buf();
-        lattice_resource::tasks::spawn("ingest.folder", async move {
+        lattice_base::resource::tasks::spawn("ingest.folder", async move {
             let _claim = claim;
             let _ = run_folder_items(
                 &state,
@@ -146,8 +146,10 @@ pub(super) struct Resume {
 }
 
 pub(super) async fn with_store<T: Send + 'static>(
-    store: &Arc<lattice_store::Store>,
-    work: impl FnOnce(&rusqlite::Connection) -> Result<T, lattice_store::CoreError> + Send + 'static,
+    store: &Arc<lattice_base::store::Store>,
+    work: impl FnOnce(&rusqlite::Connection) -> Result<T, lattice_base::store::CoreError>
+        + Send
+        + 'static,
 ) -> Result<T, String> {
     let store = Arc::clone(store);
     tokio::task::spawn_blocking(move || store.with_write_conn(|conn| work(conn)))
@@ -294,7 +296,7 @@ type FolderJoin = (usize, String, Result<FileResult, String>);
 
 async fn checkpoint(
     state: &Arc<LocalFilesState>,
-    store: &Arc<lattice_store::Store>,
+    store: &Arc<lattice_base::store::Store>,
     job_id: &str,
     files: &[ScannedFile],
     cursor: &mut Cursor,
@@ -393,7 +395,7 @@ pub(super) async fn resume_folder_job(
     let state = Arc::clone(state);
     let job = job_id.to_string();
     let plan = checkpoint.plan;
-    lattice_resource::tasks::spawn("ingest.folder", async move {
+    lattice_base::resource::tasks::spawn("ingest.folder", async move {
         let _claim = claim;
         let _ = run_folder_items(
             &state,
@@ -417,8 +419,8 @@ pub(super) async fn resume_folder_job(
 
 async fn ingest_one_folder_file(
     ingestor: &NoteIngestor,
-    store: &lattice_store::Store,
-    seam: Option<&lattice_inference::worker::WorkerSeamClient>,
+    store: &lattice_base::store::Store,
+    seam: Option<&lattice_base::inference::worker::WorkerSeamClient>,
     file: &ScannedFile,
     owner: Option<&str>,
     workspace_id: Option<&str>,

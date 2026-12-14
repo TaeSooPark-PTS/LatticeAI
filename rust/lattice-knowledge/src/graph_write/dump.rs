@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 use lattice_base::runtime::{sha256_bytes, sha256_text};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 pub const DUMP_TABLES: [&str; 14] = [
     "graph_meta",

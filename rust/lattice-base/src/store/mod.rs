@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
-use lattice_base::paths::{resolve_data_dir, DATA_DIR_ENV, DB_FILE_NAME};
+use crate::paths::{resolve_data_dir, DATA_DIR_ENV, DB_FILE_NAME};
 
 pub const BUSY_TIMEOUT_MS: u32 = 2_000;
 

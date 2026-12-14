@@ -8,13 +8,13 @@ use common::{client, FixedProvider, TestGateway};
 use lattice_auth::password::hash_password;
 use lattice_auth::{AuthConfig, Users};
 use lattice_base::extract_types::SemanticSpec;
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
 use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestMessageRequest,
 };
-use lattice_store::RuntimeConfig;
 use serde_json::{json, Map, Value};
 
 const ALICE: &str = "alice@acme.test";
@@ -258,7 +258,7 @@ async fn a_signed_in_user_cannot_read_another_users_conversation_from_the_shared
         let _ = product.graph.write_vectors(node);
     }
     let chat_id: String = {
-        let conn = lattice_store::open_read_only(&data_dir.join("knowledge_graph.sqlite"))
+        let conn = lattice_base::store::open_read_only(&data_dir.join("knowledge_graph.sqlite"))
             .expect("read graph");
         conn.query_row(
             "SELECT id FROM nodes WHERE type = 'Chat' LIMIT 1",

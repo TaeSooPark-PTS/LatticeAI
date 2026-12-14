@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::extract::{Path as AxumPath, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 
 use serde_json::{json, Value};
 

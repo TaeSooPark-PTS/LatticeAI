@@ -8,8 +8,8 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::graph_write::types::{IngestionRecord, SuppliedVector};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use crate::contracts::ChatRequest;
@@ -422,7 +422,7 @@ pub(crate) async fn ingest_generated(
             metadata,
             ..Default::default()
         });
-        Ok::<_, lattice_store::CoreError>(outcome)
+        Ok::<_, lattice_base::store::CoreError>(outcome)
     })
     .await;
     match written {

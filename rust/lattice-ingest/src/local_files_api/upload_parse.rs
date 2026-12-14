@@ -39,7 +39,7 @@ pub(crate) fn unwrap_upload_with_visibility(
 }
 
 pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
-    let ext = lattice_pycompat::pystr::py_suffix(filename).to_ascii_lowercase();
+    let ext = lattice_base::pystr::py_suffix(filename).to_ascii_lowercase();
     if BINARY_EXTS.contains(&ext.as_str()) || lattice_ingest_pipeline::parse::supports(filename) {
         return true;
     }
@@ -50,7 +50,7 @@ pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn mime_hint(filename: &str) -> Option<String> {
-    match lattice_pycompat::pystr::py_suffix(filename)
+    match lattice_base::pystr::py_suffix(filename)
         .to_ascii_lowercase()
         .as_str()
     {
@@ -158,7 +158,7 @@ fn sanitize_filename(name: &str) -> String {
 }
 
 fn refine_filename(name: &str, bytes: &[u8]) -> String {
-    let ext = lattice_pycompat::pystr::py_suffix(name).to_ascii_lowercase();
+    let ext = lattice_base::pystr::py_suffix(name).to_ascii_lowercase();
     if PARSEABLE_EXTS.contains(&ext.as_str()) || BINARY_EXTS.contains(&ext.as_str()) {
         return name.to_string();
     }

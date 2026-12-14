@@ -5,11 +5,11 @@ use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_knowledge::text_models::{TextModels, TextPurpose};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_search::state::shared::{
@@ -288,7 +288,7 @@ async fn ingest_note(state: &BrainState, saved: &Saved) -> Vec<(&'static str, Va
             metadata,
             ..Default::default()
         });
-        Ok::<_, lattice_store::CoreError>((outcome, receipt.ok().map(|row| row.id)))
+        Ok::<_, lattice_base::store::CoreError>((outcome, receipt.ok().map(|row| row.id)))
     })
     .await
     {

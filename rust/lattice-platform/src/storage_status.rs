@@ -2,10 +2,10 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::archive_limits::{
     check_size, copy_bounded, MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_METADATA_BYTES,
 };
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub fn sqlite_capabilities(db_path: &Path) -> OrderedMap {

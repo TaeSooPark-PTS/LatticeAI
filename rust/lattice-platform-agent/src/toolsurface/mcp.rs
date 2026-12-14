@@ -5,7 +5,7 @@ use crate::toolsurface::tools;
 use axum::routing::{delete, get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_store::tables::state_files;
+use lattice_base::store::tables::state_files;
 use serde_json::Value;
 
 include!(concat!(
@@ -189,7 +189,7 @@ impl McpState {
 
     pub(crate) fn load_custom(&self) -> Vec<Value> {
         let path = self.custom_path();
-        lattice_store::local_state::read(&path)
+        lattice_base::store::local_state::read(&path)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| v.as_array().cloned())

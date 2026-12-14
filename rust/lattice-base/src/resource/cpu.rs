@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use lattice_base::runtime::lock;
+use crate::runtime::lock;
 use lattice_sys::CpuTopology;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;

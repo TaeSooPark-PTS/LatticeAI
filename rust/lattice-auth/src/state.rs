@@ -17,7 +17,7 @@ use crate::policy::{check_role, normalize_role};
 use crate::ratelimit::RateLimiter;
 use crate::sessions::SessionStore;
 use crate::users::{normalize_email, UserStore, Users};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {

@@ -93,7 +93,7 @@ impl std::error::Error for TransportError {}
 pub struct Completion<'a> {
     pub model: &'a str,
     pub system: &'a str,
-    pub history: &'a [lattice_base::chat_layout::HistoryMessage],
+    pub history: &'a [crate::chat_layout::HistoryMessage],
     pub user: &'a str,
     pub max_tokens: i64,
     pub temperature: f64,
@@ -122,8 +122,8 @@ impl LlmHttp {
             provider,
             endpoint: parse_endpoint(endpoint)?,
             key: key.into(),
-            headers: crate::worker::DEFAULT_TIMEOUT,
-            idle: crate::worker::DEFAULT_TIMEOUT,
+            headers: crate::inference::worker::DEFAULT_TIMEOUT,
+            idle: crate::inference::worker::DEFAULT_TIMEOUT,
         })
     }
 
@@ -206,12 +206,14 @@ impl LlmHttp {
 }
 
 pub fn provider_client() -> Result<Client, TransportError> {
-    crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::ModelProvider)
-        .bypass_proxy()
-        .refuse_redirects()
-        .connect_timeout(crate::worker::DEFAULT_CONNECT_TIMEOUT)
-        .build()
-        .map_err(|_| TransportError::Connection)
+    crate::inference::http_client::HttpClientSpec::new(
+        crate::inference::http_client::HttpPurpose::ModelProvider,
+    )
+    .bypass_proxy()
+    .refuse_redirects()
+    .connect_timeout(crate::inference::worker::DEFAULT_CONNECT_TIMEOUT)
+    .build()
+    .map_err(|_| TransportError::Connection)
 }
 
 pub fn parse_endpoint(raw: &str) -> Result<Url, TransportError> {

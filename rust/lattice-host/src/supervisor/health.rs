@@ -1,7 +1,7 @@
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use lattice_inference::http_client::{HttpClientError, HttpClientSpec, HttpPurpose};
+use lattice_base::inference::http_client::{HttpClientError, HttpClientSpec, HttpPurpose};
 use reqwest::Client;
 use serde_json::Value;
 

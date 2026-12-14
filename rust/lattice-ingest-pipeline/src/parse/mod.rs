@@ -88,7 +88,7 @@ impl Format {
 }
 
 pub fn supports(filename: &str) -> bool {
-    Format::detect(&lattice_pycompat::pystr::py_suffix(filename).to_ascii_lowercase()).is_some()
+    Format::detect(&lattice_base::pystr::py_suffix(filename).to_ascii_lowercase()).is_some()
 }
 
 pub async fn native_parse(
@@ -149,7 +149,7 @@ pub fn native_parse_bytes_full(
 }
 
 fn checked_format(filename: &str, bytes: &[u8]) -> Result<Option<(Format, String)>, ParseError> {
-    let ext = lattice_pycompat::pystr::py_suffix(filename).to_ascii_lowercase();
+    let ext = lattice_base::pystr::py_suffix(filename).to_ascii_lowercase();
     let format = if bytes.starts_with(b"%PDF-") {
         Some(Format::Pdf)
     } else {

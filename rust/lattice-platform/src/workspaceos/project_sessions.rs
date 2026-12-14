@@ -12,9 +12,9 @@ use base64::Engine;
 use lattice_auth::response::json_response;
 use lattice_auth::{atomic, AuthState};
 use lattice_base::messages;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::tables::state_files;
-use lattice_store::RuntimeConfig;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::tables::state_files;
+use lattice_base::store::RuntimeConfig;
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -540,7 +540,7 @@ fn token_urlsafe(nbytes: usize) -> String {
 }
 
 fn now_iso() -> String {
-    lattice_pycompat::pytime::now_iso()
+    lattice_base::pytime::now_iso()
 }
 
 pub(crate) fn json_ok(body: impl serde::Serialize) -> Response {

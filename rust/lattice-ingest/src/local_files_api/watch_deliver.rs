@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
 
 use crate::local_files_api::enrich;
 use crate::worker::{NoteIngestor, NoteSubmission};
@@ -16,7 +16,7 @@ pub(super) enum Delivered {
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn deliver(
     ingestor: &NoteIngestor,
-    store: Option<&lattice_store::Store>,
+    store: Option<&lattice_base::store::Store>,
     seam: Option<&WorkerSeamClient>,
     root: &Path,
     relative_path: &str,
@@ -28,7 +28,7 @@ pub(super) async fn deliver(
     let uri = absolute.display().to_string();
     let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
     let size = metadata.len();
-    let mtime = lattice_pycompat::pystr::round3(mtime_seconds(&metadata));
+    let mtime = lattice_base::pystr::round3(mtime_seconds(&metadata));
     let stored = store.and_then(|store| lattice_ingest_pipeline::fingerprint::lookup(store, &uri));
     if let Some(fp) = stored.as_ref() {
         if fp.stamp_matches(size, mtime) {

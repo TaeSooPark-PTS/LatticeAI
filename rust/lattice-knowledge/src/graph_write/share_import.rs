@@ -4,7 +4,7 @@ use rusqlite::{params, Transaction};
 use serde_json::{json, Map, Value};
 
 use crate::viewer_scope::{CONVERSATION_NODE_TYPES, CONVERSATION_SOURCE_PREFIXES};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::provenance::{array_of, insert_provenance_row, optional_text, text_of, ImportOutcome};
 use super::taxonomy::node_type_from_legacy;

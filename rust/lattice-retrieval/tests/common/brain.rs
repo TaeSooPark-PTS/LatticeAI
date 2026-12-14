@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::RuntimeConfig;
 use lattice_retrieval::{brain_api, chronicle_api, evidence_api, garden_api};
 use lattice_retrieval::{command_center_api, memory_api};
 use lattice_search::state::shared::BrainState;
-use lattice_store::RuntimeConfig;
 use serde_json::Value;
 
 pub fn fixture() -> Value {

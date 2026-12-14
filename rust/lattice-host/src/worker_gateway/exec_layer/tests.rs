@@ -209,7 +209,7 @@ async fn dropping_a_streaming_response_cancels_the_request_scope() {
             let tx = Arc::clone(&tx);
             async move {
                 let watched = ctx.clone();
-                lattice_resource::tasks::spawn("test.exec_layer", async move {
+                lattice_base::resource::tasks::spawn("test.exec_layer", async move {
                     watched.cancelled().await;
                     if let Some(tx) = tx.lock().ok().and_then(|mut slot| slot.take()) {
                         let _ = tx.send(watched.is_cancelled());

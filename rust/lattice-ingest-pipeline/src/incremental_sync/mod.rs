@@ -3,9 +3,9 @@ mod reconcile;
 pub use diff::{plan_incremental_sync, IncrementalSyncPlan};
 pub use reconcile::{commit_incremental_sync, reconcile_deleted_uris};
 
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::store::CoreError;
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_store::CoreError;
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone)]

@@ -9,11 +9,11 @@ use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::{tables, RuntimeConfig};
 use lattice_knowledge::graph_write::types::IngestContentRequest;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextModels;
-use lattice_store::{tables, RuntimeConfig};
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::http::{
@@ -375,7 +375,7 @@ async fn ingest_current_tab(
                 .ok()
                 .flatten()
                 .or(incoming_contract);
-            Ok::<_, lattice_store::CoreError>((
+            Ok::<_, lattice_base::store::CoreError>((
                 outcome,
                 title,
                 prior_mismatch || vec_reindex,

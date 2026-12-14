@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use lattice_base::runtime::lock;
+use crate::runtime::lock;
 use lattice_sys::MemoryPressure as OsMemoryPressure;
 use serde::{Deserialize, Serialize};
 

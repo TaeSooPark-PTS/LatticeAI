@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
 };
@@ -323,7 +323,7 @@ impl NoteIngestor {
                 })
                 .ok()
                 .map(|row| row.id);
-            Ok::<_, lattice_store::CoreError>(NoteReceipt {
+            Ok::<_, lattice_base::store::CoreError>(NoteReceipt {
                 node_id: outcome.node_id,
                 chunk_count: outcome.chunk_count,
                 duplicate: outcome.duplicate,

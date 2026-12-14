@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use lattice_base::pytext::safe_loads;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::pyaux::json_of;
 use super::types::EdgeSpec;

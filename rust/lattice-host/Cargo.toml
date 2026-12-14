@@ -16,12 +16,10 @@ name = "lattice-host"
 path = "src/main.rs"
 
 [dependencies]
-lattice-pycompat = { workspace = true }
 lattice-search = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-governance-core = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
@@ -33,7 +31,6 @@ reqwest = { workspace = true }
 # The native lanes: the gateway answers them itself out of the read-only store
 # instead of proxying them to the Python worker.
 lattice-knowledge = { workspace = true }
-lattice-inference = { workspace = true }
 lattice-retrieval = { workspace = true }
 # Mounted router factories (v11.5.0): ingestion dry runs, the background jobs
 # scheduler, and the agent safety kernel.
@@ -51,7 +48,6 @@ lattice-rag = { workspace = true }
 lattice-sandbox = { workspace = true }
 lattice-computer = { workspace = true }
 lattice-ipc = { workspace = true }
-lattice-resource = { workspace = true }
 lattice-sys = { workspace = true }
 lattice-ingest-pipeline = { workspace = true }
 rusqlite = { workspace = true }

@@ -392,7 +392,7 @@ async fn a_missing_generator_is_installed_by_recommendation_shape_and_generates_
     assert_eq!(status["available"], true);
     assert_eq!(status["state"], "ready");
 
-    let slots = Arc::new(lattice_resource::slots::UnifiedMemorySlots::new(
+    let slots = Arc::new(lattice_base::resource::slots::UnifiedMemorySlots::new(
         8_192, 1_024,
     ));
     let env: lattice_host::gateway::harness::retrieval_models::EnvReader = Arc::new(|_| None);

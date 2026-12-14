@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use lattice_base::store::Store;
 use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
 use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_store::Store;
 use rusqlite::Connection;
 use serde_json::{json, Map};
 

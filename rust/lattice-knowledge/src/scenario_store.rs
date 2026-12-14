@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::graph_write::clock::{Clock, SystemClock};
 use crate::scenario::{Assumption, CostModel};
 use lattice_base::runtime::sha256_text;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedScenario {

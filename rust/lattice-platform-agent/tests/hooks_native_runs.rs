@@ -7,9 +7,9 @@ use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::{CallScope, NativeCall, NativeTools, ToolConfig, ToolHost};
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_base::pyjson::OrderedMap;
 use lattice_platform::review_queue::GovernanceState;
 use lattice_platform_agent::governance::hooks::{self, HooksState, HooksStore, NativeHookSink};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 const OWNER: &str = "owner@lattice.test";
@@ -25,7 +25,7 @@ fn write_users(dir: &std::path::Path) {
     users.insert(OWNER, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

@@ -7,10 +7,10 @@ use std::time::Duration;
 use axum::routing::post;
 use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::Store;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_platform::voice::{self, VoiceState};
-use lattice_store::Store;
 use serde_json::{json, Value};
 
 async fn unavailable_asr(Json(_body): Json<Value>) -> Json<Value> {
@@ -112,7 +112,7 @@ async fn a_text_only_voice_memo_keeps_the_callers_words() {
         "{body}"
     );
 
-    let conn = lattice_store::open_read_only(&install.db).expect("ro");
+    let conn = lattice_base::store::open_read_only(&install.db).expect("ro");
     let found: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM nodes WHERE type='Audio' AND (title=? OR summary LIKE ?)",
@@ -144,7 +144,7 @@ async fn an_empty_unavailable_transcript_does_not_insert_a_node() {
     assert_eq!(body["text"], json!(""));
     assert!(body["node_id"].is_null(), "{body}");
 
-    let conn = lattice_store::open_read_only(&install.db).expect("ro");
+    let conn = lattice_base::store::open_read_only(&install.db).expect("ro");
     let found: i64 = conn
         .query_row("SELECT COUNT(*) FROM nodes WHERE type='Audio'", [], |row| {
             row.get(0)

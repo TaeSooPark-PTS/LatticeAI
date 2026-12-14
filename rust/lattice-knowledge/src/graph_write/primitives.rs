@@ -2,7 +2,7 @@ use rusqlite::Transaction;
 use serde_json::{Map, Value};
 
 use lattice_base::pytext::{clean_text, truncate_chars};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::taxonomy::edge_type_from_legacy;
 use super::types::{EdgeSpec, NodeSpec, VectorItem};
@@ -336,7 +336,7 @@ impl GraphWriter {
         let (embedding, metadata_ref) = match supplied {
             Some(vector) => {
                 let contract =
-                    lattice_inference::embedding_contract::EmbeddingIndexContract::from_parts(
+                    lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_parts(
                         None,
                         model,
                         dim as usize,
@@ -444,7 +444,7 @@ mod supplied_vector_door {
     use crate::embeddings::LocalEmbeddingModel;
     use crate::graph_write::types::SuppliedVector;
     use crate::graph_write::{GraphWriter, SystemClock};
-    use lattice_store::Store;
+    use lattice_base::store::Store;
     use std::sync::Arc;
 
     fn writer() -> (tempfile::TempDir, GraphWriter) {
@@ -473,7 +473,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(lattice_store::CoreError::Sqlite)
+                .map_err(lattice_base::store::CoreError::Sqlite)
             })
             .expect("hashed row");
         assert_eq!(hashed, native, "the default door is the hash model");
@@ -503,7 +503,7 @@ mod supplied_vector_door {
                     [],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
-                .map_err(lattice_store::CoreError::Sqlite)
+                .map_err(lattice_base::store::CoreError::Sqlite)
             })
             .expect("supplied row");
         assert_eq!(model, "openai:text-embedding-3-small");
@@ -536,7 +536,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(lattice_store::CoreError::Sqlite)
+                .map_err(lattice_base::store::CoreError::Sqlite)
             })
             .expect("row");
         assert_eq!(workspace.as_deref(), Some("personal"));
@@ -569,7 +569,7 @@ mod supplied_vector_door {
                     [],
                     |row| row.get(0),
                 )
-                .map_err(lattice_store::CoreError::Sqlite)
+                .map_err(lattice_base::store::CoreError::Sqlite)
             })
             .expect("row");
         assert_eq!(workspace, None);

@@ -4,10 +4,10 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextModels;
-use lattice_store::{RuntimeConfig, Store};
 
 use lattice_search::service::Scope;
 
@@ -188,7 +188,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use graph::*;
 use hybrid::*;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
     use axum::http::StatusCode;
     use axum::response::Response;
-    use lattice_store::CoreError;
+    use lattice_base::store::CoreError;
     use serde_json::json;
 
     fn body_of(response: Response) -> String {

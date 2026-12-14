@@ -7,12 +7,9 @@ publish.workspace = true
 
 [dependencies]
 tracing = { workspace = true }
-lattice-pycompat = { workspace = true }
 lattice-content = { workspace = true }
 lattice-agent-parse = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
-lattice-resource = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip for the same reason lattice-retrieval takes it: chat echoes
 # retrieval scores back to the client, and a 1 ULP parser artefact in a trace
@@ -24,7 +21,6 @@ rusqlite = { workspace = true }
 reqwest = { workspace = true }
 futures-core = { workspace = true }
 lattice-knowledge = { workspace = true }
-lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a
 # second copy of them (plan §설계 결정 6), and reuses the agent kernel's

@@ -1,8 +1,8 @@
 use axum::response::Response;
+use lattice_base::store::CoreError;
 use lattice_knowledge::viewer_scope::{
     conversation_derived_sql, private_visibility_sql, NODES_V2_OWNER_COLUMNS,
 };
-use lattice_store::CoreError;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};

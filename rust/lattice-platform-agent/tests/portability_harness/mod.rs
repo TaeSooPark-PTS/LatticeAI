@@ -10,6 +10,7 @@ use axum::Router;
 use lattice_auth::password::hash_password;
 use lattice_auth::users::ensure_user_identity;
 use lattice_auth::{csrf_guard, stable_user_id, AuthConfig, AuthState, Clock, Users};
+use lattice_base::store::RuntimeConfig;
 use lattice_platform::network::{self, NetworkState};
 use lattice_platform::network_boundary::{self, NetworkBoundaryState};
 use lattice_platform::portability::{self, PortabilityState};
@@ -17,7 +18,6 @@ use lattice_platform::voice;
 use lattice_platform::workspaceos::project_sessions::{self, ProjectSessionsState};
 use lattice_platform::workspaceos::realtime::{self, RealtimeState};
 use lattice_platform_agent::toolsurface::computer_use::{self, ComputerUseState};
-use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 pub const CAPTURED_HEADERS: [&str; 4] = [

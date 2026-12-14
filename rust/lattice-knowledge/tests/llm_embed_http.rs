@@ -4,7 +4,7 @@ use axum::extract::Request;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use lattice_inference::llm_http::{Completion, LlmHttp, Provider, TransportError};
+use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider, TransportError};
 use lattice_knowledge::cloud_budget::BudgetLedger;
 use lattice_knowledge::embed_http::{HttpEmbedder, Protocol};
 use serde_json::{json, Value};

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_harness_api::retrieval::EmbedKind;
 use lattice_harness_api::HarnessError;
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
 use lattice_knowledge::text_models::{
     ModelFuture, TextEmbedder, TextModelError, TextPurpose, TextReranker,
 };
@@ -89,7 +89,7 @@ impl TextReranker for NativeTextReranker {
             if documents.is_empty() {
                 return Ok(Vec::new());
             }
-            let scores = lattice_resource::tasks::spawn_cpu("onnx.rerank", move || {
+            let scores = lattice_base::resource::tasks::spawn_cpu("onnx.rerank", move || {
                 inner.score_blocking(&query, &documents)
             })
             .await

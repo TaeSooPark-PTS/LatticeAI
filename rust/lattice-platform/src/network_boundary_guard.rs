@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::RuntimeConfig;
 use lattice_knowledge::read::{
     filter_scoped_nodes, read_tables, scoped_workspace_visible, workspaces_of, DEFAULT_WORKSPACE_ID,
 };
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::RuntimeConfig;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -165,7 +165,7 @@ pub(crate) fn authorize_node_sensitivity_write(
     if !path.exists() {
         return Err((StatusCode::NOT_FOUND, "node not found".into()));
     }
-    let conn = lattice_store::open_read_only(&path)
+    let conn = lattice_base::store::open_read_only(&path)
         .map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?;
     let (nodes_table, _) = read_tables(&conn);
     let sql = format!("SELECT metadata_json FROM {nodes_table} WHERE id=? LIMIT 1");
@@ -223,7 +223,7 @@ pub(crate) fn preview_nodes_filtered(
     if !path.exists() {
         return Vec::new();
     }
-    let Ok(conn) = lattice_store::open_read_only(&path) else {
+    let Ok(conn) = lattice_base::store::open_read_only(&path) else {
         return Vec::new();
     };
     let (nodes_table, _) = read_tables(&conn);

@@ -8,8 +8,8 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::graph_write::share_import::SharedSubgraphImport;
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::review_queue::store::{

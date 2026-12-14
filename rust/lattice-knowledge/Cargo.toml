@@ -6,10 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-lattice-pycompat = { workspace = true }
 lattice-base = { workspace = true }
-lattice-store = { workspace = true }
-lattice-inference = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 rusqlite = { workspace = true }

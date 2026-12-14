@@ -6,7 +6,7 @@ pub mod extensions;
 pub mod health;
 pub mod proactive;
 pub mod proposals;
-use lattice_pycompat::pyutil;
+use lattice_base::pyutil;
 pub mod quality;
 pub mod routes;
 pub mod sampling;
@@ -17,7 +17,7 @@ pub use routes::{router, MOUNTED};
 
 use axum::extract::Request;
 use axum::response::Response;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use serde_json::{json, Value};
 
 use lattice_search::state::shared::{detail_response, BrainState};

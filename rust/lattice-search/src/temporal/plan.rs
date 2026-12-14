@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use lattice_knowledge::correction_signals::ActiveCorrection;
 
 use lattice_base::pytext::parse_iso;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 

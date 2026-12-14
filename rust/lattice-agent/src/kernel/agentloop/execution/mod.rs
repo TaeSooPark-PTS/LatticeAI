@@ -9,7 +9,7 @@ use crate::kernel::transcript::{complete_counted_and_summarized, complete_create
 use crate::seam::worker::{Completion, ToolOutcome, WorkerError};
 use lattice_agent_parse::parse::action::extract_action_details;
 use lattice_agent_parse::profile::AgentProfile;
-use lattice_pycompat::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
+use lattice_base::pystr::{char_slice, is_truthy, py_str, py_str_or_empty};
 
 pub mod layout;
 pub mod prompt;

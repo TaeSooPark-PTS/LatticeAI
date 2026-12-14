@@ -1,4 +1,4 @@
-use lattice_inference::embedding_contract::{EmbeddingIndexContract, DEFAULT_INDEX_VERSION};
+use lattice_base::inference::embedding_contract::{EmbeddingIndexContract, DEFAULT_INDEX_VERSION};
 use lattice_knowledge::embeddings::LocalEmbeddingModel;
 
 #[test]

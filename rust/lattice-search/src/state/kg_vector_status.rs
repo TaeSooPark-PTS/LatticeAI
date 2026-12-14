@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::safe_loads;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 
@@ -67,8 +67,10 @@ fn embedder_status(conn: &Connection, model_id: &str, dim: i64) -> OrderedMap {
 
 pub fn index_status(conn: &Connection, db_path: &str) -> Result<OrderedMap, CoreError> {
     let model = lattice_knowledge::LocalEmbeddingModel::from_env();
-    let explicit_contract: Option<lattice_inference::embedding_contract::EmbeddingIndexContract> =
-        conn.query_row(
+    let explicit_contract: Option<
+        lattice_base::inference::embedding_contract::EmbeddingIndexContract,
+    > = conn
+        .query_row(
             "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
             [],
             |row| row.get::<_, String>(0),

@@ -290,7 +290,7 @@ pub struct ModelRuntime {
     inference_runs: std::sync::atomic::AtomicU64,
     coverage: lattice_harness_api::coverage::GatewayCoverage,
     resource_port: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
-    cpu_governor: std::sync::OnceLock<Arc<lattice_resource::CpuGovernor>>,
+    cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
 }
 
@@ -355,11 +355,11 @@ impl ModelRuntime {
     ) -> bool {
         self.resource_port.set(port).is_ok()
     }
-    pub fn install_cpu_governor(&self, governor: Arc<lattice_resource::CpuGovernor>) -> bool {
+    pub fn install_cpu_governor(&self, governor: Arc<lattice_base::resource::CpuGovernor>) -> bool {
         self.cpu_governor.set(governor).is_ok()
     }
 
-    pub fn cpu_governor(&self) -> Option<&Arc<lattice_resource::CpuGovernor>> {
+    pub fn cpu_governor(&self) -> Option<&Arc<lattice_base::resource::CpuGovernor>> {
         self.cpu_governor.get()
     }
 

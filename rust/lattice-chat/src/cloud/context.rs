@@ -229,7 +229,7 @@ fn planned_search(
     chat: ChatSearch<'_>,
     options: &HybridOptions,
     ranking: &TemporalRanking,
-) -> Result<Value, lattice_store::CoreError> {
+) -> Result<Value, lattice_base::store::CoreError> {
     let plan = chat.plan;
     ranked_search(
         conn,

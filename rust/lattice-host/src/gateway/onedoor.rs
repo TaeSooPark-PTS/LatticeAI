@@ -4,13 +4,13 @@ use std::sync::Arc;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
 };
-use lattice_store::{RuntimeConfig, Store};
 
 use super::agent_catalog::{self, PlatformCatalog};
 use lattice_platform::review_queue::GovernanceState;
@@ -21,7 +21,7 @@ use super::pointer::NativePointer;
 use super::GatewayError;
 use lattice_knowledge::text_models::TextModels;
 
-pub const BLOB_DIR: &str = lattice_store::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
+pub const BLOB_DIR: &str = lattice_base::store::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
 
 const STATIC_SEARCH_DEPTH: usize = 6;
 
@@ -257,7 +257,7 @@ pub fn probe_store_graph_stats(store: &Store) -> Result<serde_json::Value, Strin
 
 fn probe_conn_graph_stats(
     conn: &rusqlite::Connection,
-) -> Result<serde_json::Value, lattice_store::CoreError> {
+) -> Result<serde_json::Value, lattice_base::store::CoreError> {
     let table_or_view_exists = |name: &str| -> Result<bool, rusqlite::Error> {
         conn.query_row(
             "SELECT EXISTS(

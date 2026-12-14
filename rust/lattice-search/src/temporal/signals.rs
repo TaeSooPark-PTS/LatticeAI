@@ -1,10 +1,10 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use lattice_base::store::CoreError;
 use lattice_knowledge::correction_signals::{
     active_correction_signals, ActiveCorrection, CitationVerdict,
 };
-use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 

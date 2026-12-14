@@ -5,9 +5,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use lattice_base::resource::{ConsumerClass, MemoryConsumer, PressureLevel};
 use lattice_base::runtime::lock;
 use lattice_harness_api::{HarnessError, HarnessResult};
-use lattice_resource::{ConsumerClass, MemoryConsumer, PressureLevel};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

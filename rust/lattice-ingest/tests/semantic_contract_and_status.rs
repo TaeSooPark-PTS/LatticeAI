@@ -8,7 +8,9 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_ingest::browser_api::{self, BrowserState};
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_ingest::{NoteIngestor, NoteSubmission};
@@ -18,8 +20,6 @@ use lattice_knowledge::text_models::{
     TextReranker,
 };
 use lattice_knowledge::IngestStatus;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -171,7 +171,7 @@ fn seed_auth(data: &Path) -> (Arc<AuthState>, String) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         data.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 

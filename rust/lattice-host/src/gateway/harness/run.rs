@@ -304,7 +304,7 @@ async fn stream_run(
     let orchestrator = Orchestrator::new(plan.deps, plan.config).within(exec.clone());
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = lattice_resource::tasks::spawn("harness.run", async move {
+    let mut handle = lattice_base::resource::tasks::spawn("harness.run", async move {
         orchestrator.run(request, run_cancel).await
     });
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
@@ -434,7 +434,7 @@ pub async fn run(
         }
     };
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
-    lattice_resource::tasks::spawn(
+    lattice_base::resource::tasks::spawn(
         "harness.run",
         stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
     );

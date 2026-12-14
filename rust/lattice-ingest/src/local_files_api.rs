@@ -8,11 +8,11 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextModels;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 pub(crate) mod enrich;

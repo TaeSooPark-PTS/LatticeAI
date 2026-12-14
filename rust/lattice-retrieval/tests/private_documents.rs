@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use lattice_base::extract_types::ConceptSpec;
+use lattice_base::store::Store;
 use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest, IngestFileRequest};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::viewer_scope::workspace_scope;
@@ -13,7 +14,6 @@ use lattice_search::service::Scope;
 use lattice_search::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,
 };
-use lattice_store::Store;
 use serde_json::{json, Value};
 
 const ALICE: &str = "alice@acme.test";
@@ -117,7 +117,7 @@ fn private_documents_are_isolated_from_workspace_peers_and_never_dedup_across_ow
     let _ = writer.write_vectors(&alice_note.node_id);
     let _ = writer.write_vectors(&team_note.node_id);
 
-    let conn = lattice_store::open_read_only(store.path()).expect("read");
+    let conn = lattice_base::store::open_read_only(store.path()).expect("read");
     let alice_scope = scope_for(ALICE);
     let bob_scope = scope_for(BOB);
 

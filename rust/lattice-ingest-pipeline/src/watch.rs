@@ -9,7 +9,7 @@ use crate::filters::{
     default_folder_extensions, default_skip_dirs, load_latticeignore, matches_ignore,
     DEFAULT_MAX_FILE_BYTES, LATTICEIGNORE_FILENAME,
 };
-use lattice_pycompat::pystr::{py_suffix, round3};
+use lattice_base::pystr::{py_suffix, round3};
 
 pub const MAX_FILES_PER_SCAN: usize = 200;
 pub const WATCH_INTERVAL_ENV: &str = "LATTICEAI_FOLDER_WATCH_INTERVAL";

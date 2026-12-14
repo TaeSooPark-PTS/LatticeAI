@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::dispatch::{dispatch, DispatchError};
@@ -401,7 +401,7 @@ pub(crate) async fn mcp_call(
             if let Some(tools) = state.tools.as_ref() {
                 tool_ok(&tools.workspace, result)
             } else {
-                let mut body = lattice_pycompat::pyjson::OrderedMap::new();
+                let mut body = lattice_base::pyjson::OrderedMap::new();
                 body.insert("status", json!("ok"));
                 body.insert("workspace", json!("."));
                 body.insert("result", result);

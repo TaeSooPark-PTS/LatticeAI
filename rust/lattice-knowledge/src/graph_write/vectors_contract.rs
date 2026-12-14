@@ -1,9 +1,9 @@
 use rusqlite::{Connection, Transaction};
 use serde_json::{json, Map, Value};
 
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::safe_loads;
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::pyaux::json_of;
 use super::GraphWriter;

@@ -7,7 +7,7 @@ use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::AgentRunContext;
 use crate::kernel::transcript::{compact_transcript, files_written};
 use lattice_agent_parse::profile::AgentProfile;
-use lattice_pycompat::pystr::py_str;
+use lattice_base::pystr::py_str;
 
 pub struct ExecutorFrame {
     pub policy: String,

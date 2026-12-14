@@ -1,12 +1,12 @@
 use lattice_knowledge::extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextPurpose;
-use lattice_pycompat::pyjson::OrderedMap;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -282,7 +282,7 @@ impl Persist {
         }
 
         let stored = match self.conversation_db.as_ref() {
-            Some(path) => match lattice_store::open_read_write(path) {
+            Some(path) => match lattice_base::store::open_read_write(path) {
                 Ok(conn) => store_item(&conn, &self.item).is_ok(),
                 Err(_) => false,
             },

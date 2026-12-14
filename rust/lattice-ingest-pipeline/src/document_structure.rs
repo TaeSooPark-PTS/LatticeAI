@@ -1,7 +1,7 @@
 use lattice_base::runtime::sha256_text;
+use lattice_base::store::CoreError;
 use lattice_knowledge::graph_write::types::{ChunkPiece, EdgeSpec, StructureChild};
 use lattice_knowledge::graph_write::GraphWriter;
-use lattice_store::CoreError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -601,7 +601,8 @@ Figure 1: ![로컬 루프백 게이트웨이 토폴로지](diagrams/onedoor.png)
         );
 
         let store = std::sync::Arc::new(
-            lattice_store::Store::open(&dir.path().join("knowledge_graph.sqlite")).expect("store"),
+            lattice_base::store::Store::open(&dir.path().join("knowledge_graph.sqlite"))
+                .expect("store"),
         );
         let writer = GraphWriter::open(store, dir.path().join("blobs")).expect("writer");
         let mut chunks = crate::chunk_pieces::chunk_set_for(
@@ -664,7 +665,8 @@ Figure 1: ![로컬 루프백 게이트웨이 토폴로지](diagrams/onedoor.png)
     fn private_uploads_keep_their_overlay_nodes_private() {
         let dir = tempfile::tempdir().expect("tmp");
         let store = std::sync::Arc::new(
-            lattice_store::Store::open(&dir.path().join("knowledge_graph.sqlite")).expect("store"),
+            lattice_base::store::Store::open(&dir.path().join("knowledge_graph.sqlite"))
+                .expect("store"),
         );
         let writer = GraphWriter::open(store, dir.path().join("blobs")).expect("writer");
         let plan = DocumentStructurePlan {

@@ -442,7 +442,7 @@ fn every_writer_named_in_the_registry_is_a_file_in_this_workspace() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("workspace root");
-    let named = crate::tables::TABLES
+    let named = crate::store::tables::TABLES
         .iter()
         .map(|row| (row.table, row.written_by))
         .chain(

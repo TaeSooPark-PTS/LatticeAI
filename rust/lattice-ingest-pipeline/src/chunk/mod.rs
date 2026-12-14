@@ -14,7 +14,7 @@ pub use plan::{plan_chunks, ChunkPlan, PlannedChunk, PlannedParent, TOKEN_CHUNKE
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use lattice_pycompat::pystr::py_strip;
+use lattice_base::pystr::py_strip;
 
 pub const DEFAULT_CHUNK_SIZE: i64 = 1200;
 pub const DEFAULT_CHUNK_OVERLAP: i64 = 160;

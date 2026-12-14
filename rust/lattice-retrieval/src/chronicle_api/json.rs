@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn the_same_body_through_serde_json_map_would_have_been_sorted() {
-        let mut map = lattice_pycompat::pyjson::OrderedMap::new();
+        let mut map = lattice_base::pyjson::OrderedMap::new();
         map.insert("sources", Value::from(15));
         map.insert("entities", Value::from(33));
         assert_eq!(

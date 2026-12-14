@@ -7,7 +7,7 @@ use crate::graph_write::types::IngestContentRequest;
 use crate::graph_write::GraphWriter;
 use crate::graph_write::RevisionReplace;
 use lattice_base::pytext::parse_iso;
-use lattice_store::Store;
+use lattice_base::store::Store;
 
 fn request(text: &str) -> IngestContentRequest {
     IngestContentRequest {

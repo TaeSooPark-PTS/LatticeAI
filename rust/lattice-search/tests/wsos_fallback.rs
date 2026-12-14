@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use lattice_base::store::Store;
 use lattice_search::state::wsos::{load, memories, mutate_state, save_state};
-use lattice_store::Store;
 use serde_json::{json, Value};
 
 fn store(dir: &std::path::Path) -> Arc<Store> {

@@ -7,7 +7,7 @@ use lattice_harness_api::model::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
-use lattice_base::runtime::lock;
+use crate::runtime::lock;
 
 #[derive(Debug, Clone)]
 struct Resident {
@@ -194,13 +194,13 @@ impl SlotManager for UnifiedMemorySlots {
     }
 }
 
-impl crate::ledger::MemoryConsumer for UnifiedMemorySlots {
+impl crate::resource::ledger::MemoryConsumer for UnifiedMemorySlots {
     fn name(&self) -> &'static str {
         "unified_memory_slots"
     }
 
-    fn class(&self) -> crate::ledger::ConsumerClass {
-        crate::ledger::ConsumerClass::ModelWeights
+    fn class(&self) -> crate::resource::ledger::ConsumerClass {
+        crate::resource::ledger::ConsumerClass::ModelWeights
     }
 
     fn resident_bytes(&self) -> u64 {
@@ -220,8 +220,8 @@ impl crate::ledger::MemoryConsumer for UnifiedMemorySlots {
             .fold(0u64, u64::saturating_add)
     }
 
-    fn reclaim(&self, target_bytes: u64, level: crate::pressure::PressureLevel) -> u64 {
-        if level < crate::pressure::PressureLevel::L3Severe || target_bytes == 0 {
+    fn reclaim(&self, target_bytes: u64, level: crate::resource::pressure::PressureLevel) -> u64 {
+        if level < crate::resource::pressure::PressureLevel::L3Severe || target_bytes == 0 {
             return 0;
         }
         let mut candidates: Vec<(ModelId, u64, u64)> = lock(&self.state)

@@ -1,4 +1,4 @@
-use lattice_pycompat::pystr::py_strip;
+use lattice_base::pystr::py_strip;
 
 pub const MARKDOWN_EXTENSIONS: [&str; 2] = [".md", ".markdown"];
 pub const CODE_EXTENSIONS: [&str; 21] = [

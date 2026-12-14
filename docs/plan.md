@@ -30,13 +30,13 @@ The 52 members of `rust/Cargo.toml` declare 279 internal normal dependencies. Ta
 | Responsibility | Members |
 |---|---|
 | Host and lifecycle | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` |
-| Foundations | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` |
+| Foundations | `lattice-base` (`store`, `inference`, `resource`, Python-compatible helpers), `lattice-content`, `lattice-code-grammar` |
 | Identity and policy | `lattice-auth`, `lattice-audit`, `lattice-governance-core` |
 | Ingest and graph | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-knowledge`, `lattice-knowledge`, `lattice-jobs` |
 | Retrieval and knowledge APIs | `lattice-retrieval`, `lattice-search`, `lattice-search`, `lattice-api-brain`, `lattice-api-memory`, `lattice-search`, `lattice-search` |
 | Conversation and output | `lattice-chat`, `lattice-chat-core`, `lattice-render` |
 | Agent and orchestration | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` |
-| Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` |
+| Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-base::resource`, `lattice-sys` |
 | Harness implementations | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` |
 | Product surfaces | `lattice-platform`, `lattice-platform-agent` |
 | Measurement and tooling | `lattice-bench`, `lattice-perf`, `lattice-xtask` |

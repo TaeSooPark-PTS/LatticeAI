@@ -12,7 +12,7 @@ use crate::kernel::transcript::{
 };
 use crate::seam::worker::{Completion, WorkerError};
 use lattice_agent_parse::parse::action::extract_verdict_details;
-use lattice_pycompat::pystr::py_str;
+use lattice_base::pystr::py_str;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \

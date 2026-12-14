@@ -1,5 +1,5 @@
 use crate::workspace::{constants, memories, service, skills, store};
-use lattice_pycompat::pyutil;
+use lattice_base::pyutil;
 
 pub mod computer;
 pub mod deps;

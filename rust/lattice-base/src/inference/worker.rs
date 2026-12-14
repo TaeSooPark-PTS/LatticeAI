@@ -6,7 +6,7 @@ use bytes::Bytes;
 use futures_core::Stream;
 use serde_json::Value;
 
-use crate::embedding_contract::EmbeddingIndexContract;
+use crate::inference::embedding_contract::EmbeddingIndexContract;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -138,12 +138,13 @@ pub struct WorkerSeamClient {
 
 impl WorkerSeamClient {
     pub fn new(origin: impl AsRef<str>) -> Result<Self, WorkerSeamError> {
-        let client =
-            crate::http_client::HttpClientSpec::new(crate::http_client::HttpPurpose::LocalWorker)
-                .bypass_proxy()
-                .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-                .build()
-                .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
+        let client = crate::inference::http_client::HttpClientSpec::new(
+            crate::inference::http_client::HttpPurpose::LocalWorker,
+        )
+        .bypass_proxy()
+        .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+        .build()
+        .map_err(|error| WorkerSeamError::Client(error.to_string()))?;
         Ok(Self::with_client(client, origin))
     }
 
@@ -250,7 +251,7 @@ impl WorkerSeamClient {
         key_input.extend_from_slice(path.as_bytes());
         key_input.push(b'\n');
         key_input.extend_from_slice(&payload);
-        let digest = lattice_base::runtime::sha256_bytes(&key_input);
+        let digest = crate::runtime::sha256_bytes(&key_input);
         let key = format!("compute-{}", &digest[..32]);
         self.post_idempotent_json(path, &key, body, policy).await
     }

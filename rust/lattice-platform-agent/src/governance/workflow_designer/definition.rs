@@ -1,4 +1,4 @@
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::{NODE_TYPES, WORKFLOW_ENGINE_VERSION};

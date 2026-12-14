@@ -300,7 +300,7 @@ async fn streaming_and_generation_engage_cpu_governor_decode_guard() {
     let (base, _) = sse_recording_server(vec!["chunk1 ".into(), "chunk2".into()]).await;
     let home = tempfile::tempdir().unwrap();
     let runtime = runtime(home.path(), &base);
-    let governor = Arc::new(lattice_resource::CpuGovernor::for_host());
+    let governor = Arc::new(lattice_base::resource::CpuGovernor::for_host());
     assert!(runtime.install_cpu_governor(Arc::clone(&governor)));
     assert!(!governor.is_decoding_interactive());
     assert!(governor.prefetch_allowed());

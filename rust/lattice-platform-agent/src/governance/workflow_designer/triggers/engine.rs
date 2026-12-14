@@ -366,7 +366,7 @@ impl TriggerEngine {
     {
         self.set_running(true);
         let period = Duration::from_secs_f64(self.tick_seconds.max(MIN_TICK_SECONDS));
-        lattice_resource::tasks::spawn("workflow.triggers", async move {
+        lattice_base::resource::tasks::spawn("workflow.triggers", async move {
             let mut interval = tokio::time::interval(period);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tokio::pin!(shutdown);

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use lattice_inference::llm_http::Provider;
+use lattice_base::inference::llm_http::Provider;
 use reqwest::{Method, Url};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -43,7 +43,7 @@ fn database() -> Value {
         return json!({"status": "missing", "path": path});
     }
     let check = || -> std::result::Result<Value, Box<dyn std::error::Error>> {
-        let conn = lattice_store::open_read_only(&path)?;
+        let conn = lattice_base::store::open_read_only(&path)?;
         let journal: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
         let integrity: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
         let hnsw = snapshots(&conn)?;

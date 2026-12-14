@@ -1,8 +1,8 @@
 use serde_json::{json, Map, Value};
 
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::{clean_text, round_to, safe_loads};
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::primitives::vector_text_for_node;
 use super::types::{RebuildRequest, VectorItem};

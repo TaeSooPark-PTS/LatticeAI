@@ -7,10 +7,10 @@ use axum::extract::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use common::{client, FakeWorker, FixedProvider, TestGateway};
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
-use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
 
 struct ScriptedLlm {

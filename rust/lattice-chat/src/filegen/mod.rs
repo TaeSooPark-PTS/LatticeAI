@@ -9,8 +9,8 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_agent_parse::parse::inference::manifest_paths;
+use lattice_base::pyjson::OrderedMap;
 use lattice_content::sanitize::validate_file_content;
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::contracts::ChatRequest;
@@ -101,7 +101,7 @@ pub(crate) async fn file_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_resource::tasks::spawn("chat.filegen", async move {
+        lattice_base::resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.single(&deduped, renamed, inline, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });
@@ -136,7 +136,7 @@ pub(crate) async fn project_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_resource::tasks::spawn("chat.filegen", async move {
+        lattice_base::resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.project(&manifest, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });

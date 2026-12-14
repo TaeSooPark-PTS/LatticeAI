@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use lattice_backends::{ApiKey, HttpBackendConfig, OpenAiCompatBackend};
+use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_harness::router::{CascadeRouter, RouterConfig};
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
@@ -13,7 +14,6 @@ use lattice_harness_api::security::{
     PolicyEngine, ProcessRole, SecretRef, SecretStore, SecretValue,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_resource::slots::UnifiedMemorySlots;
 use serde_json::Value;
 
 use lattice_agent::surface::worker::{DIRECT_ENDPOINT_ENV, DIRECT_KEY_ENV, DIRECT_MODEL_ENV};

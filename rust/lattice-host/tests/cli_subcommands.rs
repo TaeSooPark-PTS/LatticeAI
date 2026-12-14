@@ -39,7 +39,7 @@ async fn mock(router: Router) -> SocketAddr {
 async fn doctor_reports_the_sqlite_journal_integrity_and_optional_worker() {
     let directory = tempfile::tempdir().unwrap();
     let db = directory.path().join(lattice_base::paths::DB_FILE_NAME);
-    let connection = lattice_store::open_read_write(&db).unwrap();
+    let connection = lattice_base::store::open_read_write(&db).unwrap();
     connection
         .execute_batch("CREATE TABLE sample (id INTEGER)")
         .unwrap();

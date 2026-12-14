@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use lattice_resource::{
+use lattice_base::resource::{
     ConsumerClass, LedgerSnapshot, MemoryConsumer, MemoryLedger, PressureLevel,
 };
-use lattice_store::Store;
+use lattice_base::store::Store;
 use tokio::task::JoinHandle;
 
 pub const RECONCILE_INTERVAL: Duration = Duration::from_secs(5);
@@ -93,7 +93,7 @@ impl MemoryMonitor {
             return;
         }
         let weak = Arc::downgrade(self);
-        *task = Some(lattice_resource::tasks::spawn(
+        *task = Some(lattice_base::resource::tasks::spawn(
             "harness.memory_monitor",
             run(weak, interval),
         ));
@@ -140,7 +140,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_resource::MemoryBudgetPlan;
+    use lattice_base::resource::MemoryBudgetPlan;
 
     fn store() -> (tempfile::TempDir, Arc<Store>) {
         let dir = tempfile::tempdir().unwrap();

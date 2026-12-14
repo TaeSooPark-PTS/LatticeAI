@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use lattice_auth::{AuthConfig, AuthState};
+use lattice_base::pyjson::OrderedMap;
 use lattice_platform::workspaceos::realtime::{router, RealtimeState};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::{connect, Message};

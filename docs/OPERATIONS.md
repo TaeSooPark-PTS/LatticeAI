@@ -258,7 +258,7 @@ pip install --upgrade ltcai
   (`cli_oauth`) are included.
 - `/host/metrics` also reports `lattice_tasks_live{name}` and
   `lattice_tasks_started_total{name}` for background work started through
-  `lattice-resource::tasks` (for example `chat.answer`, `ingest.watch`,
+  `lattice-base::resource::tasks` (for example `chat.answer`, `ingest.watch`,
   `harness.run`, `sandbox.io`). A `live` value that keeps growing points at
   work that never finishes. Threads appear as `lattice-<name>` in profilers
   and crash reports.

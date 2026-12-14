@@ -2,8 +2,8 @@ use super::*;
 
 use std::sync::Arc;
 
-use lattice_inference::worker::DEFAULT_TIMEOUT;
-use lattice_store::Store;
+use lattice_base::inference::worker::DEFAULT_TIMEOUT;
+use lattice_base::store::Store;
 
 fn writer(dir: &Path) -> GraphWriter {
     let store = Arc::new(Store::open(&dir.join("knowledge_graph.sqlite")).expect("store"));

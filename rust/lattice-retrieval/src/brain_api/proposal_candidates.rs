@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::brain_api::quality::content_signature;
 use crate::brain_api::sampling;
-use lattice_pycompat::pyutil;
+use lattice_base::pyutil;
 
 use super::{COMMON_TOKEN_RATIO, EDGE_SIMILARITY, MIN_CLUSTER_MEMBERS, MIN_SHARED_TOKENS};
 

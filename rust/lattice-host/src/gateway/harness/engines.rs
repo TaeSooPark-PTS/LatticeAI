@@ -6,11 +6,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use lattice_backends::engine_adapters::LlamaCppEngine;
 use lattice_backends::runtime::ModelRuntime;
+use lattice_base::resource::engines::EngineController;
 use lattice_harness_api::engine::{
     Engine, EngineCommand, EngineHosting, EngineId, EngineState, EngineStatus,
 };
 use lattice_harness_api::{ActionCode, ActionableError, BoxFuture, HarnessError, HarnessResult};
-use lattice_resource::engines::EngineController;
 use serde_json::{json, Value};
 
 use super::actionable::respond_as;

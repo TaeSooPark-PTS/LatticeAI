@@ -451,7 +451,7 @@ async fn run(
 
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    lattice_resource::tasks::spawn("agent.loop_stream", async move {
+    lattice_base::resource::tasks::spawn("agent.loop_stream", async move {
         let payload = match drive(
             &state,
             &body,

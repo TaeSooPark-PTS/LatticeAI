@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::RuntimeConfig;
 use lattice_knowledge::text_models::{FnEmbedder, TextModels};
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::RuntimeConfig;
 
 fn hash_models() -> TextModels {
     let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
@@ -41,7 +41,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

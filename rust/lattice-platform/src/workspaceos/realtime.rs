@@ -13,7 +13,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use futures_core::Stream;
 use lattice_auth::AuthState;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, mpsc};
 
@@ -172,7 +172,7 @@ async fn realtime_stream(
     let backlog = state.bus.recent(10, scope.as_ref());
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
 
-    lattice_resource::tasks::spawn("workspace.realtime", async move {
+    lattice_base::resource::tasks::spawn("workspace.realtime", async move {
         for event in backlog.into_iter().rev() {
             if tx.send(Ok(Bytes::from(sse_format(&event)))).await.is_err() {
                 return;

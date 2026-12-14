@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::kernel::state::AgentState;
-use lattice_pycompat::pystr::{char_len, char_slice, is_truthy, py_str};
+use lattice_base::pystr::{char_len, char_slice, is_truthy, py_str};
 
 mod counts;
 pub use counts::*;
@@ -484,10 +484,7 @@ pub fn result_digest(result: &Value) -> Option<String> {
     if let Some(text) = result.get("text").and_then(Value::as_str) {
         let text = text.trim();
         if !text.is_empty() {
-            return Some(format!(
-                "\"{}\"",
-                lattice_pycompat::pystr::char_slice(text, 80)
-            ));
+            return Some(format!("\"{}\"", lattice_base::pystr::char_slice(text, 80)));
         }
     }
     result

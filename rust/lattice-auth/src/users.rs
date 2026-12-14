@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 
-use lattice_pycompat::pyjson::{dumps_indent2, OrderedMap};
+use lattice_base::pyjson::{dumps_indent2, OrderedMap};
 
 const USER_NAMESPACE: [u8; 16] = [
     0x5d, 0x6d, 0x44, 0x80, 0xcf, 0x79, 0x49, 0xc3, 0xa6, 0xd0, 0x4c, 0x6e, 0xec, 0x32, 0x24, 0xd6,
@@ -223,7 +223,7 @@ impl UserStore {
     }
 
     pub fn load(&self) -> Users {
-        let raw = match lattice_store::local_state::read(&self.path) {
+        let raw = match lattice_base::store::local_state::read(&self.path) {
             Ok(text) => serde_json::from_str::<OrderedMap>(&text).unwrap_or_default(),
             Err(_) => return Users::new(),
         };
@@ -250,7 +250,7 @@ impl UserStore {
     fn try_write(&self, users: &Users) -> std::io::Result<()> {
         let text = dumps_indent2(&users.map)
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-        lattice_store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
+        lattice_base::store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
     }
 }
 

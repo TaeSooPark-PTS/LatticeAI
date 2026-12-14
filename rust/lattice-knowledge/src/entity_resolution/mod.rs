@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::graph_write::clock::{Clock, SystemClock};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 fn utc_now_iso() -> String {
     SystemClock.now_iso()

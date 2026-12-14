@@ -4,6 +4,7 @@ mod common;
 use common::{allowed_set, diff, golden, manifest, open_store, pin_environment};
 
 use lattice_base::pytext::parse_iso;
+use lattice_base::store::CoreError;
 use lattice_knowledge::LocalEmbeddingModel;
 use lattice_search::context::{assemble_context, ContextRequest};
 use lattice_search::docgen::{multi_hop_context, search_for_document_generation};
@@ -19,7 +20,6 @@ use lattice_search::history::{
 };
 use lattice_search::service::{graph_search, GraphSearchOptions, Scope};
 use lattice_search::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
-use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

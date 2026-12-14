@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 use super::constants::{role_grants, DEFAULT_WORKSPACE_ID, ROLE_PERMISSIONS, WORKSPACE_ROLES};
 use super::state::{member_role, new_workspace_record, role_matrix};
 use super::store::{StoreError, WorkspaceOsStore};
-use lattice_pycompat::pyutil::{listify, now_iso, safe_slug};
+use lattice_base::pyutil::{listify, now_iso, safe_slug};
 
 pub fn workspace_public(workspace: &Value, user_id: Option<&str>) -> Value {
     let identifier = workspace

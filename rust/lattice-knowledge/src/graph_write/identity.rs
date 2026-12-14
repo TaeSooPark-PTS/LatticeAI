@@ -4,7 +4,7 @@ use rusqlite::{params, OptionalExtension, Transaction};
 use serde_json::Value;
 
 use crate::temporal::stamp_temporal_fact;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 const EDGE_PREFIX: &str = "temporal_supersedes:";
 const UPLOAD_URI_PREFIX: &str = "upload://";

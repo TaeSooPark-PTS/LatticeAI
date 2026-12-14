@@ -40,13 +40,13 @@
 | 책임 | 구성원 | 변경 방향 |
 |---|---|---|
 | 진입점과 수명 주기 | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` | 호스트는 조립, 게이트웨이는 HTTP 변환, 감독자는 프로세스 생명주기를 맡는다 |
-| 공통 기반 | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` | 공통 타입·저장·전송·쓰기 정제·문법 처리를 분리하고 제품 정책이 아래 계층으로 퍼지는 것을 막는다 |
+| 공통 기반 | `lattice-base`(`store`, `inference`, `resource`, Python 호환 도우미), `lattice-content`, `lattice-code-grammar` | 공통 타입·저장·전송·쓰기 정제·문법 처리를 분리하고 제품 정책이 아래 계층으로 퍼지는 것을 막는다 |
 | 신원과 정책 | `lattice-auth`, `lattice-audit`, `lattice-governance-core` | 검증한 신원, 결정 사유, 감사 이벤트를 같은 실행 ID로 연결한다 |
 | 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-knowledge`, `lattice-knowledge`, `lattice-jobs` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
 | 검색과 지식 API | `lattice-retrieval`, `lattice-search`, `lattice-search`, `lattice-api-brain`, `lattice-api-memory`, `lattice-search`, `lattice-search` | HTTP와 검색 알고리즘을 분리하고 제품의 검색 경로로 품질을 측정한다 |
 | 대화와 산출물 | `lattice-chat`, `lattice-chat-core`, `lattice-render` | 대화 흐름, 전송 계약, 문서 생성 사이에 출처와 계산 근거를 유지한다 |
 | 에이전트와 하네스 | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` | 실행 판단과 파싱을 분리하고 공통 계약에 맞춰 도구를 주입한다 |
-| 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
+| 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-base::resource`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
 | 하네스 구현 | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` | ONNX, 기억 검토, 격리, 기기 조작, 역할 통신과 메시지 규격을 독립 검증한다 |
 | 제품 표면 | `lattice-platform`, `lattice-platform-agent` | 제안·워크플로, 도구·MCP, 관리자·셸, 공유·백업, 멤버십·검토 저장소의 소유권을 지킨다 |
 | 개발과 측정 | `lattice-bench`, `lattice-perf`, `lattice-xtask` | 재현 가능한 입력, 성능 회귀, 계층과 버전 검사를 자동화한다 |
@@ -194,7 +194,7 @@ React 19와 Vite 기반 화면은 `frontend/src/App.tsx`와 지연 로딩 경계
 **Python 경계** · `bin/ltcai.js`는 Apple Silicon에서 MLX를 명시적으로 요청할 때 설치하며 기존 환경은 재사용할 수 있다. `rust/fixtures/worker_allowlist.json`과 `latticeai/worker_app.py`의 계약은 GET `/health`, `/mlx/sysinfo`와 POST `/mlx/load`, `/mlx/unload`, `/mlx/generate`, `/mlx/stream`이다. Python 없는 실행은 `rust/lattice-host/tests/zero_worker_mode.rs`에서 계속 검증한다.
 
 1. 현재 Metal 작업은 잠금으로 직렬화하고 스트림 생산자는 크기 제한이 없는 `asyncio.Queue`에 보낸다. 큐 용량과 대기 시간을 제한하고 생산자가 소비자를 기다리는 동안 취소 신호를 확인하게 한다. 큐만 제한한 채 `put_nowait`를 유지하면 프레임을 잃을 수 있다. 느린 소비자, 가득 찬 상태에서 취소, 다음 요청의 잠금 획득을 `tests/unit/test_mlx_worker_engine.py`로 검증한다.
-2. `latticeai/mlx_options.py`, `latticeai/mlx_prompt_cache.py`, `latticeai/mlx_prefix_cache.py`와 `rust/lattice-resource/src/ledger.rs`, `rust/lattice-resource/src/pressure.rs`, `rust/lattice-resource/src/slots.rs`를 연결해 텍스트·이미지 캐시의 적중, 축출, 반환 메모리를 기록한다. 모델·세션·작업 공간 변경 후 이전 문맥이 재사용되지 않는지 검증한다.
+2. `latticeai/mlx_options.py`, `latticeai/mlx_prompt_cache.py`, `latticeai/mlx_prefix_cache.py`와 `rust/lattice-base/src/resource/ledger.rs`, `rust/lattice-base/src/resource/pressure.rs`, `rust/lattice-base/src/resource/slots.rs`를 연결해 텍스트·이미지 캐시의 적중, 축출, 반환 메모리를 기록한다. 모델·세션·작업 공간 변경 후 이전 문맥이 재사용되지 않는지 검증한다.
 3. `rust/lattice-engine/src/protocol.rs`, `rust/lattice-engine/src/sidecar.rs`, `rust/lattice-engine-sys/src/native.rs`에서 프로토콜 버전, 잘못된 프레임, 사이드카 중단, 세션 종료를 시험한다. `native-llama` 기능과 기본 빌드를 분리한다. `rust/lattice-backends/data/llama_server_pin.json` 갱신은 이전 빌드와 같은 입력으로 비교한 후 진행한다. 새 FFI는 경계에서 길이와 수명을 검증한다.
 4. `rust/lattice-bench/src/lib.rs`의 고정 입력과 `scripts/benchmark_mlx_kv.py`, `scripts/compare_gguf_kv.py`, `scripts/compare_speculative.py`를 활용한다. Apple Silicon, Linux CPU, Windows x64를 분리하고 장비·메모리·모델 해시·양자화·문맥 길이를 기록한다. 동일 조건에서 초기 실행과 캐시 재사용을 각각 30회 이상 측정한다.
 

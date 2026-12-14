@@ -1,4 +1,4 @@
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::Value;
 
 use lattice_search::history;

@@ -6,7 +6,7 @@ use lattice_harness_api::exec::ExecContext;
 use lattice_harness_api::HarnessResult;
 use serde::Serialize;
 
-use crate::cpu::CpuGovernor;
+use crate::resource::cpu::CpuGovernor;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct TaskCounts {

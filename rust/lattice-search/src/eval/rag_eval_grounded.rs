@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use lattice_base::store::CoreError;
 use lattice_knowledge::LocalEmbeddingModel;
-use lattice_store::CoreError;
 use serde::{Deserialize, Serialize};
 
 use crate::bm25::{

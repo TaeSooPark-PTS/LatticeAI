@@ -1,5 +1,5 @@
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::worker::WorkerSeamClient;
 use lattice_knowledge::graph_write::types::{ChunkPiece, SuppliedVector};
 use lattice_knowledge::text_models::{TextModels, TextPurpose};
 use serde_json::{json, Map, Value};

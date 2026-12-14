@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::enrich::{ExtractKind, Extractor};
@@ -736,7 +736,7 @@ pub(super) async fn upload_document(
                 .ok()
                 .flatten()
                 .or(incoming_contract);
-            Ok::<_, lattice_store::CoreError>((outcome, reindex, active, overlay_warning))
+            Ok::<_, lattice_base::store::CoreError>((outcome, reindex, active, overlay_warning))
         })
         .await
         {

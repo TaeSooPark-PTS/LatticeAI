@@ -56,13 +56,13 @@ pub struct Scheduler {
     running: AtomicBool,
     graph: Option<GraphWriter>,
     text_models: TextModels,
-    ledger: Option<Arc<lattice_resource::MemoryLedger>>,
+    ledger: Option<Arc<lattice_base::resource::MemoryLedger>>,
 }
 
 impl Scheduler {
     pub fn new(config: SchedulerConfig) -> Result<Self, JobsError> {
-        let client = lattice_inference::http_client::HttpClientSpec::new(
-            lattice_inference::http_client::HttpPurpose::LocalWorker,
+        let client = lattice_base::inference::http_client::HttpClientSpec::new(
+            lattice_base::inference::http_client::HttpPurpose::LocalWorker,
         )
         .bypass_proxy()
         .connect_timeout(Duration::from_secs(5))
@@ -99,7 +99,7 @@ impl Scheduler {
         self
     }
 
-    pub fn with_ledger(mut self, ledger: Arc<lattice_resource::MemoryLedger>) -> Self {
+    pub fn with_ledger(mut self, ledger: Arc<lattice_base::resource::MemoryLedger>) -> Self {
         self.ledger = Some(ledger);
         self
     }
@@ -289,7 +289,7 @@ impl Scheduler {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        lattice_resource::tasks::spawn("jobs.scheduler", async move {
+        lattice_base::resource::tasks::spawn("jobs.scheduler", async move {
             self.running.store(true, Ordering::SeqCst);
             tokio::pin!(shutdown);
             loop {
@@ -459,13 +459,13 @@ mod tests {
 
     struct HeavyResident(u64);
 
-    impl lattice_resource::MemoryConsumer for HeavyResident {
+    impl lattice_base::resource::MemoryConsumer for HeavyResident {
         fn name(&self) -> &'static str {
             "heavy_resident"
         }
 
-        fn class(&self) -> lattice_resource::ConsumerClass {
-            lattice_resource::ConsumerClass::ModelWeights
+        fn class(&self) -> lattice_base::resource::ConsumerClass {
+            lattice_base::resource::ConsumerClass::ModelWeights
         }
 
         fn resident_bytes(&self) -> u64 {
@@ -476,16 +476,20 @@ mod tests {
             0
         }
 
-        fn reclaim(&self, _target_bytes: u64, _level: lattice_resource::PressureLevel) -> u64 {
+        fn reclaim(
+            &self,
+            _target_bytes: u64,
+            _level: lattice_base::resource::PressureLevel,
+        ) -> u64 {
             0
         }
     }
 
     #[tokio::test]
     async fn scheduler_pauses_ticks_under_l3_pressure_without_backoff() {
-        let ledger = Arc::new(lattice_resource::MemoryLedger::for_host());
+        let ledger = Arc::new(lattice_base::resource::MemoryLedger::for_host());
         let allowance = ledger.total_allowance();
-        let resident: Arc<dyn lattice_resource::MemoryConsumer> =
+        let resident: Arc<dyn lattice_base::resource::MemoryConsumer> =
             Arc::new(HeavyResident(allowance));
         ledger.register(&resident);
         ledger.reconcile(allowance, None, Instant::now());

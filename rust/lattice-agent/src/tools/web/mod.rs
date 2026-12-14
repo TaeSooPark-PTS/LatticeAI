@@ -358,8 +358,8 @@ struct FetchedResponse {
 
 async fn get_with_validated_redirects(initial_url: &str) -> Result<FetchedResponse, ToolError> {
     let mut current_url = validate_web_url(initial_url)?;
-    let client = lattice_inference::http_client::HttpClientSpec::new(
-        lattice_inference::http_client::HttpPurpose::WebFetch,
+    let client = lattice_base::inference::http_client::HttpClientSpec::new(
+        lattice_base::inference::http_client::HttpPurpose::WebFetch,
     )
     .refuse_redirects()
     .timeout(WEB_TIMEOUT)

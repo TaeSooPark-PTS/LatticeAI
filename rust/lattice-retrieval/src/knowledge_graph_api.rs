@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use rusqlite::Connection;
 

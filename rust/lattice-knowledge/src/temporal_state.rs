@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::graph_write::lifecycle::read_lifecycle_from_metadata;
 use crate::temporal::read_temporal_interval;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 pub const STATUS_ACTIVE: &str = "active";
 pub const STATUS_SUPERSEDED: &str = "superseded";

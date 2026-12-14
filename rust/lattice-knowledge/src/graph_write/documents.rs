@@ -2,7 +2,7 @@ use rusqlite::{ToSql, Transaction};
 use serde_json::{json, Value};
 
 use lattice_base::pytext::safe_loads;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::lifecycle::{update_lifecycle_in_txn, KnowledgeLifecycleUpdate};
 use super::primitives::delete_nodes_v2;

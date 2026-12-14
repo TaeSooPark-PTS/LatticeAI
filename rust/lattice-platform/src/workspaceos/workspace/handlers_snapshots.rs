@@ -102,7 +102,7 @@ pub async fn snapshots_create(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_store::tables::state_files::AUDIT_LOG),
+                    .join(lattice_base::store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot",
                 payload,
             );
@@ -198,7 +198,7 @@ pub async fn snapshots_export(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_store::tables::state_files::AUDIT_LOG),
+                    .join(lattice_base::store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot_export",
                 payload,
             );
@@ -254,7 +254,7 @@ pub async fn snapshots_restore(
             append_audit_event(
                 &state
                     .data_dir
-                    .join(lattice_store::tables::state_files::AUDIT_LOG),
+                    .join(lattice_base::store::tables::state_files::AUDIT_LOG),
                 "workspace_snapshot_restore",
                 payload,
             );
@@ -282,7 +282,7 @@ pub async fn time_machine(
     let audit = load_audit_log(
         &state
             .data_dir
-            .join(lattice_store::tables::state_files::AUDIT_LOG),
+            .join(lattice_base::store::tables::state_files::AUDIT_LOG),
     );
     ok(&timeline::timeline(
         &state.store,

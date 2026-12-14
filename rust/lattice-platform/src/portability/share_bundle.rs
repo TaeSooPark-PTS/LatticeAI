@@ -51,7 +51,7 @@ pub(super) fn build_subgraph_bundle(
     }
 
     let db_path = state.config.graph_db_path();
-    let conn = lattice_store::open_read_only(&db_path).ok();
+    let conn = lattice_base::store::open_read_only(&db_path).ok();
     let column_workspaces = conn.as_ref().map(v2_workspaces).unwrap_or_default();
     let ws_of = |node: &Value| node_workspace(node, &column_workspaces);
     let export = export_full_tables(&db_path);

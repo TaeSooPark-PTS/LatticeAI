@@ -26,7 +26,7 @@ pub(super) fn providers_are_native(probe: &dyn HostProbe) -> bool {
     matches!(
         embed.as_str(),
         "hash" | "ollama" | "openai" | "openai-compatible" | "openai_compatible"
-    ) && (lattice_inference::llm_http::Provider::parse(&llm).is_some()
+    ) && (lattice_base::inference::llm_http::Provider::parse(&llm).is_some()
         || matches!(llm.as_str(), "none" | "disabled")
         || (llm.is_empty()
             && probe

@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 

@@ -1,5 +1,5 @@
 use super::*;
-use lattice_pycompat::pyjson;
+use lattice_base::pyjson;
 
 const GOLDEN: [(&str, &str, &str, bool, bool); 5] = [
     (

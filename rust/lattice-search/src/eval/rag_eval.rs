@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use lattice_base::store::CoreError;
 use lattice_knowledge::LocalEmbeddingModel;
-use lattice_store::CoreError;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

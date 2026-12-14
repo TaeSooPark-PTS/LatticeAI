@@ -132,7 +132,7 @@ pub async fn onboarding_complete(
     append_audit_event(
         &state
             .data_dir
-            .join(lattice_store::tables::state_files::AUDIT_LOG),
+            .join(lattice_base::store::tables::state_files::AUDIT_LOG),
         "onboarding_complete",
         payload,
     );

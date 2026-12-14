@@ -12,8 +12,8 @@ use lattice_auth::atomic;
 use lattice_auth::messages::detail_error;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
+use lattice_base::pyjson::dumps_indent2;
 use lattice_base::runtime::sha256_text;
-use lattice_pycompat::pyjson::dumps_indent2;
 use serde_json::{json, Map, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[
@@ -75,7 +75,7 @@ impl PermissionGateway {
     pub fn open(data_dir: &Path) -> Self {
         Self {
             approvals: Arc::new(Mutex::new(HashMap::new())),
-            queue_file: data_dir.join(lattice_store::tables::state_files::PERMISSION_QUEUE),
+            queue_file: data_dir.join(lattice_base::store::tables::state_files::PERMISSION_QUEUE),
             queue_lock: Arc::new(Mutex::new(())),
             monitor_secret: std::env::var("LATTICEAI_PERMISSION_SECRET")
                 .ok()
@@ -157,7 +157,7 @@ impl PermissionGateway {
     }
 
     fn read_queue(&self) -> Map<String, Value> {
-        let Ok(text) = lattice_store::local_state::read(&self.queue_file) else {
+        let Ok(text) = lattice_base::store::local_state::read(&self.queue_file) else {
             return Map::new();
         };
         match serde_json::from_str::<Value>(&text) {

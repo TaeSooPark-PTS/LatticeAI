@@ -1,6 +1,6 @@
 use rusqlite::Transaction;
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 pub const KG_DB_FORMAT_VERSION: i64 = 4;
 pub const KG_DB_FORMAT_KEY: &str = "db_format_version";

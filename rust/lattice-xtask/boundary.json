@@ -13,7 +13,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
-        "rust/lattice-inference/src/",
+        "rust/lattice-base/src/inference/",
         "rust/lattice-bench/src/perf/",
         "rust/lattice-host/src/gateway/proxy/"
       ],
@@ -29,7 +29,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
-        "rust/lattice-inference/src/",
+        "rust/lattice-base/src/inference/",
         "rust/lattice-host/src/supervisor/",
         "rust/lattice-bench/src/perf/"
       ],
@@ -55,7 +55,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-harness/src/",
-        "rust/lattice-resource/src/",
+        "rust/lattice-base/src/resource/",
         "rust/lattice-host/src/supervisor/"
       ],
       "warn_only_prefixes": []
@@ -72,7 +72,7 @@
       ],
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
-        "rust/lattice-inference/src/",
+        "rust/lattice-base/src/inference/",
         "rust/lattice-auth/src/",
         "rust/lattice-ingest/src/",
         "rust/lattice-bench/src/perf/"
@@ -98,7 +98,7 @@
         ".complete(completion)"
       ],
       "allowed_prefixes": [
-        "rust/lattice-inference/src/llm_http/",
+        "rust/lattice-base/src/inference/llm_http/",
         "rust/lattice-chat/src/inference/",
         "rust/lattice-agent/src/seam/gateway_wire.rs"
       ],

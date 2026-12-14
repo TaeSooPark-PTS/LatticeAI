@@ -2,15 +2,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use lattice_store::tables;
-use lattice_store::tables::state_files;
+use lattice_base::store::tables;
+use lattice_base::store::tables::state_files;
 use serde_json::{json, Map, Value};
 
 use super::constants::{
     DEFAULT_WORKSPACE_ID, EXECUTION_EVENT_TYPES, WORKSPACE_AREAS, WORKSPACE_OS_VERSION,
 };
 use super::state::{default_state, migrate_workspaces};
-use lattice_pycompat::pyutil::{deep_merge, listify, now_iso};
+use lattice_base::pyutil::{deep_merge, listify, now_iso};
 
 pub const STATE_FILE_NAME: &str = state_files::WORKSPACE_OS;
 pub const SNAPSHOTS_DIR_NAME: &str = state_files::WORKSPACE_SNAPSHOTS;
@@ -105,9 +105,9 @@ impl WorkspaceOsStore {
     }
 
     fn connect(&self) -> Result<rusqlite::Connection, String> {
-        let mut connection = lattice_store::open_read_write(&self.sqlite_path)
+        let mut connection = lattice_base::store::open_read_write(&self.sqlite_path)
             .map_err(|error| format!("{error:?}"))?;
-        lattice_store::workspace::ensure_schema(&mut connection)
+        lattice_base::store::workspace::ensure_schema(&mut connection)
             .map_err(|error| error.to_string())?;
         connection
             .execute_batch(

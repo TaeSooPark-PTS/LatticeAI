@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::{Connection, OptionalExtension, Params};
 use serde::Serialize;
 use serde_json::Value;

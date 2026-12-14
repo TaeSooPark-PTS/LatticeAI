@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use lattice_base::store::CoreError;
 use lattice_knowledge::{FallbackTextEmbedder, NodeRow};
-use lattice_store::CoreError;
 use rusqlite::Connection;
 
 use super::{

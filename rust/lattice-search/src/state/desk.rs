@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use crate::state::shared::BrainState;
 use crate::state::wsos;
 
-use lattice_pycompat::pyutil;
+use lattice_base::pyutil;
 
 pub const SYNTHESIS_SOURCE: &str = "kg_change_digest";
 

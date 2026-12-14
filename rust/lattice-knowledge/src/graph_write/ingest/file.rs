@@ -1,7 +1,7 @@
 use serde_json::{json, Map, Value};
 
 use lattice_base::pytext::truncate_chars;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::super::chunk_parents::purge_stale_chunks;
 use super::super::types::{normalize_visibility, EdgeSpec, IngestFileRequest, NodeSpec};
@@ -369,7 +369,7 @@ impl GraphWriter {
                     vector.model_id.clone()
                 };
                 let contract =
-                    lattice_inference::embedding_contract::EmbeddingIndexContract::from_parts(
+                    lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_parts(
                         None, model_id, dim,
                     );
                 let _ = Self::record_index_contract_in_txn(txn, &contract)?;

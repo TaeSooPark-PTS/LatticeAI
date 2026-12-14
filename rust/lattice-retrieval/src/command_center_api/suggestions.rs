@@ -389,7 +389,7 @@ fn similarity(left: &BTreeSet<String>, right: &BTreeSet<String>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_pycompat::pyjson::OrderedMap;
+    use lattice_base::pyjson::OrderedMap;
     use serde_json::json;
 
     use super::super::store::clip;

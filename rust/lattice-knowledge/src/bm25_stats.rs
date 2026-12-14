@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::read::NodeRow;
 use lattice_base::pytext::safe_loads;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 const KO_PARTICLES: [&str; 28] = [
     "에서", "으로", "에게", "부터", "까지", "처럼", "대한", "관한", "하는", "하고", "하며", "이고",

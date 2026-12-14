@@ -9,12 +9,8 @@ publish.workspace = true
 eval = []
 
 [dependencies]
-lattice-pycompat = { workspace = true }
-lattice-inference = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-knowledge = { workspace = true }
-lattice-resource = { workspace = true }
 lattice-auth = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }

@@ -12,8 +12,8 @@ pub fn bridge_configured() -> bool {
 }
 
 fn client() -> Result<reqwest::Client, ToolError> {
-    lattice_inference::http_client::HttpClientSpec::new(
-        lattice_inference::http_client::HttpPurpose::LocalBridge,
+    lattice_base::inference::http_client::HttpClientSpec::new(
+        lattice_base::inference::http_client::HttpPurpose::LocalBridge,
     )
     .timeout(BRIDGE_TIMEOUT)
     .build()

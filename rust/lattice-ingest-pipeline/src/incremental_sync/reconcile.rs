@@ -1,10 +1,10 @@
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::runtime::sha256_text;
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::store::CoreError;
 use lattice_knowledge::graph_write::types::{
     IngestContentRequest, IngestionRecord, SuppliedVector,
 };
 use lattice_knowledge::graph_write::{GraphWriter, RevisionReplace};
-use lattice_store::CoreError;
 use rusqlite::params;
 use serde_json::{json, Map, Value};
 

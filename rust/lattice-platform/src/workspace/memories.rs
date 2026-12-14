@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 
 use super::constants::MEMORY_KINDS;
 use super::store::{StoreError, WorkspaceOsStore};
-use lattice_pycompat::pyutil::{json_hash_prefix, listify, now_iso};
+use lattice_base::pyutil::{json_hash_prefix, listify, now_iso};
 
 #[derive(Debug, Clone)]
 pub struct MemoryPlan {

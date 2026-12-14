@@ -5,7 +5,7 @@ use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::result_digest;
 use crate::seam::worker::{Completion, WorkerError};
-use lattice_pycompat::pystr::py_str;
+use lattice_base::pystr::py_str;
 
 impl Runtime {
     pub(in crate::kernel::agentloop) async fn guided_verdict(
@@ -135,7 +135,7 @@ impl Runtime {
                     (None, Some(error)) => {
                         format!(
                             "failed ({})",
-                            lattice_pycompat::pystr::char_slice(&py_str(error), 80)
+                            lattice_base::pystr::char_slice(&py_str(error), 80)
                         )
                     }
                     _ => "-".to_string(),
@@ -168,7 +168,7 @@ impl Runtime {
                 .and_then(|result| result.get("text"))
                 .and_then(Value::as_str)
             {
-                notes.push(lattice_pycompat::pystr::char_slice(text, 1200).to_string());
+                notes.push(lattice_base::pystr::char_slice(text, 1200).to_string());
             }
         }
         notes.join("\n\n")

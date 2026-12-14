@@ -3,8 +3,8 @@ use axum::response::Response;
 use lattice_auth::response::json_response;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::CoreError;
 use serde_json::{json, Map, Value};
 
 use super::GRAPH_DISABLED_DETAIL;

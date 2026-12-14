@@ -2,11 +2,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lattice_harness_api::exec::Priority;
-use lattice_resource::pressure::LadderConfig;
-use lattice_resource::{
+use lattice_base::resource::pressure::LadderConfig;
+use lattice_base::resource::{
     Admission, ConsumerClass, MemoryBudgetPlan, MemoryConsumer, MemoryLedger, PressureLevel,
 };
+use lattice_harness_api::exec::Priority;
 use lattice_sys::{MemoryFacts, MemoryPressure as OsMemoryPressure};
 
 struct SimulatedConsumer {

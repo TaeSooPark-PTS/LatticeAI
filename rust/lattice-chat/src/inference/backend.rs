@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lattice_base::chat_layout::{HistoryMessage, HistoryRole};
+use lattice_base::inference::llm_http::{Completion, LlmHttp, TransportError};
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
     BackendHealth, ChatMessage, GenerationRequest, GenerationResponse, ModelBackend,
@@ -9,7 +10,6 @@ use lattice_harness_api::model::{
     TokenUsage,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_inference::llm_http::{Completion, LlmHttp, TransportError};
 
 use super::stream::StreamSignal;
 use super::{max_tokens_of, ChatRoute};

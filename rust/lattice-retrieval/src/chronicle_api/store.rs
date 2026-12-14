@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{Connection, Row, ToSql};
 use serde_json::Value;

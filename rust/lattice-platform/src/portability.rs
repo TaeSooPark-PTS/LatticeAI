@@ -4,8 +4,8 @@ use std::sync::Arc;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_store::tables::state_files;
-use lattice_store::RuntimeConfig;
+use lattice_base::store::tables::state_files;
+use lattice_base::store::RuntimeConfig;
 
 use crate::device_identity::DeviceIdentity;
 

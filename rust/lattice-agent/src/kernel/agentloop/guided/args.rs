@@ -301,7 +301,7 @@ impl Runtime {
                             ("arg", json!(spec.name)),
                             (
                                 "answer",
-                                json!(lattice_pycompat::pystr::char_slice(&cleaned, 60)),
+                                json!(lattice_base::pystr::char_slice(&cleaned, 60)),
                             ),
                         ],
                     );
@@ -333,10 +333,7 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_defaulted",
-                        &[(
-                            "answer",
-                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                        )],
+                        &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                     );
                     value = suggested.clone();
                 }
@@ -347,10 +344,7 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_from_request",
-                        &[(
-                            "answer",
-                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                        )],
+                        &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                     );
                     value = suggested.clone();
                 }
@@ -382,10 +376,7 @@ impl Runtime {
                         ctx.trace.decision(
                             "execute",
                             "guided_term_from_request",
-                            &[(
-                                "answer",
-                                json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                            )],
+                            &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                         );
                         value = term;
                     }

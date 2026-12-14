@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
+use lattice_base::pyjson::OrderedMap;
 use lattice_knowledge::embeddings::LocalEmbeddingModel;
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
@@ -109,7 +109,7 @@ pub(crate) async fn document_response(
         let hist_email = meta.email.map(str::to_string);
         let hist_nick = meta.nickname.map(str::to_string);
         let source = meta.source.map(str::to_string);
-        lattice_resource::tasks::spawn("chat.answer", async move {
+        lattice_base::resource::tasks::spawn("chat.answer", async move {
             let max_tokens = if req.max_tokens == 0 {
                 8192
             } else {
@@ -425,7 +425,7 @@ pub(crate) async fn hybrid_response(
     let hist_nick = meta.nickname.map(str::to_string);
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
-    lattice_resource::tasks::spawn("chat.answer", async move {
+    lattice_base::resource::tasks::spawn("chat.answer", async move {
         let _reservation = reservation;
         let context_frame = hybrid_context_frame(&minimal, &budget, reason);
         if !sink

@@ -165,7 +165,7 @@ fn visible_references(
         record.spec.workspace_id.as_deref(),
         Some(&viewer.email),
     );
-    let Ok(conn) = lattice_store::open_read_only(&state.graph_db) else {
+    let Ok(conn) = lattice_base::store::open_read_only(&state.graph_db) else {
         return Vec::new();
     };
     lattice_knowledge::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)

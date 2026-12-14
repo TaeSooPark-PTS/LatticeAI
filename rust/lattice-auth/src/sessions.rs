@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::clock::Clock;
-use lattice_pycompat::pyjson::{dumps_indent2, OrderedMap};
+use lattice_base::pyjson::{dumps_indent2, OrderedMap};
 
 pub const SESSION_TTL: f64 = 60.0 * 60.0 * 24.0;
 pub const SESSION_REFRESH_THRESHOLD: f64 = 60.0 * 15.0;
@@ -70,7 +70,7 @@ impl SessionStore {
     }
 
     fn load(&self) {
-        let text = match lattice_store::local_state::read(&self.path) {
+        let text = match lattice_base::store::local_state::read(&self.path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
             Err(err) => {
@@ -121,7 +121,7 @@ impl SessionStore {
             guard.clone()
         };
         let text = dumps_indent2(&sessions).map_err(std::io::Error::other)?;
-        lattice_store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
+        lattice_base::store::local_state::write(&self.path, &text, crate::atomic::try_write_text)
     }
 
     fn schedule_persist(&self) {

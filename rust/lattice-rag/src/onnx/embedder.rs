@@ -220,9 +220,11 @@ impl Embedder for OrtEmbedder {
                 return Ok(Vec::new());
             }
             let inner = Arc::clone(&self.inner);
-            lattice_resource::tasks::spawn_cpu("onnx.embed", move || inner.embed(&texts, kind))
-                .await
-                .map_err(|error| HarnessError::internal(format!("onnx embed task: {error}")))?
+            lattice_base::resource::tasks::spawn_cpu("onnx.embed", move || {
+                inner.embed(&texts, kind)
+            })
+            .await
+            .map_err(|error| HarnessError::internal(format!("onnx embed task: {error}")))?
         })
     }
 }

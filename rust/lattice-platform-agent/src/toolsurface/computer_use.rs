@@ -10,7 +10,7 @@ use axum::Router;
 use lattice_agent::tools::pointer::{self, PointerActuator};
 use lattice_agent::tools::{desktop, native_readonly};
 use lattice_auth::AuthState;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_object};

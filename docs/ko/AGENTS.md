@@ -80,7 +80,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
   전 파일 스냅샷을 복원합니다. Brain에 `USED_BY_AGENT`와 `GENERATED_BY` 출처 간선을 생성합니다.
 - `kernel/workflow/handoff.rs`에서 `lattice.workflow.handoff.v1`의 체크섬을 계산합니다. 수신자는 `verify_handoff`
   또는 `DurableWorkflowStore::accept_handoff`로 변조, 워크플로·작업 공간 불일치와 실행 원장에 없는 완료 단계를 거부합니다.
-- 무상태 연산 재시도는 `lattice_inference::worker`의 `WorkerSeamClient::post_idempotent_json`으로 명시적으로 활성화합니다.
+- 무상태 연산 재시도는 `lattice_base::inference::worker`의 `WorkerSeamClient::post_idempotent_json`으로 명시적으로 활성화합니다.
   `latticeai/api/worker_resilience.py`에서 `x-lattice-idempotency-key` 요청 병합과 단일 호출 시간 초과 격리를 함께 적용합니다.
 - `rust/lattice-host/tests/roadmap_section16_suite.rs`에서 종단 간 RAG, 이중 시간 변화, 클라우드 비밀 파일 경계와 장애 복구 검증을 유지합니다.
 

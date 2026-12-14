@@ -270,7 +270,7 @@ fn run_command(
 
     if let Some(mut stdin) = child.stdin.take() {
         let payload = context_json.to_string();
-        let writer = lattice_resource::tasks::spawn_thread("hooks.stdin", move || {
+        let writer = lattice_base::resource::tasks::spawn_thread("hooks.stdin", move || {
             let _ = stdin.write_all(payload.as_bytes());
         });
         if let Err(error) = writer {
@@ -339,7 +339,7 @@ fn run_command(
 }
 
 fn drain<R: Read + Send + 'static>(mut pipe: R) -> Option<std::thread::JoinHandle<String>> {
-    lattice_resource::tasks::spawn_thread("hooks.drain", move || {
+    lattice_base::resource::tasks::spawn_thread("hooks.drain", move || {
         let mut buffer = Vec::new();
         let _ = pipe.read_to_end(&mut buffer);
         String::from_utf8_lossy(&buffer).into_owned()

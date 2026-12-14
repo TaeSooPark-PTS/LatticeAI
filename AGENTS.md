@@ -94,7 +94,7 @@ Only these exceptions are allowed.
   file snapshots on terminal failure. Emit `USED_BY_AGENT` and `GENERATED_BY` Brain provenance edges.
 - Checksum `lattice.workflow.handoff.v1` in `kernel/workflow/handoff.rs`. Receivers must use `verify_handoff` or `DurableWorkflowStore::accept_handoff`
   and reject tampering, workflow or workspace mismatches and completed steps missing from the run ledger.
-- Opt stateless compute retries into `lattice_inference::worker` via `WorkerSeamClient::post_idempotent_json`. Pair
+- Opt stateless compute retries into `lattice_base::inference::worker` via `WorkerSeamClient::post_idempotent_json`. Pair
   with `latticeai/api/worker_resilience.py` for `x-lattice-idempotency-key` coalescing and unary timeout isolation.
 - Keep `rust/lattice-host/tests/roadmap_section16_suite.rs` coverage for end-to-end
   RAG, bi-temporal evolution, cloud secret-file boundaries and fault recovery.

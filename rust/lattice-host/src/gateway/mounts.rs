@@ -63,7 +63,7 @@ pub fn scheduler_for_product_with_ledger(
     worker_origin: &str,
     client: reqwest::Client,
     product: &super::onedoor::OneDoorState,
-    ledger: Option<Arc<lattice_resource::MemoryLedger>>,
+    ledger: Option<Arc<lattice_base::resource::MemoryLedger>>,
 ) -> Arc<Scheduler> {
     let mut scheduler = Scheduler::with_client(SchedulerConfig::from_env(worker_origin), client)
         .with_graph(product.graph.clone())

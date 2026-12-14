@@ -6,12 +6,12 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity, ScopeMode};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::CoreError;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::TextModels;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
-use lattice_store::{RuntimeConfig, Store};
 
 use crate::state::graph_native;
 use crate::state::wsos;
@@ -406,7 +406,7 @@ pub fn literal_error(
     expected: &str,
     input: &str,
 ) -> axum::response::Response {
-    let mut entry = lattice_pycompat::pyjson::OrderedMap::new();
+    let mut entry = lattice_base::pyjson::OrderedMap::new();
     entry.insert("type", serde_json::json!("literal_error"));
     entry.insert("loc", serde_json::json!([source, name]));
     entry.insert(

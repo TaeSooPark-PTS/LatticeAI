@@ -33,7 +33,7 @@ async fn extraction_respects_readiness_and_uses_rules_for_invalid_replies() {
         routing::{get, post},
         Json, Router,
     };
-    use lattice_inference::worker::WorkerSeamClient;
+    use lattice_base::inference::worker::WorkerSeamClient;
     use serde_json::json;
 
     let ready = Arc::new(AtomicBool::new(false));

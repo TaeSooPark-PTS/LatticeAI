@@ -237,7 +237,7 @@ pub(super) async fn multi_agent_run(
         );
     }
     let bg_runner = Arc::clone(&runner);
-    lattice_resource::tasks::spawn("agents.multi", async move {
+    lattice_base::resource::tasks::spawn("agents.multi", async move {
         bg_runner.run(worker).await;
     });
     json_ok_value(
@@ -348,7 +348,7 @@ pub(super) async fn multi_agent_events(
     let mut sub = runner.subscribe();
     let view = runner.snapshot();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
-    lattice_resource::tasks::spawn("agents.multi", async move {
+    lattice_base::resource::tasks::spawn("agents.multi", async move {
         let initial = serde_json::to_string(&view).unwrap_or_else(|_| "{}".into());
         if tx.send(frame("snapshot", &initial)).await.is_err() {
             return;

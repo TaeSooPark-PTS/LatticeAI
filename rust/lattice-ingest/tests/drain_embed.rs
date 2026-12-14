@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use common::{client, json};
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_ingest::jobs::index_api::{self, IndexApiState};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::{FnEmbedder, TextModelError, TextModels, TextPurpose};
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::json;
 use std::sync::Mutex;
 

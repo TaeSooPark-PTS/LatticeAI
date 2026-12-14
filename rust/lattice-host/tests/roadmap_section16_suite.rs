@@ -11,13 +11,14 @@ use lattice_agent::kernel::workflow::{
     DurableWorkflowStore, StepExecOutput, WorkflowAdvanceOutcome, WorkflowSpec, WorkflowStatus,
     WorkflowStepSpec,
 };
+use lattice_base::inference::worker::{WorkerRetryPolicy, WorkerSeamClient};
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_chat::boundary::{HybridPolicy, NetworkMode};
 use lattice_chat::cloud::build_minimal_context_with_policy;
 use lattice_chat::cloud::{ingest_expansion, plan_kg_expansion_rich, CloudTurnResult};
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
-use lattice_inference::worker::{WorkerRetryPolicy, WorkerSeamClient};
 use lattice_ingest_pipeline::{
     sync_document_incremental, DebouncedWatchConfig, DebouncedWatchEngine, IncrementalSyncRequest,
     RawFsChange, WatchConfig,
@@ -30,7 +31,6 @@ use lattice_knowledge::temporal::{
     query_temporal_timeline, stamp_temporal_fact, TemporalConflictKind,
 };
 use lattice_search::eval::rag_eval_grounded::run_separated_rag_evaluation;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Map};
 
 #[test]

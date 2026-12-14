@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use lattice_render::RenderError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -426,8 +426,8 @@ async fn http_exchange(
     params: Value,
     limit: Duration,
 ) -> Result<Value, McpClientError> {
-    let client = lattice_inference::http_client::HttpClientSpec::new(
-        lattice_inference::http_client::HttpPurpose::McpServer,
+    let client = lattice_base::inference::http_client::HttpClientSpec::new(
+        lattice_base::inference::http_client::HttpPurpose::McpServer,
     )
     .bypass_proxy()
     .timeout(limit)

@@ -6,13 +6,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-lattice-inference = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-knowledge = { workspace = true }
-lattice-resource = { workspace = true }
 lattice-search = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }

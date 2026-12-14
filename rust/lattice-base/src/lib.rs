@@ -1,10 +1,17 @@
 pub mod chat_layout;
 pub mod extract_types;
+pub mod inference;
 pub mod messages;
 pub mod paths;
+pub mod pyjson;
+pub mod pystr;
 pub mod pytext;
+pub mod pytime;
+pub mod pyutil;
 pub mod redact;
+pub mod resource;
 pub mod runtime;
+pub mod store;
 pub mod tokens;
 
 pub use paths::{

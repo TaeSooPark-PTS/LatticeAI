@@ -11,10 +11,10 @@ use axum::routing::{get, post};
 use axum::Router;
 use base64::Engine;
 use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
+use lattice_base::pyjson::OrderedMap;
 use lattice_chat::intents::scoped_file_id;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
 use lattice_knowledge::text_models::{FnEmbedder, FnReranker, TextModels};
-use lattice_pycompat::pyjson::OrderedMap;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -101,7 +101,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }
@@ -360,7 +360,7 @@ impl Install {
             agent_root: agent.path().to_path_buf(),
             ..ChatConfig::default()
         };
-        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
         let graph = lattice_knowledge::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
@@ -628,7 +628,8 @@ async fn with_model_stream_passthrough_records_then_dones() {
         ..ChatConfig::default()
     };
     let store = Arc::new(
-        lattice_store::Store::open(&data.path().join("knowledge_graph.sqlite")).expect("store"),
+        lattice_base::store::Store::open(&data.path().join("knowledge_graph.sqlite"))
+            .expect("store"),
     );
     let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,

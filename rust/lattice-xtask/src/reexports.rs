@@ -138,8 +138,8 @@ mod tests {
     fn flags_public_cross_crate_reexports_only() {
         let source = "
             pub use lattice_base::redact::{redact, mask as hide};
-            pub use lattice_store::*;
-            pub(crate) use lattice_inference::worker;
+            pub use lattice_search::*;
+            pub(crate) use lattice_base::inference::worker;
             use lattice_base::paths;
             pub use lattice_self::inner;
             pub use crate::local::thing;
@@ -151,7 +151,7 @@ mod tests {
             vec![
                 "lattice_base::redact::redact".to_string(),
                 "lattice_base::redact::mask as hide".to_string(),
-                "lattice_store::*".to_string(),
+                "lattice_search::*".to_string(),
             ]
         );
     }

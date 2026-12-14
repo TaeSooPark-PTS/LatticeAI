@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use lattice_pycompat::pystr::decode_utf8_ignore;
+use lattice_base::pystr::decode_utf8_ignore;
 
 pub const DEFAULT_SKIP_DIRS: [&str; 16] = [
     ".git",

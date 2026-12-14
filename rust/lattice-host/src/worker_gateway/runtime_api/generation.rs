@@ -174,7 +174,7 @@ pub(super) async fn worker_llm_stream(
     let request = stream_generation(body);
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
-    lattice_resource::tasks::spawn("runtime.stream", async move {
+    lattice_base::resource::tasks::spawn("runtime.stream", async move {
         let mut queue = FrameQueue::new(tx);
         let outcome = models
             .stream(&request, |chunk| {

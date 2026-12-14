@@ -4,6 +4,7 @@ mod stream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider};
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InferenceEvent, InferencePort,
@@ -16,7 +17,6 @@ use lattice_harness_api::model::{
     TaskClass,
 };
 use lattice_harness_api::HarnessError;
-use lattice_inference::llm_http::{Completion, LlmHttp, Provider};
 
 use backend::{LlmHttpBackend, WireTurn};
 pub use stream::GatewayStream;

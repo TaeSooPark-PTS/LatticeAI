@@ -76,7 +76,7 @@ pub fn pointer_action(tool: &str, args: &Map<String, Value>) -> Result<PointerAc
             })
         }
         "computer_type" => {
-            let text = lattice_pycompat::pystr::py_str(args::required(args, "text")?);
+            let text = lattice_base::pystr::py_str(args::required(args, "text")?);
             Ok(PointerAction {
                 result: json!({
                     "action": "type",
@@ -87,7 +87,7 @@ pub fn pointer_action(tool: &str, args: &Map<String, Value>) -> Result<PointerAc
             })
         }
         "computer_key" => {
-            let key = lattice_pycompat::pystr::py_str(args::required(args, "key")?);
+            let key = lattice_base::pystr::py_str(args::required(args, "key")?);
             let chord = key.split('+').map(str::to_string).collect();
             Ok(PointerAction {
                 event: InputEvent::Key { chord },

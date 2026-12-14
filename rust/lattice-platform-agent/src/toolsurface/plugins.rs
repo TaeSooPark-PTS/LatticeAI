@@ -8,7 +8,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::response::json_response;
 use lattice_auth::AuthState;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{

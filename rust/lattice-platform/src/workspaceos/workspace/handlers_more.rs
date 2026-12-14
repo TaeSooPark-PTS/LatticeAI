@@ -73,7 +73,7 @@ pub use handlers_orgs::*;
 fn audit_path(state: &WorkspaceState) -> std::path::PathBuf {
     state
         .data_dir
-        .join(lattice_store::tables::state_files::AUDIT_LOG)
+        .join(lattice_base::store::tables::state_files::AUDIT_LOG)
 }
 
 fn audit(state: &WorkspaceState, event_type: &str, fields: &[(&str, Value)]) {

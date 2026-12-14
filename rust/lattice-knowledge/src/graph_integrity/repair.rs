@@ -3,8 +3,8 @@ use std::path::Path;
 
 use rusqlite::{params, Connection};
 
-use lattice_store::backup_database;
-use lattice_store::CoreError;
+use lattice_base::store::backup_database;
+use lattice_base::store::CoreError;
 
 use super::{
     check_graph_integrity_scoped, detect_cycles, table_exists, IntegrityIssueKind, IntegrityReport,

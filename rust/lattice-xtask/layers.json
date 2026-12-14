@@ -1,41 +1,130 @@
 {
   "schema": "lattice.layers.v1",
   "crates": {
-    "lattice-harness-api": { "layer": "L0", "enforce": true },
-    "lattice-sys": { "layer": "L0", "enforce": true },
-    "lattice-render": { "layer": "L0", "enforce": true },
-    "lattice-base": { "layer": "L0", "enforce": true },
-    "lattice-pycompat": { "layer": "L0", "enforce": true },
-    "lattice-ipc-proto": { "layer": "L0", "enforce": true },
-    "lattice-code-grammar": { "layer": "L0", "enforce": true },
-    "lattice-model-manifest": { "layer": "L0", "enforce": true },
-    "lattice-agent-parse": { "layer": "L0", "enforce": true },
-    "lattice-knowledge": { "layer": "L1", "enforce": true },
-    "lattice-store": { "layer": "L0", "enforce": true },
-    "lattice-auth": { "layer": "L1", "enforce": true },
-    "lattice-governance-core": { "layer": "L1", "enforce": true },
-    "lattice-content": { "layer": "L1", "enforce": true },
-    "lattice-resource": { "layer": "L1", "enforce": true },
-    "lattice-audit": { "layer": "L2", "enforce": true },
-    "lattice-agent": { "layer": "L2", "enforce": true },
-    "lattice-backends": { "layer": "L2", "enforce": true },
-    "lattice-engine": { "layer": "L2", "enforce": true },
-    "lattice-inference": { "layer": "L0", "enforce": true },
-    "lattice-computer": { "layer": "L2", "enforce": true },
-    "lattice-harness": { "layer": "L2", "enforce": true },
-    "lattice-ingest": { "layer": "L3", "enforce": true },
-    "lattice-ingest-pipeline": { "layer": "L2", "enforce": true },
-    "lattice-ipc": { "layer": "L2", "enforce": true },
-    "lattice-rag": { "layer": "L3", "enforce": true },
-    "lattice-retrieval": { "layer": "L3", "enforce": true },
-    "lattice-search": { "layer": "L2", "enforce": true },
-    "lattice-sandbox": { "layer": "L2", "enforce": true },
-    "lattice-platform-agent": { "layer": "L4", "enforce": true },
-    "lattice-platform": { "layer": "L3", "enforce": true },
-    "lattice-chat": { "layer": "L3", "enforce": true },
-    "lattice-host": { "layer": "L4", "enforce": true },
-    "lattice-bench": { "layer": "Dev", "enforce": true },
-    "lattice-xtask": { "layer": "Dev", "enforce": true }
+    "lattice-harness-api": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-sys": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-render": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-base": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-ipc-proto": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-code-grammar": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-model-manifest": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-agent-parse": {
+      "layer": "L0",
+      "enforce": true
+    },
+    "lattice-knowledge": {
+      "layer": "L1",
+      "enforce": true
+    },
+    "lattice-auth": {
+      "layer": "L1",
+      "enforce": true
+    },
+    "lattice-governance-core": {
+      "layer": "L1",
+      "enforce": true
+    },
+    "lattice-content": {
+      "layer": "L1",
+      "enforce": true
+    },
+    "lattice-audit": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-agent": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-backends": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-engine": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-computer": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-harness": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-ingest": {
+      "layer": "L3",
+      "enforce": true
+    },
+    "lattice-ingest-pipeline": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-ipc": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-rag": {
+      "layer": "L3",
+      "enforce": true
+    },
+    "lattice-retrieval": {
+      "layer": "L3",
+      "enforce": true
+    },
+    "lattice-search": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-sandbox": {
+      "layer": "L2",
+      "enforce": true
+    },
+    "lattice-platform-agent": {
+      "layer": "L4",
+      "enforce": true
+    },
+    "lattice-platform": {
+      "layer": "L3",
+      "enforce": true
+    },
+    "lattice-chat": {
+      "layer": "L3",
+      "enforce": true
+    },
+    "lattice-host": {
+      "layer": "L4",
+      "enforce": true
+    },
+    "lattice-bench": {
+      "layer": "Dev",
+      "enforce": true
+    },
+    "lattice-xtask": {
+      "layer": "Dev",
+      "enforce": true
+    }
   },
   "allow_dev": [
     {

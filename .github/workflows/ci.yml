@@ -251,8 +251,8 @@ jobs:
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
-          cargo test --doc -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
+          cargo nextest run --no-fail-fast -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-sys
+          cargo test --doc -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-sys
 
   rust-runtime:
     if: github.event_name != 'schedule'

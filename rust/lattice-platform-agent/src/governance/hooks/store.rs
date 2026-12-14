@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::tables::state_files;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::tables::state_files;
 use serde_json::{json, Value};
 
 use lattice_platform::review_queue::now_iso;
@@ -153,7 +153,7 @@ fn builtin_binding(id: &str) -> &'static str {
 }
 
 fn load_hooks(path: &std::path::Path) -> (Vec<Value>, serde_json::Map<String, Value>) {
-    if let Ok(text) = lattice_store::local_state::read(path) {
+    if let Ok(text) = lattice_base::store::local_state::read(path) {
         if let Ok(Value::Object(mut obj)) = serde_json::from_str::<Value>(&text) {
             let custom = obj
                 .remove("custom")
@@ -173,7 +173,7 @@ fn load_hooks(path: &std::path::Path) -> (Vec<Value>, serde_json::Map<String, Va
 }
 
 fn load_runs(path: &std::path::Path) -> VecDeque<Value> {
-    if let Ok(text) = lattice_store::local_state::read(path) {
+    if let Ok(text) = lattice_base::store::local_state::read(path) {
         if let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(&text) {
             return rows.into();
         }

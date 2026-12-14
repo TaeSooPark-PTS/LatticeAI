@@ -3,7 +3,7 @@ use crate::parse::patterns::{Pattern, PatternCell};
 use fancy_regex::Regex;
 use serde_json::{Map, Number, Value};
 
-use lattice_pycompat::pyjson;
+use lattice_base::pyjson;
 
 use super::{
     accepted_action, compiled, escape_unescaped_newlines, fenced_content_block,

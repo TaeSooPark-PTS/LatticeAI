@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use lattice_auth::messages::detail_error;
 use lattice_auth::response::json_response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 

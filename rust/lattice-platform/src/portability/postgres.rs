@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use lattice_auth::http_reply::{detail, json_ok, now_iso_utc, parse_json_object};
@@ -155,7 +155,7 @@ fn plan_sqlite_tables(path: &Path) -> Vec<OrderedMap> {
     if !path.exists() {
         return tables;
     }
-    let Ok(conn) = lattice_store::open_read_only(path) else {
+    let Ok(conn) = lattice_base::store::open_read_only(path) else {
         return tables;
     };
     let Ok(mut stmt) = conn.prepare(

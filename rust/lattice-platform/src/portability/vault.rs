@@ -415,7 +415,7 @@ fn collect(
 
 fn build_vault(db: &Path, scope: &Scope) -> Result<(Vec<u8>, VaultCounts), String> {
     let (notes, links, counts) = if db.exists() {
-        let conn = lattice_store::open_read_only(db).map_err(|e| e.to_string())?;
+        let conn = lattice_base::store::open_read_only(db).map_err(|e| e.to_string())?;
         let snapshot = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         collect(&snapshot, scope, LIMITS)?
     } else {

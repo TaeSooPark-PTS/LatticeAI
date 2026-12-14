@@ -7,13 +7,13 @@ use axum::extract::Json;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::{RuntimeConfig, Store};
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_knowledge::text_models::{FnEmbedder, TextModels};
-use lattice_pycompat::pyjson::OrderedMap;
 use lattice_retrieval::garden_api;
 use lattice_search::state::shared::BrainState;
-use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -29,7 +29,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }

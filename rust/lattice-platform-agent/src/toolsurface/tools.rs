@@ -7,7 +7,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthState, Identity};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use crate::toolsurface::mcp::{detail, json_status, missing_fields};
@@ -142,7 +142,7 @@ pub struct ToolsState {
     pub workspace: Workspace,
     pub brain_dir: PathBuf,
     pub require_auth: bool,
-    pub worker: Option<lattice_inference::worker::WorkerSeamClient>,
+    pub worker: Option<lattice_base::inference::worker::WorkerSeamClient>,
     pub temporal_ranker: Option<Arc<dyn TemporalRanker>>,
 }
 
@@ -158,7 +158,10 @@ impl ToolsState {
         }
     }
 
-    pub fn with_worker(mut self, worker: lattice_inference::worker::WorkerSeamClient) -> Self {
+    pub fn with_worker(
+        mut self,
+        worker: lattice_base::inference::worker::WorkerSeamClient,
+    ) -> Self {
         self.worker = Some(worker);
         self
     }

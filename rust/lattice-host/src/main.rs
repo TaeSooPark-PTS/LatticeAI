@@ -1,13 +1,13 @@
 mod cli;
 
 fn main() -> std::process::ExitCode {
-    let plan = lattice_resource::CpuGovernor::process().plan();
+    let plan = lattice_base::resource::CpuGovernor::process().plan();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(plan.interactive_workers.max(1))
         .max_blocking_threads(plan.blocking_io_max.max(1))
         .thread_name("lattice-io")
         .on_thread_start(|| {
-            let _ = lattice_resource::CpuGovernor::apply_interactive_qos();
+            let _ = lattice_base::resource::CpuGovernor::apply_interactive_qos();
         })
         .enable_all()
         .build()

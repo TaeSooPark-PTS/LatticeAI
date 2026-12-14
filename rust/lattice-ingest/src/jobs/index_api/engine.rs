@@ -148,8 +148,10 @@ pub fn enqueue_fallback_upgrade_jobs(db: &std::path::Path, batch_cap: usize) -> 
         )
         .ok();
     let Some(contract) = raw_contract.and_then(|s| {
-        serde_json::from_str::<lattice_inference::embedding_contract::EmbeddingIndexContract>(&s)
-            .ok()
+        serde_json::from_str::<lattice_base::inference::embedding_contract::EmbeddingIndexContract>(
+            &s,
+        )
+        .ok()
     }) else {
         return 0;
     };
@@ -482,11 +484,12 @@ mod tests {
         .unwrap();
         assert_eq!(enqueue_fallback_upgrade_jobs(&db, 16), 0);
 
-        let semantic = lattice_inference::embedding_contract::EmbeddingIndexContract::from_semantic(
-            "huggingface",
-            "huggingface:google/embeddinggemma-2:768",
-            768,
-        );
+        let semantic =
+            lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_semantic(
+                "huggingface",
+                "huggingface:google/embeddinggemma-2:768",
+                768,
+            );
         conn.execute(
             "INSERT INTO graph_meta(key, value) VALUES ('embedding_index_contract', ?1)",
             [serde_json::to_string(&semantic).unwrap()],

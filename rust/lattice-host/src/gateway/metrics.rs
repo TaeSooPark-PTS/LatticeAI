@@ -295,7 +295,7 @@ async fn observe(
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
         let (sink, stream) = lattice_chat::stream::frame_channel();
-        lattice_resource::tasks::spawn("host.metrics_stream", async move {
+        lattice_base::resource::tasks::spawn("host.metrics_stream", async move {
             let _guard = guard;
             loop {
                 let frame = tokio::select! {
@@ -361,7 +361,7 @@ async fn scrape(
     );
     render_tasks(
         &mut out,
-        &lattice_resource::TaskRegistry::process().snapshot(),
+        &lattice_base::resource::TaskRegistry::process().snapshot(),
     );
     render_exec_scopes(&mut out, state.exec_scope().counts());
     render_inference_path(&mut out, state.settings().inference_path());
@@ -394,7 +394,7 @@ async fn scrape(
         .into_response()
 }
 
-fn render_tasks(out: &mut String, tasks: &[lattice_resource::TaskStat]) {
+fn render_tasks(out: &mut String, tasks: &[lattice_base::resource::TaskStat]) {
     out.push_str("# TYPE lattice_tasks_live gauge\n# TYPE lattice_tasks_started_total counter\n");
     for task in tasks {
         let _ = writeln!(
@@ -526,7 +526,7 @@ mod tests {
         let mut out = String::new();
         render_tasks(
             &mut out,
-            &[lattice_resource::TaskStat {
+            &[lattice_base::resource::TaskStat {
                 name: "chat.answer",
                 live: 2,
                 started: 9,

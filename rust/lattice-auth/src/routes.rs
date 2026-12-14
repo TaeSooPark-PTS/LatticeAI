@@ -16,7 +16,7 @@ use crate::response::json_response;
 use crate::setcookie::{delete_session_cookie, session_cookie};
 use crate::state::{peer_of, AuthState};
 use crate::users::{ensure_user_identity, normalize_email, Users};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 
 pub const AUTH_PATHS: [&str; 6] = [
     "/register",

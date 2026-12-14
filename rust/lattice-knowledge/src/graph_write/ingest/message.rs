@@ -1,7 +1,7 @@
 use serde_json::{json, Map};
 
 use lattice_base::pytext::{clean_text, truncate_chars};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::super::types::{EdgeSpec, IngestMessageRequest, NodeSpec};
 use super::super::GraphWriter;

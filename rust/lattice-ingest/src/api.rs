@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 
+use lattice_base::pystr::{decode_utf8_ignore, py_strip};
 use lattice_ingest_pipeline::chunk::{
     chunk_meta_fields, typed_chunks, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE,
 };
@@ -16,7 +17,6 @@ use lattice_ingest_pipeline::filters::is_document_extension;
 use lattice_ingest_pipeline::hashes::{chunk_id, vector_text_hash};
 use lattice_ingest_pipeline::strategy::chunk_strategy_for;
 use lattice_ingest_pipeline::watch::{walk_folder, WatchConfig};
-use lattice_pycompat::pystr::{decode_utf8_ignore, py_strip};
 
 pub const PLAN_PATH: &str = "/rust/ingest/plan";
 pub const CHUNK_PATH: &str = "/rust/ingest/chunk";

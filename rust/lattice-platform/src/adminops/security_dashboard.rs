@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthState, Identity};
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
 use crate::{adminops::admin::load_chat_history, adminops::admin::today_str};

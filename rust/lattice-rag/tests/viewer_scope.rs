@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use lattice_base::store::Store;
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievalQuery, Retriever};
 use lattice_knowledge::graph_write::types::NodeSpec;
 use lattice_knowledge::graph_write::GraphWriter;
 use lattice_rag::{query_scope, GraphSource, HybridRetriever};
-use lattice_store::Store;
 use serde_json::{json, Map};
 
 fn node(id: &str, owner: &str, visibility: Option<&str>, summary: &str) -> NodeSpec {

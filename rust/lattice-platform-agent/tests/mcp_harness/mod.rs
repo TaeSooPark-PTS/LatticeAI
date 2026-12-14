@@ -7,13 +7,13 @@ use std::time::Duration;
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_base::pyjson::OrderedMap;
 use lattice_platform_agent::toolsurface::agent_registry::{self, AgentRegistryState};
 use lattice_platform_agent::toolsurface::agents::{self, AgentsState};
 use lattice_platform_agent::toolsurface::marketplace::{self, MarketplaceState};
 use lattice_platform_agent::toolsurface::mcp::{self, McpState};
 use lattice_platform_agent::toolsurface::plugins::{self, PluginsState};
 use lattice_platform_agent::toolsurface::tools::{self, ToolsState};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 const OWNER_EMAIL: &str = "owner@lattice.test";
@@ -377,7 +377,7 @@ fn write_users(dir: &Path) {
     let mut users = OrderedMap::new();
     users.insert(OWNER_EMAIL, serde_json::to_value(owner).unwrap());
     users.insert(MEMBER_EMAIL, serde_json::to_value(member).unwrap());
-    let text = lattice_pycompat::pyjson::dumps_indent2(&users).expect("users");
+    let text = lattice_base::pyjson::dumps_indent2(&users).expect("users");
     std::fs::write(dir.join("users.json"), text).expect("write users");
 }
 

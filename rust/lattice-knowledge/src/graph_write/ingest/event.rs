@@ -1,6 +1,6 @@
 use serde_json::{json, Map, Value};
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::super::pyaux::{json_of, scoped_hash_id, scoped_slug_id};
 use super::super::types::{EdgeSpec, IngestEventRequest, NodeSpec};

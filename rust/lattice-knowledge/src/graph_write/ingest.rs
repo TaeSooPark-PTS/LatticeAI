@@ -4,7 +4,7 @@ use rusqlite::Transaction;
 use serde_json::{json, Map, Value};
 
 use lattice_base::pytext::{round_to, truncate_chars};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 use super::GraphWriter;
 use super::{pyaux::json_of, pyaux::scoped_slug_id};

@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use lattice_auth::WorkspaceResolver;
-use lattice_store::CoreError;
-use lattice_store::Store;
+use lattice_base::store::CoreError;
+use lattice_base::store::Store;
 use serde_json::{Map, Value};
 
 pub const DEFAULT_WORKSPACE_ID: &str = "personal";
@@ -321,7 +321,7 @@ pub fn mutate_state(
             .map_err(|error| CoreError::Runtime(format!("workspace state write failed: {error}")));
     }
     store.with_write_txn(|txn| {
-        lattice_store::workspace::migrate(txn)?;
+        lattice_base::store::workspace::migrate(txn)?;
         let mut state = load_from(txn, data_dir);
         body(&mut state);
         let payload = write_row(txn, &state)?;

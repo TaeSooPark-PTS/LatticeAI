@@ -2,7 +2,7 @@ pub mod audit;
 pub mod audit_sqlite;
 pub mod org_policy;
 
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 pub use audit::*;
@@ -19,5 +19,5 @@ pub(crate) fn value_as_string(value: &Value) -> String {
 }
 
 pub(crate) fn now_iso() -> String {
-    format!("{}+00:00", lattice_pycompat::pytime::now_iso())
+    format!("{}+00:00", lattice_base::pytime::now_iso())
 }

@@ -6,7 +6,7 @@ use axum::http::{header, HeaderMap};
 use axum::response::Response;
 use lattice_auth::policy::capabilities_for_role;
 use lattice_auth::Identity;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 use super::config::{

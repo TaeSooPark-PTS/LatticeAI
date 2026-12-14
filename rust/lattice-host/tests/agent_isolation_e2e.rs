@@ -9,10 +9,10 @@ use common::{client, FixedProvider, TestGateway};
 use lattice_agent::tools::sandbox::{resolve_isolated_agent_root, IsolatedRootSpec};
 use lattice_auth::password::hash_password;
 use lattice_auth::{AuthConfig, Users};
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
-use lattice_store::RuntimeConfig;
 use serde_json::{json, Map, Value};
 
 async fn post_json(

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{clean_text, round_to, safe_loads};
+use lattice_base::store::CoreError;
 use lattice_knowledge::LocalEmbeddingModel;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -155,8 +155,10 @@ struct VectorRow {
 
 pub fn index_status(conn: &Connection) -> Result<Value, CoreError> {
     let model = LocalEmbeddingModel::from_env();
-    let explicit_contract: Option<lattice_inference::embedding_contract::EmbeddingIndexContract> =
-        conn.query_row(
+    let explicit_contract: Option<
+        lattice_base::inference::embedding_contract::EmbeddingIndexContract,
+    > = conn
+        .query_row(
             "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
             [],
             |row| row.get::<_, String>(0),

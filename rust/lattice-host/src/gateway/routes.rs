@@ -127,10 +127,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
             "schema_version".into(),
             "lattice.host.diagnostics-export.v1".into(),
         );
-        fields.insert(
-            "exported_at".into(),
-            lattice_pycompat::pytime::now_iso().into(),
-        );
+        fields.insert("exported_at".into(), lattice_base::pytime::now_iso().into());
         fields.insert(
             "platform".into(),
             serde_json::json!({
@@ -154,7 +151,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
             serde_json::json!({ "file": file_name, "lines": lines }),
         );
     }
-    let stamp = lattice_pycompat::pytime::unix_secs_now();
+    let stamp = lattice_base::pytime::unix_secs_now();
     (
         [
             (header::CONTENT_TYPE, "application/json".to_string()),

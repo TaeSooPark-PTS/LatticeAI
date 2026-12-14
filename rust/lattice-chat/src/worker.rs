@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use lattice_base::chat_layout::{compose_turn, turn_system, HistoryMessage, TURN_CONTEXT_LAYOUT};
+use lattice_base::inference::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
+use lattice_base::inference::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use lattice_harness_api::model::TaskClass;
-use lattice_inference::llm_http::{Completion, LlmHttp, LlmStream, Provider, TransportError};
-use lattice_inference::worker::{SseUpstream, WorkerSeamClient, WorkerSeamError};
 use serde_json::{json, Value};
 
 use crate::inference::{ChatCaller, ChatInference, ChatRoute, GatewayStream};

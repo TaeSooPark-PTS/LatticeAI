@@ -1,8 +1,10 @@
 use std::time::Duration;
 
+use lattice_base::inference::llm_http::{Completion, LlmHttp, Provider};
+use lattice_base::inference::worker::{
+    deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT,
+};
 use lattice_harness_api::model::TaskClass;
-use lattice_inference::llm_http::{Completion, LlmHttp, Provider};
-use lattice_inference::worker::{deadline_from_env, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT};
 use serde_json::{json, Map, Value};
 
 use crate::boundary::NetworkMode;
@@ -106,9 +108,9 @@ impl OpenAiCompatibleAdapter {
         api_key: impl Into<String>,
         base_url: impl Into<String>,
         model: impl Into<String>,
-    ) -> Result<Self, lattice_inference::http_client::HttpClientError> {
-        let client = lattice_inference::http_client::HttpClientSpec::new(
-            lattice_inference::http_client::HttpPurpose::ModelProvider,
+    ) -> Result<Self, lattice_base::inference::http_client::HttpClientError> {
+        let client = lattice_base::inference::http_client::HttpClientSpec::new(
+            lattice_base::inference::http_client::HttpPurpose::ModelProvider,
         )
         .refuse_redirects()
         .connect_timeout(DEFAULT_CONNECT_TIMEOUT)

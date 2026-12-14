@@ -1,6 +1,6 @@
 use lattice_base::pytext;
 use lattice_base::pytext::{parse_iso, strip, truncate_chars};
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::Connection;
 use serde_json::Value;
 use sha2::{Digest, Sha256};

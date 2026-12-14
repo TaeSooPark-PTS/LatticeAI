@@ -239,5 +239,5 @@ fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 fn now_iso() -> String {
-    lattice_pycompat::pytime::now_iso()
+    lattice_base::pytime::now_iso()
 }
