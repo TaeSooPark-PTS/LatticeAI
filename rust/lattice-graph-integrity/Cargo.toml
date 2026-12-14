@@ -3,6 +3,7 @@ name = "lattice-graph-integrity"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [lib]
 name = "lattice_graph_integrity"

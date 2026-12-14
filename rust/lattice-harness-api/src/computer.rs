@@ -180,10 +180,6 @@ pub enum InputEvent {
 }
 
 impl InputEvent {
-    pub fn is_keyboard(&self) -> bool {
-        matches!(self, InputEvent::Type { .. } | InputEvent::Key { .. })
-    }
-
     pub fn text_len(&self) -> usize {
         match self {
             InputEvent::Type { text } => text.chars().count(),

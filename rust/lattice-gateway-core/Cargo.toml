@@ -3,6 +3,7 @@ name = "lattice-gateway-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [lib]
 name = "lattice_gateway_core"
@@ -19,7 +20,6 @@ lattice-agent = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-backends = { workspace = true }
 lattice-computer = { workspace = true }
-lattice-core = { workspace = true }
 lattice-extract = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-harness-api = { workspace = true }

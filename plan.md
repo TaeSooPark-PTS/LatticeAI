@@ -35,7 +35,7 @@
 
 ### Rust 워크스페이스 52개 구성원
 
-`rust/Cargo.toml`의 구성원은 `lattice-*` 51개와 `xtask`다. 표의 이름은 모두 `rust/` 바로 아래 디렉터리다. `src-tauri/Cargo.toml`은 별도 빌드이고 `rust/fuzz`는 워크스페이스에서 제외된다. `cargo metadata --locked --no-deps --format-version 1` 기준 내부 일반 의존성은 279건이다. 개발·빌드 전용 의존성은 제외했다.
+`rust/Cargo.toml`의 구성원은 `lattice-*` 51개와 개발 도구 `lattice-xtask`다. 표의 이름은 모두 `rust/` 바로 아래 디렉터리다. `src-tauri/Cargo.toml`은 별도 빌드이고 `rust/fuzz`는 워크스페이스에서 제외된다. `cargo metadata --locked --no-deps --format-version 1` 기준 내부 일반 의존성은 279건이다. 개발·빌드 전용 의존성은 제외했다.
 
 | 책임 | 구성원 | 변경 방향 |
 |---|---|---|
@@ -49,7 +49,7 @@
 | 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
 | 하네스 구현 | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` | ONNX, 기억 검토, 격리, 기기 조작, 역할 통신과 메시지 규격을 독립 검증한다 |
 | 제품 표면 | `lattice-platform`, `lattice-platform-tools`, `lattice-platform-core`, `lattice-platform-knowledge`, `lattice-platform-state` | 제안·워크플로, 도구·MCP, 관리자·셸, 공유·백업, 멤버십·검토 저장소의 소유권을 지킨다 |
-| 개발과 측정 | `lattice-bench`, `lattice-perf`, `xtask` | 재현 가능한 입력, 성능 회귀, 계층과 버전 검사를 자동화한다 |
+| 개발과 측정 | `lattice-bench`, `lattice-perf`, `lattice-xtask` | 재현 가능한 입력, 성능 회귀, 계층과 버전 검사를 자동화한다 |
 
 `cargo xtask layers` 실측에서 경고는 0건이었다. 소스 줄 수로 가중한 최장 경로는 `lattice-base → lattice-store → lattice-inference → lattice-core → lattice-retrieval-engine → lattice-chat → lattice-host`로 310,443줄 중 70,320줄(22.7%)이다. 빌드 시간은 별도로 측정해야 한다. 호스트의 내부 직접 의존성 39개는 조립 역할에 맞는다. 반면 35개 구성원이 의존하는 `lattice-base`에는 특정 화면이나 공급자 설정을 추가하지 않는다.
 
@@ -121,7 +121,7 @@
 | `rust/lattice-gateway-core/src/runtime_api.rs` · 968줄 | 모델 준비 SSE, 생성 응답 변환, 네이티브 파싱 핸들러 | 라우터 등록과 인증 순서를 보존한다. 연결 해제, 오류 코드, 마지막 프레임을 대조한다 |
 | `rust/lattice-harness/src/orchestrator.rs` · 942줄 | 검색·기억 조립, 이력 압축, 종료 판정 | 단계 전이와 예산 차감은 한곳에 유지한다. 같은 입력의 도구 순서와 취소 결과를 비교한다 |
 
-다음 변경이 필요한 모듈부터 한 책임씩 분리한다. 새 순환 의존성, 교차 크레이트 재수출, 1,000줄 초과 파일을 허용하지 않는다. `rust/xtask/src/layers.rs`와 `rust/xtask/src/reexports.rs`로 검사한다. 파일 수를 줄이기 위해 서로 다른 권한 경계를 합치지 않는다.
+다음 변경이 필요한 모듈부터 한 책임씩 분리한다. 새 순환 의존성, 교차 크레이트 재수출, 1,000줄 초과 파일을 허용하지 않는다. `rust/lattice-xtask/src/layers.rs`와 `rust/lattice-xtask/src/reexports.rs`로 검사한다. 파일 수를 줄이기 위해 서로 다른 권한 경계를 합치지 않는다.
 
 ### 4.3 보안과 서명
 

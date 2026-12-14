@@ -558,23 +558,6 @@ Send it again with that argument's value."
         filled
     }
 
-    pub fn prompt_action_names_for(
-        &self,
-        request: &str,
-        profile: lattice_agent_parse::profile::AgentProfile,
-    ) -> Vec<String> {
-        let names = self.prompt_action_names_ranked(request, false);
-        if !profile.lean_context {
-            return names;
-        }
-        cap_lean_action_names_for(
-            request,
-            false,
-            names,
-            crate::kernel::agentloop::guided::MENU_LIMIT,
-        )
-    }
-
     pub(in crate::kernel::agentloop) fn prompt_action_names_with_ctx(
         &self,
         ctx: &AgentRunContext,

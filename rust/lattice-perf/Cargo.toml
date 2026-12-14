@@ -3,6 +3,7 @@ name = "lattice-perf"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-agent-parse = { workspace = true }
@@ -15,7 +16,6 @@ lattice-core = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-host = { workspace = true }
-lattice-retrieval = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 lattice-retrieval-eval = { workspace = true }
 lattice-sys = { workspace = true }

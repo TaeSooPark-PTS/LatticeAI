@@ -186,15 +186,6 @@ impl ModelRegistry {
             None => Err(NotLoaded(selected)),
         }
     }
-
-    pub fn idle_seconds(&self) -> BTreeMap<String, f64> {
-        let state = self.lock();
-        state
-            .last_used
-            .iter()
-            .map(|(key, at)| (key.clone(), at.elapsed().as_secs_f64()))
-            .collect()
-    }
 }
 
 #[cfg(test)]

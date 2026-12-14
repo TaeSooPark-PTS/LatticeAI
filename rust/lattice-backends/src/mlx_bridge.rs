@@ -97,11 +97,6 @@ impl MlxBridgeBackend {
         self
     }
 
-    pub fn with_sender(mut self, sender: ProcessRole) -> Self {
-        self.sender = sender;
-        self
-    }
-
     async fn call(
         &self,
         method: &str,

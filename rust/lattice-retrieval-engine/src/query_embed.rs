@@ -23,11 +23,7 @@ pub struct QueryEmbedResolution {
     pub degraded_reason: Option<String>,
 }
 
-impl QueryEmbedResolution {
-    pub fn is_semantic_degraded(&self) -> bool {
-        self.semantic_contract.is_some() && self.query_vector.is_none()
-    }
-}
+impl QueryEmbedResolution {}
 
 pub fn active_semantic_contract(conn: &Connection) -> Option<EmbeddingIndexContract> {
     if let Some(contract) = GraphWriter::read_index_contract(conn) {

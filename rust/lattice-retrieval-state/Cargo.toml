@@ -3,6 +3,7 @@ name = "lattice-retrieval-state"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-pycompat = { workspace = true }
@@ -10,7 +11,6 @@ lattice-inference = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 axum = { workspace = true }
-fancy-regex = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-core = { workspace = true }
 rusqlite = { workspace = true }

@@ -328,14 +328,6 @@ impl LocalFilesState {
         self
     }
 
-    pub fn with_ocr_provider(
-        mut self,
-        provider: Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>,
-    ) -> Self {
-        self.ocr_provider = Some(provider);
-        self
-    }
-
     pub fn ocr_provider(
         &self,
     ) -> Option<&dyn lattice_ingest_core::document_structure::OcrVisionProvider> {

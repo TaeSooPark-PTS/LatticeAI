@@ -2888,7 +2888,6 @@ version = "15.8.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
- "lattice-auth",
  "lattice-base",
  "lattice-core",
  "lattice-extract",
@@ -2911,7 +2910,6 @@ version = "15.8.0"
 dependencies = [
  "axum",
  "fancy-regex 0.20.2",
- "lattice-auth",
  "lattice-base",
  "lattice-core",
  "lattice-inference",
@@ -2920,7 +2918,6 @@ dependencies = [
  "lattice-retrieval-state",
  "lattice-store",
  "rusqlite",
- "serde",
  "serde_json",
  "sha2",
  "tokio",
@@ -3008,7 +3005,6 @@ dependencies = [
  "axum",
  "bytes",
  "fancy-regex 0.20.2",
- "futures-core",
  "lattice-agent",
  "lattice-agent-parse",
  "lattice-audit",
@@ -3051,10 +3047,7 @@ dependencies = [
  "lattice-pycompat",
  "lattice-resource",
  "reqwest",
- "rusqlite",
- "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "tokio",
  "tracing",
@@ -3110,10 +3103,7 @@ version = "15.8.0"
 dependencies = [
  "blake2",
  "bytes",
- "fancy-regex 0.20.2",
  "futures-core",
- "futures-util",
- "icu_normalizer",
  "lattice-base",
  "lattice-inference",
  "lattice-pycompat",
@@ -3122,7 +3112,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tokio",
 ]
 
@@ -3150,7 +3139,6 @@ dependencies = [
  "lattice-backends",
  "lattice-base",
  "lattice-computer",
- "lattice-core",
  "lattice-extract",
  "lattice-governance-core",
  "lattice-harness",
@@ -3172,7 +3160,6 @@ version = "15.8.0"
 dependencies = [
  "lattice-harness-api",
  "lattice-pycompat",
- "serde",
  "serde_json",
  "sha2",
 ]
@@ -3239,8 +3226,6 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "futures-core",
- "getrandom 0.4.3",
- "http-body",
  "lattice-agent",
  "lattice-api-brain",
  "lattice-api-memory",
@@ -3280,13 +3265,10 @@ dependencies = [
  "lattice-sandbox",
  "lattice-store",
  "lattice-supervisor",
- "lattice-sys",
- "libc",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "tokio",
  "tower",
@@ -3366,13 +3348,11 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-resource",
- "libc",
  "security-framework",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3437,10 +3417,7 @@ version = "15.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "ed25519-dalek",
- "fancy-regex 0.20.2",
  "futures-core",
- "getrandom 0.4.3",
  "lattice-agent",
  "lattice-agent-parse",
  "lattice-audit",
@@ -3455,8 +3432,6 @@ dependencies = [
  "lattice-render",
  "lattice-resource",
  "lattice-store",
- "lattice-sys",
- "libc",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3473,14 +3448,12 @@ version = "15.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
  "lattice-core",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
@@ -3492,7 +3465,6 @@ dependencies = [
  "lattice-sys",
  "libc",
  "reqwest",
- "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -3572,10 +3544,8 @@ dependencies = [
  "lattice-retrieval-engine",
  "lattice-store",
  "reqwest",
- "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tokio",
 ]
 
@@ -3639,7 +3609,6 @@ name = "lattice-retrieval"
 version = "15.8.0"
 dependencies = [
  "axum",
- "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
  "lattice-core",
@@ -3680,7 +3649,6 @@ name = "lattice-retrieval-state"
 version = "15.8.0"
 dependencies = [
  "axum",
- "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
  "lattice-core",

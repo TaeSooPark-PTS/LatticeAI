@@ -40,11 +40,6 @@ impl IpcClient {
         }
     }
 
-    pub fn with_default_timeout(mut self, timeout: Duration) -> Self {
-        self.default_timeout_ms = u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX);
-        self
-    }
-
     pub fn socket_path(&self) -> &Path {
         &self.path
     }
@@ -82,10 +77,6 @@ impl IpcClient {
     ) -> HarnessResult<Value> {
         let envelope = self.envelope(method, run_id, timeout, payload);
         self.call(envelope).await?.result
-    }
-
-    pub async fn disconnect(&self) {
-        self.connection.lock().await.take();
     }
 
     fn next_sequence(&self) -> u64 {

@@ -39,7 +39,7 @@ The 52 members of `rust/Cargo.toml` declare 279 internal normal dependencies. Ta
 | Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` |
 | Harness implementations | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` |
 | Product surfaces | `lattice-platform`, `lattice-platform-tools`, `lattice-platform-core`, `lattice-platform-knowledge`, `lattice-platform-state` |
-| Measurement and tooling | `lattice-bench`, `lattice-perf`, `xtask` |
+| Measurement and tooling | `lattice-bench`, `lattice-perf`, `lattice-xtask` |
 
 The layer check reported zero warnings. Its longest source-weighted chain runs from base through store, inference, core, retrieval engine and chat to host, spanning 70,320 of 310,443 lines. Measure compilation time separately. Keep assembly in the host, which has 39 direct workspace dependencies. Keep provider policy out of base, which has 35 dependents.
 

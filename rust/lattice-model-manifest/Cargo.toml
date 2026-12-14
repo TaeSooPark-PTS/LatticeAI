@@ -3,6 +3,7 @@ name = "lattice-model-manifest"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-harness-api = { workspace = true }

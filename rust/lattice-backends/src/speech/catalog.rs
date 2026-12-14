@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 pub const WHISPER_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
-pub const WHISPER_MODEL_ENV: &str = "LATTICEAI_WHISPER_MODEL";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WhisperModel {

@@ -410,14 +410,6 @@ fn apply_confirmed_correction_and_selective_reindex(
     }
 }
 
-pub fn update_correction_status(
-    conn: &mut Connection,
-    correction_id: &str,
-    new_status: CorrectionStatus,
-) -> Result<KnowledgeCorrectionRecord, CoreError> {
-    update_correction_status_inner(conn, None, correction_id, new_status)
-}
-
 pub fn update_correction_status_in_workspace(
     conn: &mut Connection,
     workspace_id: &str,

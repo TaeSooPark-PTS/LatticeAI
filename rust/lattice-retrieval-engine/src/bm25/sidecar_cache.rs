@@ -250,16 +250,6 @@ impl SidecarCachePool {
         self.max_bytes.load(Ordering::Acquire)
     }
 
-    pub fn set_max_bytes(&self, bytes: usize) -> usize {
-        let clamped = bytes.max(1);
-        self.max_bytes.store(clamped, Ordering::Release);
-        let before = self.total_estimated_bytes();
-        let mut guard = self.entries.write().unwrap_or_else(|e| e.into_inner());
-        Self::evict_locked(&mut guard, self.max_entries, clamped, None);
-        drop(guard);
-        before.saturating_sub(self.total_estimated_bytes())
-    }
-
     pub fn reclaim_bytes(&self, target_bytes: usize) -> usize {
         let current = self.total_estimated_bytes();
         let desired = current.saturating_sub(target_bytes);

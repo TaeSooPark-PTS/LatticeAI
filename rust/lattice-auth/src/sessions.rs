@@ -190,13 +190,6 @@ impl SessionStore {
         self.persist(false)
     }
 
-    pub fn revoke_for_email(&self, email: &str) -> usize {
-        self.try_revoke_for_email(email).unwrap_or_else(|err| {
-            log_error("revoke", &err);
-            0
-        })
-    }
-
     pub fn try_revoke_for_email(&self, email: &str) -> std::io::Result<usize> {
         let needle = email.trim();
         if needle.is_empty() {

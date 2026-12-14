@@ -220,11 +220,6 @@ impl SqliteMemoryStore {
         Self::open(MemoryConfig::new(data_dir.as_ref()))
     }
 
-    pub fn with_detector(mut self, detector: Arc<dyn ContradictionDetector>) -> Self {
-        self.detector = detector;
-        self
-    }
-
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
         self

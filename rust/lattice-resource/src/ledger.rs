@@ -167,14 +167,6 @@ impl MemoryLedger {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn update_budget(&self, plan: MemoryBudgetPlan) {
-        let mut guard = self
-            .budget
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = plan;
-    }
-
     pub fn register(&self, consumer: &Arc<dyn MemoryConsumer>) {
         let mut guard = self
             .consumers
@@ -182,10 +174,6 @@ impl MemoryLedger {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.retain(|w| w.strong_count() > 0);
         guard.push(Arc::downgrade(consumer));
-    }
-
-    pub fn reserved_for(&self, class: ConsumerClass) -> u64 {
-        self.reserved[class.index()].load(Ordering::Acquire)
     }
 
     pub fn reserved_total(&self) -> u64 {

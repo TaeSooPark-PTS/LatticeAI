@@ -3,6 +3,7 @@ name = "lattice-ingest-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-pycompat = { workspace = true }
