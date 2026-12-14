@@ -994,7 +994,7 @@ dependencies = [
 name = "lattice-fuzz"
 version = "0.0.0"
 dependencies = [
- "lattice-ingest-core",
+ "lattice-ingest-pipeline",
  "lattice-model-manifest",
  "libfuzzer-sys",
 ]
@@ -1023,7 +1023,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-ingest-core"
+name = "lattice-ingest-pipeline"
 version = "15.8.0"
 dependencies = [
  "flate2",

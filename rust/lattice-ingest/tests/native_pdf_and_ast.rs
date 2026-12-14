@@ -1,6 +1,6 @@
 use lattice_base::tokens::TokenPrefix;
 use lattice_code_grammar::ast::{ast_segments, CodeLanguage};
-use lattice_ingest_core::parse::{native_parse_bytes, pdf, ParseError};
+use lattice_ingest_pipeline::parse::{native_parse_bytes, pdf, ParseError};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
 
@@ -296,11 +296,13 @@ fn image_regions_and_garbled_glyphs_route_to_ocr_classes() {
     assert_eq!(pdf::classify_page(100, 10, 0), pdf::PdfLayer::Text);
     assert_eq!(pdf::classify_page(0, 0, 0), pdf::PdfLayer::Empty);
     assert_eq!(pdf::classify_page(0, 0, 2), pdf::PdfLayer::Scanned);
-    assert!(lattice_ingest_core::parse::pdf_walk::is_broken_glyph(
+    assert!(lattice_ingest_pipeline::parse::pdf_walk::is_broken_glyph(
         '\u{E001}'
     ));
-    assert!(lattice_ingest_core::parse::pdf_walk::is_broken_glyph(
+    assert!(lattice_ingest_pipeline::parse::pdf_walk::is_broken_glyph(
         '\u{FFFD}'
     ));
-    assert!(!lattice_ingest_core::parse::pdf_walk::is_broken_glyph('가'));
+    assert!(!lattice_ingest_pipeline::parse::pdf_walk::is_broken_glyph(
+        '가'
+    ));
 }

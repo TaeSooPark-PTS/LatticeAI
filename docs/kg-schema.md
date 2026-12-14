@@ -191,7 +191,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 Implementation: since v11.6.0 the single entry point is Rust's native ingest
 door (`lattice-ingest` → `lattice_core::graph_write`), which normalizes files,
 local folders, URLs, browser tabs, and text into this shape.
-The HTTP routes live in `lattice-ingest`. The route handlers use content hashes and extraction quality scores from `lattice-ingest-core`. The Python `lattice_brain/` package was removed in 15.3.0.
+The HTTP routes live in `lattice-ingest`. The route handlers use content hashes and extraction quality scores from `lattice-ingest-pipeline`. The Python `lattice_brain/` package was removed in 15.3.0.
 
 ---
 

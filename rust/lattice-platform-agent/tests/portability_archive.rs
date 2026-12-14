@@ -12,13 +12,13 @@ use lattice_audit::org_policy::{
 };
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::graph_write::GraphWriter;
-use lattice_platform_agent::governance::review_queue;
-use lattice_platform_knowledge::multimodal::{
+use lattice_platform::multimodal::{
     validate_multimodal_contract, Modality, MultimodalContractRequest,
 };
-use lattice_platform_knowledge::portability::{self, PortabilityState};
-use lattice_platform_knowledge::voice::{self, VoiceState};
-use lattice_platform_state::review_queue::GovernanceState;
+use lattice_platform::portability::{self, PortabilityState};
+use lattice_platform::review_queue::GovernanceState;
+use lattice_platform::voice::{self, VoiceState};
+use lattice_platform_agent::governance::review_queue;
 use lattice_store::{RuntimeConfig, Store};
 use rusqlite::params;
 use serde_json::{json, Value};

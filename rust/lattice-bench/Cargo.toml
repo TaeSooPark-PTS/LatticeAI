@@ -44,7 +44,7 @@ lattice-governance-core = { workspace = true }
 lattice-store = { workspace = true }
 criterion = { version = "=0.8.2", default-features = false }
 gungraun = "=0.20.1"
-lattice-ingest-core = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 
 [[example]]
 name = "allocator_mimalloc"

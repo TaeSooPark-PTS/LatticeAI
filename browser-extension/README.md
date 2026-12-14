@@ -35,6 +35,6 @@ Before sending a capture, check the destination, page URL and text preview. The 
 | `POST /api/browser/read-url` | `web_url` | The runtime fetches a public URL locally and extracts text. |
 | `POST /api/browser/ingest-current-tab` | `browser_tab` | Accepts the capture payload. The runtime enforces its size limit and sanitizes it. |
 
-Both routes enter through `lattice-ingest`. The runtime uses `lattice-ingest-core` to split captured text into chunks and submits them to the graph writer. Both routes fire `pre_tool`/`post_tool` hooks, and record
+Both routes enter through `lattice-ingest`. The runtime uses `lattice-ingest-pipeline` to split captured text into chunks and submits them to the graph writer. Both routes fire `pre_tool`/`post_tool` hooks, and record
 provenance (`get_provenance(node_id)`). Covered by
 `rust/lattice-ingest/tests/browser_api_replay.rs`.

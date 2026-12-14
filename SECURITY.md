@@ -182,7 +182,7 @@ machine, so it no longer relies on "only localhost can connect":
   cross-workspace targets with HTTP `403`; global repairs require explicit
   `require_admin` authorization.
 - **`.latticebrain` archive cryptography:** Implemented in Rust
-  (`lattice-platform-knowledge::portability::{archive, crypto}`) using RFC 7914
+  (`lattice-platform::portability::{archive, crypto}`) using RFC 7914
   `scrypt` passphrases or X25519 + HKDF-SHA256 recipient sealing, Encrypt-then-MAC
   (`SHA256-CTR` + `HMAC-SHA256`) with constant-time MAC checks (`ct_eq`), and
   ZIP path-traversal rejection (`validate_zip_entries`). Restores bump the store

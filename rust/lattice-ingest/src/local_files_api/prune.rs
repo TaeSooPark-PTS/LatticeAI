@@ -8,8 +8,8 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 use lattice_base::runtime::sha256_text;
-use lattice_ingest_core::fingerprint;
-use lattice_ingest_core::watch::{walk_folder, WatchConfig};
+use lattice_ingest_pipeline::fingerprint;
+use lattice_ingest_pipeline::watch::{walk_folder, WatchConfig};
 
 #[derive(Debug, Clone, Default)]
 pub struct PrunePlan {

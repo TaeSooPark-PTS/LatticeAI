@@ -5,8 +5,8 @@ use lattice_backends::http::sse_data;
 use lattice_harness::prompt::PromptCompiler;
 use lattice_harness_api::context::PromptSegment;
 use lattice_hnsw::NativeHnswGraph;
-use lattice_ingest_core::chunk::ChunkingConfig;
-use lattice_ingest_core::chunk_pieces::chunk_set_with;
+use lattice_ingest_pipeline::chunk::ChunkingConfig;
+use lattice_ingest_pipeline::chunk_pieces::chunk_set_with;
 use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
 
 #[library_benchmark]

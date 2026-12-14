@@ -24,8 +24,7 @@ Prioritize local models, graph-backed workflows, security and modular runtime an
 - Read the owning `mod.rs` before adding files. Consult the [agent](rust/lattice-agent/ARCHITECTURE.md) and [platform](rust/lattice-platform-agent/ARCHITECTURE.md)
   maps, [development guide](docs/DEVELOPMENT.md) and [roadmap](docs/ROADMAP.md).
 - In `lattice-agent`, use `kernel`, `tools`, `surface` and `prompts` by responsibility. Keep write sanitization in `lattice-content`.
-- Keep knowledge routes in `lattice-platform-knowledge`, membership and review storage in `lattice-platform-state`,
-  and workspace, admin, model and shell routes in `lattice-platform-core`. Keep all three agent-free.
+- Keep knowledge, workspace, admin, model and shell routes together with membership and review storage in agent-free `lattice-platform`.
 - Import from the owning crate. `cargo xtask layers` rejects cross-crate `pub use lattice_*`
   except `lattice_harness_api::API_VERSION` and `lattice_harness_api as api`.
 
@@ -65,7 +64,7 @@ Only these exceptions are allowed.
 - Preserve equivalence, bi-temporal history and entity resolution in `temporal.rs` and `entity_resolution.rs`.
 - Keep claim-level grounding, superseded exclusion and separate RAG evaluation gates in `grounding.rs` and `rag_eval_grounded.rs`.
 - Authorize file and browser requests in `lattice-ingest`. Preserve watch reconciliation,
-  incremental chunk sync and table, page and OCR provenance in `lattice-ingest-core`.
+  incremental chunk sync and table, page and OCR provenance in `lattice-ingest-pipeline`.
 - Persist through the single `GraphWriter`. Keep the following ledgers additive and local-only.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
   - `whatif_scenarios`, `collection_runs`, `memory_reviews`

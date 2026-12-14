@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use lattice_bench::{sentence, Lcg, BM25_QUERY};
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::graph_write::GraphWriter;
-use lattice_ingest_core::{sync_document_incremental, IncrementalSyncRequest};
+use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
 use lattice_retrieval_engine::bm25::{Bm25SidecarIndex, Bm25fParams};
 use lattice_retrieval_engine::service::Scope;
 use lattice_store::Store;

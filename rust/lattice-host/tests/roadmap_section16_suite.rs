@@ -23,7 +23,7 @@ use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::posture::Posture;
 use lattice_host::gateway::GatewayState;
 use lattice_inference::worker::{WorkerRetryPolicy, WorkerSeamClient};
-use lattice_ingest_core::{
+use lattice_ingest_pipeline::{
     sync_document_incremental, DebouncedWatchConfig, DebouncedWatchEngine, IncrementalSyncRequest,
     RawFsChange, WatchConfig,
 };

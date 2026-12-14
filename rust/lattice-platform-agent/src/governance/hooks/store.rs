@@ -6,7 +6,7 @@ use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Value};
 
-use lattice_platform_state::review_queue::now_iso;
+use lattice_platform::review_queue::now_iso;
 
 use super::*;
 
@@ -270,10 +270,7 @@ impl HooksStore {
             "kinds",
             Value::Array(HOOK_KINDS.iter().map(|k| json!(k)).collect()),
         );
-        body.insert(
-            "counts",
-            lattice_platform_state::review_queue::into_value(counts),
-        );
+        body.insert("counts", lattice_platform::review_queue::into_value(counts));
         body.insert("total", json!(hooks.len() as i64));
         body.insert("enabled", json!(enabled as i64));
         body.insert("generated_at", json!(now_iso()));

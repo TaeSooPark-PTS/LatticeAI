@@ -86,7 +86,15 @@ fn assert_no_forbidden_references(
 
 #[test]
 fn lattice_platform_domains_respect_horizontal_decoupling() {
-    let platform_src = rust_root().join("lattice-platform-core/src");
+    let platform_src = rust_root().join("lattice-platform/src");
+
+    assert!(platform_src.join("lib.rs").is_file());
+    assert_no_forbidden_references(
+        &platform_src,
+        &["lattice_agent::", "lattice_platform_agent::"],
+        false,
+        "platform routes and shared state must remain agent-free",
+    );
 
     assert_no_forbidden_references(
         &platform_src.join("modelops"),
@@ -115,7 +123,7 @@ fn lattice_platform_domains_respect_horizontal_decoupling() {
     );
 
     assert_no_forbidden_references(
-        &rust_root().join("lattice-platform-knowledge/src"),
+        &platform_src,
         &["workspaceos::workspace::redact"],
         false,
         "knowledge must consume canonical secret redaction from lattice_base::redact",

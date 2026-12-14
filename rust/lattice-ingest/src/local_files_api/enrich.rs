@@ -16,8 +16,8 @@ pub(crate) async fn parse_document(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Result<Option<Map<String, Value>>, lattice_ingest_core::parse::ParseError> {
-    let native = lattice_ingest_core::parse::native_parse_full(filename, bytes).await?;
+) -> Result<Option<Map<String, Value>>, lattice_ingest_pipeline::parse::ParseError> {
+    let native = lattice_ingest_pipeline::parse::native_parse_full(filename, bytes).await?;
     if native.as_ref().is_some_and(|parsed| {
         parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
     }) {
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn chunk_pieces_carry_strategy_fields() {
-        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
+        let pieces = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             "hello world from lattice",
             "note.md",
             "text/markdown",
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn attach_accepts_semantic_provider_vectors_and_rejects_dim_mismatch() {
-        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
+        let pieces = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             "hello world from lattice",
             "note.txt",
             "",

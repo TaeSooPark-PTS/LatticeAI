@@ -3138,13 +3138,11 @@ dependencies = [
  "lattice-hnsw",
  "lattice-inference",
  "lattice-ingest",
- "lattice-ingest-core",
+ "lattice-ingest-pipeline",
  "lattice-ipc",
  "lattice-ipc-proto",
+ "lattice-platform",
  "lattice-platform-agent",
- "lattice-platform-core",
- "lattice-platform-knowledge",
- "lattice-platform-state",
  "lattice-pycompat",
  "lattice-rag",
  "lattice-resource",
@@ -3192,7 +3190,7 @@ dependencies = [
  "lattice-core",
  "lattice-extract",
  "lattice-inference",
- "lattice-ingest-core",
+ "lattice-ingest-pipeline",
  "lattice-pycompat",
  "lattice-resource",
  "lattice-store",
@@ -3208,7 +3206,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-ingest-core"
+name = "lattice-ingest-pipeline"
 version = "15.8.0"
 dependencies = [
  "flate2",
@@ -3271,6 +3269,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-platform"
+version = "15.8.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "ed25519-dalek",
+ "futures-core",
+ "getrandom 0.4.3",
+ "lattice-audit",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-core",
+ "lattice-governance-core",
+ "lattice-harness-api",
+ "lattice-inference",
+ "lattice-ipc",
+ "lattice-pycompat",
+ "lattice-render",
+ "lattice-resource",
+ "lattice-store",
+ "lattice-sys",
+ "libc",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "zip",
+]
+
+[[package]]
 name = "lattice-platform-agent"
 version = "15.8.0"
 dependencies = [
@@ -3289,7 +3322,7 @@ dependencies = [
  "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
- "lattice-platform-state",
+ "lattice-platform",
  "lattice-pycompat",
  "lattice-render",
  "lattice-resource",
@@ -3302,85 +3335,6 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
- "zip",
-]
-
-[[package]]
-name = "lattice-platform-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "futures-core",
- "getrandom 0.4.3",
- "lattice-audit",
- "lattice-auth",
- "lattice-base",
- "lattice-core",
- "lattice-harness-api",
- "lattice-inference",
- "lattice-ipc",
- "lattice-platform-state",
- "lattice-pycompat",
- "lattice-render",
- "lattice-resource",
- "lattice-store",
- "lattice-sys",
- "libc",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "tower-http 0.7.1",
- "zip",
-]
-
-[[package]]
-name = "lattice-platform-knowledge"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "ed25519-dalek",
- "getrandom 0.4.3",
- "lattice-audit",
- "lattice-auth",
- "lattice-base",
- "lattice-core",
- "lattice-inference",
- "lattice-platform-state",
- "lattice-pycompat",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "zip",
-]
-
-[[package]]
-name = "lattice-platform-state"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "ed25519-dalek",
- "getrandom 0.4.3",
- "lattice-auth",
- "lattice-base",
- "lattice-core",
- "lattice-governance-core",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "tracing",
  "zip",
 ]
 

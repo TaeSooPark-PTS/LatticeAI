@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 
 use lattice_core::archive_limits::{MAX_ENTRIES, MAX_ENTRY_BYTES};
-use lattice_ingest_core::parse::{native_parse, ParseError};
+use lattice_ingest_pipeline::parse::{native_parse, ParseError};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 

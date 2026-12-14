@@ -9,9 +9,9 @@ use super::ingest::{next_job_id, now_stamp, write_job};
 use super::jobs_checkpoint::{self, ActiveJob, Checkpoint, Cursor, JobPlan};
 use super::{enrich, LocalFilesState};
 use crate::worker::{NoteIngestor, NoteSubmission};
-use lattice_ingest_core::fingerprint;
-use lattice_ingest_core::fingerprint::SkipDecision;
-use lattice_ingest_core::watch::{walk_folder, ScannedFile, WatchConfig};
+use lattice_ingest_pipeline::fingerprint;
+use lattice_ingest_pipeline::fingerprint::SkipDecision;
+use lattice_ingest_pipeline::watch::{walk_folder, ScannedFile, WatchConfig};
 
 pub(super) struct FolderOutcome {
     pub ingested: usize,

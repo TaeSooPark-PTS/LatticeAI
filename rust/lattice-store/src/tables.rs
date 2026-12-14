@@ -208,14 +208,14 @@ pub const TABLES: &[TableOwnership] = &[
         file: GRAPH_DB,
         table: "workspace_os_state",
         owner: Owner::RustPlatform,
-        written_by: "lattice-platform-state/src/workspace/store.rs",
+        written_by: "lattice-platform/src/workspace/store.rs",
         note: "writable compatibility view over normalized workspace state",
     },
     TableOwnership {
         file: GRAPH_DB,
         table: "workspace_os_meta",
         owner: Owner::RustPlatform,
-        written_by: "lattice-platform-state/src/workspace/store.rs",
+        written_by: "lattice-platform/src/workspace/store.rs",
         note: "",
     },
     TableOwnership {
@@ -301,7 +301,7 @@ pub mod state_files {
         StateStore {
             name: INVITATIONS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/invitations.rs",
+            written_by: "lattice-platform/src/workspaceos/invitations.rs",
         },
         StateStore {
             name: AUDIT_LOG,
@@ -311,12 +311,12 @@ pub mod state_files {
         StateStore {
             name: VPC_CONFIG,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/adminops/admin/config.rs",
+            written_by: "lattice-platform/src/adminops/admin/config.rs",
         },
         StateStore {
             name: SSO_CONFIG,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/adminops/admin/config.rs",
+            written_by: "lattice-platform/src/adminops/admin/config.rs",
         },
         StateStore {
             name: HOOKS,
@@ -331,12 +331,12 @@ pub mod state_files {
         StateStore {
             name: PERMISSION_QUEUE,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/permissions.rs",
+            written_by: "lattice-platform/src/workspaceos/permissions.rs",
         },
         StateStore {
             name: PERMISSION_MODE,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/permission_mode.rs",
+            written_by: "lattice-platform/src/workspaceos/permission_mode.rs",
         },
         StateStore {
             name: AGENT_REGISTRY,
@@ -351,32 +351,32 @@ pub mod state_files {
         StateStore {
             name: FUNNEL_METRICS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/adminops/funnel_metrics.rs",
+            written_by: "lattice-platform/src/adminops/funnel_metrics.rs",
         },
         StateStore {
             name: WORKSPACE_OS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-state/src/workspace/store.rs",
+            written_by: "lattice-platform/src/workspace/store.rs",
         },
         StateStore {
             name: CHAT_HISTORY,
             owner: Owner::SharedRead,
-            written_by: "lattice-platform-core/src/adminops/admin/config.rs",
+            written_by: "lattice-platform/src/adminops/admin/config.rs",
         },
         StateStore {
             name: PROJECT_SESSIONS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/project_sessions.rs",
+            written_by: "lattice-platform/src/workspaceos/project_sessions.rs",
         },
         StateStore {
             name: WORKSPACE_SNAPSHOTS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/workspace/snapshots.rs",
+            written_by: "lattice-platform/src/workspaceos/workspace/snapshots.rs",
         },
         StateStore {
             name: WORKSPACE_EXPORTS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-core/src/workspaceos/workspace/snapshots.rs",
+            written_by: "lattice-platform/src/workspaceos/workspace/snapshots.rs",
         },
         StateStore {
             name: KNOWLEDGE_GRAPH_BLOBS,
@@ -386,7 +386,7 @@ pub mod state_files {
         StateStore {
             name: DEVICE_IDENTITY,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-state/src/device_identity.rs",
+            written_by: "lattice-platform/src/device_identity.rs",
         },
     ];
 

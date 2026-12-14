@@ -3,7 +3,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{json, Value};
 
-use lattice_platform_state::workspace::skills;
+use lattice_platform::workspace::skills;
 
 use super::dispatch::{
     dispatch, is_native_tool, mcp_text_content, native_projection, parse_skill_name,

@@ -9,13 +9,13 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 
-use lattice_ingest_core::chunk::{
+use lattice_ingest_pipeline::chunk::{
     chunk_meta_fields, typed_chunks, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE,
 };
-use lattice_ingest_core::filters::is_document_extension;
-use lattice_ingest_core::hashes::{chunk_id, vector_text_hash};
-use lattice_ingest_core::strategy::chunk_strategy_for;
-use lattice_ingest_core::watch::{walk_folder, WatchConfig};
+use lattice_ingest_pipeline::filters::is_document_extension;
+use lattice_ingest_pipeline::hashes::{chunk_id, vector_text_hash};
+use lattice_ingest_pipeline::strategy::chunk_strategy_for;
+use lattice_ingest_pipeline::watch::{walk_folder, WatchConfig};
 use lattice_pycompat::pystr::{decode_utf8_ignore, py_strip};
 
 pub const PLAN_PATH: &str = "/rust/ingest/plan";
@@ -133,7 +133,7 @@ fn build_plan(
     let mut total_chunks: u64 = 0;
     let mut total_chars: u64 = 0;
     let mut total_bytes: u64 = 0;
-    let chunking = lattice_ingest_core::chunk::ChunkingConfig::from_env();
+    let chunking = lattice_ingest_pipeline::chunk::ChunkingConfig::from_env();
     for file in files.iter().take(limit) {
         total_bytes += file.size;
         let strategy = chunk_strategy_for(&file.relative_path, "");
@@ -162,7 +162,7 @@ fn build_plan(
             let text = std::fs::read(&file.path)
                 .map(|bytes| decode_utf8_ignore(&bytes))
                 .unwrap_or_default();
-            let planned = lattice_ingest_core::chunk::plan_chunks(
+            let planned = lattice_ingest_pipeline::chunk::plan_chunks(
                 &text,
                 &file.relative_path,
                 "",

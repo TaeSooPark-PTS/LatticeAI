@@ -24,7 +24,7 @@ rusqlite = { workspace = true }
 reqwest = { workspace = true }
 lattice-core = { workspace = true }
 lattice-inference = { workspace = true }
-lattice-platform-state = { workspace = true }
+lattice-platform = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-agent = { workspace = true }
@@ -38,8 +38,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tempfile = { workspace = true }
 
 [dev-dependencies]
-lattice-platform-core = { workspace = true }
-lattice-platform-knowledge = { workspace = true }
 tokio-tungstenite = { workspace = true }
 reqwest = { workspace = true, default-features = false, features = ["json"] }
 

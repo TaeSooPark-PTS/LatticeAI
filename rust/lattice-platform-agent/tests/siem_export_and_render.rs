@@ -4,11 +4,11 @@ use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_audit::audit::{append_audit_event, audit_log_path};
 use lattice_auth::{AuthConfig, AuthState};
+use lattice_platform::{adminops::admin::router as admin_router, adminops::admin::AdminState};
 use lattice_platform_agent::governance::workflow_designer::{
     router as workflow_router, WorkflowDesignerState,
 };
 use lattice_platform_agent::toolsurface::tools::{router as tools_router, ToolsState};
-use lattice_platform_core::{adminops::admin::router as admin_router, adminops::admin::AdminState};
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use tokio::net::TcpListener;

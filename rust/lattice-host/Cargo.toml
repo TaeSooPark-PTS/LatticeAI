@@ -21,7 +21,6 @@ lattice-hnsw = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-governance-core = { workspace = true }
-lattice-platform-state = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
@@ -47,8 +46,7 @@ lattice-agent = { workspace = true }
 # One Door (v11.6.0): native identity, platform routes, chat orchestration.
 lattice-auth = { workspace = true }
 lattice-platform-agent = { workspace = true }
-lattice-platform-core = { workspace = true }
-lattice-platform-knowledge = { workspace = true }
+lattice-platform = { workspace = true }
 lattice-chat = { workspace = true }
 lattice-harness = { workspace = true }
 lattice-harness-api = { workspace = true }
@@ -59,7 +57,7 @@ lattice-computer = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-resource = { workspace = true }
 lattice-sys = { workspace = true }
-lattice-ingest-core = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 rusqlite = { workspace = true }
 tower = { version = "0.5", default-features = false }
 futures-core = { workspace = true }

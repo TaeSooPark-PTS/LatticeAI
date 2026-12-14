@@ -6,8 +6,8 @@ use axum::{http::StatusCode, Router};
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use lattice_platform_state::review_queue;
-use lattice_platform_state::review_queue::{
+use lattice_platform::review_queue;
+use lattice_platform::review_queue::{
     http_detail, json_ok, language, now_iso, parse_object, require_admin, require_field,
     require_user, string_field, string_field_or, GovernanceState,
 };

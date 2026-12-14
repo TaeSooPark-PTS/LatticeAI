@@ -288,7 +288,7 @@ pub struct LocalFilesState {
     workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
     active_jobs: jobs_checkpoint::ActiveJobs,
     scan_recognizer: Option<scans::Recognizer>,
-    ocr_provider: Option<Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>>,
+    ocr_provider: Option<Arc<dyn lattice_ingest_pipeline::document_structure::OcrVisionProvider>>,
 }
 
 impl std::fmt::Debug for LocalFilesState {
@@ -330,7 +330,7 @@ impl LocalFilesState {
 
     pub fn ocr_provider(
         &self,
-    ) -> Option<&dyn lattice_ingest_core::document_structure::OcrVisionProvider> {
+    ) -> Option<&dyn lattice_ingest_pipeline::document_structure::OcrVisionProvider> {
         self.ocr_provider.as_deref()
     }
 

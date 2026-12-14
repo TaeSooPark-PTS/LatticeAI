@@ -15,7 +15,7 @@ lattice-base = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-core = { workspace = true }
 lattice-extract = { workspace = true }
-lattice-ingest-core = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 axum = { workspace = true }
 lattice-resource = { workspace = true }
 reqwest = { workspace = true }

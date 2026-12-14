@@ -4,7 +4,7 @@ use std::sync::Arc;
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
 use lattice_core::graph_write::GraphWriter;
-use lattice_ingest_core::{sync_document_incremental, IncrementalSyncRequest};
+use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
 use lattice_store::Store;
 use rusqlite::Connection;
 use serde_json::{json, Map};

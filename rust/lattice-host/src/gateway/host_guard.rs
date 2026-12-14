@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use lattice_auth::install_token::{LocalTokenPolicy, LOCAL_TOKEN_QUERY};
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_platform_core::shell::ui_redirects::REDIRECTS;
+use lattice_platform::shell::ui_redirects::REDIRECTS;
 
 pub const ALLOWED_HOSTS_ENV: &str = "LATTICEAI_ALLOWED_HOSTS";
 pub const HOST_REFUSED_ERROR: &str = "host_not_allowed";

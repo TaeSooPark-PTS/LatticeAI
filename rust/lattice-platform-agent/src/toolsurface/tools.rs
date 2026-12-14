@@ -288,7 +288,7 @@ pub(crate) fn relative(ws: &Workspace, path: &Path) -> String {
     ws.relative(path)
 }
 
-impl lattice_platform_state::review_queue::WorkflowToolExecutor for ToolsState {
+impl lattice_platform::review_queue::WorkflowToolExecutor for ToolsState {
     fn is_native_tool(&self, name: &str) -> bool {
         crate::toolsurface::mcp::is_native_tool(name)
     }

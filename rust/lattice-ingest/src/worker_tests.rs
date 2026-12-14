@@ -120,7 +120,7 @@ async fn a_markdown_note_lands_with_its_outline_as_graph_structure() {
             .any(|(title, kind, to)| title == "아키텍처" && kind == "PART_OF" && *to == document),
         "{rows:?}"
     );
-    let parent = lattice_ingest_core::sections::section_id(&document, "아키텍처", None);
+    let parent = lattice_ingest_pipeline::sections::section_id(&document, "아키텍처", None);
     assert!(
         rows.iter()
             .any(|(title, kind, to)| title == "저장소" && kind == "PART_OF" && *to == parent),

@@ -7,8 +7,8 @@ use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::{CallScope, NativeCall, NativeTools, ToolConfig, ToolHost};
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_platform::review_queue::GovernanceState;
 use lattice_platform_agent::governance::hooks::{self, HooksState, HooksStore, NativeHookSink};
-use lattice_platform_state::review_queue::GovernanceState;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 

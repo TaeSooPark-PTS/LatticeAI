@@ -6,13 +6,11 @@ use admin_support::*;
 use axum::Router;
 use lattice_audit::audit::{append_audit_event, load_audit_log};
 use lattice_inference::worker::WorkerSeamClient;
-use lattice_platform_core::adminops::funnel_metrics::{router as funnel_router, FunnelState};
-use lattice_platform_core::adminops::security_dashboard::{
-    router as security_router, SecurityState,
-};
-use lattice_platform_core::modelops::setup::{router as setup_router, SetupState};
-use lattice_platform_core::workspaceos::features::{router as features_router, FeaturesState};
-use lattice_platform_core::{
+use lattice_platform::adminops::funnel_metrics::{router as funnel_router, FunnelState};
+use lattice_platform::adminops::security_dashboard::{router as security_router, SecurityState};
+use lattice_platform::modelops::setup::{router as setup_router, SetupState};
+use lattice_platform::workspaceos::features::{router as features_router, FeaturesState};
+use lattice_platform::{
     adminops::admin::default_product_hardening_probed, adminops::admin::family_mounted,
     adminops::admin::router as admin_router, adminops::admin::AdminState,
 };
@@ -312,7 +310,7 @@ async fn replay_setup_case(case: &serde_json::Value) {
     );
     if needs_corpus {
         let store = state.demo.clone().unwrap_or_default();
-        for (id, title, _) in lattice_platform_core::modelops::setup::demo_documents() {
+        for (id, title, _) in lattice_platform::modelops::setup::demo_documents() {
             store.ingest(id, title, Some("personal"));
         }
         state.demo = Some(store);

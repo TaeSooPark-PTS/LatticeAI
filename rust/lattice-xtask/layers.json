@@ -27,17 +27,15 @@
     "lattice-computer": { "layer": "L2", "enforce": true },
     "lattice-harness": { "layer": "L2", "enforce": true },
     "lattice-ingest": { "layer": "L3", "enforce": true },
-    "lattice-ingest-core": { "layer": "L2", "enforce": true },
+    "lattice-ingest-pipeline": { "layer": "L2", "enforce": true },
     "lattice-ipc": { "layer": "L2", "enforce": true },
     "lattice-rag": { "layer": "L3", "enforce": true },
     "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-retrieval-state": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
-    "lattice-platform-agent": { "layer": "L3", "enforce": true },
-    "lattice-platform-core": { "layer": "L3", "enforce": true },
-    "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
-    "lattice-platform-state": { "layer": "L2", "enforce": true },
+    "lattice-platform-agent": { "layer": "L4", "enforce": true },
+    "lattice-platform": { "layer": "L3", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
     "lattice-bench": { "layer": "Dev", "enforce": true },
@@ -62,8 +60,8 @@
     },
     {
       "from": "lattice-render",
-      "to": "lattice-ingest-core",
-      "reason": "render round-trip tests parse rendered documents via lattice-ingest-core"
+      "to": "lattice-ingest-pipeline",
+      "reason": "render round-trip tests parse rendered documents via lattice-ingest-pipeline"
     },
     {
       "from": "lattice-computer",
@@ -79,16 +77,6 @@
       "from": "lattice-backends",
       "to": "lattice-harness",
       "reason": "backend contract tests use harness mock and strategy helpers"
-    },
-    {
-      "from": "lattice-platform-agent",
-      "to": "lattice-platform-core",
-      "reason": "integration parity tests exercise governance and toolsurface routes alongside core workspace and admin surfaces"
-    },
-    {
-      "from": "lattice-platform-agent",
-      "to": "lattice-platform-knowledge",
-      "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
     },
     {
       "from": "lattice-graph-integrity",

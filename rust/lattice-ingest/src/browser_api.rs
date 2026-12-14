@@ -290,7 +290,7 @@ async fn ingest_current_tab(
             .and_then(crate::local_files_api::enrich::SeamEmbedOutcome::batch),
     );
     let chunk_set =
-        lattice_ingest_core::chunk_pieces::chunk_set_for(&text, &title, "text/html", &title);
+        lattice_ingest_pipeline::chunk_pieces::chunk_set_for(&text, &title, "text/html", &title);
     let parents = chunk_set.parents.clone();
     let chunk_texts: Vec<String> = chunk_set.embedding_inputs();
     let mut chunks = chunk_set.children;

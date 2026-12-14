@@ -52,4 +52,4 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 | `POST /api/browser/read-url` | `web_url` | 런타임이 공개 URL을 로컬에서 직접 가져와 텍스트를 추출합니다. |
 | `POST /api/browser/ingest-current-tab` | `browser_tab` | 위 확장 페이로드를 수신하며 크기 제한 및 정제를 적용합니다. |
 
-두 경로의 요청은 `lattice-ingest`가 받습니다. 런타임은 `lattice-ingest-core`에서 캡처한 텍스트를 청크로 나눈 뒤 그래프 라이터에 전달합니다. 두 경로 모두 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.
+두 경로의 요청은 `lattice-ingest`가 받습니다. 런타임은 `lattice-ingest-pipeline`에서 캡처한 텍스트를 청크로 나눈 뒤 그래프 라이터에 전달합니다. 두 경로 모두 `pre_tool`/`post_tool` 훅을 실행하고 출처(`get_provenance(node_id)`)를 기록합니다. `rust/lattice-ingest/tests/browser_api_replay.rs`가 이 계약을 검증합니다.

@@ -32,13 +32,13 @@ The 52 members of `rust/Cargo.toml` declare 279 internal normal dependencies. Ta
 | Host and lifecycle | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` |
 | Foundations | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` |
 | Identity and policy | `lattice-auth`, `lattice-audit`, `lattice-governance-core` |
-| Ingest and graph | `lattice-ingest`, `lattice-ingest-core`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` |
+| Ingest and graph | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` |
 | Retrieval and knowledge APIs | `lattice-retrieval`, `lattice-retrieval-engine`, `lattice-retrieval-state`, `lattice-api-brain`, `lattice-api-memory`, `lattice-retrieval-eval`, `lattice-hnsw` |
 | Conversation and output | `lattice-chat`, `lattice-chat-core`, `lattice-render` |
 | Agent and orchestration | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` |
 | Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` |
 | Harness implementations | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` |
-| Product surfaces | `lattice-platform`, `lattice-platform-tools`, `lattice-platform-core`, `lattice-platform-knowledge`, `lattice-platform-state` |
+| Product surfaces | `lattice-platform`, `lattice-platform-agent` |
 | Measurement and tooling | `lattice-bench`, `lattice-perf`, `lattice-xtask` |
 
 The layer check reported zero warnings. Its longest source-weighted chain runs from base through store, inference, core, retrieval engine and chat to host, spanning 70,320 of 310,443 lines. Measure compilation time separately. Keep assembly in the host, which has 39 direct workspace dependencies. Keep provider policy out of base, which has 35 dependents.

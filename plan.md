@@ -42,13 +42,13 @@
 | 진입점과 수명 주기 | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` | 호스트는 조립, 게이트웨이는 HTTP 변환, 감독자는 프로세스 생명주기를 맡는다 |
 | 공통 기반 | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` | 공통 타입·저장·전송·쓰기 정제·문법 처리를 분리하고 제품 정책이 아래 계층으로 퍼지는 것을 막는다 |
 | 신원과 정책 | `lattice-auth`, `lattice-audit`, `lattice-governance-core` | 검증한 신원, 결정 사유, 감사 이벤트를 같은 실행 ID로 연결한다 |
-| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-core`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
+| 수집과 그래프 | `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` | 요청 권한, 파싱, 개념 추출, 단일 쓰기, 정합성 검사, 지연 작업을 단계별로 검증한다 |
 | 검색과 지식 API | `lattice-retrieval`, `lattice-retrieval-engine`, `lattice-retrieval-state`, `lattice-api-brain`, `lattice-api-memory`, `lattice-retrieval-eval`, `lattice-hnsw` | HTTP와 검색 알고리즘을 분리하고 제품의 검색 경로로 품질을 측정한다 |
 | 대화와 산출물 | `lattice-chat`, `lattice-chat-core`, `lattice-render` | 대화 흐름, 전송 계약, 문서 생성 사이에 출처와 계산 근거를 유지한다 |
 | 에이전트와 하네스 | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` | 실행 판단과 파싱을 분리하고 공통 계약에 맞춰 도구를 주입한다 |
 | 모델과 자원 | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` | 모델 검증, 네이티브 엔진과 FFI, 메모리 한도, 장비 측정을 각 경계에서 테스트한다 |
 | 하네스 구현 | `lattice-rag`, `lattice-memory`, `lattice-sandbox`, `lattice-computer`, `lattice-ipc`, `lattice-ipc-proto` | ONNX, 기억 검토, 격리, 기기 조작, 역할 통신과 메시지 규격을 독립 검증한다 |
-| 제품 표면 | `lattice-platform`, `lattice-platform-tools`, `lattice-platform-core`, `lattice-platform-knowledge`, `lattice-platform-state` | 제안·워크플로, 도구·MCP, 관리자·셸, 공유·백업, 멤버십·검토 저장소의 소유권을 지킨다 |
+| 제품 표면 | `lattice-platform`, `lattice-platform-agent` | 제안·워크플로, 도구·MCP, 관리자·셸, 공유·백업, 멤버십·검토 저장소의 소유권을 지킨다 |
 | 개발과 측정 | `lattice-bench`, `lattice-perf`, `lattice-xtask` | 재현 가능한 입력, 성능 회귀, 계층과 버전 검사를 자동화한다 |
 
 `cargo xtask layers` 실측에서 경고는 0건이었다. 소스 줄 수로 가중한 최장 경로는 `lattice-base → lattice-store → lattice-inference → lattice-core → lattice-retrieval-engine → lattice-chat → lattice-host`로 310,443줄 중 70,320줄(22.7%)이다. 빌드 시간은 별도로 측정해야 한다. 호스트의 내부 직접 의존성 39개는 조립 역할에 맞는다. 반면 35개 구성원이 의존하는 `lattice-base`에는 특정 화면이나 공급자 설정을 추가하지 않는다.
@@ -77,7 +77,7 @@
 
 `rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs`의 레지스트리는 최근 실행 64개를 메모리에 관리한다. 목록·상세·중지·이벤트 핸들러는 로그인 확인 뒤 목록 전체 또는 실행 ID로 조회한다. 상위 미들웨어까지 포함한 사용자 간 격리는 통합 시험으로 확인한다.
 
-- `rust/lattice-host/src/gateway/scopes.rs`와 `rust/lattice-platform-state/src/workspace/store.rs`의 권한 판단을 주입한다. 생성 때 검증한 소유자와 작업 공간을 고정하고 이후 모든 조회와 SSE 재연결에서 멤버십을 다시 확인한다. 실행 중 권한이 사라지면 구독을 끝낸다.
+- `rust/lattice-host/src/gateway/scopes.rs`와 `rust/lattice-platform/src/workspace/store.rs`의 권한 판단을 주입한다. 생성 때 검증한 소유자와 작업 공간을 고정하고 이후 모든 조회와 SSE 재연결에서 멤버십을 다시 확인한다. 실행 중 권한이 사라지면 구독을 끝낸다.
 - `rust/lattice-host/tests/agent_isolation_e2e.rs`에서 동일 공간의 두 사용자, 외부 공간, 탈퇴한 사용자로 목록·상세·중지·구독을 검증한다. 무권한 응답에 목표나 실행 존재 여부가 드러나지 않아야 한다. 65번째 실행에서도 진행 중인 작업의 중지 수단은 보존한다.
 
 ### PR 4 · 모델 응답과 검증 판정을 분리한다
@@ -135,11 +135,11 @@
 
 ### 5.1 장문 수집과 근거 보존
 
-`rust/lattice-ingest/src/local_files_api/upload_parse.rs`와 `rust/lattice-ingest/src/local_files_api/enrich.rs`에서 파일 유형과 접근 범위를 확인한 후 파서에 전달한다. `rust/lattice-ingest-core/src/filters.rs`의 감시 한도는 37개 확장자, 파일당 **32,000,000바이트**다. `rust/lattice-ingest-core/src/parse/mod.rs`의 입력 한도 **64 MiB**, 전체 본문 **400만 문자**, 호환 경로 **5만 문자**를 구분해 UI에 표시한다.
+`rust/lattice-ingest/src/local_files_api/upload_parse.rs`와 `rust/lattice-ingest/src/local_files_api/enrich.rs`에서 파일 유형과 접근 범위를 확인한 후 파서에 전달한다. `rust/lattice-ingest-pipeline/src/filters.rs`의 감시 한도는 37개 확장자, 파일당 **32,000,000바이트**다. `rust/lattice-ingest-pipeline/src/parse/mod.rs`의 입력 한도 **64 MiB**, 전체 본문 **400만 문자**, 호환 경로 **5만 문자**를 구분해 UI에 표시한다.
 
-1. `rust/lattice-ingest-core/src/parse/hwp.rs`와 `rust/lattice-ingest-core/src/parse/hwpx.rs`에 합성 문서 묶음을 추가한다. 압축 HWP 5.0, 여러 구역, 한글 자모·한자·이모지, 병합 셀, 암호화·손상 문서, 한도 직전·일치·초과를 포함한다. 미지원·오류·부분 추출을 구별하고 `truncated`를 마지막 화면까지 전달한다. 압축 해제 누적량과 최대 메모리를 기록한다.
-2. `rust/lattice-ingest-core/src/document_structure.rs`에서 문단·표·행·셀·PDF 쪽·OCR 여부를 근거 위치로 보존한다. OCR 공급자가 없을 때 스캔 쪽은 ‘인식 필요’로 남긴다. `rust/fuzz/fuzz_targets/`의 기존 모델 입력 시험에 문서 파서 대상도 추가한다. 원본 기밀 자료는 저장소에 넣지 않는다.
-3. `rust/lattice-ingest-core/src/incremental_watch.rs`, `rust/lattice-ingest-core/src/incremental_sync/`, `rust/lattice-ingest/src/local_files_api/jobs_checkpoint.rs`에서 표 한 셀 변경, 이름 변경, 중단 후 재개를 재현한다. 변경되지 않은 청크의 재임베딩 수와 중복 노드는 0을 목표로 한다. 사라진 파일 정리는 사용자 확인 후에만 적용한다.
+1. `rust/lattice-ingest-pipeline/src/parse/hwp.rs`와 `rust/lattice-ingest-pipeline/src/parse/hwpx.rs`에 합성 문서 묶음을 추가한다. 압축 HWP 5.0, 여러 구역, 한글 자모·한자·이모지, 병합 셀, 암호화·손상 문서, 한도 직전·일치·초과를 포함한다. 미지원·오류·부분 추출을 구별하고 `truncated`를 마지막 화면까지 전달한다. 압축 해제 누적량과 최대 메모리를 기록한다.
+2. `rust/lattice-ingest-pipeline/src/document_structure.rs`에서 문단·표·행·셀·PDF 쪽·OCR 여부를 근거 위치로 보존한다. OCR 공급자가 없을 때 스캔 쪽은 ‘인식 필요’로 남긴다. `rust/fuzz/fuzz_targets/`의 기존 모델 입력 시험에 문서 파서 대상도 추가한다. 원본 기밀 자료는 저장소에 넣지 않는다.
+3. `rust/lattice-ingest-pipeline/src/incremental_watch.rs`, `rust/lattice-ingest-pipeline/src/incremental_sync/`, `rust/lattice-ingest/src/local_files_api/jobs_checkpoint.rs`에서 표 한 셀 변경, 이름 변경, 중단 후 재개를 재현한다. 변경되지 않은 청크의 재임베딩 수와 중복 노드는 0을 목표로 한다. 사라진 파일 정리는 사용자 확인 후에만 적용한다.
 4. 모든 영속 변경은 `rust/lattice-core/src/graph_write/`의 단일 `GraphWriter`로 보낸다. `rust/lattice-core/src/viewer_scope.rs`에서 본문과 구조 노드의 공개 범위가 같아야 한다. `rust/lattice-core/src/temporal.rs`와 `rust/lattice-core/src/entity_resolution.rs`에서 유효 시점·기록 시점, 별칭 병합 및 `rollback_entity_consolidation` 전후의 조회 결과를 비교한다.
 
 ### 5.2 검색 평가를 두 경로로 운영한다
@@ -163,7 +163,7 @@
 
 `rust/lattice-agent/src/kernel/workflow/sqlite_store.rs`, `rust/lattice-agent/src/kernel/workflow/recovery.rs`, `rust/lattice-agent/src/kernel/workflow/handoff.rs`를 대상으로 승인 대기, 실행 직후, 체크포인트 저장 직후에 각각 프로세스를 중단한다. 재개 시 SHA-256 멱등성 원장, 승인 토큰 상수 시간 비교, 이전 파일 스냅샷, `USED_BY_AGENT`와 `GENERATED_BY` 관계를 확인한다. 다른 작업 공간 또는 변경된 원장을 가진 인계는 거부한다.
 
-`rust/lattice-platform-knowledge/src/portability/archive_sidecars.rs`와 `rust/lattice-platform-knowledge/src/portability/archive_restore.rs`에서 암호화한 `.latticebrain`을 빈 프로필에 복원한다. 그래프와 워크플로·기억 DB의 체크섬, 작업 규칙·버전·이벤트, 가정 분석, 컬렉션, 기억 검토의 행 수와 소유자를 비교한다. 거부된 기억은 `rust/lattice-memory/src/review.rs`에서 다시 제안되지 않아야 한다. 잘못된 암호와 손상 파일은 기존 데이터를 그대로 남겨야 한다. 새 스키마는 추가 방식으로 도입하며 복원 전 스냅샷으로 되돌리는 시험까지 통과해야 한다.
+`rust/lattice-platform/src/portability/archive_sidecars.rs`와 `rust/lattice-platform/src/portability/archive_restore.rs`에서 암호화한 `.latticebrain`을 빈 프로필에 복원한다. 그래프와 워크플로·기억 DB의 체크섬, 작업 규칙·버전·이벤트, 가정 분석, 컬렉션, 기억 검토의 행 수와 소유자를 비교한다. 거부된 기억은 `rust/lattice-memory/src/review.rs`에서 다시 제안되지 않아야 한다. 잘못된 암호와 손상 파일은 기존 데이터를 그대로 남겨야 한다. 새 스키마는 추가 방식으로 도입하며 복원 전 스냅샷으로 되돌리는 시험까지 통과해야 한다.
 
 ## 6. M3 · 화면과 확장 기능을 하나의 업무로 연결한다
 
@@ -204,7 +204,7 @@ React 19와 Vite 기반 화면은 `frontend/src/App.tsx`와 지연 로딩 경계
 
 | 후보 | 시작 조건 | 실험과 중단 기준 |
 |---|---|---|
-| 조직용 PostgreSQL·pgvector | 두 조직 이상이 다중 노드 쓰기를 요구하고 SQLite 병목을 재현 | `rust/lattice-platform-knowledge/src/portability/postgres.rs`는 현재 계획만 반환한다. `.github/workflows/postgres-integration.yml`은 수동으로 Rust 계획 검증을 실행한다. 이후 사본에 단방향 내보내기, 행·권한·시점·검색 대조, 복구 훈련 순으로 진행한다. 동등성을 증명하기 전에는 SQLite 단일 쓰기를 유지한다 |
+| 조직용 PostgreSQL·pgvector | 두 조직 이상이 다중 노드 쓰기를 요구하고 SQLite 병목을 재현 | `rust/lattice-platform/src/portability/postgres.rs`는 현재 계획만 반환한다. `.github/workflows/postgres-integration.yml`은 수동으로 Rust 계획 검증을 실행한다. 이후 사본에 단방향 내보내기, 행·권한·시점·검색 대조, 복구 훈련 순으로 진행한다. 동등성을 증명하기 전에는 SQLite 단일 쓰기를 유지한다 |
 | Windows·Linux 기기 조작 | 지원 요청과 전용 OS 시험 장비를 확보 | `rust/lattice-computer/src/stub.rs`, `rust/lattice-computer/src/permissions.rs`, `rust/lattice-computer/src/kill_switch.rs`를 기준으로 권한 표시와 즉시 중지부터 검증한다. 승인, 민감 화면 보호, 권한 철회가 불완전하면 미지원 상태를 유지한다 |
 | 디스크 기반 int8 인덱스 | 10만·100만 벡터에서 메모리 초과가 반복 | `rust/lattice-hnsw/src/snapshot.rs`와 `rust/lattice-retrieval-engine/src/vector.rs`에서 brute·HNSW와 동일 질의로 비교한다. 기존 인덱스를 보존하고 새 형식은 별도 파일로 쓴다. RSS 25% 이상 절감, Recall@10 하락 0.01 이내, p95 지연 악화 10% 이내를 동시에 달성해야 한다 |
 

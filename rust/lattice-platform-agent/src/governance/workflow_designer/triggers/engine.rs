@@ -7,8 +7,8 @@ use std::time::Duration;
 use serde_json::{json, Map, Value};
 use tokio::task::JoinHandle;
 
-use lattice_platform_state::review_queue;
-use lattice_platform_state::review_queue::{GovernanceState, REVIEW_ITEM_CREATED_EVENT};
+use lattice_platform::review_queue;
+use lattice_platform::review_queue::{GovernanceState, REVIEW_ITEM_CREATED_EVENT};
 
 use super::super::store::WorkflowStore;
 use super::super::time::{json_hash, now_epoch, now_iso};

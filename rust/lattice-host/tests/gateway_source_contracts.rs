@@ -313,14 +313,14 @@ fn the_review_event_vocabulary_is_one_vocabulary() {
     use lattice_retrieval_state::wsos;
     assert_eq!(
         wsos::REVIEW_TIMELINE_AREA,
-        lattice_platform_state::review_queue::REVIEW_TIMELINE_AREA
+        lattice_platform::review_queue::REVIEW_TIMELINE_AREA
     );
     assert_eq!(
         wsos::REVIEW_ITEM_CREATED_EVENT,
-        lattice_platform_state::review_queue::REVIEW_ITEM_CREATED_EVENT
+        lattice_platform::review_queue::REVIEW_ITEM_CREATED_EVENT
     );
     assert_eq!(
         wsos::REVIEW_ITEM_UPDATED_EVENT,
-        lattice_platform_state::review_queue::REVIEW_ITEM_UPDATED_EVENT
+        lattice_platform::review_queue::REVIEW_ITEM_UPDATED_EVENT
     );
 }

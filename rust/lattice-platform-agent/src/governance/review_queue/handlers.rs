@@ -262,7 +262,7 @@ pub(crate) async fn run_now_item(
             "review item has no workflow to run",
         ));
     };
-    let workflow = match lattice_platform_state::review_queue::get_workflow(
+    let workflow = match lattice_platform::review_queue::get_workflow(
         &state,
         &workflow_id,
         scope.as_deref(),

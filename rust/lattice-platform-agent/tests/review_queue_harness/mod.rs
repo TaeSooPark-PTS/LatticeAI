@@ -8,11 +8,11 @@ use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_platform::review_queue::GovernanceState;
 use lattice_platform_agent::governance::automation;
 use lattice_platform_agent::governance::change_proposals;
 use lattice_platform_agent::governance::hooks::{self, HooksState};
 use lattice_platform_agent::governance::review_queue;
-use lattice_platform_state::review_queue::GovernanceState;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 

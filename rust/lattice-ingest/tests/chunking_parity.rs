@@ -3,12 +3,12 @@ use std::sync::OnceLock;
 
 use lattice_base::pytext::citation_locator;
 use lattice_base::runtime::sha256_text;
-use lattice_ingest_core::chunk::{chunk_meta_fields, typed_chunks};
-use lattice_ingest_core::hashes::{
+use lattice_ingest_pipeline::chunk::{chunk_meta_fields, typed_chunks};
+use lattice_ingest_pipeline::hashes::{
     chunk_id, content_id, file_content_hash, identity_hash, text_content_hash, vector_text_hash,
 };
-use lattice_ingest_core::pages::{page_for_offset, pdf_page_offsets};
-use lattice_ingest_core::strategy::chunk_strategy_for;
+use lattice_ingest_pipeline::pages::{page_for_offset, pdf_page_offsets};
+use lattice_ingest_pipeline::strategy::chunk_strategy_for;
 use serde_json::{json, Value};
 
 fn golden_dir() -> PathBuf {

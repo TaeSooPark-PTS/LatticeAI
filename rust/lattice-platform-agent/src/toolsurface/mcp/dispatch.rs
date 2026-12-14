@@ -7,7 +7,7 @@ use crate::toolsurface::tools::knowledge::{run_knowledge_search, run_knowledge_t
 use crate::toolsurface::tools::shell::run_git_status;
 use crate::toolsurface::tools::{check_governance, ToolExecError, ToolsState};
 use lattice_harness_api::tool::{SideEffect, SurfaceProjection, ToolSurface};
-use lattice_platform_state::workspace::skills::{self, InstalledSkill};
+use lattice_platform::workspace::skills::{self, InstalledSkill};
 
 pub const NATIVE_TOOLS: &[NativeTool] = &[
     NativeTool {

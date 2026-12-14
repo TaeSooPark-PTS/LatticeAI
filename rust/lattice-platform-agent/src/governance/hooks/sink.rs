@@ -6,7 +6,7 @@ use lattice_agent::tools::{CallScope, HookSink};
 use serde_json::{json, Value};
 
 use super::HooksStore;
-use lattice_platform_state::review_queue::now_iso;
+use lattice_platform::review_queue::now_iso;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 

@@ -15,7 +15,7 @@ fn recognize_page(recognize: Recognizer, bytes: &[u8], page: u32) -> Option<Valu
 }
 
 fn pdf_pages(bytes: &[u8], pages: &mut [Value], recognize: Recognizer) -> Option<()> {
-    use lattice_ingest_core::parse::pdf::MAX_BYTES;
+    use lattice_ingest_pipeline::parse::pdf::MAX_BYTES;
     let doc = lopdf::Document::load_mem_with_options(
         bytes,
         lopdf::LoadOptions {
@@ -49,7 +49,7 @@ fn pdf_pages(bytes: &[u8], pages: &mut [Value], recognize: Recognizer) -> Option
 
 pub async fn enrich(parsed: &mut Option<Map<String, Value>>, bytes: &[u8], recognize: Recognizer) {
     let image = bytes.starts_with(&[0xff, 0xd8, 0xff]) || bytes.starts_with(b"\x89PNG\r\n\x1a\n");
-    if bytes.len() > lattice_ingest_core::parse::pdf::MAX_BYTES
+    if bytes.len() > lattice_ingest_pipeline::parse::pdf::MAX_BYTES
         || (!image && !bytes.starts_with(b"%PDF-"))
     {
         return;
@@ -103,7 +103,7 @@ async fn image_ocr_enters_the_chunk_text_and_preserves_page_provenance() {
     })
     .await;
     let data = parsed.unwrap();
-    let plan = lattice_ingest_core::document_structure::extract_document_structure(
+    let plan = lattice_ingest_pipeline::document_structure::extract_document_structure(
         "scan.png",
         "image/png",
         "",

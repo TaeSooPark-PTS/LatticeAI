@@ -155,7 +155,7 @@ pub(super) async fn worker_parse(
             .into_response();
         }
     }
-    match lattice_ingest_core::parse::native_parse(&body.filename, &bytes).await {
+    match lattice_ingest_pipeline::parse::native_parse(&body.filename, &bytes).await {
         Ok(Some(object)) => Json(Value::Object(object)).into_response(),
         Ok(None) => (
             StatusCode::UNPROCESSABLE_ENTITY,

@@ -269,7 +269,7 @@ async fn native_paths() {
         let mut elapsed = Vec::new();
         for _ in 0..12 {
             let start = Instant::now();
-            let parsed = lattice_ingest_core::parse::native_parse(name, &bytes)
+            let parsed = lattice_ingest_pipeline::parse::native_parse(name, &bytes)
                 .await
                 .unwrap()
                 .unwrap();

@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use lattice_ingest_core::filters::LATTICEIGNORE_FILENAME;
-use lattice_ingest_core::watch::{
+use lattice_ingest_pipeline::filters::LATTICEIGNORE_FILENAME;
+use lattice_ingest_pipeline::watch::{
     poll_watch, snapshot_of, FileStamp, ScanDiff, WatchConfig, WatchScanner, MAX_FILES_PER_SCAN,
 };
 

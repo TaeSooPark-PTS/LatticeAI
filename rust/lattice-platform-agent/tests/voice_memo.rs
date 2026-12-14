@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_core::graph_write::GraphWriter;
 use lattice_inference::worker::WorkerSeamClient;
-use lattice_platform_knowledge::voice::{self, VoiceState};
+use lattice_platform::voice::{self, VoiceState};
 use lattice_store::Store;
 use serde_json::{json, Value};
 

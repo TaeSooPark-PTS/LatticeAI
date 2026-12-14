@@ -6,11 +6,11 @@ use axum::extract::Json;
 use axum::routing::get;
 use axum::Router;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_platform::modelops::models_catalog::{self, ModelsCatalogState};
+use lattice_platform::modelops::setup::{self, SetupState};
+use lattice_platform::workspaceos::workspace::{self, WorkspaceState};
 use lattice_platform_agent::toolsurface::agents::{self, AgentsState};
 use lattice_platform_agent::toolsurface::computer_use::{self, ComputerUseState};
-use lattice_platform_core::modelops::models_catalog::{self, ModelsCatalogState};
-use lattice_platform_core::modelops::setup::{self, SetupState};
-use lattice_platform_core::workspaceos::workspace::{self, WorkspaceState};
 use serde_json::{json, Value};
 
 #[allow(dead_code)]

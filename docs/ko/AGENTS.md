@@ -21,8 +21,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 파일을 추가하기 전에 담당 `mod.rs`를 읽습니다. [에이전트](../../rust/lattice-agent/ARCHITECTURE.md)와 [플랫폼](../../rust/lattice-platform-agent/ARCHITECTURE.md)
   지도, [개발 안내](DEVELOPMENT.md), [로드맵](ROADMAP.md)을 참고합니다.
 - `lattice-agent`에서는 역할에 따라 `kernel`, `tools`, `surface`, `prompts`를 사용합니다. 쓰기 내용 정제는 `lattice-content`에서 처리합니다.
-- 지식 라우트는 `lattice-platform-knowledge`, 구성원과 검토 저장소는 `lattice-platform-state`, 작업
-  공간·관리·모델·셸 라우트는 `lattice-platform-core`에서 관리합니다. 세 크레이트 모두 에이전트 의존성을 두지 않습니다.
+- 지식·작업 공간·관리·모델·셸 라우트와 구성원·검토 저장소는 에이전트 의존성이 없는 `lattice-platform`에서 관리합니다.
 - 담당 크레이트에서 직접 가져옵니다. `cargo xtask layers`는 `lattice_harness_api::API_VERSION`과
   `lattice_harness_api as api` 외의 크레이트 간 `pub use lattice_*`를 거부합니다.
 
@@ -57,7 +56,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 기존 데이터 읽기와 마이그레이션 안전성을 유지합니다. 파괴적 변경을 피하고 재투영을 우선합니다. `rollback_entity_consolidation`과 폴더 재구성 취소 기능을 유지합니다.
 - `temporal.rs`와 `entity_resolution.rs`의 동치성, 이중 시간 이력과 엔터티 해소 불변 조건을 유지합니다.
 - `grounding.rs`와 `rag_eval_grounded.rs`에서 주장별 근거 확인, 대체된 항목 제외와 독립된 RAG 평가 게이트를 유지합니다.
-- 파일·브라우저 요청은 `lattice-ingest`에서 인가합니다. `lattice-ingest-core`에서 감시 상태 조정, 청크 단위 증분 동기화와 표·페이지·OCR 출처를 유지합니다.
+- 파일·브라우저 요청은 `lattice-ingest`에서 인가합니다. `lattice-ingest-pipeline`에서 감시 상태 조정, 청크 단위 증분 동기화와 표·페이지·OCR 출처를 유지합니다.
 - 단일 `GraphWriter`로 저장합니다. 다음 원장은 로컬에서만 추가 방식으로 관리합니다.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
   - `whatif_scenarios`, `collection_runs`, `memory_reviews`

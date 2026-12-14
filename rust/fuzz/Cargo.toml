@@ -8,7 +8,7 @@ edition = "2021"
 cargo-fuzz = true
 
 [dependencies]
-lattice-ingest-core = { path = "../lattice-ingest-core" }
+lattice-ingest-pipeline = { path = "../lattice-ingest-pipeline" }
 libfuzzer-sys = "0.4"
 lattice-model-manifest = { path = "../lattice-model-manifest" }
 

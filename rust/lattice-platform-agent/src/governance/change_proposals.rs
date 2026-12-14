@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 
 use lattice_audit::audit as admin;
 use lattice_base::runtime::sha256_text;
-use lattice_platform_state::review_queue;
-use lattice_platform_state::review_queue::{
+use lattice_platform::review_queue;
+use lattice_platform::review_queue::{
     create_review_item, gate_read, gate_write, http_detail, json_ok, load_review_item,
     parse_object_optional, require_user, review_item_raw_view, GovernanceState, ReviewError,
 };

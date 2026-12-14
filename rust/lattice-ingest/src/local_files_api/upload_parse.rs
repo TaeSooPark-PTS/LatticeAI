@@ -40,7 +40,7 @@ pub(crate) fn unwrap_upload_with_visibility(
 
 pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
     let ext = lattice_pycompat::pystr::py_suffix(filename).to_ascii_lowercase();
-    if BINARY_EXTS.contains(&ext.as_str()) || lattice_ingest_core::parse::supports(filename) {
+    if BINARY_EXTS.contains(&ext.as_str()) || lattice_ingest_pipeline::parse::supports(filename) {
         return true;
     }
     if looks_like_pdf(bytes) || looks_like_zip(bytes) || looks_like_ole(bytes) {
