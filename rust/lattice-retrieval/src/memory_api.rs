@@ -1,5 +1,5 @@
 pub mod brief;
-use lattice_retrieval_state::{service, shared, wsos};
+use lattice_search::state::{service, shared, wsos};
 pub mod recall;
 pub mod routes;
 pub mod self_model;

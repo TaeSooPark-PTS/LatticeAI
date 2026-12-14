@@ -1,11 +1,11 @@
-use lattice_extract::{ExtractKind, Extraction, Extractor};
+use lattice_knowledge::extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
-use lattice_core::graph_write::types::{
+use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextPurpose;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextPurpose;
 use lattice_pycompat::pyjson::OrderedMap;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
@@ -549,7 +549,7 @@ pub async fn write_chat_turn(
 }
 
 pub fn naive_local_iso() -> String {
-    let now = lattice_retrieval_engine::clock::naive_local_now();
+    let now = lattice_search::clock::naive_local_now();
     let seconds = now.floor();
     let micros = ((now - seconds) * 1_000_000.0) as i64;
     let stamp = civil_iso(seconds as i64);

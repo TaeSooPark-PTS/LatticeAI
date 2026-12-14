@@ -4,28 +4,28 @@ use axum::extract::{Path, Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::embedding_registry::{
+use lattice_knowledge::embedding_registry::{
     cutover_shadow_generation, list_embedding_models, list_shadow_jobs, rollback_index_generation,
 };
-use lattice_core::entity_resolution_ext::{
+use lattice_knowledge::entity_resolution_ext::{
     evaluate_merge_candidates, execute_audited_entity_merge, list_entity_merges,
     rollback_entity_merge_in_workspace,
 };
-use lattice_core::learning_loop::{
+use lattice_knowledge::graph_integrity::{
+    check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
+};
+use lattice_knowledge::learning_loop::{
     list_corrections, record_knowledge_correction, revert_knowledge_correction_in_workspace,
     update_correction_status_in_workspace, CorrectionStatus, CorrectionTargetKind,
     RecordCorrectionRequest,
 };
-use lattice_core::temporal::query_temporal_timeline;
-use lattice_graph_integrity::{
-    check_graph_integrity_scoped, execute_integrity_repair, RepairOptions,
-};
+use lattice_knowledge::temporal::query_temporal_timeline;
 use lattice_store::CoreError;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 
 use super::{auth_scope, map_domain_err, parse_json_body};
-use lattice_retrieval_state::shared::{detail_response, ok_json, BrainState, Query};
+use lattice_search::state::shared::{detail_response, ok_json, BrainState, Query};
 
 pub fn router(state: BrainState) -> Router {
     Router::new()
@@ -271,7 +271,7 @@ async fn brain_entity_timeline(
         .store()
         .read(move |conn| {
             if let Some(ref v) = viewer {
-                let hidden = lattice_core::viewer_scope::foreign_conversation_ids(
+                let hidden = lattice_knowledge::viewer_scope::foreign_conversation_ids(
                     conn,
                     std::slice::from_ref(&entity_id),
                     v,
@@ -305,20 +305,20 @@ async fn brain_entity_timeline(
             };
             let mut summary = query_temporal_timeline(conn, Some(&ws), &subject, as_of.as_deref())?;
             if let Some(ref v) = viewer {
-                let scope = lattice_core::workspace_scope(Some(&ws), Some(v));
-                summary.active_facts = lattice_core::viewer_scope::retain_visible_to_viewer(
+                let scope = lattice_knowledge::workspace_scope(Some(&ws), Some(v));
+                summary.active_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.active_facts,
                     scope.as_ref(),
                     |f| f.node_id.clone(),
                 )?;
-                summary.historical_facts = lattice_core::viewer_scope::retain_visible_to_viewer(
+                summary.historical_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.historical_facts,
                     scope.as_ref(),
                     |f| f.node_id.clone(),
                 )?;
-                summary.unreached_facts = lattice_core::viewer_scope::retain_visible_to_viewer(
+                summary.unreached_facts = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
                     conn,
                     summary.unreached_facts,
                     scope.as_ref(),
@@ -406,7 +406,7 @@ async fn brain_relationship_evolution(State(state): State<BrainState>, req: Requ
                         ]
                     })
                     .collect();
-                let hidden = lattice_core::viewer_scope::foreign_conversation_ids(conn, &ids, v)?;
+                let hidden = lattice_knowledge::viewer_scope::foreign_conversation_ids(conn, &ids, v)?;
                 if !hidden.is_empty() {
                     rows.retain(|row| {
                         let s = row.get("source").and_then(Value::as_str).unwrap_or_default();
@@ -457,8 +457,8 @@ async fn brain_knowledge_gaps(State(state): State<BrainState>, req: Request) -> 
                 })?
                 .filter_map(Result::ok)
                 .collect();
-            let scope = lattice_core::workspace_scope(Some(&ws_c), viewer.as_deref());
-            let rows = lattice_core::viewer_scope::retain_visible_to_viewer(
+            let scope = lattice_knowledge::workspace_scope(Some(&ws_c), viewer.as_deref());
+            let rows = lattice_knowledge::viewer_scope::retain_visible_to_viewer(
                 conn,
                 raw_rows,
                 scope.as_ref(),

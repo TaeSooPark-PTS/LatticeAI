@@ -5,7 +5,7 @@
 > **Status: current Rust retrieval architecture + labeled historical baselines.**
 > The Python `scripts/profile_kg.py` (v9.6.0) and `scripts/bench_vector_index.py`
 > (v11.1.0) scripts were retired when Knowledge Graph storage and retrieval
-> moved to Rust (`lattice-core` and `lattice-retrieval`). Historical tables below
+> moved to Rust (`lattice-knowledge` and `lattice-retrieval`). Historical tables below
 > are preserved strictly as dated cross-era reference baselines and are **not**
 > runnable benchmarks today.
 
@@ -81,11 +81,11 @@ Before each generation the worker reads the macOS memory pressure level (`kern.m
 
 Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_context_size`, `presence_penalty`, `frequency_penalty` and `seed`. Text models receive them through `mlx_lm`'s sampler and logits processors; vision models receive only the parameters their `stream_generate` accepts. `LATTICEAI_MLX_WIRED_LIMIT_BYTES`, `LATTICEAI_MLX_MEMORY_LIMIT_BYTES` and `LATTICEAI_MLX_CACHE_LIMIT_BYTES`, or the same fields in a `/mlx/load` body, set MLX memory limits. The wired limit is capped at the device's recommended working set. `/mlx/generate` returns `metrics` with prompt, cached and prefilled token counts, prompt and generation speed, peak memory and the finish reason. `/mlx/stream` sends the same object as a `metrics` event before `[DONE]`.
 
-## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-core`)
+## Current Rust Retrieval Architecture (`lattice-retrieval` & `lattice-knowledge`)
 
 ### 1. Pre-Tokenized BM25F Sidecar (`Bm25SidecarIndex` & `bm25_node_stats`)
 
-- **Pre-tokenized inverted posting lists** (`rust/lattice-retrieval-engine/src/bm25/sidecar.rs`):
+- **Pre-tokenized inverted posting lists** (`rust/lattice-search/src/bm25/sidecar.rs`):
   `Bm25SidecarIndex` maintains inverted posting lists (`term -> Vec<PostingEntry>`),
   O(1) document frequency `df(t)` lookups, pre-aggregated average field lengths
   (`avgdl_title`, `avgdl_tags`, `avgdl_body`, `avgdl_meta`), and cached wikilink,
@@ -104,7 +104,7 @@ Requests accept `top_p`, `top_k`, `min_p`, `repetition_penalty`, `repetition_con
 
 ### 2. Concurrent Sidecar Snapshot Cache (`SidecarCachePool`)
 
-Implemented in `rust/lattice-retrieval-engine/src/bm25/sidecar_cache.rs`:
+Implemented in `rust/lattice-search/src/bm25/sidecar_cache.rs`:
 
 - **Shared-read concurrency**: Each cache entry stores `RwLock<Arc<Bm25SidecarIndex>>`.
   Concurrent query and GraphRAG readers clone the `Arc<Bm25SidecarIndex>`
@@ -120,7 +120,7 @@ Implemented in `rust/lattice-retrieval-engine/src/bm25/sidecar_cache.rs`:
 
 ### 3. GraphRAG 1-Hop & 2-Hop Structural Expansion (`graph_rag.rs`)
 
-Implemented in `rust/lattice-retrieval-engine/src/bm25/graph_rag.rs`:
+Implemented in `rust/lattice-search/src/bm25/graph_rag.rs`:
 
 - **Snapshot-safe expansion**: `expand_knowledge_graph_with_snapshot` reads
   edge adjacency directly from an immutable `Bm25SidecarIndex` snapshot, while
@@ -159,7 +159,7 @@ Implemented in `rust/lattice-retrieval-engine/src/bm25/graph_rag.rs`:
   ledger as `native_hnsw_cache`; at warning pressure or above the largest
   graphs are evicted and rebuilt from their snapshot on the next query.
 - **Contract-guarded retrieval**: `EmbeddingIndexContract`
-  (`lattice-core::embeddings`; text embedding runs natively through ONNX Runtime
+  (`lattice-knowledge::embeddings`; text embedding runs natively through ONNX Runtime
   with index ids `onnx:<name>:<dim>`) enforces matching `provider`, `model_id`, `dimension`, `normalization`,
   `passage_mode`, `query_mode`, and `index_version`, reporting
   `IngestStatus::ReindexRequired` instead of mixing incompatible vector spaces.

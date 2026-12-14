@@ -1794,7 +1794,7 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
- "lattice-core",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-store",
  "rusqlite",
@@ -1838,9 +1838,9 @@ dependencies = [
  "image",
  "lattice-agent-parse",
  "lattice-base",
- "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-knowledge",
  "lattice-model-manifest",
  "lattice-resource",
  "lattice-sys",
@@ -1879,15 +1879,13 @@ dependencies = [
  "lattice-agent-parse",
  "lattice-backends",
  "lattice-chat",
- "lattice-core",
  "lattice-governance-core",
  "lattice-harness",
  "lattice-harness-api",
- "lattice-hnsw",
  "lattice-host",
  "lattice-ingest-core",
- "lattice-retrieval-engine",
- "lattice-retrieval-eval",
+ "lattice-knowledge",
+ "lattice-search",
  "lattice-store",
  "lattice-sys",
  "mimalloc",
@@ -1915,16 +1913,15 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-content",
- "lattice-core",
- "lattice-extract",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-render",
  "lattice-resource",
- "lattice-retrieval-engine",
+ "lattice-search",
  "lattice-store",
  "reqwest",
  "rusqlite",
@@ -1984,26 +1981,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "blake2",
- "bytes",
- "futures-core",
- "lattice-base",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-store",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "lattice-engine"
 version = "15.8.0"
 dependencies = [
@@ -2020,19 +1997,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-extract"
-version = "15.8.0"
-dependencies = [
- "axum",
- "fancy-regex 0.20.2",
- "icu_normalizer",
- "lattice-base",
- "lattice-inference",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "lattice-governance-core"
 version = "15.8.0"
 dependencies = [
@@ -2040,18 +2004,6 @@ dependencies = [
  "lattice-pycompat",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "lattice-graph-integrity"
-version = "15.8.0"
-dependencies = [
- "lattice-core",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -2079,16 +2031,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-hnsw"
-version = "15.8.0"
-dependencies = [
- "lattice-core",
- "rusqlite",
- "sha2",
- "tempfile",
-]
-
-[[package]]
 name = "lattice-host"
 version = "15.8.0"
 dependencies = [
@@ -2106,18 +2048,15 @@ dependencies = [
  "lattice-base",
  "lattice-chat",
  "lattice-computer",
- "lattice-core",
- "lattice-extract",
  "lattice-governance-core",
- "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
- "lattice-hnsw",
  "lattice-inference",
  "lattice-ingest",
  "lattice-ingest-core",
  "lattice-ipc",
  "lattice-ipc-proto",
+ "lattice-knowledge",
  "lattice-platform-agent",
  "lattice-platform-core",
  "lattice-platform-knowledge",
@@ -2126,10 +2065,8 @@ dependencies = [
  "lattice-rag",
  "lattice-resource",
  "lattice-retrieval",
- "lattice-retrieval-engine",
- "lattice-retrieval-eval",
- "lattice-retrieval-state",
  "lattice-sandbox",
+ "lattice-search",
  "lattice-store",
  "lattice-sys",
  "libc",
@@ -2169,10 +2106,9 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-core",
- "lattice-extract",
  "lattice-inference",
  "lattice-ingest-core",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-resource",
  "lattice-store",
@@ -2197,8 +2133,8 @@ dependencies = [
  "html5ever",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-core",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-store",
  "lopdf",
@@ -2244,6 +2180,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-knowledge"
+version = "15.8.0"
+dependencies = [
+ "axum",
+ "blake2",
+ "bytes",
+ "fancy-regex 0.20.2",
+ "futures-core",
+ "icu_normalizer",
+ "lattice-base",
+ "lattice-inference",
+ "lattice-pycompat",
+ "lattice-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-model-manifest"
 version = "15.8.0"
 dependencies = [
@@ -2269,17 +2227,17 @@ dependencies = [
  "lattice-base",
  "lattice-code-grammar",
  "lattice-content",
- "lattice-core",
  "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-platform-core",
  "lattice-platform-knowledge",
  "lattice-platform-state",
  "lattice-pycompat",
  "lattice-render",
  "lattice-resource",
- "lattice-retrieval-engine",
+ "lattice-search",
  "lattice-store",
  "reqwest",
  "rusqlite",
@@ -2303,10 +2261,10 @@ dependencies = [
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-core",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
+ "lattice-knowledge",
  "lattice-platform-state",
  "lattice-pycompat",
  "lattice-render",
@@ -2335,8 +2293,8 @@ dependencies = [
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-core",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-platform-state",
  "lattice-pycompat",
  "lattice-store",
@@ -2359,9 +2317,9 @@ dependencies = [
  "getrandom 0.4.3",
  "lattice-auth",
  "lattice-base",
- "lattice-core",
  "lattice-governance-core",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-store",
  "rusqlite",
@@ -2390,12 +2348,11 @@ dependencies = [
  "image",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-core",
  "lattice-harness-api",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-resource",
- "lattice-retrieval-engine",
- "lattice-retrieval-eval",
+ "lattice-search",
  "lattice-store",
  "ort",
  "rusqlite",
@@ -2440,71 +2397,13 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
- "lattice-core",
- "lattice-extract",
- "lattice-graph-integrity",
- "lattice-hnsw",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-render",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
+ "lattice-search",
  "lattice-store",
  "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "lattice-retrieval-engine"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-base",
- "lattice-core",
- "lattice-extract",
- "lattice-hnsw",
- "lattice-inference",
- "lattice-resource",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "lattice-retrieval-eval"
-version = "15.8.0"
-dependencies = [
- "lattice-base",
- "lattice-core",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "lattice-retrieval-state"
-version = "15.8.0"
-dependencies = [
- "axum",
- "lattice-auth",
- "lattice-base",
- "lattice-core",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-store",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2532,6 +2431,27 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-search"
+version = "15.8.0"
+dependencies = [
+ "axum",
+ "fancy-regex 0.20.2",
+ "lattice-auth",
+ "lattice-base",
+ "lattice-inference",
+ "lattice-knowledge",
+ "lattice-pycompat",
+ "lattice-resource",
+ "lattice-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

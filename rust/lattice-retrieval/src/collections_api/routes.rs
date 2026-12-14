@@ -6,14 +6,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use lattice_auth::Identity;
-use lattice_core::viewer_scope::{normalize_viewer, workspace_entries};
+use lattice_knowledge::viewer_scope::{normalize_viewer, workspace_entries};
 use serde_json::json;
 
 use super::run::{self, Acknowledgement, CompletedRun};
 use super::runs_store;
 use super::store::{self, Change, Create, Owner, Update};
 use crate::search_api::{detail, engine_error, RetrievalApiState};
-use lattice_retrieval_engine::service::Scope;
+use lattice_search::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/collections"),
@@ -103,7 +103,7 @@ async fn create(
     let saved = state
         .require_graph()?
         .write(move |txn| {
-            lattice_core::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::create(txn, owner, input, crate::routes::naive_local_now())
         })
         .await
@@ -123,7 +123,7 @@ async fn update(
     match state
         .require_graph()?
         .write(move |txn| {
-            lattice_core::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::update(txn, &owner, &id, input, crate::routes::naive_local_now())
         })
         .await
@@ -144,7 +144,7 @@ async fn delete(
     let removed = state
         .require_graph()?
         .write(move |txn| {
-            lattice_core::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::delete(txn, &owner, &id)
         })
         .await

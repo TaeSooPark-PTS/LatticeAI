@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use lattice_retrieval_state::shared::BrainState;
-use lattice_retrieval_state::wsos;
+use lattice_search::state::shared::BrainState;
+use lattice_search::state::wsos;
 
 use super::desk::{approve_item, create_review, open_keys, pending_synthesis};
 use super::proactive;

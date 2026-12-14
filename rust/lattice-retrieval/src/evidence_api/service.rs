@@ -5,8 +5,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::json::Json;
-use lattice_retrieval_engine::shape::{py_str, truthy};
-use lattice_retrieval_state::kg;
+use lattice_search::shape::{py_str, truthy};
+use lattice_search::state::kg;
 
 pub const EXCERPT_CHARS: usize = 600;
 
@@ -195,7 +195,7 @@ fn read_node(
     let Some(allowed) = allowed_workspaces else {
         return Some(node);
     };
-    lattice_core::filter_scoped_nodes(conn, vec![node], Some(allowed), false, |item| {
+    lattice_knowledge::filter_scoped_nodes(conn, vec![node], Some(allowed), false, |item| {
         item.get("id")
             .filter(|v| truthy(v))
             .map(py_str)

@@ -8,10 +8,10 @@ use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::{FnEmbedder, TextModelError, TextModels};
 use lattice_inference::worker::WorkerSeamClient;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::{FnEmbedder, TextModelError, TextModels};
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::{RuntimeConfig, Store};
 use serde_json::{json, Value};
@@ -85,7 +85,7 @@ impl Default for WorkerSpec {
 }
 
 fn embed_models(embed_ok: bool, log: SeamLog) -> TextModels {
-    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),

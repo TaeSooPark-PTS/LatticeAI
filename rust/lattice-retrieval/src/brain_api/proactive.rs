@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::shared::BrainState;
 
 use super::pyutil;
 use super::quality::{content_signature, dedupe_key, jaccard, EdgeQuality, MemoryQuality};

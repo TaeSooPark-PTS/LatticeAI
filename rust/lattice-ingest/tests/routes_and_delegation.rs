@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_ingest::api::{router, IngestApiConfig, CHUNK_PATH, PLAN_PATH};
 use lattice_ingest::worker::{NoteIngestError, NoteIngestor, NoteSubmission};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use lattice_store::Store;
 use serde_json::{json, Value};
 
@@ -289,7 +289,7 @@ impl SeamLog {
 }
 
 fn models_for(seams: SeamLog, embedder: Option<(String, usize)>) -> TextModels {
-    let native = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let native = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let (provider, model_id, dim) = match embedder {
         Some((model_id, dim)) => ("onnx", model_id, dim),
         None => ("hash", native.model_id().to_string(), native.dim()),

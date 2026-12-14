@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use lattice_core::embed_http::{HttpEmbedder, Protocol};
-use lattice_core::LocalEmbeddingModel;
 use lattice_harness_api::retrieval::{EmbedKind, Embedder};
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use lattice_inference::llm_http::TransportError;
+use lattice_knowledge::embed_http::{HttpEmbedder, Protocol};
+use lattice_knowledge::LocalEmbeddingModel;
 
 pub trait IndexedEmbedder: Embedder {
     fn index_model_id(&self) -> String;

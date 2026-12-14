@@ -17,7 +17,7 @@ pub const LANES: [&str; 4] = ["sources", "entities", "connections", "conversatio
 
 fn tag_pattern() -> &'static fancy_regex::Regex {
     static TAG: std::sync::OnceLock<fancy_regex::Regex> = std::sync::OnceLock::new();
-    TAG.get_or_init(|| lattice_retrieval_engine::build_pattern(r"<[^>]*>"))
+    TAG.get_or_init(|| lattice_search::build_pattern(r"<[^>]*>"))
 }
 
 fn splitlines(text: &str) -> Vec<String> {

@@ -27,7 +27,7 @@ fn snapshots(conn: &Connection) -> rusqlite::Result<Value> {
         count += 1;
         if dimension <= 0
             || node_count < 0
-            || lattice_hnsw::decode_stored_snapshot(conn, rowid).is_err()
+            || lattice_search::hnsw::decode_stored_snapshot(conn, rowid).is_err()
         {
             invalid += 1;
         }

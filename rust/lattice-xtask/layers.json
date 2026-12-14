@@ -8,12 +8,9 @@
     "lattice-pycompat": { "layer": "L0", "enforce": true },
     "lattice-ipc-proto": { "layer": "L0", "enforce": true },
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
-    "lattice-hnsw": { "layer": "L0", "enforce": true },
     "lattice-model-manifest": { "layer": "L0", "enforce": true },
     "lattice-agent-parse": { "layer": "L0", "enforce": true },
-    "lattice-core": { "layer": "L1", "enforce": true },
-    "lattice-extract": { "layer": "L1", "enforce": true },
-    "lattice-graph-integrity": { "layer": "L1", "enforce": true },
+    "lattice-knowledge": { "layer": "L1", "enforce": true },
     "lattice-store": { "layer": "L0", "enforce": true },
     "lattice-auth": { "layer": "L1", "enforce": true },
     "lattice-governance-core": { "layer": "L1", "enforce": true },
@@ -31,8 +28,7 @@
     "lattice-ipc": { "layer": "L2", "enforce": true },
     "lattice-rag": { "layer": "L3", "enforce": true },
     "lattice-retrieval": { "layer": "L3", "enforce": true },
-    "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
-    "lattice-retrieval-state": { "layer": "L2", "enforce": true },
+    "lattice-search": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform-agent": { "layer": "L3", "enforce": true },
     "lattice-platform-core": { "layer": "L3", "enforce": true },
@@ -41,20 +37,9 @@
     "lattice-chat": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
     "lattice-bench": { "layer": "Dev", "enforce": true },
-    "lattice-retrieval-eval": { "layer": "Dev", "enforce": true },
     "lattice-xtask": { "layer": "Dev", "enforce": true }
   },
   "allow_dev": [
-    {
-      "from": "lattice-rag",
-      "to": "lattice-retrieval-eval",
-      "reason": "recall tests build the default RAG evaluation fixture from lattice-retrieval-eval::rag_eval"
-    },
-    {
-      "from": "lattice-host",
-      "to": "lattice-retrieval-eval",
-      "reason": "section 16 verification suite runs separated RAG evaluation from lattice-retrieval-eval"
-    },
     {
       "from": "lattice-agent",
       "to": "lattice-harness",
@@ -89,16 +74,6 @@
       "from": "lattice-platform-agent",
       "to": "lattice-platform-knowledge",
       "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
-    },
-    {
-      "from": "lattice-graph-integrity",
-      "to": "lattice-core",
-      "reason": "fault-injection integration tests bootstrap the graph schema from lattice-core"
-    },
-    {
-      "from": "lattice-hnsw",
-      "to": "lattice-core",
-      "reason": "snapshot unit tests bootstrap the v15 SQLite schema from lattice-core"
     }
   ]
 }

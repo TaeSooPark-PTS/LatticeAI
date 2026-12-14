@@ -2,8 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::graph_write::types::IngestContentRequest;
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::IngestContentRequest;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_retrieval::search_api::{AllowedScopes, RetrievalApiState};
 use lattice_store::{RuntimeConfig, Store};
 use reqwest::{Client, Method, StatusCode};

@@ -6,11 +6,9 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 
 use super::{detail, ok, optional, required, run, FieldSpec, Kind, Model, RetrievalApiState};
-use lattice_retrieval_engine::communities::global_search::{
-    DEFAULT_MAX_COMMUNITIES, MAX_COMMUNITIES_CAP,
-};
-use lattice_retrieval_engine::communities::{communities_for, global_search, GlobalSearchRequest};
-use lattice_retrieval_state::shared::now_iso;
+use lattice_search::communities::global_search::{DEFAULT_MAX_COMMUNITIES, MAX_COMMUNITIES_CAP};
+use lattice_search::communities::{communities_for, global_search, GlobalSearchRequest};
+use lattice_search::state::shared::now_iso;
 
 pub(crate) const GLOBAL_REQUEST: &[FieldSpec] = &[
     required("query", Kind::Str(1)),
@@ -36,10 +34,12 @@ pub(super) async fn global_post(
         .opt_str("workspace_id")
         .map(str::trim)
         .filter(|ws| !ws.is_empty())
-        .unwrap_or(lattice_core::DEFAULT_WORKSPACE_ID)
+        .unwrap_or(lattice_knowledge::DEFAULT_WORKSPACE_ID)
         .to_string();
     if let Some(allowed) = scope.allowed_workspaces.as_ref() {
-        if !lattice_core::viewer_scope::workspace_entries(allowed).any(|ws| *ws == workspace_id) {
+        if !lattice_knowledge::viewer_scope::workspace_entries(allowed)
+            .any(|ws| *ws == workspace_id)
+        {
             return detail(403, "workspace is not in your scope");
         }
     }

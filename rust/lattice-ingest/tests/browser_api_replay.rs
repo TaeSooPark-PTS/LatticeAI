@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::text_models::{FnEmbedder, TextModels};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_knowledge::text_models::{FnEmbedder, TextModels};
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::RuntimeConfig;
 
 fn hash_models() -> TextModels {
-    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let embedder = FnEmbedder::new(
         "hash",
         model.model_id().to_string(),

@@ -973,24 +973,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-core"
-version = "15.8.0"
-dependencies = [
- "blake2",
- "bytes",
- "futures-core",
- "lattice-base",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-store",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "lattice-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -1030,8 +1012,8 @@ dependencies = [
  "html5ever",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-core",
  "lattice-inference",
+ "lattice-knowledge",
  "lattice-pycompat",
  "lattice-store",
  "lopdf",
@@ -1043,6 +1025,26 @@ dependencies = [
  "thiserror",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "lattice-knowledge"
+version = "15.8.0"
+dependencies = [
+ "blake2",
+ "bytes",
+ "fancy-regex",
+ "futures-core",
+ "icu_normalizer",
+ "lattice-base",
+ "lattice-inference",
+ "lattice-pycompat",
+ "lattice-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::shared::BrainState;
 
 use super::pyutil;
 use super::sampling::{self, Sample, RECENT_DAYS, STALE_DAYS};
@@ -360,7 +360,7 @@ mod tests {
     }
 
     fn stamp(days_ago: f64) -> String {
-        let secs = lattice_retrieval_state::shared::now_utc_secs() - days_ago * 86_400.0;
+        let secs = lattice_search::state::shared::now_utc_secs() - days_ago * 86_400.0;
         iso_of(secs).to_string()
     }
 
@@ -404,7 +404,7 @@ mod tests {
         let digest = build_insights(
             &sample(),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(digest.get("window_days"), Some(&Value::from(7)));
         let activity = digest.get("activity").expect("activity");
@@ -440,7 +440,7 @@ mod tests {
         let digest = build_insights(
             &sample,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(
             digest.get("suggested_questions"),
@@ -450,7 +450,7 @@ mod tests {
         let empty = build_insights(
             &Sample::default(),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(empty.get("graph_available"), Some(&Value::Bool(false)));
         assert_eq!(empty.get("activity").expect("activity")["recent_nodes"], 0);
@@ -463,7 +463,7 @@ mod tests {
             &[serde_json::json!({"kind": "x"})],
             5,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         let beds = garden.get("beds").expect("beds");
         assert_eq!(beds["recent"]["count"], 4, "the Chunk is not a plant");
@@ -486,7 +486,7 @@ mod tests {
             &[],
             0,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         let beds = garden.get("beds").expect("beds");
         assert_eq!(beds["recent"]["items"].as_array().expect("items").len(), 1);
@@ -495,7 +495,7 @@ mod tests {
             &[],
             500,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(
             wide.get("beds").expect("beds")["recent"]["items"]
@@ -509,7 +509,7 @@ mod tests {
             &[],
             -9,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(
             negative.get("beds").expect("beds")["stale"]["items"]
@@ -527,7 +527,7 @@ mod tests {
             &[],
             8,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(garden.get("available"), Some(&Value::Bool(false)));
         let beds = garden.get("beds").expect("beds");

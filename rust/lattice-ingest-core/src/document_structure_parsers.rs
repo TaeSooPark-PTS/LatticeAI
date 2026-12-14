@@ -1,4 +1,4 @@
-use lattice_core::graph_write::types::ChunkPiece;
+use lattice_knowledge::graph_write::types::ChunkPiece;
 use serde_json::{json, Map, Value};
 
 use crate::document_structure::MAX_ROWS_PER_TABLE_CHUNK;

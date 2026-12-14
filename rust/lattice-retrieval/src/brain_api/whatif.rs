@@ -2,14 +2,14 @@ use axum::extract::{Path, Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_core::numeric::Decimal;
-use lattice_core::scenario::{breakpoints, rank_at, Assumption, CostModel};
-use lattice_core::scenario_store::{list_scenarios, load_scenario, save_scenario};
+use lattice_knowledge::numeric::Decimal;
+use lattice_knowledge::scenario::{breakpoints, rank_at, Assumption, CostModel};
+use lattice_knowledge::scenario_store::{list_scenarios, load_scenario, save_scenario};
 use lattice_render::{evidence_sheet, render_workbook, Cell, EvidenceRow, Sheet};
 use serde_json::{json, Value};
 
 use super::{auth_scope, map_domain_err, parse_json_body};
-use lattice_retrieval_state::shared::{detail_response, ok_json, BrainState};
+use lattice_search::state::shared::{detail_response, ok_json, BrainState};
 
 pub const MAX_QUANTITIES: usize = 64;
 
@@ -54,7 +54,7 @@ fn decode_models(body: &mut Value) -> Result<Vec<CostModel>, Response> {
                     model[field] = json!(value);
                     continue;
                 }
-                let mentions = lattice_core::numeric::parse_numbers(value);
+                let mentions = lattice_knowledge::numeric::parse_numbers(value);
                 let [amount] = mentions.as_slice() else {
                     return Err(detail_response(400, "expected a single decimal amount"));
                 };

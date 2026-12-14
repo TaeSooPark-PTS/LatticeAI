@@ -342,7 +342,7 @@ async fn scrape(
             route.render(&mut out, path);
         }
     }
-    let cache = lattice_hnsw::cache_stats();
+    let cache = lattice_search::hnsw::cache_stats();
     let worker = state.status();
     let _ = write!(
         out,

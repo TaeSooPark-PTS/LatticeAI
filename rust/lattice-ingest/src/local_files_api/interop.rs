@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use lattice_core::graph_write::types::EdgeSpec;
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::types::EdgeSpec;
+use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 use zip::ZipArchive;
 

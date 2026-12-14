@@ -8,7 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::cloud_budget::{budget_for, scope_key};
+use lattice_knowledge::cloud_budget::{budget_for, scope_key};
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::RuntimeConfig;
 use serde_json::{json, Value};
@@ -49,7 +49,7 @@ pub struct NetworkBoundaryState {
     pub boundary: Arc<BoundaryStore>,
     pub policy: Arc<PolicyStore>,
     preview_tokens: fn(&str, &str) -> i64,
-    pub graph: Option<lattice_core::graph_write::GraphWriter>,
+    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
     pub workspaces: Option<Arc<lattice_platform_state::workspace::WorkspaceService>>,
 }
 

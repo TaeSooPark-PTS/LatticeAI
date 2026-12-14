@@ -104,7 +104,7 @@ fn native_vector_10k() {
                 .collect();
             let start = Instant::now();
             let (ids, active) =
-                lattice_hnsw::query_native_hnsw(&conn, "bench", DIM, &query, 10).unwrap();
+                lattice_search::hnsw::query_native_hnsw(&conn, "bench", DIM, &query, 10).unwrap();
             let ms = start.elapsed().as_secs_f64() * 1000.0;
             assert_eq!(active, VECTORS);
             assert_eq!(ids.len(), 10);
@@ -231,7 +231,7 @@ async fn capture_folder_baseline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn native_paths() {
-    use lattice_extract::{ExtractKind, Extractor};
+    use lattice_knowledge::extract::{ExtractKind, Extractor};
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let fixtures = root.join("rust/fixtures/native_parity/parse");
@@ -336,9 +336,9 @@ fn native_graph_layout_500() {
     let edges: Vec<_> = (0..500)
         .flat_map(|index| [1, 11, 43].map(|gap| (nodes[index], nodes[(index + gap) % 500])))
         .collect();
-    let scope = lattice_retrieval_engine::service::Scope::for_workspace("bench");
-    let cache = lattice_retrieval_engine::graph_layout::LayoutCache::default();
-    let times = |cache: &lattice_retrieval_engine::graph_layout::LayoutCache| {
+    let scope = lattice_search::service::Scope::for_workspace("bench");
+    let cache = lattice_search::graph_layout::LayoutCache::default();
+    let times = |cache: &lattice_search::graph_layout::LayoutCache| {
         let start = Instant::now();
         assert_eq!(
             cache

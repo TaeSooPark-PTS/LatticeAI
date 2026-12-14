@@ -23,14 +23,13 @@ axum = { workspace = true }
 rusqlite = { workspace = true }
 reqwest = { workspace = true }
 futures-core = { workspace = true }
-lattice-core = { workspace = true }
-lattice-extract = { workspace = true }
+lattice-knowledge = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-auth = { workspace = true }
 # The chat pipeline assembles context with the native engines rather than a
 # second copy of them (plan §설계 결정 6), and reuses the agent kernel's
 # workspace sandbox + file-target inference for the direct file-action branch.
-lattice-retrieval-engine = { workspace = true }
+lattice-search = { workspace = true }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
@@ -42,7 +41,7 @@ fancy-regex = "0.20"
 # `_json_hash` is sha256 over a `json.dumps(..., sort_keys=True)` payload; the
 # answer-trace id is that digest's first 16 hex characters.
 sha2 = { workspace = true }
-# Naming the item type of the SSE passthrough stream, exactly as lattice-core
+# Naming the item type of the SSE passthrough stream, exactly as lattice-knowledge
 # does for `stream_sse`.
 bytes = "1"
 # CLI-OAuth turns spawn the local CLI in a fresh temp dir so the binary

@@ -319,7 +319,7 @@ fn round_half_even_micros(nanos: u32) -> u32 {
 }
 
 fn local_iso(utc_secs: i64) -> String {
-    lattice_core::graph_write::clock::local_iso_for(utc_secs).unwrap_or_default()
+    lattice_knowledge::graph_write::clock::local_iso_for(utc_secs).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

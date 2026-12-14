@@ -6,7 +6,7 @@ use axum::response::Response;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_pycompat::pyjson::OrderedMap;
-use lattice_retrieval_engine::history::{
+use lattice_search::history::{
     conversation_messages, conversation_title, group_conversations, history as read_history,
     search_history, HistoryScope,
 };
@@ -167,7 +167,7 @@ pub fn clear_conversation(
     } else {
         format!(" AND {scope_sql}")
     };
-    if conversation_id == lattice_retrieval_engine::history::LEGACY_CONVERSATION_ID {
+    if conversation_id == lattice_search::history::LEGACY_CONVERSATION_ID {
         let sql =
             format!("DELETE FROM conversation_messages WHERE conversation_id IS NULL{scoped}");
         let _ = conn.execute(&sql, as_sql(&params).as_slice());
@@ -579,7 +579,7 @@ mod tests {
         let (_dir, conn) = store();
         let cleared = clear_conversation(
             &conn,
-            lattice_retrieval_engine::history::LEGACY_CONVERSATION_ID,
+            lattice_search::history::LEGACY_CONVERSATION_ID,
             None,
             &HistoryScope::owner(),
         );

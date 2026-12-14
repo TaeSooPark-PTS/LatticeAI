@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use super::service::{text_or, MAX_RECALL_THUMBNAIL_CHARS};
 use super::wsos;
-use lattice_retrieval_engine::temporal::external::{candidate, slot_of};
-use lattice_retrieval_engine::temporal::{rank_candidates, TemporalRanking};
+use lattice_search::temporal::external::{candidate, slot_of};
+use lattice_search::temporal::{rank_candidates, TemporalRanking};
 
 type Row = OrderedMap;
 
@@ -113,13 +113,13 @@ pub fn recall_with_query_vector(
     workspace_id: Option<&str>,
     viewer: Option<&str>,
     limit: i64,
-    query_embedding: Option<&lattice_retrieval_engine::bm25::QueryVectorOverride>,
+    query_embedding: Option<&lattice_search::bm25::QueryVectorOverride>,
     semantic_degraded: Option<&str>,
 ) -> Result<OrderedMap, CoreError> {
     let q = lattice_base::pytext::strip(query);
-    let now_secs = lattice_retrieval_engine::clock::naive_local_now();
+    let now_secs = lattice_search::clock::naive_local_now();
     let ranking = TemporalRanking::from_env();
-    let search_q = lattice_retrieval_engine::temporal::search_text_for(&q, now_secs, &ranking);
+    let search_q = lattice_search::temporal::search_text_for(&q, now_secs, &ranking);
     let tokens = query_tokens(&search_q);
     let mut results: Vec<Row> = Vec::new();
     let mut errors: Vec<Failure> = Vec::new();
@@ -161,22 +161,16 @@ pub fn recall_with_query_vector(
     }
 
     let allowed: Option<BTreeSet<String>> = match workspace_id {
-        Some(workspace) => lattice_core::workspace_scope(Some(workspace), viewer),
+        Some(workspace) => lattice_knowledge::workspace_scope(Some(workspace), viewer),
         None => viewer.map(|v| {
-            lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
     };
     if graph_enabled && !q.is_empty() {
-        match lattice_retrieval_engine::keyword::search(
-            conn,
-            &search_q,
-            limit,
-            allowed.as_ref(),
-            false,
-        ) {
+        match lattice_search::keyword::search(conn, &search_q, limit, allowed.as_ref(), false) {
             Ok(payload) => {
                 let hits = payload
                     .get("matches")
@@ -231,27 +225,27 @@ pub fn recall_with_query_vector(
 
     let mut vector_used = false;
     if graph_enabled && !q.is_empty() {
-        let model = lattice_core::LocalEmbeddingModel::from_env();
+        let model = lattice_knowledge::LocalEmbeddingModel::from_env();
         let vector_result = if let Some(reason) = semantic_degraded {
             Err(CoreError::InvalidRequest(reason.to_string()))
         } else {
             let query_input = match query_embedding {
-                Some(ovr) => lattice_retrieval_engine::vector::VectorQueryInput::Precomputed {
+                Some(ovr) => lattice_search::vector::VectorQueryInput::Precomputed {
                     model_id: &ovr.model_id,
                     vector: &ovr.vector,
                     is_hash_fallback: ovr.is_hash_fallback,
                 },
-                None => lattice_retrieval_engine::vector::VectorQueryInput::Model(&model),
+                None => lattice_search::vector::VectorQueryInput::Model(&model),
             };
-            let vector_scope = lattice_retrieval_engine::service::Scope {
+            let vector_scope = lattice_search::service::Scope {
                 allowed_workspaces: allowed.clone(),
                 include_legacy_global: false,
             };
-            lattice_retrieval_engine::vector::vector_search_aligned(
+            lattice_search::vector::vector_search_aligned(
                 conn,
                 query_input,
                 &search_q,
-                &lattice_retrieval_engine::vector::VectorSearchOptions {
+                &lattice_search::vector::VectorSearchOptions {
                     limit,
                     min_score: 0.0,
                     scope: Some(&vector_scope),
@@ -268,7 +262,7 @@ pub fn recall_with_query_vector(
                     .cloned()
                     .unwrap_or_default();
                 if allowed.is_some() && !matches.is_empty() {
-                    lattice_core::filter_scoped_nodes(
+                    lattice_knowledge::filter_scoped_nodes(
                         conn,
                         matches,
                         allowed.as_ref(),
@@ -291,7 +285,7 @@ pub fn recall_with_query_vector(
         for (index, row) in results.iter().enumerate() {
             if row.get("source") == Some(&Value::String("graph".to_string())) {
                 by_node_id.insert(
-                    lattice_retrieval_engine::shape::py_str(row.get("id").unwrap_or(&Value::Null)),
+                    lattice_search::shape::py_str(row.get("id").unwrap_or(&Value::Null)),
                     index,
                 );
             }
@@ -300,7 +294,7 @@ pub fn recall_with_query_vector(
             let node_id = {
                 let raw = text_or(hit, "node_id", "");
                 if raw.is_empty() {
-                    lattice_retrieval_engine::shape::py_str(hit.get("id").unwrap_or(&Value::Null))
+                    lattice_search::shape::py_str(hit.get("id").unwrap_or(&Value::Null))
                 } else {
                     raw.to_string()
                 }
@@ -434,7 +428,7 @@ pub fn recall_with_query_vector(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let cap = limit.clamp(1, 100) as usize;
-    let ranking = ranking.with_scope(lattice_retrieval_engine::service::Scope {
+    let ranking = ranking.with_scope(lattice_search::service::Scope {
         allowed_workspaces: allowed,
         include_legacy_global: false,
     });
@@ -513,7 +507,7 @@ fn temporal_order(
         .iter()
         .enumerate()
         .map(|(slot, row)| {
-            let id = lattice_retrieval_engine::shape::py_str(row.get("id").unwrap_or(&Value::Null));
+            let id = lattice_search::shape::py_str(row.get("id").unwrap_or(&Value::Null));
             candidate(
                 slot,
                 &id,
@@ -524,7 +518,7 @@ fn temporal_order(
         .collect();
     let total = candidates.len();
     let mut ranked = rank_candidates(Some(conn), query, now_secs, ranking, candidates, total)?;
-    if ranked.sort == lattice_retrieval_engine::temporal::SortBy::Newest {
+    if ranked.sort == lattice_search::temporal::SortBy::Newest {
         ranked.matches.truncate(cap);
     }
     let mut slots: Vec<Option<Row>> = rows.into_iter().map(Some).collect();

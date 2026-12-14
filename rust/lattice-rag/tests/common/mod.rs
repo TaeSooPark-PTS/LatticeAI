@@ -1,4 +1,4 @@
-use lattice_core::LocalEmbeddingModel;
+use lattice_knowledge::LocalEmbeddingModel;
 use rusqlite::{params, Connection};
 
 pub fn schema(conn: &Connection) {

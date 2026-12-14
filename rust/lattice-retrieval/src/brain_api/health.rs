@@ -1,8 +1,8 @@
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use lattice_retrieval_state::kg;
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::kg;
+use lattice_search::state::shared::BrainState;
 
 use super::pyutil::{self, py_round};
 use super::quality::EdgeQuality;
@@ -376,9 +376,9 @@ pub async fn vector_freshness(state: &BrainState) -> OrderedMap {
 }
 
 fn sidecar_status(conn: &rusqlite::Connection, db_path: &str) -> Value {
-    let fallback = lattice_core::LocalEmbeddingModel::from_env();
+    let fallback = lattice_knowledge::LocalEmbeddingModel::from_env();
     let (active_model, active_dim) =
-        match lattice_core::graph_write::GraphWriter::read_index_contract(conn) {
+        match lattice_knowledge::graph_write::GraphWriter::read_index_contract(conn) {
             Some(contract) if !contract.model_id.is_empty() && contract.dimension > 0 => {
                 (contract.model_id, contract.dimension as i64)
             }
@@ -504,7 +504,7 @@ mod tests {
     }
 
     fn now_stamp(offset_days: f64) -> String {
-        let secs = lattice_retrieval_state::shared::now_utc_secs() - offset_days * 86_400.0;
+        let secs = lattice_search::state::shared::now_utc_secs() - offset_days * 86_400.0;
         let days = (secs / 86_400.0).floor() as i64;
         let rest = secs - days as f64 * 86_400.0;
         let (year, month, day) = civil_from_days(days);
@@ -540,7 +540,7 @@ mod tests {
             &sample,
             Some(&status(1.0, 10, 10, 0, "ready")),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::from(100)));
         assert_eq!(report.get("grade"), Some(&Value::from("excellent")));
@@ -566,7 +566,7 @@ mod tests {
             &empty,
             Some(&status(1.0, 0, 0, 0, "ready")),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::Null));
         assert_eq!(report.get("grade"), Some(&Value::Null));
@@ -597,7 +597,7 @@ mod tests {
             &Sample::default(),
             Some(&status),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(
             report.get("dimensions").expect("dimensions")["embedding_coverage"]["reason"],
@@ -607,7 +607,7 @@ mod tests {
             &Sample::default(),
             None,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(
             none.get("dimensions").expect("dimensions")["embedding_coverage"]["status"],
@@ -632,7 +632,7 @@ mod tests {
             &sample,
             Some(&status(0.5, 10, 5, 5, "needs_reindex")),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         let actions = report
             .get("recommended_actions")
@@ -676,7 +676,7 @@ mod tests {
             &sample,
             None,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         let dims = report.get("dimensions").expect("dimensions");
         assert_eq!(
@@ -719,7 +719,7 @@ mod tests {
             &empty,
             Some(&status(1.0, 10, 10, 0, "ready")),
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::Null));
         assert_eq!(report.get("grade"), Some(&Value::Null));
@@ -742,7 +742,7 @@ mod tests {
             &sample,
             None,
             "@ts",
-            lattice_retrieval_state::shared::now_utc_secs(),
+            lattice_search::state::shared::now_utc_secs(),
         );
         assert_eq!(report.get("overall_score"), Some(&Value::from(50)));
         assert_eq!(report.get("grade"), Some(&Value::from("attention")));

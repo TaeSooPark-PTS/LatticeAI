@@ -166,7 +166,7 @@ fn checked_format(filename: &str, bytes: &[u8]) -> Result<Option<(Format, String
     } else {
         INPUT_LIMIT
     };
-    lattice_core::archive_limits::check_size(bytes.len() as u64, limit)
+    lattice_knowledge::archive_limits::check_size(bytes.len() as u64, limit)
         .map_err(|_| ParseError::Limit)?;
     Ok(Some((format, ext)))
 }

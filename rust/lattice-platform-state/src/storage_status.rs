@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
-use lattice_core::archive_limits::{
+use lattice_knowledge::archive_limits::{
     check_size, copy_bounded, MAX_ARCHIVE_BYTES, MAX_ENTRIES, MAX_METADATA_BYTES,
 };
 use lattice_pycompat::pyjson::OrderedMap;

@@ -5,7 +5,7 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-pycompat", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-retrieval-eval", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform-agent", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask"]
+members = ["lattice-base", "lattice-pycompat", "lattice-store", "lattice-inference", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine", "lattice-knowledge", "lattice-retrieval", "lattice-search", "lattice-host", "lattice-ingest", "lattice-ingest-core", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform-agent", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -20,7 +20,7 @@ lattice-base = { path = "lattice-base" }
 lattice-pycompat = { path = "lattice-pycompat" }
 lattice-store = { path = "lattice-store" }
 lattice-inference = { path = "lattice-inference" }
-lattice-hnsw = { path = "lattice-hnsw" }
+lattice-search = { path = "lattice-search" }
 lattice-model-manifest = { path = "lattice-model-manifest" }
 lattice-code-grammar = { path = "lattice-code-grammar" }
 lattice-ipc-proto = { path = "lattice-ipc-proto" }
@@ -28,13 +28,8 @@ lattice-content = { path = "lattice-content" }
 lattice-governance-core = { path = "lattice-governance-core" }
 lattice-resource = { path = "lattice-resource" }
 lattice-audit = { path = "lattice-audit" }
-lattice-core = { path = "lattice-core" }
-lattice-extract = { path = "lattice-extract" }
-lattice-graph-integrity = { path = "lattice-graph-integrity" }
+lattice-knowledge = { path = "lattice-knowledge" }
 lattice-retrieval = { path = "lattice-retrieval" }
-lattice-retrieval-engine = { path = "lattice-retrieval-engine" }
-lattice-retrieval-state = { path = "lattice-retrieval-state" }
-lattice-retrieval-eval = { path = "lattice-retrieval-eval" }
 lattice-host = { path = "lattice-host" }
 # Phase 2-4 crates. `lattice-host` mounts each one's router factory ahead of
 # the reverse-proxy fallthrough; nothing here depends on `lattice-host`, so the
@@ -64,7 +59,7 @@ serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std", "ansi"] }
 serde_json = "1"
-# Storage / retrieval. FTS5 must be verifiably available — lattice-core
+# Storage / retrieval. FTS5 must be verifiably available — lattice-knowledge
 # carries a unit test that creates a trigram fts5 table and fails loudly if
 # the bundled build lacks the module.
 rusqlite = { version = "0.43", features = ["bundled", "backup", "blob"] }

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
-use lattice_hnsw::NativeHnswGraph;
+use lattice_search::hnsw::NativeHnswGraph;
 
 const DIM: usize = 32;
 const CLUSTERS: usize = 24;

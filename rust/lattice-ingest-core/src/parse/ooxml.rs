@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use lattice_core::archive_limits::{
+use lattice_knowledge::archive_limits::{
     self, ArchiveBudget, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES, MAX_ENTRIES,
 };
 use quick_xml::events::{BytesStart, Event};

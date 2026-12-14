@@ -2,7 +2,7 @@ use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD as B64_STANDARD;
 use base64::Engine;
-use lattice_core::graph_write::chunk_parents::{clear_chunk_parents, CHUNK_PARENTS_SQL};
+use lattice_knowledge::graph_write::chunk_parents::{clear_chunk_parents, CHUNK_PARENTS_SQL};
 use lattice_store::CoreError;
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde_json::{json, Value};

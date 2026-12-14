@@ -1,5 +1,5 @@
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use rusqlite::Connection;
 
 fn seeded() -> (tempfile::TempDir, Connection, LocalEmbeddingModel) {

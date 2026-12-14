@@ -4,8 +4,8 @@ use std::sync::Arc;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_knowledge::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
@@ -21,7 +21,7 @@ use lattice_platform_state::review_queue::GovernanceState;
 use super::harness::retrieval_models::{self, RetrievalModels};
 use super::pointer::NativePointer;
 use super::GatewayError;
-use lattice_core::text_models::TextModels;
+use lattice_knowledge::text_models::TextModels;
 
 pub const BLOB_DIR: &str = lattice_store::tables::state_files::KNOWLEDGE_GRAPH_BLOBS;
 
@@ -51,7 +51,7 @@ pub struct OneDoorState {
     pub text_models: TextModels,
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
-    pub workspace_writer: Arc<dyn lattice_retrieval_state::wsos::StateWriter>,
+    pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
 }
 
 impl OneDoorState {
@@ -184,7 +184,9 @@ impl OneDoorState {
             loop_config.with_hooks(Arc::new(NativeHookSink::new(hooks.clone(), "agent")));
         let loop_config = loop_config.with_catalog(Arc::new(
             PlatformCatalog::new(agent_catalog::skills_dir_for(Arc::clone(&auth), &data_dir))
-                .with_extra_dir(lattice_core::task_spec::skill::task_skills_dir(&data_dir)),
+                .with_extra_dir(lattice_knowledge::task_spec::skill::task_skills_dir(
+                    &data_dir,
+                )),
         ));
         let pointer = Arc::new(NativePointer::new(&data_dir, agent_root));
         let loop_config = loop_config.with_pointer(pointer.clone());
@@ -312,7 +314,7 @@ impl SharedStateWriter {
     }
 }
 
-impl lattice_retrieval_state::wsos::StateWriter for SharedStateWriter {
+impl lattice_search::state::wsos::StateWriter for SharedStateWriter {
     fn mutate(&self, body: &mut dyn FnMut(&mut serde_json::Value)) -> Result<(), String> {
         self.apply(body)
     }

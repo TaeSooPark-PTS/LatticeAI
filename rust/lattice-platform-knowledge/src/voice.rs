@@ -5,7 +5,7 @@ pub const MOUNTED: &[(&str, &str)] = &[("POST", "/api/capture/voice")];
 #[derive(Clone, Default)]
 pub struct VoiceState {
     pub auth: Option<std::sync::Arc<lattice_auth::AuthState>>,
-    pub graph: Option<lattice_core::graph_write::GraphWriter>,
+    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
     pub seam: Option<lattice_inference::worker::WorkerSeamClient>,
 }
 
@@ -148,7 +148,7 @@ async fn capture_voice(
         if let Some(graph) = state.graph.clone() {
             let text = memo.clone();
             let written = tokio::task::spawn_blocking(move || {
-                let request = lattice_core::graph_write::types::IngestContentRequest {
+                let request = lattice_knowledge::graph_write::types::IngestContentRequest {
                     source_type: "voice".into(),
                     title,
                     text,

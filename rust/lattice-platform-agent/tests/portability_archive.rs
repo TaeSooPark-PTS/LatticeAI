@@ -11,7 +11,7 @@ use lattice_audit::org_policy::{
     OrganizationGovernancePolicy,
 };
 use lattice_auth::{AuthConfig, AuthState, Clock};
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_platform_agent::governance::review_queue;
 use lattice_platform_knowledge::multimodal::{
     validate_multimodal_contract, Modality, MultimodalContractRequest,

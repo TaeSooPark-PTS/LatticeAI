@@ -44,7 +44,7 @@ pub struct NetworkState {
     pub config: Arc<RuntimeConfig>,
     pub identity: Arc<DeviceIdentity>,
     pub peers: Arc<PeerRegistry>,
-    pub graph: Option<lattice_core::graph_write::GraphWriter>,
+    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
 }
 
 impl NetworkState {
@@ -199,7 +199,7 @@ async fn network_receive(
             }
             if let Some(graph) = state.graph.clone() {
                 let data = artifact.as_object().cloned().unwrap_or_default();
-                let request = lattice_core::graph_write::types::ImportRequest {
+                let request = lattice_knowledge::graph_write::types::ImportRequest {
                     data,
                     mode: "merge".into(),
                     dry_run: false,

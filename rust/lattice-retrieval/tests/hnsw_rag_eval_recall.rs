@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
-use lattice_core::LocalEmbeddingModel;
-use lattice_hnsw::NativeHnswGraph;
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::hnsw::NativeHnswGraph;
 use serde::Deserialize;
 
 const K: usize = 10;

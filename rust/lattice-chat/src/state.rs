@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_auth::{AuthState, WorkspaceResolver};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 use serde_json::Value;
 
 use crate::cloud::keyref::CloudKeyStore;

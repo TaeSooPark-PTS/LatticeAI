@@ -1,9 +1,9 @@
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::Value;
 
-use lattice_retrieval_state::service;
-use lattice_retrieval_state::service::Snapshot;
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::service;
+use lattice_search::state::service::Snapshot;
+use lattice_search::state::shared::BrainState;
 
 use super::proactive;
 use super::pyutil;
@@ -210,11 +210,11 @@ pub async fn consolidate(
                 let email = email.clone();
                 let scope = scope.clone();
                 move |conn| {
-                    let history = lattice_retrieval_engine::history::history(
+                    let history = lattice_search::history::history(
                         conn,
                         None,
                         None,
-                        &lattice_retrieval_engine::history::HistoryScope::owner(),
+                        &lattice_search::history::HistoryScope::owner(),
                     )?;
                     Snapshot::read_with_history(
                         conn,
@@ -310,9 +310,9 @@ async fn run_epistemic_consolidation(
             let ws_apply = ws.clone();
             let now_apply = now.clone();
             tokio::task::spawn_blocking(move || {
-                let alias_book = lattice_core::entity_resolution::EntityAliasBook::default();
+                let alias_book = lattice_knowledge::entity_resolution::EntityAliasBook::default();
                 graph.store().with_write_txn(|txn| {
-                    lattice_core::entity_resolution::apply_entity_consolidation(
+                    lattice_knowledge::entity_resolution::apply_entity_consolidation(
                         txn,
                         ws_apply.as_deref(),
                         &alias_book,
@@ -340,8 +340,8 @@ async fn run_epistemic_consolidation(
         let ws_read = ws.clone();
         state
             .read(move |conn| {
-                let alias_book = lattice_core::entity_resolution::EntityAliasBook::default();
-                lattice_core::entity_resolution::resolve_entities_in_conn(
+                let alias_book = lattice_knowledge::entity_resolution::EntityAliasBook::default();
+                lattice_knowledge::entity_resolution::resolve_entities_in_conn(
                     conn,
                     ws_read.as_deref(),
                     &alias_book,
@@ -371,7 +371,12 @@ async fn run_epistemic_consolidation(
     let ws_temporal = ws;
     let temporal_timeline = state
         .read(move |conn| {
-            lattice_core::temporal::query_temporal_timeline(conn, ws_temporal.as_deref(), "", None)
+            lattice_knowledge::temporal::query_temporal_timeline(
+                conn,
+                ws_temporal.as_deref(),
+                "",
+                None,
+            )
         })
         .await
         .ok()

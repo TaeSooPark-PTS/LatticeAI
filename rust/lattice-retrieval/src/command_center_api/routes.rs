@@ -3,10 +3,10 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 
-use lattice_retrieval_engine::temporal::{SortBy, TemporalRanking};
-use lattice_retrieval_state::shared::{literal_error, SORT_BY_EXPECTED};
-use lattice_retrieval_state::shared::{ok_json, BrainState, Query};
-use lattice_retrieval_state::wsos;
+use lattice_search::state::shared::{literal_error, SORT_BY_EXPECTED};
+use lattice_search::state::shared::{ok_json, BrainState, Query};
+use lattice_search::state::wsos;
+use lattice_search::temporal::{SortBy, TemporalRanking};
 
 use super::briefing;
 use super::search::{self, SearchRequest};
@@ -85,7 +85,7 @@ async fn command_search(State(state): State<BrainState>, request: Request) -> Re
     let doc = wsos::load(state.store(), state.data_dir());
     let enable_graph = state.graph_enabled();
     let now_secs = lattice_base::pytext::parse_iso(Some(&now))
-        .unwrap_or_else(lattice_retrieval_engine::clock::naive_local_now);
+        .unwrap_or_else(lattice_search::clock::naive_local_now);
     let ranking = TemporalRanking::from_env().with_request(sort_by, false, None, None);
     match state
         .read(move |conn| {

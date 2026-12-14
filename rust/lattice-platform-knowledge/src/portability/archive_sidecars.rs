@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
-use lattice_core::archive_limits::{ArchiveBudget, MAX_ENTRY_BYTES};
+use lattice_knowledge::archive_limits::{ArchiveBudget, MAX_ENTRY_BYTES};
 use serde_json::{json, Map, Value};
 
 use super::archive_tables::check_sqlite_integrity;

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use lattice_core::graph_write::GraphWriter;
+use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 use super::ingest::{next_job_id, now_stamp, write_job};

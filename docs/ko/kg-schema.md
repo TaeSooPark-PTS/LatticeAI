@@ -5,7 +5,7 @@
 현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
-구현: `rust/lattice-core/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
+구현: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
 
 ---
 
@@ -183,7 +183,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
   같은 폴더를 다른 워크스페이스로 조용히 재할당하지 않는다.
 
 구현: 단일 진입점은 v11.6.0부터 Rust의 네이티브 ingest 문
-(`lattice-ingest` → `lattice_core::graph_write`)이며, 파일/로컬폴더/URL/
+(`lattice-ingest` → `lattice_knowledge::graph_write`)이며, 파일/로컬폴더/URL/
 브라우저 탭/텍스트를 모두 이 형태로 정규화한다. HTTP 라우트는 `lattice-ingest`에 있다. 라우트 핸들러는 `lattice-ingest-core`가 계산한 콘텐츠 해시와 추출 품질 점수를 사용한다. Python `lattice_brain/` 패키지는 15.3.0에서 제거되었다.
 
 ---
@@ -221,7 +221,7 @@ provenance(source_type, source_uri, content_hash, captured_at, modified_at,
 ## 마이그레이션 (legacy → v2)
 
 v2 이전 릴리스가 만든 `nodes` / `edges` 테이블은 자유 문자열 타입을 사용해 왔다.
-`rust/lattice-core/src/graph_write/taxonomy.rs`의 `LEGACY_EDGE_MAP`·`LEGACY_NODE_MAP`이 이를 정식 enum으로 변환한다.
+`rust/lattice-knowledge/src/graph_write/taxonomy.rs`의 `LEGACY_EDGE_MAP`·`LEGACY_NODE_MAP`이 이를 정식 enum으로 변환한다.
 
 | legacy 타입 (한글 동사) | → v2 `EdgeType` |
 |------------------------|------------------|
@@ -272,7 +272,7 @@ legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 �
 ## 임베딩
 
 - 차원: 활성 임베더가 결정(설치된 ONNX 텍스트 모델의 차원, 해시 대체는 384). `LATTICEAI_VECTOR_DIM`으로 재지정
-- 저장: SQLite `BLOB` 컬럼, 리틀 엔디언 `f32` 값 직렬화(`lattice-core::embeddings`)
+- 저장: SQLite `BLOB` 컬럼, 리틀 엔디언 `f32` 값 직렬화(`lattice-knowledge::embeddings`)
 - 검색: 기본은 정확한 코사인 재채점을 수행하는 네이티브 HNSW(`hnsw+rescore`)입니다.
   워크스페이스와 수명 주기 필터는 재채점 질의에도 적용됩니다.
   후보가 부족하거나 인덱스를 사용할 수 없으면 정밀 스캔을 사용합니다.
@@ -294,10 +294,10 @@ legacy 데이터를 v2로 백필한다. 기존 `nodes` / `edges` 테이블은 �
 
 ## 사용 (Rust)
 
-모든 그래프 쓰기는 단일 작성자 `GraphWriter`(`lattice_core::graph_write`)를
+모든 그래프 쓰기는 단일 작성자 `GraphWriter`(`lattice_knowledge::graph_write`)를
 거친다. 수집·대화·큐레이션·가져오기는 타입이 있는 메서드(`upsert_nodes`,
 `upsert_edges`, `upsert_graph_overlay`)를 호출하며, 엣지 타입은 정식
-`EdgeType`으로 정규화되고 자유 문자열은 거부된다. 읽기는 `lattice_core::read`와
+`EdgeType`으로 정규화되고 자유 문자열은 거부된다. 읽기는 `lattice_knowledge::read`와
 검색 크레이트가 담당한다. 셸에서는 호스트를 통해 같은 경로를 쓸 수 있다:
 
 ```bash
@@ -314,10 +314,10 @@ lattice-host search --port 14825 --mode keyword Aurora
 않으므로, 시나리오나 규칙이 사실로 검색되는 일은 없다:
 
 - `task_specs`, `task_spec_revisions`, `task_spec_events`: 가르친 업무 명세,
-  변경 불가 리비전, 활성화 이력(`lattice-core::task_spec`). 규칙을 만든 정정은
+  변경 불가 리비전, 활성화 이력(`lattice-knowledge::task_spec`). 규칙을 만든 정정은
   `knowledge_corrections`에 대상 종류 `task_spec`으로 기록된다.
 - `whatif_scenarios`: 입력과 계산 영수증을 포함한 ‘만약에’ 계산
-  (`lattice-core::scenario_store`).
+  (`lattice-knowledge::scenario_store`).
 - `collection_runs`: 결과 ID 해시와 기준 시점이 담긴 소유자별 컬렉션 실행 기록
   (소유자당 128건).
 

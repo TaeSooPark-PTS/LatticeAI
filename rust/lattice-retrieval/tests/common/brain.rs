@@ -9,7 +9,7 @@ use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_inference::worker::WorkerSeamClient;
 use lattice_retrieval::{brain_api, chronicle_api, evidence_api, garden_api};
 use lattice_retrieval::{command_center_api, memory_api};
-use lattice_retrieval_state::shared::BrainState;
+use lattice_search::state::shared::BrainState;
 use lattice_store::RuntimeConfig;
 use serde_json::Value;
 
@@ -98,7 +98,7 @@ impl Install {
         );
         let store = Arc::new(runtime.open_store().expect("store"));
         let blob_dir = data_dir.join("knowledge_graph_blobs");
-        let graph = lattice_core::graph_write::GraphWriter::open(Arc::clone(&store), blob_dir)
+        let graph = lattice_knowledge::graph_write::GraphWriter::open(Arc::clone(&store), blob_dir)
             .expect("graph writer");
         let brain_dir = home_dir.join(".ltcai-brain");
         let state = BrainState::new(auth, runtime, store)

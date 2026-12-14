@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use lattice_core::graph_write::types::NodeSpec;
-use lattice_core::graph_write::GraphWriter;
 use lattice_harness_api::retrieval::{RetrievalChannel, RetrievalQuery, Retriever};
+use lattice_knowledge::graph_write::types::NodeSpec;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_rag::{query_scope, GraphSource, HybridRetriever};
 use lattice_store::Store;
 use serde_json::{json, Map};
@@ -81,8 +81,8 @@ async fn another_members_private_document_never_reaches_the_harness() {
 fn a_viewer_without_a_workspace_is_scoped_to_the_default_workspace() {
     let scoped = query_scope(&RetrievalQuery::hybrid("x", 1).scoped(None, Some("a@x")));
     let allowed = scoped.allowed_workspaces.expect("scoped");
-    assert!(allowed.contains(lattice_core::DEFAULT_WORKSPACE_ID));
-    assert_eq!(lattice_core::scope_viewer(Some(&allowed)), Some("a@x"));
+    assert!(allowed.contains(lattice_knowledge::DEFAULT_WORKSPACE_ID));
+    assert_eq!(lattice_knowledge::scope_viewer(Some(&allowed)), Some("a@x"));
     assert!(scoped.include_legacy_global);
     let open = query_scope(&RetrievalQuery::hybrid("x", 1));
     assert!(open.allowed_workspaces.is_none());

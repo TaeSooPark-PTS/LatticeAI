@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
-use lattice_core::embeddings::LocalEmbeddingModel;
+use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
@@ -12,7 +12,7 @@ use crate::cloud::MinimalContext;
 use crate::cloud::{
     cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
 };
-use lattice_core::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
+use lattice_knowledge::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
 
 fn token_frame(piece: String, model: &str) -> Value {
     let mut token = OrderedMap::new();
@@ -85,7 +85,7 @@ pub(crate) async fn document_response(
         req.conversation_id.as_deref(),
         &graph_markdown,
     );
-    let footnote = lattice_retrieval_engine::format_sources_footnote(&prepared.sources());
+    let footnote = lattice_search::format_sources_footnote(&prepared.sources());
     let mut seed = trace_seed.clone();
     if let Some(object) = seed.as_object_mut() {
         if let Some(quality) = prepared.context_quality() {
@@ -265,7 +265,7 @@ pub(crate) async fn document_response(
 }
 
 pub(crate) struct CloudRetrieval<'a> {
-    pub plan: &'a lattice_retrieval_engine::query_plan::QueryPlan,
+    pub plan: &'a lattice_search::query_plan::QueryPlan,
     pub grounding_required: bool,
     pub historical: bool,
 }
@@ -286,25 +286,24 @@ pub(crate) async fn hybrid_response(
     let question = strip_cloud_prefix(&req.message).to_string();
     let viewer = effective_email.and_then(|email| state.auth.graph_viewer(email));
     let allowed = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_core::workspace_scope(Some(id), viewer.as_deref()),
+        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
         None => viewer.as_deref().map(|v| {
-            lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
     };
     let semantic_contract = state
         .read_conn()
-        .and_then(|conn| lattice_retrieval_engine::query_embed::active_semantic_contract(&conn));
-    let search_text = lattice_retrieval_engine::temporal::search_text_for(
+        .and_then(|conn| lattice_search::query_embed::active_semantic_contract(&conn));
+    let search_text = lattice_search::temporal::search_text_for(
         &retrieval.plan.standalone,
         now_secs(),
-        &lattice_retrieval_engine::temporal::TemporalRanking::from_env(),
+        &lattice_search::temporal::TemporalRanking::from_env(),
     );
-    let effective_query =
-        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_retrieval_engine::query_embed::resolve_query_embedding_with_contract(
+    let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
+    let query_embed = lattice_search::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
         &state.text_models,
         &effective_query,
@@ -338,7 +337,7 @@ pub(crate) async fn hybrid_response(
     };
     if retrieval.grounding_required
         && (minimal.node_ids.is_empty()
-            || !lattice_retrieval_engine::self_rag::assess(
+            || !lattice_search::self_rag::assess(
                 &retrieval.plan.standalone,
                 &minimal.nodes,
                 &Default::default(),
@@ -548,7 +547,7 @@ pub(crate) async fn hybrid_response(
 
 fn hybrid_context_frame(
     minimal: &MinimalContext,
-    budget: &lattice_core::cloud_budget::TokenBudget,
+    budget: &lattice_knowledge::cloud_budget::TokenBudget,
     reason: EscalationReason,
 ) -> OrderedMap {
     let mut context_frame = OrderedMap::new();

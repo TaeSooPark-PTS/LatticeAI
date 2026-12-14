@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use lattice_core::graph_write::types::{
-    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
-};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
-use lattice_core::IngestStatus;
 use lattice_inference::embedding_contract::EmbeddingIndexContract;
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_knowledge::graph_write::types::{
+    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
+};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
+use lattice_knowledge::IngestStatus;
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::enrich::{self, SeamEmbedBatch, SeamEmbedOutcome};

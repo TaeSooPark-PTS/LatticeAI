@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use fancy_regex::Regex;
-use lattice_core::embeddings::LocalEmbeddingModel;
-use lattice_retrieval_engine::context::{evidence_label, merge_query_matches};
-use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
-use lattice_retrieval_engine::mmr::{diversify, DiversityConfig};
-use lattice_retrieval_engine::query_plan::QueryPlan;
-use lattice_retrieval_engine::self_rag::is_evidence;
-use lattice_retrieval_engine::shape::context_quality_signal;
-use lattice_retrieval_engine::temporal::{
+use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_search::context::{evidence_label, merge_query_matches};
+use lattice_search::hybrid::{hybrid_search, HybridOptions};
+use lattice_search::mmr::{diversify, DiversityConfig};
+use lattice_search::query_plan::QueryPlan;
+use lattice_search::self_rag::is_evidence;
+use lattice_search::shape::context_quality_signal;
+use lattice_search::temporal::{
     ranked_hybrid_search, ranked_search, search_text_for, TemporalRanking,
 };
 use rusqlite::Connection;
@@ -166,7 +166,7 @@ pub fn build_minimal_context_with_policy_and_query(
     allowed_workspaces: Option<&BTreeSet<String>>,
     now_secs: f64,
     policy: &HybridPolicy,
-    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
+    query_embedding: Option<lattice_search::QueryVectorOverride>,
     semantic_degraded: Option<String>,
 ) -> MinimalContext {
     build_minimal_context_inner(
@@ -195,7 +195,7 @@ pub fn build_chat_minimal_context(
     allowed_workspaces: Option<&BTreeSet<String>>,
     now_secs: f64,
     policy: &HybridPolicy,
-    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
+    query_embedding: Option<lattice_search::QueryVectorOverride>,
     semantic_degraded: Option<String>,
     evidence_only: bool,
 ) -> MinimalContext {
@@ -273,7 +273,7 @@ fn build_minimal_context_inner(
     allowed_workspaces: Option<&BTreeSet<String>>,
     now_secs: f64,
     policy: Option<&HybridPolicy>,
-    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
+    query_embedding: Option<lattice_search::QueryVectorOverride>,
     semantic_degraded: Option<String>,
     chat: Option<ChatSearch<'_>>,
 ) -> MinimalContext {
@@ -301,11 +301,10 @@ fn build_minimal_context_inner(
         semantic_degraded,
         ..Default::default()
     };
-    let ranking =
-        TemporalRanking::from_env().with_scope(lattice_retrieval_engine::service::Scope {
-            allowed_workspaces: allowed_workspaces.cloned(),
-            include_legacy_global: false,
-        });
+    let ranking = TemporalRanking::from_env().with_scope(lattice_search::service::Scope {
+        allowed_workspaces: allowed_workspaces.cloned(),
+        include_legacy_global: false,
+    });
     let searched = match chat {
         Some(chat) => planned_search(conn, model, chat, &options, &ranking),
         None => ranked_hybrid_search(conn, model, &query, &options, &ranking),

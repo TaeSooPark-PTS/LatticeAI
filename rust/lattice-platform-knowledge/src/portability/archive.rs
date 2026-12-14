@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_core::archive_limits::{
+use lattice_knowledge::archive_limits::{
     check_size, ArchiveBudget, PayloadBuffer, MAX_ENTRY_BYTES, MAX_PAYLOAD_BYTES,
 };
 use lattice_pycompat::pyjson::OrderedMap;

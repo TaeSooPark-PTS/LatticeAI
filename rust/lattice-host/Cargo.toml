@@ -17,12 +17,11 @@ path = "src/main.rs"
 
 [dependencies]
 lattice-pycompat = { workspace = true }
-lattice-hnsw = { workspace = true }
+lattice-search = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-governance-core = { workspace = true }
 lattice-platform-state = { workspace = true }
-lattice-retrieval-engine = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 serde = { workspace = true }
@@ -34,12 +33,9 @@ axum = { workspace = true }
 reqwest = { workspace = true }
 # The native lanes: the gateway answers them itself out of the read-only store
 # instead of proxying them to the Python worker.
-lattice-core = { workspace = true }
-lattice-extract = { workspace = true }
-lattice-graph-integrity = { workspace = true }
+lattice-knowledge = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-retrieval = { workspace = true }
-lattice-retrieval-state = { workspace = true }
 # Mounted router factories (v11.5.0): ingestion dry runs, the background jobs
 # scheduler, and the agent safety kernel.
 lattice-ingest = { workspace = true }
@@ -77,7 +73,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_
 [dev-dependencies]
 lattice-agent-parse = { workspace = true }
 image = { workspace = true }
-lattice-retrieval-eval = { workspace = true }
+lattice-search = { workspace = true, features = ["eval"] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

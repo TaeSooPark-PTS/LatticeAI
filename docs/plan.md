@@ -32,8 +32,8 @@ The 52 members of `rust/Cargo.toml` declare 279 internal normal dependencies. Ta
 | Host and lifecycle | `lattice-host`, `lattice-gateway-core`, `lattice-supervisor` |
 | Foundations | `lattice-base`, `lattice-store`, `lattice-inference`, `lattice-content`, `lattice-code-grammar` |
 | Identity and policy | `lattice-auth`, `lattice-audit`, `lattice-governance-core` |
-| Ingest and graph | `lattice-ingest`, `lattice-ingest-core`, `lattice-extract`, `lattice-core`, `lattice-graph-integrity`, `lattice-jobs` |
-| Retrieval and knowledge APIs | `lattice-retrieval`, `lattice-retrieval-engine`, `lattice-retrieval-state`, `lattice-api-brain`, `lattice-api-memory`, `lattice-retrieval-eval`, `lattice-hnsw` |
+| Ingest and graph | `lattice-ingest`, `lattice-ingest-core`, `lattice-knowledge`, `lattice-jobs` |
+| Retrieval and knowledge APIs | `lattice-retrieval`, `lattice-search`, `lattice-api-brain`, `lattice-api-memory` |
 | Conversation and output | `lattice-chat`, `lattice-chat-core`, `lattice-render` |
 | Agent and orchestration | `lattice-agent`, `lattice-agent-parse`, `lattice-harness-api`, `lattice-harness`, `lattice-harness-support` |
 | Engines and capacity | `lattice-backends`, `lattice-model-manifest`, `lattice-engine`, `lattice-engine-sys`, `lattice-resource`, `lattice-sys` |
@@ -68,7 +68,7 @@ Distinguish the 32,000,000-byte watch limit across 37 extensions, 64 MiB parser 
 
 The release-mode nightly test used deterministic hash embeddings, ValidFrom and 40 documents with 320 queries in `datasets/rag_eval_v1.json`. For 248 answerable queries, Recall@5 was 0.985887, MRR 0.885753 and NDCG@10 0.888674. Proposed floors are 0.98, 0.88 and 0.88, with category drops capped at 0.02. Keep all 32 boundary checks leak-free and superseded exclusion at 1.0. Target contradictory-source recall of 0.93 from 0.890625 and ambiguous-query MRR of 0.80 from 0.760417.
 
-Keep grounding and abstention separate. Add a Rust runner for the ignored neural tests in `rust/lattice-retrieval-eval/tests/neural_rag_eval.rs`. Generate inputs, embeddings, candidates and reranking scores with preinstalled, verified ONNX assets. Collect 14 valid runs per setup before defining model-specific gates. Build incompatible indexes alongside the old ones and preserve keyword fallback.
+Keep grounding and abstention separate. Add a Rust runner for the ignored neural tests in `rust/lattice-search/tests/neural_rag_eval.rs`. Generate inputs, embeddings, candidates and reranking scores with preinstalled, verified ONNX assets. Collect 14 valid runs per setup before defining model-specific gates. Build incompatible indexes alongside the old ones and preserve keyword fallback.
 
 Interrupt durable runs around approvals and checkpoints. Verify ledger replay, receipts, handoff integrity, snapshots and provenance. Restore encrypted archives into clean profiles, compare graph, sidecar and ledger ownership and counts, and test rollback on corruption. Rejected memories must stay rejected.
 

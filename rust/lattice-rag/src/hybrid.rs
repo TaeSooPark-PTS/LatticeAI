@@ -7,7 +7,7 @@ use lattice_harness_api::retrieval::{
     RetrievedChunk, Retriever,
 };
 use lattice_harness_api::{BoxFuture, HarnessResult};
-use lattice_retrieval_engine::service::Scope;
+use lattice_search::service::Scope;
 
 use crate::channels::{search, DenseQuery, SearchPlan};
 use crate::chunk::{apply_token_budget, Candidate};
@@ -26,15 +26,15 @@ pub fn query_scope(query: &RetrievalQuery) -> Scope {
     let viewer = query
         .viewer
         .as_deref()
-        .and_then(lattice_core::viewer_scope::normalize_viewer);
+        .and_then(lattice_knowledge::viewer_scope::normalize_viewer);
     match (workspace, viewer) {
         (Some(id), viewer) => Scope {
-            allowed_workspaces: lattice_core::workspace_scope(Some(id), viewer.as_deref()),
+            allowed_workspaces: lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
             include_legacy_global: false,
         },
         (None, Some(viewer)) => Scope {
-            allowed_workspaces: Some(lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            allowed_workspaces: Some(lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(&viewer),
             )),
             include_legacy_global: true,

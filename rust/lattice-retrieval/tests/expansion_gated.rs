@@ -1,6 +1,6 @@
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
-use lattice_retrieval_engine::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::hybrid::{hybrid_search, HybridOptions};
+use lattice_search::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
 use rusqlite::Connection;
 use serde_json::Value;
 

@@ -8,7 +8,7 @@ use axum::Extension;
 use lattice_auth::requested_workspace;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
-use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
+use lattice_search::history::{history as read_history, HistoryScope};
 use serde_json::{json, Value};
 
 use crate::boundary::{

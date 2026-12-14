@@ -22,7 +22,7 @@ symphonia = { version = "=0.6.1", default-features = false, features = ["aac", "
 pdfium-render = { version = "=0.9.6", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 tar = "=0.4.46"
 flate2 = { workspace = true }
-lattice-extract = { workspace = true }
+lattice-knowledge = { workspace = true }
 fancy-regex = { workspace = true }
 sha1 = "=0.11.0"
 base64 = { workspace = true }

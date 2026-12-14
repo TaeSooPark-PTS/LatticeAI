@@ -328,7 +328,7 @@ Verify every item before exposing an instance to the public internet:
   `KnowledgeLifecycleState` (`active`, `superseded`, `deprecated`, `disputed`,
   `pending_verification`), and default search excludes `superseded` and
   `deprecated` nodes.
-- **Embedding contract & ingest status**: Rust (`lattice_core::embeddings`)
+- **Embedding contract & ingest status**: Rust (`lattice_knowledge::embeddings`)
   owns the `EmbeddingIndexContract` (`provider`, `model_id`,
   `model_revision`, `dimension`, `normalization`, `passage_mode`, `query_mode`,
   `index_version`, `grade`, `semantic`). When contracts diverge or an index

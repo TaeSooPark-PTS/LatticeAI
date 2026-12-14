@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use lattice_core::embeddings::LocalEmbeddingModel;
-use lattice_core::read::read_tables;
-use lattice_retrieval_engine::hybrid::HybridOptions;
-use lattice_retrieval_engine::shape::{context_quality_signal, multimodal_signal};
-use lattice_retrieval_engine::temporal::ranked_hybrid_search;
+use lattice_knowledge::embeddings::LocalEmbeddingModel;
+use lattice_knowledge::read::read_tables;
+use lattice_search::hybrid::HybridOptions;
+use lattice_search::shape::{context_quality_signal, multimodal_signal};
+use lattice_search::temporal::ranked_hybrid_search;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
@@ -43,7 +43,7 @@ pub fn build_context_quality_with_query(
     allowed_workspaces: Option<&BTreeSet<String>>,
     limit: i64,
     now_secs: f64,
-    query_embedding: Option<lattice_retrieval_engine::QueryVectorOverride>,
+    query_embedding: Option<lattice_search::QueryVectorOverride>,
     semantic_degraded: Option<String>,
 ) -> Value {
     let query = query.trim();
@@ -63,7 +63,7 @@ pub fn build_context_quality_with_query(
         semantic_degraded,
         ..Default::default()
     };
-    let ranking = lattice_retrieval_engine::temporal::TemporalRanking::from_env();
+    let ranking = lattice_search::temporal::TemporalRanking::from_env();
     match ranked_hybrid_search(conn, model, query, &options, &ranking) {
         Ok(result) => {
             let matches: Vec<Value> = result
@@ -98,10 +98,10 @@ pub fn neighbor_edges(conn: &Connection, node_id: &str) -> Vec<Value> {
     };
     let rows = statement.query_map([node_id, node_id], |row| {
         Ok(json!({
-            "from": lattice_core::read::column_json(row, "from_node")?,
-            "to": lattice_core::read::column_json(row, "to_node")?,
-            "type": lattice_core::read::column_json(row, "type")?,
-            "weight": lattice_core::read::column_json(row, "weight")?,
+            "from": lattice_knowledge::read::column_json(row, "from_node")?,
+            "to": lattice_knowledge::read::column_json(row, "to_node")?,
+            "type": lattice_knowledge::read::column_json(row, "type")?,
+            "weight": lattice_knowledge::read::column_json(row, "weight")?,
         }))
     });
     match rows {
@@ -153,23 +153,18 @@ pub fn build_graph_trace(
     let Some(conn) = conn else {
         return traceless(question, context);
     };
-    let (matches, search_error) = match lattice_retrieval_engine::keyword::search(
-        conn,
-        question,
-        limit,
-        allowed_workspaces,
-        false,
-    ) {
-        Ok(result) => (
-            result
-                .get("matches")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
-            String::new(),
-        ),
-        Err(error) => (Vec::new(), error.to_string()),
-    };
+    let (matches, search_error) =
+        match lattice_search::keyword::search(conn, question, limit, allowed_workspaces, false) {
+            Ok(result) => (
+                result
+                    .get("matches")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default(),
+                String::new(),
+            ),
+            Err(error) => (Vec::new(), error.to_string()),
+        };
 
     let mut source_files: Vec<Value> = Vec::new();
     let mut seen_sources: BTreeSet<String> = BTreeSet::new();

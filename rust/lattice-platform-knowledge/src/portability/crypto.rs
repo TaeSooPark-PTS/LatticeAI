@@ -1,4 +1,4 @@
-use lattice_core::archive_limits::{
+use lattice_knowledge::archive_limits::{
     check_size, ArchiveBudget, MAX_ENTRIES, MAX_METADATA_BYTES, MAX_PAYLOAD_BYTES,
 };
 

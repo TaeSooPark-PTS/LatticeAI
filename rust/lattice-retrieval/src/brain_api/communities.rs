@@ -5,10 +5,10 @@ use axum::response::Response;
 use serde_json::{json, Value};
 
 use super::auth_scope;
-use lattice_retrieval_engine::communities::{
+use lattice_search::communities::{
     communities_for, communities_payload, persist_communities, CommunityResult, PersistOutcome,
 };
-use lattice_retrieval_state::shared::{detail_response, now_iso, ok_json, BrainState, Query};
+use lattice_search::state::shared::{detail_response, now_iso, ok_json, BrainState, Query};
 
 pub const DEFAULT_LIMIT: usize = 64;
 pub const MAX_LIMIT: usize = 512;
@@ -100,15 +100,13 @@ pub(super) async fn brain_topic_clusters(
         Ok(pair) => pair,
         Err(response) => return response,
     };
-    let nodes: std::collections::HashMap<
-        &str,
-        &lattice_retrieval_engine::communities::CommunityNode,
-    > = result
-        .input
-        .nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n))
-        .collect();
+    let nodes: std::collections::HashMap<&str, &lattice_search::communities::CommunityNode> =
+        result
+            .input
+            .nodes
+            .iter()
+            .map(|n| (n.id.as_str(), n))
+            .collect();
     let mut chosen: Vec<_> = result
         .at_level(level)
         .filter(|s| s.member_count >= 2)

@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 
-use lattice_core::archive_limits::{MAX_ENTRIES, MAX_ENTRY_BYTES};
 use lattice_ingest_core::parse::{native_parse, ParseError};
+use lattice_knowledge::archive_limits::{MAX_ENTRIES, MAX_ENTRY_BYTES};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
@@ -113,9 +113,9 @@ async fn native_upload_folder_and_watch_do_not_call_the_parse_worker() {
         Json, Router,
     };
     use lattice_auth::{AuthConfig, AuthState};
-    use lattice_core::graph_write::GraphWriter;
     use lattice_inference::worker::WorkerSeamClient;
     use lattice_ingest::local_files_api::{self, LocalFilesState};
+    use lattice_knowledge::graph_write::GraphWriter;
     use lattice_store::{RuntimeConfig, Store};
     use serde_json::json;
     use tower::ServiceExt;

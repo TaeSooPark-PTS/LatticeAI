@@ -4,7 +4,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use serde_json::Value;
 
-use lattice_retrieval_state::shared::{
+use lattice_search::state::shared::{
     body_opt_bool, body_required_str, body_str, detail_response, json_body, ok_json, BrainState,
     Query,
 };
