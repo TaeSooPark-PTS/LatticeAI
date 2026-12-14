@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 pub const INTERVAL_ENV: &str = "LATTICEAI_JOBS_INTERVAL";
@@ -81,18 +81,16 @@ impl SchedulerConfig {
         self
     }
 
-    pub fn with_max_backoff(mut self, cap: Duration) -> Self {
+    #[cfg(test)]
+    fn with_max_backoff(mut self, cap: Duration) -> Self {
         self.max_backoff = cap;
         self
     }
 
-    pub fn with_history(mut self, history: usize) -> Self {
+    #[cfg(test)]
+    pub(super) fn with_history(mut self, history: usize) -> Self {
         self.history = history;
         self
-    }
-
-    pub fn db(&self) -> &Path {
-        &self.db_path
     }
 
     pub fn worker_url(&self, path: &str) -> String {
@@ -200,8 +198,8 @@ mod tests {
         assert_eq!(config.max_backoff, Duration::from_secs(30));
         assert_eq!(config.history, 3);
         assert_eq!(
-            config.db(),
-            Path::new("/tmp/elsewhere/knowledge_graph.sqlite")
+            config.db_path,
+            std::path::Path::new("/tmp/elsewhere/knowledge_graph.sqlite")
         );
         assert!(format!("{config:?}").contains("elsewhere"));
     }

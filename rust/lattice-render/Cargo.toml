@@ -1,4 +1,5 @@
 [package]
+description = "Document rendering and export"
 name = "lattice-render"
 version.workspace = true
 edition.workspace = true

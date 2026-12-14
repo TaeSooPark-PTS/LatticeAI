@@ -158,7 +158,7 @@ impl Runtime {
                 &ctx.transcript,
             );
             let card =
-                crate::kernel::transcript::rag_grounding::build_evidence_card(&passages, 1200);
+                crate::kernel::transcript::rag_grounding::prompt_evidence_card(&passages, 1200);
             if synthesis_scaffold.is_empty() {
                 format!("{}\n\n{card}", self.argument_brief(ctx, req))
             } else {

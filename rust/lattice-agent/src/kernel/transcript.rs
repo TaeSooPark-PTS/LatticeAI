@@ -233,6 +233,32 @@ pub fn summarize_older_step(step: &Value) -> Value {
     Value::Object(entry)
 }
 
+pub(crate) fn prompt_transcript(
+    transcript: &[Value],
+    window: usize,
+    result_chars: usize,
+) -> Vec<Value> {
+    let mut history = compact_transcript(transcript, window, result_chars);
+    for step in &mut history {
+        let Some(action) = step.get("action").and_then(Value::as_str) else {
+            continue;
+        };
+        if action.starts_with(crate::tools::catalog::MCP_PREFIX)
+            || crate::tools::native_readonly::is_readonly(action)
+            || crate::tools::host::WEB_AND_INSPECT_TOOLS.contains(&action)
+            || rag_grounding::is_evidence_tool(action)
+            || action == "run_command"
+        {
+            if let Some(result) = step.get("result").filter(|v| !v.is_null()) {
+                let guarded =
+                    lattice_text::untrusted::guard_untrusted_content(action, &result.to_string());
+                step["result"] = Value::String(guarded.framed_text);
+            }
+        }
+    }
+    history
+}
+
 pub fn compact_transcript(transcript: &[Value], window: usize, result_chars: usize) -> Vec<Value> {
     if transcript.len() <= window {
         return transcript

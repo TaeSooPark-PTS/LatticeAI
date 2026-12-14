@@ -1,4 +1,5 @@
 [package]
+description = "Retrieval and generation integration for the local host"
 name = "lattice-rag"
 version.workspace = true
 edition.workspace = true

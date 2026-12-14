@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use super::prompt::ExecutorFrame;
 use crate::kernel::state::{AgentState, SentTurn};
-use crate::kernel::transcript::{compact_transcript, summarize_older_step};
+use crate::kernel::transcript::{prompt_transcript, summarize_older_step};
 use crate::seam::worker::TurnMessage;
 
 pub const LEGACY_AGENT_LAYOUT_ENV: &str = "LATTICEAI_LEGACY_AGENT_LAYOUT";
@@ -86,7 +86,7 @@ pub fn is_action_step(step: &Value) -> bool {
 }
 
 fn compact(step: &Value, result_chars: usize) -> Value {
-    compact_transcript(std::slice::from_ref(step), 1, result_chars)
+    prompt_transcript(std::slice::from_ref(step), 1, result_chars)
         .into_iter()
         .next()
         .unwrap_or_default()

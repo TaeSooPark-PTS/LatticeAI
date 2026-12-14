@@ -1,4 +1,5 @@
 [package]
+description = "Document and browser ingestion routes and background jobs"
 name = "lattice-ingest"
 version.workspace = true
 edition.workspace = true

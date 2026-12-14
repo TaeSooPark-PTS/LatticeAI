@@ -2,10 +2,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 
-pub const QUALITY_HIGH_THRESHOLD: f64 = 0.7;
-pub const QUALITY_LOW_THRESHOLD: f64 = 0.4;
-pub const QUALITY_LOW_WARNING: &str = "추출 품질이 낮습니다 — 원문 확인을 권장합니다.";
-pub const CAPTURE_SUGGESTIONS_THIN: [&str; 3] = ["recapture", "paste_manually", "highlight_source"];
+const QUALITY_HIGH_THRESHOLD: f64 = 0.7;
+const QUALITY_LOW_THRESHOLD: f64 = 0.4;
+const QUALITY_LOW_WARNING: &str = "추출 품질이 낮습니다 — 원문 확인을 권장합니다.";
+const CAPTURE_SUGGESTIONS_THIN: [&str; 3] = ["recapture", "paste_manually", "highlight_source"];
 
 const WEB_SOURCE_TYPES: [&str; 2] = ["web_url", "browser_tab"];
 const BOILERPLATE_STRIP: &[char] = &[' ', '.', ':', '>', '|', '•', '·', '-', '–', '—', '*'];
@@ -44,17 +44,17 @@ const BOILERPLATE_LINE_MARKERS: &[&str] = &[
 const SENTENCE_MARKS: [char; 7] = ['.', '!', '?', '…', '。', '！', '？'];
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ExtractionQuality {
-    pub score: f64,
-    pub level: String,
-    pub reasons: Vec<String>,
+struct ExtractionQuality {
+    score: f64,
+    level: String,
+    reasons: Vec<String>,
 }
 
 fn round4(value: f64) -> f64 {
     (value * 10_000.0).round() / 10_000.0
 }
 
-pub fn quality_level(score: f64) -> &'static str {
+fn quality_level(score: f64) -> &'static str {
     if score >= QUALITY_HIGH_THRESHOLD {
         "high"
     } else if score >= QUALITY_LOW_THRESHOLD {
@@ -169,7 +169,7 @@ fn upstream_score(value: &Value) -> Option<f64> {
     Some(parsed.clamp(0.0, 1.0))
 }
 
-pub fn assess_extraction_quality(
+fn assess_extraction_quality(
     text: Option<&str>,
     source_type: Option<&str>,
     upstream_confidence: Option<&Value>,
@@ -253,7 +253,7 @@ fn reason_label(code: &str) -> Option<&'static str> {
     })
 }
 
-pub fn capture_quality_verdict(quality: Option<&ExtractionQuality>) -> Value {
+fn capture_quality_verdict(quality: Option<&ExtractionQuality>) -> Value {
     let Some(quality) = quality else {
         return json!({
             "status": "thin",
@@ -287,7 +287,7 @@ pub fn capture_quality_verdict(quality: Option<&ExtractionQuality>) -> Value {
     })
 }
 
-pub fn content_hash_text(text: &str) -> String {
+fn content_hash_text(text: &str) -> String {
     lattice_base::runtime::sha256_bytes(text.as_bytes())
 }
 

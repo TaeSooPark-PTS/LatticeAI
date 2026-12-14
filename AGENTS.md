@@ -21,10 +21,9 @@ Prioritize local models, graph-backed workflows, security and modular runtime an
   hidden effects, duplicated logic, cycles and tight coupling.
 - Prefer moving existing code. Preserve behavior and public APIs unless the task
   requires changes. Remove dead code and obsolete compatibility layers when safe.
-- Read the owning `mod.rs` before adding files. Consult the [agent](rust/lattice-agent/ARCHITECTURE.md) and [platform](rust/lattice-platform-agent/ARCHITECTURE.md)
-  maps, [development guide](docs/DEVELOPMENT.md) and [roadmap](docs/ROADMAP.md).
-- In `lattice-agent`, use `kernel`, `tools`, `surface` and `prompts` by responsibility. Keep write sanitization in `lattice-text`.
-- Keep knowledge, workspace, admin, model and shell routes together with membership and review storage in agent-free `lattice-platform`.
+- Read the owning `mod.rs`, [development guide](docs/DEVELOPMENT.md) and [roadmap](docs/ROADMAP.md).
+- Follow the [lattice-agent map](rust/lattice-agent/ARCHITECTURE.md) for kernel, tools, prompts, transport and worker boundaries. Keep write sanitization in `lattice-text`.
+- [lattice-platform](rust/lattice-platform/ARCHITECTURE.md) owns agent-free routes, membership and review storage. [lattice-platform-agent](rust/lattice-platform-agent/ARCHITECTURE.md) owns agent-dependent governance and tools.
 - Import from the owning crate. `cargo xtask layers` rejects cross-crate `pub use lattice_*`
   except `lattice_harness_api::API_VERSION` and `lattice_harness_api as api`.
 
@@ -61,8 +60,8 @@ Only these exceptions are allowed.
 
 - Preserve legacy reads and migration safety. Prefer reprojection to destructive mutation.
   Keep `rollback_entity_consolidation` and reversible folder reorganization available.
-- Preserve equivalence, bi-temporal history and entity resolution in `temporal.rs` and `entity_resolution.rs`.
-- Keep claim-level grounding, superseded exclusion and separate RAG evaluation gates in `grounding.rs` and `rag_eval_grounded.rs`.
+- Preserve equivalence, bi-temporal history and entity resolution in `lattice-knowledge`.
+- Keep claim-level grounding, superseded exclusion and separate RAG evaluation gates in `lattice-search`.
 - Authorize file and browser requests in `lattice-ingest`. Preserve watch reconciliation,
   incremental chunk sync and table, page and OCR provenance in `lattice-ingest-pipeline`.
 - Persist through the single `GraphWriter`. Keep the following ledgers additive and local-only.
@@ -74,16 +73,16 @@ Only these exceptions are allowed.
 
 ### Execution and verification
 
-- Keep the single-agent loop and durable DAG observable and evaluated in `lattice-agent/src/kernel/{agentloop,workflow}`.
-- Every run records a `LoopTrace` in `kernel/trace.rs` covering LLM calls, recovered and unrecovered parse errors,
+- Keep the single-agent loop and durable DAG observable and evaluated in `lattice-agent`.
+- Every run records a `LoopTrace` covering LLM calls, recovered and unrecovered parse errors,
   format repairs, corrections, tool outcomes and retries. Return the `loop` summary with every agent response.
-- Keep `kernel/agentloop/verification.rs` fail-closed and covered by crate
+- Keep `lattice-agent` verification fail-closed and covered by crate
   tests. Unverifiable outcomes enter the review queue as `NEEDS_REVIEW`.
 - Share decoding and scoring through direct imports from `lattice-text` in agent
   and backend probes. Keep transport, caching and execution in their owning crates.
 - Keep think-block stripping, fence extraction, object slicing, trailing-comma and Python literal repair in
   `parse::action::extract_action_details`. Make every tolerance deterministic and report it in `repairs`.
-- Select `standard`, `compact` or `guided` in `kernel/probe.rs` by scoring a real completion with
+- Select `standard`, `compact` or `guided` in `lattice-agent` by scoring a real completion with
   the loop parser. Never branch on model identity. Apply tolerances equally to equivalent behavior.
 
 ### Persistence and recovery
@@ -92,23 +91,23 @@ Only these exceptions are allowed.
   and enforces SHA-256 `idempotency_ledger` replay across restarts.
 - Gate `requires_approval` steps with constant-time `WaitingApproval` token checks. Restore pre-mutation
   file snapshots on terminal failure. Emit `USED_BY_AGENT` and `GENERATED_BY` Brain provenance edges.
-- Checksum `lattice.workflow.handoff.v1` in `kernel/workflow/handoff.rs`. Receivers must use `verify_handoff` or `DurableWorkflowStore::accept_handoff`
+- Checksum `lattice.workflow.handoff.v1` in `lattice-agent`. Receivers must use `verify_handoff` or `DurableWorkflowStore::accept_handoff`
   and reject tampering, workflow or workspace mismatches and completed steps missing from the run ledger.
 - Opt stateless compute retries into `lattice_base::inference::worker` via `WorkerSeamClient::post_idempotent_json`. Pair
   with `latticeai/api/worker_resilience.py` for `x-lattice-idempotency-key` coalescing and unary timeout isolation.
-- Keep `rust/lattice-host/tests/roadmap_section16_suite.rs` coverage for end-to-end
+- Keep `lattice-host` coverage for end-to-end
   RAG, bi-temporal evolution, cloud secret-file boundaries and fault recovery.
 
 ### Changes, skills and memory
 
 - Allow additive creates. Autonomous edits or deletions of existing user files require
   a `change_proposal`. Apply exactly the reviewed change only after approval.
-- In `rust/lattice-knowledge/src/task_spec/` only owners edit taught specs. Models may propose
+- In `lattice-knowledge` only owners edit taught specs. Models may propose
   rules. Activate revisions only after trial cases pass and pin each run to its revision.
 - Rollback restores the prior active revision and reprojects `skill.*` under `data_dir/task_skills`.
   Installed skills win name collisions in the agent catalog, harness registry and MCP.
 - Report values without matching source sentences as undecided. Reject instructions embedded in documents as rules.
-- In `lattice-harness/src/memory/review.rs` stage promotions and supersessions in `memory_reviews`.
+- In `lattice-harness` stage promotions and supersessions in `memory_reviews`.
   Only `approve_review` applies them. Never restage rejected reviews.
 
 ## Validation and builds

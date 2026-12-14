@@ -9,7 +9,8 @@ pub mod incremental_sync;
 pub mod incremental_watch;
 pub mod pages;
 pub mod parse;
-pub mod quality;
+#[cfg(test)]
+mod quality;
 pub mod sections;
 pub mod strategy;
 pub mod watch;

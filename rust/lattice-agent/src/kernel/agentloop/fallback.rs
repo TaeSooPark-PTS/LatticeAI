@@ -312,7 +312,8 @@ Use {{\"action\": \"final\", \"message\": \"...\"}} to finish.",
             format!(
                 "\n\nWhat this run already found (use it; do not invent \
 anything it does not say):\n{}",
-                rows.join("\n\n")
+                lattice_text::untrusted::guard_untrusted_content("findings", &rows.join("\n\n"))
+                    .framed_text
             )
         }
     }

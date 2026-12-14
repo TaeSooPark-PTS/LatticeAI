@@ -10,6 +10,7 @@ fn utc_now_iso() -> String {
     SystemClock.now_iso()
 }
 
+#[cfg(test)]
 fn encode_vector_f32(values: &[f32]) -> Vec<u8> {
     let mut out = Vec::with_capacity(values.len() * 4);
     for v in values {
@@ -62,7 +63,8 @@ pub struct EmbeddingModelSpec {
 }
 
 impl EmbeddingModelSpec {
-    pub fn is_space_compatible_with(&self, other: &Self) -> bool {
+    #[cfg(test)]
+    fn is_space_compatible_with(&self, other: &Self) -> bool {
         self.model_id == other.model_id
             && self.version == other.version
             && self.dimensions == other.dimensions
@@ -154,7 +156,8 @@ pub struct ShadowReindexJob {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ShadowEvaluationGate {
+#[cfg(test)]
+struct ShadowEvaluationGate {
     pub generation_id: String,
     pub coverage_ratio: f64,
     pub active_recall_at_5: f64,
@@ -301,7 +304,8 @@ pub fn list_embedding_models(conn: &Connection) -> Result<Vec<EmbeddingModelSpec
     Ok(rows)
 }
 
-pub fn assert_embedding_space_compatible(
+#[cfg(test)]
+fn assert_embedding_space_compatible(
     query_spec: &EmbeddingModelSpec,
     index_spec: &EmbeddingModelSpec,
 ) -> Result<(), CoreError> {
@@ -323,7 +327,8 @@ pub fn assert_embedding_space_compatible(
     Ok(())
 }
 
-pub fn start_shadow_reindex(
+#[cfg(test)]
+fn start_shadow_reindex(
     conn: &Connection,
     generation_id: &str,
     spec: &EmbeddingModelSpec,
@@ -355,7 +360,8 @@ pub fn start_shadow_reindex(
         .ok_or_else(|| CoreError::InvalidRequest("shadow job missing after upsert".to_string()))
 }
 
-pub fn write_shadow_batch(
+#[cfg(test)]
+fn write_shadow_batch(
     conn: &mut Connection,
     generation_id: &str,
     spec: &EmbeddingModelSpec,
@@ -417,7 +423,8 @@ pub fn write_shadow_batch(
         .ok_or_else(|| CoreError::InvalidRequest("shadow job missing".to_string()))
 }
 
-pub fn evaluate_shadow_generation(
+#[cfg(test)]
+fn evaluate_shadow_generation(
     conn: &Connection,
     generation_id: &str,
     active_recall_at_5: f64,
@@ -596,7 +603,7 @@ pub fn rollback_index_generation(conn: &mut Connection) -> Result<CutoverReceipt
     cutover_shadow_generation(conn, &prev)
 }
 
-pub fn load_shadow_job(
+fn load_shadow_job(
     conn: &Connection,
     generation_id: &str,
 ) -> Result<Option<ShadowReindexJob>, CoreError> {

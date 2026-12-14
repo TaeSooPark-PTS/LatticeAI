@@ -1,4 +1,5 @@
 [package]
+description = "Shared contracts for model execution, tools and sandbox capabilities"
 name = "lattice-harness-api"
 version.workspace = true
 edition.workspace = true

@@ -8,7 +8,7 @@ use crate::kernel::transcript::{
     answer_has_ungrounded_claims, answer_owes_a_count, answer_owes_a_summary, artifact_checklist,
     attributed_count, attributed_summary, complete_counted_and_summarized, complete_created_files,
     contains_ascii_word, delivered_answer, format_artifact_checklist, format_requirement_coverage,
-    request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage, truncate_strings,
+    prompt_transcript, request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage,
 };
 use crate::seam::worker::{Completion, WorkerError};
 use lattice_base::pystr::py_str;
@@ -50,8 +50,9 @@ impl Runtime {
         } else {
             None
         };
-        let verify_transcript = truncate_strings(
-            &Value::Array(ctx.transcript.clone()),
+        let verify_transcript = prompt_transcript(
+            &ctx.transcript,
+            ctx.transcript.len(),
             self.deps.transcript_budget.verify_chars,
         );
         let checklist = artifact_checklist(&ctx.transcript, &self.deps.file_create_actions);

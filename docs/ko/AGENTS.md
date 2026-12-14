@@ -18,10 +18,9 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 명시적 인터페이스, 의존성 주입, 런타임 컨텍스트, 설정 객체와 레지스트리 기반 호출을 우선합니다.
 - 담당 범위가 분명하고 테스트하기 쉬운 작은 모듈을 조합합니다. 가변 전역 상태, 숨은 부작용, 중복 로직, 순환 의존과 강한 결합을 피합니다.
 - 기존 코드를 옮기는 방식을 우선합니다. 작업상 필요한 변경 외에는 동작과 공개 API를 유지하고 안전할 때 미사용 코드와 낡은 호환 계층을 제거합니다.
-- 파일을 추가하기 전에 담당 `mod.rs`를 읽습니다. [에이전트](../../rust/lattice-agent/ARCHITECTURE.md)와 [플랫폼](../../rust/lattice-platform-agent/ARCHITECTURE.md)
-  지도, [개발 안내](DEVELOPMENT.md), [로드맵](ROADMAP.md)을 참고합니다.
-- `lattice-agent`에서는 역할에 따라 `kernel`, `tools`, `surface`, `prompts`를 사용합니다. 쓰기 내용 정제는 `lattice-text`에서 처리합니다.
-- 지식·작업 공간·관리·모델·셸 라우트와 구성원·검토 저장소는 에이전트 의존성이 없는 `lattice-platform`에서 관리합니다.
+- 담당 `mod.rs`, [개발 안내](DEVELOPMENT.md), [로드맵](ROADMAP.md)을 읽습니다.
+- 커널, 도구, 프롬프트, 전송과 워커 경계는 [lattice-agent 지도](crates/lattice-agent-ARCHITECTURE.md)를 따릅니다. 쓰기 정제는 `lattice-text`에서 처리합니다.
+- [lattice-platform](crates/lattice-platform-ARCHITECTURE.md)은 에이전트가 필요 없는 라우트와 구성원·검토 저장소를 담당합니다. [lattice-platform-agent](crates/lattice-platform-agent-ARCHITECTURE.md)는 에이전트에 의존하는 거버넌스와 도구를 담당합니다.
 - 담당 크레이트에서 직접 가져옵니다. `cargo xtask layers`는 `lattice_harness_api::API_VERSION`과
   `lattice_harness_api as api` 외의 크레이트 간 `pub use lattice_*`를 거부합니다.
 
@@ -54,8 +53,8 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 ## 지식 그래프
 
 - 기존 데이터 읽기와 마이그레이션 안전성을 유지합니다. 파괴적 변경을 피하고 재투영을 우선합니다. `rollback_entity_consolidation`과 폴더 재구성 취소 기능을 유지합니다.
-- `temporal.rs`와 `entity_resolution.rs`의 동치성, 이중 시간 이력과 엔터티 해소 불변 조건을 유지합니다.
-- `grounding.rs`와 `rag_eval_grounded.rs`에서 주장별 근거 확인, 대체된 항목 제외와 독립된 RAG 평가 게이트를 유지합니다.
+- `lattice-knowledge`의 동치성, 이중 시간 이력과 엔터티 해소 불변 조건을 유지합니다.
+- `lattice-search`에서 주장별 근거 확인, 대체된 항목 제외와 독립된 RAG 평가 게이트를 유지합니다.
 - 파일·브라우저 요청은 `lattice-ingest`에서 인가합니다. `lattice-ingest-pipeline`에서 감시 상태 조정, 청크 단위 증분 동기화와 표·페이지·OCR 출처를 유지합니다.
 - 단일 `GraphWriter`로 저장합니다. 다음 원장은 로컬에서만 추가 방식으로 관리합니다.
   - `task_specs`, `task_spec_revisions`, `task_spec_events`
@@ -66,31 +65,31 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 
 ### 실행과 검증
 
-- `lattice-agent/src/kernel/{agentloop,workflow}`의 단일 에이전트 루프와 영속 DAG를 관찰하고 평가할 수 있게 유지합니다.
-- 모든 실행은 `kernel/trace.rs`의 `LoopTrace`에 LLM 호출, 복구 여부와 관계없는 파싱 오류, 형식 복구, 교정, 도구 결과와 재시도를 기록합니다. 모든 에이전트 응답에 `loop` 요약을 반환합니다.
-- `kernel/agentloop/verification.rs`는 검증 실패 시 차단하고 크레이트 테스트로 보호합니다. 검증할 수 없는 결과는 `NEEDS_REVIEW`로 검토 대기열에 넣습니다.
+- `lattice-agent`의 단일 에이전트 루프와 영속 DAG를 관찰하고 평가할 수 있게 유지합니다.
+- 모든 실행은 `LoopTrace`에 LLM 호출, 복구 여부와 관계없는 파싱 오류, 형식 복구, 교정, 도구 결과와 재시도를 기록합니다. 모든 에이전트 응답에 `loop` 요약을 반환합니다.
+- `lattice-agent`의 검증 로직은 검증 실패 시 차단하고 크레이트 테스트로 보호합니다. 검증할 수 없는 결과는 `NEEDS_REVIEW`로 검토 대기열에 넣습니다.
 - 에이전트와 백엔드 탐침은 `lattice-text`에서 디코딩과 채점 기능을 직접 가져와 공유합니다. 전송, 캐싱과 실행은 담당 크레이트에 둡니다.
 - 사고 블록 제거, 코드 펜스 추출, 객체 분리, 후행 쉼표와 Python 리터럴 복구는 `parse::action::extract_action_details`에서 처리합니다. 모든 보정은 결정적이어야 하며 `repairs`에 기록합니다.
-- `kernel/probe.rs`에서 루프 파서로 실제 응답을 채점해 `standard`, `compact`, `guided`를 선택합니다. 모델 이름별 분기를 금지하며 동작이 같으면 같은 보정을 적용합니다.
+- `lattice-agent`에서 루프 파서로 실제 응답을 채점해 `standard`, `compact`, `guided`를 선택합니다. 모델 이름별 분기를 금지하며 동작이 같으면 같은 보정을 적용합니다.
 
 ### 영속성과 복구
 
 - `DurableWorkflowStore`는 각 단계 전후에 체크포인트를 원자적으로 저장하고 재시작 후 SHA-256 `idempotency_ledger` 재생을 강제합니다.
 - `requires_approval` 단계는 `WaitingApproval` 토큰을 상수 시간으로 검사합니다. 최종 실패 시 변경
   전 파일 스냅샷을 복원합니다. Brain에 `USED_BY_AGENT`와 `GENERATED_BY` 출처 간선을 생성합니다.
-- `kernel/workflow/handoff.rs`에서 `lattice.workflow.handoff.v1`의 체크섬을 계산합니다. 수신자는 `verify_handoff`
+- `lattice-agent`에서 `lattice.workflow.handoff.v1`의 체크섬을 계산합니다. 수신자는 `verify_handoff`
   또는 `DurableWorkflowStore::accept_handoff`로 변조, 워크플로·작업 공간 불일치와 실행 원장에 없는 완료 단계를 거부합니다.
 - 무상태 연산 재시도는 `lattice_base::inference::worker`의 `WorkerSeamClient::post_idempotent_json`으로 명시적으로 활성화합니다.
   `latticeai/api/worker_resilience.py`에서 `x-lattice-idempotency-key` 요청 병합과 단일 호출 시간 초과 격리를 함께 적용합니다.
-- `rust/lattice-host/tests/roadmap_section16_suite.rs`에서 종단 간 RAG, 이중 시간 변화, 클라우드 비밀 파일 경계와 장애 복구 검증을 유지합니다.
+- `lattice-host`에서 종단 간 RAG, 이중 시간 변화, 클라우드 비밀 파일 경계와 장애 복구 검증을 유지합니다.
 
 ### 변경, 스킬과 메모리
 
 - 새 파일 생성은 허용합니다. 기존 사용자 파일의 자동 수정·삭제에는 `change_proposal`이 필요합니다. 승인 후 검토한 변경만 그대로 적용합니다.
-- `rust/lattice-knowledge/src/task_spec/`의 학습 명세는 소유자만 수정하며 모델은 규칙만 제안합니다. 시험 사례를 통과한 개정판만 활성화하고 각 실행에 사용한 개정판을 고정합니다.
+- `lattice-knowledge`의 학습 명세는 소유자만 수정하며 모델은 규칙만 제안합니다. 시험 사례를 통과한 개정판만 활성화하고 각 실행에 사용한 개정판을 고정합니다.
 - 롤백 시 이전 활성 개정판을 복원하고 `data_dir/task_skills` 아래에 `skill.*`를 다시 투영합니다. 에이전트 카탈로그, 하네스 레지스트리와 MCP에서 이름이 겹치면 설치된 스킬을 우선합니다.
 - 일치하는 원문 문장이 없는 값은 미결로 보고합니다. 문서에 삽입된 지시는 규칙으로 채택하지 않습니다.
-- `lattice-harness/src/memory/review.rs`의 승격과 대체는 `memory_reviews`에 제안합니다. `approve_review`만 적용할 수 있으며 거부된 검토는 다시 제안하지 않습니다.
+- `lattice-harness`의 승격과 대체는 `memory_reviews`에 제안합니다. `approve_review`만 적용할 수 있으며 거부된 검토는 다시 제안하지 않습니다.
 
 ## 검증과 빌드
 

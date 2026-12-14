@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use lattice_search::hnsw::{
@@ -6,6 +7,8 @@ use lattice_search::hnsw::{
     vector_watermark, watermark_token, NativeHnswGraph, SNAPSHOT_MAGIC,
 };
 use rusqlite::Connection;
+
+static CACHE_STATS_LOCK: Mutex<()> = Mutex::new(());
 
 const DIM: usize = 32;
 const CLUSTERS: usize = 32;
@@ -139,6 +142,7 @@ fn insert(conn: &Connection, id: &str, vector: &[f32], at: &str) {
 
 #[test]
 fn cold_start_reloads_the_persisted_snapshot_instead_of_rebuilding() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 600);
     let probe: Vec<f64> = vec![1.0 / (DIM as f64).sqrt(); DIM];
@@ -174,6 +178,7 @@ fn cold_start_reloads_the_persisted_snapshot_instead_of_rebuilding() {
 
 #[test]
 fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 200);
     let probe: Vec<f64> = (0..DIM).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect();
@@ -205,6 +210,7 @@ fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
 
 #[test]
 fn a_corrupted_snapshot_is_ignored_and_rebuilt_from_vectors() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 120);
     let probe: Vec<f64> = vec![0.5; DIM];

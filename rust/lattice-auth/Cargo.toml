@@ -1,4 +1,5 @@
 [package]
+description = "Authentication, organization policy, audit logging and change proposals"
 name = "lattice-auth"
 version.workspace = true
 edition.workspace = true

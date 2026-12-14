@@ -2,14 +2,15 @@
 
 # `lattice-agent` — the domain map
 
-Six groups, one rule: **the kernel decides, the surface carries.** Every module
+Five groups in the 28-crate workspace, one rule: **the kernel decides, the surface carries.** Every module
 lives in the group that names what it is for, and every group's `mod.rs` states
 what belongs in it, what must never go in it, and its invariants. Read those
 first — this page is the index, they are the contract.
 
 ```
 surface/   HTTP in, HTTP out — and the client out to the Python compute worker
-   │       router · looproutes · runbody · worker
+   │       router · looproutes · runbody
+seam/      gateway_wire · worker
    │  calls, never decides
 kernel/    the agent loop, and every decision that can refuse
    │       agentloop/ (mod · execution/ · guided/ · planning · verification ·
@@ -24,14 +25,13 @@ kernel/    the agent loop, and every decision that can refuse
    └── tools/    what a tool does, and the ground it may do it on
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
+                 native_readonly · web · pointer · safe_io
 
 prompts/   the words the model is given when the caller supplies none
            mod (the three roles) · guided (the decomposed turns)
 ```
 
-Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
-and `tools` never import `kernel`. If a change needs an arrow pointing back up,
-the argument list is wrong, not the layering.
+The kernel calls tools through their execution interfaces. The native host consumes kernel policy types. Keep HTTP transport in the surface and keep parsing and sanitization independent of execution policy.
 
 The executor builds an `ExecutorFrame` from the active profile, session, plan, corrections and bounded transcript. The live loop renders its established text layout. The local performance example can replay the same recorded inputs and measure a multi-message layout without dispatching the actions a model predicts. Both renderers consume the same frame.
 
@@ -159,7 +159,7 @@ of three). It fires only when the request names a skill row this run actually
 offers, only before anything has executed, and only once per run; a request that
 names none leaves the choice entirely to the model, as it always did.
 
-**MCP dispatch:** `lattice_platform::mcp::dispatch_for_agent` is
+**MCP dispatch:** `lattice_platform_agent::toolsurface::mcp::dispatch_for_agent` is
 public and is the same `check_governance` `POST /mcp` runs. `resolve` still
 sends a prefixed name the run already governs through the kernel's stricter
 chain; a name the run does *not* govern reaches `PlatformCatalog::execute`,
@@ -209,7 +209,7 @@ refuses a tampered body, another workflow or workspace, or a ledger that no
 longer holds a step the checkpoint calls completed. Only the returned remaining
 steps may run next.
 
-## Public API Surface (14.1.1)
+## Public API Surface
 
 `src/lib.rs` exposes only the canonical domain groups (`kernel`, `prompts`,
 `seam`, `surface`, `tools`) and `VERSION`; parsing and write sanitization live in
@@ -217,3 +217,9 @@ steps may run next.
 and external caller imports directly from canonical paths (e.g.,
 `lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`,
 `lattice_agent::surface::looproutes`).
+
+## Run invariants
+
+Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
+
+The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.

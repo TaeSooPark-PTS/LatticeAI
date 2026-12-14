@@ -150,7 +150,8 @@ impl Runtime {
         if rows.is_empty() {
             "- (아무 도구도 실행되지 않았습니다 / no tool ran)".to_string()
         } else {
-            rows.join("\n")
+            lattice_text::untrusted::guard_untrusted_content("outcomes", &rows.join("\n"))
+                .framed_text
         }
     }
 

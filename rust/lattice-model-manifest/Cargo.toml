@@ -1,4 +1,5 @@
 [package]
+description = "Model asset manifests and verification"
 name = "lattice-model-manifest"
 version.workspace = true
 edition.workspace = true

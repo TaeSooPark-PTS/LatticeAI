@@ -1,4 +1,5 @@
 [package]
+description = "Brain, memory and search HTTP routes"
 name = "lattice-retrieval"
 version.workspace = true
 edition.workspace = true

@@ -1,4 +1,5 @@
 [package]
+description = "Agent governance, automation and tool routes"
 name = "lattice-platform-agent"
 version.workspace = true
 edition.workspace = true

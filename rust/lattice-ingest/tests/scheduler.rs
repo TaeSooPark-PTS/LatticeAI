@@ -173,11 +173,10 @@ async fn the_backoff_stops_growing_at_the_cap() {
         ..Behaviour::default()
     })
     .await;
-    let scheduler = scheduler(
-        config(&worker)
-            .with_interval(Duration::from_secs(60))
-            .with_max_backoff(Duration::from_secs(600)),
-    );
+    let scheduler = scheduler(SchedulerConfig {
+        max_backoff: Duration::from_secs(600),
+        ..config(&worker).with_interval(Duration::from_secs(60))
+    });
 
     for _ in 0..10 {
         scheduler.tick().await;
@@ -531,7 +530,11 @@ async fn posting_a_tick_runs_one_now_and_answers_with_it() {
 #[tokio::test]
 async fn the_history_ring_keeps_only_the_last_few_ticks() {
     let worker = FakeWorker::start().await;
-    let host = TestHost::start(scheduler(config(&worker).with_history(2))).await;
+    let host = TestHost::start(scheduler(SchedulerConfig {
+        history: 2,
+        ..config(&worker)
+    }))
+    .await;
     let http = client();
 
     for _ in 0..4 {

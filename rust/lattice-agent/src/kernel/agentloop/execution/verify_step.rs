@@ -7,7 +7,7 @@ impl Runtime {
         req: &RunRequest,
     ) {
         use crate::kernel::transcript::rag_grounding::{
-            abstention_message, build_evidence_card, extract_evidence_passages,
+            abstention_message, extract_evidence_passages, prompt_evidence_card,
             verify_grounded_answer, GroundingDefect,
         };
         let passages = extract_evidence_passages(&ctx.transcript);
@@ -24,7 +24,7 @@ impl Runtime {
             );
             return;
         }
-        let card = build_evidence_card(&passages, 1600);
+        let card = prompt_evidence_card(&passages, 1600);
         let defects = report
             .defects
             .iter()

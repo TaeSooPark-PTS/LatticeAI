@@ -1,4 +1,5 @@
 [package]
+description = "Conversation storage, chat orchestration and HTTP routes"
 name = "lattice-chat"
 version.workspace = true
 edition.workspace = true

@@ -11,8 +11,8 @@ tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
 notes in [`docs/releases/README.md`](releases/README.md). Crate ownership maps
-live in [`rust/lattice-agent/ARCHITECTURE.md`](../rust/lattice-agent/ARCHITECTURE.md)
-and [`rust/lattice-platform-agent/ARCHITECTURE.md`](../rust/lattice-platform-agent/ARCHITECTURE.md);
+live in [`rust/lattice-agent/ARCHITECTURE.md`](../rust/lattice-agent/ARCHITECTURE.md),
+[`rust/lattice-platform/ARCHITECTURE.md`](../rust/lattice-platform/ARCHITECTURE.md) and [`rust/lattice-platform-agent/ARCHITECTURE.md`](../rust/lattice-platform-agent/ARCHITECTURE.md);
 the contributor guide is [`docs/DEVELOPMENT.md`](DEVELOPMENT.md).
 
 Difficulty: **S** one focused change · **M** a vertical slice · **L** a
@@ -27,8 +27,8 @@ multi-part program (credentials, model harness, index format, or platform port).
 | Pure Rust `lattice-render`, PDF/AST ingest, direct HTTP LLM/embed, SIMD `LATHNSW1`, Leiden Global GraphRAG, 3D layout, SQLite `durable_workflow_runs` & `MultiAgentRunner`, outbound MCP, WS/SSE, SIEM audit, ReactFlow Studio, 16-route worker slimdown & native CLI | `15.0.0` | Completed all 8 waves of the v15.0.0 major release across Rust crates (`451` paths / `496` ops), slimmed Python worker (`20 -> 16`), desktop/Web Studio, VS Code, and Browser extensions. |
 | Native HNSW, extraction, OOXML parsing, and graph layout in Rust | `14.9.0` | Moved 10k-vector HNSW (`22.78x` p50), rule extraction (`300/300` parity), HTML/OOXML parsing (`3.27x`–`42.00x`), and 2D force-directed graph layout (`0.285 ms` warm p50) into Rust with post-scope edge truncation. |
 | Durable Run Inspector, Saved Collections, and safe archive merge | `14.9.0` | Shipped `RunInspector.tsx`/`StepTimeline.tsx` step approval/3-retry/stop/resume/`trace.v2`, `collections_api` + `SavedCollections.tsx` + `CommandPalette.tsx`, shared `CloudBudgetMeter`, folder pause/resume auditing, and `merge`-default archive import. |
-| Private documents inside a workspace | `14.7.0` | Added owner-only `visibility` (`workspace` vs `private`) across `lattice-core` (`viewer_scope.rs`, `graph_write/`), `lattice-retrieval` (BM25F/vector/graph/ingest), `lattice-ingest` (`/upload/document`), `lattice-platform` (share & admin security dashboard), and Brain ingestion UI/API. |
-| Default `LATTICEAI_VECTOR_INDEX` flip (`brute` → `hnsw`) | `14.7.0` | Verified `NativeHnswIndex` recall@10 against `datasets/rag_eval_v1.json` (`baseline=1.0000`, 5 churn rounds `0.9991..0.9963`) before flipping default from `brute` to `hnsw` across `lattice-retrieval`, `lattice-jobs`, and `lattice-platform`. |
+| Private documents inside a workspace | `14.7.0` | Added owner-only `visibility` (`workspace` vs `private`) across `lattice-knowledge` (`viewer_scope.rs`, `graph_write/`), `lattice-retrieval` (BM25F/vector/graph/ingest), `lattice-ingest` (`/upload/document`), `lattice-platform` (share & admin security dashboard), and Brain ingestion UI/API. |
+| Default `LATTICEAI_VECTOR_INDEX` flip (`brute` → `hnsw`) | `14.7.0` | Verified `NativeHnswIndex` recall@10 against `datasets/rag_eval_v1.json` (`baseline=1.0000`, 5 churn rounds `0.9991..0.9963`) before flipping default from `brute` to `hnsw` across `lattice-retrieval`, `lattice-ingest`, and `lattice-platform`. |
 | Hugging Face runtime commit `revision=` & SHA-256 verification | `14.7.0` | Completed revision pinning and SHA-256 digest verification (including LFS SHA-256) across `hf_revisions.py`, `local_models.py`, `embedding_providers/{autodetect,text}.py`, and `model_runtime/download.py` with clean unpinned override controls. |
 | Small-model (0.5B–2B) multi-source synthesis quality | `14.7.0` | Added `synthesis.rs` structured `[S1]`..`[Sn]` evidence scaffolding, coverage refinement pass, echoed-instruction/stub rejection, and fail-closed `NEEDS_REVIEW` gating for decomposed profiles with zero per-model branches. |
 | Optional LLM `refiner` for Self-Model extraction | `14.7.0` | Added opt-in `LATTICEAI_SELF_MODEL_LLM_REFINER=1` worker-backed refiner in `self_model_refiner.rs` alongside deterministic extraction, strictly proposal-first via Review Center. |
@@ -37,7 +37,7 @@ multi-part program (credentials, model harness, index format, or platform port).
 | Owner-scoped automations & real trigger scheduler | `14.5.0` / `14.6.0` | Shipped live `interval`/`brain_event` triggers, provenance trust ranking, Obsidian Vault ZIP export, and owner-scoped `brain_event` default (`owner_scope: "self"`). |
 | Self-Model & Brain Governance UI panels | `13.1.0` / `13.9.0` | Added `SelfModelPanel` plus five lazy-loaded Brain Governance panels (`IntegrityRepairPanel`, `EntityMergePanel`, `KnowledgeCorrectionsPanel`, `EmbeddingRegistryPanel`, `ClustersGapsPanel`) wired to unified `brain_api` OpenAPI types. |
 | Cooperative model download cancellation | `13.1.0` | Added end-to-end `AbortController` + HTTP `499` cancellation and byte/filename SSE progress across `InstallScreen.tsx` and `ModelsPanel.tsx`. |
-| Server-side i18n ratchet & Rust catalog | `13.0.0` | Locked all 6/6 worker routers and unified 146 Rust server messages in `lattice_core::messages` verified by `scripts/check_server_i18n.mjs`. |
+| Server-side i18n ratchet & Rust catalog | `13.0.0` | Locked all 6/6 worker routers and unified 146 Rust server messages in `lattice_base::messages` verified by `scripts/check_server_i18n.mjs`. |
 | One-click reversible folder reorganization | `13.0.0` | `reversible_reorganization.rs` and `ReviewCard.tsx` emit a one-click Undo proposal whenever a reorganization applies. |
 | Single-transaction review store mutations & durable doc sessions | `13.0.0` / `14.0.0` | Collapsed review mutations into single transactions and persisted `chat_document_sessions.json` via non-blocking `spawn_blocking`. |
 | Browser extension server-language sync | `13.1.0` | Synchronized extension UI language with the server preference instead of relying solely on browser locale. |

@@ -4,7 +4,7 @@
 
 > **상태: 참고 문서** — **v15.0.0** (2026-11-29) 기준으로 갱신된 시점별 갭 인벤토리입니다. 현재 릴리스 정본 문서가 아니므로 버전 게이트의 구속을 받지 않습니다.
 
-기준 시점: **2026-11-29**, **15.0.0 — Native Runtime, Living Studio** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
+기준 시점: **2026-11-29**, **15.0.0 — Native Runtime, Living Studio** 트리 기준. 이 문서는 [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`docs/SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), 그리고 [`docs/ko/releases/README.md`](./releases/README.md)의 `v13.0.0+` 릴리스 노트에서 추려낸 실제 잔여 엔지니어링 과제를 추적합니다. 크레이트 소유권 지도는 [`rust/lattice-agent/ARCHITECTURE.md`](../../rust/lattice-agent/ARCHITECTURE.md), [`rust/lattice-platform/ARCHITECTURE.md`](crates/lattice-platform-ARCHITECTURE.md)와 [`rust/lattice-platform-agent/ARCHITECTURE.md`](../../rust/lattice-platform-agent/ARCHITECTURE.md), 기여자 가이드는 [`docs/ko/DEVELOPMENT.md`](./DEVELOPMENT.md)를 참고하세요.
 
 난이도: **S** 집중 변경 1건 · **M** 수직 슬라이스 · **L** 복합 프로그램(자격 증명, 모델 하네스, 인덱스 포맷 또는 플랫폼 포트).
 
@@ -17,7 +17,7 @@
 | 순수 Rust `lattice-render` · PDF/AST 수집 · 직접 HTTP LLM/임베딩 · SIMD `LATHNSW1` · Leiden 글로벌 GraphRAG · 3D 레이아웃 · `durable_workflow_runs` & `MultiAgentRunner` · 아웃바운드 MCP · WS/SSE · SIEM 감사 · ReactFlow 스튜디오 · 16개 라우트 워커 경량화 & 네이티브 CLI | `15.0.0` | `lattice-host`(`451` 경로 / `496` 오퍼레이션), 10개 Rust 크레이트, Python 워커 슬림화(`20 → 16`), 데스크톱/웹 스튜디오, VS Code 및 브라우저 확장을 포함한 v15.0.0 전체 8개 워크스트림을 완료했습니다. |
 | 네이티브 Rust HNSW·추출·OOXML 파싱·그래프 레이아웃 | `14.9.0` | 1만 벡터 HNSW(`22.78x` p50), 규칙 추출(`300/300` 동등성), HTML/OOXML 파싱(`3.27x`–`42.00x`), 접근 필터 이후 엣지 상한을 적용하는 2D 그래프 레이아웃(`0.285 ms` 웜 p50)을 Rust로 전환했습니다. |
 | 내구성 실행 검사기, 저장된 컬렉션 및 안전 아카이브 병합 | `14.9.0` | `RunInspector.tsx`/`StepTimeline.tsx` 단계 승인/3회 재시도/중단/재개/`trace.v2`, `collections_api`·`SavedCollections.tsx`·`CommandPalette.tsx`, 공유 `CloudBudgetMeter`, 폴더 감시 일시중지/재개, `merge` 기본 아카이브 가져오기를 출시했습니다. |
-| 워크스페이스 내 비공개 문서 | `14.7.0` | `lattice-core`(`viewer_scope.rs`, `graph_write/`), `lattice-retrieval`, `lattice-ingest`, `lattice-platform` 및 프론트엔드 수집 UI에 소유자 전용 `visibility`(`workspace`/`private`) 규칙과 소유자 범위 ID를 적용했습니다. |
+| 워크스페이스 내 비공개 문서 | `14.7.0` | `lattice-knowledge`(`viewer_scope.rs`, `graph_write/`), `lattice-retrieval`, `lattice-ingest`, `lattice-platform` 및 프론트엔드 수집 UI에 소유자 전용 `visibility`(`workspace`/`private`) 규칙과 소유자 범위 ID를 적용했습니다. |
 | `LATTICEAI_VECTOR_INDEX` 기본값 전환 (`brute` → `hnsw`) | `14.7.0` | `datasets/rag_eval_v1.json` 기준 recall@10(`baseline=1.0000`, 5회 churn 라운드 `0.9991..0.9963`) 검증 후 기본값을 `hnsw`로 전환했습니다. |
 | Hugging Face 리비전 `revision=` 고정 및 SHA-256 무결성 검증 | `14.7.0` | `hf_revisions.py`, `local_models.py`, `embedding_providers/{autodetect,text}.py`, `download.py` 전반에 리비전 고정 및 SHA-256/LFS 검증과 미고정 리포 제어 플래그를 완결했습니다. |
 | 소형 모델(0.5B–2B) 다중 근거 합성 품질 향상 | `14.7.0` | `synthesis.rs`의 `[S1]`..`[Sn]` 구조화 근거 스캐폴드, 커버리지 보정 패스, 지시문 에코/단답 차단, fail-closed `NEEDS_REVIEW` 게이트를 모델별 분기 없이 추가했습니다. |
@@ -27,7 +27,7 @@
 | 소유자 범위 자동화 및 실시간 트리거 스케줄러 | `14.5.0` / `14.6.0` | `interval`/`brain_event` 트리거, 출처·신뢰 등급 랭킹, Obsidian 볼트 내보내기, 소유자 범위 `brain_event` 기본값을 출시했습니다. |
 | Self-Model 및 브레인 거버넌스 UI 패널 | `13.1.0` / `13.9.0` | `SelfModelPanel`과 통합 `brain_api` OpenAPI 타입에 연결된 5개 지연 로드 브레인 거버넌스 패널(`IntegrityRepairPanel`, `EntityMergePanel`, `KnowledgeCorrectionsPanel`, `EmbeddingRegistryPanel`, `ClustersGapsPanel`)을 추가했습니다. |
 | 협조적 모델 다운로드 취소 | `13.1.0` | `InstallScreen.tsx`와 `ModelsPanel.tsx`에 종단간 `AbortController` + HTTP `499` 취소와 바이트/파일명 SSE 진행률을 추가했습니다. |
-| 서버 측 i18n 래칫 및 Rust 카탈로그 | `13.0.0` | 6/6 워커 라우터를 모두 잠그고 146개 Rust 서버 메시지를 `lattice_core::messages`로 통합해 `scripts/check_server_i18n.mjs`로 검증합니다. |
+| 서버 측 i18n 래칫 및 Rust 카탈로그 | `13.0.0` | 6/6 워커 라우터를 모두 잠그고 146개 Rust 서버 메시지를 `lattice_base::messages`로 통합해 `scripts/check_server_i18n.mjs`로 검증합니다. |
 | 원클릭 되돌리기 가능한 폴더 재구성 | `13.0.0` | `reversible_reorganization.rs`와 `ReviewCard.tsx`가 폴더 정리 승인 시 원클릭 Undo 제안을 자동 생성합니다. |
 | 단일 트랜잭션 검토 저장소 변경 & 영속 문서 세션 | `13.0.0` / `14.0.0` | 검토 상태 변경을 단일 트랜잭션으로 통합하고 `chat_document_sessions.json`을 논블로킹 `spawn_blocking`으로 영속화했습니다. |
 | 브라우저 확장 서버 언어 동기화 | `13.1.0` | 브라우저 로캘에만 의존하지 않고 서버 언어 설정과 동기화하도록 개선했습니다. |
