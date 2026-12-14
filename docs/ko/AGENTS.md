@@ -91,7 +91,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - `rust/lattice-core/src/task_spec/`의 학습 명세는 소유자만 수정하며 모델은 규칙만 제안합니다. 시험 사례를 통과한 개정판만 활성화하고 각 실행에 사용한 개정판을 고정합니다.
 - 롤백 시 이전 활성 개정판을 복원하고 `data_dir/task_skills` 아래에 `skill.*`를 다시 투영합니다. 에이전트 카탈로그, 하네스 레지스트리와 MCP에서 이름이 겹치면 설치된 스킬을 우선합니다.
 - 일치하는 원문 문장이 없는 값은 미결로 보고합니다. 문서에 삽입된 지시는 규칙으로 채택하지 않습니다.
-- `lattice-memory/src/review.rs`의 승격과 대체는 `memory_reviews`에 제안합니다. `approve_review`만 적용할 수 있으며 거부된 검토는 다시 제안하지 않습니다.
+- `lattice-harness/src/memory/review.rs`의 승격과 대체는 `memory_reviews`에 제안합니다. `approve_review`만 적용할 수 있으며 거부된 검토는 다시 제안하지 않습니다.
 
 ## 검증과 빌드
 

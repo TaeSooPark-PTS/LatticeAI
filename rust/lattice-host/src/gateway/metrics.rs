@@ -294,7 +294,7 @@ async fn observe(
         let guard = ActiveStream::new(&metrics.sse);
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
-        let (sink, stream) = lattice_chat_core::stream::frame_channel();
+        let (sink, stream) = lattice_chat::stream::frame_channel();
         lattice_resource::tasks::spawn("host.metrics_stream", async move {
             let _guard = guard;
             loop {
@@ -419,9 +419,9 @@ fn render_exec_scopes(out: &mut String, counts: super::exec_layer::ExecScopeCoun
 
 fn render_inference_path(
     out: &mut String,
-    selected: lattice_gateway_core::settings::InferencePath,
+    selected: crate::worker_gateway::settings::InferencePath,
 ) {
-    use lattice_gateway_core::settings::InferencePath;
+    use crate::worker_gateway::settings::InferencePath;
     out.push_str("# TYPE lattice_inference_path gauge\n");
     for path in [
         InferencePath::Gateway,
@@ -470,7 +470,7 @@ mod tests {
     use tokio::time::{sleep, timeout, Duration};
 
     use crate::gateway::StatusProvider;
-    use lattice_supervisor::WorkerStatus;
+    use crate::supervisor::WorkerStatus;
 
     struct IdleWorker;
 
@@ -577,7 +577,7 @@ mod tests {
         let mut out = String::new();
         render_inference_path(
             &mut out,
-            lattice_gateway_core::settings::InferencePath::LegacyDirect,
+            crate::worker_gateway::settings::InferencePath::LegacyDirect,
         );
         assert_eq!(
             out,
@@ -621,7 +621,7 @@ mod tests {
         let app = Router::new().route(
             "/host/status",
             get(|| async {
-                let (sink, stream) = lattice_chat_core::stream::frame_channel();
+                let (sink, stream) = lattice_chat::stream::frame_channel();
                 tokio::spawn(async move {
                     sink.send("data: active\n\n").await;
                     sink.closed().await;

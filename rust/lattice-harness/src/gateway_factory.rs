@@ -7,7 +7,7 @@ use lattice_harness_api::model::{
 };
 use lattice_harness_api::HarnessResult;
 
-use crate::gateway::{GatewayMetadata, InferenceGateway};
+use crate::model_gateway::{GatewayMetadata, InferenceGateway};
 
 pub struct SingleBackendRouter {
     backend: Arc<dyn ModelBackend>,

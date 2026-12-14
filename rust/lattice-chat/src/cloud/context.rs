@@ -15,10 +15,8 @@ use lattice_retrieval_engine::temporal::{
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use lattice_chat_core::boundary::{
-    blocked_reason, blocked_reason_for_policy, HybridPolicy, NetworkMode,
-};
-use lattice_chat_core::pyvalue::{field, text as py_text};
+use crate::boundary::{blocked_reason, blocked_reason_for_policy, HybridPolicy, NetworkMode};
+use crate::pyvalue::{field, text as py_text};
 
 const PREFERRED_TYPES: [&str; 8] = [
     "Decision", "Concept", "Task", "Document", "File", "CodeFile", "Person", "Feature",

@@ -1,5 +1,5 @@
 use super::*;
-use lattice_supervisor::status::WorkerStatus;
+use crate::supervisor::status::WorkerStatus;
 
 struct Stub;
 

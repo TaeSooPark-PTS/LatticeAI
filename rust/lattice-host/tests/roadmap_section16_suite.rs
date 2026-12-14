@@ -11,9 +11,9 @@ use lattice_agent::kernel::workflow::{
     DurableWorkflowStore, StepExecOutput, WorkflowAdvanceOutcome, WorkflowSpec, WorkflowStatus,
     WorkflowStepSpec,
 };
+use lattice_chat::boundary::{HybridPolicy, NetworkMode};
 use lattice_chat::cloud::build_minimal_context_with_policy;
-use lattice_chat_core::boundary::{HybridPolicy, NetworkMode};
-use lattice_chat_core::cloud::{ingest_expansion, plan_kg_expansion_rich, CloudTurnResult};
+use lattice_chat::cloud::{ingest_expansion, plan_kg_expansion_rich, CloudTurnResult};
 use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_core::entity_resolution::{apply_entity_consolidation, EntityAliasBook};
 use lattice_core::graph_write::types::{EdgeSpec, IngestContentRequest, NodeSpec};

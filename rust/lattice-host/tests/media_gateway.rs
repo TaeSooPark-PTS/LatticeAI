@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use common::{client, FixedProvider, TestGateway};
 use lattice_auth::{stable_user_id, Users};
-use lattice_gateway_core::settings::HarnessSettings;
 use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::security::{PolicyEngine, SecretStore};
@@ -15,6 +14,7 @@ use lattice_host::gateway::harness::media_runtime::{MediaRuntime, OnnxMediaLoade
 use lattice_host::gateway::harness::setup_jobs::SetupJobs;
 use lattice_host::gateway::harness::HarnessRuntime;
 use lattice_host::gateway::onedoor::OneDoorState;
+use lattice_host::worker_gateway::settings::HarnessSettings;
 use lattice_host::GatewayState;
 use lattice_ipc::MemorySecretStore;
 use lattice_rag::onnx::fixture_media::MediaFixture;

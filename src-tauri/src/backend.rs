@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use lattice_host::gateway::discovery::{self, Publication};
 use lattice_host::gateway::{bind_loopback, mounts, serve_gateway, GatewayState};
-use lattice_supervisor::{
+use lattice_host::supervisor::{
     proxy_client, EnvOverlayProbe, HostProbe, Supervisor, SupervisorConfig, SystemProbe,
     WorkerMode, WorkerStatus,
 };
@@ -167,7 +167,7 @@ fn resolve_worker_python(probe: &dyn HostProbe) -> Option<String> {
             return Some(pinned);
         }
     }
-    let candidates = lattice_supervisor::command::python_candidates(probe);
+    let candidates = lattice_host::supervisor::command::python_candidates(probe);
     if bundled_worker_present(probe) {
         return candidates
             .iter()

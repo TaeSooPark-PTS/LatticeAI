@@ -8,6 +8,8 @@ use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
+use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
+use crate::contracts::ChatRequest;
 use crate::documents;
 use crate::graph::{
     build_context_quality_with_query, build_graph_trace, QUALITY_LIMIT, TRACE_LIMIT,
@@ -15,12 +17,10 @@ use crate::graph::{
 use crate::helpers::{assess_answer_grounding, detect_language, language_hint};
 use crate::history::json_body;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use lattice_chat_core::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::sse::{data_frame, stream_response, DONE};
-use lattice_chat_core::stream::frame_channel;
-use lattice_chat_core::worker::{ChatLayout, ChatWorker, FrameReader, LlmFrame};
+use crate::stream::frame_channel;
+use crate::worker::{ChatLayout, ChatWorker, FrameReader, LlmFrame};
 
 use super::abstain::{abstention_response, local_only_evidence_message};
 use super::answers::{document_response, hybrid_response, persist_answer, CloudRetrieval};
@@ -294,7 +294,7 @@ pub(crate) async fn run_model_turn(
         workspace_id.as_deref(),
     );
     if mode == NetworkMode::CloudAllowed {
-        let policy = lattice_chat_core::boundary::resolve_hybrid_policy(
+        let policy = crate::boundary::resolve_hybrid_policy(
             &state.config.data_dir,
             effective_email.as_deref(),
             workspace_id.as_deref(),
@@ -303,7 +303,7 @@ pub(crate) async fn run_model_turn(
             .get("nodes")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        if let Some(reason) = lattice_chat_core::boundary::escalation_reason(
+        if let Some(reason) = crate::boundary::escalation_reason(
             policy.escalation,
             model_id.is_empty(),
             matched_nodes,

@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use lattice_agent::kernel::policy::ToolPolicy;
 use lattice_harness_api::tool::{SideEffect, SurfaceProjection, ToolSurface};
-use lattice_harness_support::native::native_descriptor;
-use lattice_harness_support::registry::EXCLUDED_NATIVE_TOOLS;
 use lattice_host::gateway::agent_bind::product_policy_table;
+use lattice_host::harness_support::native::native_descriptor;
+use lattice_host::harness_support::registry::EXCLUDED_NATIVE_TOOLS;
 use lattice_platform_agent::toolsurface::mcp::{native_projection, skill_projection, NATIVE_TOOLS};
 use serde_json::{json, Value};
 

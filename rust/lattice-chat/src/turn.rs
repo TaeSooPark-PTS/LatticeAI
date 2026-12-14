@@ -12,8 +12,8 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::intents::HistoryMeta;
+use crate::redact::redact_for_role;
 use crate::state::ChatState;
-use lattice_chat_core::redact::redact_for_role;
 
 const PIPELINE_NAME: &str = "unified-ingestion";
 const SOURCE_TYPE: &str = "chat_message";

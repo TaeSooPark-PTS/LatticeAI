@@ -1788,49 +1788,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-api-brain"
-version = "15.8.0"
-dependencies = [
- "axum",
- "fancy-regex 0.20.2",
- "lattice-base",
- "lattice-core",
- "lattice-extract",
- "lattice-graph-integrity",
- "lattice-pycompat",
- "lattice-render",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "lattice-api-memory"
-version = "15.8.0"
-dependencies = [
- "axum",
- "fancy-regex 0.20.2",
- "lattice-base",
- "lattice-core",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
- "lattice-store",
- "rusqlite",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "lattice-audit"
 version = "15.8.0"
 dependencies = [
@@ -1951,15 +1908,16 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "fancy-regex 0.20.2",
+ "futures-core",
  "lattice-agent",
  "lattice-agent-parse",
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-chat-core",
  "lattice-content",
  "lattice-core",
  "lattice-extract",
+ "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
@@ -1973,28 +1931,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "lattice-chat-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "bytes",
- "fancy-regex 0.20.2",
- "futures-core",
- "lattice-auth",
- "lattice-base",
- "lattice-harness",
- "lattice-harness-api",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-resource",
- "reqwest",
- "serde_json",
  "tempfile",
  "tokio",
  "tracing",
@@ -2097,35 +2033,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-gateway-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "futures-core",
- "http-body",
- "lattice-agent",
- "lattice-auth",
- "lattice-backends",
- "lattice-base",
- "lattice-computer",
- "lattice-extract",
- "lattice-governance-core",
- "lattice-harness",
- "lattice-harness-api",
- "lattice-ingest-core",
- "lattice-resource",
- "lattice-retrieval-engine",
- "lattice-sys",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
-]
-
-[[package]]
 name = "lattice-governance-core"
 version = "15.8.0"
 dependencies = [
@@ -2154,9 +2061,11 @@ dependencies = [
  "lattice-base",
  "lattice-governance-core",
  "lattice-harness-api",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
  "tracing",
 ]
@@ -2167,23 +2076,6 @@ version = "15.8.0"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "lattice-harness-support"
-version = "15.8.0"
-dependencies = [
- "lattice-agent",
- "lattice-base",
- "lattice-harness",
- "lattice-harness-api",
- "lattice-ipc",
- "lattice-resource",
- "lattice-store",
- "lattice-sys",
- "serde_json",
- "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2203,32 +2095,29 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "futures-core",
+ "getrandom 0.4.3",
+ "http-body",
  "image",
  "lattice-agent",
- "lattice-api-brain",
- "lattice-api-memory",
+ "lattice-agent-parse",
  "lattice-audit",
  "lattice-auth",
  "lattice-backends",
  "lattice-base",
  "lattice-chat",
- "lattice-chat-core",
  "lattice-computer",
  "lattice-core",
  "lattice-extract",
- "lattice-gateway-core",
  "lattice-governance-core",
  "lattice-graph-integrity",
  "lattice-harness",
  "lattice-harness-api",
- "lattice-harness-support",
  "lattice-hnsw",
  "lattice-inference",
  "lattice-ingest",
  "lattice-ingest-core",
  "lattice-ipc",
  "lattice-ipc-proto",
- "lattice-memory",
  "lattice-platform-agent",
  "lattice-platform-core",
  "lattice-platform-knowledge",
@@ -2242,7 +2131,8 @@ dependencies = [
  "lattice-retrieval-state",
  "lattice-sandbox",
  "lattice-store",
- "lattice-supervisor",
+ "lattice-sys",
+ "libc",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2351,20 +2241,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "lattice-memory"
-version = "15.8.0"
-dependencies = [
- "lattice-harness",
- "lattice-harness-api",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2561,15 +2437,16 @@ name = "lattice-retrieval"
 version = "15.8.0"
 dependencies = [
  "axum",
- "lattice-api-brain",
- "lattice-api-memory",
+ "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
  "lattice-core",
  "lattice-extract",
+ "lattice-graph-integrity",
  "lattice-hnsw",
  "lattice-inference",
  "lattice-pycompat",
+ "lattice-render",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
  "lattice-store",
@@ -2665,23 +2542,6 @@ dependencies = [
  "rusqlite",
  "tempfile",
  "tokio",
-]
-
-[[package]]
-name = "lattice-supervisor"
-version = "15.8.0"
-dependencies = [
- "axum",
- "getrandom 0.4.3",
- "lattice-harness-api",
- "lattice-inference",
- "libc",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

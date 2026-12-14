@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use lattice_audit::audit::{append_audit_event, audit_log_path};
 use lattice_auth::AuthAuditSink;
+use lattice_chat::cloud::{EgressAudit, ReviewSink};
 use lattice_chat::AuditSink;
-use lattice_chat_core::cloud::{EgressAudit, ReviewSink};
 use lattice_governance_core::proposals::{NewReviewItem, ProposalStore};
 use serde_json::{json, Value};
 

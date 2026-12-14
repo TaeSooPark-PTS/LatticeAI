@@ -29,23 +29,16 @@
     "lattice-ingest": { "layer": "L3", "enforce": true },
     "lattice-ingest-core": { "layer": "L2", "enforce": true },
     "lattice-ipc": { "layer": "L2", "enforce": true },
-    "lattice-memory": { "layer": "L2", "enforce": true },
     "lattice-rag": { "layer": "L3", "enforce": true },
     "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
     "lattice-retrieval-state": { "layer": "L2", "enforce": true },
-    "lattice-api-brain": { "layer": "L3", "enforce": true },
-    "lattice-api-memory": { "layer": "L3", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
     "lattice-platform-agent": { "layer": "L3", "enforce": true },
     "lattice-platform-core": { "layer": "L3", "enforce": true },
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
-    "lattice-chat-core": { "layer": "L2", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
-    "lattice-gateway-core": { "layer": "L3", "enforce": true },
-    "lattice-supervisor": { "layer": "L3", "enforce": true },
-    "lattice-harness-support": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
     "lattice-bench": { "layer": "Dev", "enforce": true },
     "lattice-retrieval-eval": { "layer": "Dev", "enforce": true },
@@ -78,11 +71,6 @@
       "reason": "computer integration tests use harness runtime helpers"
     },
     {
-      "from": "lattice-memory",
-      "to": "lattice-harness",
-      "reason": "memory integration tests use harness runtime helpers"
-    },
-    {
       "from": "lattice-sandbox",
       "to": "lattice-harness",
       "reason": "sandbox integration tests use harness runtime helpers"
@@ -101,21 +89,6 @@
       "from": "lattice-platform-agent",
       "to": "lattice-platform-knowledge",
       "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
-    },
-    {
-      "from": "lattice-retrieval",
-      "to": "lattice-api-memory",
-      "reason": "integration parity tests exercise memory and command center routes alongside search and knowledge graph surfaces"
-    },
-    {
-      "from": "lattice-retrieval",
-      "to": "lattice-api-brain",
-      "reason": "integration parity tests exercise brain, chronicle, garden, and evidence routes alongside memory and command center surfaces"
-    },
-    {
-      "from": "lattice-chat-core",
-      "to": "lattice-harness",
-      "reason": "unit tests route chat turns and cloud providers through GatewayFactory"
     },
     {
       "from": "lattice-graph-integrity",

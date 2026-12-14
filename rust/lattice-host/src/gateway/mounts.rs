@@ -195,7 +195,7 @@ mod tests {
     fn a_scheduler_is_built_stopped() {
         let scheduler = scheduler(
             "http://127.0.0.1:4825/",
-            lattice_supervisor::http_client().expect("client"),
+            crate::supervisor::http_client().expect("client"),
         );
         assert!(!scheduler.is_running(), "mounting is not starting");
         assert_eq!(scheduler.config().worker_origin, "http://127.0.0.1:4825");
@@ -206,7 +206,7 @@ mod tests {
             runs_dir: dir.join("rust_agent_runs"),
             ..agent_loop_config(
                 "http://127.0.0.1:1",
-                lattice_supervisor::http_client().expect("client"),
+                crate::supervisor::http_client().expect("client"),
                 Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
                     dir.join("proposals"),
                 )),
@@ -227,7 +227,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let config = agent_loop_config(
             "http://127.0.0.1:4899",
-            lattice_supervisor::http_client().expect("client"),
+            crate::supervisor::http_client().expect("client"),
             Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
                 dir.path(),
             )),
@@ -249,7 +249,7 @@ mod tests {
         ));
         let config = agent_loop_config(
             "http://127.0.0.1:4899",
-            lattice_supervisor::http_client().expect("client"),
+            crate::supervisor::http_client().expect("client"),
             store.clone(),
         );
         let bound = config
@@ -267,7 +267,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let jobs = scheduler(
             "http://127.0.0.1:1",
-            lattice_supervisor::http_client().expect("client"),
+            crate::supervisor::http_client().expect("client"),
         );
         let _router = native_router(
             dir.path().join("knowledge_graph.sqlite"),

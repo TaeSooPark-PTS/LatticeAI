@@ -8,7 +8,7 @@ use lattice_retrieval_engine::temporal::ranked_hybrid_search;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
-use lattice_chat_core::pyvalue::field;
+use crate::pyvalue::field;
 
 pub const TRACE_LIMIT: i64 = 8;
 const EDGE_SEED_MATCHES: usize = 5;

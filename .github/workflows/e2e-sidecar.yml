@@ -51,7 +51,7 @@ jobs:
           fi
           echo "Changed files:"
           echo "$changed"
-          if grep -E '^(rust/(lattice-(host|supervisor|gateway[^/]*|inference|auth|ingest[^/]*|retrieval[^/]*|chat[^/]*|api-(brain|memory)|platform[^/]*|pycompat)/|fixtures/worker_allowlist\.json$|Cargo\.(toml|lock)$)|latticeai/|tests/.*(mlx|worker|allowlist)|frontend/|playwright\.e2e\.config\.js$|scripts/run_sidecar_e2e\.mjs$|scripts/check_ubuntu_runner_compat\.mjs$|\.github/actions/setup-chromium/|\.github/workflows/e2e-sidecar\.yml$)' <<< "$changed" >/dev/null; then
+          if grep -E '^(rust/(lattice-(host|inference|auth|ingest[^/]*|retrieval[^/]*|chat[^/]*|platform[^/]*|pycompat)/|fixtures/worker_allowlist\.json$|Cargo\.(toml|lock)$)|latticeai/|tests/.*(mlx|worker|allowlist)|frontend/|playwright\.e2e\.config\.js$|scripts/run_sidecar_e2e\.mjs$|scripts/check_ubuntu_runner_compat\.mjs$|\.github/actions/setup-chromium/|\.github/workflows/e2e-sidecar\.yml$)' <<< "$changed" >/dev/null; then
             echo "Relevant sidecar/frontend paths changed; running E2E."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else

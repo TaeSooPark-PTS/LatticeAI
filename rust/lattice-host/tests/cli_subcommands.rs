@@ -8,7 +8,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lattice_host::gateway::{serve_gateway, GatewayState, StatusProvider};
-use lattice_supervisor::WorkerStatus;
+use lattice_host::supervisor::WorkerStatus;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;

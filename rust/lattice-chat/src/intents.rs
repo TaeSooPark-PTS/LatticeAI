@@ -12,11 +12,11 @@ use lattice_core::graph_write::types::{IngestionRecord, SuppliedVector};
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
+use crate::contracts::ChatRequest;
 use crate::helpers::{file_action_target, format_network_status};
 use crate::history::{clear_all, clear_conversation, history_scope, json_body};
+use crate::sse::{single_text_stream, stream_response};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::sse::{single_text_stream, stream_response};
 
 pub(crate) const PREVIEWABLE: &[&str] = &[
     ".css",

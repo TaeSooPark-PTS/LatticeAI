@@ -73,7 +73,8 @@ fn stop_worker<R: tauri::Runtime, M: Manager<R>>(manager: &M) {
 }
 
 fn main() {
-    let home = lattice_supervisor::worker_env::ltcai_home(&lattice_supervisor::SystemProbe);
+    let home =
+        lattice_host::supervisor::worker_env::ltcai_home(&lattice_host::supervisor::SystemProbe);
     let _ = lattice_host::logging::init(lattice_host::logging::log_dir(home.as_deref()).as_deref());
     let shell = match DesktopBackend::resolve() {
         Ok(shell) => Arc::new(shell),

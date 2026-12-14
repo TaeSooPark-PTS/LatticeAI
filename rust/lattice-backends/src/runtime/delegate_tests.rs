@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::routing::post;
-use lattice_harness::gateway::InferenceGateway;
+use lattice_harness::model_gateway::InferenceGateway;
 use lattice_harness_api::model::{ModelBackend, ModelRouter};
 use serde_json::{json, Value};
 

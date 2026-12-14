@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use lattice_api_brain::{brain_api, chronicle_api, evidence_api, garden_api};
-use lattice_api_memory::{command_center_api, memory_api};
 use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_inference::worker::WorkerSeamClient;
+use lattice_retrieval::{brain_api, chronicle_api, evidence_api, garden_api};
+use lattice_retrieval::{command_center_api, memory_api};
 use lattice_retrieval_state::shared::BrainState;
 use lattice_store::RuntimeConfig;
 use serde_json::Value;

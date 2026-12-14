@@ -3,6 +3,7 @@ use std::sync::{Arc, OnceLock};
 
 use lattice_computer::{AtomicKillSwitch, ComputerUse};
 use lattice_harness::computer::ComputerUseDriver;
+use lattice_harness::memory::SqliteMemoryStore;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness::sandbox::GovernedSandbox;
 use lattice_harness_api::code::{
@@ -17,7 +18,6 @@ use lattice_harness_api::security::{
     PolicyEngine, ProcessRole,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
-use lattice_memory::SqliteMemoryStore;
 use lattice_rag::TreeSitterCodeGraph;
 use lattice_sandbox::{
     platform_executor, FsPatchApplier, PlatformExecutor, SandboxConfig, TreeSitterGate,

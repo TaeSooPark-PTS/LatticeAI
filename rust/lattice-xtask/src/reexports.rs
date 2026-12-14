@@ -158,9 +158,9 @@ mod tests {
 
     #[test]
     fn descends_into_inline_modules() {
-        let source = "mod outer { pub mod inner { pub use lattice_chat_core::cloud; } }";
+        let source = "mod outer { pub mod inner { pub use lattice_harness::sandbox; } }";
         let found = cross_crate_reexports(source, "lattice_chat").expect("parses");
-        assert_eq!(found, vec!["lattice_chat_core::cloud".to_string()]);
+        assert_eq!(found, vec!["lattice_harness::sandbox".to_string()]);
     }
 
     #[test]

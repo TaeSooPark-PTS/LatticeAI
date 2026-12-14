@@ -18,8 +18,8 @@ use super::media_runtime::MediaRuntime;
 use super::retrieval_models::RetrievalModels;
 use super::run::refuse;
 use super::HarnessRuntime;
-use lattice_gateway_core::runtime_api::NativeRuntime;
-use lattice_supervisor::Supervisor;
+use crate::supervisor::Supervisor;
+use crate::worker_gateway::runtime_api::NativeRuntime;
 
 const RETRIEVAL_EMBED_ESTIMATE_BYTES: u64 = 380 * 1024 * 1024;
 const RETRIEVAL_VISION_ESTIMATE_BYTES: u64 = 520 * 1024 * 1024;
