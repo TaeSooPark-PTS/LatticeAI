@@ -289,6 +289,7 @@ pub struct ModelRuntime {
     inference_events: Arc<delegate::RecentInferenceEvents>,
     inference_runs: std::sync::atomic::AtomicU64,
     coverage: lattice_harness_api::coverage::GatewayCoverage,
+    engine_ledger: std::sync::OnceLock<Arc<lattice_base::resource::MemoryLedger>>,
     resource_port: std::sync::OnceLock<Arc<dyn lattice_harness_api::exec::ResourcePort>>,
     cpu_governor: std::sync::OnceLock<Arc<lattice_base::resource::CpuGovernor>>,
     model_metadata: std::sync::Mutex<std::collections::BTreeMap<String, LoadedModelMetadata>>,
@@ -321,6 +322,7 @@ impl ModelRuntime {
             inference_events: Arc::default(),
             inference_runs: std::sync::atomic::AtomicU64::new(0),
             coverage: lattice_harness_api::coverage::GatewayCoverage::default(),
+            engine_ledger: Default::default(),
             resource_port: std::sync::OnceLock::new(),
             cpu_governor: std::sync::OnceLock::new(),
             model_metadata: std::sync::Mutex::new(std::collections::BTreeMap::new()),
@@ -349,6 +351,9 @@ impl ModelRuntime {
             .map(|(_, v)| v.clone())
     }
 
+    pub fn install_engine_ledger(&self, ledger: Arc<lattice_base::resource::MemoryLedger>) {
+        let _ = self.engine_ledger.set(ledger);
+    }
     pub fn install_resource_port(
         &self,
         port: Arc<dyn lattice_harness_api::exec::ResourcePort>,
@@ -410,6 +415,8 @@ impl ModelRuntime {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
                 let _ = self.mlx.unload(&id).await;
             }
+            #[cfg(unix)]
+            Some(LoadedModel::Native(engine)) => process_released = engine.shutdown().await,
             Some(LoadedModel::Remote { provider, .. }) => {
                 process_released = self.release_single_model_server(&provider).await;
             }
@@ -444,6 +451,10 @@ impl ModelRuntime {
             match model {
                 LoadedModel::Mlx { model_id, .. } => {
                     let _ = self.mlx.unload(&model_id).await;
+                }
+                #[cfg(unix)]
+                LoadedModel::Native(engine) => {
+                    engine.shutdown().await;
                 }
                 LoadedModel::Remote { provider, .. } => providers.push(provider),
             }
@@ -571,6 +582,8 @@ impl ModelRuntime {
         let raw = match (routed, model) {
             (Some(text), _) => text,
             (None, model) => match model {
+                #[cfg(unix)]
+                LoadedModel::Native(engine) => engine.complete(Self::turn(request)).await?,
                 LoadedModel::Remote {
                     model, endpoint, ..
                 } => {
@@ -647,6 +660,11 @@ impl ModelRuntime {
                 .await
         } else {
             match model {
+                #[cfg(unix)]
+                LoadedModel::Native(engine) => {
+                    forward(engine.complete(Self::turn(request)).await?);
+                    Ok(())
+                }
                 LoadedModel::Remote {
                     model, endpoint, ..
                 } => {

@@ -5,9 +5,9 @@ mod native_tests {
 
     use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
     use lattice_engine::sidecar::serve_stream_with_native;
-    use lattice_ipc_proto::engine::{EngineClient, EngineCommand, EngineReply};
     use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
     use lattice_harness_api::model::SamplingParams;
+    use lattice_ipc_proto::engine::{EngineClient, EngineCommand, EngineReply};
 
     fn assets_required() -> bool {
         std::env::var_os("LATTICEAI_REQUIRE_NATIVE_PARITY").is_some_and(|value| value == "1")
@@ -134,6 +134,7 @@ mod native_tests {
                 .call(EngineCommand::Tokenize {
                     text: "The capital of France is".into(),
                     add_special: true,
+                    parse_special: false,
                 })
                 .await
                 .expect("tokenize")

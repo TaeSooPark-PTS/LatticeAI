@@ -50,6 +50,16 @@ impl InferenceGovernor {
         request: GenerationRequest,
         sink: Option<Arc<dyn TokenSink>>,
     ) -> HarnessResult<GenerationResponse> {
+        self.generate_inner(ctx, backend, request, sink, None).await
+    }
+    async fn generate_inner(
+        &self,
+        ctx: &ExecContext,
+        backend: &dyn ModelBackend,
+        request: GenerationRequest,
+        sink: Option<Arc<dyn TokenSink>>,
+        attempt: Option<&mut lattice_harness_api::model_kv::KvAttempt<'_>>,
+    ) -> HarnessResult<GenerationResponse> {
         ctx.check()?;
         let profile = backend.profile();
         let input = prompt_tokens(&request);
@@ -87,11 +97,17 @@ impl InferenceGovernor {
                 None => std::future::pending::<()>().await,
             }
         };
+        let decode = async {
+            match attempt {
+                Some(attempt) => backend.generate_kv(request, attempt).await,
+                None => backend.generate(request, sink).await,
+            }
+        };
         let response = tokio::select! {
             biased;
-            _=ctx.cancelled()=>return Err(HarnessError::Cancelled{reason:"inference cancelled".into()}),
+            _ = ctx.cancelled() => return Err(HarnessError::Cancelled{reason:"inference cancelled".into()}),
             _ = expiry => return Err(HarnessError::Timeout { operation: ctx.ids().label.clone(), millis: ctx.budget().wall_deadline_ms() }),
-            result=backend.generate(request,sink)=>result?,
+            result = decode => result?,
         };
         let used = if response.usage.input == 0 && response.usage.output == 0 {
             input.saturating_add(estimate(&response.text))
@@ -113,15 +129,8 @@ pub(super) struct GovernedBackend<'a> {
     pub governor: &'a InferenceGovernor,
 }
 
-impl ModelBackend for GovernedBackend<'_> {
-    fn profile(&self) -> ModelCapabilityProfile {
-        self.inner.profile()
-    }
-    fn generate<'a>(
-        &'a self,
-        mut request: GenerationRequest,
-        sink: Option<Arc<dyn TokenSink>>,
-    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+impl GovernedBackend<'_> {
+    fn scope(&self, request: &mut GenerationRequest) {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         for field in [
@@ -134,7 +143,30 @@ impl ModelBackend for GovernedBackend<'_> {
             hash.update(field.as_bytes());
         }
         request.cache_key = lattice_base::runtime::hex_lower(&hash.finalize());
+    }
+}
+impl ModelBackend for GovernedBackend<'_> {
+    fn profile(&self) -> ModelCapabilityProfile {
+        self.inner.profile()
+    }
+    fn generate<'a>(
+        &'a self,
+        mut request: GenerationRequest,
+        sink: Option<Arc<dyn TokenSink>>,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        self.scope(&mut request);
         Box::pin(self.governor.generate(self.ctx, self.inner, request, sink))
+    }
+    fn generate_kv<'a>(
+        &'a self,
+        mut request: GenerationRequest,
+        attempt: &'a mut lattice_harness_api::model_kv::KvAttempt<'_>,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        self.scope(&mut request);
+        Box::pin(
+            self.governor
+                .generate_inner(self.ctx, self.inner, request, None, Some(attempt)),
+        )
     }
     fn prewarm(
         &self,

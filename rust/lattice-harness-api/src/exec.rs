@@ -321,6 +321,15 @@ impl InferenceRequest {
 }
 
 pub trait InferencePort: Send + Sync {
+    fn infer_branch<'a>(
+        &'a self,
+        ctx: &'a ExecContext,
+        request: InferenceRequest,
+        _shared: &'a mut crate::model_kv::SharedPrompt,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        self.infer(ctx, request, None)
+    }
+
     fn infer<'a>(
         &'a self,
         ctx: &'a ExecContext,
@@ -636,6 +645,14 @@ impl ExecContext {
         generation: crate::model::GenerationRequest,
         task: TaskClass,
     ) -> HarnessResult<GenerationResponse> {
+        self.generate_branch(generation, task, None).await
+    }
+    pub async fn generate_branch(
+        &self,
+        generation: crate::model::GenerationRequest,
+        task: TaskClass,
+        shared: Option<&mut crate::model_kv::SharedPrompt>,
+    ) -> HarnessResult<GenerationResponse> {
         use crate::context::{ContextCategory, Stability};
         self.check()?;
         if generation
@@ -673,7 +690,10 @@ impl ExecContext {
             cache_key: generation.cache_key,
             timeout_ms: generation.timeout_ms,
         };
-        self.inference()?.infer(self, request, None).await
+        match shared {
+            Some(shared) => self.inference()?.infer_branch(self, request, shared).await,
+            None => self.inference()?.infer(self, request, None).await,
+        }
     }
 
     pub fn shared_budget(&self) -> Arc<BudgetCell> {

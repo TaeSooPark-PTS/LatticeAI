@@ -49,6 +49,7 @@ pub async fn best_of_n(
     if branches.is_empty() {
         return Err(HarnessError::internal("the brancher produced no branches"));
     }
+    let mut shared = lattice_harness_api::model_kv::SharedPrompt::default();
     let mut scores: Vec<BranchScore> = Vec::new();
     let mut best: Option<(f32, usize, RunOutcome)> = None;
     for (index, branch) in branches.iter().enumerate() {
@@ -58,7 +59,10 @@ pub async fn best_of_n(
         let mut attempt = request.clone();
         attempt.run_id = RunId::new(format!("{}-b{index}", request.run_id));
         attempt.workspace_root = Some(branch.path.clone());
-        let outcome = match orchestrator.run(attempt, cancel.clone()).await {
+        let outcome = match orchestrator
+            .run_branch(attempt, cancel.clone(), Some(&mut shared))
+            .await
+        {
             Ok(outcome) => outcome,
             Err(error) => {
                 scores.push(BranchScore {

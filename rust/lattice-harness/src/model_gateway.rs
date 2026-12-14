@@ -330,6 +330,25 @@ impl InferencePort for InferenceGateway {
         request: InferenceRequest,
         sink: Option<Arc<dyn TokenSink>>,
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        self.infer_inner(ctx, request, sink, None)
+    }
+    fn infer_branch<'a>(
+        &'a self,
+        ctx: &'a ExecContext,
+        request: InferenceRequest,
+        shared: &'a mut lattice_harness_api::model_kv::SharedPrompt,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        self.infer_inner(ctx, request, None, Some(shared))
+    }
+}
+impl InferenceGateway {
+    fn infer_inner<'a>(
+        &'a self,
+        ctx: &'a ExecContext,
+        request: InferenceRequest,
+        sink: Option<Arc<dyn TokenSink>>,
+        shared: Option<&'a mut lattice_harness_api::model_kv::SharedPrompt>,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
         Box::pin(async move {
             ctx.check()?;
             let call_seq = self.calls.fetch_add(1, Ordering::AcqRel) + 1;
@@ -429,7 +448,8 @@ impl InferencePort for InferenceGateway {
                 };
                 (resp, None)
             } else {
-                let mut resp = backend.generate(gen_req.clone(), None).await?;
+                let mut attempt = lattice_harness_api::model_kv::KvAttempt::new(shared);
+                let mut resp = backend.generate_kv(gen_req.clone(), &mut attempt).await?;
                 let mut guard = OutputGuard::new(max_think);
                 if guard.push(&resp.text).is_some() {
                     let (retry_params, repair, decision) =
@@ -438,7 +458,7 @@ impl InferencePort for InferenceGateway {
                     decisions.push(decision);
                     gen_req.sampling = retry_params;
                     ctx.check()?;
-                    resp = backend.generate(gen_req, None).await?;
+                    resp = backend.generate_kv(gen_req, &mut attempt).await?;
                 }
                 (resp, None)
             };

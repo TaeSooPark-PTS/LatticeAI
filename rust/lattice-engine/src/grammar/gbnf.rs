@@ -94,7 +94,11 @@ impl Parser {
     }
 
     fn err<T>(&self, message: impl Into<String>) -> Result<T, GrammarError> {
-        Err(GrammarError(format!("{} at offset {}", message.into(), self.pos)))
+        Err(GrammarError(format!(
+            "{} at offset {}",
+            message.into(),
+            self.pos
+        )))
     }
 
     fn peek(&self) -> Option<char> {
@@ -226,12 +230,7 @@ impl Parser {
         for (id, rule) in self.rules.into_iter().enumerate() {
             match rule {
                 Some(alternatives) => rules.push(alternatives),
-                None => {
-                    return Err(GrammarError(format!(
-                        "undefined rule {}",
-                        self.names[id]
-                    )))
-                }
+                None => return Err(GrammarError(format!("undefined rule {}", self.names[id]))),
             }
         }
         Ok(Grammar {
@@ -447,8 +446,8 @@ mod tests {
 
     #[test]
     fn decodes_escapes_and_negated_classes() {
-        let grammar = Grammar::parse("root ::= [^\"\\\\\\x7F\\x00-\\x1F] \"\\n\\u00e9\"\n")
-            .expect("parse");
+        let grammar =
+            Grammar::parse("root ::= [^\"\\\\\\x7F\\x00-\\x1F] \"\\n\\u00e9\"\n").expect("parse");
         let first = &grammar.alternatives(grammar.root())[0];
         assert!(first[0].matches('a'));
         assert!(!first[0].matches('"'));

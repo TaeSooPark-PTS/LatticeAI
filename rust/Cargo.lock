@@ -1807,6 +1807,7 @@ dependencies = [
  "lattice-base",
  "lattice-harness",
  "lattice-harness-api",
+ "lattice-ipc-proto",
  "lattice-knowledge",
  "lattice-model-manifest",
  "lattice-sys",

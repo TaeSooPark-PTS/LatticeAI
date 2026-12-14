@@ -14,6 +14,8 @@ mod arguments;
 mod binaries;
 mod llama;
 mod lmstudio;
+#[cfg(unix)]
+pub mod native;
 pub use arguments::omlx_args;
 pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};

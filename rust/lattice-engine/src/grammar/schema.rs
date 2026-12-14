@@ -322,7 +322,11 @@ impl<'a> SchemaConverter<'a> {
         }
     }
 
-    fn visit_object(&mut self, obj: &Map<String, Value>, name: &str) -> Result<String, GrammarError> {
+    fn visit_object(
+        &mut self,
+        obj: &Map<String, Value>,
+        name: &str,
+    ) -> Result<String, GrammarError> {
         let properties = obj.get("properties").and_then(Value::as_object);
         let additional = obj.get("additionalProperties");
         if properties.is_none_or(Map::is_empty) && additional.is_none() {
@@ -334,6 +338,7 @@ impl<'a> SchemaConverter<'a> {
             .and_then(Value::as_array)
             .map(|req| req.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
+        let mut ordered = Vec::new();
         let mut required_kvs = Vec::new();
         let mut optional_kvs = Vec::new();
         for (key, sub) in properties.into_iter().flatten() {
@@ -345,6 +350,7 @@ impl<'a> SchemaConverter<'a> {
                     json_literal(&Value::String(key.clone()))
                 ),
             );
+            ordered.push((kv.clone(), required.contains(key.as_str())));
             if required.contains(key.as_str()) {
                 required_kvs.push(kv);
             } else {
@@ -385,11 +391,36 @@ impl<'a> SchemaConverter<'a> {
                 body.push_str(&format!(r#" ("," space {rest})?"#));
             }
         }
+        if let Some(first) = ordered.iter().position(|(_, required)| *required) {
+            if first > 0
+                || ordered[first..]
+                    .windows(2)
+                    .any(|pair| !pair[0].1 && pair[1].1)
+            {
+                let mut alternate = String::new();
+                for (index, (kv, mandatory)) in ordered.iter().enumerate() {
+                    if index < first {
+                        alternate.push_str(&format!(r#" ({kv} "," space)?"#));
+                    } else if index == first {
+                        alternate.push_str(&format!(" {kv}"));
+                    } else if *mandatory {
+                        alternate.push_str(&format!(r#" "," space {kv}"#));
+                    } else {
+                        alternate.push_str(&format!(r#" ("," space {kv})?"#));
+                    }
+                }
+                body = format!(r#"({body} | "{{" space{alternate})"#);
+            }
+        }
         body.push_str(r#" "}" space"#);
         Ok(self.add_rule(name, body))
     }
 
-    fn visit_array(&mut self, obj: &Map<String, Value>, name: &str) -> Result<String, GrammarError> {
+    fn visit_array(
+        &mut self,
+        obj: &Map<String, Value>,
+        name: &str,
+    ) -> Result<String, GrammarError> {
         self.primitive("space");
         if let Some(prefix) = obj.get("prefixItems").and_then(Value::as_array) {
             let mut items = Vec::with_capacity(prefix.len());
@@ -465,7 +496,10 @@ mod tests {
         assert!(!accepts(&schema, r#"{"age": 37}"#));
         assert!(!accepts(&schema, r#"{"name": "Ada", "extra": 1}"#));
         assert!(!accepts(&schema, r#"{"age": -1, "name": "Ada"}"#));
-        assert!(!accepts(&schema, r#"{"name": "Ada", "tags": ["a", "b", "c"]}"#));
+        assert!(!accepts(
+            &schema,
+            r#"{"name": "Ada", "tags": ["a", "b", "c"]}"#
+        ));
     }
 
     #[test]

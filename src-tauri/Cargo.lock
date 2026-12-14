@@ -2898,6 +2898,7 @@ dependencies = [
  "image",
  "lattice-base",
  "lattice-harness-api",
+ "lattice-ipc-proto",
  "lattice-knowledge",
  "lattice-model-manifest",
  "lattice-sys",
@@ -2910,6 +2911,7 @@ dependencies = [
  "sha2",
  "symphonia",
  "tar",
+ "tempfile",
  "tokio",
  "whisper-rs",
 ]
