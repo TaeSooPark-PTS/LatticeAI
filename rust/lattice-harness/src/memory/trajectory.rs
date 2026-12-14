@@ -11,8 +11,8 @@ use lattice_harness_api::ids::RunId;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde_json::Value;
 
-use crate::schema::io_error;
-use crate::text::redact_secrets;
+use crate::memory::schema::io_error;
+use crate::memory::text::redact_secrets;
 
 pub const TRAJECTORY_DIR: &str = "trajectories";
 

@@ -4,8 +4,8 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::schema::{row_by_id, storage_error, to_i64, to_u64, StoredRow};
-use crate::store::SqliteMemoryStore;
+use crate::memory::schema::{row_by_id, storage_error, to_i64, to_u64, StoredRow};
+use crate::memory::store::SqliteMemoryStore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -214,7 +214,7 @@ impl SqliteMemoryStore {
         }];
         match target {
             Some(old) => {
-                crate::consolidate::supersede(&tx, &old.record.id, id)?;
+                crate::memory::consolidate::supersede(&tx, &old.record.id, id)?;
                 actions.push(ConsolidationAction::Supersede {
                     old: old.record.id,
                     new_text: row.record.text,

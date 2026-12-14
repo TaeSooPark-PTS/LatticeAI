@@ -2058,9 +2058,11 @@ dependencies = [
  "lattice-base",
  "lattice-governance-core",
  "lattice-harness-api",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
  "tracing",
 ]
@@ -2114,7 +2116,6 @@ dependencies = [
  "lattice-ipc",
  "lattice-ipc-proto",
  "lattice-jobs",
- "lattice-memory",
  "lattice-platform",
  "lattice-platform-core",
  "lattice-platform-knowledge",
@@ -2260,20 +2261,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "lattice-memory"
-version = "15.8.0"
-dependencies = [
- "lattice-harness",
- "lattice-harness-api",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
 ]
 
 [[package]]

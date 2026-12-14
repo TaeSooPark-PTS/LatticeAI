@@ -130,7 +130,7 @@ pub fn install_runtime_gateway_with_data_dir(
 ) -> bool {
     use lattice_backends::runtime::delegate::{RuntimeModelBackend, RuntimeRouter};
     use lattice_harness::capability_store::CapabilityStore;
-    use lattice_harness::gateway::{GatewayMetadata, InferenceGateway, MetadataProvider};
+    use lattice_harness::model_gateway::{GatewayMetadata, InferenceGateway, MetadataProvider};
     use lattice_harness::reasoning::ReasoningPlanner;
     use lattice_harness::template::derive_stop_strings;
     use lattice_harness_api::model::{ModelBackend, ModelRouter};

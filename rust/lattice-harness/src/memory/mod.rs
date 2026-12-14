@@ -9,7 +9,6 @@ pub mod trajectory;
 
 pub use contradiction::LexicalContradictionDetector;
 pub use eval::{EvalRunnerConfig, EvalSuite, RagCase, TrajectoryEvalRunner};
-pub use lattice_harness_api::API_VERSION;
 pub use review::{MemoryReview, ReviewStatus};
 pub use schema::{StoredRow, DB_FILE_NAME};
 pub use store::{Clock, MemoryConfig, SqliteMemoryStore};

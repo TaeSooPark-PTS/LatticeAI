@@ -12,12 +12,14 @@ use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
-use crate::contradiction::LexicalContradictionDetector;
-use crate::schema::{
+use crate::memory::contradiction::LexicalContradictionDetector;
+use crate::memory::schema::{
     delete_row, insert_row, is_long_term, open, query_rows, row_by_id, scan_rows, storage_error,
     tags_json, tier_str, to_i64, StoredRow, DB_FILE_NAME,
 };
-use crate::text::{normalize, overlap, redact_secrets, reject_unstorable, token_key, token_set};
+use crate::memory::text::{
+    normalize, overlap, redact_secrets, reject_unstorable, token_key, token_set,
+};
 
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
@@ -293,9 +295,9 @@ impl SqliteMemoryStore {
             steps,
             failure_signature: row.get(4).map_err(storage_error)?,
             model: row.get::<_, String>(5).map_err(storage_error)?.into(),
-            tokens: crate::schema::to_u64(row.get(6).map_err(storage_error)?),
+            tokens: crate::memory::schema::to_u64(row.get(6).map_err(storage_error)?),
             cost_usd: row.get(7).map_err(storage_error)?,
-            duration_ms: crate::schema::to_u64(row.get(8).map_err(storage_error)?),
+            duration_ms: crate::memory::schema::to_u64(row.get(8).map_err(storage_error)?),
         }))
     }
 
@@ -604,7 +606,7 @@ impl SqliteMemoryStore {
             params![id.as_str()],
         )
         .map_err(storage_error)?;
-        crate::review::clear_target(&tx, id)?;
+        crate::memory::review::clear_target(&tx, id)?;
         tx.commit().map_err(storage_error)?;
         if removed == 0 {
             return Err(HarnessError::not_found(format!("memory record {id}")));

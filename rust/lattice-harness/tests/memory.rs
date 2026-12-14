@@ -1,13 +1,13 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use lattice_harness::memory::{MemoryConfig, SqliteMemoryStore, DB_FILE_NAME};
 use lattice_harness_api::ids::{MemoryId, ModelId, RunId, SessionId};
 use lattice_harness_api::memory::{
     ConsolidationAction, Consolidator, Episode, EpisodeStep, MemoryKind, MemoryQuery, MemoryRecord,
     MemoryStore, MemoryTier,
 };
 use lattice_harness_api::ErrorClass;
-use lattice_memory::{MemoryConfig, SqliteMemoryStore, DB_FILE_NAME};
 use tempfile::TempDir;
 
 fn record(tier: MemoryTier, text: &str, at_ms: u64) -> MemoryRecord {

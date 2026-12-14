@@ -3,6 +3,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use lattice_harness::gates::{default_thresholds, evaluate_gates};
+use lattice_harness::memory::trajectory::read_trajectory;
+use lattice_harness::memory::{
+    EvalRunnerConfig, EvalSuite, JsonlTrajectorySink, RagCase, TrajectoryEvalRunner,
+    TrajectorySinkConfig,
+};
 use lattice_harness::mock::FixedRetriever;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::ComputerStepReport;
@@ -13,11 +18,6 @@ use lattice_harness_api::eval::{
 use lattice_harness_api::ids::{ChunkId, RunId};
 use lattice_harness_api::retrieval::RetrievedChunk;
 use lattice_harness_api::tool::ToolStatus;
-use lattice_memory::trajectory::read_trajectory;
-use lattice_memory::{
-    EvalRunnerConfig, EvalSuite, JsonlTrajectorySink, RagCase, TrajectoryEvalRunner,
-    TrajectorySinkConfig,
-};
 use tempfile::TempDir;
 
 fn event(run: &str, sequence: u64, event: TrajectoryEvent) -> TrajectoryRecord {

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use lattice_harness_api::memory::{Contradiction, ContradictionDetector, MemoryRecord};
 use lattice_harness_api::{BoxFuture, HarnessResult};
 
-use crate::text::{normalize, tokens};
+use crate::memory::text::{normalize, tokens};
 
 const NEGATIONS: &[&str] = &[
     "not", "no", "never", "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "cannot",

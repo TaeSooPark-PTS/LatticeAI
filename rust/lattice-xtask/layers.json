@@ -31,7 +31,6 @@
     "lattice-ingest-core": { "layer": "L2", "enforce": true },
     "lattice-ipc": { "layer": "L2", "enforce": true },
     "lattice-jobs": { "layer": "L2", "enforce": true },
-    "lattice-memory": { "layer": "L2", "enforce": true },
     "lattice-rag": { "layer": "L3", "enforce": true },
     "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-retrieval-engine": { "layer": "L2", "enforce": true },
@@ -74,11 +73,6 @@
       "from": "lattice-computer",
       "to": "lattice-harness",
       "reason": "computer integration tests use harness runtime helpers"
-    },
-    {
-      "from": "lattice-memory",
-      "to": "lattice-harness",
-      "reason": "memory integration tests use harness runtime helpers"
     },
     {
       "from": "lattice-sandbox",

@@ -13,8 +13,8 @@ use lattice_harness_api::tool::ToolStatus;
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 
-use crate::schema::io_error;
-use crate::trajectory::{read_trajectory, trajectory_dir, trajectory_path};
+use crate::memory::schema::io_error;
+use crate::memory::trajectory::{read_trajectory, trajectory_dir, trajectory_path};
 
 pub const ALL_RUNS_SUITE: &str = "all";
 pub const DEFAULT_RAG_K: u32 = 5;

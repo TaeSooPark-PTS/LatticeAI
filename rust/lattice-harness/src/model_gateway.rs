@@ -471,5 +471,5 @@ impl InferencePort for InferenceGateway {
 }
 
 #[cfg(test)]
-#[path = "gateway_tests.rs"]
+#[path = "model_gateway_tests.rs"]
 mod tests;

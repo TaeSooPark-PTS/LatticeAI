@@ -23,11 +23,11 @@ use lattice_auth::AuthState;
 use lattice_computer::AtomicKillSwitch;
 use lattice_governance_core::policy::DefaultPolicyEngine;
 use lattice_governance_core::proposals::ProposalStore;
+use lattice_harness::memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_harness::orchestrator::OrchestratorConfig;
 use lattice_harness_api::model::ModelRouter;
 use lattice_harness_api::security::{PolicyEngine, ProcessRole, SecretStore};
 use lattice_ipc::{IpcClient, KeychainSecretStore};
-use lattice_memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
 use lattice_resource::slots::UnifiedMemorySlots;
 

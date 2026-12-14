@@ -5,7 +5,7 @@
 [workspace]
 resolver = "2"
 exclude = ["fuzz"]
-members = ["lattice-base", "lattice-pycompat", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine-sys", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-retrieval-eval", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-memory", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask"]
+members = ["lattice-base", "lattice-pycompat", "lattice-store", "lattice-inference", "lattice-hnsw", "lattice-model-manifest", "lattice-code-grammar", "lattice-ipc-proto", "lattice-content", "lattice-governance-core", "lattice-resource", "lattice-audit", "lattice-engine-sys", "lattice-engine", "lattice-core", "lattice-extract", "lattice-graph-integrity", "lattice-retrieval", "lattice-retrieval-engine", "lattice-retrieval-state", "lattice-retrieval-eval", "lattice-host", "lattice-perf", "lattice-ingest", "lattice-ingest-core", "lattice-jobs", "lattice-agent", "lattice-agent-parse", "lattice-auth", "lattice-platform", "lattice-platform-tools", "lattice-platform-core", "lattice-platform-knowledge", "lattice-platform-state", "lattice-chat", "lattice-render", "lattice-harness-api", "lattice-harness", "lattice-backends", "lattice-rag", "lattice-sandbox", "lattice-computer", "lattice-ipc", "lattice-sys", "lattice-bench", "lattice-xtask"]
 
 [workspace.package]
 # Kept in lockstep with the product version by scripts/bump_version.py and
@@ -59,7 +59,6 @@ lattice-harness-api = { path = "lattice-harness-api" }
 lattice-harness = { path = "lattice-harness" }
 lattice-backends = { path = "lattice-backends" }
 lattice-rag = { path = "lattice-rag" }
-lattice-memory = { path = "lattice-memory" }
 lattice-sandbox = { path = "lattice-sandbox" }
 lattice-computer = { path = "lattice-computer" }
 lattice-ipc = { path = "lattice-ipc" }

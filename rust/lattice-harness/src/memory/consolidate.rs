@@ -7,12 +7,12 @@ use lattice_harness_api::memory::{
 use lattice_harness_api::{BoxFuture, HarnessResult};
 use rusqlite::{params, Connection};
 
-use crate::review;
-use crate::schema::{
+use crate::memory::review;
+use crate::memory::schema::{
     delete_row, ids_json, is_long_term, query_rows, redirect_references, row_by_id, storage_error,
     tags_json, tier_str, to_i64, StoredRow,
 };
-use crate::store::{MemoryConfig, SqliteMemoryStore};
+use crate::memory::store::{MemoryConfig, SqliteMemoryStore};
 
 const WINDOW: &str = "WHERE (created_ms >= ?1 OR last_used_ms >= ?1)";
 
@@ -46,7 +46,7 @@ fn expire(
             params![row.record.id.as_str()],
         )
         .map_err(storage_error)?;
-        crate::review::clear_target(conn, &row.record.id)?;
+        crate::memory::review::clear_target(conn, &row.record.id)?;
         actions.push(ConsolidationAction::Expire { id: row.record.id });
     }
     Ok(())

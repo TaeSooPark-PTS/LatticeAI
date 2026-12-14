@@ -177,9 +177,9 @@ pub fn plan_run(
         .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
     let workspace_root = settings.workspace_root.to_string_lossy().into_owned();
     let exec = caller.bind(run_id, &workspace_root);
-    let exec = exec.with_inference(Arc::new(lattice_harness::gateway::InferenceGateway::new(
-        Arc::clone(&router),
-    )));
+    let exec = exec.with_inference(Arc::new(
+        lattice_harness::model_gateway::InferenceGateway::new(Arc::clone(&router)),
+    ));
     let worker = runtime.worker().clone().within(exec.clone());
     let registry = HarnessRegistry::build_with_worker(
         runtime,
