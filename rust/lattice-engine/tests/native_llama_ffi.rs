@@ -4,8 +4,8 @@ mod native_tests {
     use std::process::Command;
 
     use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
-    use lattice_engine::protocol::{EngineCommand, EngineReply};
-    use lattice_engine::sidecar::{serve_stream_with_native, EngineClient};
+    use lattice_engine::sidecar::serve_stream_with_native;
+    use lattice_ipc_proto::engine::{EngineClient, EngineCommand, EngineReply};
     use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
     use lattice_harness_api::model::SamplingParams;
 

@@ -156,6 +156,16 @@ impl LlamaModel {
         Ok(out)
     }
 
+    pub fn is_eog(&self, token: i32) -> bool {
+        // SAFETY: `self.ptr` is a live model owned by this value.
+        let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };
+        if vocab.is_null() {
+            return false;
+        }
+        // SAFETY: `vocab` is non-null and owned by the live model; the call only reads token attributes.
+        unsafe { ffi::llama_vocab_is_eog(vocab, token) }
+    }
+
     pub fn token_to_piece(&self, token: i32, special: bool) -> Result<String, LlamaError> {
         // SAFETY: `self.ptr` is a live model owned by this value.
         let vocab = unsafe { ffi::llama_model_get_vocab(self.ptr.as_ptr()) };

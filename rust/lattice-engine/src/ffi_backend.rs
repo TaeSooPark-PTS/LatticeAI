@@ -70,6 +70,16 @@ impl<'m> NativeLlamaSession<'m> {
             .ok_or_else(|| LlamaError::SequenceOpFailed("no valid token under sampler mask".into()))
     }
 
+    pub fn decode_logits(
+        &mut self,
+        seq_id: i32,
+        start_pos: i32,
+        tokens: &[i32],
+    ) -> Result<Vec<f32>, LlamaError> {
+        self.ctx.decode_tokens(seq_id, start_pos, tokens)?;
+        Ok(self.ctx.last_logits()?.to_vec())
+    }
+
     pub fn fork_sequence(&mut self, src_seq: i32, dst_seq: i32) -> Result<(), LlamaError> {
         self.ctx.seq_cp(src_seq, dst_seq, 0, -1)
     }

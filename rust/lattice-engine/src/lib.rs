@@ -1,6 +1,8 @@
 pub mod expert_cache;
 pub mod ffi_backend;
-pub mod protocol;
+mod generate;
+pub mod grammar;
+pub mod runtime;
 pub mod sampler;
 pub mod sequence;
 pub mod sidecar;

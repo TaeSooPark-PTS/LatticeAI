@@ -1,3 +1,4 @@
+pub mod engine;
 pub mod fsutil;
 
 use std::collections::{BTreeMap, BTreeSet};
