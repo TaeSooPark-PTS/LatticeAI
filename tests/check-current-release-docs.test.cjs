@@ -141,6 +141,30 @@ test("check_current_release_docs catches stale README links and feature status t
   }
 });
 
+test("check_current_release_docs catches drift and removed crates in arbitrary active docs", () => {
+  const dir = makeFixture((root) => {
+    const extraDoc = path.join(root, "docs", "CUSTOM_GUIDE.md");
+    fs.writeFileSync(
+      extraDoc,
+      "# Custom Guide\n\nCurrent release: **0.0.1**\n\nUses `lattice-core`.\n",
+    );
+  });
+  try {
+    assert.throws(
+      () => execFileSync(process.execPath, [checker, "--root", dir], { encoding: "utf8", stdio: "pipe" }),
+      (err) => {
+        const msg = `${err.stdout ?? ""}${err.stderr ?? ""}`;
+        return (
+          msg.includes("docs/CUSTOM_GUIDE.md: stale current-release marker") &&
+          msg.includes("docs/CUSTOM_GUIDE.md: stale removed crate reference")
+        );
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("check_current_release_docs passes on the current repository", () => {
   const out = execFileSync(process.execPath, [checker], { cwd: repo, encoding: "utf8" });
   assert.match(out, /synchronized for/);
