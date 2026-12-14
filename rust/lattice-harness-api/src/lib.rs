@@ -13,6 +13,7 @@ pub mod measurement;
 pub mod memory;
 pub mod modality;
 pub mod model;
+pub mod model_kv;
 pub mod perception;
 pub mod retrieval;
 pub mod sandbox;

@@ -103,6 +103,22 @@ impl Binaries<'_> {
         })
     }
 
+    pub fn native_enabled(&self) -> bool {
+        lattice_ipc_proto::engine::native_engine_flag(
+            (self.env)(lattice_ipc_proto::engine::NATIVE_ENGINE_ENV).as_deref(),
+        )
+    }
+    pub fn native_engine(&self) -> Option<PathBuf> {
+        if !cfg!(unix) {
+            return None;
+        }
+        std::env::current_exe()
+            .ok()
+            .map(|exe| exe.with_file_name("lattice-engine"))
+            .filter(|path| path.is_file())
+            .or_else(|| self.local("lattice-engine"))
+    }
+
     pub fn llama_server(&self) -> Option<PathBuf> {
         self.llama_server_source().map(|source| match source {
             LlamaBinary::Pinned(candidate) => candidate.binary,
@@ -141,6 +157,8 @@ impl Binaries<'_> {
             "ollama" => self.ollama().is_some(),
             "vllm" => self.vllm_metal_python().is_some() || self.vllm().is_some(),
             "lmstudio" => self.lms().is_some() || Path::new("/Applications/LM Studio.app").exists(),
+            "lattice-engine" => self.native_engine().is_some(),
+            "llamacpp" if self.native_enabled() => self.native_engine().is_some(),
             "llamacpp" => self.llama_server().is_some(),
             "openai" | "openrouter" | "groq" | "together" | "xai" => true,
             _ => false,

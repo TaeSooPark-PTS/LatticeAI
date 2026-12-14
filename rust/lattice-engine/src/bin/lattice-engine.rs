@@ -86,10 +86,16 @@ async fn main() {
                                 n_seq_max,
                             )
                             .await;
+                            if env::var_os("LATTICEAI_ENGINE_SINGLE_CLIENT").is_some() {
+                                break;
+                            }
                             continue;
                         }
                     }
                     let _ = serve_stream(stream, token.clone(), 1024).await;
+                    if env::var_os("LATTICEAI_ENGINE_SINGLE_CLIENT").is_some() {
+                        break;
+                    }
                 }
             }
             Err(err) => {

@@ -10,6 +10,7 @@ pub const NATIVE_ENGINE_ENV: &str = "LATTICEAI_NATIVE_ENGINE";
 pub const ENGINE_TOKEN_ENV: &str = "LATTICEAI_ENGINE_TOKEN";
 pub const ENGINE_SOCKET_ENV: &str = "LATTICEAI_ENGINE_SOCKET";
 pub const ENGINE_MODEL_ENV: &str = "LATTICEAI_ENGINE_MODEL";
+pub const REWIND_UNSUPPORTED: &str = "native sequence cannot rewind";
 pub const ENGINE_PROTO_VERSION: u32 = 1;
 pub const MAX_ENGINE_FRAME_BYTES: usize = 8 * 1024 * 1024;
 

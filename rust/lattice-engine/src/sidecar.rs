@@ -27,6 +27,7 @@ pub(crate) struct SlotState<R> {
     n_seq_max: u32,
     seq_to_slot: BTreeMap<u64, i32>,
     evaluated_len: BTreeMap<u64, usize>,
+    fork_logits: BTreeMap<u64, Arc<[f32]>>,
     vocab: Option<Arc<VocabTable>>,
 }
 
@@ -68,9 +69,9 @@ pub struct EngineState<R = NoRuntime> {
     pub(crate) native: Option<SlotState<R>>,
 }
 
-fn failure(message: impl ToString) -> EngineReply {
+fn failure(message: impl Into<String>) -> EngineReply {
     EngineReply::Error {
-        message: message.to_string(),
+        message: message.into(),
     }
 }
 
@@ -120,6 +121,7 @@ impl<R: EngineRuntime> EngineState<R> {
                 n_seq_max: n_seq_max.max(1),
                 seq_to_slot: BTreeMap::new(),
                 evaluated_len: BTreeMap::new(),
+                fork_logits: BTreeMap::new(),
                 vocab: None,
             }),
         }
@@ -216,9 +218,7 @@ impl<R: EngineRuntime> EngineState<R> {
         parse_special: bool,
     ) -> Result<EngineReply, String> {
         let native = self.native_mut()?;
-        let tokens = native
-            .runtime
-            .tokenize(text, add_special, parse_special)?;
+        let tokens = native.runtime.tokenize(text, add_special, parse_special)?;
         Ok(EngineReply::Tokenized { tokens })
     }
 
@@ -245,7 +245,26 @@ impl<R: EngineRuntime> EngineState<R> {
         Ok(EngineReply::SeqCreated { seq_id, len })
     }
 
+    fn prefill_fresh(&mut self, seq_id: u64) -> Result<(), String> {
+        let Some(native) = &self.native else {
+            return Ok(());
+        };
+        let len = self
+            .sequences
+            .tokens(seq_id)
+            .map_err(|e| e.to_string())?
+            .len();
+        if len > 0 && native.evaluated_len.get(&seq_id) == Some(&0) {
+            let (logits, _) = self.logits_for(seq_id)?;
+            self.native_mut()?
+                .fork_logits
+                .insert(seq_id, Arc::from(logits));
+        }
+        Ok(())
+    }
+
     fn fork(&mut self, source_seq: u64) -> Result<EngineReply, String> {
+        self.prefill_fresh(source_seq)?;
         let plan = match self.native.as_ref() {
             Some(native) => {
                 let src = native.slot(source_seq)?;
@@ -264,6 +283,9 @@ impl<R: EngineRuntime> EngineState<R> {
                 let _ = self.sequences.delete(seq_id);
                 return Err(err);
             }
+            if let Some(logits) = native.fork_logits.get(&source_seq).cloned() {
+                native.fork_logits.insert(seq_id, logits);
+            }
             native.seq_to_slot.insert(seq_id, dst);
             native.evaluated_len.insert(seq_id, eval);
         }
@@ -278,6 +300,7 @@ impl<R: EngineRuntime> EngineState<R> {
             .map_err(|err| err.to_string())?;
         if let Some(native) = self.native.as_mut() {
             if let Ok(slot) = native.slot(seq_id) {
+                native.fork_logits.remove(&seq_id);
                 native.runtime.truncate_slot(slot, len)?;
                 if let Some(eval) = native.evaluated_len.get_mut(&seq_id) {
                     *eval = (*eval).min(len);
@@ -329,9 +352,21 @@ impl<R: EngineRuntime> EngineState<R> {
             .copied()
             .unwrap_or(0)
             .min(tokens.len());
+        if let Some(logits) = native.fork_logits.remove(&seq_id) {
+            if eval == tokens.len() {
+                return Ok((logits.to_vec(), tokens));
+            }
+        }
         if eval >= tokens.len() {
             eval = tokens.len() - 1;
             native.runtime.truncate_slot(slot, eval)?;
+        }
+        while tokens.len() - eval > 512 {
+            native
+                .runtime
+                .decode(slot, eval, &tokens[eval..eval + 512])?;
+            eval += 512;
+            native.evaluated_len.insert(seq_id, eval);
         }
         let logits = native.runtime.decode(slot, eval, &tokens[eval..])?;
         native.evaluated_len.insert(seq_id, tokens.len());
@@ -358,6 +393,7 @@ impl<R: EngineRuntime> EngineState<R> {
     }
 
     fn save(&mut self, seq_id: u64, path: &Path) -> Result<EngineReply, String> {
+        self.prefill_fresh(seq_id)?;
         if let Some(native) = self.native.as_mut() {
             let tokens = self
                 .sequences
@@ -405,6 +441,7 @@ impl<R: EngineRuntime> EngineState<R> {
             if let Some(slot) = native.seq_to_slot.remove(&seq_id) {
                 let _ = native.runtime.clear_slot(slot);
             }
+            native.fork_logits.remove(&seq_id);
             native.evaluated_len.remove(&seq_id);
         }
         self.sequences

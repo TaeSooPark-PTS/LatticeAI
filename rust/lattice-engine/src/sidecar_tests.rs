@@ -97,7 +97,10 @@ impl EngineRuntime for ToyRuntime {
     fn decode(&mut self, slot: i32, start_pos: usize, tokens: &[u32]) -> Result<Vec<f32>, String> {
         let history = self.slots.entry(slot).or_default();
         if start_pos > history.len() {
-            return Err(format!("gap in slot {slot}: {start_pos} > {}", history.len()));
+            return Err(format!(
+                "gap in slot {slot}: {start_pos} > {}",
+                history.len()
+            ));
         }
         history.truncate(start_pos);
         history.extend_from_slice(tokens);
@@ -213,7 +216,7 @@ fn unconstrained_generation_follows_the_model_and_stops_at_eog_or_stop_strings()
     assert_eq!(reason, EngineStopReason::StopSequence);
     let EngineReply::Detokenized { text } = state
         .handle(EngineCommand::Detokenize {
-            tokens: vec![41, 70],
+            tokens: vec![42, 71],
         })
         .0
     else {
@@ -245,7 +248,12 @@ fn json_schema_constraint_masks_tokens_into_schema_valid_json() {
     let object = value.as_object().expect("object");
     assert_eq!(object.len(), 2, "{text}");
     assert!(object["age"].is_i64(), "{text}");
-    assert!(object["name"].as_str().is_some_and(|n| n.chars().count() <= 8), "{text}");
+    assert!(
+        object["name"]
+            .as_str()
+            .is_some_and(|n| n.chars().count() <= 8),
+        "{text}"
+    );
 }
 
 #[test]
@@ -262,7 +270,8 @@ fn gbnf_constraint_and_unconstrained_target_agree_when_target_is_valid() {
     let valid = r#"{"name": "Ada"}"#;
     let (mut state, _) = toy_state(valid);
     let (seq, _) = prompt_seq(&mut state);
-    let schema = json!({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]});
+    let schema =
+        json!({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]});
     let (text, _) = generate(
         &mut state,
         seq,
@@ -340,8 +349,10 @@ fn fork_and_rewind_reuse_the_prefilled_prompt_instead_of_decoding_it_again() {
             .0,
         EngineReply::SeqUpdated { len, .. } if len == prompt_len
     ));
-    let EngineReply::SeqCreated { seq_id: branch, len } =
-        state.handle(EngineCommand::ForkSeq { source_seq: root }).0
+    let EngineReply::SeqCreated {
+        seq_id: branch,
+        len,
+    } = state.handle(EngineCommand::ForkSeq { source_seq: root }).0
     else {
         panic!("fork")
     };
@@ -381,7 +392,9 @@ fn native_state_save_and_restore_round_trip_through_the_runtime() {
             path: path.clone(),
         })
         .0;
-    assert!(matches!(saved, EngineReply::StateSaved { bytes, ref sha256 } if bytes > 0 && sha256.len() == 64));
+    assert!(
+        matches!(saved, EngineReply::StateSaved { bytes, ref sha256 } if bytes > 0 && sha256.len() == 64)
+    );
     let restored = state.handle(EngineCommand::RestoreSeqState { path }).0;
     assert!(matches!(restored, EngineReply::StateRestored { len, .. } if len > 0));
 }
@@ -401,7 +414,9 @@ async fn constrained_generation_runs_end_to_end_over_the_wire() {
         runtime,
         2,
     ));
-    let mut client = EngineClient::connect(client_io, "wire").await.expect("hello");
+    let mut client = EngineClient::connect(client_io, "wire")
+        .await
+        .expect("hello");
     let EngineReply::Tokenized { tokens } = client
         .call(EngineCommand::Tokenize {
             text: PROMPT.into(),
@@ -578,4 +593,20 @@ async fn truncated_frame_and_wrong_peer_version_are_rejected() {
     .await
     .expect("reply");
     assert!(EngineClient::connect(io, "token").await.is_err());
+}
+
+#[test]
+fn forking_fresh_prompt_evaluates_it_once_for_all_branches() {
+    let (mut state, decoded) = toy_state("ok");
+    let (source_seq, len) = prompt_seq(&mut state);
+    for _ in 0..3 {
+        let EngineReply::SeqCreated { seq_id, .. } =
+            state.handle(EngineCommand::ForkSeq { source_seq }).0
+        else {
+            panic!("fork")
+        };
+        assert_eq!(generate(&mut state, seq_id, None, vec![]).0, "ok");
+        state.handle(EngineCommand::DeleteSeq { seq_id });
+    }
+    assert_eq!(decoded.load(Ordering::SeqCst), len + 3 * 2);
 }

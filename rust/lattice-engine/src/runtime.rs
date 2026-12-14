@@ -5,8 +5,12 @@ use crate::sys::LlamaModel;
 
 pub trait EngineRuntime {
     fn vocab_size(&self) -> usize;
-    fn tokenize(&self, text: &str, add_special: bool, parse_special: bool)
-        -> Result<Vec<u32>, String>;
+    fn tokenize(
+        &self,
+        text: &str,
+        add_special: bool,
+        parse_special: bool,
+    ) -> Result<Vec<u32>, String>;
     fn token_piece(&self, token: u32) -> Result<String, String>;
     fn is_eog(&self, token: u32) -> bool;
     fn decode(&mut self, slot: i32, start_pos: usize, tokens: &[u32]) -> Result<Vec<f32>, String>;
@@ -136,10 +140,15 @@ impl EngineRuntime for NativeRuntime<'_> {
     }
 
     fn truncate_slot(&mut self, slot: i32, len: usize) -> Result<(), String> {
-        self.session
+        if self
+            .session
             .rewind_sequence(slot, pos(len))
-            .map(|_| ())
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?
+        {
+            Ok(())
+        } else {
+            Err(lattice_ipc_proto::engine::REWIND_UNSUPPORTED.into())
+        }
     }
 
     fn clear_slot(&mut self, slot: i32) -> Result<(), String> {

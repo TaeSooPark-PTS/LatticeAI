@@ -77,10 +77,12 @@ impl ComputeController {
         let mut best: Option<(f32, String)> = None;
         let mut passed_attempts = 0usize;
         let mut reasons = Vec::new();
+        let mut shared = lattice_harness_api::model_kv::SharedPrompt::default();
         for idx in 0..n {
             let mut req = base_request.clone();
             req.sampling.seed = Some(req.sampling.seed.unwrap_or(100).saturating_add(idx as u64));
-            let resp = backend.generate(req, None).await?;
+            let mut attempt = lattice_harness_api::model_kv::KvAttempt::new(Some(&mut shared));
+            let resp = backend.generate_kv(req, &mut attempt).await?;
             match verifier.verify(&resp.text) {
                 VerificationOutcome::Pass { score } => {
                     passed_attempts += 1;
@@ -116,10 +118,12 @@ impl ComputeController {
     ) -> HarnessResult<ComputeVerdict> {
         let n = samples.clamp(1, self.policy.max_samples.max(1));
         let mut counts: HashMap<String, (usize, String)> = HashMap::new();
+        let mut shared = lattice_harness_api::model_kv::SharedPrompt::default();
         for idx in 0..n {
             let mut req = base_request.clone();
             req.sampling.seed = Some(req.sampling.seed.unwrap_or(200).saturating_add(idx as u64));
-            let resp = backend.generate(req, None).await?;
+            let mut attempt = lattice_harness_api::model_kv::KvAttempt::new(Some(&mut shared));
+            let resp = backend.generate_kv(req, &mut attempt).await?;
             let normalized = resp.text.trim().to_ascii_lowercase();
             if normalized.is_empty() {
                 continue;

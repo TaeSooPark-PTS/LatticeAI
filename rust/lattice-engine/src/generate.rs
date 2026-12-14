@@ -26,7 +26,10 @@ impl<R: EngineRuntime> EngineState<R> {
         let mut mask = match constraint {
             Some(constraint) => {
                 let vocab = self.native_mut()?.vocab();
-                Some(GrammarMask::from_constraint(constraint, vocab).map_err(|err| err.to_string())?)
+                Some(
+                    GrammarMask::from_constraint(constraint, vocab)
+                        .map_err(|err| err.to_string())?,
+                )
             }
             None => None,
         };
