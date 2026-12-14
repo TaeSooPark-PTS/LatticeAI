@@ -10,6 +10,12 @@
 > Purpose: **honestly** record how much of the Brain contract each surface provides.
 > This is the reference contract preventing "a different Lattice per app" without overstating capabilities.
 
+## 15.9.0 implementation boundaries
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
 ## Quote comparison and access boundaries
 
 - In Web Studio and desktop, Tab to the sample import button and press Enter. Check each file's visibility and extraction receipt. Pending OCR and truncated text indicate gaps in evidence. Verify user-entered sources before relying on the exported calculation.

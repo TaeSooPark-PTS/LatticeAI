@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-14. Current release: **15.8.0 — Verified Runtime & Studio**.
+> **Status: canonical** — updated 2026-12-14. Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection

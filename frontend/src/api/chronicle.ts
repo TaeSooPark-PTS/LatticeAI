@@ -1,6 +1,6 @@
 import { get } from "./base";
 
-export type ChronicleLaneCounts = {
+type ChronicleLaneCounts = {
   sources: number;
   entities: number;
   connections: number;
@@ -16,7 +16,7 @@ export type ChronicleOverview = {
   series: ChronicleSeriesPoint[];
 };
 
-export type ChronicleSourceCard = {
+type ChronicleSourceCard = {
   id: string;
   title: string;
   source_type: string;
@@ -24,22 +24,22 @@ export type ChronicleSourceCard = {
   node_id: string;
 };
 
-export type ChronicleEntityCard = { id: string; label: string; type: string; created_at: string };
+type ChronicleEntityCard = { id: string; label: string; type: string; created_at: string };
 
-export type ChronicleConversationCard = {
+type ChronicleConversationCard = {
   conversation_id: string;
   preview: string;
   messages: number;
   started_at: string;
 };
 
-export type ChronicleChangeKind =
+type ChronicleChangeKind =
   | "fact_superseded"
   | "fact_retired"
   | "connection_superseded"
   | "connection_ended";
 
-export type ChronicleChangeCard = {
+type ChronicleChangeCard = {
   kind: ChronicleChangeKind | string;
   label: string;
   at: string;
@@ -57,7 +57,7 @@ export type ChronicleDay = {
   };
 };
 
-export type ChronicleTopEntity = {
+type ChronicleTopEntity = {
   id: string;
   label: string;
   type: string;

@@ -9,7 +9,7 @@ import {
   Workflow,
 } from "lucide-react";
 
-export type PrimaryRoute =
+type PrimaryRoute =
   | "brain"
   | "memory"
   | "chronicle"

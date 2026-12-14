@@ -1,6 +1,6 @@
 import { del, get, post, type ApiResult } from "./base";
 
-export type SelfModelKind =
+type SelfModelKind =
   | "trait"
   | "preference"
   | "habit"

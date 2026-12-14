@@ -8,7 +8,7 @@ import { workspaceActReviewCopy } from "./workspace/actReview";
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const workspaceCopy: NamespaceCopy = {
+const workspaceCopy: NamespaceCopy = {
   ko: {
     ...workspaceLibraryCopy.ko,
     ...workspaceSystemCopy.ko,

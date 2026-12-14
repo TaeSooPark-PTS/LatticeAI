@@ -12,7 +12,7 @@ export type ModeFlags = {
   circuit_breakers: boolean;
 };
 
-export const FLAG_KEYS = [
+const FLAG_KEYS = [
   "proposal_first",
   "workspace_writes_auto",
   "knowledge_reads_auto",
@@ -21,7 +21,6 @@ export const FLAG_KEYS = [
   "computer_control_auto",
   "circuit_breakers",
 ] as const;
-
 
 export function flagsForCatalogMode(id: string): ModeFlags | null {
   if (id === "strict") {

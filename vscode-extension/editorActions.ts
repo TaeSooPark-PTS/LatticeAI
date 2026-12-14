@@ -17,28 +17,6 @@ export function stripCodeFences(text: string): string {
     .replace(/\n?```$/, "");
 }
 
-export async function streamIntoEditor(
-  message: string,
-  editor: vscode.TextEditor,
-  selection: vscode.Selection
-) {
-  let accumulated = "";
-  await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: "Lattice AI: Editing..." },
-    async () => {
-      for await (const chunk of client.streamGenerate(message)) {
-        accumulated += chunk;
-      }
-    }
-  );
-
-  const cleaned = accumulated.trim()
-    .replace(/^```[a-z]*\n?/, "")
-    .replace(/\n?```$/, "");
-
-  await editor.edit((eb) => eb.replace(selection, cleaned));
-}
-
 export async function diffEditSelection(
   message: string,
   editor: vscode.TextEditor,

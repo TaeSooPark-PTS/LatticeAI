@@ -2,7 +2,7 @@
 
 # Lattice AI subsystem overview
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 See [Architecture](../ARCHITECTURE.md) for the system diagram and code map.
 

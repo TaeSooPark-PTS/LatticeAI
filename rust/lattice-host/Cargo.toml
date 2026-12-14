@@ -64,7 +64,6 @@ libc = { workspace = true }
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
-lattice-text = { workspace = true }
 image = { workspace = true }
 lattice-search = { workspace = true, features = ["eval"] }
 

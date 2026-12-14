@@ -20,7 +20,7 @@
   pointer-events: auto;
 }
 
-.memory-orb, .knowledge-node {
+.memory-orb {
   position: absolute;
   background: hsl(var(--memory) / 0.85);
   color: hsl(var(--bg));
@@ -44,20 +44,9 @@
   padding: 0.2rem 0.5rem;
 }
 
-.knowledge-node {
-  background: hsl(var(--knowledge) / 0.9);
-  border-radius: 10px;
-  font-size: 0.68rem;
-}
-
 .brain-exploration[data-depth="2"] .memory-orb,
 .brain-exploration[data-depth="3"] .memory-orb {
   animation: emerge-from-brain 800ms ease forwards;
-}
-
-.brain-exploration[data-depth="3"] .knowledge-node,
-.brain-exploration[data-depth="4"] .knowledge-node {
-  animation: emerge-from-brain 900ms ease forwards;
 }
 
 @keyframes emerge-from-brain {
@@ -65,33 +54,9 @@
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
 
-.relationship-edge {
-  position: absolute;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, hsl(var(--connection) / 0.6), transparent);
-  pointer-events: none;
-  z-index: 0;
-  transition: opacity 400ms ease;
-}
-
 .brain-exploration[data-depth="0"] .brain-field-layer > * { opacity: 0; pointer-events: none; }
 .brain-exploration[data-depth="1"] .memory-orb { opacity: 0.9; }
 .brain-exploration[data-depth="2"] .memory-orb { opacity: 1; }
-.brain-exploration[data-depth="3"] .knowledge-node { opacity: 0.95; }
-.brain-exploration[data-depth="4"] .relationship-edge { opacity: 0.7; }
-.brain-exploration[data-depth="5"] .mind-core-graph { opacity: 1; pointer-events: auto; }
-
-.mind-core-graph {
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  background: hsl(var(--bg) / 0.6);
-  border: 1px solid hsl(var(--brain-core) / 0.3);
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 500ms ease;
-  z-index: 2;
-}
 
 .brain-surface-control {
   position: absolute;
@@ -163,28 +128,6 @@
   color: hsl(var(--fg));
   border-color: hsl(var(--brain-core) / 0.4);
 }
-
-.mind-map-frame::before {
-  content: "The architecture of your mind";
-  position: absolute;
-  top: 1.1rem;
-  left: 1.35rem;
-  font-size: 0.68rem;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: hsl(var(--fg-muted) / 0.7);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.mind-map-frame .brain-trace {
-  position: absolute;
-  top: 1rem;
-  right: 1.25rem;
-  z-index: 2;
-  opacity: 0.5;
-}
-
 
 .brain-trace {
   width: 42px;
@@ -467,7 +410,6 @@
 }
 
 .memory-fragment,
-.concept-signal,
 .graph-node {
   position: absolute;
   left: var(--x, 50%);
@@ -494,7 +436,6 @@
 }
 
 .memory-fragment span,
-.concept-signal span,
 .graph-node span,
 .brain-graph-head span,
 .brain-graph-focus span {
@@ -515,8 +456,6 @@
 
 .memory-fragment:hover,
 .memory-fragment:focus-visible,
-.concept-signal:hover,
-.concept-signal:focus-visible,
 .graph-node:hover,
 .graph-node:focus-visible {
   border-color: hsl(var(--brain-core) / 0.66);
@@ -524,28 +463,13 @@
   box-shadow: var(--elev-2);
 }
 
-.memory-fragment.is-empty,
-.concept-signal.is-empty {
+.memory-fragment.is-empty {
   left: 50%;
   top: 78%;
   pointer-events: none;
   color: hsl(var(--fg-muted));
 }
 
-.concept-signal {
-  display: inline-flex;
-  max-width: 11rem;
-  align-items: center;
-  gap: 0.45rem;
-  border-color: hsl(var(--knowledge) / 0.42);
-  border-radius: 999px;
-  padding: 0.42rem 0.72rem;
-  color: hsl(var(--fg));
-  font-size: 0.76rem;
-  white-space: nowrap;
-}
-
-.relationship-weave,
 .brain-graph-edges {
   position: absolute;
   inset: 0;
@@ -554,30 +478,6 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-}
-
-.relationship-weave line {
-  stroke: hsl(var(--connection) / 0.55);
-  stroke-linecap: round;
-  stroke-width: 0.42;
-  stroke-dasharray: 3 5;
-  animation: relationship-flow 2.8s linear infinite;
-}
-
-.mind-core-graph {
-  inset: 0;
-  z-index: 8;
-  display: grid;
-  grid-template-rows: auto minmax(18rem, 1fr) auto;
-  gap: 0.75rem;
-  border-radius: 10px;
-  border: 1px solid hsl(var(--brain-core) / 0.38);
-  background:
-    radial-gradient(42% 46% at 50% 42%, hsl(var(--brain-core) / 0.12), transparent 72%),
-    linear-gradient(145deg, hsl(var(--surface) / 0.92), hsl(var(--bg) / 0.84));
-  padding: 0.8rem;
-  box-shadow: var(--elev-3);
-  pointer-events: auto;
 }
 
 .brain-graph-head,

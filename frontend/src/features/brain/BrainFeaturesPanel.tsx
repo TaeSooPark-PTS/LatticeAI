@@ -6,7 +6,7 @@ import { latticeApi, type FeatureCatalog, type FeatureToggle } from "@/api/clien
 import { EmptyState } from "@/components/primitives";
 import { t, type Language } from "@/i18n";
 
-export const FEATURES_QUERY_KEY = ["features"] as const;
+const FEATURES_QUERY_KEY = ["features"] as const;
 
 export function BrainFeaturesPanel({ language }: { language: Language }) {
   const qc = useQueryClient();

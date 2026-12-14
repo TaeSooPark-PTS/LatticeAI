@@ -27,8 +27,6 @@ export type HarnessSetupProgress = components["schemas"]["HarnessSetupProgress"]
 export type HarnessSetupCancelResult = components["schemas"]["HarnessSetupCancelResult"];
 export type HarnessEngineId = components["schemas"]["HarnessEngineId"];
 export type HarnessEngineState = components["schemas"]["HarnessEngineState"];
-export type HarnessEngineHosting = components["schemas"]["HarnessEngineHosting"];
-export type HarnessEngineMemory = components["schemas"]["HarnessEngineMemory"];
 export type HarnessEngineStatus = components["schemas"]["HarnessEngineStatus"];
 export type HarnessEnginesReport = components["schemas"]["HarnessEnginesReport"];
 export type HarnessEngineCommandResponse = components["schemas"]["HarnessEngineCommandResponse"];
@@ -40,7 +38,7 @@ export type HarnessRecord = {
   event: { event: string } & Record<string, unknown>;
 };
 
-export type HarnessStaged = { proposal_id: string; tool: string; call_id: string };
+type HarnessStaged = { proposal_id: string; tool: string; call_id: string };
 
 export type HarnessOutcomeFrame = {
   outcome?: {

@@ -1,23 +1,23 @@
 import { Badge } from "@/components/ui/badge";
 import { t, type Language } from "@/i18n";
 
-export type MultiAgentRoleMode = "live" | "mock" | "unavailable" | "error";
+type MultiAgentRoleMode = "live" | "mock" | "unavailable" | "error";
 
-export type MultiAgentRoleView = {
+type MultiAgentRoleView = {
   role: string;
   status: string;
   summary?: string;
   mode?: MultiAgentRoleMode | null;
 };
 
-export type MultiAgentArtifact = {
+type MultiAgentArtifact = {
   artifact_id: string;
   author_role: string;
   kind: string;
   content: { summary: string };
 };
 
-export type MultiAgentConflict = {
+type MultiAgentConflict = {
   conflict_id: string;
   claim_a: string;
   claim_b: string;

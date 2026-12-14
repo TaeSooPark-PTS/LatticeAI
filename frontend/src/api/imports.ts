@@ -6,7 +6,7 @@ export type InteropStatus = {
   sources: Partial<Record<Exclude<ImportSource, "obsidian">, { available: boolean }>>;
 };
 
-export type ImportError = { file?: string; title?: string; error?: string };
+type ImportError = { file?: string; title?: string; error?: string };
 
 export type ImportResponse = {
   permission_required?: boolean;

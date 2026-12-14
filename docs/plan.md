@@ -6,6 +6,14 @@
 
 The first milestone lets people verify the program they installed and the conclusions their agents reached. The next milestones follow a Korean document from import through citations, taught rules, calculation, approval and recovery. The [Korean plan](../plan.md) includes the complete file inventory and test cases. Durations and acceptance targets are proposals. Source inspection alone does not establish the signing status of published assets, repository secret configuration or live provider behavior.
 
+## Current implementation — 15.9.0
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+The dated estimates and source measurements below are historical planning evidence. Current generated OpenAPI and Cargo metadata are authoritative.
+
 ## 1. Delivery sequence
 
 Assume two concurrent workstreams. Start certificate procurement and evaluation runner preparation in week one. With fewer contributors, serialize the work and reduce optional scope first.

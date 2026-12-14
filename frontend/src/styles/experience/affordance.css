@@ -1,13 +1,11 @@
 
 
-
 button,
 [role="button"],
 .brain-prompt-pill,
 .brain-flow-node {
   white-space: nowrap;
 }
-
 
 button :is(p, div, ul, ol, li, small, span[class~="block"]),
 [role="button"] :is(p, div, ul, ol, li, small, span[class~="block"]),
@@ -17,7 +15,6 @@ button :is(p, div, ul, ol, li, small, span[class~="block"]),
 .brain-composer button[data-multiline="true"] {
   white-space: normal;
 }
-
 
 button:disabled,
 [role="button"][aria-disabled="true"] {
@@ -31,7 +28,6 @@ button:disabled:hover,
 [role="button"][aria-disabled="true"]:hover {
   transform: none;
 }
-
 
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
@@ -52,11 +48,9 @@ a[href] {
     transform var(--lt-dur-2) var(--lt-ease);
 }
 
-
 button:not(:disabled):hover {
   border-color: hsl(var(--primary) / 0.45);
 }
-
 
 .brain-flow-node:hover,
 .brain-prompt-grid button:hover,
@@ -64,13 +58,11 @@ button:not(:disabled):hover {
   transform: translateY(-1px);
 }
 
-
 :where(button, a[href], input, textarea, select, summary, [tabindex]):focus-visible {
   outline: 2px solid hsl(var(--primary) / 0.85);
   outline-offset: 2px;
   border-radius: var(--lt-radius-md);
 }
-
 
 .brain-composer-submit:not(:disabled),
 .brain-quick-confirm button.is-primary {
@@ -101,7 +93,6 @@ button:not(:disabled):hover {
   }
 }
 
-
 .library-setup-track {
   display: grid;
   margin: 0;
@@ -119,7 +110,6 @@ button:not(:disabled):hover {
   padding: 0.55rem 0.25rem 0;
   text-align: center;
 }
-
 
 .library-setup-track > li::before {
   content: "";
@@ -185,7 +175,6 @@ button:not(:disabled):hover {
     display: none;
   }
 }
-
 
 .capture-journey {
   display: flex;
@@ -287,18 +276,14 @@ button:not(:disabled):hover {
   }
 }
 
-
 .product-page:is(.capture-page, .act-page) {
   width: min(100%, calc(var(--experience-reading) + 8rem));
   margin-inline: auto;
 }
 
-
-.product-page:is(.capture-page, .act-page) .capture-files-flow,
 .product-page:is(.capture-page, .act-page) > * {
   margin-inline: auto;
 }
-
 
 .brain-shell-content > .space-y-5 {
   padding: clamp(1rem, 2vw, 1.6rem) 0 2.5rem;
@@ -308,7 +293,6 @@ button:not(:disabled):hover {
   display: grid;
   gap: 0.28rem;
 }
-
 
 .page-hero .page-kicker {
   display: inline-flex;
@@ -332,11 +316,9 @@ button:not(:disabled):hover {
   line-height: 1.5;
 }
 
-
 .product-page.space-y-5 > * + * {
   margin-top: 0.85rem;
 }
-
 
 .product-tabs > button {
   min-height: 2.4rem;
@@ -362,8 +344,6 @@ button:not(:disabled):hover {
 .product-tabs > button:hover:not([aria-selected="true"])::after {
   opacity: 1;
 }
-
-
 
 .error-boundary {
   display: flex;

@@ -2,7 +2,7 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
 구현: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)

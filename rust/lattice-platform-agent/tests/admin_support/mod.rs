@@ -521,10 +521,3 @@ fn hex_decode(s: &str) -> Vec<u8> {
         .filter_map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
         .collect()
 }
-
-pub fn owned_families(family: &str) -> bool {
-    matches!(
-        family,
-        "admin.py" | "security_dashboard.py" | "funnel_metrics.py" | "features.py" | "setup.py"
-    )
-}

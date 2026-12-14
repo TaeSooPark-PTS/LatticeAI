@@ -27,7 +27,7 @@ export type DagLayoutResult = {
 const NODE_X_SPACING = 240;
 const NODE_Y_SPACING = 115;
 
-export function collectOutgoingTargets(node: DagWorkflowNode): string[] {
+function collectOutgoingTargets(node: DagWorkflowNode): string[] {
   const targets: string[] = [];
   if (typeof node.next === "string" && node.next.trim()) {
     targets.push(node.next.trim());

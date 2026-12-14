@@ -1,7 +1,7 @@
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const onboardingCopy: NamespaceCopy = {
+const onboardingCopy: NamespaceCopy = {
   ko: {
     "flow.analysis.fact.computer": "컴퓨터",
     "flow.analysis.fact.memory": "메모리",

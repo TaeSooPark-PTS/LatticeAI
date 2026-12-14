@@ -66,9 +66,6 @@
   color: hsl(var(--fg-muted));
 }
 
-
-
-
 .file-preview-backdrop {
   position: fixed;
   inset: 0;
@@ -188,7 +185,6 @@
   font-size: 0.68rem;
 }
 
-
 .brain-drop-overlay {
   position: fixed;
   inset: 0;
@@ -223,7 +219,6 @@
   font-size: 0.86rem;
   color: hsl(var(--fg-muted));
 }
-
 
 .brain-jobs-report {
   display: grid;
@@ -311,7 +306,6 @@
   overflow-wrap: anywhere;
 }
 
-
 .proposal-conflict-note {
   display: grid;
   gap: 0.4rem;
@@ -371,7 +365,6 @@
   color: hsl(var(--danger-ink));
   font-size: 0.68rem;
 }
-
 
 .lattice-inflow {
   display: none;
@@ -435,7 +428,6 @@
   }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   .brain-organism::after,
   .brain-vital-ring,
@@ -446,17 +438,13 @@
   .thought-particle,
   .brain-organism.pulse .memory-ripple,
   .brain-message,
-  .mind-chamber,
   .brain-exploration[data-depth="3"] .memory-orb,
-  .brain-exploration[data-depth="4"] .knowledge-node,
   .brain-memory-ring,
   .graph-node,
-  .relationship-weave line,
   .thinking {
     animation: none;
   }
 }
-
 
 .brain-approval-card {
   display: grid;

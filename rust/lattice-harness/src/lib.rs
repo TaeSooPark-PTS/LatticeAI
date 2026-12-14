@@ -1,8 +1,6 @@
-pub mod arbiter;
 pub mod batch_stream;
 pub mod branching;
 pub mod breaker;
-pub mod capability_probe;
 pub mod capability_store;
 pub mod compaction;
 pub mod compute_controller;

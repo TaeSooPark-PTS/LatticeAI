@@ -380,6 +380,3 @@ fn write_users(dir: &Path) {
     let text = lattice_base::pyjson::dumps_indent2(&users).expect("users");
     std::fs::write(dir.join("users.json"), text).expect("write users");
 }
-
-#[allow(dead_code)]
-pub fn _path_unused(_p: &Path) {}

@@ -29,7 +29,6 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@types/cytoscape": "^3.21.9",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "^19.2.3",
@@ -54,7 +53,6 @@
     "static/favicon.ico",
     "static/manifest.json",
     "static/sw.js",
-    "static/css/",
     "static/app/",
     "static/icons/",
     "plugins/",
@@ -171,5 +169,5 @@
     "typecheck:python": "node scripts/run_python.mjs -m mypy",
     "vercel:build": "node scripts/build_vercel_static.mjs"
   },
-  "version": "15.8.0"
+  "version": "15.9.0"
 }

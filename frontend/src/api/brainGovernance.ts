@@ -8,7 +8,7 @@ export type BrainCorrectionCreateRequest = components["schemas"]["BrainCorrectio
 export type BrainCorrectionStatusRequest = components["schemas"]["BrainCorrectionStatusRequest"];
 export type BrainEmbeddingCutoverRequest = components["schemas"]["BrainEmbeddingCutoverRequest"];
 
-export type IntegrityFinding = {
+type IntegrityFinding = {
   kind: string;
   severity: "critical" | "warning" | "info" | string;
   safety: "safe_auto" | "requires_approval" | string;
@@ -29,7 +29,7 @@ export type IntegrityReport = {
   counts_by_kind: Record<string, number>;
 };
 
-export type PlannedRepairAction = {
+type PlannedRepairAction = {
   action_id: string;
   kind: string;
   safety: "safe_auto" | "requires_approval" | string;
@@ -121,7 +121,7 @@ export type CorrectionsResponse = {
   corrections: KnowledgeCorrectionRecord[];
 };
 
-export type EmbeddingModelSpec = {
+type EmbeddingModelSpec = {
   model_id: string;
   version: string;
   provider: string;
@@ -134,7 +134,7 @@ export type EmbeddingModelSpec = {
   status: "active" | "shadow" | "deprecated" | "retired" | string;
 };
 
-export type ShadowReindexJob = {
+type ShadowReindexJob = {
   generation_id: string;
   model_id: string;
   model_version: string;
@@ -155,7 +155,7 @@ export type EmbeddingRegistryResponse = {
   generations: ShadowReindexJob[];
 };
 
-export type TopicCluster = {
+type TopicCluster = {
   cluster_id: string;
   size: number;
   members: Array<{ id: string; title: string; type: string }>;

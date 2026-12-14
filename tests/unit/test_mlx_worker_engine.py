@@ -360,8 +360,9 @@ def test_runtime_reuses_the_prompt_cache_across_requests(fake_mlx_lm: dict) -> N
         uncached,
     )
     assert uncached["cached_tokens"] == 0
-    assert runtime.relieve("moderate")["freed_prompt_cache_bytes"] == 0
-    assert runtime.relieve("critical")["level"] == "critical"
+    with runtime.metal:
+        assert runtime._relieve("moderate")["freed_prompt_cache_bytes"] == 0
+        assert runtime._relieve("critical")["level"] == "critical"
     assert runtime.cache_stats()["m"]["entries"] == 0
     assert not runtime.metal.locked()
 

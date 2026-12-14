@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../FIGMA_SPEC.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./FIGMA_SPEC.md)
 
-# Lattice AI Figma 동급 제품 사양서 (v6.1.0)
+# Lattice AI Figma 동급 제품 사양서 (v15.9.0)
 
-현재 이 저장소에는 편집 가능한 Figma 컴포넌트 라이브러리가 포함되어 있지 않습니다. v6.1.0에서는 완성된 Figma 라이브러리를 대신하여 이 문서를 구현 수준의 제품 사양서로 사용합니다. 프로덕션 디자인의 단일 진실 공급원(source of truth)은 `static/css/tokens.css`와 `static/v3/css/*.css`에 토큰화된 `/app` 구현입니다.
+현재 이 저장소에는 편집 가능한 Figma 컴포넌트 라이브러리가 포함되어 있지 않습니다. v15.9.0에서는 완성된 Figma 라이브러리를 대신하여 이 문서를 구현 수준의 제품 사양서로 사용합니다. 프로덕션 디자인의 단일 진실 공급원(source of truth)은 `frontend/src/styles/tokens.css`와 `frontend/src/styles/**/*.css`에 토큰화된 `/app` 구현입니다.
 
 ## 제품 방향성
 
@@ -50,4 +50,4 @@
 
 ## 에셋 빌드 규칙
 
-`static/css/tokens.css`, `static/v3/css/*.css`, 또는 `static/v3/js/**/*.js`를 변경한 후에는 반드시 `npm run build:assets`를 실행하십시오. 매니페스트 버전은 `package.json`과 일치해야 합니다.
+`frontend/src/styles/tokens.css`, `frontend/src/styles/**/*.css`, 또는 `frontend/src/**/*.tsx`를 변경한 후에는 반드시 `npm run build:assets`를 실행하십시오. 매니페스트 버전은 `package.json`과 일치해야 합니다.

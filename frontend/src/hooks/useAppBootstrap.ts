@@ -7,7 +7,7 @@ import { clamp } from "@/lib/utils";
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function focusablesIn(root: HTMLElement | null): HTMLElement[] {
+function focusablesIn(root: HTMLElement | null): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []).filter(
     (element) => element.offsetWidth > 0 || element.offsetHeight > 0 || element.getClientRects().length > 0,
   );
@@ -17,7 +17,7 @@ export function restoreFocusTo(element: HTMLElement | null) {
   element?.focus();
 }
 
-export function pointerDownHitsMenu(
+function pointerDownHitsMenu(
   target: Node,
   panel: HTMLElement | null,
   desktopButton: HTMLElement | null,
@@ -28,7 +28,7 @@ export function pointerDownHitsMenu(
   );
 }
 
-export function useHashRoute() {
+function useHashRoute() {
   const read = React.useCallback(() => {
     const hash = window.location.hash.replace(/^#/, "");
     return hash.startsWith("/") ? hash : "/brain";
@@ -44,7 +44,7 @@ export function useHashRoute() {
   return route;
 }
 
-export function useBrainState() {
+function useBrainState() {
   const [state, setState] = React.useState<BrainState>("idle");
   const [intensity, setIntensity] = React.useState(0.58);
 

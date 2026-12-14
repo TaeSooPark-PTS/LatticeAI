@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAppStore } from "@/store/appStore";
 
-export { plainText } from "@/lib/utils";
 import { t, type Language } from "@/i18n";
 import { cn, asArray, fmtNumber, humanizeModelId, isRecord, plainText, shortId, titleize } from "@/lib/utils";
 
@@ -109,7 +108,6 @@ const BASIC_HIDDEN_KEY = /(^id$|_id$|token|secret|passphrase|fingerprint|public_
 function hideInBasic(key: string) {
   return BASIC_HIDDEN_KEY.test(key);
 }
-
 
 const RECORD_SUMMARY_KEYS = ["status", "state", "name", "title", "label", "summary", "version", "ready"];
 

@@ -12,27 +12,10 @@
 }
 
 @media (max-width: 1100px) {
-  .app-chrome {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
 
-  .desktop-dock {
-    display: none;
-  }
-
-  .workspace-ribbon,
-  .arrival-panel,
   .brain-conversation-grid,
-  .brain-layer-header,
-  .analysis-grid,
-  .model-recommendation-list,
-  .install-hero,
-  .install-steps {
+  .brain-layer-header {
     grid-template-columns: 1fr;
-  }
-
-  .ribbon-meta {
-    justify-content: flex-start;
   }
 
   .brain-chat-panel {
@@ -55,40 +38,9 @@
 }
 
 @media (max-width: 760px) {
-  .app-chrome {
-    min-height: 4.4rem;
-    padding: 0.75rem;
-  }
 
-  .brand-copy,
-  .status-chip,
-  .chrome-actions .mode-switch {
+  .status-chip {
     display: none;
-  }
-
-  .page-shell {
-    width: min(100% - 1rem, 1440px);
-    padding-top: 0.7rem;
-  }
-
-  .workspace-ribbon {
-    align-items: start;
-  }
-
-  .workspace-ribbon h1 {
-    font-size: 1.2rem;
-  }
-
-  .ribbon-meta {
-    gap: 0.4rem;
-  }
-
-  .arrival-copy h2 {
-    font-size: 1.8rem;
-  }
-
-  .journey-steps {
-    grid-template-columns: 1fr;
   }
 
   .page-title {
@@ -107,14 +59,8 @@
     min-height: 20rem;
   }
 
-  .product-flow-shell {
-    align-items: start;
-    padding: 1rem;
-  }
-
   .login-card h1,
-  .flow-panel h1,
-  .install-hero h1 {
+  .flow-panel h1 {
     font-size: 2.2rem;
   }
 
@@ -123,10 +69,6 @@
   .flow-actions {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .model-recommendation-card {
-    min-height: 11rem;
   }
 
   .brain-vitals {
@@ -170,7 +112,6 @@
   .brain-bridge,
   .brain-stem,
   .brain-fold,
-  .thought-path,
   .memory-pulse,
   .brain-aura,
   .brain-halo,
@@ -178,9 +119,6 @@
     animation: none;
   }
 }
-
-
-
 
 .ritual-fact--visual .ritual-fact-head {
   display: flex;
@@ -215,13 +153,6 @@
   margin-bottom: 0.2rem;
 }
 
-.ritual-model-stats {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 .ritual-model-comparison {
   color: hsl(var(--primary));
   font-weight: 600;
@@ -233,23 +164,6 @@
   font-size: 0.86rem;
   font-weight: 600;
   color: hsl(var(--primary));
-}
-
-.ritual-primary-cta {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  text-align: center;
-  margin-bottom: 0.95rem;
-}
-
-.ritual-primary-note {
-  margin-top: 0.45rem;
-}
-
-.ritual-next-hint {
-  margin-top: 0.3rem;
-  font-size: 0.86rem;
 }
 
 .ritual-expected-card {
@@ -295,7 +209,6 @@
   color: hsl(var(--fg-muted));
   white-space: nowrap;
 }
-
 
 .brain-ingest-tile {
   position: relative;
@@ -399,7 +312,6 @@
   color: hsl(var(--danger, 0 64% 56%));
 }
 
-
 .brain-ingest-quality-note {
   margin-top: 0.35rem;
   border: 1px solid hsl(var(--warning) / 0.32);
@@ -424,7 +336,6 @@
   line-height: 1.35;
 }
 
-
 .brain-freshness-chip {
   display: inline-flex;
   align-items: center;
@@ -446,7 +357,6 @@
   color: hsl(var(--brain-core));
 }
 
-
 .brain-context-quality-note {
   display: flex;
   flex-direction: column;
@@ -464,7 +374,6 @@
   color: hsl(var(--fg-muted) / 0.85);
   overflow-wrap: anywhere;
 }
-
 
 .brain-jobs-panel {
   margin-top: 0.6rem;

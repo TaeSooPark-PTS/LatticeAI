@@ -14,7 +14,11 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.8.0 — Verified Runtime & Studio** follows the Rust host. On the host, release CI proves exact tree-SHA identity, multi-agent runs enforce caller/workspace isolation and evidence-backed verification, cloud API keys serialize through OS keychain verification and explicit opt-in file fallback, and Studio surfaces truncation, pending OCR, trial failures, and XLSX Evidence sheets. The extension's wire protocol is unchanged. The minimum is still VS Code 1.105, and modality models are installed on the host with SHA-256 verification, not inside the extension. See the [v15.8.0 release notes](../docs/releases/RELEASE_NOTES_v15.8.0.md).
+**15.9.0 — Lean 28-Crate Core & Native Engine**
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

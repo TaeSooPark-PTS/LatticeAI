@@ -3,14 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const MOCK_SERVER_ENTRY = "tests/visual/mock_server.cjs";
-export const MOCK_SERVER_DIR = "tests/visual/mock_server";
+const MOCK_SERVER_DIR = "tests/visual/mock_server";
 export const MOCK_SERVER_LABEL = `${MOCK_SERVER_ENTRY} + ${MOCK_SERVER_DIR}/*.cjs`;
 
 function toPosix(relativePath) {
   return relativePath.split(path.sep).join("/");
 }
 
-export function mockServerFiles(repoRoot) {
+function mockServerFiles(repoRoot) {
   const entry = path.join(repoRoot, ...MOCK_SERVER_ENTRY.split("/"));
   if (!fs.existsSync(entry)) {
     return null;

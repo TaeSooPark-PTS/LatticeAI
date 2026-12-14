@@ -21,11 +21,29 @@ This document is the single checklist and canonical release ledger for building,
 
 ## Windows signing and dependency evidence
 
-Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX_PASSWORD` and the independently configured variables `WINDOWS_PUBLISHER` (exact certificate subject) and `WINDOWS_CERT_SHA256` (64 hex digits). Use an isolated runner with PowerShell 7.4 or newer and the x64 Windows SDK. Rotate the certificate and pin together before the last 30 days of validity. Missing or mismatched credentials block publication.
+Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX_PASSWORD` and the independently configured variables `WINDOWS_PUBLISHER` (exact certificate subject) and `WINDOWS_CERT_SHA256` (64 hex digits). Use an isolated runner with PowerShell 7.4 or newer and the x64 Windows SDK. Rotate the certificate and pin together before the last 30 days of validity. When signing is enabled, missing or mismatched credentials block publication. If none of the four signing settings is configured, the existing workflow builds unsigned NSIS/MSI installers and emits a warning; do not describe those artifacts as Authenticode-signed.
 
 The Windows job builds without bundling, signs the application, bundles the signed executable and verifies both signed installers before staging hashes. SignTool and Authenticode check the trust chain, timestamp and pinned publisher. The temporary PFX and imported keys are cleaned up on exit. Before promotion, exercise install, upgrade and removal for both formats on clean VMs with a disposable user profile and compare its data before and after removal.
 
 Dependency Audit publishes CycloneDX inventories for both Cargo lockfiles and the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
+
+## v15.9.0 — Lean 28-Crate Core & Native Engine (2026-12-14)
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+```text
+dist/ltcai-15.9.0-py3-none-any.whl
+dist/ltcai-15.9.0.tar.gz
+dist/ltcai-15.9.0.vsix
+ltcai-15.9.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_15.9.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_15.9.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_15.9.0_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.9.0.md).
 
 ## v15.8.0 — Verified Runtime & Studio (2026-12-13)
 

@@ -220,17 +220,6 @@ class MlxRuntime:
                 _clear_mlx_cache()
             return removed
 
-    def unload_all(self) -> None:
-        with self.metal:
-            self._loaded.clear()
-            self._caches.clear()
-            self._prefixes.drop_all()
-            _clear_mlx_cache()
-
-    def relieve(self, level: str) -> Dict[str, Any]:
-        with self.metal:
-            return self._relieve(level)
-
     def _relieve(self, level: str) -> Dict[str, Any]:
         freed = 0
         for store in self._caches.values():

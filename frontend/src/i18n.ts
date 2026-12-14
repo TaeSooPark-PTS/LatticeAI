@@ -4,8 +4,8 @@ import type { Language } from "./i18n/types";
 
 declare const __APP_VERSION__: string;
 
-export type { Language, TextMap } from "./i18n/types";
-export { COPY, registerCopy } from "./i18n/registry";
+export type { Language } from "./i18n/types";
+export { COPY } from "./i18n/registry";
 
 export function resolveAppVersion(read: () => unknown): string {
   try {

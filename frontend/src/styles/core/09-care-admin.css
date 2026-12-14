@@ -385,8 +385,7 @@
   outline: none;
 }
 
-.admin-metrics,
-.admin-grid {
+.admin-metrics {
   display: grid;
   gap: 0.85rem;
 }
@@ -434,10 +433,6 @@
   font-size: 0.76rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.admin-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .admin-panel {
@@ -656,19 +651,9 @@
   font-weight: 700;
 }
 
-.brain-document-input.is-disabled,
-.mind-empty-upload.is-disabled {
+.brain-document-input.is-disabled {
   cursor: wait;
   opacity: 0.68;
-}
-
-.mind-empty-kicker {
-  margin-bottom: 0.4rem;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  opacity: 0.52;
 }
 
 @keyframes relationship-flow {

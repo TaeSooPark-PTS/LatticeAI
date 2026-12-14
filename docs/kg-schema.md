@@ -2,7 +2,7 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
 Implementation: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)

@@ -193,11 +193,6 @@
   min-width: 260px;
 }
 
-.ritual-model-list {
-  max-width: 560px;
-  margin: 0 auto;
-}
-
 .ritual-primary-model-button {
   margin-bottom: 0.85rem;
 }
@@ -268,10 +263,6 @@
   margin-top: 0;
 }
 
-.ritual-model-stats {
-  margin-top: 0.1rem;
-}
-
 .ritual-model-choose {
   display: inline-flex;
   align-items: center;
@@ -314,8 +305,6 @@
   font-size: 0.68rem;
 }
 
-
-
 .ritual-login {
   display: flex;
   flex-direction: column;
@@ -338,7 +327,6 @@
   margin-inline: auto;
 }
 
-
 .ritual-login > header,
 .ritual-recommend > header {
   text-align: center;
@@ -355,7 +343,6 @@
   margin-bottom: 0;
   font-size: 0.95rem;
 }
-
 
 .ritual-login-card {
   padding: 1.35rem 1.4rem 1.2rem;
@@ -374,12 +361,10 @@
   gap: 0.7rem;
 }
 
-
 .ritual-login-card .ritual-field-label {
   display: block;
   text-align: left;
 }
-
 
 .ritual-login-footnotes {
   display: grid;
@@ -395,7 +380,6 @@
   font-size: 0.72rem;
   line-height: 1.45;
 }
-
 
 .ritual-promise.is-quiet {
   display: flex;
@@ -439,7 +423,6 @@
   line-height: 1.4;
   margin-top: 2px;
 }
-
 
 .ritual-primary-hero-card {
   display: grid;
@@ -510,7 +493,6 @@
   opacity: 0.75;
 }
 
-
 .ritual-primary-hero-card .ritual-primary-model-button {
   min-height: 3rem;
   margin-top: 0.55rem;
@@ -537,7 +519,6 @@
   font-size: 0.76rem;
   font-weight: 700;
 }
-
 
 .ritual-alt-list {
   display: flex;
