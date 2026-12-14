@@ -120,10 +120,6 @@ impl NativeRuntime {
     }
 }
 
-pub fn install_runtime_gateway(models: &Arc<ModelRuntime>) -> bool {
-    install_runtime_gateway_with_data_dir(models, None)
-}
-
 pub fn install_runtime_gateway_with_data_dir(
     models: &Arc<ModelRuntime>,
     data_dir: Option<&std::path::Path>,
@@ -369,7 +365,7 @@ mod tests {
             crate::worker_gateway::settings::flag_from_env()
         );
         assert!(
-            !install_runtime_gateway(&state.models)
+            !install_runtime_gateway_with_data_dir(&state.models, None)
                 || !crate::worker_gateway::settings::flag_from_env()
         );
         assert!(state.models.inference_installed());

@@ -2963,12 +2963,12 @@ dependencies = [
  "axum",
  "bytes",
  "fancy-regex 0.20.2",
+ "futures-core",
  "lattice-agent",
  "lattice-agent-parse",
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-chat-core",
  "lattice-content",
  "lattice-core",
  "lattice-extract",
@@ -2985,27 +2985,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "lattice-chat-core"
-version = "15.8.0"
-dependencies = [
- "axum",
- "bytes",
- "fancy-regex 0.20.2",
- "futures-core",
- "lattice-auth",
- "lattice-base",
- "lattice-harness-api",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-resource",
- "reqwest",
- "serde_json",
  "tempfile",
  "tokio",
  "tracing",
@@ -3110,6 +3089,7 @@ version = "15.8.0"
 dependencies = [
  "lattice-base",
  "lattice-harness-api",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -3148,7 +3128,6 @@ dependencies = [
  "lattice-backends",
  "lattice-base",
  "lattice-chat",
- "lattice-chat-core",
  "lattice-computer",
  "lattice-core",
  "lattice-extract",
@@ -3163,7 +3142,6 @@ dependencies = [
  "lattice-ipc",
  "lattice-ipc-proto",
  "lattice-jobs",
- "lattice-memory",
  "lattice-platform",
  "lattice-platform-core",
  "lattice-platform-knowledge",
@@ -3302,17 +3280,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "lattice-memory"
-version = "15.8.0"
-dependencies = [
- "lattice-harness-api",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
 ]
 
 [[package]]
