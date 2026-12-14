@@ -14,6 +14,8 @@ mod arguments;
 mod binaries;
 mod llama;
 mod lmstudio;
+#[cfg(unix)]
+pub mod native;
 pub use arguments::omlx_args;
 pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
@@ -132,8 +134,10 @@ impl ServerManager {
     pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
         let probe = Arc::clone(&self.hardware);
         let dir = model_dir.to_path_buf();
-        match lattice_resource::tasks::spawn_cpu("runtime.hardware_probe", move || probe(&dir))
-            .await
+        match lattice_base::resource::tasks::spawn_cpu("runtime.hardware_probe", move || {
+            probe(&dir)
+        })
+        .await
         {
             Ok(profile) => profile,
             Err(_) => lattice_sys::detect_for(Some(model_dir)),

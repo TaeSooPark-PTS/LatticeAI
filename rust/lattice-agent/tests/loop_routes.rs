@@ -73,7 +73,7 @@ async fn harness(name: &str, completions: &[&str]) -> Harness {
             runs_dir: runs_dir.clone(),
             client: None,
             proposals: Some(std::sync::Arc::new(
-                lattice_governance_core::proposals::JsonProposalStore::new(dir.join("data")),
+                lattice_auth::governance::proposals::JsonProposalStore::new(dir.join("data")),
             )),
             hooks: None,
             external: None,
@@ -421,7 +421,7 @@ async fn an_unreachable_worker_ends_the_run_as_a_bad_gateway() {
             runs_dir: dir.join("rust_agent_runs"),
             client: None,
             proposals: Some(std::sync::Arc::new(
-                lattice_governance_core::proposals::JsonProposalStore::new(dir.join("data")),
+                lattice_auth::governance::proposals::JsonProposalStore::new(dir.join("data")),
             )),
             hooks: None,
             external: None,

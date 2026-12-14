@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  BrainKnowledgeFlow,
   BrainMemoryAutomation,
   ConversationKnowledgeTrace,
 } from "./BrainKnowledgeFlow";
@@ -11,23 +10,9 @@ import type {
   BrainBrief,
   BrainProactiveAction,
   BrainProactiveActivity,
-  BrainReadiness,
-  EmergenceEvent,
-  IngestionSourceType,
   IngestionState,
   KnowledgeGraphModel,
-  MemoryFragment,
 } from "./types";
-
-const READINESS: BrainReadiness = {
-  score: 42,
-  state: "forming",
-  depth: 2,
-  titleKey: "brain.readiness.title",
-  actionKey: "brain.readiness.action",
-  source: "frontend_fallback",
-  signals: { memoryCount: 2, conceptCount: 1, relationshipCount: 1, healthySources: 1 },
-};
 
 function brief(overrides: Partial<BrainBrief> = {}): BrainBrief {
   return {
@@ -45,14 +30,6 @@ function brief(overrides: Partial<BrainBrief> = {}): BrainBrief {
   };
 }
 
-const EMPTY_INGESTION: Record<IngestionSourceType, IngestionState | null> = {
-  chat: null,
-  file: null,
-  folder: null,
-  note: null,
-  web: null,
-};
-
 function ingestion(overrides: Partial<IngestionState> = {}): IngestionState {
   return {
     sourceType: "file",
@@ -69,202 +46,6 @@ function ingestion(overrides: Partial<IngestionState> = {}): IngestionState {
 function node(id: string, overrides: Partial<KnowledgeGraphModel["nodes"][number]> = {}) {
   return { id, label: id, type: "Concept", summary: "", importance: 1, ...overrides };
 }
-
-function emergence(overrides: Partial<EmergenceEvent> = {}): EmergenceEvent {
-  return {
-    id: "ev-1",
-    sourceType: "file",
-    label: "회의 기록",
-    newMemories: 3,
-    newEntities: 2,
-    nodeIds: [],
-    at: Date.now(),
-    ...overrides,
-  };
-}
-
-function memory(title: string): MemoryFragment {
-  return { id: `mem-${title}`, title, kind: "note", tags: [], agentGenerated: false };
-}
-
-function renderFlow(overrides: Partial<React.ComponentProps<typeof BrainKnowledgeFlow>> = {}) {
-  const onExploreBrain = vi.fn();
-  const utils = render(
-    <BrainKnowledgeFlow
-      language="ko"
-      brainState="idle"
-      intensity={0.4}
-      graph={{ nodes: [], edges: [] }}
-      readiness={READINESS}
-      brief={brief()}
-      memories={[]}
-      ingestionStates={EMPTY_INGESTION}
-      emergenceEvents={[]}
-      streaming={false}
-      onExploreBrain={onExploreBrain}
-      {...overrides}
-    />,
-  );
-  return { ...utils, onExploreBrain };
-}
-
-describe("BrainKnowledgeFlow", () => {
-  it("renders the idle empty state before anything has been remembered", () => {
-    renderFlow();
-    const section = document.querySelector(".brain-knowledge-flow")!;
-    expect(section.getAttribute("data-source")).toBe("idle");
-    expect(section.getAttribute("data-stage")).toBe("ready");
-    expect(section.className).not.toContain("is-absorbing");
-    expect(screen.getByText("첫 대화나 자료를 기다리는 중")).toBeTruthy();
-    expect(
-      screen.getByText("질문하거나 자료를 넣으면 Brain이 기억과 연결을 만들기 시작합니다."),
-    ).toBeTruthy();
-    expect(document.querySelector(".brain-flow-empty-graph")).toBeTruthy();
-    expect(document.querySelectorAll(".brain-flow-node").length).toBe(0);
-    expect(document.querySelectorAll(".brain-flow-particle").length).toBe(0);
-    expect(screen.getByText("대기 중")).toBeTruthy();
-    expect(screen.getByText("주제 1 · 관계 1")).toBeTruthy();
-  });
-
-  it("marks the chat lane while streaming and ranks emerging nodes first", () => {
-    const graph: KnowledgeGraphModel = {
-      nodes: [
-        node("허브", { importance: 0.5 }),
-        node("연결A", { importance: 0.7 }),
-        node("연결B", { importance: 0.9, summary: "요약" }),
-        node("외톨이1", { importance: 0.8 }),
-        node("외톨이2", { importance: 0.2 }),
-      ],
-      edges: [
-        { id: "e1", source: "허브", target: "연결A", label: "관련", weight: 1 },
-        { id: "e2", source: "허브", target: "연결B", label: "포함", weight: 1 },
-        { id: "e3", source: "허브", target: "유령", label: "끊김", weight: 1 },
-      ],
-    };
-    const { onExploreBrain } = renderFlow({
-      streaming: true,
-      graph,
-      emergenceEvents: [emergence({ nodeIds: ["연결B"] })],
-      memories: [memory("첫 기억")],
-    });
-
-    const section = document.querySelector(".brain-knowledge-flow")!;
-    expect(section.getAttribute("data-source")).toBe("chat");
-    expect(section.getAttribute("data-stage")).toBe("connected");
-    expect(section.className).toContain("is-absorbing");
-
-    const labels = Array.from(document.querySelectorAll(".brain-flow-node strong")).map(
-      (element) => element.textContent,
-    );
-    expect(labels).toEqual(["연결B", "허브", "연결A", "외톨이1", "외톨이2"]);
-    expect(document.querySelector(".brain-flow-node.is-emerging strong")?.textContent).toBe("연결B");
-
-    expect(document.querySelectorAll(".brain-flow-edges line").length).toBe(2);
-    expect(screen.getByText("허브 — 포함 — 연결B")).toBeTruthy();
-
-    expect(document.querySelectorAll(".brain-flow-particle").length).toBe(7);
-
-    const active = document.querySelector(".brain-flow-source.is-active")!;
-    expect(active.textContent).toContain("대화");
-    expect(active.getAttribute("aria-current")).toBe("step");
-
-    expect(screen.getByText("회의 기록")).toBeTruthy();
-    expect(screen.getByText("새 기억 3개와 주제 2개가 실제 Brain에 연결됐습니다.")).toBeTruthy();
-
-    fireEvent.click(document.querySelector(".brain-flow-node")!);
-    expect(onExploreBrain).toHaveBeenCalled();
-  });
-
-  it("shows the active ingestion stage and remembers completed lanes", () => {
-    renderFlow({
-      ingestionStates: {
-        ...EMPTY_INGESTION,
-        file: ingestion({ stage: "parsing", label: "보고서.pdf" }),
-        note: ingestion({ sourceType: "note", stage: "complete", label: "노트" }),
-        web: ingestion({ sourceType: "web", stage: "error", label: "https://x" }),
-      },
-    });
-    const section = document.querySelector(".brain-knowledge-flow")!;
-    expect(section.getAttribute("data-source")).toBe("file");
-    expect(section.getAttribute("data-stage")).toBe("parsing");
-    expect(section.className).toContain("is-absorbing");
-    expect(screen.getByText("보고서.pdf")).toBeTruthy();
-    expect(screen.getByText("글과 표를 읽어내는 중")).toBeTruthy();
-    expect(document.querySelector(".brain-flow-source.is-active")?.textContent).toContain("파일");
-    expect(document.querySelector(".brain-flow-source.is-remembered")?.textContent).toContain("노트");
-  });
-
-  it("skips machine-generated titles until a human one is found", () => {
-    const { rerender } = renderFlow({
-      ingestionStates: {
-        ...EMPTY_INGESTION,
-        folder: ingestion({ sourceType: "folder", stage: "embedding", label: "brain-1782904609263" }),
-      },
-      emergenceEvents: [emergence({ label: "550e8400-e29b-41d4-a716-446655440000" })],
-      brief: brief({ focus: { kind: "memory", title: "예산 계획", detail: "", source: "메모", score: 1, empty: false } }),
-    });
-    expect(screen.getByText("예산 계획")).toBeTruthy();
-
-    rerender(
-      <BrainKnowledgeFlow
-        language="ko"
-        brainState="idle"
-        intensity={0.4}
-        graph={{ nodes: [], edges: [] }}
-        readiness={READINESS}
-        brief={brief({ focus: { kind: "memory", title: "20260805", detail: "", source: "", score: 0, empty: false } })}
-        memories={[memory("면접 준비 노트")]}
-        ingestionStates={EMPTY_INGESTION}
-        emergenceEvents={[]}
-        streaming={false}
-        onExploreBrain={() => {}}
-      />,
-    );
-    expect(screen.getByText("면접 준비 노트")).toBeTruthy();
-  });
-
-  it("keeps the ready line focused on the strongest concept when the brief is silent", () => {
-    const graph: KnowledgeGraphModel = {
-      nodes: [node("이직 준비", { summary: "이직 메모" })],
-      edges: [],
-    };
-    const { rerender } = renderFlow({ graph, memories: [memory("기억 하나")] });
-    expect(screen.getByText("이직 준비 주변의 기억과 연결을 유지하고 있습니다.")).toBeTruthy();
-    expect(document.querySelectorAll(".brain-flow-particle.is-output").length).toBe(3);
-    expect(document.querySelectorAll(".brain-flow-particle").length).toBe(3);
-
-    rerender(
-      <BrainKnowledgeFlow
-        language="ko"
-        brainState="idle"
-        intensity={0.4}
-        graph={{ nodes: [node("doc_88372611", { label: "doc_88372611" })], edges: [] }}
-        readiness={READINESS}
-        brief={brief()}
-        memories={[]}
-        ingestionStates={EMPTY_INGESTION}
-        emergenceEvents={[]}
-        streaming={false}
-        onExploreBrain={() => {}}
-      />,
-    );
-    expect(screen.getByText("Brain 주변의 기억과 연결을 유지하고 있습니다.")).toBeTruthy();
-  });
-
-  it("caps the constellation at eight nodes and counts from the larger source", () => {
-    const nodes = Array.from({ length: 10 }, (_, index) => node(`개념${index}`, { importance: 10 - index }));
-    renderFlow({
-      graph: { nodes, edges: [] },
-      brief: brief({
-        focus: { kind: "memory", title: "큰 그림", detail: "", source: "", score: 1, empty: false },
-        proactiveActions: [action("a-1", "ask")],
-      }),
-    });
-    expect(document.querySelectorAll(".brain-flow-node").length).toBe(8);
-    expect(screen.getByText("주제 10 · 관계 1")).toBeTruthy();
-    expect(screen.getByText("기억 기반 제안 1개")).toBeTruthy();
-  });
-});
 
 function action(id: string, intent: BrainProactiveAction["intent"]): BrainProactiveAction {
   return {

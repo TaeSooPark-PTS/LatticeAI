@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
+use lattice_auth::governance::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, ApprovalBroker, ApprovalOutcome, RiskLevel,
 };
@@ -32,11 +32,6 @@ impl ProposalApprovalBroker {
 
     pub fn with_user_email(mut self, email: impl Into<String>) -> Self {
         self.user_email = Some(email.into());
-        self
-    }
-
-    pub fn with_workspace_id(mut self, workspace_id: impl Into<String>) -> Self {
-        self.workspace_id = Some(workspace_id.into());
         self
     }
 }

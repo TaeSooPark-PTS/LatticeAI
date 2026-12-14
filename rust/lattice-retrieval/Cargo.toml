@@ -1,19 +1,18 @@
 [package]
+description = "Brain, memory and search HTTP routes"
 name = "lattice-retrieval"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
-lattice-pycompat = { workspace = true }
-lattice-inference = { workspace = true }
-lattice-store = { workspace = true }
+lattice-render = { workspace = true }
+lattice-knowledge = { workspace = true }
+fancy-regex = { workspace = true }
 lattice-base = { workspace = true }
-lattice-core = { workspace = true }
-lattice-extract = { workspace = true }
 lattice-auth = { workspace = true }
-lattice-retrieval-engine = { workspace = true }
-lattice-retrieval-state = { workspace = true }
+lattice-search = { workspace = true }
 serde = { workspace = true }
 # float_roundtrip: without it serde_json's fast decimal path lands 1 ULP
 # off on long literals, and a golden compared with == would fail on a
@@ -24,16 +23,9 @@ rusqlite = { workspace = true }
 # engines also owns their HTTP contract; the host only mounts it.
 axum = { workspace = true }
 tokio = { workspace = true }
-# fancy-regex, not regex: the Python originals this crate ports use lookbehind
-# and negative lookahead (`(?<![A-Za-z0-9_])`, `(?![\s\-]*…)`), and its
-# backtracking leftmost-first semantics are the ones `re` has.
-fancy-regex = "0.20"
 sha2 = { workspace = true }
 
 [dev-dependencies]
-lattice-hnsw = { workspace = true }
-lattice-api-brain = { workspace = true }
-lattice-api-memory = { workspace = true }
 tempfile = { workspace = true }
 # Fixture replay talks to a real loopback listener (WP-R5/R6).
 reqwest = { workspace = true }

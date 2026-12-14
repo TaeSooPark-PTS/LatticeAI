@@ -230,7 +230,7 @@ impl ModelRuntime {
         let hardware = self.servers.hardware_profile(&dir).await;
         let model = prepared.model.clone();
         let ram_gb = self.host().ram_gb;
-        let outcome = lattice_resource::tasks::spawn_cpu("runtime.mlx_fit", move || {
+        let outcome = lattice_base::resource::tasks::spawn_cpu("runtime.mlx_fit", move || {
             fit_launch::plan_mlx(hardware, &dir, &model, ram_gb)
         })
         .await
@@ -460,6 +460,22 @@ impl ModelRuntime {
                     "vLLM 서버를 시작하는 중입니다."
                 };
                 emit(progress, "server", message, at(92.0, true));
+                #[cfg(unix)]
+                if provider == "llamacpp" && binaries.native_enabled() {
+                    let dir =
+                        path.ok_or_else(|| RuntimeError::new(400, "missing GGUF directory"))?;
+                    let file = self
+                        .servers
+                        .native_model(&dir, &active, self.host().ram_gb, self.env())
+                        .await
+                        .map_err(|e| RuntimeError::new(e.status, e.detail))?;
+                    prepared.local_path = Some(file);
+                    prepared.model_id = format!("llamacpp:{active}");
+                    prepared.model = active;
+                    download["launch"] = json!({"engine":"lattice-engine"});
+                    prepared.download = download;
+                    return Ok(prepared);
+                }
                 let outcome = if provider == "llamacpp" {
                     let dir = path.clone().ok_or_else(|| {
                         RuntimeError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다.")
@@ -594,6 +610,39 @@ impl ModelRuntime {
         draft: Option<&str>,
     ) -> Result<String, RuntimeError> {
         let parsed = parse_model_ref(&prepared.model_id);
+        #[cfg(unix)]
+        if parsed.provider == "llamacpp" && self.binaries().native_enabled() {
+            let key = &prepared.model_id;
+            if matches!(self.loaded(Some(key)),Some((_,LoadedModel::Native(engine))) if engine.active())
+                && self.registry.touch_current(key)
+            {
+                return Ok(format!("Cached: {key}"));
+            }
+            let binary = self
+                .binaries()
+                .native_engine()
+                .ok_or_else(|| RuntimeError::new(400, "missing lattice-engine"))?;
+            let file = prepared
+                .local_path
+                .as_ref()
+                .ok_or_else(|| RuntimeError::new(400, "missing GGUF"))?;
+            for victim in self.registry.eviction_victims(key) {
+                self.unload(&victim).await;
+            }
+            let engine = self
+                .servers
+                .start_native(
+                    &binary,
+                    file,
+                    self.engine_ledger.get().map(AsRef::as_ref),
+                    self.env(),
+                )
+                .await
+                .map_err(super::delegate::decode_error)?;
+            self.registry
+                .insert(key, LoadedModel::Native(std::sync::Arc::new(engine)));
+            return Ok(format!("Native engine ready: {key}"));
+        }
         if !parsed.is_mlx() {
             let user_key = owner.and_then(|owner| {
                 self.config
@@ -643,9 +692,7 @@ impl ModelRuntime {
             return Ok(format!("Cached: {key}"));
         }
         for victim in self.registry.eviction_victims(&key) {
-            if let Some(LoadedModel::Mlx { model_id, .. }) = self.registry.remove(&victim) {
-                let _ = self.mlx.unload(&model_id).await;
-            }
+            self.unload(&victim).await;
         }
         let path = prepared
             .local_path

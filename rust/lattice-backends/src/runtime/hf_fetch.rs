@@ -531,7 +531,7 @@ async fn download_one(
             }),
         );
     }
-    let budget = lattice_resource::MemoryBudgetPlan::from_host().model_budget_bytes;
+    let budget = lattice_base::resource::MemoryBudgetPlan::from_host().model_budget_bytes;
     let files = select_files_for_budget(
         fetcher.list_files(active, &revision).await?,
         provider,

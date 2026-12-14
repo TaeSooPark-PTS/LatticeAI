@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_engine_sys::{
+use crate::sys::{
     LlamaContext, LlamaContextConfig, LlamaError, LlamaModel, LlamaModelConfig, LlamaRuntime,
     PINNED_LLAMA_BUILD,
 };
@@ -70,6 +70,16 @@ impl<'m> NativeLlamaSession<'m> {
             .ok_or_else(|| LlamaError::SequenceOpFailed("no valid token under sampler mask".into()))
     }
 
+    pub fn decode_logits(
+        &mut self,
+        seq_id: i32,
+        start_pos: i32,
+        tokens: &[i32],
+    ) -> Result<Vec<f32>, LlamaError> {
+        self.ctx.decode_tokens(seq_id, start_pos, tokens)?;
+        Ok(self.ctx.last_logits()?.to_vec())
+    }
+
     pub fn fork_sequence(&mut self, src_seq: i32, dst_seq: i32) -> Result<(), LlamaError> {
         self.ctx.seq_cp(src_seq, dst_seq, 0, -1)
     }
@@ -107,7 +117,11 @@ mod tests {
 
     #[test]
     fn pinned_build_matches_manifest() {
-        assert_eq!(NativeLlamaEngine::pinned_build(), 9270);
+        let manifest: serde_json::Value = serde_json::from_str(include_str!(
+            "../../lattice-backends/data/llama_server_pin.json"
+        ))
+        .expect("valid llama.cpp pin");
+        assert_eq!(manifest["build"], NativeLlamaEngine::pinned_build());
     }
 
     #[cfg(not(feature = "native-llama"))]

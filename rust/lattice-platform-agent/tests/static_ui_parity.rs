@@ -1,0 +1,528 @@
+#[allow(dead_code)]
+mod static_ui_harness;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use lattice_platform::shell::static_ui::{
+    asset_content_type, host_capacity_readiness, probe_host_capacity, sign_invite_cookie,
+    sysinfo_router, verify_invite_cookie, GpuFuture, GpuReading, GpuSource, NoGpu, SysinfoState,
+    WorkerGpuSource, INVITE_DENIED_HTML, PRODUCTION_CSP, SYSINFO_READINESS_ROOMY_MAX,
+    SYSINFO_READINESS_TIGHT_MAX, WORKER_SYSINFO_PATH,
+};
+use lattice_platform::shell::ui_redirects::{
+    app_redirect, authenticated_router, public_router, router, REDIRECTS, REDIRECT_STATUS,
+};
+use serde_json::Value;
+use static_ui_harness::{cases_for, fixture, sha256, Install};
+
+#[tokio::test]
+async fn the_default_install_answers_as_python_answered() {
+    let install = Install::start("gate_off").await;
+    install.replay_all("gate_off").await;
+}
+
+#[tokio::test]
+async fn an_install_without_build_output_answers_as_python_answered() {
+    let install = Install::start("shell_missing").await;
+    install.replay_all("shell_missing").await;
+}
+
+#[tokio::test]
+async fn an_install_without_icons_answers_as_python_answered() {
+    let install = Install::start("iconless").await;
+    install.replay_all("iconless").await;
+}
+
+#[tokio::test]
+async fn an_invitation_only_install_answers_as_python_answered() {
+    let install = Install::start("gate_on").await;
+    install.replay_all("gate_on").await;
+}
+
+#[tokio::test]
+async fn a_reachable_invitation_only_install_marks_its_cookie_secure() {
+    let install = Install::start("gate_on_secure").await;
+    install.replay_all("gate_on_secure").await;
+}
+
+#[test]
+fn the_invitation_wall_is_byte_identical() {
+    let recorded = cases_for("gate_on")
+        .into_iter()
+        .find(|case| case["name"] == "gate_root_denied")
+        .expect("the denied case");
+    assert_eq!(
+        sha256(INVITE_DENIED_HTML.as_bytes()),
+        recorded["body_sha256"].as_str().expect("digest"),
+        "the invitation wall drifted from the Python literal"
+    );
+    assert_eq!(
+        INVITE_DENIED_HTML.len(),
+        recorded["body_bytes"].as_u64().expect("length") as usize
+    );
+}
+
+#[test]
+fn the_production_csp_is_the_recorded_one() {
+    let recorded = cases_for("gate_off")
+        .into_iter()
+        .find(|case| case["name"] == "app_shell")
+        .expect("the shell case");
+    assert_eq!(
+        recorded["headers"]["content-security-policy"]
+            .as_str()
+            .expect("csp"),
+        PRODUCTION_CSP
+    );
+}
+
+#[test]
+fn python_signed_cookies_verify_here_and_vice_versa() {
+    let invite = &fixture()["invite"];
+    let secret = invite["secret"].as_str().expect("secret");
+    let signed = invite["signed_cookie"].as_str().expect("cookie");
+    let frozen = invite["frozen_now"].as_i64().expect("now");
+    let nonce = invite["frozen_nonce"].as_str().expect("nonce");
+    let ttl = invite["ttl_seconds"].as_i64().expect("ttl");
+
+    assert!(verify_invite_cookie(Some(signed), secret, frozen));
+    assert_eq!(
+        sign_invite_cookie(secret, frozen + ttl, nonce),
+        signed,
+        "the Rust signature is not the Python one"
+    );
+}
+
+#[test]
+fn the_invite_verifier_agrees_branch_for_branch() {
+    let invite = &fixture()["invite"];
+    let default_secret = invite["secret"].as_str().expect("secret");
+    for vector in invite["vectors"].as_array().expect("vectors") {
+        let value = vector["value"].as_str().expect("value");
+        let secret = vector
+            .get("secret")
+            .and_then(Value::as_str)
+            .unwrap_or(default_secret);
+        let now = vector["now"].as_i64().expect("now");
+        assert_eq!(
+            verify_invite_cookie(Some(value), secret, now),
+            vector["valid"].as_bool().expect("verdict"),
+            "vector: {}",
+            vector["why"]
+        );
+    }
+    assert!(
+        !verify_invite_cookie(None, default_secret, 0),
+        "no cookie at all"
+    );
+}
+
+#[test]
+fn the_content_type_table_matches_the_recording() {
+    let mut machine_dependent = 0;
+    for row in fixture()["mimetypes"]["rows"].as_array().expect("rows") {
+        let extension = row["extension"].as_str().expect("extension");
+        let served = row["served"].as_str().expect("served");
+        let ours = asset_content_type(&format!("probe{extension}"));
+        let live = row["live_guess"].as_str();
+        let builtin = row["builtin_guess"].as_str();
+        if live != builtin {
+            machine_dependent += 1;
+            assert_eq!(
+                ours, served,
+                "{extension}: the port follows this machine's answer"
+            );
+            continue;
+        }
+        assert_eq!(ours, served, "{extension}");
+    }
+    assert_eq!(
+        machine_dependent, 2,
+        "the recording knows of exactly two machine-dependent extensions (.ico, .xml)"
+    );
+}
+
+#[test]
+fn the_recorded_tree_carries_its_own_digests() {
+    use base64::engine::general_purpose::STANDARD as BASE64;
+    use base64::Engine;
+
+    let tree = fixture()["tree"].as_object().expect("tree");
+    assert!(
+        tree.contains_key("app/index.html"),
+        "the SPA shell is the point"
+    );
+    for (path, entry) in tree {
+        let bytes = BASE64
+            .decode(entry["b64"].as_str().expect("b64"))
+            .expect("base64");
+        assert_eq!(
+            sha256(&bytes),
+            entry["sha256"].as_str().expect("digest"),
+            "{path}"
+        );
+        assert_eq!(
+            bytes.len(),
+            entry["bytes"].as_u64().expect("length") as usize,
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn every_recorded_case_belongs_to_a_replayed_install() {
+    let replayed = [
+        "gate_off",
+        "shell_missing",
+        "iconless",
+        "gate_on",
+        "gate_on_secure",
+    ];
+    let configs = fixture()["configs"].as_object().expect("configs");
+    for config in configs.keys() {
+        assert!(replayed.contains(&config.as_str()), "{config} has no suite");
+    }
+    for case in fixture()["cases"].as_array().expect("cases") {
+        let config = case["config"].as_str().expect("config");
+        assert!(
+            configs.contains_key(config),
+            "{} names an install the fixture does not describe",
+            case["name"]
+        );
+    }
+    assert_eq!(
+        fixture()["cases"].as_array().expect("cases").len(),
+        replayed
+            .iter()
+            .map(|config| cases_for(config).len())
+            .sum::<usize>()
+    );
+}
+
+fn recorded_routes() -> Vec<(&'static str, &'static str, bool)> {
+    fixture()["redirects"]["routes"]
+        .as_array()
+        .expect("routes")
+        .iter()
+        .map(|route| {
+            (
+                route["path"].as_str().expect("path"),
+                route["fragment"].as_str().expect("fragment"),
+                route["requires_user"].as_bool().expect("flag"),
+            )
+        })
+        .filter(|(path, _, _)| *path != "/account")
+        .collect()
+}
+
+#[test]
+fn the_table_is_the_python_map() {
+    let recorded = recorded_routes();
+    assert_eq!(
+        recorded.len(),
+        REDIRECTS.len(),
+        "the fixture knows {} redirects, the table {}",
+        recorded.len(),
+        REDIRECTS.len()
+    );
+    for (path, fragment, requires_user) in recorded {
+        let ours = REDIRECTS
+            .iter()
+            .find(|route| route.path == path)
+            .unwrap_or_else(|| panic!("{path} is not in the Rust table"));
+        assert_eq!(ours.fragment, fragment, "{path}: fragment");
+        assert_eq!(ours.requires_user, requires_user, "{path}: require_user");
+    }
+}
+
+#[test]
+fn the_recorded_status_is_the_one_we_answer() {
+    assert_eq!(
+        REDIRECT_STATUS.as_u16(),
+        fixture()["redirects"]["status"].as_u64().expect("status") as u16
+    );
+}
+
+#[tokio::test]
+async fn every_redirect_answers_over_http() {
+    let install = Install::serve(router(), std::path::PathBuf::from(".")).await;
+    for route in REDIRECTS {
+        let response = install
+            .client
+            .get(format!("{}{}", install.origin, route.path))
+            .send()
+            .await
+            .expect("request");
+        assert_eq!(response.status().as_u16(), 308, "{}", route.path);
+        assert_eq!(
+            response
+                .headers()
+                .get("location")
+                .expect("location")
+                .to_str()
+                .expect("ascii"),
+            format!("/app#/{}", route.fragment),
+            "{}",
+            route.path
+        );
+        assert_eq!(response.bytes().await.expect("body").len(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_redirect_carries_the_query_across_the_hash() {
+    let install = Install::serve(router(), std::path::PathBuf::from(".")).await;
+    let response = install
+        .client
+        .get(format!(
+            "{}/workspace?tab=members&q=%EA%B9%80",
+            install.origin
+        ))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(
+        response.headers()["location"].to_str().expect("ascii"),
+        "/app#/workspace-admin?tab=members&q=%EA%B9%80",
+        "the query is copied byte-for-byte, still encoded"
+    );
+}
+
+#[tokio::test]
+async fn these_are_get_routes_and_say_so() {
+    let install = Install::serve(router(), std::path::PathBuf::from(".")).await;
+    for method in [reqwest::Method::HEAD, reqwest::Method::POST] {
+        let response = install
+            .client
+            .request(method.clone(), format!("{}/chat", install.origin))
+            .send()
+            .await
+            .expect("request");
+        assert_eq!(response.status().as_u16(), 405, "{method}");
+        assert_eq!(response.headers()["allow"].to_str().expect("ascii"), "GET");
+        assert_eq!(
+            response.headers()["content-type"].to_str().expect("ascii"),
+            "application/json"
+        );
+    }
+}
+
+#[test]
+fn the_halves_add_up_to_the_whole() {
+    let _ = router();
+    let _ = public_router();
+    let _ = authenticated_router();
+    let public: Vec<_> = REDIRECTS
+        .iter()
+        .filter(|route| !route.requires_user)
+        .collect();
+    let gated: Vec<_> = REDIRECTS
+        .iter()
+        .filter(|route| route.requires_user)
+        .collect();
+    assert_eq!(public.len() + gated.len(), REDIRECTS.len());
+    assert!(public
+        .iter()
+        .all(|route| route.path == "/chat" || route.path == "/admin"));
+}
+
+#[test]
+fn the_helper_drops_an_empty_query_and_keeps_a_real_one() {
+    let location = |response: axum::http::Response<axum::body::Body>| {
+        response.headers()["location"]
+            .to_str()
+            .expect("ascii")
+            .to_string()
+    };
+    assert_eq!(location(app_redirect("activity", None)), "/app#/activity");
+    assert_eq!(
+        location(app_redirect("activity", Some(""))),
+        "/app#/activity"
+    );
+    assert_eq!(
+        location(app_redirect("activity", Some("a=1"))),
+        "/app#/activity?a=1"
+    );
+}
+
+struct StubGpu(Option<GpuReading>);
+
+impl GpuSource for StubGpu {
+    fn read(&self) -> GpuFuture<'_> {
+        let reading = self.0;
+        Box::pin(async move { reading })
+    }
+}
+
+#[test]
+fn the_readiness_grid_is_pythons() {
+    let grid = fixture()["sysinfo"]["readiness_grid"]
+        .as_array()
+        .expect("grid");
+    assert_eq!(grid.len(), 54, "the recorded grid");
+    for row in grid {
+        let cpu = row["cpu_pct"].as_f64().expect("cpu");
+        let ram = row["ram_pct"].as_f64().expect("ram");
+        let gpu = row["gpu_mem_pct"].as_f64().expect("gpu");
+        assert_eq!(
+            host_capacity_readiness(cpu, ram, gpu),
+            row["readiness"].as_str().expect("readiness"),
+            "cpu={cpu} ram={ram} gpu={gpu}"
+        );
+    }
+}
+
+#[test]
+fn the_thresholds_are_the_recorded_ones() {
+    let thresholds = &fixture()["sysinfo"]["thresholds"];
+    assert_eq!(
+        SYSINFO_READINESS_ROOMY_MAX,
+        thresholds["roomy_max"].as_f64().expect("roomy")
+    );
+    assert_eq!(
+        SYSINFO_READINESS_TIGHT_MAX,
+        thresholds["tight_max"].as_f64().expect("tight")
+    );
+    assert_eq!(
+        WORKER_SYSINFO_PATH,
+        fixture()["sysinfo"]["worker_gpu_path"]
+            .as_str()
+            .expect("path")
+    );
+    let schema = fixture()["sysinfo"]["worker_gpu_schema"]
+        .as_object()
+        .expect("WP-I6 schema recorded in the fixture");
+    for key in [
+        "mlx_available",
+        "gpu_mem_gb",
+        "gpu_mem_pct",
+        "total_bytes",
+        "detail",
+    ] {
+        assert!(schema.contains_key(key), "schema missing {key}");
+    }
+}
+
+#[tokio::test]
+async fn the_route_answers_the_recorded_shape() {
+    let state = Arc::new(SysinfoState {
+        gpu: Arc::new(StubGpu(Some(GpuReading {
+            gpu_mem_gb: 2.5,
+            gpu_mem_pct: 15.6,
+        }))),
+    });
+    let install = Install::serve(sysinfo_router(state), std::path::PathBuf::from(".")).await;
+    let response = install
+        .client
+        .get(format!("{}/local/sysinfo", install.origin))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(
+        response.headers()["content-type"].to_str().expect("ascii"),
+        "application/json"
+    );
+    let payload: Value =
+        serde_json::from_slice(&response.bytes().await.expect("body")).expect("json");
+    let object = payload.as_object().expect("object");
+
+    for key in fixture()["sysinfo"]["keys"].as_array().expect("keys") {
+        let key = key.as_str().expect("key");
+        assert!(object.contains_key(key), "missing {key}");
+    }
+    for key in object.keys() {
+        assert!(
+            fixture()["sysinfo"]["keys"]
+                .as_array()
+                .expect("keys")
+                .iter()
+                .any(|known| known == key)
+                || key == "error",
+            "unexpected key {key}"
+        );
+    }
+
+    let cpu = object["cpu_pct"].as_f64().expect("cpu");
+    let ram = object["ram_pct"].as_f64().expect("ram");
+    let gpu = object["gpu_mem_pct"].as_f64().expect("gpu");
+    if object.contains_key("error") {
+        assert_eq!((cpu, ram, gpu), (0.0, 0.0, 0.0));
+        assert_eq!(object["gpu_mem_gb"].as_f64(), Some(0.0));
+        assert_eq!(object["readiness"], "roomy");
+    } else {
+        assert_eq!(gpu, 15.6, "the seam's number, not a locally invented one");
+        assert_eq!(object["gpu_mem_gb"].as_f64(), Some(2.5));
+        assert_eq!(
+            object["readiness"].as_str().expect("readiness"),
+            host_capacity_readiness(cpu, ram, gpu)
+        );
+        assert!((0.0..=100.0).contains(&cpu) && (0.0..=100.0).contains(&ram));
+    }
+}
+
+#[tokio::test]
+async fn a_machine_with_no_gpu_to_ask_reports_zero_rather_than_failing() {
+    let state = Arc::new(SysinfoState {
+        gpu: Arc::new(NoGpu),
+    });
+    let payload = probe_host_capacity(state.gpu.as_ref()).await;
+    assert_eq!(payload["gpu_mem_gb"].as_f64(), Some(0.0));
+    assert_eq!(payload["gpu_mem_pct"].as_f64(), Some(0.0));
+}
+
+#[tokio::test]
+async fn host_load_is_read_from_the_os_without_spawning_a_tool() {
+    let payload = probe_host_capacity(&NoGpu).await;
+    let supported = cfg!(any(target_os = "macos", target_os = "linux", windows));
+    assert_eq!(payload.get("error").is_none(), supported, "{payload}");
+    let cpu = payload["cpu_pct"].as_f64().expect("cpu");
+    let ram = payload["ram_pct"].as_f64().expect("ram");
+    assert!((0.0..=100.0).contains(&cpu) && (0.0..=100.0).contains(&ram));
+    if supported {
+        assert!(ram > 0.0, "a running machine uses some memory");
+    }
+}
+
+#[tokio::test]
+async fn the_gpu_comes_from_the_worker_seam() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&calls);
+    let worker = axum::Router::new().route(
+        WORKER_SYSINFO_PATH,
+        axum::routing::get(move || {
+            let counter = Arc::clone(&counter);
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                axum::Json(serde_json::json!({
+                    "mlx_available": true,
+                    "gpu_mem_gb": 3.25,
+                    "gpu_mem_pct": 20.3,
+                    "total_bytes": 17_179_869_184u64,
+                    "detail": null,
+                }))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let origin = format!("http://{}", listener.local_addr().expect("addr"));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, worker).await;
+    });
+
+    let source = WorkerGpuSource::new(&origin).expect("seam client");
+    assert_eq!(
+        source.read().await,
+        Some(GpuReading {
+            gpu_mem_gb: 3.25,
+            gpu_mem_pct: 20.3
+        })
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "one call, one reading");
+
+    let silent = WorkerGpuSource::new(format!("{origin}/nowhere")).expect("seam client");
+    assert_eq!(silent.read().await, None);
+}

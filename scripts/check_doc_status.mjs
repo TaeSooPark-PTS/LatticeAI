@@ -8,7 +8,7 @@ const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const escapedVersion = version.replaceAll(".", "\\.");
 
-const rootCanonicalDocs = [
+const rootDocs = [
   "README.md",
   "ARCHITECTURE.md",
   "FEATURE_STATUS.md",
@@ -35,7 +35,7 @@ function walkMarkdown(dir) {
 
 function collectDocs() {
   const files = new Set();
-  for (const rel of rootCanonicalDocs) {
+  for (const rel of rootDocs) {
     const full = path.join(root, rel);
     if (existsSync(full)) files.add(full);
   }
@@ -105,6 +105,7 @@ let historical = 0;
 for (const file of docs) {
   const markdown = readFileSync(file, "utf8");
   checkLinks(file, markdown);
+  if (path.basename(file) === "AGENTS.md") continue;
   const status = statusOf(markdown);
   if (status === "canonical") {
     canonical += 1;

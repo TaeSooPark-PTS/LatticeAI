@@ -1,15 +1,31 @@
 [package]
+description = "Performance benchmarks and retrieval quality measurements"
 name = "lattice-bench"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
+publish.workspace = true
 
 [dependencies]
-lattice-hnsw = { workspace = true }
-lattice-core = { workspace = true }
+lattice-search = { workspace = true, features = ["eval"] }
+lattice-knowledge = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-retrieval-engine = { workspace = true }
+
+lattice-text = { workspace = true }
+axum = { workspace = true }
+getrandom = { workspace = true }
+lattice-agent = { workspace = true }
+lattice-backends = { workspace = true }
+lattice-chat = { workspace = true }
+lattice-harness = { workspace = true }
+lattice-host = { workspace = true }
+lattice-sys = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
 
 [features]
 allocator-mimalloc = ["dep:mimalloc"]
@@ -23,18 +39,11 @@ optional = true
 tikv-jemallocator = { version = "=0.7.0", optional = true }
 
 [dev-dependencies]
-lattice-agent-parse = { workspace = true }
-lattice-store = { workspace = true }
+lattice-base = { workspace = true }
+lattice-auth = { workspace = true }
 criterion = { version = "=0.8.2", default-features = false }
-tokio = { workspace = true }
-lattice-sys = { workspace = true }
-tempfile = { workspace = true }
 gungraun = "=0.20.1"
-lattice-agent = { workspace = true }
-lattice-backends = { workspace = true }
-lattice-harness = { workspace = true }
-lattice-ingest-core = { workspace = true }
-serde_json = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 
 [[example]]
 name = "allocator_mimalloc"

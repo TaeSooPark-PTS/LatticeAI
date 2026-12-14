@@ -16,13 +16,10 @@ import { CommandPaletteHost } from "@/features/command/CommandPaletteHost";
 import { LazyRoute } from "@/components/ErrorBoundary";
 import { AdminRouteView, PageLoader, resolveAppRoute } from "@/AppRouteView";
 import {
-  pointerDownHitsMenu,
   restoreFocusTo,
   useAppBootstrap,
   useShellMenu,
 } from "@/hooks/useAppBootstrap";
-
-export { pointerDownHitsMenu, restoreFocusTo };
 
 const ProductFlow = React.lazy(() =>
   import("@/components/ProductFlow").then((module) => ({ default: module.ProductFlow })),

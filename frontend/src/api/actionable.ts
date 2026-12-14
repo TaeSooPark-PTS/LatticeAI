@@ -3,11 +3,11 @@ import { t, type Language } from "@/i18n";
 import "@/i18n/actionable";
 
 export type ActionableError = components["schemas"]["HarnessActionableError"];
-export type ActionCode = ActionableError["code"];
+type ActionCode = ActionableError["code"];
 export type RemediationAction = ActionableError["action"];
 export type RecommendedModel = components["schemas"]["HarnessRecommendedModel"];
 export type SetupJob = components["schemas"]["HarnessSetupJob"];
-export type LocalizedText = components["schemas"]["HarnessLocalizedText"];
+type LocalizedText = components["schemas"]["HarnessLocalizedText"];
 
 const ACTION_CODES = new Set<string>([
   "caption_model_unavailable",
@@ -67,7 +67,7 @@ export function isInstallAction(action: RemediationAction): boolean {
   return INSTALL_ACTIONS.has(action);
 }
 
-export function readLocalizedText(value: unknown): LocalizedText | undefined {
+function readLocalizedText(value: unknown): LocalizedText | undefined {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
   if (typeof record.en !== "string" || typeof record.ko !== "string") return undefined;

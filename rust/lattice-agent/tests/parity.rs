@@ -20,7 +20,7 @@ use lattice_agent::tools::command::{
 };
 use lattice_agent::tools::exec::{sandbox_env, SAFE_EXECUTABLE_PATH};
 use lattice_agent::tools::sandbox::{MAX_COMMAND_OUTPUT, MAX_COMMAND_SECONDS, MAX_FILE_BYTES};
-use lattice_agent_parse::parse::pyshlex;
+use lattice_text::parse::pyshlex;
 use serde_json::{json, Map, Value};
 
 const GOLDEN_MODES: &[&str] = &["strict"];

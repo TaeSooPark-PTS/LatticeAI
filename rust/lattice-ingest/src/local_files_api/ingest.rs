@@ -4,7 +4,7 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 use super::enrich::{ExtractKind, Extractor};
@@ -543,7 +543,7 @@ pub(super) async fn upload_document(
         match super::enrich::parse_document(state.seam(), &filename, &bytes).await {
             Ok(parsed) => parsed,
             Err(error) => {
-                let status = if matches!(error, lattice_ingest_core::parse::ParseError::Limit) {
+                let status = if matches!(error, lattice_ingest_pipeline::parse::ParseError::Limit) {
                     413
                 } else {
                     422
@@ -608,7 +608,7 @@ pub(super) async fn upload_document(
             }
         }
     }
-    let structure_plan = lattice_ingest_core::document_structure::extract_document_structure(
+    let structure_plan = lattice_ingest_pipeline::document_structure::extract_document_structure(
         &filename,
         mime.as_deref().unwrap_or(""),
         &text,
@@ -631,7 +631,7 @@ pub(super) async fn upload_document(
         }
     }
     receipt.insert("parse_failed".into(), json!(parse_failed));
-    let chunk_set = lattice_ingest_core::chunk_pieces::chunk_set_for(
+    let chunk_set = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
         &text,
         &filename,
         mime.as_deref().unwrap_or(""),
@@ -640,7 +640,7 @@ pub(super) async fn upload_document(
     let parents = chunk_set.parents;
     let mut chunks = chunk_set.children;
     chunks.extend(structure_plan.table_chunks.clone());
-    let chunk_texts: Vec<String> = lattice_ingest_core::chunk_pieces::embedding_inputs(&chunks);
+    let chunk_texts: Vec<String> = lattice_ingest_pipeline::chunk_pieces::embedding_inputs(&chunks);
     let chunk_embed = if chunk_texts.is_empty() {
         None
     } else {
@@ -680,9 +680,9 @@ pub(super) async fn upload_document(
     let chunks_for_overlay = chunks.clone();
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
     let overlay_visibility = upload_visibility.clone();
-    let request = lattice_core::graph_write::types::IngestFileRequest {
+    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
         path: tmp.clone(),
-        source_uri: Some(lattice_core::graph_write::identity::upload_source_uri(
+        source_uri: Some(lattice_knowledge::graph_write::identity::upload_source_uri(
             &filename,
         )),
         original_filename: Some(filename),
@@ -710,13 +710,13 @@ pub(super) async fn upload_document(
                 .is_some_and(|(prev, next)| !prev.is_compatible_with(next));
             let outcome = graph.ingest_file_superseding(&request)?;
             let overlay_warning =
-                match lattice_ingest_core::document_structure::persist_structure_and_multimodal_overlay(
+                match lattice_ingest_pipeline::document_structure::persist_structure_and_multimodal_overlay(
                     &graph,
                     &outcome.node_id,
                     &chunks_for_overlay,
                     &outcome.chunk_ids,
                     &structure_plan,
-                    lattice_ingest_core::sections::OverlayScope::new(
+                    lattice_ingest_pipeline::sections::OverlayScope::new(
                         overlay_owner.as_deref(),
                         overlay_workspace.as_deref(),
                     )
@@ -736,7 +736,7 @@ pub(super) async fn upload_document(
                 .ok()
                 .flatten()
                 .or(incoming_contract);
-            Ok::<_, lattice_store::CoreError>((outcome, reindex, active, overlay_warning))
+            Ok::<_, lattice_base::store::CoreError>((outcome, reindex, active, overlay_warning))
         })
         .await
         {

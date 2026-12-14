@@ -1,25 +1,23 @@
 [package]
+description = "Document and browser ingestion routes and background jobs"
 name = "lattice-ingest"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lopdf = { workspace = true }
 tracing = { workspace = true }
-lattice-pycompat = { workspace = true }
-lattice-inference = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-auth = { workspace = true }
-lattice-core = { workspace = true }
-lattice-extract = { workspace = true }
-lattice-ingest-core = { workspace = true }
+lattice-knowledge = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 axum = { workspace = true }
-lattice-resource = { workspace = true }
 reqwest = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
+sha2 = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio = { workspace = true }
 zip = { workspace = true }

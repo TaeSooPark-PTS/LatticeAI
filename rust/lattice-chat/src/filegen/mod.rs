@@ -8,18 +8,18 @@ use std::collections::BTreeMap;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_agent_parse::parse::inference::manifest_paths;
-use lattice_content::sanitize::validate_file_content;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
+use lattice_text::parse::inference::manifest_paths;
+use lattice_text::sanitize::validate_file_content;
 use serde_json::{json, Value};
 
+use crate::contracts::ChatRequest;
 use crate::helpers::inline_file_action_content;
 use crate::history::{error_body, json_body};
 use crate::intents::{ingest_generated, next_available_path, no_model_response};
+use crate::sse::{agent_payload_stream, data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::sse::{agent_payload_stream, data_frame, stream_response, DONE};
-use lattice_chat_core::stream::{frame_channel, FrameSink};
+use crate::stream::{frame_channel, FrameSink};
 
 use author::author_file;
 use reply::{created_sentence, file_name_of, project_sentence};
@@ -101,7 +101,7 @@ pub(crate) async fn file_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_resource::tasks::spawn("chat.filegen", async move {
+        lattice_base::resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.single(&deduped, renamed, inline, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });
@@ -136,7 +136,7 @@ pub(crate) async fn project_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_resource::tasks::spawn("chat.filegen", async move {
+        lattice_base::resource::tasks::spawn("chat.filegen", async move {
             let outcome = turn.project(&manifest, Some(&sink)).await;
             turn_frames(&sink, outcome, &streamed, lang).await;
         });

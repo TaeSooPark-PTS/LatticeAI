@@ -426,7 +426,7 @@ const GOVERNED_TOOLS: &[&str] = &[
 pub fn product_policy_table() -> PolicyTable {
     let mut tools = BTreeMap::new();
     for name in GOVERNED_TOOLS {
-        let gov = lattice_platform_tools::toolsurface::tools::governance_for(name);
+        let gov = lattice_platform_agent::toolsurface::tools::governance_for(name);
         tools.insert((*name).to_string(), policy_from_gov(&gov));
     }
     PolicyTable {
@@ -436,7 +436,7 @@ pub fn product_policy_table() -> PolicyTable {
     }
 }
 
-fn policy_from_gov(gov: &lattice_pycompat::pyjson::OrderedMap) -> ToolPolicy {
+fn policy_from_gov(gov: &lattice_base::pyjson::OrderedMap) -> ToolPolicy {
     let get = |key: &str| gov.get(key).and_then(Value::as_str).unwrap_or("");
     ToolPolicy {
         risk: get("risk").to_string(),

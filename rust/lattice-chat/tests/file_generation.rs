@@ -11,8 +11,8 @@ use axum::routing::{get, post};
 use axum::Router;
 use base64::Engine;
 use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
+use lattice_base::pyjson::OrderedMap;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -199,7 +199,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }
@@ -225,8 +225,8 @@ impl Install {
 
         let worker_origin = spawn_worker(script.clone()).await;
         let graph_db = data.path().join("knowledge_graph.sqlite");
-        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-        let graph = lattice_core::graph_write::GraphWriter::open(
+        let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
+        let graph = lattice_knowledge::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
         )
@@ -241,7 +241,7 @@ impl Install {
             },
         )
         .with_worker(ChatWorker::new(&worker_origin).expect("worker"))
-        .with_text_models(lattice_core::text_models::TextModels::none())
+        .with_text_models(lattice_knowledge::text_models::TextModels::none())
         .with_graph(graph)
         .with_workspace(Arc::new(Personal));
         let app = router(state);

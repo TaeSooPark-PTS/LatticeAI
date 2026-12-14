@@ -17,7 +17,7 @@ use crate::policy::{check_role, normalize_role};
 use crate::ratelimit::RateLimiter;
 use crate::sessions::SessionStore;
 use crate::users::{normalize_email, UserStore, Users};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
@@ -201,16 +201,6 @@ impl AuthState {
                 Err(crate::enterprise::tenant_denied_response(&err))
             }
         }
-    }
-
-    pub fn tenant_for_identity(&self, identity: &Identity) -> Option<String> {
-        if identity.email.is_empty() {
-            return None;
-        }
-        let users = self.users.load();
-        users
-            .get(&identity.email)
-            .and_then(crate::enterprise::tenant_of_user)
     }
 
     pub fn set_invite_gate(&self, gate: InviteGate) -> bool {

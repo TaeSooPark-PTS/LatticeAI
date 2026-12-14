@@ -375,10 +375,6 @@ impl MultiAgentRunner {
         self.events.subscribe()
     }
 
-    pub fn cancel_token(&self) -> CancellationToken {
-        self.cancel.clone()
-    }
-
     pub fn cancel(&self) {
         self.cancel.cancel();
     }

@@ -5,17 +5,23 @@
 > **Status: canonical** — current security model, kept in sync with the current
 > release.
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
+## 15.9.0 implementation boundaries
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Supported Versions
 
-The public Git tree keeps release history from **13.0.0 through 15.8.0** (the
+The public Git tree keeps release history from **13.0.0 through 15.9.0** (the
 modern Rust-host and domain-grouped architecture era). Security support follows
 that same product era: **the 15.x, 14.x, and 13.x lines receive fixes.**
 
 | Version | Support |
 | --- | --- |
-| 15.8.x (latest) | Supported |
+| 15.9.x (latest) | Supported |
 | 15.6.x | Supported |
 | 15.5.x | Supported |
 | 15.4.x | Supported |
@@ -71,13 +77,13 @@ responsibilities map to explicit domain addresses:
 - `rust/lattice-agent/src/kernel/` — permission gates, mode-invariant circuit
   breakers, fail-closed `NEEDS_REVIEW` verification, and durable workflow
   approvals.
-- `rust/lattice-agent-parse/src/parse/` & `content/sanitize/` — untrusted model text
+- `rust/lattice-text/src/parse/` & `rust/lattice-text/src/sanitize/` — untrusted model text
   parsing and pre-write byte sanitization.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS-level TOCTOU-safe workspace I/O
   (Unix `openat` + `O_NOFOLLOW` + `fstat` root pinning; Windows component-by-component
   handle-pinned `CreateFileW` with `FILE_FLAG_OPEN_REPARSE_POINT` and
   `GetFinalPathNameByHandleW`).
-- `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — single-writer
+- `rust/lattice-knowledge/src/{graph_write/,graph_integrity/}`, `rust/lattice-base/src/redact.rs` — single-writer
   SQLite pool (`Store::write_conn`), workspace-scoped integrity checks/repairs,
   and compiled `OnceLock` PII/secret redaction.
 
@@ -182,7 +188,7 @@ machine, so it no longer relies on "only localhost can connect":
   cross-workspace targets with HTTP `403`; global repairs require explicit
   `require_admin` authorization.
 - **`.latticebrain` archive cryptography:** Implemented in Rust
-  (`lattice-platform::knowledge::portability::{archive, crypto}`) using RFC 7914
+  (`lattice-platform::portability::{archive, crypto}`) using RFC 7914
   `scrypt` passphrases or X25519 + HKDF-SHA256 recipient sealing, Encrypt-then-MAC
   (`SHA256-CTR` + `HMAC-SHA256`) with constant-time MAC checks (`ct_eq`), and
   ZIP path-traversal rejection (`validate_zip_entries`). Restores bump the store
@@ -236,7 +242,7 @@ machine, so it no longer relies on "only localhost can connect":
 - MCP (`POST /mcp`) is inside the OpenAPI product contract and shares
   `check_governance` with the agent catalog; MCP and plugins cannot invoke local
   filesystem/document tools without dedicated approval-token endpoints.
-- Secret-like values and PII are centrally redacted (`lattice-core::redact`)
+- Secret-like values and PII are centrally redacted (`lattice-base::redact`)
   before logs, audit payloads, `LoopTrace`, cloud egress, and posture-gated
   `GET /host/diagnostics`.
 - Taught task specs (15.4.0) are owner-only. A model can only propose a rule;
@@ -286,7 +292,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 
 - Conversation-derived graph nodes owned by another user are hidden from graph,
   search, context, memory, brain, chronicle, and command center reads when
-  authentication is required (`rust/lattice-core/src/viewer_scope.rs`). Earlier
+  authentication is required (`rust/lattice-knowledge/src/viewer_scope.rs`). Earlier
   versions let one signed-in user retrieve another user's chat text.
 - Documents and uploads are scoped by workspace only; there is no per-user
   privacy for them inside a workspace.

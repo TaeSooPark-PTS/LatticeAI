@@ -156,7 +156,7 @@ fn package_script(
         Map::new()
     };
     match scripts.get(script) {
-        Some(body) => Ok(lattice_pycompat::pystr::py_str(body)),
+        Some(body) => Ok(lattice_base::pystr::py_str(body)),
         None => Err(ToolError::tool(format!(
             "package.json does not define a '{script}' script."
         ))),

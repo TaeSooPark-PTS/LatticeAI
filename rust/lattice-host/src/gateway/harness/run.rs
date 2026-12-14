@@ -10,7 +10,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use lattice_agent::tools::CallScope;
-use lattice_governance_core::policy::DefaultPolicyEngine;
+use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_harness::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorDeps, RunOutcome, TaskRequest,
 };
@@ -177,9 +177,9 @@ pub fn plan_run(
         .unwrap_or_else(|_| format!("harness-{}", lattice_base::runtime::now_ms()));
     let workspace_root = settings.workspace_root.to_string_lossy().into_owned();
     let exec = caller.bind(run_id, &workspace_root);
-    let exec = exec.with_inference(Arc::new(lattice_harness::gateway::InferenceGateway::new(
-        Arc::clone(&router),
-    )));
+    let exec = exec.with_inference(Arc::new(
+        lattice_harness::model_gateway::InferenceGateway::new(Arc::clone(&router)),
+    ));
     let worker = runtime.worker().clone().within(exec.clone());
     let registry = HarnessRegistry::build_with_worker(
         runtime,
@@ -304,7 +304,7 @@ async fn stream_run(
     let orchestrator = Orchestrator::new(plan.deps, plan.config).within(exec.clone());
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = lattice_resource::tasks::spawn("harness.run", async move {
+    let mut handle = lattice_base::resource::tasks::spawn("harness.run", async move {
         orchestrator.run(request, run_cancel).await
     });
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
@@ -434,7 +434,7 @@ pub async fn run(
         }
     };
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
-    lattice_resource::tasks::spawn(
+    lattice_base::resource::tasks::spawn(
         "harness.run",
         stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
     );

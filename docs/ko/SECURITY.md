@@ -4,15 +4,21 @@
 
 > **상태: 정본(canonical)** — 현재 릴리스와 동기화된 최신 보안 모델입니다.
 
-현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
+## 15.9.0 구현 경계
+
+Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+
+이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 지원 버전
 
-공개 Git 트리는 **13.0.0부터 15.8.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
+공개 Git 트리는 **13.0.0부터 15.9.0까지**의 릴리스 이력을 유지합니다(최신 Rust 호스트 및 도메인 그룹 아키텍처 세대). 보안 지원 역시 동일한 제품 세대를 따르며 **15.x, 14.x 및 13.x 라인이 보안 수정을 받습니다.**
 
 | 버전 | 지원 여부 |
 | --- | --- |
-| 15.8.x (최신) | 지원 |
+| 15.9.x (최신) | 지원 |
 | 15.6.x | 지원 |
 | 15.5.x | 지원 |
 | 15.4.x | 지원 |
@@ -59,9 +65,9 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 
 - `rust/lattice-auth/src/` — 버전화 `$scrypt$` 비밀번호 해싱, 상한 메모리 레이트 리미팅, 세션 관리, 구조화된 CSRF Origin 강제(`CsrfReason` + `messages.rs`).
 - `rust/lattice-agent/src/kernel/` — 권한 게이트, 모드 불변 서킷 브레이커, fail-closed `NEEDS_REVIEW` 검증, 내구성 워크플로 승인.
-- `rust/lattice-agent-parse/src/parse/` 및 `content/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
+- `rust/lattice-text/src/parse/` 및 `rust/lattice-text/src/sanitize/` — 신뢰할 수 없는 모델 출력 파싱 및 쓰기 전 바이트 정제.
 - `rust/lattice-agent/src/tools/safe_io.rs` — OS 수준 TOCTOU 방지 워크스페이스 I/O(Unix `openat` + `O_NOFOLLOW` + `fstat` 루트 고정; Windows 컴포넌트별 핸들 고정 `CreateFileW` + `FILE_FLAG_OPEN_REPARSE_POINT` + `GetFinalPathNameByHandleW`).
-- `rust/lattice-core/src/{graph_write/,integrity/,redact.rs}` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
+- `rust/lattice-knowledge/src/{graph_write/,graph_integrity/}`, `rust/lattice-base/src/redact.rs` — 단일 라이터 SQLite 풀(`Store::write_conn`), 워크스페이스 범위 무결성 검사·복구, 컴파일된 `OnceLock` PII/비밀 마스킹.
 
 - `rust/lattice-ipc/src/` — Unix에서는 피어 인증 비공개 소켓, Windows에서는 프로세스 내부 프레임 스트림을 사용합니다. 역할별 운영체제 프로세스를 보장하지 않습니다.
 - `rust/lattice-sandbox/src/`와 `rust/lattice-harness/src/sandbox.rs` — macOS는 Seatbelt, Linux는 봉인된 `memfd`로 전달하는 seccomp-bpf 필터와 bubblewrap, Windows는 일시 중지 생성·결과를 확인하는 작업 할당·실행별 AppContainer를 갖춘 Job Object에서 코드를 실행합니다. `GovernedSandbox`는 파일 시스템·네트워크·프로세스 제한 격리를 강제할 수 없는 실행을 거부하고, 적용된 격리와 분류된 위반을 보고합니다. macOS에서는 메타데이터 읽기(`stat`)도 실행 자신의 루트와 그 상위 디렉터리로 제한됩니다(15.8.0). [코드 샌드박스](SANDBOX.md)를 참고하세요.
@@ -114,7 +120,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - **사용자별 `AGENT_ROOT` 격리**: `IsolatedRootSpec`과 `resolve_isolated_agent_root`가 서버 측에서 `(user_id, tenant_id, workspace_id)` 단위로 작업 디렉터리를 분리하며, 공유 워크스페이스 멤버십이 검증되지 않으면 fail-closed(`workspace_access_denied`)합니다.
 - **TOCTOU 방지 워크스페이스 I/O**: `rust/lattice-agent/src/tools/safe_io.rs`가 Unix에서는 `openat` + `O_NOFOLLOW` + `fstat`, Windows에서는 컴포넌트별 핸들 고정 `CreateFileW` + `GetFinalPathNameByHandleW`로 심볼릭 링크 탈출과 경로 경합을 차단합니다.
 - **워크스페이스 소유권 강제**: 무결성 복구, 엔티티 병합·롤백, 지식 교정은 모든 대상의 워크스페이스 소유권을 검증해 교차 워크스페이스 요청을 HTTP `403`으로 차단하며, 전역 복구는 명시적 `require_admin` 권한이 필요합니다.
-- **`.latticebrain` 아카이브 암호화**: Rust(`lattice-platform::knowledge::portability::{archive, crypto}`)에서 RFC 7914 `scrypt` 암호문구 또는 X25519 + HKDF-SHA256 수신자 봉인, 상수 시간 MAC 검증(`ct_eq`)이 포함된 Encrypt-then-MAC(`SHA256-CTR` + `HMAC-SHA256`), ZIP 경로 탐색 차단(`validate_zip_entries`)을 수행합니다. 복원 시 세대 에폭을 올려 재시작 없이 즉시 반영됩니다.
+- **`.latticebrain` 아카이브 암호화**: Rust(`lattice-platform::portability::{archive, crypto}`)에서 RFC 7914 `scrypt` 암호문구 또는 X25519 + HKDF-SHA256 수신자 봉인, 상수 시간 MAC 검증(`ct_eq`)이 포함된 Encrypt-then-MAC(`SHA256-CTR` + `HMAC-SHA256`), ZIP 경로 탐색 차단(`validate_zip_entries`)을 수행합니다. 복원 시 세대 에폭을 올려 재시작 없이 즉시 반영됩니다.
 - **아카이브 가져오기 및 복원**: 암호화 아카이브의 기본 가져오기 모드는 병합입니다. 기존 행과 첨부 파일의 내용은 보존되며 충돌은 병합 보고서에 표시됩니다. 교체 적용에는 `confirm: true`가 필요합니다. 미리보기는 현재 저장소 기준의 예상 결과입니다. ZIP 읽기와 쓰기에는 크기 제한이 적용됩니다. 새 파일은 `workspace_exports` 또는 플랫폼 경로 목록 `LATTICEAI_ARCHIVE_EXPORT_ROOTS`에 지정한 기존 디렉터리에 저장됩니다. 복원할 그래프와 첨부 파일은 적용 전에 준비되며 복원 전 백업은 보존됩니다.
 - **데스크톱 및 확장 보안**: Tauri 프로덕션 빌드는 `127.0.0.1:4825`를 우선 사용하되 충돌 시 제한된 루프백 범위 `127.0.0.1:4825..=4834` 내에서만 폴백(`tauri.conf.json` CSP 및 `capabilities/default.json`에 10개 오리진을 와일드카드 없이 명시하고 `'unsafe-inline'` 금지, 10개 모두 점유 시 `gateway_error`로 fail-closed)하며, 게이트웨이 생명주기를 직렬화합니다. `vscode-extension`은 선택적 Bearer 인증과 TTL 단일 사용 승인 토큰 캐시를 적용하고, `browser-extension`은 포트 `4825` 한정 권한과 승인 결정 비노출 원칙을 유지합니다.
 - **정적 보안 분석 및 공급망 게이트**: Python CI는 Ruff `"BLE"`(포괄적 `except Exception` 금지), McCabe `max-complexity <= 20`, 프로덕션 `S608` SQL 규칙, 최소 범위 Bandit 파일별 예외(`S603`, `S105`, `S108`)를 강제합니다. 모든 GitHub Actions `uses:`는 불변 커밋 SHA로 고정되고, 멀티스테이지 `Dockerfile`은 모든 베이스 이미지를 SHA256 다이제스트로 고정합니다.
@@ -128,7 +134,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 - `guided` 프로필은 JSON 포맷 요구만 제거할 뿐 권한 게이트·루프 가드·쓰기 전 스냅샷·`sanitize_write_content`를 동일하게 유지하며 예시 프롬프트 복사(`COPIED_EXAMPLE`)를 거부합니다.
 - 명령 실행 도구는 고정된 실행 파일 허용 목록과 정제된 환경을 사용하며 인터프리터·경로 탐색·심볼릭 링크 탈출·위험 `find`/ripgrep 옵션을 거부합니다.
 - `POST /mcp`는 OpenAPI 계약 내부에 마운트되어 에이전트 카탈로그와 동일한 `check_governance`를 공유하며, MCP·플러그인은 전용 승인 토큰 없이 로컬 파일/문서 도구를 호출할 수 없습니다.
-- 비밀 값과 PII는 로그, 감사 페이로드, `LoopTrace`, 클라우드 이그레스, 포스처 게이트된 `GET /host/diagnostics` 출력 전에 `lattice-core::redact`에서 중앙 마스킹됩니다.
+- 비밀 값과 PII는 로그, 감사 페이로드, `LoopTrace`, 클라우드 이그레스, 포스처 게이트된 `GET /host/diagnostics` 출력 전에 `lattice-base::redact`에서 중앙 마스킹됩니다.
 - 가르친 업무 명세(15.4.0)는 소유자 전용입니다. 모델은 규칙을 제안만 할 수 있고, 활성화하려면 시험 사례를 통과해야 하며, 실행은 리비전을 고정합니다. 필드 판정기는 원문 문서 속 지시를 규칙으로 채택하지 않고(간접 프롬프트 주입 방어), 일치하는 원문 문장이 없는 값은 미정으로 보고합니다. 가르친 `skill.*` 패키지는 에이전트 카탈로그·하네스 레지스트리·MCP에서 설치 스킬을 가릴 수 없습니다.
 - `/harness/run`은 검색 전에 호출자의 워크스페이스와 조회자를 해석하고, 구조 오버레이 노드는 `private`을 상속하므로 비공개 업로드가 다른 사용자의 하네스 문맥에 들어가지 않습니다. 하네스 카탈로그에 투영된 `skill.*`, `mcp.*` 도구는 읽기 전용입니다.
 - 모델 교대 체크포인트는 SHA-256으로 결속되며, `load_scoped` 격리를 거쳐 같은 워크플로·워크스페이스에서만 수락됩니다.
@@ -153,7 +159,7 @@ Rust 제품 서버(`lattice-host`)가 인증, 워크스페이스 범위와 제�
 
 ## 다중 사용자 데이터 범위 (14.2.0)
 
-- 인증이 필수인 환경에서 다른 사용자 소유의 대화 파생 그래프 노드는 그래프, 검색, 컨텍스트, 메모리, Brain, 연대기, 커맨드 센터 읽기에서 숨깁니다(`rust/lattice-core/src/viewer_scope.rs`). 이전 버전에서는 로그인한 사용자가 다른 사용자의 대화 본문을 검색할 수 있었습니다.
+- 인증이 필수인 환경에서 다른 사용자 소유의 대화 파생 그래프 노드는 그래프, 검색, 컨텍스트, 메모리, Brain, 연대기, 커맨드 센터 읽기에서 숨깁니다(`rust/lattice-knowledge/src/viewer_scope.rs`). 이전 버전에서는 로그인한 사용자가 다른 사용자의 대화 본문을 검색할 수 있었습니다.
 - 문서와 업로드는 워크스페이스 단위로만 범위가 정해지며, 워크스페이스 안의 사용자별 비공개는 없습니다.
 - 관리자 내보내기, 백업, 공유 라우트에는 뷰어 필터가 적용되지 않습니다.
 - 15.4.0부터 `.latticebrain` 아카이브에는 내구 워크플로와 하네스 기억 데이터베이스도 들어갑니다. 아카이브에는 호스트의 모든 워크플로와 하네스 기억이 담긴다고 보고 다루세요. 복원 시 사이드카마다 SHA-256과 SQLite 무결성을 검증하고, 교체된 파일은 `sidecar_backups/`에 보관합니다.

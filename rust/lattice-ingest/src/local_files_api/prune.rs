@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use lattice_core::graph_write::types::IngestionRecord;
-use lattice_core::graph_write::GraphWriter;
-use lattice_store::Store;
+use lattice_base::store::Store;
+use lattice_knowledge::graph_write::types::IngestionRecord;
+use lattice_knowledge::graph_write::GraphWriter;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 use lattice_base::runtime::sha256_text;
-use lattice_ingest_core::fingerprint;
-use lattice_ingest_core::watch::{walk_folder, WatchConfig};
+use lattice_ingest_pipeline::fingerprint;
+use lattice_ingest_pipeline::watch::{walk_folder, WatchConfig};
 
 #[derive(Debug, Clone, Default)]
 pub struct PrunePlan {

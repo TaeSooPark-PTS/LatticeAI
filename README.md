@@ -16,9 +16,9 @@
 
 In Capture, choose **Import quarterly quote examples**. Quote A and the correction PDF go to the current workspace. Quote B stays private. Search by filename without a model and inspect the extraction receipt and table location. The correction is a separate document. Check which amount is current before using it in a calculation.
 
-[**Download Lattice AI_15.8.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.8.0/Lattice.AI_15.8.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.8.0/Lattice.AI_15.8.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.8.0/Lattice.AI_15.8.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
+[**Download Lattice AI_15.9.0_aarch64.dmg**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.9.0/Lattice.AI_15.9.0_aarch64.dmg) (Apple Silicon) · [**Windows NSIS (.exe)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.9.0/Lattice.AI_15.9.0_x64-setup.exe) · [**Windows MSI (.msi)**](https://github.com/TaeSooPark-PTS/LatticeAI/releases/download/v15.9.0/Lattice.AI_15.9.0_x64_en-US.msi) · [Setup guide](docs/ONBOARDING.md)
 
-[Browse screenshots](output/release/v15.8.0/SCREENSHOT_INDEX.md)
+[Browse screenshots](output/release/v15.9.0/SCREENSHOT_INDEX.md)
 
 ## What runs locally
 
@@ -37,7 +37,7 @@ Numbers are checked as numbers: `1,200,000`, the same amount written with a Kore
 On macOS or Linux, install Git, Rust with Cargo, and your platform's build tools. Start the host in one terminal.
 
 ```bash
-git clone --branch v15.8.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
+git clone --branch v15.9.0 https://github.com/TaeSooPark-PTS/LatticeAI.git
 cd LatticeAI
 cargo build --locked --manifest-path rust/Cargo.toml -p lattice-host &&
   LATTICEAI_DATA_DIR="$(mktemp -d)" ./rust/target/debug/lattice-host serve \
@@ -55,18 +55,16 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.8.0.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v15.9.0.md) · [Contributing](CONTRIBUTING.md)
 
 The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded. Without one, each role reports `unavailable` and the run stops instead of simulating a result; a mock run must be requested explicitly and can never be marked verified.
 
 ## Current Release
 
-Current release: **15.8.0 — Verified Runtime & Studio**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.8.0.md) · [Changelog](docs/CHANGELOG.md)
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**. [GitHub Release](https://github.com/TaeSooPark-PTS/LatticeAI/releases/latest) · [Release notes](docs/releases/RELEASE_NOTES_v15.9.0.md) · [Changelog](docs/CHANGELOG.md)
 
-## Changes in 15.8.0
+## Changes in 15.9.0
 
-Download a diagnostic report in Studio to inspect cache counters and recent redacted logs. Review the report before sharing it. HNSW now locks and updates graphs independently.
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 
-Supply a reference passage with the multi-agent goal. The run model receives that passage. The source badge requires the verifier to cite the builder and the local grounding engine to support every detected claim in the builder answer. Check the authenticity of the reference yourself. Missing evidence or conflicting numbers require review.
-
-Enter the input price on an approval card to estimate plan input cost and inspect the planned tool count. In the run inspector, select a trace.v2 file from the same run to replay steps and compare status, attempts and receipt counts with the current checkpoint. Replay executes no tools. Settings shows host reachability and the workspace network mode. Cloud-enabled chat can preview the outgoing context before sending.
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.

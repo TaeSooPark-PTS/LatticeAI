@@ -12,7 +12,7 @@ import { brainSearchFiltersCopy } from "./brain/searchFilters";
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const brainCopy: NamespaceCopy = {
+const brainCopy: NamespaceCopy = {
   ko: {
     ...brainHomeCopy.ko,
     ...brainBriefingCopy.ko,

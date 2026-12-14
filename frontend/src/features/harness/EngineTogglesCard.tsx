@@ -12,7 +12,7 @@ import "@/i18n/harness";
 import { showActionableError } from "@/store/actionableErrorStore";
 import { useAppStore } from "@/store/appStore";
 
-export const HARNESS_ENGINES_KEY = ["harness", "engines"] as const;
+const HARNESS_ENGINES_KEY = ["harness", "engines"] as const;
 
 export function formatMemoryBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";

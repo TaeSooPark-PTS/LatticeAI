@@ -9,7 +9,7 @@ import {
   Workflow,
 } from "lucide-react";
 
-export type PrimaryRoute =
+type PrimaryRoute =
   | "brain"
   | "memory"
   | "chronicle"
@@ -77,8 +77,6 @@ export const compatibilityRouteAliases: Record<string, RouteTarget> = {
   "admin/private-vpc": { primary: "system", tab: "admin" },
 };
 
-export const primaryRoutes = productShellRoutes;
-
 export const commandRoutes = [
   { id: "page-brain", labelKey: "shell.route.brain", target: "/brain", icon: Brain },
   { id: "page-capture", labelKey: "shell.route.capture", target: "/capture", icon: FolderInput },
@@ -108,8 +106,4 @@ export function parseHash() {
     if (nested && tail) return { primary: nested.id as PrimaryRoute, tab: tail, path };
   }
   return { primary: "brain" as PrimaryRoute, tab: undefined, path };
-}
-
-export function go(path: string) {
-  window.location.hash = `/${path.replace(/^\/+/, "")}`;
 }

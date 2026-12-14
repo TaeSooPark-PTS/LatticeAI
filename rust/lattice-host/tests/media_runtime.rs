@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_harness_api::modality::{
     Caption, CaptionRequest, GeneratedImage, ImageCaptioner, ImageGenerationRequest,
     ImageGenerator, Modality, ModalityState,
@@ -12,7 +13,6 @@ use lattice_host::gateway::harness::media_runtime::{
     verify_caption, verify_image, MediaLoader, MediaRuntime,
 };
 use lattice_rag::onnx::ModelKind;
-use lattice_resource::slots::UnifiedMemorySlots;
 
 const MB: u64 = 1024 * 1024;
 

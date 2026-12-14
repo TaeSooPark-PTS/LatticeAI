@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 
 use crate::tools::args;
 use crate::tools::sandbox::{ToolError, Workspace, MAX_FILE_BYTES};
-use lattice_pycompat::pystr::{char_slice, is_truthy, py_str};
+use lattice_base::pystr::{char_slice, is_truthy, py_str};
 
 pub const TODO_REL_PATH: &str = ".lattice/todos.json";
 
@@ -20,8 +20,7 @@ pub fn write_file(workspace: &Workspace, args: &Map<String, Value>) -> Result<Va
         ));
     }
     let target = workspace.resolve(&path)?;
-    let (content, _sanitize) =
-        lattice_content::sanitize::sanitize_write_content(&path, &content, "");
+    let (content, _sanitize) = lattice_text::sanitize::sanitize_write_content(&path, &content, "");
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err(ToolError::tool("Content is too large to write."));
     }
@@ -125,7 +124,7 @@ pub fn todo_write(workspace: &Workspace, args: &Map<String, Value>) -> Result<Va
         if !TODO_ALLOWED_STATUS.contains(&status.as_str()) {
             return Err(ToolError::tool(format!(
                 "Todo #{number} has invalid status '{status}'. Use one of {}.",
-                lattice_pycompat::pystr::py_list_repr(&TODO_ALLOWED_STATUS.map(String::from))
+                lattice_base::pystr::py_list_repr(&TODO_ALLOWED_STATUS.map(String::from))
             )));
         }
         if status == "in_progress" {

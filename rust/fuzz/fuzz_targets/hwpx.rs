@@ -1,6 +1,6 @@
 #![no_main]
 
-use lattice_ingest_core::parse::{native_parse_bytes_full, FULL_CONTENT_CHARS};
+use lattice_ingest_pipeline::parse::{native_parse_bytes_full, FULL_CONTENT_CHARS};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

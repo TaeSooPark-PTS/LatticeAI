@@ -13,7 +13,6 @@ import {
 import {
   ActionableErrorDialog,
   ActionableErrorHost,
-  UnavailableModelDialog,
   navigateActionTarget,
 } from "./ActionableErrorDialog";
 import { showActionableError, useActionableErrorStore } from "@/store/actionableErrorStore";
@@ -563,7 +562,7 @@ describe("ActionableErrorDialog", () => {
       action_target: null,
     };
     rerender(
-      <UnavailableModelDialog
+      <ActionableErrorDialog
         error={diskError}
         language="ko"
         onRetry={onRetry}

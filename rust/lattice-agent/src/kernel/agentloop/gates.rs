@@ -12,7 +12,7 @@ use crate::kernel::proposals::{Governor, Verdict};
 use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::seam::worker::ToolOutcome;
 use crate::tools::{CallScope, NativeCall};
-use lattice_pycompat::pystr::{is_truthy, py_str};
+use lattice_base::pystr::{is_truthy, py_str};
 
 fn without_content(args: &Map<String, Value>) -> Value {
     Value::Object(
@@ -388,7 +388,7 @@ impl Runtime {
                         }
                     });
                 let (cleaned, meta) =
-                    lattice_content::sanitize::sanitize_write_content(&target, content, &request);
+                    lattice_text::sanitize::sanitize_write_content(&target, content, &request);
                 if meta.sanitized {
                     let mut rewritten = args.clone();
                     rewritten.insert("content".into(), json!(cleaned));

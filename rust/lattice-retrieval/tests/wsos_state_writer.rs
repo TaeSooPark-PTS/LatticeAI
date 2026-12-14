@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use lattice_retrieval_state::wsos::{
+use lattice_search::state::wsos::{
     delete_memory, mutate_state, record_review_event, save_state, StateWriter,
     REVIEW_ITEM_CREATED_EVENT, REVIEW_ITEM_UPDATED_EVENT, REVIEW_TIMELINE_AREA,
 };
@@ -47,8 +47,9 @@ fn every_state_write_goes_through_the_injected_owner() {
     let writer: Option<&dyn StateWriter> = Some(recorder.as_ref());
 
     let scratch = tempfile::tempdir().expect("tempdir");
-    let store =
-        Arc::new(lattice_store::Store::open(&scratch.path().join("unused.sqlite")).expect("store"));
+    let store = Arc::new(
+        lattice_base::store::Store::open(&scratch.path().join("unused.sqlite")).expect("store"),
+    );
     let dir = scratch.path();
 
     assert!(delete_memory(writer, &store, dir, "m1").expect("delete"));

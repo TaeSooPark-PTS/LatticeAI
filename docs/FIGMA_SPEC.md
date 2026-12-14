@@ -1,11 +1,11 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./FIGMA_SPEC.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/FIGMA_SPEC.md)
 
-# Lattice AI Figma-Equivalent Spec (v6.1.0)
+# Lattice AI Figma-Equivalent Spec (v15.9.0)
 
 This repository does not currently contain an editable Figma component library.
-For v6.1.0, this document is the implementation-grade product spec used in
+For v15.9.0, this document is the implementation-grade product spec used in
 place of a completed Figma library. The production source remains the tokenized
-`/app` implementation in `static/css/tokens.css` and `static/v3/css/*.css`.
+`/app` implementation in `frontend/src/styles/tokens.css` and `frontend/src/styles/**/*.css`.
 
 ## Product Direction
 
@@ -61,6 +61,6 @@ place of a completed Figma library. The production source remains the tokenized
 
 ## Asset Rule
 
-Run `npm run build:assets` after changing `static/css/tokens.css`,
-`static/v3/css/*.css`, or `static/v3/js/**/*.js`. The manifest version must
+Run `npm run build:assets` after changing `frontend/src/styles/tokens.css`,
+`frontend/src/styles/**/*.css`, or `frontend/src/**/*.tsx`. The manifest version must
 match `package.json`.

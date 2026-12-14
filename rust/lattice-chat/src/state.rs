@@ -2,15 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lattice_auth::{AuthState, WorkspaceResolver};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 use serde_json::Value;
 
 use crate::cloud::keyref::CloudKeyStore;
+use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
-use lattice_chat_core::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
-use lattice_chat_core::inference::{ChatCaller, ChatInference};
-use lattice_chat_core::worker::ChatWorker;
+use crate::inference::{ChatCaller, ChatInference};
+use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 use lattice_harness_api::exec::ExecContext;
 
@@ -146,9 +146,6 @@ impl std::fmt::Debug for ChatState {
 
 impl ChatState {
     pub fn new(auth: Arc<AuthState>, config: ChatConfig) -> Self {
-        lattice_chat_core::cloud::keyref::install_key_lookup(
-            crate::cloud::keyref::stored_cloud_key,
-        );
         let document_sessions = Arc::new(DocumentSessions::with_data_dir(&config.data_dir));
         let cloud_keys = CloudKeyStore::os_default(&config.data_dir);
         Self {
@@ -171,11 +168,6 @@ impl ChatState {
             request: None,
             cloud_keys,
         }
-    }
-
-    pub fn with_cloud_key_store(mut self, store: CloudKeyStore) -> Self {
-        self.cloud_keys = store;
-        self
     }
 
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {
@@ -268,11 +260,6 @@ impl ChatState {
         self
     }
 
-    pub fn with_traces(mut self, traces: Arc<dyn TraceSink>) -> Self {
-        self.traces = Some(traces);
-        self
-    }
-
     pub fn with_cloud_provider(mut self, provider: CloudProvider) -> Self {
         self.cloud_provider = Some(Arc::new(provider));
         self
@@ -284,10 +271,7 @@ impl ChatState {
         }
         let data_dir = self.config.data_dir.as_path();
         if data_dir.as_os_str().is_empty() {
-            return CloudProvider::resolve_with(
-                data_dir,
-                &lattice_chat_core::cloud::ResolveInput::from_env(),
-            );
+            return CloudProvider::resolve_with(data_dir, &crate::cloud::ResolveInput::from_env());
         }
         CloudProvider::resolve(data_dir)
     }
@@ -315,7 +299,7 @@ impl ChatState {
 
     pub fn audit_log_path(&self) -> Option<PathBuf> {
         let data_dir = self.config.data_dir.as_path();
-        (!data_dir.as_os_str().is_empty()).then(|| lattice_audit::audit_log_path(data_dir))
+        (!data_dir.as_os_str().is_empty()).then(|| lattice_auth::audit::audit_log_path(data_dir))
     }
 
     pub fn conversation_db(&self) -> PathBuf {
@@ -333,7 +317,7 @@ impl ChatState {
         let (Some(path), Some(payload)) = (self.audit_log_path(), fields.as_object()) else {
             return;
         };
-        lattice_audit::append_audit_event(&path, event, payload.clone());
+        lattice_auth::audit::append_audit_event(&path, event, payload.clone());
     }
 
     pub fn funnel_increment(&self, name: &str) {
@@ -476,7 +460,7 @@ mod tests {
     fn every_builder_binds_its_seam() {
         let dir = tempfile::tempdir().unwrap();
         let state = ChatState::new(auth(dir.path()), ChatConfig::default())
-            .with_worker(lattice_chat_core::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
+            .with_worker(crate::worker::ChatWorker::new("http://127.0.0.1:9").unwrap());
         assert!(state.worker.is_some());
         assert!(format!("{state:?}").contains("127.0.0.1:9"));
         let extracted: Arc<AuthState> = axum::extract::FromRef::from_ref(&state);

@@ -103,8 +103,10 @@ impl IpcServer {
             live: Mutex::new(BTreeMap::new()),
         });
         let (stop, stopped) = watch::channel(false);
-        let task =
-            lattice_resource::tasks::spawn("ipc.accept", accept_loop(listener, shared, stopped));
+        let task = lattice_base::resource::tasks::spawn(
+            "ipc.accept",
+            accept_loop(listener, shared, stopped),
+        );
         Ok(IpcServerHandle {
             path,
             stop,

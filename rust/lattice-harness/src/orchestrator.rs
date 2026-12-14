@@ -173,6 +173,8 @@ impl Orchestrator {
         context: &StepContext<'_>,
         lane: &Lane,
         state: &mut RunState,
+        shared: Option<&mut lattice_harness_api::model_kv::SharedPrompt>,
+        branch_exec: Option<&lattice_harness_api::exec::ExecContext>,
     ) -> HarnessResult<StepResult> {
         let specs: Vec<ToolSpec> = context
             .descriptors
@@ -254,15 +256,33 @@ impl Orchestrator {
             }
             _ => None,
         };
+        let decode = async {
+            match branch_exec.or(self.exec.as_ref()) {
+                Some(exec) => {
+                    exec.generate_branch(
+                        generation,
+                        lattice_harness_api::model::TaskClass::AgentAction,
+                        shared,
+                    )
+                    .await
+                }
+                None => match shared {
+                    Some(shared) => {
+                        lane.backend
+                            .generate_kv(
+                                generation,
+                                &mut lattice_harness_api::model_kv::KvAttempt::new(Some(shared)),
+                            )
+                            .await
+                    }
+                    None => lane.backend.generate(generation, None).await,
+                },
+            }
+        };
         let outcome = tokio::select! {
             biased;
-            _=context.cancel.cancelled()=>None,
-            result = async {
-                match &self.exec {
-                    Some(exec) => exec.generate(generation, lattice_harness_api::model::TaskClass::AgentAction).await,
-                    None => lane.backend.generate(generation, None).await,
-                }
-            } => Some(result),
+            _ = context.cancel.cancelled() => None,
+            result = decode => Some(result),
         };
         if let Some(lease) = lease {
             lease.release().await?;
@@ -422,15 +442,30 @@ impl Orchestrator {
         request: TaskRequest,
         cancel: CancelToken,
     ) -> HarnessResult<RunOutcome> {
+        self.run_branch(request, cancel, None).await
+    }
+    pub(crate) async fn run_branch(
+        &self,
+        request: TaskRequest,
+        cancel: CancelToken,
+        shared: Option<&mut lattice_harness_api::model_kv::SharedPrompt>,
+    ) -> HarnessResult<RunOutcome> {
         let span = tracing::info_span!("harness_run", run_id = %request.run_id.as_str());
-        tracing::Instrument::instrument(self.run_traced(request, cancel), span).await
+        tracing::Instrument::instrument(self.run_traced(request, cancel, shared), span).await
     }
 
     async fn run_traced(
         &self,
         request: TaskRequest,
         cancel: CancelToken,
+        mut shared: Option<&mut lattice_harness_api::model_kv::SharedPrompt>,
     ) -> HarnessResult<RunOutcome> {
+        let branch_exec = self.exec.as_ref().filter(|_| shared.is_some()).map(|exec| {
+            let mut scope = exec.scope();
+            scope.ids.run_id = request.run_id.clone();
+            scope.workspace.root = request.workspace_root.clone();
+            exec.narrow(scope)
+        });
         let started = Instant::now();
         let recorder = Arc::new(TrajectoryRecorder::new(
             request.run_id.clone(),
@@ -520,7 +555,16 @@ impl Orchestrator {
                 break;
             }
             state.steps += 1;
-            match self.step(&context, &lane, &mut state).await? {
+            match self
+                .step(
+                    &context,
+                    &lane,
+                    &mut state,
+                    shared.take(),
+                    branch_exec.as_ref(),
+                )
+                .await?
+            {
                 StepResult::Continue => {}
                 StepResult::Finished(done) => {
                     finish = Some(done);

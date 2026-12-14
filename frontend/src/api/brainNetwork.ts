@@ -7,7 +7,7 @@ export type DeviceIdentity = {
   storage?: string;
 };
 
-export type PeerRecord = {
+type PeerRecord = {
   id: string;
   name: string;
   base_url: string;

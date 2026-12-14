@@ -1,0 +1,282 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use lattice_base::store::schema_v15::apply_v15_migrations;
+use rusqlite::{params, Connection};
+use serde_json::{Map, Value};
+
+pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub fn sqlite_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("audit_events.sqlite")
+}
+
+#[derive(Debug)]
+pub struct AuditStore {
+    path: PathBuf,
+    conn: Mutex<Connection>,
+}
+
+fn text<'a>(event: &'a Map<String, Value>, keys: &[&str], default: &'a str) -> &'a str {
+    keys.iter()
+        .find_map(|key| event.get(*key).and_then(Value::as_str))
+        .unwrap_or(default)
+}
+
+impl AuditStore {
+    pub fn open(data_dir: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(data_dir)
+            .map_err(|e| format!("create audit directory {}: {e}", data_dir.display()))?;
+        let path = sqlite_path(data_dir);
+        let mut conn = Connection::open(&path).map_err(|e| format!("open audit store: {e}"))?;
+        conn.busy_timeout(BUSY_TIMEOUT)
+            .map_err(|e| format!("set audit busy_timeout: {e}"))?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(|e| format!("enable audit WAL: {e}"))?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("begin audit migration: {e}"))?;
+        apply_v15_migrations(&tx).map_err(|e| format!("migrate audit store: {e}"))?;
+        tx.commit()
+            .map_err(|e| format!("commit audit migration: {e}"))?;
+        Ok(Self {
+            path,
+            conn: Mutex::new(conn),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn with_conn<T>(
+        &self,
+        work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+    ) -> Result<T, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "the audit store lock was poisoned".to_string())?;
+        work(&conn).map_err(|e| format!("audit store: {e}"))
+    }
+
+    pub fn record(&self, event: &Map<String, Value>) -> Result<(), String> {
+        let event_id = text(event, &["event_id"], "");
+        if event_id.is_empty() {
+            return Err("an audit event without an event_id cannot be stored".into());
+        }
+        let detail_json = serde_json::to_string(&Value::Object(event.clone()))
+            .map_err(|e| format!("serialize audit event: {e}"))?;
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO audit_events
+                 (event_id, workspace_id, actor_id, action, target, outcome, detail_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    event_id,
+                    text(event, &["workspace_id"], "personal"),
+                    text(event, &["user_email", "actor"], "system"),
+                    text(event, &["event_type"], "event"),
+                    text(event, &["target_email", "scope", "conversation_id"], ""),
+                    text(event, &["outcome", "sensitivity"], "ok"),
+                    detail_json,
+                    text(event, &["timestamp"], ""),
+                ],
+            )
+            .map(|_| ())
+        })
+    }
+
+    pub fn recent(&self, limit: usize, workspace: Option<&str>) -> Result<Vec<Value>, String> {
+        let workspace = workspace.map(str::trim).filter(|scope| !scope.is_empty());
+        let rows = self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT detail_json FROM audit_events
+                 WHERE (?2 IS NULL OR workspace_id = ?2)
+                 ORDER BY created_at DESC, rowid DESC LIMIT ?1",
+            )?;
+            let mapped = stmt.query_map(params![limit.max(1) as i64, workspace], |row| {
+                row.get::<_, String>(0)
+            })?;
+            mapped.collect::<rusqlite::Result<Vec<String>>>()
+        })?;
+        let mut out: Vec<Value> = rows
+            .iter()
+            .filter_map(|item| serde_json::from_str::<Value>(item).ok())
+            .collect();
+        out.reverse();
+        Ok(out)
+    }
+}
+
+fn pool() -> &'static Mutex<HashMap<PathBuf, Arc<AuditStore>>> {
+    static POOL: OnceLock<Mutex<HashMap<PathBuf, Arc<AuditStore>>>> = OnceLock::new();
+    POOL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn store_for(data_dir: &Path) -> Result<Arc<AuditStore>, String> {
+    let key = sqlite_path(data_dir);
+    let mut stores = pool()
+        .lock()
+        .map_err(|_| "the audit store pool lock was poisoned".to_string())?;
+    if let Some(store) = stores.get(&key).filter(|store| store.path().exists()) {
+        return Ok(Arc::clone(store));
+    }
+    let store = Arc::new(AuditStore::open(data_dir)?);
+    stores.insert(key, Arc::clone(&store));
+    Ok(store)
+}
+
+pub fn record_event(data_dir: &Path, event: &Map<String, Value>) -> Result<(), String> {
+    store_for(data_dir)?.record(event)
+}
+
+pub fn query_recent_events(
+    data_dir: &Path,
+    limit: usize,
+    workspace: Option<&str>,
+) -> Result<Vec<Value>, String> {
+    if !sqlite_path(data_dir).exists() {
+        return Ok(Vec::new());
+    }
+    store_for(data_dir)?.recent(limit, workspace)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn event(id: &str, ts: &str, workspace: Option<&str>) -> Map<String, Value> {
+        let mut map = Map::new();
+        map.insert("event_id".into(), json!(id));
+        map.insert("event_type".into(), json!("login"));
+        map.insert("timestamp".into(), json!(ts));
+        if let Some(ws) = workspace {
+            map.insert("workspace_id".into(), json!(ws));
+        }
+        map
+    }
+
+    #[test]
+    fn the_newest_events_are_returned_in_chronological_order() {
+        let dir = tempfile::tempdir().unwrap();
+        for index in 0..10 {
+            record_event(
+                dir.path(),
+                &event(
+                    &format!("e{index}"),
+                    &format!("2026-12-01T00:00:{index:02}+00:00"),
+                    None,
+                ),
+            )
+            .unwrap();
+        }
+        let recent = query_recent_events(dir.path(), 3, None).unwrap();
+        let ids: Vec<&str> = recent
+            .iter()
+            .map(|item| item["event_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, vec!["e7", "e8", "e9"]);
+    }
+
+    #[test]
+    fn the_workspace_filter_runs_before_the_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        record_event(
+            dir.path(),
+            &event("a", "2026-12-01T00:00:01+00:00", Some("team")),
+        )
+        .unwrap();
+        for index in 0..5 {
+            record_event(
+                dir.path(),
+                &event(
+                    &format!("p{index}"),
+                    &format!("2026-12-01T00:01:{index:02}+00:00"),
+                    None,
+                ),
+            )
+            .unwrap();
+        }
+        let team = query_recent_events(dir.path(), 2, Some("team")).unwrap();
+        assert_eq!(team.len(), 1);
+        assert_eq!(team[0]["event_id"], "a");
+        let personal = query_recent_events(dir.path(), 10, Some("personal")).unwrap();
+        assert_eq!(personal.len(), 5);
+        assert_eq!(
+            query_recent_events(dir.path(), 10, Some(" "))
+                .unwrap()
+                .len(),
+            6
+        );
+    }
+
+    #[test]
+    fn a_missing_store_is_empty_and_a_nameless_event_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(query_recent_events(dir.path(), 5, None).unwrap().is_empty());
+        assert!(record_event(dir.path(), &Map::new()).is_err());
+    }
+
+    #[test]
+    fn the_connection_is_pooled_and_follows_platform_file_lifetimes() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store_for(dir.path()).unwrap();
+        let second = store_for(dir.path()).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        let timeout: i64 = first
+            .with_conn(|conn| conn.query_row("PRAGMA busy_timeout", [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(timeout, BUSY_TIMEOUT.as_millis() as i64);
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(sqlite_path(dir.path())).unwrap();
+            let third = store_for(dir.path()).unwrap();
+            assert!(!Arc::ptr_eq(&first, &third));
+        }
+        #[cfg(windows)]
+        {
+            assert!(std::fs::remove_file(sqlite_path(dir.path())).is_err());
+            assert!(Arc::ptr_eq(&first, &store_for(dir.path()).unwrap()));
+        }
+    }
+
+    #[test]
+    fn an_unwritable_directory_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "x").unwrap();
+        assert!(record_event(&blocker, &event("x", "t", None)).is_err());
+    }
+
+    #[test]
+    fn concurrent_writers_lose_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_path_buf();
+        let handles: Vec<_> = (0..8)
+            .map(|thread| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for index in 0..25 {
+                        record_event(
+                            &path,
+                            &event(
+                                &format!("t{thread}-{index}"),
+                                "2026-12-01T00:00:00+00:00",
+                                None,
+                            ),
+                        )
+                        .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert_eq!(query_recent_events(&path, 1000, None).unwrap().len(), 200);
+    }
+}

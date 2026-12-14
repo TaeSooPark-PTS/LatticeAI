@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 
-use lattice_pycompat::pystr::char_slice;
+use lattice_base::pystr::char_slice;
 
 const MAX_EVENTS: usize = 500;
 
@@ -43,18 +43,6 @@ impl LoopTrace {
             }
         }
         self.events.push(Value::Object(event));
-    }
-
-    pub fn export_redacted_bundle(&self, run_id: &str, workspace_id: &str) -> Value {
-        json!({
-            "schema_version": "lattice.agent.trace.v1",
-            "run_id": run_id,
-            "workspace_id": workspace_id,
-            "redacted": true,
-            "truncated": self.truncated,
-            "summary": self.summary(),
-            "events": self.events.iter().map(lattice_base::redact::redact_pii_and_secrets_value).collect::<Vec<_>>(),
-        })
     }
 
     pub fn llm_call(&mut self, phase: &str, model: Option<&str>) {

@@ -2,7 +2,7 @@
 
 # Community And Plugins
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 LatticeAI defines a clear path from a local-first Rust-host Digital Brain
 platform to a governed product ecosystem. The immediate goal is small and

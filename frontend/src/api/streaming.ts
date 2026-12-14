@@ -7,7 +7,7 @@ import {
 } from "./base";
 import { readEventStream } from "./eventStream";
 
-export type ChatCreatedFile = {
+type ChatCreatedFile = {
   path: string;
   filename: string;
   bytes: number;

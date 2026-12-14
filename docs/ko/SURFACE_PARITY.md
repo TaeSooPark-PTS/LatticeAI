@@ -10,6 +10,12 @@
 > 목적: 각 표면(서피스)이 Brain 계약의 어디까지를 제공하는지 **정직하게** 기록한다.
 > "앱마다 다른 Lattice"를 방지하는 기준표이며, 기능을 과장하지 않는다.
 
+## 15.9.0 구현 경계
+
+Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+
+이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+
 ## 견적서 비교와 접근 경계
 
 - 웹과 데스크톱에서 Tab으로 예제 가져오기 버튼에 이동해 Enter를 누릅니다. 각 파일의 공개 범위와 추출 결과를 확인합니다. 인식 대기 중인 쪽과 잘린 본문은 전체 근거로 삼을 수 없습니다. 가정 분석에 입력한 출처는 사용자가 확인해야 합니다.
@@ -91,7 +97,7 @@
 
 - **Telegram 봇**: Python 봇 어댑터와 함께 은퇴했다. 호스트는 관리자 준비 점검이 보고하는 기본 꺼짐 플래그 `LATTICEAI_ENABLE_TELEGRAM`만 남기며, 토큰만으로는 봇이 시작되지 않는다.
 
-계약 테스트: `tests/vscode-extension.test.cjs`, `tests/browser-extension.test.cjs`, `rust/lattice-host/tests/cli_subcommands.rs`, `rust/lattice-platform/tests/mcp_streamable.rs`. 전부 호스트 페이로드 모양 그대로 검증하며, 클라이언트가 서버 판정을 재계산하지 않는지도 함께 고정한다.
+계약 테스트: `tests/vscode-extension.test.cjs`, `tests/browser-extension.test.cjs`, `rust/lattice-host/tests/cli_subcommands.rs`, `rust/lattice-platform-agent/tests/mcp_streamable.rs`. 전부 호스트 페이로드 모양 그대로 검증하며, 클라이언트가 서버 판정을 재계산하지 않는지도 함께 고정한다.
 
 ### 폴더 감시 제어
 

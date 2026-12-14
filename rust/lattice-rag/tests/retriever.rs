@@ -4,11 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_core::LocalEmbeddingModel;
 use lattice_harness_api::retrieval::{
     Reranker, RetrievalChannel, RetrievalQuery, RetrievedChunk, Retriever,
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
+use lattice_knowledge::LocalEmbeddingModel;
 use lattice_rag::{GraphSource, HashEmbedder, HybridConfig, HybridRetriever};
 use rusqlite::Connection;
 

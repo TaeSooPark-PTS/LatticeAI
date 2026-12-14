@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use lattice_core::graph_write::clock::{Clock, SystemClock};
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::CoreError;
+use lattice_knowledge::graph_write::clock::{Clock, SystemClock};
 use serde_json::{json, Value};
 
 use super::LocalFilesState;
 
 const GIT_UNAVAILABLE: &str = "reading a repository's history needs git on this machine and none was found; nothing was ingested";
 
-pub(super) async fn next_job_id(store: &Arc<lattice_store::Store>) -> Result<String, String> {
+pub(super) async fn next_job_id(store: &Arc<lattice_base::store::Store>) -> Result<String, String> {
     let store = Arc::clone(store);
     tokio::task::spawn_blocking(move || {
         store.with_write_conn(|conn| {
@@ -27,7 +27,7 @@ pub(super) async fn next_job_id(store: &Arc<lattice_store::Store>) -> Result<Str
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn write_job(
-    store: &Arc<lattice_store::Store>,
+    store: &Arc<lattice_base::store::Store>,
     job_id: &str,
     status: &str,
     total: i64,

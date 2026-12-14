@@ -5,15 +5,14 @@ import { vi } from "vitest";
 
 import { useBrainChat } from "@/features/brain/hooks/useBrainChat";
 
-
-export function wrapper({ children }: { children: React.ReactNode }) {
+function wrapper({ children }: { children: React.ReactNode }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-export type BrainCall = { state: string; intensity?: number };
+type BrainCall = { state: string; intensity?: number };
 
 export function setup(overrides: Partial<Parameters<typeof useBrainChat>[0]> = {}) {
   const brainStates: BrainCall[] = [];

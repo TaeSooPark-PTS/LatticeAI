@@ -6,6 +6,8 @@ use super::providers::Endpoint;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadedModel {
+    #[cfg(unix)]
+    Native(std::sync::Arc<super::servers::native::NativeEngine>),
     Remote {
         provider: String,
         model: String,
@@ -19,7 +21,7 @@ pub enum LoadedModel {
 
 impl LoadedModel {
     pub fn is_local(&self) -> bool {
-        matches!(self, LoadedModel::Mlx { .. })
+        !matches!(self, LoadedModel::Remote { .. })
     }
 }
 
@@ -185,15 +187,6 @@ impl ModelRegistry {
             }
             None => Err(NotLoaded(selected)),
         }
-    }
-
-    pub fn idle_seconds(&self) -> BTreeMap<String, f64> {
-        let state = self.lock();
-        state
-            .last_used
-            .iter()
-            .map(|(key, at)| (key.clone(), at.elapsed().as_secs_f64()))
-            .collect()
     }
 }
 

@@ -1,10 +1,10 @@
-use lattice_core::graph_write::types::{ChunkPiece, SuppliedVector};
-use lattice_core::text_models::{TextModels, TextPurpose};
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
-use lattice_inference::worker::WorkerSeamClient;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_knowledge::graph_write::types::{ChunkPiece, SuppliedVector};
+use lattice_knowledge::text_models::{TextModels, TextPurpose};
 use serde_json::{json, Map, Value};
 
-pub(crate) use lattice_extract::{ExtractKind, Extractor};
+pub(crate) use lattice_knowledge::extract::{ExtractKind, Extractor};
 
 pub(crate) use super::upload_parse::{
     encode_base64, mime_hint, needs_parse, unwrap_upload_with_visibility,
@@ -16,8 +16,8 @@ pub(crate) async fn parse_document(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Result<Option<Map<String, Value>>, lattice_ingest_core::parse::ParseError> {
-    let native = lattice_ingest_core::parse::native_parse_full(filename, bytes).await?;
+) -> Result<Option<Map<String, Value>>, lattice_ingest_pipeline::parse::ParseError> {
+    let native = lattice_ingest_pipeline::parse::native_parse_full(filename, bytes).await?;
     if native.as_ref().is_some_and(|parsed| {
         parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
     }) {
@@ -133,7 +133,7 @@ impl SeamEmbedOutcome {
 
 #[derive(Debug, Clone)]
 pub(crate) struct EnrichmentTelemetry {
-    pub ingest_status: lattice_core::IngestStatus,
+    pub ingest_status: lattice_knowledge::IngestStatus,
     pub embedding_mode: String,
     pub semantic: bool,
     pub degraded_reasons: Vec<String>,
@@ -235,11 +235,11 @@ pub(crate) fn build_enrichment_telemetry(
     .to_string();
 
     let ingest_status = if reindex_required {
-        lattice_core::IngestStatus::ReindexRequired
+        lattice_knowledge::IngestStatus::ReindexRequired
     } else if !degraded_reasons.is_empty() || !written_vectors {
-        lattice_core::IngestStatus::Partial
+        lattice_knowledge::IngestStatus::Partial
     } else {
-        lattice_core::IngestStatus::Complete
+        lattice_knowledge::IngestStatus::Complete
     };
 
     EnrichmentTelemetry {
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn chunk_pieces_carry_strategy_fields() {
-        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
+        let pieces = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             "hello world from lattice",
             "note.md",
             "text/markdown",
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn attach_accepts_semantic_provider_vectors_and_rejects_dim_mismatch() {
-        let pieces = lattice_ingest_core::chunk_pieces::chunk_set_for(
+        let pieces = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             "hello world from lattice",
             "note.txt",
             "",

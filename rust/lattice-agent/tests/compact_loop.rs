@@ -43,7 +43,7 @@ async fn a_two_billion_parameter_model_drives_the_loop_to_done() {
     server.worker.push_completions(&script);
 
     let mut deps = loop_deps(&server, workspace.clone());
-    deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
+    deps.agent_profile = Some(lattice_text::profile::COMPACT);
     let mut runtime = Runtime::new(deps);
     let mut request = loop_request(case["message"].as_str().expect("message"));
     request.executing_model = case["executing_model"].as_str().map(String::from);
@@ -128,7 +128,7 @@ async fn the_compact_run_is_told_the_contract_it_is_being_held_to() {
     );
 
     let mut deps = loop_deps(&server, workspace.clone());
-    deps.agent_profile = Some(lattice_agent_parse::profile::COMPACT);
+    deps.agent_profile = Some(lattice_text::profile::COMPACT);
     let mut runtime = Runtime::new(deps);
     let mut request = loop_request(case["message"].as_str().expect("message"));
     request.executing_model = case["executing_model"].as_str().map(String::from);

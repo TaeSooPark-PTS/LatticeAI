@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::kernel::state::AgentState;
-use lattice_pycompat::pystr::{char_len, char_slice, is_truthy, py_str};
+use lattice_base::pystr::{char_len, char_slice, is_truthy, py_str};
 
 mod counts;
 pub use counts::*;
@@ -231,6 +231,32 @@ pub fn summarize_older_step(step: &Value) -> Value {
         }
     }
     Value::Object(entry)
+}
+
+pub(crate) fn prompt_transcript(
+    transcript: &[Value],
+    window: usize,
+    result_chars: usize,
+) -> Vec<Value> {
+    let mut history = compact_transcript(transcript, window, result_chars);
+    for step in &mut history {
+        let Some(action) = step.get("action").and_then(Value::as_str) else {
+            continue;
+        };
+        if action.starts_with(crate::tools::catalog::MCP_PREFIX)
+            || crate::tools::native_readonly::is_readonly(action)
+            || crate::tools::host::WEB_AND_INSPECT_TOOLS.contains(&action)
+            || rag_grounding::is_evidence_tool(action)
+            || action == "run_command"
+        {
+            if let Some(result) = step.get("result").filter(|v| !v.is_null()) {
+                let guarded =
+                    lattice_text::untrusted::guard_untrusted_content(action, &result.to_string());
+                step["result"] = Value::String(guarded.framed_text);
+            }
+        }
+    }
+    history
 }
 
 pub fn compact_transcript(transcript: &[Value], window: usize, result_chars: usize) -> Vec<Value> {
@@ -484,10 +510,7 @@ pub fn result_digest(result: &Value) -> Option<String> {
     if let Some(text) = result.get("text").and_then(Value::as_str) {
         let text = text.trim();
         if !text.is_empty() {
-            return Some(format!(
-                "\"{}\"",
-                lattice_pycompat::pystr::char_slice(text, 80)
-            ));
+            return Some(format!("\"{}\"", lattice_base::pystr::char_slice(text, 80)));
         }
     }
     result
@@ -578,7 +601,7 @@ pub fn requirement_coverage(
         .map(|path| path_name(path).to_lowercase())
         .collect();
     let mut declared: Vec<String> =
-        lattice_agent_parse::parse::inference::infer_project_manifest(user_message)
+        lattice_text::parse::inference::infer_project_manifest(user_message)
             .and_then(|manifest| manifest["files"].as_array().cloned())
             .map(|files| {
                 files
@@ -590,7 +613,7 @@ pub fn requirement_coverage(
                     .collect()
             })
             .unwrap_or_default();
-    for path in lattice_agent_parse::parse::inference::requested_output_paths(user_message) {
+    for path in lattice_text::parse::inference::requested_output_paths(user_message) {
         let already = declared
             .iter()
             .any(|known| path_name(known).eq_ignore_ascii_case(path_name(&path)));

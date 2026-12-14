@@ -264,16 +264,6 @@ impl FnTool {
         self.claimer = Some(Arc::new(claimer));
         self
     }
-
-    pub fn exclusive(mut self) -> Self {
-        self.descriptor.parallel_safe = false;
-        self
-    }
-
-    pub fn with_output_tokens(mut self, max_output_tokens: u32) -> Self {
-        self.descriptor.max_output_tokens = max_output_tokens;
-        self
-    }
 }
 
 impl Tool for FnTool {

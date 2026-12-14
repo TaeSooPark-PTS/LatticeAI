@@ -11,10 +11,10 @@ use axum::routing::{get, post};
 use axum::Router;
 use base64::Engine;
 use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
+use lattice_base::pyjson::OrderedMap;
 use lattice_chat::intents::scoped_file_id;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_core::text_models::{FnEmbedder, FnReranker, TextModels};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_knowledge::text_models::{FnEmbedder, FnReranker, TextModels};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -101,7 +101,7 @@ fn seed_users(dir: &Path) {
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }
@@ -143,7 +143,7 @@ impl SeamLog {
 
 fn native_document_id(document: &[u8]) -> String {
     use lattice_base::runtime::sha256_bytes;
-    use lattice_core::graph_write::pyaux::scoped_hash_id;
+    use lattice_knowledge::graph_write::pyaux::scoped_hash_id;
     scoped_hash_id("file", &sha256_bytes(document), Some("personal"))
 }
 
@@ -155,7 +155,7 @@ fn rendered_document(request: &Value) -> String {
 }
 
 fn fixture_models(seams: SeamLog) -> TextModels {
-    let model = lattice_core::embeddings::LocalEmbeddingModel::from_env();
+    let model = lattice_knowledge::embeddings::LocalEmbeddingModel::from_env();
     let embed_log = seams.clone();
     let embedder = FnEmbedder::new(
         "hash",
@@ -360,8 +360,8 @@ impl Install {
             agent_root: agent.path().to_path_buf(),
             ..ChatConfig::default()
         };
-        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-        let graph = lattice_core::graph_write::GraphWriter::open(
+        let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
+        let graph = lattice_knowledge::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
         )
@@ -628,9 +628,10 @@ async fn with_model_stream_passthrough_records_then_dones() {
         ..ChatConfig::default()
     };
     let store = Arc::new(
-        lattice_store::Store::open(&data.path().join("knowledge_graph.sqlite")).expect("store"),
+        lattice_base::store::Store::open(&data.path().join("knowledge_graph.sqlite"))
+            .expect("store"),
     );
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )

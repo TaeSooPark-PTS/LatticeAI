@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
 use lattice_engine::sidecar::{serve_stream, serve_stream_with_native};
-use lattice_engine_sys::{LlamaContextConfig, LlamaModelConfig};
+use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
 
 #[tokio::main]
 async fn main() {
@@ -86,10 +86,16 @@ async fn main() {
                                 n_seq_max,
                             )
                             .await;
+                            if env::var_os("LATTICEAI_ENGINE_SINGLE_CLIENT").is_some() {
+                                break;
+                            }
                             continue;
                         }
                     }
                     let _ = serve_stream(stream, token.clone(), 1024).await;
+                    if env::var_os("LATTICEAI_ENGINE_SINGLE_CLIENT").is_some() {
+                        break;
+                    }
                 }
             }
             Err(err) => {

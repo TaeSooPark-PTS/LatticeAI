@@ -5,9 +5,9 @@ use axum::body::Bytes;
 use axum::extract::{RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::safe_loads;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use serde_json::{json, Value};
 
 use super::http::http_error;
@@ -145,7 +145,7 @@ pub(super) async fn health(
             if let Some(object) = payload.as_object_mut() {
                 object.insert(
                     "vector_freshness_global".into(),
-                    json!({"status": "unavailable", "detail": "index status lives on lattice-jobs", "pending_items": 0, "total_items": 0}),
+                    json!({"status": "unavailable", "detail": "index status is provided by the indexing scheduler", "pending_items": 0, "total_items": 0}),
                 );
             }
             ok(&payload)

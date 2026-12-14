@@ -8,11 +8,11 @@ use crate::kernel::transcript::{
     answer_has_ungrounded_claims, answer_owes_a_count, answer_owes_a_summary, artifact_checklist,
     attributed_count, attributed_summary, complete_counted_and_summarized, complete_created_files,
     contains_ascii_word, delivered_answer, format_artifact_checklist, format_requirement_coverage,
-    request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage, truncate_strings,
+    prompt_transcript, request_asks_for_a_count, request_asks_for_a_summary, requirement_coverage,
 };
 use crate::seam::worker::{Completion, WorkerError};
-use lattice_agent_parse::parse::action::extract_verdict_details;
-use lattice_pycompat::pystr::py_str;
+use lattice_base::pystr::py_str;
+use lattice_text::parse::action::extract_verdict_details;
 
 const STRICT_HINT: &str = "Your previous verdict was not parseable JSON. \
 Reply with EXACTLY ONE JSON object and nothing else — no prose before it, \
@@ -50,8 +50,9 @@ impl Runtime {
         } else {
             None
         };
-        let verify_transcript = truncate_strings(
-            &Value::Array(ctx.transcript.clone()),
+        let verify_transcript = prompt_transcript(
+            &ctx.transcript,
+            ctx.transcript.len(),
             self.deps.transcript_budget.verify_chars,
         );
         let checklist = artifact_checklist(&ctx.transcript, &self.deps.file_create_actions);
@@ -589,7 +590,7 @@ fn last_rung_token_verdict(
     if !has_evidence || !coverage_complete {
         return None;
     }
-    let plain = match lattice_agent_parse::parse::channel::strip_channel_frames(raw) {
+    let plain = match lattice_text::parse::channel::strip_channel_frames(raw) {
         Some(stripped) => stripped,
         None => raw.to_string(),
     };

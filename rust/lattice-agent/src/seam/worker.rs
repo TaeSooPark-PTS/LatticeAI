@@ -198,9 +198,9 @@ impl OpenAiCompatTransport {
         endpoint: &str,
         model: &str,
         api_key: Option<String>,
-    ) -> Result<Self, lattice_inference::http_client::HttpClientError> {
-        let client = lattice_inference::http_client::HttpClientSpec::new(
-            lattice_inference::http_client::HttpPurpose::ModelProvider,
+    ) -> Result<Self, lattice_base::inference::http_client::HttpClientError> {
+        let client = lattice_base::inference::http_client::HttpClientSpec::new(
+            lattice_base::inference::http_client::HttpPurpose::ModelProvider,
         )
         .build()?;
         Ok(Self {
@@ -299,7 +299,7 @@ impl CompletionTransport for OpenAiCompatTransport {
 
 #[derive(Debug, Clone)]
 pub struct WorkerClient {
-    transport: lattice_inference::worker::WorkerSeamClient,
+    transport: lattice_base::inference::worker::WorkerSeamClient,
     stream: Option<tokio::sync::mpsc::Sender<String>>,
     direct: Option<std::sync::Arc<dyn CompletionTransport>>,
     exec: Option<lattice_harness_api::exec::ExecContext>,
@@ -308,7 +308,7 @@ pub struct WorkerClient {
 impl WorkerClient {
     pub fn new(origin: impl AsRef<str>) -> Self {
         Self {
-            transport: lattice_inference::worker::WorkerSeamClient::new(origin)
+            transport: lattice_base::inference::worker::WorkerSeamClient::new(origin)
                 .expect("default worker transport configuration"),
             stream: None,
             direct: None,
@@ -318,7 +318,9 @@ impl WorkerClient {
 
     pub fn with_client(origin: impl AsRef<str>, client: reqwest::Client) -> Self {
         Self {
-            transport: lattice_inference::worker::WorkerSeamClient::with_client(client, origin),
+            transport: lattice_base::inference::worker::WorkerSeamClient::with_client(
+                client, origin,
+            ),
             stream: None,
             direct: None,
             exec: None,
@@ -483,7 +485,7 @@ impl WorkerClient {
         }
         match value.get("text") {
             Some(Value::String(text)) => Ok(text.clone()),
-            Some(other) => Ok(lattice_pycompat::pystr::py_str(other)),
+            Some(other) => Ok(lattice_base::pystr::py_str(other)),
             None => Err(WorkerError(
                 "worker seam /agent/llm returned no text field".into(),
             )),
@@ -493,8 +495,8 @@ impl WorkerClient {
 
 fn detail_of(value: &Value) -> String {
     match value.get("detail") {
-        Some(detail) => lattice_pycompat::pystr::py_str(detail),
-        None => lattice_pycompat::pystr::py_str(value),
+        Some(detail) => lattice_base::pystr::py_str(detail),
+        None => lattice_base::pystr::py_str(value),
     }
 }
 

@@ -444,7 +444,7 @@ function cloudStatusIdentity(language: Language, status: CloudProviderStatus): s
   return status.provider;
 }
 
-export function CloudProviderStatusRow({
+function CloudProviderStatusRow({
   language,
   loading,
   status,

@@ -32,7 +32,7 @@ pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
     pub client: Option<reqwest::Client>,
-    pub proposals: Option<Arc<dyn lattice_governance_core::proposals::ProposalStore>>,
+    pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
@@ -68,7 +68,7 @@ impl LoopConfig {
 
     pub fn with_proposals(
         mut self,
-        store: Arc<dyn lattice_governance_core::proposals::ProposalStore>,
+        store: Arc<dyn lattice_auth::governance::proposals::ProposalStore>,
     ) -> Self {
         self.proposals = Some(store);
         self
@@ -451,7 +451,7 @@ async fn run(
 
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    lattice_resource::tasks::spawn("agent.loop_stream", async move {
+    lattice_base::resource::tasks::spawn("agent.loop_stream", async move {
         let payload = match drive(
             &state,
             &body,

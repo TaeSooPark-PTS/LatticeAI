@@ -10,7 +10,7 @@ pub mod retrieval_models;
 pub mod run;
 pub mod setup_jobs;
 
-use lattice_harness_support::{memory, registry, summary, verifier};
+use crate::harness_support::{registry, resource_ledger, summary, verifier};
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -19,17 +19,17 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::surface::worker::WorkerClient;
+use lattice_auth::governance::policy::DefaultPolicyEngine;
+use lattice_auth::governance::proposals::ProposalStore;
 use lattice_auth::AuthState;
+use lattice_base::resource::slots::UnifiedMemorySlots;
 use lattice_computer::AtomicKillSwitch;
-use lattice_governance_core::policy::DefaultPolicyEngine;
-use lattice_governance_core::proposals::ProposalStore;
+use lattice_harness::memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_harness::orchestrator::OrchestratorConfig;
 use lattice_harness_api::model::ModelRouter;
 use lattice_harness_api::security::{PolicyEngine, ProcessRole, SecretStore};
 use lattice_ipc::{IpcClient, KeychainSecretStore};
-use lattice_memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_rag::{ImageIndex, TreeSitterCodeGraph};
-use lattice_resource::slots::UnifiedMemorySlots;
 
 use super::onedoor::OneDoorState;
 use crate::supervisor::roles::{RoleServerState, RoleServers};
@@ -38,7 +38,7 @@ use media_runtime::{generation_enabled, MediaLoader, MediaRuntime, OnnxMediaLoad
 use retrieval_models::{BackendStatus, RetrievalModels};
 use setup_jobs::SetupJobs;
 
-use lattice_gateway_core::settings::{physical_memory_mb, HarnessSettings};
+use crate::worker_gateway::settings::{physical_memory_mb, HarnessSettings};
 
 pub struct HarnessRuntime {
     settings: HarnessSettings,
@@ -57,19 +57,21 @@ pub struct HarnessRuntime {
     trajectories: OnceLock<Option<Arc<JsonlTrajectorySink>>>,
     images: OnceLock<Result<Arc<ImageIndex>, String>>,
     slots: Arc<UnifiedMemorySlots>,
-    ledger: Arc<lattice_resource::MemoryLedger>,
-    cpu_governor: Arc<lattice_resource::CpuGovernor>,
-    bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
-    hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer>,
-    sqlite_consumer: Option<Arc<dyn lattice_resource::MemoryConsumer>>,
-    memory_monitor: Arc<memory::MemoryMonitor>,
+    ledger: Arc<lattice_base::resource::MemoryLedger>,
+    cpu_governor: Arc<lattice_base::resource::CpuGovernor>,
+    /// Owns the BM25 consumer for the runtime's lifetime; the ledger only keeps a weak reference.
+    _bm25_consumer: Arc<dyn lattice_base::resource::MemoryConsumer>,
+    /// Owns the HNSW consumer for the runtime's lifetime; the ledger only keeps a weak reference.
+    _hnsw_consumer: Arc<dyn lattice_base::resource::MemoryConsumer>,
+    sqlite_consumer: Option<Arc<dyn lattice_base::resource::MemoryConsumer>>,
+    memory_monitor: Arc<resource_ledger::MemoryMonitor>,
     kv_store: Arc<lattice_harness::kv_store::KvSessionStore>,
     capability_store: Arc<lattice_harness::capability_store::CapabilityStore>,
     code_graph: Arc<TreeSitterCodeGraph>,
     retrieval: Arc<RetrievalModels>,
     media: Arc<MediaRuntime>,
     setup_jobs: Arc<SetupJobs>,
-    engines: lattice_resource::engines::EngineController,
+    engines: lattice_base::resource::engines::EngineController,
     resolver: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
 }
 
@@ -123,21 +125,21 @@ impl HarnessRuntime {
             ProcessRole::ComputerUseAgent,
         ));
         let code_graph = Arc::new(TreeSitterCodeGraph::new(&settings.workspace_root));
-        let budget_plan = lattice_resource::MemoryBudgetPlan::from_host();
-        let ledger = Arc::new(lattice_resource::MemoryLedger::new(budget_plan));
-        let memory_monitor = memory::MemoryMonitor::new(Arc::clone(&ledger));
-        let bm25_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval_engine::GlobalBm25MemoryConsumer);
+        let budget_plan = lattice_base::resource::MemoryBudgetPlan::from_host();
+        let ledger = Arc::new(lattice_base::resource::MemoryLedger::new(budget_plan));
+        let memory_monitor = resource_ledger::MemoryMonitor::new(Arc::clone(&ledger));
+        let bm25_consumer: Arc<dyn lattice_base::resource::MemoryConsumer> =
+            Arc::new(lattice_search::GlobalBm25MemoryConsumer);
         ledger.register(&bm25_consumer);
-        let hnsw_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(lattice_retrieval_engine::native_hnsw::GlobalHnswMemoryConsumer);
+        let hnsw_consumer: Arc<dyn lattice_base::resource::MemoryConsumer> =
+            Arc::new(lattice_search::native_hnsw::GlobalHnswMemoryConsumer);
         ledger.register(&hnsw_consumer);
-        let cpu_governor = Arc::clone(lattice_resource::CpuGovernor::process());
+        let cpu_governor = Arc::clone(lattice_base::resource::CpuGovernor::process());
         let slots = Arc::new(UnifiedMemorySlots::new(
             budget_plan.total_mb().max(physical_memory_mb()),
             budget_plan.system_reserve_mb().min(budget_plan.total_mb()),
         ));
-        let slots_consumer: Arc<dyn lattice_resource::MemoryConsumer> = slots.clone();
+        let slots_consumer: Arc<dyn lattice_base::resource::MemoryConsumer> = slots.clone();
         ledger.register(&slots_consumer);
         let env = retrieval.env();
         let loader: Arc<dyn MediaLoader> =
@@ -147,7 +149,7 @@ impl HarnessRuntime {
             Arc::clone(&slots),
             generation_enabled(&env),
         ));
-        let engines = lattice_resource::engines::EngineController::builder()
+        let engines = lattice_base::resource::engines::EngineController::builder()
             .register(Arc::new(engines::OrtEngine::new(
                 Arc::clone(&retrieval),
                 Arc::clone(&media),
@@ -165,8 +167,8 @@ impl HarnessRuntime {
             slots,
             ledger,
             cpu_governor,
-            bm25_consumer,
-            hnsw_consumer,
+            _bm25_consumer: bm25_consumer,
+            _hnsw_consumer: hnsw_consumer,
             sqlite_consumer: None,
             memory_monitor,
             kv_store,
@@ -207,7 +209,7 @@ impl HarnessRuntime {
         product: &OneDoorState,
         worker_origin: &str,
         client: reqwest::Client,
-        supervisor: Option<lattice_supervisor::Supervisor>,
+        supervisor: Option<crate::supervisor::Supervisor>,
     ) -> Self {
         let mut runtime = Self::assemble(
             HarnessSettings::new(&product.data_dir, &product.agent_root)
@@ -228,8 +230,13 @@ impl HarnessRuntime {
             .native_runtime
             .models
             .install_resource_port(runtime.ledger.clone());
-        let sqlite_consumer: Arc<dyn lattice_resource::MemoryConsumer> =
-            Arc::new(memory::SqliteStoreConsumer::new(Arc::clone(&product.store)));
+        product
+            .native_runtime
+            .models
+            .install_engine_ledger(runtime.ledger.clone());
+        let sqlite_consumer: Arc<dyn lattice_base::resource::MemoryConsumer> = Arc::new(
+            resource_ledger::SqliteStoreConsumer::new(Arc::clone(&product.store)),
+        );
         runtime.ledger.register(&sqlite_consumer);
         runtime.sqlite_consumer = Some(sqlite_consumer);
         runtime.engines = engines::build_controller(
@@ -241,13 +248,8 @@ impl HarnessRuntime {
         runtime
     }
 
-    pub fn engines(&self) -> &lattice_resource::engines::EngineController {
+    pub fn engines(&self) -> &lattice_base::resource::engines::EngineController {
         &self.engines
-    }
-
-    pub fn with_engines(mut self, engines: lattice_resource::engines::EngineController) -> Self {
-        self.engines = engines;
-        self
     }
 
     pub fn with_router(mut self, router: Arc<dyn ModelRouter>) -> Self {
@@ -298,16 +300,6 @@ impl HarnessRuntime {
 
     pub fn with_secret_store(mut self, secrets: Arc<dyn SecretStore>) -> Self {
         self.secrets = secrets;
-        self
-    }
-
-    pub fn with_orchestrator_config(mut self, config: OrchestratorConfig) -> Self {
-        self.config = config;
-        self
-    }
-
-    pub fn with_resolver(mut self, resolver: Arc<dyn lattice_auth::WorkspaceResolver>) -> Self {
-        self.resolver = Some(resolver);
         self
     }
 
@@ -379,11 +371,11 @@ impl HarnessRuntime {
         Arc::clone(&self.slots)
     }
 
-    pub fn ledger(&self) -> Arc<lattice_resource::MemoryLedger> {
+    pub fn ledger(&self) -> Arc<lattice_base::resource::MemoryLedger> {
         Arc::clone(&self.ledger)
     }
 
-    pub fn memory_monitor(&self) -> Arc<memory::MemoryMonitor> {
+    pub fn memory_monitor(&self) -> Arc<resource_ledger::MemoryMonitor> {
         Arc::clone(&self.memory_monitor)
     }
 
@@ -395,46 +387,8 @@ impl HarnessRuntime {
         Arc::clone(&self.capability_store)
     }
 
-    pub fn check_model_drift(
-        &self,
-        events: &[lattice_harness_api::exec::InferenceEvent],
-        baseline_repair_rate: f32,
-        baseline_needs_review_rate: f32,
-        baseline_loop_rate: f32,
-    ) -> lattice_harness::capability_probe::DriftVerdict {
-        let total = events.len().max(1) as f32;
-        let repair_rate = events.iter().filter(|e| !e.repairs.is_empty()).count() as f32 / total;
-        let loop_rate = events
-            .iter()
-            .filter(|e| {
-                e.decisions
-                    .contains(&lattice_harness_api::model::DecisionCode::LoopGuardTriggered)
-            })
-            .count() as f32
-            / total;
-        let baseline = lattice_harness::capability_probe::DriftBaseline {
-            repairs_rate: baseline_repair_rate,
-            needs_review_rate: baseline_needs_review_rate,
-            loop_guard_rate: baseline_loop_rate,
-        };
-        let observed = lattice_harness::capability_probe::DriftBaseline {
-            repairs_rate: repair_rate,
-            needs_review_rate: baseline_needs_review_rate,
-            loop_guard_rate: loop_rate,
-        };
-        lattice_harness::capability_probe::check_drift(baseline, observed, 0.15)
-    }
-
-    pub fn cpu_governor(&self) -> Arc<lattice_resource::CpuGovernor> {
+    pub fn cpu_governor(&self) -> Arc<lattice_base::resource::CpuGovernor> {
         Arc::clone(&self.cpu_governor)
-    }
-
-    pub fn bm25_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
-        Arc::clone(&self.bm25_consumer)
-    }
-
-    pub fn hnsw_memory_consumer(&self) -> Arc<dyn lattice_resource::MemoryConsumer> {
-        Arc::clone(&self.hnsw_consumer)
     }
 
     pub fn code_graph(&self) -> Arc<TreeSitterCodeGraph> {
@@ -482,7 +436,8 @@ impl HarnessRuntime {
     }
 
     pub async fn start_roles(&self) -> Vec<String> {
-        self.memory_monitor.start(memory::RECONCILE_INTERVAL);
+        self.memory_monitor
+            .start(resource_ledger::RECONCILE_INTERVAL);
         self.roles.start().await
     }
 
@@ -515,7 +470,7 @@ impl registry::RegistryHost for HarnessRuntime {
     fn tool_catalog(&self) -> Arc<dyn lattice_agent::tools::catalog::ToolCatalog> {
         Arc::new(
             crate::gateway::agent_catalog::PlatformCatalog::new(self.skills_dir()).with_extra_dir(
-                lattice_core::task_spec::skill::task_skills_dir(self.data_dir()),
+                lattice_knowledge::task_spec::skill::task_skills_dir(self.data_dir()),
             ),
         )
     }

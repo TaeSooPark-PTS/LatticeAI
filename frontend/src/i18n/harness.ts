@@ -1,7 +1,7 @@
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const harnessCopy: NamespaceCopy = {
+const harnessCopy: NamespaceCopy = {
   ko: {
     "harness.tab": "하네스",
     "harness.title": "하네스 실행",

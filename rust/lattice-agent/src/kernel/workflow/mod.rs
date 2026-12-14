@@ -36,7 +36,5 @@ pub(crate) fn sha256_hex(input: &str) -> String {
     hex
 }
 
-pub const WORKFLOWS_DIR_NAME: &str = "rust_agent_workflows";
-
 #[cfg(test)]
 mod tests;

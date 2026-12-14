@@ -4,13 +4,13 @@ import { t, type Language } from "@/i18n";
 import { asArray, isRecord, shortId } from "@/lib/utils";
 import { useAppStore } from "@/store/appStore";
 
-export function localizedTextValue(language: Language, value: unknown, fallback: string) {
+function localizedTextValue(language: Language, value: unknown, fallback: string) {
   if (value === null || value === undefined || value === "") return fallback;
   if (typeof value === "boolean") return t(language, value ? "system.value.enabled" : "system.value.disabled");
   return String(value);
 }
 
-export function StatusCard({ title, status, detail }: { title: string; status: string; detail: string }) {
+function StatusCard({ title, status, detail }: { title: string; status: string; detail: string }) {
   const variant = /unavailable|failed|denied|disabled|not enabled|사용 불가|실패|거부|비활성|활성화되지 않음/i.test(status) ? "warning" : "success";
   return (
     <div className="rounded-md border border-border bg-background p-3">

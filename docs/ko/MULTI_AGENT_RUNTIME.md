@@ -2,13 +2,13 @@
 
 # Lattice AI 멀티에이전트 런타임
 
-Rust 호스트가 `lattice-platform`의 에이전트 API를 연결합니다. 단일 에이전트 실행, 멀티에이전트 실행기, 내구성 워크플로 작업은 서로 다른 경로입니다. 상태 조회나 미리보기 응답만으로 도구가 실행되었거나 실제 모델이 연결되었다고 판단하지 마세요.
+Rust 호스트가 `lattice-platform-agent`의 에이전트 API를 연결합니다. 단일 에이전트 실행, 멀티에이전트 실행기, 내구성 워크플로 작업은 서로 다른 경로입니다. 상태 조회나 미리보기 응답만으로 도구가 실행되었거나 실제 모델이 연결되었다고 판단하지 마세요.
 
 | 경로 | 구현 및 경계 |
 | --- | --- |
-| 단일 에이전트 계획, 실행, 검증, 재개 | [`lattice-agent/src/kernel/agentloop`](../../rust/lattice-agent/src/kernel/agentloop/)의 상태 기계와 게이트를 [플랫폼 실행 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/run_handlers.rs)가 HTTP로 제공합니다. |
-| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 역할 시간 제한, 취소를 담당합니다. [`multi_agent_verify`](../../rust/lattice-agent/src/kernel/multi_agent_verify.rs)는 근거로 최종 판정을 내립니다. [멀티에이전트 핸들러](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent.rs)는 소유자에 묶인 [메모리 내 레지스트리](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_registry.rs)로 매 호출을 인가하고, [역할 워커](../../rust/lattice-platform-tools/src/toolsurface/agents/multi_agent_worker.rs)는 모든 역할 출력에 실행 모드를 표시합니다. |
-| 기록된 에이전트 이력 | [에이전트 경로](../../rust/lattice-platform-tools/src/toolsurface/agents/mod.rs)가 플랫폼 저장소에서 실행 이력, 인계, 메모리 스냅샷을 읽습니다. 블랙보드의 메모리 내 레지스트리는 내구성 이력 저장소가 아닙니다. |
+| 단일 에이전트 계획, 실행, 검증, 재개 | [`lattice-agent/src/kernel/agentloop`](../../rust/lattice-agent/src/kernel/agentloop/)의 상태 기계와 게이트를 [플랫폼 실행 핸들러](../../rust/lattice-platform-agent/src/toolsurface/agents/run_handlers.rs)가 HTTP로 제공합니다. |
+| 블랙보드 역할 실행 | [`MultiAgentRunner`](../../rust/lattice-agent/src/kernel/multi_agent_runner.rs)가 실행기, 단계 예산, 역할 시간 제한, 취소를 담당합니다. [`multi_agent_verify`](../../rust/lattice-agent/src/kernel/multi_agent_verify.rs)는 근거로 최종 판정을 내립니다. [멀티에이전트 핸들러](../../rust/lattice-platform-agent/src/toolsurface/agents/multi_agent.rs)는 소유자에 묶인 [메모리 내 레지스트리](../../rust/lattice-platform-agent/src/toolsurface/agents/multi_agent_registry.rs)로 매 호출을 인가하고, [역할 워커](../../rust/lattice-platform-agent/src/toolsurface/agents/multi_agent_worker.rs)는 모든 역할 출력에 실행 모드를 표시합니다. |
+| 기록된 에이전트 이력 | [에이전트 경로](../../rust/lattice-platform-agent/src/toolsurface/agents/mod.rs)가 플랫폼 저장소에서 실행 이력, 인계, 메모리 스냅샷을 읽습니다. 블랙보드의 메모리 내 레지스트리는 내구성 이력 저장소가 아닙니다. |
 | 재시작 가능한 내구성 DAG 워크플로 | [`DurableWorkflowStore`](../../rust/lattice-agent/src/kernel/workflow/)가 별도로 체크포인트와 복구를 맡습니다. [워크플로 디자이너](WORKFLOW_DESIGNER.md)를 참고하세요. |
 
 선택형 [네이티브 하네스](architecture-overview.md)의 모델 백엔드, 샌드박스 및 통신 경계는 별개입니다. 역할을 격리한다고 해서 역할별 운영체제 프로세스를 만든다는 뜻은 아닙니다.

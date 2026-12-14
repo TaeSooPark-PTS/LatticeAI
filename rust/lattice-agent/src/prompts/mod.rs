@@ -1,6 +1,6 @@
 pub mod guided;
 
-use lattice_agent_parse::profile::AgentProfile;
+use lattice_text::profile::AgentProfile;
 
 pub const CORE_TOOL_CATALOG: [(&str, &str); 5] = [
     ("write_file", "path, content"),
@@ -50,24 +50,6 @@ pub struct SkillBrief {
     #[serde(default)]
     pub when: String,
 }
-
-pub const GRAPH_SKILL_BRIEFS: [(&str, &str, &str); 3] = [
-    (
-        "skill.hybrid_graphrag_search",
-        "Run 3-way BM25F + subword vector + Knowledge Graph RRF retrieval (mode='hybrid', hops=2)",
-        "answering questions across notes, Korean/English technical docs, or connected concepts",
-    ),
-    (
-        "skill.graph_neighborhood_explore",
-        "Traverse 1-hop and 2-hop Knowledge Graph edges (RELATES_TO, MENTIONS, PART_OF, wikilinks, tags)",
-        "expanding seed hits to discover structurally related decisions, entities, and linked notes",
-    ),
-    (
-        "skill.entity_subgraph_extract",
-        "Extract an entity/concept subgraph (mode='subgraph', include_graph=true) with nodes and edges",
-        "synthesizing multi-document architecture or relational context before drafting an answer",
-    ),
-];
 
 pub fn signature(name: &str) -> String {
     let bare = name
@@ -215,7 +197,7 @@ Available actions:\n{actions}\n\n\
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_agent_parse::profile::{COMPACT, STANDARD};
+    use lattice_text::profile::{COMPACT, STANDARD};
 
     fn names(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
@@ -422,9 +404,8 @@ mod tests {
 
     #[test]
     fn the_worked_example_is_itself_a_valid_action() {
-        let (action, repairs) =
-            lattice_agent_parse::parse::action::extract_action_details(WRITE_EXAMPLE)
-                .expect("the example must parse");
+        let (action, repairs) = lattice_text::parse::action::extract_action_details(WRITE_EXAMPLE)
+            .expect("the example must parse");
         assert_eq!(repairs, Vec::<String>::new(), "and needs no repair");
         assert_eq!(action["action"], "write_file");
         let content = action["args"]["content"].as_str().expect("content");
@@ -441,10 +422,10 @@ mod tests {
             "the exported copy must be the bytes the example really shows — \
              it is what the loop refuses to write"
         );
-        let (ok, reason) = lattice_content::sanitize::validate_file_content(content, "example.txt");
+        let (ok, reason) = lattice_text::sanitize::validate_file_content(content, "example.txt");
         assert!(ok, "{reason}");
         let (verdict, repairs) =
-            lattice_agent_parse::parse::action::extract_action_details(VERDICT_EXAMPLE)
+            lattice_text::parse::action::extract_action_details(VERDICT_EXAMPLE)
                 .expect("verdict example");
         assert_eq!(repairs, Vec::<String>::new());
         assert_eq!(verdict["action"], "verdict");

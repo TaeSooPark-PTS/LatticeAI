@@ -3,8 +3,8 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use lattice_core::text_models::EMBEDDING_UNAVAILABLE;
-use lattice_inference::embedding_contract::EmbeddingIndexContract;
+use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
+use lattice_knowledge::text_models::EMBEDDING_UNAVAILABLE;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Value};
 

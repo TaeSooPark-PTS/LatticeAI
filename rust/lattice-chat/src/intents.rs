@@ -1,22 +1,22 @@
-use lattice_extract::{ExtractKind, Extractor};
+use lattice_knowledge::extract::{ExtractKind, Extractor};
 use std::path::{Path, PathBuf};
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use fancy_regex::Regex;
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
-use lattice_core::graph_write::types::{IngestionRecord, SuppliedVector};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
+use lattice_knowledge::graph_write::types::{IngestionRecord, SuppliedVector};
+use lattice_text::parse::inference::{infer_file_target, infer_project_manifest};
 use serde_json::{json, Map, Value};
 
+use crate::contracts::ChatRequest;
 use crate::helpers::{file_action_target, format_network_status};
 use crate::history::{clear_all, clear_conversation, history_scope, json_body};
+use crate::sse::{single_text_stream, stream_response};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::sse::{single_text_stream, stream_response};
 
 pub(crate) const PREVIEWABLE: &[&str] = &[
     ".css",
@@ -158,7 +158,7 @@ pub async fn clear(
             let mut metadata = Map::new();
             metadata.insert("command".into(), json!(command));
             metadata.insert("scope".into(), json!(clear_scope));
-            let request = lattice_core::graph_write::types::IngestEventRequest {
+            let request = lattice_knowledge::graph_write::types::IngestEventRequest {
                 event_type: "ClearEvent".into(),
                 title: format!("{command} requested"),
                 user_email: effective_email.map(str::to_string),
@@ -383,7 +383,7 @@ pub(crate) async fn ingest_generated(
     let extracted = extracted.reply;
     let path = state.config.agent_root.join(rel_path);
     let source_uri = format!("workspace://{rel_path}");
-    let request = lattice_core::graph_write::types::IngestFileRequest {
+    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
         path,
         original_filename: Some(filename.clone()),
         uploader: effective_email.map(str::to_string),
@@ -422,7 +422,7 @@ pub(crate) async fn ingest_generated(
             metadata,
             ..Default::default()
         });
-        Ok::<_, lattice_store::CoreError>(outcome)
+        Ok::<_, lattice_base::store::CoreError>(outcome)
     })
     .await;
     match written {
@@ -452,7 +452,7 @@ async fn embed_for_file(state: &ChatState, text: &str) -> Option<SuppliedVector>
         .text_models
         .embed(
             &[text.to_string()],
-            lattice_core::text_models::TextPurpose::Passage,
+            lattice_knowledge::text_models::TextPurpose::Passage,
         )
         .await
         .ok()?;

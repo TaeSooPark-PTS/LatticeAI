@@ -531,6 +531,16 @@ pub struct BackendHealth {
 }
 
 pub trait ModelBackend: Send + Sync {
+    fn generate_kv<'a>(
+        &'a self,
+        request: GenerationRequest,
+        attempt: &'a mut crate::model_kv::KvAttempt<'_>,
+    ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+        Box::pin(attempt.decode(self, request))
+    }
+    fn kv_backend(&self, _model: &ModelId) -> Option<Arc<dyn crate::model_kv::KvBackend>> {
+        None
+    }
     fn profile(&self) -> ModelCapabilityProfile;
     fn generate<'a>(
         &'a self,

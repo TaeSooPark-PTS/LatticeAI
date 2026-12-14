@@ -7,7 +7,7 @@ impl Runtime {
         req: &RunRequest,
     ) {
         use crate::kernel::transcript::rag_grounding::{
-            abstention_message, build_evidence_card, extract_evidence_passages,
+            abstention_message, extract_evidence_passages, prompt_evidence_card,
             verify_grounded_answer, GroundingDefect,
         };
         let passages = extract_evidence_passages(&ctx.transcript);
@@ -24,7 +24,7 @@ impl Runtime {
             );
             return;
         }
-        let card = build_evidence_card(&passages, 1600);
+        let card = prompt_evidence_card(&passages, 1600);
         let defects = report
             .defects
             .iter()
@@ -73,7 +73,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
                     .to_string()
             }
         } else {
-            let stripped = match lattice_agent_parse::parse::channel::channel_payload(&raw) {
+            let stripped = match lattice_text::parse::channel::channel_payload(&raw) {
                 Some(payload) => crate::kernel::agentloop::guided::strip_control_tokens(&payload),
                 None => crate::kernel::agentloop::guided::strip_control_tokens(&raw),
             };
@@ -148,7 +148,7 @@ never uses [SUPERSEDED] facts, and cites active sources (e.g. [1], [2]). Reply w
             return;
         };
         ctx.trace.llm_call("execute", model_id);
-        let candidate = match lattice_agent_parse::parse::channel::channel_payload(&raw) {
+        let candidate = match lattice_text::parse::channel::channel_payload(&raw) {
             Some(payload) => crate::kernel::agentloop::guided::strip_control_tokens(&payload),
             None => crate::kernel::agentloop::guided::strip_control_tokens(&raw),
         }

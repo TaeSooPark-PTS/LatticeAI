@@ -5,10 +5,9 @@ import { latticeApi } from "@/api/client";
 import { t, type Language } from "@/i18n";
 import { asArray, isRecord } from "@/lib/utils";
 
+type GardenBedId = "recent" | "contradictions" | "stale" | "frequent";
 
-export type GardenBedId = "recent" | "contradictions" | "stale" | "frequent";
-
-export type GardenItem = {
+type GardenItem = {
   id: string;
   title: string;
   type: string;

@@ -63,7 +63,7 @@ export type MessageRunExplanation = {
   strainLevel: "none" | "light" | "moderate" | "heavy";
 };
 
-export type ApprovalStatus =
+type ApprovalStatus =
   | "pending"
   | "approved"
   | "cancelled"
@@ -125,7 +125,7 @@ export type MessageBrainIngest = {
   detail?: string;
 };
 
-export type EvidenceConfidence = "high" | "medium" | "low";
+type EvidenceConfidence = "high" | "medium" | "low";
 
 export type MessageProof = {
   query: string;
@@ -250,7 +250,7 @@ export type BrainBriefAction = {
   priority: number;
 };
 
-export type BrainSuggestedQuestion = {
+type BrainSuggestedQuestion = {
   id: string;
   labelKey: string;
   detailKey: string;
@@ -259,7 +259,7 @@ export type BrainSuggestedQuestion = {
   priority: number;
 };
 
-export type BrainBriefEvidence = {
+type BrainBriefEvidence = {
   id: string;
   labelKey: string;
   value: number;
@@ -356,7 +356,7 @@ export type VectorFreshness = {
   detail: string;
 };
 
-export type IngestionWatchError = {
+type IngestionWatchError = {
   path: string;
   detail: string;
 };
@@ -382,7 +382,7 @@ export type IngestionWatchStatus = {
   watches: IngestionWatch[];
 };
 
-export type IngestionJobStatus = "queued" | "running" | "completed" | "failed" | "partial" | string;
+type IngestionJobStatus = "queued" | "running" | "completed" | "failed" | "partial" | string;
 
 export type IngestionJob = {
   jobId: string;

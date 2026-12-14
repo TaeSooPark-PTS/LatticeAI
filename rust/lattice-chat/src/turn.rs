@@ -1,19 +1,19 @@
-use lattice_extract::{ExtractKind, Extraction, Extractor};
+use lattice_knowledge::extract::{ExtractKind, Extraction, Extractor};
 use std::path::PathBuf;
 
-use lattice_core::graph_write::types::{
+use lattice_base::pyjson::OrderedMap;
+use lattice_knowledge::graph_write::types::{
     ChunkPiece, IngestMessageRequest, IngestionRecord, SuppliedVector,
 };
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextPurpose;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextPurpose;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::intents::HistoryMeta;
+use crate::redact::redact_for_role;
 use crate::state::ChatState;
-use lattice_chat_core::redact::redact_for_role;
 
 const PIPELINE_NAME: &str = "unified-ingestion";
 const SOURCE_TYPE: &str = "chat_message";
@@ -277,12 +277,12 @@ impl Persist {
     fn run(self) -> RecordedTurn {
         if let Some(path) = self.audit_path.as_ref() {
             if let Some(payload) = self.audit_event.as_object() {
-                lattice_audit::append_audit_event(path, "chat_message", payload.clone());
+                lattice_auth::audit::append_audit_event(path, "chat_message", payload.clone());
             }
         }
 
         let stored = match self.conversation_db.as_ref() {
-            Some(path) => match lattice_store::open_read_write(path) {
+            Some(path) => match lattice_base::store::open_read_write(path) {
                 Ok(conn) => store_item(&conn, &self.item).is_ok(),
                 Err(_) => false,
             },
@@ -472,7 +472,7 @@ pub async fn write_chat_turn(
     let message = redact_for_role(role, message);
     let item = build_item(role, &message, &naive_local_iso(), meta);
 
-    let sensitive = serde_json::to_value(lattice_audit::classify_sensitive_message(&item, 0))
+    let sensitive = serde_json::to_value(lattice_auth::audit::classify_sensitive_message(&item, 0))
         .unwrap_or(Value::Null);
     let audit_event = audit_payload(role, &message, meta, &sensitive);
 
@@ -549,7 +549,7 @@ pub async fn write_chat_turn(
 }
 
 pub fn naive_local_iso() -> String {
-    let now = lattice_retrieval_engine::clock::naive_local_now();
+    let now = lattice_search::clock::naive_local_now();
     let seconds = now.floor();
     let micros = ((now - seconds) * 1_000_000.0) as i64;
     let stamp = civil_iso(seconds as i64);

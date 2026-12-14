@@ -18,7 +18,7 @@ use super::actionable::{respond_as, with_recommendations};
 use super::retrieval_models::LoadedModels;
 use super::run::refuse;
 use super::HarnessRuntime;
-use lattice_supervisor::proxy::actionable_body;
+use crate::supervisor::proxy::actionable_body;
 
 pub const MAX_IMAGES_PER_REQUEST: usize = 16;
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;

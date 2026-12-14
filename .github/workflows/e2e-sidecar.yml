@@ -1,7 +1,7 @@
 name: Sidecar E2E
 
 # Live `lattice-host` + Python worker sidecar + Playwright first-value loop.
-# Mock-server visual smoke stays in visual.yml; this job gates PRs touching
+# Mock-server visual smoke stays in ci.yml; this job gates PRs touching
 # gateway/worker/frontend paths, release tags, and nightly runs.
 
 on:
@@ -51,7 +51,7 @@ jobs:
           fi
           echo "Changed files:"
           echo "$changed"
-          if grep -E '^(rust/(lattice-(host|supervisor|gateway[^/]*|inference|auth|ingest[^/]*|retrieval[^/]*|chat[^/]*|api-(brain|memory)|platform[^/]*|pycompat)/|fixtures/worker_allowlist\.json$|Cargo\.(toml|lock)$)|latticeai/|tests/.*(mlx|worker|allowlist)|frontend/|playwright\.e2e\.config\.js$|scripts/run_sidecar_e2e\.mjs$|\.github/workflows/e2e-sidecar\.yml$)' <<< "$changed" >/dev/null; then
+          if grep -E '^(rust/(lattice-(host|base|auth|ingest[^/]*|retrieval[^/]*|search|chat[^/]*|platform[^/]*)/|fixtures/worker_allowlist\.json$|Cargo\.(toml|lock)$)|latticeai/|tests/.*(mlx|worker|allowlist)|frontend/|playwright\.e2e\.config\.js$|scripts/run_sidecar_e2e\.mjs$|scripts/check_ubuntu_runner_compat\.mjs$|\.github/actions/setup-chromium/|\.github/workflows/e2e-sidecar\.yml$)' <<< "$changed" >/dev/null; then
             echo "Relevant sidecar/frontend paths changed; running E2E."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
@@ -79,29 +79,10 @@ jobs:
         with:
           workspaces: rust
 
-      - name: Configure APT mirror timeouts
+      - uses: ./.github/actions/setup-chromium
         if: steps.changes.outputs.should_run == 'true'
-        run: |
-          printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "2";\nAcquire::http::Timeout "15";\nAcquire::https::Timeout "15";\n' | sudo tee /etc/apt/apt.conf.d/99fast-failover >/dev/null || true
-
-      - name: Install Ubuntu 24.04 / 26.04 (t64) system libraries
-        if: steps.changes.outputs.should_run == 'true'
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: l
-        run: |
-          sudo -E apt-get update -y || true
-          sudo -E apt-get install -y --no-install-recommends \
-            libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgtk-3-0t64 \
-            libgbm1 libnss3 libxkbcommon0 libayatana-appindicator3-1 libwebkit2gtk-4.1-0 || {
-            sudo -E apt-get install -y --no-install-recommends libasound2t64 || sudo -E apt-get install -y --no-install-recommends libasound2 || true
-            sudo -E apt-get install -y --no-install-recommends libatk1.0-0t64 || sudo -E apt-get install -y --no-install-recommends libatk1.0-0 || true
-            sudo -E apt-get install -y --no-install-recommends libatk-bridge2.0-0t64 || sudo -E apt-get install -y --no-install-recommends libatk-bridge2.0-0 || true
-            sudo -E apt-get install -y --no-install-recommends libcups2t64 || sudo -E apt-get install -y --no-install-recommends libcups2 || true
-            sudo -E apt-get install -y --no-install-recommends libgtk-3-0t64 || sudo -E apt-get install -y --no-install-recommends libgtk-3-0 || true
-            sudo -E apt-get install -y --no-install-recommends libgbm1 libnss3 libxkbcommon0 libayatana-appindicator3-1 || true
-            sudo -E apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 || sudo -E apt-get install -y --no-install-recommends webkit2gtk-4.1 || true
-          }
+        with:
+          sidecar: "true"
 
       - name: Install dependencies
         if: steps.changes.outputs.should_run == 'true'

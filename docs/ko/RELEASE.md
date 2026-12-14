@@ -21,11 +21,29 @@
 
 ## Windows 서명과 의존성 증빙
 
-릴리스 작업에 비밀값 `WINDOWS_PFX_BASE64`, `WINDOWS_PFX_PASSWORD`와 별도로 확인한 변수 `WINDOWS_PUBLISHER`(인증서 주체 전체 문자열), `WINDOWS_CERT_SHA256`(16진수 64자리)을 등록합니다. PowerShell 7.4 이상과 x64 Windows SDK가 있는 격리 실행기를 사용합니다. 만료까지 30일 미만이 되기 전에 인증서와 고정 해시를 함께 교체합니다. 값이 없거나 일치하지 않으면 배포가 중단됩니다.
+릴리스 작업에 비밀값 `WINDOWS_PFX_BASE64`, `WINDOWS_PFX_PASSWORD`와 별도로 확인한 변수 `WINDOWS_PUBLISHER`(인증서 주체 전체 문자열), `WINDOWS_CERT_SHA256`(16진수 64자리)을 등록합니다. PowerShell 7.4 이상과 x64 Windows SDK가 있는 격리 실행기를 사용합니다. 만료까지 30일 미만이 되기 전에 인증서와 고정 해시를 함께 교체합니다. 서명을 활성화한 경우 값이 없거나 일치하지 않으면 배포가 중단됩니다. 네 가지 서명 설정이 모두 없으면 기존 워크플로는 경고를 출력하고 서명 없는 NSIS/MSI 설치 파일을 만듭니다. 이 산출물을 Authenticode 서명 파일로 설명하지 마세요.
 
 먼저 번들 없이 앱을 빌드해 서명하고, 해당 실행 파일로 설치 파일 두 개를 만든 뒤 각각 서명합니다. SignTool과 Authenticode로 신뢰 체인, 타임스탬프, 게시자를 검증한 후 해시를 계산합니다. 종료 시 임시 PFX와 가져온 키를 정리합니다. 승격 전 깨끗한 가상 머신에서 두 형식을 각각 설치·업그레이드·제거하고 시험용 사용자 데이터가 보존되는지 대조합니다.
 
 Dependency Audit에서 Python과 npm 외에 Cargo 잠금 파일 두 개와 VS Code 패키지 잠금 파일의 CycloneDX 목록을 생성합니다. Rust 목록에는 선택 의존성과 개발 의존성을 포함한 모든 고정 패키지가 들어갑니다. 산출물 이름의 커밋과 실행 ID를 확인하고 `sbom-checksums.txt`를 검증한 뒤 목록을 비교합니다.
+
+## v15.9.0 — Lean 28-Crate Core & Native Engine (2026-12-14)
+
+Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+
+이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+
+```text
+dist/ltcai-15.9.0-py3-none-any.whl
+dist/ltcai-15.9.0.tar.gz
+dist/ltcai-15.9.0.vsix
+ltcai-15.9.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_15.9.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_15.9.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_15.9.0_x64_en-US.msi
+```
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.9.0.md).
 
 ## v15.8.0 — Verified Runtime & Studio (2026-12-13)
 
@@ -62,7 +80,7 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 
 ## v15.6.0 — Complete Local Studio (2026-12-12)
 
-- 장문 문서 전체 파싱 및 네이티브 한국어 HWP/HWPX 지원: `native_parse_full`(`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` 입력 상한, `truncated` 플래그, PDF 전체 페이지 추출)로 기존 50,000자 하드 절단을 해제하면서 레거시 동등성 픽스처용 `native_parse` 호환성을 유지했습니다. `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·구조화 표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가하고, 37개 감시 문서 확장자의 기본 파일 상한(`DEFAULT_MAX_FILE_BYTES`)을 `4 MB`에서 `32 MB`로 상향하며 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
+- 장문 문서 전체 파싱 및 네이티브 한국어 HWP/HWPX 지원: `native_parse_full`(`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` 입력 상한, `truncated` 플래그, PDF 전체 페이지 추출)로 기존 50,000자 하드 절단을 해제하면서 레거시 동등성 픽스처용 `native_parse` 호환성을 유지했습니다. `lattice-ingest-pipeline`에 순수 Rust `.hwpx`(OWPML XML 문단·구조화 표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가하고, 37개 감시 문서 확장자의 기본 파일 상한(`DEFAULT_MAX_FILE_BYTES`)을 `4 MB`에서 `32 MB`로 상향하며 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
 - 웹 스튜디오 전체 저작 UI 및 클라우드 API 키 관리: `lattice-chat`에 OS 키체인(`KeychainSecretStore`) 및 `0600` 원자적 폴백·비밀 미노출 감사 로그를 갖춘 `POST /api/cloud/config`·`DELETE /api/cloud/config`를 추가하고 `NetworkBoundaryPanel`에 `CloudProviderConfigForm`을 연결했습니다. **작업 → 레시피 → 가르친 업무**(`TaughtTaskStudio.tsx`)에 명세 생성·교정 규칙 초안·시험 실행·활성화·롤백 전체 흐름을, **작업 → 워크플로우**에 고정소수점 비용 모델·분기점·순위 시나리오용 `WhatIfPanel`을 추가하고, 시스템 화면의 비활성 Postgres "확장 모드"와 "프라이빗 VPC" 카드를 제거하면서도 프론트엔드 테스트 커버리지 100.00%를 유지했습니다.
 - 일반화 업무 규칙 엔진·실시간 멀티 에이전트·신경망 RAG 평가: `lattice-core::task_spec::draft`에 제로폭 문자 제거·전각 ASCII 정규화·확장 한/영 지시 무시 및 역할 탈취 탐지를 적용해 간접 프롬프트 주입 방어를 강화하고, 숫자 단위·ISO 날짜·경칭 제거·소유자 인용 단서 일반화를 추가했습니다. `lattice-platform-tools` 멀티 에이전트가 로드된 로컬 모델이 있을 때 `WorkerClient::llm`과 공유 블랙보드로 실제 추론을 실행(미가용 시 결정론적 폴백)하도록 연결하고, `lattice-retrieval-eval`에 비-해시 신경망 임베딩 평가 경로(`evaluate_versioned_dataset_retrieval_with_embeddings`)를 추가했습니다.
 - 패키징·데스크톱 포트 복원력·안전 경계 주석 정책: `npm install -g ltcai`용 SHA-256 검증 릴리스 바이너리 설치기(`scripts/postinstall.mjs`)를 추가하고, 프로덕션 Tauri 데스크톱 앱(`src-tauri`)이 와일드카드 없는 10개 명시 CSP·권한 오리진(`127.0.0.1:4825..=4834`) 내에서 포트 충돌 시 자동 폴백하도록 개선했습니다. `scripts/check_no_comments.mjs`에서 Rust `// SAFETY:` 불변 주석과 `///`·`//!` 문서 주석을 허용해 FFI·샌드박스 `unsafe` 경계를 문서화하고, VS Code 확장 빠른 시작 문서를 최신화했습니다.

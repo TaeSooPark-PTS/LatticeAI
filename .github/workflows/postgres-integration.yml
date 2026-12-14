@@ -21,4 +21,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Verify consent and SQLite-only migration planning
         working-directory: rust
-        run: cargo test --locked -p lattice-platform --test portability_archive postgres_migration_and_docker_honestly_report_planned -- --exact
+        run: cargo test --locked -p lattice-platform-agent --test portability_archive postgres_migration_and_docker_honestly_report_planned -- --exact

@@ -3,7 +3,7 @@ use axum::response::Response;
 use lattice_auth::response::json_response;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Map, Value};
 
 pub fn ok(value: &Value) -> Response {

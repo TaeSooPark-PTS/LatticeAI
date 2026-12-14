@@ -1,7 +1,7 @@
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const shellCopy: NamespaceCopy = {
+const shellCopy: NamespaceCopy = {
   ko: {
     "brain.title": "Lattice Brain",
     "language.label": "언어",

@@ -1,6 +1,4 @@
-use lattice_content::sanitize::{
-    looks_like_refusal, sanitize_write_content, validate_file_content,
-};
+use lattice_text::sanitize::{looks_like_refusal, sanitize_write_content, validate_file_content};
 use serde_json::{json, Value};
 
 use crate::pipeline::model::collect_completion;
@@ -161,7 +159,7 @@ pub(crate) async fn author_file(
             TEMPERATURE,
             None,
             true,
-            lattice_chat_core::worker::ChatLayout::Legacy,
+            crate::worker::ChatLayout::Legacy,
         )
         .await;
         let judged = judge(&reply, stream_error.as_deref(), target, request);

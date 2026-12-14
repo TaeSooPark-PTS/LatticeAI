@@ -65,7 +65,7 @@ async fn diagnostics_report(state: &GatewayState) -> serde_json::Value {
             &db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         ) {
-            Ok(conn) => match lattice_graph_integrity::check_graph_integrity(&conn) {
+            Ok(conn) => match lattice_knowledge::graph_integrity::check_graph_integrity(&conn) {
                 Ok(rep) => serde_json::json!({
                     "present": true,
                     "healthy": rep.healthy,
@@ -121,16 +121,13 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
         }
         None => Vec::new(),
     };
-    let hnsw = lattice_hnsw::cache_stats();
+    let hnsw = lattice_search::hnsw::cache_stats();
     if let Some(fields) = report.as_object_mut() {
         fields.insert(
             "schema_version".into(),
             "lattice.host.diagnostics-export.v1".into(),
         );
-        fields.insert(
-            "exported_at".into(),
-            lattice_pycompat::pytime::now_iso().into(),
-        );
+        fields.insert("exported_at".into(), lattice_base::pytime::now_iso().into());
         fields.insert(
             "platform".into(),
             serde_json::json!({
@@ -146,7 +143,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
                 "misses": hnsw.cache_misses,
                 "full_syncs": hnsw.syncs,
                 "incremental_syncs": hnsw.incremental_syncs,
-                "resident_bytes": lattice_hnsw::resident_bytes(),
+                "resident_bytes": lattice_search::hnsw::resident_bytes(),
             }),
         );
         fields.insert(
@@ -154,7 +151,7 @@ pub async fn host_diagnostics_export(State(state): State<Arc<GatewayState>>) -> 
             serde_json::json!({ "file": file_name, "lines": lines }),
         );
     }
-    let stamp = lattice_pycompat::pytime::unix_secs_now();
+    let stamp = lattice_base::pytime::unix_secs_now();
     (
         [
             (header::CONTENT_TYPE, "application/json".to_string()),
@@ -240,7 +237,7 @@ pub async fn gateway_fallback(state: State<Arc<GatewayState>>, request: Request)
     if !state.allowlist().allows(request.method(), &path) {
         return not_found();
     }
-    if state.worker_mode() == lattice_supervisor::WorkerMode::Disabled {
+    if state.worker_mode() == crate::supervisor::WorkerMode::Disabled {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({"error": "worker_disabled"})),

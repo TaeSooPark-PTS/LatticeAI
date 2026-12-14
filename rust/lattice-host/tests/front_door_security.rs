@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use common::{client, FakeWorker, FixedProvider, TestGateway};
 use lattice_auth::{AuthConfig, InstallToken, LocalTokenPolicy};
+use lattice_base::store::RuntimeConfig;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::GatewayState;
-use lattice_store::RuntimeConfig;
 
 const EVIL_ORIGIN: &str = "https://evil.example";
 
@@ -40,7 +40,7 @@ async fn gateway_with_token(
         runs_dir: scratch.join("rust_agent_runs"),
         client: Some(client()),
         proposals: Some(Arc::new(
-            lattice_governance_core::proposals::JsonProposalStore::new(scratch.join("proposals")),
+            lattice_auth::governance::proposals::JsonProposalStore::new(scratch.join("proposals")),
         )),
         hooks: None,
         external: None,
@@ -122,7 +122,7 @@ async fn a_cross_site_text_plain_post_cannot_repoint_cloud_egress() {
     );
     assert!(
         !data_dir
-            .join(lattice_chat_core::cloud::CLOUD_PROVIDER_FILE)
+            .join(lattice_chat::cloud::CLOUD_PROVIDER_FILE)
             .exists(),
         "nothing may be written by a refused request"
     );

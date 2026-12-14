@@ -8,24 +8,24 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState};
-use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
     let email = "owner@fixture.local";
-    let mut owner = lattice_pycompat::pyjson::OrderedMap::new();
+    let mut owner = lattice_base::pyjson::OrderedMap::new();
     owner.insert("password", json!("x"));
     owner.insert("name", json!("owner"));
     owner.insert("role", json!("admin"));
     owner.insert("disabled", json!(false));
     owner.insert("id", json!(lattice_auth::stable_user_id(email)));
     owner.insert("email", json!(email));
-    let mut users = lattice_pycompat::pyjson::OrderedMap::new();
+    let mut users = lattice_base::pyjson::OrderedMap::new();
     users.insert(email, serde_json::to_value(owner).unwrap());
     std::fs::write(
         dir.join("users.json"),
-        lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+        lattice_base::pyjson::dumps_indent2(&users).expect("users"),
     )
     .expect("write users");
 }
@@ -153,8 +153,8 @@ async fn install(
         .expect("adapter");
     let provider = CloudProvider::api_key(adapter, "openai_compatible");
     let graph_db = data.path().join("knowledge_graph.sqlite");
-    let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -485,15 +485,15 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
     .unwrap();
 
     let graph_db = data.path().join("knowledge_graph.sqlite");
-    let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
-    let graph = lattice_core::graph_write::GraphWriter::open(
+    let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
+    let graph = lattice_knowledge::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
     .expect("graph");
     let _ = graph
         .upsert_nodes(&[
-            lattice_core::graph_write::types::NodeSpec {
+            lattice_knowledge::graph_write::types::NodeSpec {
                 id: "doc:public".into(),
                 node_type: "Note".into(),
                 title: "Public roadmap alpha".into(),
@@ -507,7 +507,7 @@ async fn disk_configured_api_key_e2e_verifies_bearer_and_strips_local_only_nodes
                 workspace_id: Some("default".into()),
                 visibility: None,
             },
-            lattice_core::graph_write::types::NodeSpec {
+            lattice_knowledge::graph_write::types::NodeSpec {
                 id: "doc:secret".into(),
                 node_type: "Note".into(),
                 title: "Secret payroll alpha".into(),

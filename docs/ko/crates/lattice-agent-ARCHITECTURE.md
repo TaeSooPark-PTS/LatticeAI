@@ -2,11 +2,12 @@
 
 # `lattice-agent` — 도메인 맵
 
-여섯 개의 그룹과 단 하나의 원칙: **커널(kernel)이 결정하고, 표면(surface)이 전달합니다.** 모든 모듈은 자신의 목적을 나타내는 그룹 안에 위치하며, 각 그룹의 `mod.rs`는 그 그룹에 무엇이 속하고 무엇이 절대 들어오면 안 되는지, 그리고 어떤 불변성을 지켜야 하는지를 명시합니다. 먼저 각 `mod.rs`를 읽으십시오. 이 문서는 색인이며, 실제 계약은 각 `mod.rs`입니다.
+28개 크레이트 워크스페이스의 다섯 그룹과 단 하나의 원칙: **커널(kernel)이 결정하고, 표면(surface)이 전달합니다.** 모든 모듈은 자신의 목적을 나타내는 그룹 안에 위치하며, 각 그룹의 `mod.rs`는 그 그룹에 무엇이 속하고 무엇이 절대 들어오면 안 되는지, 그리고 어떤 불변성을 지켜야 하는지를 명시합니다. 먼저 각 `mod.rs`를 읽으십시오. 이 문서는 색인이며, 실제 계약은 각 `mod.rs`입니다.
 
 ```
 surface/   HTTP 입력, HTTP 출력 — 그리고 Python 연산 워커로 나가는 클라이언트
-   │       router · looproutes · runbody · worker
+   │       router · looproutes · runbody
+seam/      gateway_wire · worker
    │  호출만 수행하며 결정하지 않음
 kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결정
    │       agentloop/ (mod · execution/ · guided/ · planning · verification ·
@@ -14,26 +15,27 @@ kernel/    에이전트 루프 및 거부(refuse)할 수 있는 모든 의사결
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
-   ├── lattice-agent-parse   신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
-   │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── lattice-content   실행이 기록하려는 바이트 데이터 정제 및 검증 (직접 임포트)
-   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
+   ├── lattice_text::parse   신뢰할 수 없는 모델 텍스트를 입력받아 타입화된 값으로 변환
+   │             action · channel · inference · pyliteral · pyshlex
+   ├── lattice_text::sanitize   실행이 기록하려는 바이트 데이터 정제 및 검증 (직접 임포트)
+   │             extract · validate · repair · salvage · python · text
    └── tools/    도구의 동작과 도구가 작동할 수 있는 작업 영역
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
+                 native_readonly · web · pointer · safe_io
 
 prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전달되는 기본 프롬프트
            mod (세 가지 역할) · guided (분해된 마이크로 턴)
 ```
 
-화살표는 오직 아래쪽으로만 향합니다. `kernel`은 절대 `surface`를 임포트하지 않으며, `parse`, `content`, `tools`는 절대 `kernel`을 임포트하지 않습니다. 변경 작업 중 위쪽을 향하는 화살표가 필요해졌다면 계층 구조가 아니라 인자 목록이 잘못된 것입니다.
+커널은 실행 인터페이스를 통해 도구를 호출합니다. 네이티브 호스트는 커널 정책 타입을 사용합니다. HTTP 전송은 표면에서 담당하며 파싱과 정제는 실행 정책에 의존하지 않습니다.
 
 실행기는 활성 프로필, 세션, 계획, 교정 및 길이가 제한된 기록으로 `ExecutorFrame`을 구성한다. 실제 루프는 기존 텍스트 형식으로 렌더링한다. 로컬 성능 예제는 같은 기록을 여러 메시지로 변환해 측정할 수 있다. 두 렌더러는 같은 프레임을 사용하며 재생 중 모델이 예측한 도구는 실행하지 않는다.
-파서 구현은 `rust/lattice-agent-parse/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 호출자는 `lattice_agent_parse::parse`를 직접 임포트하며, 커널의 프로필과 프로브 모듈에는 에이전트가 소유한 부분만 남습니다.
+파서 구현은 `rust/lattice-text/src/parse/`에 있습니다. 백엔드와 에이전트의 프로브는 행동 점수, 번호 선택, 프로필 판정을 공유합니다. 모델 호출, 캐시 저장, 프로필 재정의는 에이전트가 소유합니다. 호출자는 `lattice_text::parse`를 직접 임포트하며, 커널의 프로필과 프로브 모듈에는 에이전트가 소유한 부분만 남습니다.
 
-원본 문서는 수집 라우트를 거쳐 그래프에 들어갑니다. 파일 형식별 파싱과 증분 청크 동기화는 `lattice-ingest-core`가 담당합니다. 수집과 검색에 쓰이는 공용 코드 구문 트리 처리는 `lattice-code-grammar`에 있습니다.
+원본 문서는 수집 라우트를 거쳐 그래프에 들어갑니다. 파일 형식별 파싱과 증분 청크 동기화는 `lattice-ingest-pipeline`가 담당합니다. 수집과 검색에 쓰이는 공용 코드 구문 트리 처리는 `lattice-code-grammar`에 있습니다.
 
-쓰기 정제기, Python diff, 신뢰할 수 없는 텍스트 도우미는 `rust/lattice-content/`에, 변경 제안 저장소는 기본 정책 엔진과 함께 `rust/lattice-governance-core/`에 있습니다. 호출자는 `lattice_content`와 `lattice_governance_core`를 직접 임포트하므로 `lattice-sandbox`와 `lattice-ipc`는 이 크레이트에 의존하지 않고 제안 저장소를 사용합니다.
+쓰기 정제기, Python diff, 신뢰할 수 없는 텍스트 도우미는 `rust/lattice-text/`에, 변경 제안 저장소는 기본 정책 엔진과 함께 `rust/lattice-auth/src/governance/`에 있습니다. 호출자는 `lattice_text`와 `lattice_auth::governance`를 직접 임포트하므로 `lattice-sandbox`와 `lattice-ipc`는 이 크레이트에 의존하지 않고 제안 저장소를 사용합니다.
 
 파서는 내장 정규식의 컴파일 결과를 캐시한다. 필수 정규식을 구성할 수 없으면 행동 디코딩은 오류를 반환하며 선택적 형식 복구는 일치를 거절할 수 있다. 호출자는 채택한 행동에 적용된 복구 목록을 계속 받는다.
 
@@ -65,13 +67,13 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 **요청에서 이름으로 지목된 스킬은 가장 먼저 참조됩니다.** 사용자의 문장이 설치된 스킬을 카탈로그 이름으로 직접 언급하면(예: `using the code_review skill, …`), 하니스는 어떤 다이얼에서든 실행의 첫 번째 단계로 해당 스킬 참조를 결정론적으로 수행한 뒤 즉시 모델에 제어권을 돌려줍니다(`execution::Runtime::consult_named_skill`). `SKILL.md` 내용은 실행자 프롬프트와 `guided` 브리프가 읽는 트랜스크립트에 기록되며 그 외에는 아무것도 바뀌지 않습니다. 모델을 대신해 도구를 고르지도, 파일을 쓰지도 않으며 모델이 무엇을 할지 결정하고 모든 바이트를 직접 작성합니다. **이는 하니스가 대신 선택하는 것이 아니라 사용자의 명시적 지시를 이행하는 것입니다.** 설치된 스킬을 호명하는 것은 슬래시 명령어와 마찬가지로 그 스킬을 읽으라는 지시이며, 이를 무시하는 실행은 판단력을 발휘한 것이 아니라 사용자를 무시한 것입니다. 이 동작은 요청이 실제 제공되는 스킬을 지목했을 때, 아무것도 실행되기 전에, 실행당 단 한 번만 발동합니다.
 
-**MCP 디스패치:** `lattice_platform::mcp::dispatch_for_agent`가 공개(public)되었으며 `POST /mcp`가 실행하는 것과 동일한 `check_governance`를 수행합니다. `resolve`는 실행이 이미 관리하는 접두사 이름을 커널의 더 엄격한 체인으로 보내고, 실행이 관리하지 *않는* 이름은 `PlatformCatalog::execute`로 전달되어 해당 심볼을 호출합니다. 거버넌스 거부, 알 수 없는 도구, 또는 누락된 도구 표면은 모두 도구 오류로 처리되며 절대 우회되지 않습니다.
+**MCP 디스패치:** `lattice_platform_agent::toolsurface::mcp::dispatch_for_agent`가 공개(public)되었으며 `POST /mcp`가 실행하는 것과 동일한 `check_governance`를 수행합니다. `resolve`는 실행이 이미 관리하는 접두사 이름을 커널의 더 엄격한 체인으로 보내고, 실행이 관리하지 *않는* 이름은 `PlatformCatalog::execute`로 전달되어 해당 심볼을 호출합니다. 거버넌스 거부, 알 수 없는 도구, 또는 누락된 도구 표면은 모두 도구 오류로 처리되며 절대 우회되지 않습니다.
 
 ## 어디에 추가해야 하나요?
 
-**…새로운 도구(tool)?** `tools/` 아래에서 해당 도구가 *다루는 대상*의 이름을 딴 파일에 추가합니다. 워크스페이스 파일은 `files`, 브레인/Obsidian 볼트는 `vault`, 서브프로세스는 `shell`, OS 제어는 `desktop`, 문서 생성기는 `render`, 프로젝트 템플릿은 `scaffold`, 워크스페이스 외부 경로는 `local`입니다. 그런 다음 `tools::host::MUTATING_TOOLS`(또는 `RENDER_TOOLS`)에 이름을 추가하고 `tools/host.rs`의 디스패처에 분기(arm)를 추가합니다. `is_native`는 해당 테이블들로부터 자동 도출됩니다. 모든 경로는 `tools::sandbox::Workspace::resolve`를 통해 확인되며 모든 쓰기는 `content::sanitize::sanitize_write_content`를 거칩니다. 여기에 별도의 권한 검사를 추가하지 **마십시오** — 커널이 이미 승인한 상태입니다.
+**…새로운 도구(tool)?** `tools/` 아래에서 해당 도구가 *다루는 대상*의 이름을 딴 파일에 추가합니다. 워크스페이스 파일은 `files`, 브레인/Obsidian 볼트는 `vault`, 서브프로세스는 `shell`, OS 제어는 `desktop`, 문서 생성기는 `render`, 프로젝트 템플릿은 `scaffold`, 워크스페이스 외부 경로는 `local`입니다. 그런 다음 `tools::host::MUTATING_TOOLS`(또는 `RENDER_TOOLS`)에 이름을 추가하고 `tools/host.rs`의 디스패처에 분기(arm)를 추가합니다. `is_native`는 해당 테이블들로부터 자동 도출됩니다. 모든 경로는 `tools::sandbox::Workspace::resolve`를 통해 확인되며 모든 쓰기는 `lattice_text::sanitize::sanitize_write_content`를 거칩니다. 여기에 별도의 권한 검사를 추가하지 **마십시오** — 커널이 이미 승인한 상태입니다.
 
-**…새로운 파싱 단계(parse rung)?** `lattice-agent-parse/src/parse/action.rs`(또는 새로운 모델 패밀리 프레임인 경우 `lattice-agent-parse/src/parse/channel.rs`)에 추가합니다. 비용이 가장 적고 가장 문자 그대로인 단계부터 순서대로 연결된 체인 끝에 추가하고, **반환되는 `repairs` 리스트에 반드시 해당 복구 이름을 기록하십시오.** 조용히 복구만 수행하는 단계는 버그입니다. 그 리스트가 보여주고자 하는 약한 모델의 회귀(regression)를 숨기기 때문입니다. 어떤 파싱 단계도 모델이 직접 쓰지 않은 도구 이름, 경로, 인자를 임의로 채워 넣어서는 안 됩니다.
+**…새로운 파싱 단계(parse rung)?** `lattice-text/src/parse/action.rs`(또는 새로운 모델 패밀리 프레임인 경우 `lattice-text/src/parse/channel.rs`)에 추가합니다. 비용이 가장 적고 가장 문자 그대로인 단계부터 순서대로 연결된 체인 끝에 추가하고, **반환되는 `repairs` 리스트에 반드시 해당 복구 이름을 기록하십시오.** 조용히 복구만 수행하는 단계는 버그입니다. 그 리스트가 보여주고자 하는 약한 모델의 회귀(regression)를 숨기기 때문입니다. 어떤 파싱 단계도 모델이 직접 쓰지 않은 도구 이름, 경로, 인자를 임의로 채워 넣어서는 안 됩니다.
 
 **…새로운 프롬프트?** `prompts/mod.rs`에 상수로 추가하고 실제 파서를 통과시키는 테스트를 함께 작성합니다. 호출자가 제공한 프롬프트가 항상 우선하며 내장 프롬프트는 빈칸만 채웁니다. 도구 이름은 항상 실행 정책 테이블에서 가져와야 하며 별도의 두 번째 목록을 만들지 마십시오.
 
@@ -81,6 +83,12 @@ prompts/   호출자가 프롬프트를 제공하지 않았을 때 모델에 전
 
 **…모델 교대?** `kernel/workflow/handoff.rs`(15.4.0). `build_handoff`는 내구 실행을 `lattice.workflow.handoff.v1` 체크포인트로 만듭니다. 멱등 키·산출물이 붙은 완료 단계, 남은 단계, 열린 질문(실패와 승인 대기), 근거 노드 ID, 승인된 단계의 영수증을 SHA-256으로 결속합니다. 받는 모델 쪽은 `DurableWorkflowStore::accept_handoff`를 호출하며, 이 함수는 `load_scoped`를 거쳐 변조된 본문, 다른 워크플로·워크스페이스, 체크포인트가 완료라고 한 단계가 장부에 더 이상 없는 경우를 거부합니다. 다음에 실행할 수 있는 것은 돌려받은 남은 단계뿐입니다.
 
-## 공개 API 표면 (14.1.1)
+## 공개 API 표면
 
-`src/lib.rs`는 정본 도메인 그룹(`kernel`, `prompts`, `seam`, `surface`, `tools`)과 `VERSION`만 공개합니다. `content`와 `parse`는 각각 `lattice-content`와 `lattice-agent-parse` 크레이트입니다. 모든 내부·외부 호출자는 정본 경로(`lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`, `lattice_agent::surface::looproutes` 등)에서 직접 임포트합니다.
+`src/lib.rs`는 정본 도메인 그룹(`kernel`, `prompts`, `seam`, `surface`, `tools`)과 `VERSION`만 공개합니다. 파싱과 쓰기 정제는 `lattice-text`가 담당합니다. 모든 내부·외부 호출자는 정본 경로(`lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`, `lattice_agent::surface::looproutes` 등)에서 직접 임포트합니다.
+
+## 실행 불변 조건
+
+모든 응답 생성, 파싱 실패, 복구, 형식 보정, 교정, 도구 결과와 재시도를 `kernel/trace.rs`에 기록합니다. 실패해도 루프 요약을 반환합니다. `kernel/agentloop/verification.rs`는 검증 실패 시 차단하고 검증할 수 없는 결과는 `NEEDS_REVIEW`로 검토 대기열에 보냅니다. `kernel/workflow`에서는 각 단계 전후에 체크포인트를 저장하고 SHA-256 원장 키로 재생하며 승인 토큰을 상수 시간에 비교하고 최종 실패 시 쓰기 전 스냅샷을 복원합니다.
+
+실행기는 길이를 제한한 읽기 전용 도구, 웹, 지식 검색, MCP 및 명령 실행 결과를 `lattice_text::untrusted`로 감싸 신뢰할 수 없는 데이터임을 표시합니다. 비평기도 같은 보호 함수를 사용합니다. 가이드 인자 생성, 대체 실행, 종합과 검증에서는 길이를 제한한 근거를 감싸 프롬프트에 넣습니다. 재생과 근거 확인을 위해 구조화된 실행 기록을 보존합니다. 웹 내용 정제는 감싸기 전에 수행합니다. 주입 신호는 참고용이며 권한을 부여하지 않습니다.

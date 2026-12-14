@@ -23,9 +23,9 @@ use crate::seam::worker::WorkerClient;
 use crate::tools::documents::document_output_target;
 use crate::tools::sandbox::Workspace;
 use crate::tools::{NativeTools, ToolConfig, ToolHost};
-use lattice_agent_parse::profile::AgentProfile;
-use lattice_agent_parse::profile::STANDARD;
-use lattice_governance_core::proposals::{JsonProposalStore, ProposalStore};
+use lattice_auth::governance::proposals::{JsonProposalStore, ProposalStore};
+use lattice_text::profile::AgentProfile;
+use lattice_text::profile::STANDARD;
 
 pub const SNAPSHOT_MAX_BYTES: u64 = 512 * 1024;
 
@@ -577,7 +577,7 @@ pub(crate) mod tests {
             Runtime::new(deps.clone()).profile(Some("qwen-1.5b")).name,
             "standard"
         );
-        deps.agent_profile = Some(lattice_agent_parse::profile::GUIDED);
+        deps.agent_profile = Some(lattice_text::profile::GUIDED);
         assert_eq!(Runtime::new(deps).profile(Some("qwen-1.5b")).name, "guided");
     }
 }

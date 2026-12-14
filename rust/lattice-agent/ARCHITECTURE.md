@@ -2,14 +2,15 @@
 
 # `lattice-agent` — the domain map
 
-Six groups, one rule: **the kernel decides, the surface carries.** Every module
+Five groups in the 28-crate workspace, one rule: **the kernel decides, the surface carries.** Every module
 lives in the group that names what it is for, and every group's `mod.rs` states
 what belongs in it, what must never go in it, and its invariants. Read those
 first — this page is the index, they are the contract.
 
 ```
 surface/   HTTP in, HTTP out — and the client out to the Python compute worker
-   │       router · looproutes · runbody · worker
+   │       router · looproutes · runbody
+seam/      gateway_wire · worker
    │  calls, never decides
 kernel/    the agent loop, and every decision that can refuse
    │       agentloop/ (mod · execution/ · guided/ · planning · verification ·
@@ -17,29 +18,28 @@ kernel/    the agent loop, and every decision that can refuse
    │       policy · mode · permission · breaker · governor · proposals
    │       state · transcript · trace · plan · profile · probe · runs
    │       workflow/ (dag · executor · recovery · store · sqlite_store · handoff)
-   ├── lattice-agent-parse   untrusted model text in, typed values out
-   │             action · channel · inference · pyjson · pyliteral · pyshlex · pystr
-   ├── lattice-content   the bytes a run is about to write (imported directly)
-   │             sanitize/ (extract · validate · repair · salvage · python · text) · pydiff · untrusted
+   ├── lattice_text::parse   untrusted model text in, typed values out
+   │             action · channel · inference · pyliteral · pyshlex
+   ├── lattice_text::sanitize   the bytes a run is about to write (imported directly)
+   │             extract · validate · repair · salvage · python · text
    └── tools/    what a tool does, and the ground it may do it on
                  catalog · host · sandbox · command · exec · authorize · documents
                  args · files · shell · vault · desktop · render · scaffold · local
+                 native_readonly · web · pointer · safe_io
 
 prompts/   the words the model is given when the caller supplies none
            mod (the three roles) · guided (the decomposed turns)
 ```
 
-Arrows point down only. `kernel` never imports `surface`; `parse`, `content`
-and `tools` never import `kernel`. If a change needs an arrow pointing back up,
-the argument list is wrong, not the layering.
+The kernel calls tools through their execution interfaces. The native host consumes kernel policy types. Keep HTTP transport in the surface and keep parsing and sanitization independent of execution policy.
 
 The executor builds an `ExecutorFrame` from the active profile, session, plan, corrections and bounded transcript. The live loop renders its established text layout. The local performance example can replay the same recorded inputs and measure a multi-message layout without dispatching the actions a model predicts. Both renderers consume the same frame.
 
-The parser implementation lives in `rust/lattice-agent-parse/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Callers import `lattice_agent_parse::parse` directly; the kernel profile and probe modules keep only the agent-owned parts.
+The parser implementation lives in `rust/lattice-text/src/parse/`. Both backend and agent probes use its action scorer, numbered-choice parser and profile verdict. The agent owns model calls, cache persistence and profile overrides. Callers import `lattice_text::parse` directly; the kernel profile and probe modules keep only the agent-owned parts.
 
-Source documents enter the graph through the ingestion routes. File format parsing and incremental chunk sync belong in `lattice-ingest-core`. The shared code AST used during ingestion and retrieval lives in `lattice-code-grammar`.
+Source documents enter the graph through the ingestion routes. File format parsing and incremental chunk sync belong in `lattice-ingest-pipeline`. The shared code AST used during ingestion and retrieval lives in `lattice-code-grammar`.
 
-The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-content/`, and the change-proposal store lives in `rust/lattice-governance-core/` beside the default policy engine. Callers import `lattice_content` and `lattice_governance_core` directly, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
+The write sanitizer, Python diff, and untrusted-text helpers live in `rust/lattice-text/`, and the change-proposal store lives in `rust/lattice-auth/src/governance/` beside the default policy engine. Callers import `lattice_text` and `lattice_auth::governance` directly, so `lattice-sandbox` and `lattice-ipc` reach the proposal store without depending on this crate.
 
 The parser caches the result of compiling each built-in expression. Action decoding returns an error when a required expression fails to compile. Optional format repairs can decline a match. The caller continues to receive the repairs applied to each accepted action.
 
@@ -159,7 +159,7 @@ of three). It fires only when the request names a skill row this run actually
 offers, only before anything has executed, and only once per run; a request that
 names none leaves the choice entirely to the model, as it always did.
 
-**MCP dispatch:** `lattice_platform::mcp::dispatch_for_agent` is
+**MCP dispatch:** `lattice_platform_agent::toolsurface::mcp::dispatch_for_agent` is
 public and is the same `check_governance` `POST /mcp` runs. `resolve` still
 sends a prefixed name the run already governs through the kernel's stricter
 chain; a name the run does *not* govern reaches `PlatformCatalog::execute`,
@@ -175,10 +175,10 @@ project templates, `local` for paths outside the workspace. Then add the name to
 `tools::host::MUTATING_TOOLS` (or `RENDER_TOOLS`) and the arm to the dispatcher
 in `tools/host.rs`. `is_native` follows from those tables. Every path resolves
 through `tools::sandbox::Workspace::resolve`; every write passes
-`content::sanitize::sanitize_write_content`. Do **not** add a permission check —
+`lattice_text::sanitize::sanitize_write_content`. Do **not** add a permission check —
 the kernel already said yes.
 
-**…a new parse rung?** `lattice-agent-parse/src/parse/action.rs` (or `lattice-agent-parse/src/parse/channel.rs` for a new
+**…a new parse rung?** `lattice-text/src/parse/action.rs` (or `lattice-text/src/parse/channel.rs` for a new
 model-family frame). Append it to the ordered chain — cheapest and most literal
 first — and **name it in the returned `repairs` list**. A rung that repairs
 silently is a bug: it hides exactly the weak-model regression the list exists to
@@ -209,11 +209,17 @@ refuses a tampered body, another workflow or workspace, or a ledger that no
 longer holds a step the checkpoint calls completed. Only the returned remaining
 steps may run next.
 
-## Public API Surface (14.1.1)
+## Public API Surface
 
 `src/lib.rs` exposes only the canonical domain groups (`kernel`, `prompts`,
-`seam`, `surface`, `tools`) and `VERSION`; `content` and `parse` are the
-`lattice-content` and `lattice-agent-parse` crates. Every internal
+`seam`, `surface`, `tools`) and `VERSION`; parsing and write sanitization live in
+`lattice-text`. Every internal
 and external caller imports directly from canonical paths (e.g.,
 `lattice_agent::kernel::state`, `lattice_agent::tools::sandbox`,
 `lattice_agent::surface::looproutes`).
+
+## Run invariants
+
+Record every completion, parse failure, recovery, repair, correction, tool outcome and retry in `kernel/trace.rs`. Return the loop summary even on failure. Keep `kernel/agentloop/verification.rs` fail-closed and send unverifiable results to review as `NEEDS_REVIEW`. In `kernel/workflow`, checkpoint before and after each step, replay by SHA-256 ledger key, compare approval tokens in constant time and restore pre-write snapshots on terminal failure.
+
+The executor frames bounded read-only, web, knowledge, MCP and command results as untrusted data through `lattice_text::untrusted`. The critic uses the same guard. Guided arguments, fallback findings, synthesis and verification frame bounded evidence before including it in prompts. Preserve structured transcripts for replay and grounding. Web redaction still runs before framing. Injection signals are advisory and never grant permissions.

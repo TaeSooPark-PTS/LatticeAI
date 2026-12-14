@@ -69,10 +69,6 @@ pub fn total_memory_bytes() -> Option<u64> {
     Some(platform::memory().total).filter(|bytes| *bytes > 0)
 }
 
-pub fn available_memory_bytes() -> Option<u64> {
-    platform::memory().available
-}
-
 pub fn cpu_ticks() -> Option<CpuTicks> {
     platform::cpu_ticks()
 }

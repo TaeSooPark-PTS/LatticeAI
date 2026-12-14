@@ -7,7 +7,7 @@ import {
   workspaceHeaders,
 } from "./base";
 
-export type DemoCorpusDocument = {
+type DemoCorpusDocument = {
   demo_id?: string;
   title?: string;
   source_uri?: string;
@@ -17,7 +17,7 @@ export type DemoCorpusDocument = {
   chunk_count?: number;
 };
 
-export type DemoCorpusQuestion = {
+type DemoCorpusQuestion = {
   question?: string;
   expected_source_uri?: string;
   expected_title?: string;

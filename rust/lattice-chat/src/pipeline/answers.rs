@@ -3,18 +3,16 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::StatusCode;
 use axum::response::Response;
-use lattice_core::embeddings::LocalEmbeddingModel;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
+use lattice_knowledge::embeddings::LocalEmbeddingModel;
 use serde_json::{json, Value};
 
+use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
 use crate::cloud::MinimalContext;
-use lattice_chat_core::boundary::{
-    resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode,
-};
-use lattice_chat_core::cloud::{
+use crate::cloud::{
     cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
 };
-use lattice_core::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
+use lattice_knowledge::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
 
 fn token_frame(piece: String, model: &str) -> Value {
     let mut token = OrderedMap::new();
@@ -53,15 +51,15 @@ impl Drop for BudgetReservation {
         }
     }
 }
+use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
 use crate::history::json_body;
+use crate::inference::ChatGate;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::inference::ChatGate;
-use lattice_chat_core::sse::{data_frame, stream_response, DONE};
-use lattice_chat_core::stream::frame_channel;
+use crate::stream::frame_channel;
 
 use super::model::collect_completion;
 use super::{now_secs, utc_now};
@@ -87,7 +85,7 @@ pub(crate) async fn document_response(
         req.conversation_id.as_deref(),
         &graph_markdown,
     );
-    let footnote = lattice_retrieval_engine::format_sources_footnote(&prepared.sources());
+    let footnote = lattice_search::format_sources_footnote(&prepared.sources());
     let mut seed = trace_seed.clone();
     if let Some(object) = seed.as_object_mut() {
         if let Some(quality) = prepared.context_quality() {
@@ -111,7 +109,7 @@ pub(crate) async fn document_response(
         let hist_email = meta.email.map(str::to_string);
         let hist_nick = meta.nickname.map(str::to_string);
         let source = meta.source.map(str::to_string);
-        lattice_resource::tasks::spawn("chat.answer", async move {
+        lattice_base::resource::tasks::spawn("chat.answer", async move {
             let max_tokens = if req.max_tokens == 0 {
                 8192
             } else {
@@ -133,7 +131,7 @@ pub(crate) async fn document_response(
                 temperature,
                 None,
                 true,
-                lattice_chat_core::worker::ChatLayout::Legacy,
+                crate::worker::ChatLayout::Legacy,
             )
             .await;
             if !full.is_empty() {
@@ -230,7 +228,7 @@ pub(crate) async fn document_response(
         temperature,
         None,
         true,
-        lattice_chat_core::worker::ChatLayout::Legacy,
+        crate::worker::ChatLayout::Legacy,
     )
     .await;
     if !footnote.is_empty() {
@@ -267,7 +265,7 @@ pub(crate) async fn document_response(
 }
 
 pub(crate) struct CloudRetrieval<'a> {
-    pub plan: &'a lattice_retrieval_engine::query_plan::QueryPlan,
+    pub plan: &'a lattice_search::query_plan::QueryPlan,
     pub grounding_required: bool,
     pub historical: bool,
 }
@@ -288,25 +286,24 @@ pub(crate) async fn hybrid_response(
     let question = strip_cloud_prefix(&req.message).to_string();
     let viewer = effective_email.and_then(|email| state.auth.graph_viewer(email));
     let allowed = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_core::workspace_scope(Some(id), viewer.as_deref()),
+        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
         None => viewer.as_deref().map(|v| {
-            lattice_core::with_viewer(
-                BTreeSet::from([lattice_core::DEFAULT_WORKSPACE_ID.to_string()]),
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(v),
             )
         }),
     };
     let semantic_contract = state
         .read_conn()
-        .and_then(|conn| lattice_retrieval_engine::query_embed::active_semantic_contract(&conn));
-    let search_text = lattice_retrieval_engine::temporal::search_text_for(
+        .and_then(|conn| lattice_search::query_embed::active_semantic_contract(&conn));
+    let search_text = lattice_search::temporal::search_text_for(
         &retrieval.plan.standalone,
         now_secs(),
-        &lattice_retrieval_engine::temporal::TemporalRanking::from_env(),
+        &lattice_search::temporal::TemporalRanking::from_env(),
     );
-    let effective_query =
-        lattice_retrieval_engine::query_embed::effective_hybrid_query(&search_text, false);
-    let query_embed = lattice_retrieval_engine::query_embed::resolve_query_embedding_with_contract(
+    let effective_query = lattice_search::query_embed::effective_hybrid_query(&search_text, false);
+    let query_embed = lattice_search::query_embed::resolve_query_embedding_with_contract(
         semantic_contract,
         &state.text_models,
         &effective_query,
@@ -340,7 +337,7 @@ pub(crate) async fn hybrid_response(
     };
     if retrieval.grounding_required
         && (minimal.node_ids.is_empty()
-            || !lattice_retrieval_engine::self_rag::assess(
+            || !lattice_search::self_rag::assess(
                 &retrieval.plan.standalone,
                 &minimal.nodes,
                 &Default::default(),
@@ -428,7 +425,7 @@ pub(crate) async fn hybrid_response(
     let hist_nick = meta.nickname.map(str::to_string);
     let source = meta.source.map(str::to_string);
     let conversation = req.conversation_id.clone();
-    lattice_resource::tasks::spawn("chat.answer", async move {
+    lattice_base::resource::tasks::spawn("chat.answer", async move {
         let _reservation = reservation;
         let context_frame = hybrid_context_frame(&minimal, &budget, reason);
         if !sink
@@ -550,7 +547,7 @@ pub(crate) async fn hybrid_response(
 
 fn hybrid_context_frame(
     minimal: &MinimalContext,
-    budget: &lattice_core::cloud_budget::TokenBudget,
+    budget: &lattice_knowledge::cloud_budget::TokenBudget,
     reason: EscalationReason,
 ) -> OrderedMap {
     let mut context_frame = OrderedMap::new();

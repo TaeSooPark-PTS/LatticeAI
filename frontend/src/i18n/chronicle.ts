@@ -1,7 +1,7 @@
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const chronicleCopy: NamespaceCopy = {
+const chronicleCopy: NamespaceCopy = {
   ko: {
     "chronicle.kicker": "기억의 연대기",
     "chronicle.title": "두뇌가 자라온 시간",

@@ -111,8 +111,8 @@ fn encode_query_component(input: &str) -> String {
 }
 
 async fn bridge_post_act(base: &str, payload: Value) -> Result<Value, ToolError> {
-    let client = lattice_inference::http_client::HttpClientSpec::new(
-        lattice_inference::http_client::HttpPurpose::LocalBridge,
+    let client = lattice_base::inference::http_client::HttpClientSpec::new(
+        lattice_base::inference::http_client::HttpPurpose::LocalBridge,
     )
     .timeout(INSPECT_TIMEOUT)
     .build()
@@ -188,8 +188,8 @@ pub async fn computer_ui_inspect(args: &Map<String, Value>) -> Result<Value, Too
             Some(app) => format!("{base}/ui/inspect?app={}", encode_query_component(app)),
             None => format!("{base}/ui/inspect"),
         };
-        let client = lattice_inference::http_client::HttpClientSpec::new(
-            lattice_inference::http_client::HttpPurpose::LocalBridge,
+        let client = lattice_base::inference::http_client::HttpClientSpec::new(
+            lattice_base::inference::http_client::HttpPurpose::LocalBridge,
         )
         .timeout(INSPECT_TIMEOUT)
         .build()
@@ -322,7 +322,7 @@ pub async fn computer_open_app(args: &Map<String, Value>) -> Result<Value, ToolE
 
 pub async fn computer_open_url(args: &Map<String, Value>) -> Result<Value, ToolError> {
     let raw = args::required(args, "url")?;
-    let url = lattice_pycompat::pystr::py_str(raw).trim().to_string();
+    let url = lattice_base::pystr::py_str(raw).trim().to_string();
     let app = args::defaulted_str(args, "app", "Google Chrome")
         .trim()
         .to_string();

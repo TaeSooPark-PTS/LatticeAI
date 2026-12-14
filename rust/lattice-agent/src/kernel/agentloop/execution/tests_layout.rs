@@ -182,11 +182,10 @@ async fn the_legacy_switch_sends_the_single_context_the_loop_sent_before() {
     harness.runtime.deps.executor_layout = ExecutorLayout::Legacy;
     let mut ctx = harness.context();
     ctx.state = AgentState::Executing;
-    let expected = harness.runtime.executor_context(
-        &ctx,
-        &harness.request,
-        lattice_agent_parse::profile::STANDARD,
-    );
+    let expected =
+        harness
+            .runtime
+            .executor_context(&ctx, &harness.request, lattice_text::profile::STANDARD);
     harness
         .runtime
         .execute(&mut ctx, &harness.request)

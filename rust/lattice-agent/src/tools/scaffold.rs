@@ -3,7 +3,7 @@ use serde_json::{json, Map, Value};
 
 use crate::tools::files::io_error;
 use crate::tools::sandbox::{resolve_soft, ToolError, Workspace};
-use lattice_pycompat::pystr::is_truthy;
+use lattice_base::pystr::is_truthy;
 
 #[derive(Debug, Serialize)]
 struct PackageJson {

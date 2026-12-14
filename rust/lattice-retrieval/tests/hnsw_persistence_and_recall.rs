@@ -1,11 +1,14 @@
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::Instant;
 
-use lattice_hnsw::{
+use lattice_search::hnsw::{
     cache_stats, decode_snapshot, encode_snapshot, invalidate_db, load_snapshot, query_native_hnsw,
     vector_watermark, watermark_token, NativeHnswGraph, SNAPSHOT_MAGIC,
 };
 use rusqlite::Connection;
+
+static CACHE_STATS_LOCK: Mutex<()> = Mutex::new(());
 
 const DIM: usize = 32;
 const CLUSTERS: usize = 32;
@@ -114,7 +117,7 @@ fn seeded_db(dir: &std::path::Path, count: usize) -> (std::path::PathBuf, Connec
             embedding_model TEXT, embedding_dim INTEGER)",
     )
     .unwrap();
-    conn.execute_batch(lattice_core::graph_write::schema_v15::V15_SCHEMA_SQL)
+    conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
         .unwrap();
     let (vectors, _) = corpus(7, count);
     for (i, vector) in vectors.iter().enumerate() {
@@ -139,6 +142,7 @@ fn insert(conn: &Connection, id: &str, vector: &[f32], at: &str) {
 
 #[test]
 fn cold_start_reloads_the_persisted_snapshot_instead_of_rebuilding() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 600);
     let probe: Vec<f64> = vec![1.0 / (DIM as f64).sqrt(); DIM];
@@ -174,6 +178,7 @@ fn cold_start_reloads_the_persisted_snapshot_instead_of_rebuilding() {
 
 #[test]
 fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 200);
     let probe: Vec<f64> = (0..DIM).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect();
@@ -205,6 +210,7 @@ fn a_new_vector_invalidates_the_watermark_and_refreshes_the_snapshot() {
 
 #[test]
 fn a_corrupted_snapshot_is_ignored_and_rebuilt_from_vectors() {
+    let _guard = CACHE_STATS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let (db, conn) = seeded_db(dir.path(), 120);
     let probe: Vec<f64> = vec![0.5; DIM];

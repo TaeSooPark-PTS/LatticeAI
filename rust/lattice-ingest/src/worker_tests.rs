@@ -2,8 +2,8 @@ use super::*;
 
 use std::sync::Arc;
 
-use lattice_inference::worker::DEFAULT_TIMEOUT;
-use lattice_store::Store;
+use lattice_base::inference::worker::DEFAULT_TIMEOUT;
+use lattice_base::store::Store;
 
 fn writer(dir: &Path) -> GraphWriter {
     let store = Arc::new(Store::open(&dir.join("knowledge_graph.sqlite")).expect("store"));
@@ -120,7 +120,7 @@ async fn a_markdown_note_lands_with_its_outline_as_graph_structure() {
             .any(|(title, kind, to)| title == "아키텍처" && kind == "PART_OF" && *to == document),
         "{rows:?}"
     );
-    let parent = lattice_ingest_core::sections::section_id(&document, "아키텍처", None);
+    let parent = lattice_ingest_pipeline::sections::section_id(&document, "아키텍처", None);
     assert!(
         rows.iter()
             .any(|(title, kind, to)| title == "저장소" && kind == "PART_OF" && *to == parent),
@@ -419,13 +419,13 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
 #[tokio::test]
 async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
     let dir = tempfile::tempdir().unwrap();
-    let broken = lattice_core::text_models::FnEmbedder::new(
+    let broken = lattice_knowledge::text_models::FnEmbedder::new(
         "onnx",
         "onnx:broken:4",
         4,
         std::sync::Arc::new(|_texts, _purpose| {
             Box::pin(async {
-                Err(lattice_core::text_models::TextModelError::failed(
+                Err(lattice_knowledge::text_models::TextModelError::failed(
                     "session is restarting",
                     true,
                 ))
@@ -433,7 +433,7 @@ async fn a_failing_native_embedder_keeps_the_local_ingest_path_available() {
         }),
     );
     let models =
-        lattice_core::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
+        lattice_knowledge::text_models::TextModels::fixed(Some(std::sync::Arc::new(broken)), None)
             .with_configured_embedding(false);
     let ingest = NoteIngestor::new(writer(dir.path())).with_text_models(models);
     let note = NoteSubmission::from_watched_file(dir.path(), "note.md", "The text survives.", None);

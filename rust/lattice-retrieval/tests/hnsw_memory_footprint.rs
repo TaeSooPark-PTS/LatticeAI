@@ -2,7 +2,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use lattice_hnsw::{load_snapshot, save_snapshot, NativeHnswGraph};
+use lattice_search::hnsw::{load_snapshot, save_snapshot, NativeHnswGraph};
 use rusqlite::Connection;
 
 struct TrackingAlloc;
@@ -94,7 +94,7 @@ fn measure(nodes: usize, dim: usize) -> Footprint {
         .map(|i| (format!("chunk-{i:08}"), format!("{i:064x}")))
         .collect();
     let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(lattice_core::graph_write::schema_v15::V15_SCHEMA_SQL)
+    conn.execute_batch(lattice_base::store::schema_v15::V15_SCHEMA_SQL)
         .unwrap();
     let before_build = live();
     let mut graph = NativeHnswGraph::new(dim);

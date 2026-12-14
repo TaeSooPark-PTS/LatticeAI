@@ -3,7 +3,7 @@ use axum::response::Response;
 use serde_json::{json, Map, Value};
 
 use crate::response::json_response;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 
 fn problem(kind: &str, loc: Value, msg: &str, input: Value, ctx: Option<Value>) -> OrderedMap {
     let mut entry = OrderedMap::new();

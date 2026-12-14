@@ -4,7 +4,7 @@ use std::sync::Arc;
 use lattice_agent::seam::worker::ToolOutcome;
 use lattice_agent::tools::catalog::{ArgSpec, CatalogEntry, EntryKind, ToolCatalog};
 use lattice_agent::tools::{CallScope, ToolFuture};
-use lattice_platform_state::workspace::skills::scan_installed_skills;
+use lattice_platform::workspace::skills::scan_installed_skills;
 use serde_json::{json, Map, Value};
 
 pub const MCP_TOOLS: &[(&str, &str, &str)] = &[
@@ -44,7 +44,7 @@ impl PlatformCatalog {
         &self.skills_dir
     }
 
-    fn installed(&self) -> Vec<lattice_platform_state::workspace::skills::InstalledSkill> {
+    fn installed(&self) -> Vec<lattice_platform::workspace::skills::InstalledSkill> {
         scan_all(&self.skills_dir, &self.extra_dirs)
     }
 
@@ -68,7 +68,7 @@ impl PlatformCatalog {
 fn scan_all(
     primary: &Path,
     extra: &[PathBuf],
-) -> Vec<lattice_platform_state::workspace::skills::InstalledSkill> {
+) -> Vec<lattice_platform::workspace::skills::InstalledSkill> {
     let mut found = scan_installed_skills(primary);
     for dir in extra {
         for skill in scan_installed_skills(dir) {
@@ -101,7 +101,7 @@ fn first_line(text: &str) -> String {
 
 impl ToolCatalog for PlatformCatalog {
     fn entries(&self) -> Vec<CatalogEntry> {
-        let mut entries: Vec<CatalogEntry> = lattice_platform_tools::toolsurface::mcp::NATIVE_TOOLS
+        let mut entries: Vec<CatalogEntry> = lattice_platform_agent::toolsurface::mcp::NATIVE_TOOLS
             .iter()
             .filter(|tool| MCP_TOOLS.iter().any(|(name, _, _)| *name == tool.name))
             .map(|tool| {
@@ -142,7 +142,7 @@ impl ToolCatalog for PlatformCatalog {
             let Some(skill_name) = name.strip_prefix(lattice_agent::tools::catalog::SKILL_PREFIX)
             else {
                 let identity = identity_from_scope(scope);
-                return match lattice_platform_tools::toolsurface::mcp::dispatch_for_agent(
+                return match lattice_platform_agent::toolsurface::mcp::dispatch_for_agent(
                     None,
                     &self.skills_dir,
                     &identity,
@@ -182,7 +182,7 @@ impl ToolCatalog for PlatformCatalog {
 }
 
 pub fn skills_dir_for(auth: Arc<lattice_auth::AuthState>, data_dir: &Path) -> PathBuf {
-    lattice_platform_tools::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
+    lattice_platform_agent::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
 }
 
 #[cfg(test)]

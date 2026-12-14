@@ -29,6 +29,8 @@ const RECENT_EVENTS: usize = 256;
 
 pub fn backend_kind(model: &LoadedModel) -> BackendKind {
     match model {
+        #[cfg(unix)]
+        LoadedModel::Native(_) => BackendKind::LlamaCpp,
         LoadedModel::Mlx { .. } => BackendKind::Mlx,
         LoadedModel::Remote { provider, .. } => match provider.as_str() {
             "llamacpp" => BackendKind::LlamaCpp,
@@ -81,6 +83,19 @@ impl RuntimeModelBackend {
 }
 
 impl ModelBackend for RuntimeModelBackend {
+    #[cfg(unix)]
+    fn kv_backend(
+        &self,
+        model: &ModelId,
+    ) -> Option<Arc<dyn lattice_harness_api::model_kv::KvBackend>> {
+        let (_, LoadedModel::Native(engine)) =
+            self.runtime.upgrade()?.loaded(Some(model.as_str()))?
+        else {
+            return None;
+        };
+        Some(engine)
+    }
+
     fn profile(&self) -> ModelCapabilityProfile {
         let loaded = self
             .runtime
@@ -90,17 +105,28 @@ impl ModelBackend for RuntimeModelBackend {
             Some((key, model)) => (ModelId::new(key), backend_kind(model)),
             None => (ModelId::new(RUNTIME_BACKEND), BackendKind::OpenAiCompatible),
         };
+        let native_context = match &loaded {
+            #[cfg(unix)]
+            Some((_, LoadedModel::Native(engine))) => Some(engine.context_window()),
+            _ => None,
+        };
+        let native = native_context.is_some();
         ModelCapabilityProfile {
             model_id,
             backend,
             tier: ModelTier::Mid,
             locality: ModelLocality::Local,
-            context_window: 8192,
+            context_window: native_context.unwrap_or(8192),
             max_output_tokens: 4096,
             native_tool_calling: false,
             parallel_tool_calls: false,
-            grammars: Vec::new(),
-            json_mode: false,
+            grammars: if native {
+                use lattice_harness_api::model::GrammarKind;
+                vec![GrammarKind::JsonSchema, GrammarKind::Gbnf]
+            } else {
+                vec![]
+            },
+            json_mode: native,
             vision: false,
             supports_prefill: true,
             tool_role: false,
@@ -122,6 +148,16 @@ impl ModelBackend for RuntimeModelBackend {
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
         Box::pin(async move {
             let runtime = self.runtime()?;
+            #[cfg(unix)]
+            if let Some((_, LoadedModel::Native(engine))) =
+                runtime.loaded(Some(request.model.as_str()))
+            {
+                let resp = engine.generate(request).await?;
+                if let Some(sink) = sink {
+                    sink.emit(&resp.text);
+                }
+                return Ok(resp);
+            }
             let started = Instant::now();
             let text = match sink {
                 Some(sink) => runtime
@@ -182,7 +218,11 @@ impl ModelRouter for RuntimeRouter {
         let profile = self.backend.profile();
         Ok(RoutingDecision {
             model: profile.model_id,
-            mode: ToolCallingMode::JsonRepair,
+            mode: if profile.grammars.is_empty() {
+                ToolCallingMode::JsonRepair
+            } else {
+                ToolCallingMode::ConstrainedDecoding
+            },
             tier: profile.tier,
             reason: "model runtime serves the loaded model".into(),
         })
@@ -324,6 +364,8 @@ impl ModelRuntime {
         let turn = chat_turn(request);
         let attached = self.turn_image(&model, request);
         match model {
+            #[cfg(unix)]
+            LoadedModel::Native(_) => Err(RuntimeError::new(409, "model changed during dispatch")),
             LoadedModel::Remote {
                 model, endpoint, ..
             } => {
@@ -377,6 +419,8 @@ impl ModelRuntime {
             sink.emit(&chunk)
         };
         match model {
+            #[cfg(unix)]
+            LoadedModel::Native(_) => Err(RuntimeError::new(409, "model changed during dispatch")),
             LoadedModel::Remote {
                 model, endpoint, ..
             } => {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use lattice_harness::gateway::InferenceGateway;
 use lattice_harness::mock::{mock_profile, ScriptedBackend};
+use lattice_harness::model_gateway::InferenceGateway;
 use lattice_harness::router::{CascadeRouter, RouterConfig};
 use lattice_harness_api::exec::{
     BudgetCell, ExecContext, ExecContextInit, ExecIds, InMemoryTraceSink, InferencePort,

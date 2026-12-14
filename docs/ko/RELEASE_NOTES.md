@@ -1,5 +1,13 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../../RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./RELEASE_NOTES.md)
 
+# [v15.9.0 - Lean 28-Crate Core & Native Engine] (2026-12-14)
+
+Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+
+이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+
+[릴리스 노트](releases/RELEASE_NOTES_v15.9.0.md).
+
 # [v15.8.0 - Verified Runtime & Studio] (2026-12-13)
 
 사용자, 세션, 초대, 권한, 훅, 에이전트, MCP, SSO, VPC 및 퍼널 상태는 비공개 `local_state.sqlite`의 버전별 행에 저장됩니다. 기존 JSON은 최초 읽기에서 가져오고 쓰기 시 호환용 복사본을 유지합니다. 세션 토큰은 해시 처리 후 저장합니다. 이 데이터베이스에는 인증 정보가 있어 공유용 Brain 내보내기에 포함하지 않습니다. 복구하려면 호스트를 종료한 뒤 데이터 디렉터리 전체를 백업하고 함께 복원하세요.
@@ -31,7 +39,7 @@ Chrome에서 확장 ID를 확인한 뒤 macOS 또는 Linux에서 `ltcai pair-bro
 
 # [v15.6.0 - Complete Local Studio] (2026-12-12)
 
-- 장문 문서 전체 파싱 및 네이티브 `.hwpx`/`.hwp`: `native_parse_full`(`4,000,000`자 상한, `64 MiB` 입력 한도, `truncated` 메타데이터, PDF 전체 페이지 추출)로 50,000자 하드 절단을 해제하고, `lattice-ingest-core`에 순수 Rust `.hwpx`(OWPML XML 문단·표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가했으며, 37개 감시 확장자의 기본 파일 상한을 `32 MB`로 상향하고 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
+- 장문 문서 전체 파싱 및 네이티브 `.hwpx`/`.hwp`: `native_parse_full`(`4,000,000`자 상한, `64 MiB` 입력 한도, `truncated` 메타데이터, PDF 전체 페이지 추출)로 50,000자 하드 절단을 해제하고, `lattice-ingest-pipeline`에 순수 Rust `.hwpx`(OWPML XML 문단·표)와 `.hwp` 5.0(OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) 파서를 추가했으며, 37개 감시 확장자의 기본 파일 상한을 `32 MB`로 상향하고 `lattice-ingest`에 `.hwpx`/`.hwp` MIME·매직 바이트 감지를 연결했습니다.
 - 웹 스튜디오 전체 저작 UI 및 클라우드 API 키 설정: OS 키체인 기반 `POST /api/cloud/config`·`DELETE /api/cloud/config`와 `NetworkBoundaryPanel`의 `CloudProviderConfigForm`, 가르친 업무 전체 저작 스튜디오(`TaughtTaskStudio.tsx`: 생성·교정 규칙 초안·시험·활성화·롤백), **작업 → 워크플로우**의 `WhatIfPanel`을 추가하고 시스템 화면의 비활성 Postgres 확장 모드·프라이빗 VPC 카드를 제거했습니다(프론트엔드 커버리지 100.00% 유지).
 - 업무 규칙 방어 강화·실시간 멀티 에이전트·신경망 RAG 평가: `lattice-core::task_spec::draft`의 난독화 한/영 간접 프롬프트 주입 방어와 단위·날짜·경칭·인용 단서 규칙 일반화를 강화하고, `lattice-platform-tools` 멀티 에이전트를 `WorkerClient::llm` 기반 실시간 로컬 모델 실행(미가용 시 결정론적 폴백)으로 연결했으며, `lattice-retrieval-eval`에 실제 비-해시 신경망 임베딩 평가 API를 추가했습니다.
 - 패키징·Tauri 포트 폴백·안전 경계 주석: `npm install -g ltcai`용 SHA-256 검증 릴리스 바이너리 설치기(`scripts/postinstall.mjs`), 프로덕션 Tauri 루프백 범위(`127.0.0.1:4825..=4834`, 명시적 10개 CSP/권한 오리진) 자동 폴백, `scripts/check_no_comments.mjs`의 Rust `// SAFETY:` 및 `///`/`//!` 문서 주석 허용, VS Code 확장 설치 문서 최신화를 포함합니다.
@@ -302,7 +310,7 @@ Rust 전 워크스페이스(`lattice-auth`, `lattice-core`, `lattice-ingest`, `l
 
 # 릴리스 노트 색인
 
-이 저장소는 **13.0.0부터 15.8.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
+이 저장소는 **13.0.0부터 15.9.0까지**의 공개 릴리스 이력을 유지합니다(최신 Rust 호스트 + 도메인 그룹 아키텍처 세대). `SECURITY.md`가 `15.x`, `14.x` 및 `13.x` 세대를 지원하며, 이 색인 역시 동일한 경계를 따릅니다.
 
 ## 릴리스 목록 (13.0.0+)
 

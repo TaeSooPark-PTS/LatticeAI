@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

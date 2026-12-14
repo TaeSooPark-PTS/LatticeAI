@@ -4,11 +4,11 @@ use lattice_rag::onnx::{OrtEmbedder, OrtReranker, ProviderPreference};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use lattice_retrieval_eval::rag_eval_chat::{
+use lattice_search::eval::rag_eval_chat::{
     embedding_inputs, evaluate_chat_path, evaluate_chat_path_with, process_flags_overridden,
     ChatEvalOptions, RerankRequestRecord, RerankScores,
 };
-use lattice_retrieval_eval::rag_eval_dataset::{
+use lattice_search::eval::rag_eval_dataset::{
     load_versioned_dataset, EvalEmbeddings, UpdatedAtMode, VersionedRagDataset,
 };
 

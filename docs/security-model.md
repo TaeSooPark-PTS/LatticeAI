@@ -101,7 +101,7 @@ MAGIC_NUMBERS = {
 ## Ingestion & Graph Portability Security (v3.6.0)
 
 - **Ingestion lifecycle**: Every ingest passes through the native ingest door
-  (`lattice-ingest` → `lattice_core::graph_write`) and tool dispatch so
+  (`lattice-ingest` → `lattice_knowledge::graph_write`) and tool dispatch so
   `pre_tool`/`post_tool` hooks fire. If `pre_tool` blocks, ingestion honestly
   rejects with `status="blocked"` (enforcing permission gates and sensitive-data
   guards). Python `IngestionPipeline.ingest` established this contract in

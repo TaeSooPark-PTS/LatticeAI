@@ -2,10 +2,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use lattice_auth::{AuthConfig, AuthState};
-use lattice_core::graph_write::types::IngestContentRequest;
-use lattice_core::graph_write::GraphWriter;
+use lattice_base::store::{RuntimeConfig, Store};
+use lattice_knowledge::graph_write::types::IngestContentRequest;
+use lattice_knowledge::graph_write::GraphWriter;
 use lattice_retrieval::search_api::{AllowedScopes, RetrievalApiState};
-use lattice_store::{RuntimeConfig, Store};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
 
@@ -250,7 +250,7 @@ async fn edges_are_truncated_only_after_scope_filtering_in_3d_mode() {
     let a2 = install.note("Alice B", "beta", ALICE, "private");
     let b1 = install.note("Bob A", "gamma", BOB, "private");
     let b2 = install.note("Bob B", "delta", BOB, "private");
-    let heavy: Vec<(&str, &str)> = (0..=lattice_retrieval_engine::graph_layout::MAX_EDGES)
+    let heavy: Vec<(&str, &str)> = (0..=lattice_search::graph_layout::MAX_EDGES)
         .map(|_| (b1.as_str(), b2.as_str()))
         .collect();
     install.link(&heavy);
@@ -270,7 +270,7 @@ async fn edges_are_truncated_only_after_scope_filtering_in_3d_mode() {
         "foreign private nodes leaked"
     );
     let edges = graph["edges"].as_array().unwrap();
-    assert!(edges.len() <= lattice_retrieval_engine::graph_layout::MAX_EDGES);
+    assert!(edges.len() <= lattice_search::graph_layout::MAX_EDGES);
     assert!(
         edges
             .iter()

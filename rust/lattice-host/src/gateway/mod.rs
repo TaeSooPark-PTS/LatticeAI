@@ -16,7 +16,7 @@ pub mod scopes;
 pub mod search;
 pub mod sinks;
 
-use lattice_gateway_core::{allowlist, exec_layer, identity, params, pointer, runtime_api};
+use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 
 use std::fmt;
 use std::future::Future;
@@ -27,10 +27,10 @@ use std::time::Instant;
 
 use axum::routing::get;
 use axum::Router;
-use lattice_jobs::Scheduler;
+use lattice_ingest::jobs::Scheduler;
 use tokio::net::TcpListener;
 
-use lattice_supervisor::{
+use crate::supervisor::{
     http_client, probe_health, proxy_client, Supervisor, WorkerMode, WorkerStatus,
 };
 use posture::{Posture, POSTURE_TTL};
@@ -79,7 +79,7 @@ pub struct GatewayState {
     product: Option<Arc<onedoor::OneDoorState>>,
     allowlist: Option<Arc<allowlist::Allowlist>>,
     harness_enabled: bool,
-    settings: &'static lattice_gateway_core::settings::GatewaySettings,
+    settings: &'static crate::worker_gateway::settings::GatewaySettings,
     harness: Option<Arc<harness::HarnessRuntime>>,
     supervisor: Option<Supervisor>,
     exec: Arc<exec_layer::RequestExecState>,
@@ -114,9 +114,9 @@ impl GatewayState {
             observed_posture: Mutex::new(None),
             product: None,
             allowlist: None,
-            harness_enabled: lattice_gateway_core::settings::GatewaySettings::current()
+            harness_enabled: crate::worker_gateway::settings::GatewaySettings::current()
                 .harness_enabled(),
-            settings: lattice_gateway_core::settings::GatewaySettings::current(),
+            settings: crate::worker_gateway::settings::GatewaySettings::current(),
             harness: None,
             supervisor: None,
             exec: Arc::new(exec_layer::RequestExecState::new()),
@@ -130,16 +130,11 @@ impl GatewayState {
         self
     }
 
-    pub fn with_host_policy(mut self, policy: host_guard::HostPolicy) -> Self {
-        self.host_policy = Arc::new(policy);
-        self
-    }
-
     pub fn host_policy(&self) -> &host_guard::HostPolicy {
         &self.host_policy
     }
 
-    pub fn settings(&self) -> &'static lattice_gateway_core::settings::GatewaySettings {
+    pub fn settings(&self) -> &'static crate::worker_gateway::settings::GatewaySettings {
         self.settings
     }
 
@@ -267,10 +262,10 @@ impl GatewayState {
         self
     }
 
-    fn proposal_store(&self) -> Arc<dyn lattice_governance_core::proposals::ProposalStore> {
+    fn proposal_store(&self) -> Arc<dyn lattice_auth::governance::proposals::ProposalStore> {
         match self.product() {
             Some(product) => Arc::new(product.governance.clone()),
-            None => Arc::new(lattice_governance_core::proposals::JsonProposalStore::from_env()),
+            None => Arc::new(lattice_auth::governance::proposals::JsonProposalStore::from_env()),
         }
     }
 

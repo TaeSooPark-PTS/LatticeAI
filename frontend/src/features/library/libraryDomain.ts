@@ -58,7 +58,7 @@ export function localizeModelMessage(
     : localized;
 }
 
-export function catalogRank(
+function catalogRank(
   model: Record<string, unknown>,
   loadedIds: string[],
   currentId: string,

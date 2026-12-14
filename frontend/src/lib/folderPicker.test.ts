@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { latticeApi } from "@/api/client";
 import {
-  browserDirectoryInputProps,
   browserFolderNameFromFiles,
   filesFromBrowserDirectory,
   hasDesktopFolderPicker,
@@ -137,11 +136,6 @@ describe("pickFolder", () => {
 });
 
 describe("the <input webkitdirectory> fallback", () => {
-  it("carries both the standard and the legacy attribute", () => {
-    expect(browserDirectoryInputProps.webkitdirectory).toBe("");
-    expect(browserDirectoryInputProps.directory).toBe("");
-  });
-
   it("names the folder from the first file's relative path", () => {
     const file = new File(["x"], "note.md");
     Object.defineProperty(file, "webkitRelativePath", { value: "Notes/sub/note.md" });

@@ -97,10 +97,10 @@ pub(crate) async fn launch(
         .stderr
         .take()
         .ok_or_else(|| HarnessError::internal("bwrap stderr missing"))?;
-    let stdout_task = lattice_resource::tasks::spawn("sandbox.io", drain(stdout, ceiling));
-    let stderr_task = lattice_resource::tasks::spawn("sandbox.io", drain(stderr, ceiling));
+    let stdout_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stdout, ceiling));
+    let stderr_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stderr, ceiling));
     if let (Some(mut pipe), Some(input)) = (child.stdin.take(), request.stdin.clone()) {
-        lattice_resource::tasks::spawn("sandbox.io", async move {
+        lattice_base::resource::tasks::spawn("sandbox.io", async move {
             let _ = pipe.write_all(input.as_bytes()).await;
             let _ = pipe.shutdown().await;
         });

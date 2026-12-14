@@ -22,8 +22,6 @@ import { recommendedEmbeddingModel } from "@/components/onboarding/recommendatio
 
 import { markProductFlowComplete } from "@/components/productFlowState";
 
-export { readProductFlowComplete } from "@/components/productFlowState";
-
 export function ProductFlow({ onComplete }: { onComplete: () => void }) {
   const language = useAppStore((state) => state.language);
   const [step, setStep] = React.useState<FlowStep>("wake");

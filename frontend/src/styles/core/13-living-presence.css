@@ -22,13 +22,6 @@
   line-height: 1.62;
 }
 
-.control-pill {
-  border: 1px solid hsl(var(--border));
-  border-radius: 999px;
-  background: hsl(var(--card) / 0.72);
-  color: hsl(var(--foreground));
-}
-
 .brain-conversation-grid {
   display: grid;
   grid-template-columns: minmax(17rem, 0.72fr) minmax(22rem, 1fr) minmax(17rem, 0.72fr);
@@ -130,47 +123,11 @@
   animation-delay: -1.2s;
 }
 
-.thought-path {
-  fill: none;
-  stroke-linecap: round;
-  stroke-dasharray: 18 24;
-  stroke-width: 5;
-  opacity: 0.86;
-  animation: thoughtFlow 4.8s linear infinite;
-}
-
-.thought-path-a,
-.thought-path-d {
-  stroke: hsl(var(--primary));
-}
-
-.thought-path-b {
-  stroke: hsl(var(--ask));
-  animation-delay: -1.7s;
-}
-
-.thought-path-c {
-  stroke: hsl(var(--library));
-  animation-delay: -2.8s;
-}
-
 .memory-pulse {
   fill: hsl(var(--foreground));
   opacity: 0.9;
   transform-origin: center;
   animation: memoryPulse 2.4s ease-in-out infinite;
-}
-
-.pulse-b {
-  animation-delay: -0.6s;
-}
-
-.pulse-c {
-  animation-delay: -1.2s;
-}
-
-.pulse-d {
-  animation-delay: -1.8s;
 }
 
 .brain-halo,
@@ -237,10 +194,6 @@
   font-size: 0.86rem;
   font-weight: 700;
   box-shadow: var(--elev-1);
-}
-
-.living-brain[data-activity="thinking"] .thought-path {
-  animation-duration: 2.3s;
 }
 
 .living-brain[data-activity="recalling"] .memory-pulse,

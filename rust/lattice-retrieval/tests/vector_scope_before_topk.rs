@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use lattice_core::graph_write::schema::bootstrap;
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
-use lattice_retrieval_engine::service::{vector_search, Scope};
-use lattice_retrieval_engine::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
+use lattice_knowledge::graph_write::schema::bootstrap;
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::hybrid::{hybrid_search, HybridOptions};
+use lattice_search::service::{vector_search, Scope};
+use lattice_search::service_hybrid::{service_hybrid_search, ServiceHybridOptions};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
@@ -184,7 +184,7 @@ fn the_scoped_hybrid_search_keeps_in_scope_vector_hits() {
 fn workspace_recall_blends_the_in_scope_vector_hit() {
     let model = LocalEmbeddingModel::new(384);
     let conn = crowded_brain(&model);
-    let out = lattice_api_memory::memory_api::recall::recall(
+    let out = lattice_retrieval::memory_api::recall::recall(
         &conn,
         &json!({}),
         true,

@@ -1,6 +1,6 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/OPERATIONS.md)
 
-# Lattice AI — Operations Guide (v15.8.0)
+# Lattice AI — Operations Guide (v15.9.0)
 
 > **Status: canonical** — kept in sync with the current release. Storage layout
 > below reflects the SQLite live Brain store and workspace scoping, not the
@@ -258,7 +258,7 @@ pip install --upgrade ltcai
   (`cli_oauth`) are included.
 - `/host/metrics` also reports `lattice_tasks_live{name}` and
   `lattice_tasks_started_total{name}` for background work started through
-  `lattice-resource::tasks` (for example `chat.answer`, `ingest.watch`,
+  `lattice-base::resource::tasks` (for example `chat.answer`, `ingest.watch`,
   `harness.run`, `sandbox.io`). A `live` value that keeps growing points at
   work that never finishes. Threads appear as `lattice-<name>` in profilers
   and crash reports.
@@ -328,7 +328,7 @@ Verify every item before exposing an instance to the public internet:
   `KnowledgeLifecycleState` (`active`, `superseded`, `deprecated`, `disputed`,
   `pending_verification`), and default search excludes `superseded` and
   `deprecated` nodes.
-- **Embedding contract & ingest status**: Rust (`lattice_core::embeddings`)
+- **Embedding contract & ingest status**: Rust (`lattice_knowledge::embeddings`)
   owns the `EmbeddingIndexContract` (`provider`, `model_id`,
   `model_revision`, `dimension`, `normalization`, `passage_mode`, `query_mode`,
   `index_version`, `grade`, `semantic`). When contracts diverge or an index

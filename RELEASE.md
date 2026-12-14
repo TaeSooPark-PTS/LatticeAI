@@ -21,11 +21,29 @@ This document is the single checklist and canonical release ledger for building,
 
 ## Windows signing and dependency evidence
 
-Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX_PASSWORD` and the independently configured variables `WINDOWS_PUBLISHER` (exact certificate subject) and `WINDOWS_CERT_SHA256` (64 hex digits). Use an isolated runner with PowerShell 7.4 or newer and the x64 Windows SDK. Rotate the certificate and pin together before the last 30 days of validity. Missing or mismatched credentials block publication.
+Provision the release job with the secrets `WINDOWS_PFX_BASE64` and `WINDOWS_PFX_PASSWORD` and the independently configured variables `WINDOWS_PUBLISHER` (exact certificate subject) and `WINDOWS_CERT_SHA256` (64 hex digits). Use an isolated runner with PowerShell 7.4 or newer and the x64 Windows SDK. Rotate the certificate and pin together before the last 30 days of validity. When signing is enabled, missing or mismatched credentials block publication. If none of the four signing settings is configured, the existing workflow builds unsigned NSIS/MSI installers and emits a warning; do not describe those artifacts as Authenticode-signed.
 
 The Windows job builds without bundling, signs the application, bundles the signed executable and verifies both signed installers before staging hashes. SignTool and Authenticode check the trust chain, timestamp and pinned publisher. The temporary PFX and imported keys are cleaned up on exit. Before promotion, exercise install, upgrade and removal for both formats on clean VMs with a disposable user profile and compare its data before and after removal.
 
 Dependency Audit publishes CycloneDX inventories for both Cargo lockfiles and the VS Code package lock alongside Python and npm. The Rust inventories include every locked package, including optional and development dependencies. Match the artifact name to the commit and run ID and verify `sbom-checksums.txt` before comparing inventories.
+
+## v15.9.0 — Lean 28-Crate Core & Native Engine (2026-12-14)
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+
+```text
+dist/ltcai-15.9.0-py3-none-any.whl
+dist/ltcai-15.9.0.tar.gz
+dist/ltcai-15.9.0.vsix
+ltcai-15.9.0.tgz
+src-tauri/target/release/bundle/dmg/Lattice AI_15.9.0_aarch64.dmg
+src-tauri/target/release/bundle/nsis/Lattice AI_15.9.0_x64-setup.exe
+src-tauri/target/release/bundle/msi/Lattice AI_15.9.0_x64_en-US.msi
+```
+
+[Release notes](docs/releases/RELEASE_NOTES_v15.9.0.md).
 
 ## v15.8.0 — Verified Runtime & Studio (2026-12-13)
 
@@ -62,7 +80,7 @@ Build artifacts — `dist/ltcai-15.7.0-py3-none-any.whl`, `dist/ltcai-15.7.0.tar
 
 ## v15.6.0 — Complete Local Studio (2026-12-12)
 
-- Full-length document ingestion & native Korean HWP/HWPX: lifted the 50,000-character parse cap via `native_parse_full` (`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` input limit, explicit `truncated` metadata, full PDF page extraction) while keeping `native_parse` unchanged for legacy parity fixtures; added pure-Rust `.hwpx` (OWPML XML paragraphs + structured tables) and `.hwp` 5.0 (OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) parsers in `lattice-ingest-core`, raised `DEFAULT_MAX_FILE_BYTES` from `4 MB` to `32 MB` across all 37 watched document extensions, and wired `.hwpx`/`.hwp` MIME/magic sniffing in `lattice-ingest`.
+- Full-length document ingestion & native Korean HWP/HWPX: lifted the 50,000-character parse cap via `native_parse_full` (`FULL_CONTENT_CHARS = 4,000,000`, `64 MiB` input limit, explicit `truncated` metadata, full PDF page extraction) while keeping `native_parse` unchanged for legacy parity fixtures; added pure-Rust `.hwpx` (OWPML XML paragraphs + structured tables) and `.hwp` 5.0 (OLE2/CFB `BodyText/Section*` raw-deflate UTF-16LE) parsers in `lattice-ingest-pipeline`, raised `DEFAULT_MAX_FILE_BYTES` from `4 MB` to `32 MB` across all 37 watched document extensions, and wired `.hwpx`/`.hwp` MIME/magic sniffing in `lattice-ingest`.
 - Complete Web Studio authoring & Cloud API key management: added `POST /api/cloud/config` and `DELETE /api/cloud/config` in `lattice-chat` backed by OS keychain (`KeychainSecretStore`) with `0600` atomic fallback and secret-free audit logs; added `CloudProviderConfigForm` in `NetworkBoundaryPanel`; expanded **Work → Recipes → Taught tasks** (`TaughtTaskStudio.tsx`) with end-to-end spec creation, owner correction rule drafting, trial runs, activation, and rollback; added the interactive `WhatIfPanel` inside **Work → Workflows** for fixed-point cost-model breakpoint and ranking scenarios; and removed inactive Postgres "Scale mode" and "Private VPC" cards from System views while keeping 100.00% frontend test coverage.
 - Generalizing task-spec rule engine, live multi-agent & neural RAG eval: hardened `lattice-core::task_spec::draft` against indirect prompt injection (zero-width stripping, fullwidth ASCII folding, expanded EN/KO override and role-hijack detectors) and generalized correction drafting across numeric units, ISO dates, honorifics, and owner-quoted cues; wired `lattice-platform-tools` multi-agent execution to run live local models via `WorkerClient::llm` with shared blackboard context (with deterministic fallback); and added `evaluate_versioned_dataset_retrieval_with_embeddings` in `lattice-retrieval-eval` for real non-hash neural embeddings.
 - Packaging, desktop port resilience & safety-boundary policy: added SHA-256-verified `scripts/postinstall.mjs` release-binary hydration for `npm install -g ltcai`; updated production Tauri desktop builds (`src-tauri`) to fall back cleanly within bounded loopback range `127.0.0.1:4825..=4834` with all 10 explicit CSP and capability origins (zero wildcards); permitted Rust `// SAFETY:` invariant annotations and `///` / `//!` doc comments in `scripts/check_no_comments.mjs` and documented FFI/sandbox unsafe boundaries; and updated VS Code extension Quick Start docs.

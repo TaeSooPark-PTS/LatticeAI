@@ -5,18 +5,18 @@ use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::AgentRunContext;
 use crate::seam::worker::{Completion, WorkerError};
 use crate::tools::catalog::{ArgKind, CatalogEntry};
-use lattice_agent_parse::profile::AgentProfile;
+use lattice_text::profile::AgentProfile;
 
 pub(super) fn clean_reply(text: &str) -> String {
-    match lattice_agent_parse::parse::channel::channel_payload(text) {
+    match lattice_text::parse::channel::channel_payload(text) {
         Some(payload) => strip_control_tokens(&payload),
         None => strip_control_tokens(text),
     }
 }
 
 pub(super) fn usable_body(value: &str) -> bool {
-    !lattice_content::sanitize::looks_like_reasoning_preamble(value)
-        && !lattice_content::sanitize::looks_like_refusal(value)
+    !lattice_text::sanitize::looks_like_reasoning_preamble(value)
+        && !lattice_text::sanitize::looks_like_refusal(value)
 }
 
 pub(super) fn usable_line(value: &str, action: &str, arg: &str, request: &str) -> bool {
@@ -158,7 +158,7 @@ impl Runtime {
                 &ctx.transcript,
             );
             let card =
-                crate::kernel::transcript::rag_grounding::build_evidence_card(&passages, 1200);
+                crate::kernel::transcript::rag_grounding::prompt_evidence_card(&passages, 1200);
             if synthesis_scaffold.is_empty() {
                 format!("{}\n\n{card}", self.argument_brief(ctx, req))
             } else {
@@ -261,7 +261,7 @@ impl Runtime {
                 } else {
                     match spec.kind {
                         ArgKind::Line => parse_line(&reply),
-                        ArgKind::Text => lattice_content::sanitize::extract_file_content(
+                        ArgKind::Text => lattice_text::sanitize::extract_file_content(
                             &reply,
                             args.get("path").and_then(Value::as_str).unwrap_or_default(),
                         ),
@@ -301,7 +301,7 @@ impl Runtime {
                             ("arg", json!(spec.name)),
                             (
                                 "answer",
-                                json!(lattice_pycompat::pystr::char_slice(&cleaned, 60)),
+                                json!(lattice_base::pystr::char_slice(&cleaned, 60)),
                             ),
                         ],
                     );
@@ -333,10 +333,7 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_defaulted",
-                        &[(
-                            "answer",
-                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                        )],
+                        &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                     );
                     value = suggested.clone();
                 }
@@ -347,10 +344,7 @@ impl Runtime {
                     ctx.trace.decision(
                         "execute",
                         "guided_path_from_request",
-                        &[(
-                            "answer",
-                            json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                        )],
+                        &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                     );
                     value = suggested.clone();
                 }
@@ -382,10 +376,7 @@ impl Runtime {
                         ctx.trace.decision(
                             "execute",
                             "guided_term_from_request",
-                            &[(
-                                "answer",
-                                json!(lattice_pycompat::pystr::char_slice(&value, 60)),
-                            )],
+                            &[("answer", json!(lattice_base::pystr::char_slice(&value, 60)))],
                         );
                         value = term;
                     }

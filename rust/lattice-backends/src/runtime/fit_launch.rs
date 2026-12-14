@@ -22,7 +22,8 @@ pub fn constrain_to_ram(mut hw: HardwareProfile, ram_gb: f64) -> (HardwareProfil
                 hw.memory.gpu_working_set_limit.map(|limit| limit.min(cap));
         }
     }
-    let budget = lattice_resource::MemoryBudgetPlan::compute(&hw.memory, 0).model_budget_bytes;
+    let budget =
+        lattice_base::resource::MemoryBudgetPlan::compute(&hw.memory, 0).model_budget_bytes;
     (hw, budget)
 }
 
@@ -130,7 +131,7 @@ pub fn plan_on_device(
     let mut idle = hw.clone();
     idle.memory.available = None;
     let device_budget =
-        lattice_resource::MemoryBudgetPlan::compute(&idle.memory, 0).model_budget_bytes;
+        lattice_base::resource::MemoryBudgetPlan::compute(&idle.memory, 0).model_budget_bytes;
     if device_budget <= request.model_budget_bytes {
         return Err(refusal);
     }

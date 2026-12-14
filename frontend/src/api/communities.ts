@@ -1,6 +1,6 @@
 import { get, post } from "./base";
 
-export type CommunityItem = {
+type CommunityItem = {
   community_id: string;
   level: number;
   title: string;
@@ -14,7 +14,7 @@ export type CommunitiesResponse = {
   total?: number;
 };
 
-export type GlobalSearchCitation = {
+type GlobalSearchCitation = {
   community_id: string;
   title: string;
   node_id: string;

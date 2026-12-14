@@ -1,6 +1,6 @@
 import { del, get, post } from "./base";
 
-export type CloudProviderMode = "api_key" | "cli_oauth" | "none";
+type CloudProviderMode = "api_key" | "cli_oauth" | "none";
 
 export type CloudProviderConfigInput = {
   mode: CloudProviderMode;
@@ -11,7 +11,7 @@ export type CloudProviderConfigInput = {
   allow_file_fallback?: boolean;
 };
 
-export type CloudKeyLocation = "keychain" | "file" | "none";
+type CloudKeyLocation = "keychain" | "file" | "none";
 
 export type CloudKeyStorage = {
   location: CloudKeyLocation;

@@ -10,11 +10,10 @@ const root =
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const version = pkg.version;
 const releaseDir = `output/release/v${version}`;
-const releaseTheme = "Verified Runtime & Studio";
+const releaseTheme = "Lean 28-Crate Core & Native Engine";
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [
-  "AGENTS.md",
   "ARCHITECTURE.md",
   "browser-extension/README.md",
   "docs/CI_AND_RELEASE_GATES.md",
@@ -32,7 +31,6 @@ const currentReleaseFiles = [
   "docs/WHY_LATTICE.md",
   "docs/kg-schema.md",
   "vscode-extension/README.md",
-  "docs/ko/AGENTS.md",
   "docs/ko/FEATURE_STATUS.md",
   "docs/ko/PRIVACY.md",
   "docs/ko/SECURITY.md",
@@ -42,6 +40,57 @@ const currentReleaseFiles = [
   "docs/ko/WHY_LATTICE.md",
   "docs/ko/kg-schema.md",
 ];
+
+const skipWalkDirs = new Set([
+  ".git",
+  ".github",
+  "agent_workspace",
+  "dist",
+  "frontend",
+  "node_modules",
+  "output",
+  "plugins",
+  "skills",
+  "target",
+  "tests",
+  "venv",
+  ".venv",
+  "__pycache__",
+]);
+
+const skipWalkRel = new Set([
+  "CHANGELOG.md",
+  "docs/CHANGELOG.md",
+  "docs/ko/CHANGELOG.md",
+  "RELEASE.md",
+  "docs/ko/RELEASE.md",
+  "RELEASE_NOTES.md",
+  "docs/ko/RELEASE_NOTES.md",
+]);
+
+const skipRemovedCrateRel = new Set([
+  "docs/PERFORMANCE.md",
+  "docs/ko/PERFORMANCE.md",
+]);
+
+const removedCratePattern =
+  /\b(?:lattice-core|lattice-pycompat|lattice-store|lattice-inference|lattice-resource|lattice-audit|lattice-governance-core|lattice-agent-parse|lattice-content|lattice-extract|lattice-graph-integrity|lattice-retrieval-engine|lattice-retrieval-state|lattice-hnsw|lattice-retrieval-eval|lattice-api-brain|lattice-api-memory|lattice-chat-core|lattice-jobs|lattice-memory|lattice-gateway-core|lattice-harness-support|lattice-supervisor|lattice-platform-core|lattice-platform-knowledge|lattice-platform-state|lattice-platform-tools|lattice-ingest-core|lattice-engine-sys|lattice-perf)\b|rust\/xtask/;
+
+function discoverActiveMarkdown(dir, relBase = "", out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (skipWalkDirs.has(entry.name)) continue;
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (rel === "docs/releases" || rel === "docs/ko/releases" || rel === "rust/fixtures") {
+        continue;
+      }
+      discoverActiveMarkdown(path.join(dir, entry.name), rel, out);
+    } else if (entry.name.endsWith(".md") && !skipWalkRel.has(rel)) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
 
 const errors = [];
 
@@ -70,7 +119,7 @@ function assertNoCurrentDrift(rel) {
   if (staleKo) {
     errors.push(`${rel}: stale KO current-release marker ${JSON.stringify(staleKo[0])}`);
   }
-  for (const match of text.matchAll(/Latest\b[^\n]*\b(\d+\.\d+\.\d+)\b/gi)) {
+  for (const match of text.matchAll(/(?<!-)\bLatest\b[^\n]*\b(\d+\.\d+\.\d+)\b/gi)) {
     if (match[1] !== version) {
       errors.push(`${rel}: stale Latest version reference ${match[1]}`);
     }
@@ -78,13 +127,27 @@ function assertNoCurrentDrift(rel) {
   if (new RegExp(`current release is\\s+\\*\\*(?!${escapedVersion}\\b)`, "i").test(text)) {
     errors.push(`${rel}: stale README current release sentence`);
   }
+  if (!skipRemovedCrateRel.has(rel)) {
+    const removedMatch = text.match(removedCratePattern);
+    if (removedMatch) {
+      errors.push(`${rel}: stale removed crate reference ${JSON.stringify(removedMatch[0])}`);
+    }
+  }
 }
 
+const checkedActive = new Set();
 for (const rel of currentReleaseFiles) {
   if (existsSync(path.join(root, rel))) {
     assertNoCurrentDrift(rel);
+    checkedActive.add(rel);
   } else {
     errors.push(`${rel}: missing documented file`);
+  }
+}
+for (const rel of discoverActiveMarkdown(root)) {
+  if (!checkedActive.has(rel)) {
+    assertNoCurrentDrift(rel);
+    checkedActive.add(rel);
   }
 }
 

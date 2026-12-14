@@ -5,9 +5,9 @@ use serde_json::Value;
 use super::layout::{turns_with_recordings, ExecutorLayout, ExecutorTurns, NEXT_STEP};
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::state::AgentRunContext;
-use crate::kernel::transcript::{compact_transcript, files_written};
-use lattice_agent_parse::profile::AgentProfile;
-use lattice_pycompat::pystr::py_str;
+use crate::kernel::transcript::{files_written, prompt_transcript};
+use lattice_base::pystr::py_str;
+use lattice_text::profile::AgentProfile;
 
 pub struct ExecutorFrame {
     pub policy: String,
@@ -124,7 +124,7 @@ impl Runtime {
         };
         let budget = self.deps.transcript_budget;
         let window = budget.window.min(profile.transcript_window);
-        let bounded = compact_transcript(
+        let bounded = prompt_transcript(
             &ctx.transcript,
             window,
             budget.result_chars.min(profile.result_chars),

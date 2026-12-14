@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use lattice_chat_core::cloud::{CLOUD_PROVIDER_FILE, DEFAULT_CLOUD_BASE_URL};
+use crate::cloud::{CLOUD_PROVIDER_FILE, DEFAULT_CLOUD_BASE_URL};
+use lattice_base::inference::llm_http::Provider;
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretStore, SecretValue};
 use lattice_harness_api::HarnessError;
-use lattice_inference::llm_http::Provider;
 use lattice_ipc::{secret_ref_from_json, KeychainSecretStore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};

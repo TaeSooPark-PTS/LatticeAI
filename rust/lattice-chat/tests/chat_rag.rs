@@ -6,11 +6,11 @@ use axum::extract::Json;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_base::pyjson::OrderedMap;
+use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
-use lattice_core::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_core::graph_write::GraphWriter;
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
+use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 
 type Captured = Arc<Mutex<Vec<Value>>>;
@@ -71,7 +71,7 @@ impl Rig {
         );
         std::fs::write(
             data.path().join("users.json"),
-            lattice_pycompat::pyjson::dumps_indent2(&users).expect("users"),
+            lattice_base::pyjson::dumps_indent2(&users).expect("users"),
         )
         .expect("write users");
         if cloud_allowed {
@@ -122,7 +122,7 @@ impl Rig {
         .await;
 
         let graph_db = data.path().join("knowledge_graph.sqlite");
-        let store = Arc::new(lattice_store::Store::open(&graph_db).expect("store"));
+        let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
         let blobs = data.path().join("blobs");
         let graph = GraphWriter::open(store.clone(), blobs.clone()).expect("graph");
         let mut state = ChatState::new(
@@ -238,7 +238,7 @@ async fn a_local_turn_sends_labelled_evidence_and_reports_the_plan() {
         .await;
     let context = rig.local_context();
     assert!(
-        context.contains(lattice_retrieval_engine::context::EVIDENCE_RULES),
+        context.contains(lattice_search::context::EVIDENCE_RULES),
         "{context}"
     );
     assert!(context.contains("[updated: 2"), "{context}");

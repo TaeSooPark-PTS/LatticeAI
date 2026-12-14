@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use lattice_core::read::NodeRow;
+use lattice_base::store::CoreError;
 use lattice_harness_api::{HarnessError, HarnessResult};
-use lattice_store::CoreError;
+use lattice_knowledge::read::NodeRow;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
 #[derive(Clone)]
@@ -35,7 +35,7 @@ impl GraphSource {
                         path.display()
                     )));
                 }
-                let conn = lattice_store::open_read_only(&path).map_err(core_error)?;
+                let conn = lattice_base::store::open_read_only(&path).map_err(core_error)?;
                 work(&conn)
             }
             Self::Shared(shared) => {

@@ -1,6 +1,5 @@
 import type { ChronicleSeriesPoint } from "@/api/client";
 
-
 const DAY_MS = 86_400_000;
 const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const MAX_TIMELINE_DAYS = 730;
@@ -15,7 +14,7 @@ export type ChronicleTimelinePoint = {
   daily: number;
 };
 
-export type HeatmapCell = { date: string; daily: number; level: number };
+type HeatmapCell = { date: string; daily: number; level: number };
 export type HeatmapWeek = { key: string; cells: Array<HeatmapCell | null> };
 
 export function dayToMs(date: string): number | null {

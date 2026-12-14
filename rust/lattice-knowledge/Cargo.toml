@@ -1,0 +1,27 @@
+[package]
+description = "Knowledge graph storage, entity resolution and temporal history"
+name = "lattice-knowledge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lattice-base = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+rusqlite = { workspace = true }
+blake2 = "0.11"
+tokio = { workspace = true }
+reqwest = { workspace = true }
+bytes = "1"
+futures-core = { workspace = true }
+fancy-regex = { workspace = true }
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+axum = { workspace = true }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

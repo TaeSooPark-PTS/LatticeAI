@@ -67,13 +67,47 @@ test("only verified Dependabot patch and minor updates can queue a merge", () =>
 
 test("sidecar filters cover runtime and worker changes", () => {
   const pattern = new RegExp(workflow("e2e-sidecar").match(/if grep -E '([^']+)'/)[1]);
-  for (const path of ["rust/lattice-supervisor/src/lib.rs", "rust/lattice-gateway-core/src/allowlist.rs",
-    "rust/lattice-inference/src/worker.rs", "rust/fixtures/worker_allowlist.json",
+  for (const path of ["rust/lattice-host/src/supervisor/mod.rs", "rust/lattice-host/src/worker_gateway/allowlist.rs",
+    "rust/lattice-base/src/inference/worker.rs", "rust/fixtures/worker_allowlist.json",
     "latticeai/mlx_prompt_cache.py", "latticeai/mlx_prefix_cache.py",
-    "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-core/src/lib.rs",
-    "rust/lattice-retrieval/src/lib.rs", "rust/lattice-retrieval-state/src/wsos.rs",
-    "rust/lattice-chat/src/turn.rs", "rust/lattice-chat-core/src/lib.rs",
-    "rust/lattice-auth/src/csrf.rs", "rust/lattice-platform-core/src/lib.rs"]) assert.match(path, pattern);
+    "rust/lattice-ingest/src/api.rs", "rust/lattice-ingest-pipeline/src/lib.rs",
+    "rust/lattice-retrieval/src/lib.rs", "rust/lattice-search/src/state/wsos.rs",
+    "rust/lattice-chat/src/turn.rs", "rust/lattice-chat/src/worker.rs",
+    "rust/lattice-auth/src/csrf.rs", "rust/lattice-platform/src/lib.rs"]) assert.match(path, pattern);
   assert.doesNotMatch("rust/lattice-sandbox/src/lib.rs", pattern);
   assert.doesNotMatch("docs/README.md", pattern);
+});
+
+test("daily CI runs only visual and the release gate matches the full matrix", async () => {
+  const { requiredJobs } = await import("../scripts/verify_release_ci.mjs");
+  const ci = workflow("ci");
+  assert.match(ci, /schedule:\n    - cron: "17 3 \* \* \*"/);
+  assert.match(ci, /pull_request:\n    branches: \[main\]/);
+  assert.match(ci, /workflow_dispatch: \{\}/);
+  const jobs = ci.split("\njobs:\n")[1].split(/^  (?=[\w-]+:\s*$)/m);
+  const names = [];
+  for (const job of jobs.filter(Boolean)) {
+    const id = job.trimStart().split(":")[0];
+    assert.notEqual(id, "integration");
+    assert.equal(job.match(/^    if: (.+)$/m)?.[1], id === "visual" ? undefined : "github.event_name != 'schedule'");
+    if (id === "rust-runtime") assert.match(job, /cargo nextest run .* -p lattice-host\b/);
+    if (id === "test") {
+      for (const [, os, version] of job.matchAll(/- os: (\S+)\s+python-version: "([^"]+)"/g)) {
+        names.push(`Test (Python ${version} on ${os})`);
+      }
+    } else if (id !== "checkout-proof") names.push(job.match(/^    name: (.+)$/m)[1]);
+  }
+  assert.deepEqual(names.sort(), [...requiredJobs].sort());
+});
+
+test("Chromium setup skips installed libraries and reserves desktop dependencies for sidecar", async () => {
+  const { missingLibraries, checkWorkflows } = await import("../scripts/check_ubuntu_runner_compat.mjs");
+  const action = fs.readFileSync(".github/actions/setup-chromium/action.yml", "utf8");
+  assert.match(action, /default: "false"/);
+  assert.match(action, /--chromium-only/);
+  assert.match(workflow("e2e-sidecar"), /sidecar: "true"/);
+  const cache = missingLibraries("", true).map(group => group.soname).join("\n");
+  assert.deepEqual(missingLibraries(cache, true), []);
+  assert.deepEqual(missingLibraries(cache, false).map(group => group.requiredBy), ["tauri", "tauri"]);
+  assert.deepEqual(checkWorkflows().errors, []);
 });

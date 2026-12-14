@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use axum::Router;
 use lattice_auth::{requested_workspace, AuthConfig, AuthState, Clock, Identity, AUTH_PATHS};
-use lattice_pycompat::pyjson::OrderedMap;
+use lattice_base::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
 const CAPTURED_HEADERS: [&str; 3] = ["content-type", "set-cookie", "retry-after"];
@@ -50,7 +50,7 @@ fn install(profile: &Value, dir: &Path) -> Arc<AuthState> {
         let ordered: OrderedMap = serde_json::from_value(payload).expect("seed is a JSON object");
         std::fs::write(
             dir.join(name),
-            lattice_pycompat::pyjson::dumps_indent2(&ordered).expect("render seed"),
+            lattice_base::pyjson::dumps_indent2(&ordered).expect("render seed"),
         )
         .expect("write seed");
     }

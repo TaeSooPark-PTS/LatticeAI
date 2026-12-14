@@ -34,39 +34,21 @@ import {
   uploadDocument,
 } from "./transfers";
 
-export type {
-  AgentResumeBody,
-  ChatAgentPayload,
-  ChatCreatedFile,
-  ChatEventHandlers,
-  ModelPrepareHandlers,
-} from "./streaming";
-export type {
-  DemoCorpusDocument,
-  DemoCorpusInstallResult,
-  DemoCorpusQuestion,
-  DemoCorpusStatus,
-} from "./transfers";
+export type { ChatAgentPayload } from "./streaming";
+export type { DemoCorpusStatus } from "./transfers";
 
-export type { CloudProviderMode, CloudProviderStatus } from "./cloud";
-export type { DiagnosticsExportResult } from "./diagnostics";
-export { normalizeCloudStatus, CLOUD_STATUS_UNCONFIGURED } from "./cloud";
-export type { SelfModelFact, SelfModelKind, SelfModelSnapshot } from "./selfModel";
+export type { CloudProviderStatus } from "./cloud";
+
+export { normalizeCloudStatus } from "./cloud";
+export type { SelfModelFact } from "./selfModel";
 
 export type { ApiResult } from "./base";
 export type ArchiveImportMode = "merge" | "replace";
 export type {
   ChronicleAsOf,
-  ChronicleChangeCard,
-  ChronicleChangeKind,
-  ChronicleConversationCard,
   ChronicleDay,
-  ChronicleEntityCard,
-  ChronicleLaneCounts,
   ChronicleOverview,
   ChronicleSeriesPoint,
-  ChronicleSourceCard,
-  ChronicleTopEntity,
 } from "./chronicle";
 
 export type SearchFilterBody = { since?: string; until?: string; include_historical?: boolean };
@@ -120,7 +102,7 @@ export type PermissionModeState = {
   catalog: PermissionModeOption[];
 };
 
-export type FeatureChoice = {
+type FeatureChoice = {
   id: string;
   label: string;
   available: boolean;
@@ -199,7 +181,7 @@ export type CloudContextPreview = {
 };
 
 export type ReviewItem = components["schemas"]["ReviewItem"];
-export type ReviewItemList = components["schemas"]["ReviewItemList"];
+type ReviewItemList = components["schemas"]["ReviewItemList"];
 export type ReviewStatusFilter = "pending" | "snoozed" | "approved" | "dismissed" | "all";
 export type ReviewSourceFilter = "workflow_run" | "trigger" | "kg_change_digest" | "chat_followup" | "agent_followup" | "change_proposal" | "all";
 export type CreateReviewItemBody = {
@@ -299,7 +281,6 @@ export type NeighborhoodConflictItem = {
   target_title: string;
   relation: string;
 };
-
 
 export type EvidenceAction = {
   id: string;

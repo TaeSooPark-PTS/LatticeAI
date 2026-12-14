@@ -12,7 +12,7 @@ import {
 } from "./brainData";
 import type { IngestionJob, IngestionWatch, VectorFreshness } from "./types";
 
-export function useVectorFreshness() {
+function useVectorFreshness() {
   const query = useQuery({
     queryKey: ["vectorFreshness"],
     queryFn: latticeApi.brainVectorFreshness,

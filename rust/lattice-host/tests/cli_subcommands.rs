@@ -8,7 +8,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lattice_host::gateway::{serve_gateway, GatewayState, StatusProvider};
-use lattice_supervisor::WorkerStatus;
+use lattice_host::supervisor::WorkerStatus;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
@@ -39,7 +39,7 @@ async fn mock(router: Router) -> SocketAddr {
 async fn doctor_reports_the_sqlite_journal_integrity_and_optional_worker() {
     let directory = tempfile::tempdir().unwrap();
     let db = directory.path().join(lattice_base::paths::DB_FILE_NAME);
-    let connection = lattice_store::open_read_write(&db).unwrap();
+    let connection = lattice_base::store::open_read_write(&db).unwrap();
     connection
         .execute_batch("CREATE TABLE sample (id INTEGER)")
         .unwrap();

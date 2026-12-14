@@ -2,7 +2,7 @@
 
 # Why Lattice AI Exists
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 **Lattice AI is a local-first Digital Brain that keeps your knowledge durable
 across any AI model.**

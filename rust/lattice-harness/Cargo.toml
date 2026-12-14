@@ -1,8 +1,10 @@
 [package]
+description = "Governed model, tool, memory and sandbox orchestration"
 name = "lattice-harness"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 tracing = { workspace = true }
@@ -12,9 +14,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 sha2 = { workspace = true }
+rusqlite = { workspace = true }
 
 [dev-dependencies]
-lattice-governance-core = { workspace = true }
+tempfile = { workspace = true }
+lattice-auth = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints.clippy]

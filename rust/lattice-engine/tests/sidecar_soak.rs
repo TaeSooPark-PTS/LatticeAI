@@ -2,8 +2,7 @@
 
 use std::time::Duration;
 
-use lattice_engine::protocol::{EngineCommand, EngineReply};
-use lattice_engine::sidecar::EngineClient;
+use lattice_ipc_proto::engine::{EngineClient, EngineCommand, EngineReply};
 use tokio::net::UnixStream;
 use tokio::process::Command;
 

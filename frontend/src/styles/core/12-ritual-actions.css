@@ -15,7 +15,6 @@
   cursor: default;
 }
 
-
 .ritual-action-row.is-split {
   justify-content: space-between;
 }
@@ -30,10 +29,6 @@
   .ritual-action-tail .ritual-muted-hint {
     display: none;
   }
-}
-
-.ritual-install-brain {
-  margin: 0.6rem auto 1rem;
 }
 
 .ritual-consent-panel {
@@ -184,24 +179,5 @@
 
 .ritual-button-row {
   margin-top: 1rem;
-}
-
-.ritual-success {
-  text-align: center;
-  padding: 1.5rem;
-}
-
-.ritual-success .brain {
-  margin-bottom: 1rem;
-}
-
-.drawer-panel .primary-dock {
-  display: grid;
-  align-items: stretch;
-}
-
-.drawer-panel .dock-button {
-  justify-content: flex-start;
-  min-width: 0;
 }
 

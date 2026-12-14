@@ -1,18 +1,17 @@
 [package]
+description = "Retrieval and generation integration for the local host"
 name = "lattice-rag"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
-lattice-inference = { workspace = true }
-lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-code-grammar = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-core = { workspace = true }
-lattice-resource = { workspace = true }
-lattice-retrieval-engine = { workspace = true }
+lattice-knowledge = { workspace = true }
+lattice-search = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
 tokio = { workspace = true }
@@ -30,7 +29,7 @@ ort = { workspace = true, features = ["coreml"] }
 ort = { workspace = true, features = ["directml"] }
 
 [dev-dependencies]
-lattice-retrieval-eval = { workspace = true }
+lattice-search = { workspace = true, features = ["eval"] }
 tempfile = { workspace = true }
 axum = { workspace = true }
 

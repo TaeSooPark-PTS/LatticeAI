@@ -2,11 +2,17 @@
 
 # Privacy
 
-Current release: **15.8.0 — Verified Runtime & Studio**.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 Lattice AI is local-first. It does not send your prompts, files, graph, or Brain
 archive to Lattice-owned servers by default. Some user-chosen features can
 contact third parties, and those paths are listed below.
+
+## 15.9.0 implementation boundaries
+
+The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## What Is Stored Locally
 
@@ -42,7 +48,7 @@ External paths include:
   a cloud path is configured and the escalation policy (or an explicit
   `/cloud` prefix) uses it. Default is local. Sensitive/private nodes and secret
   files are filtered, PII and secret-like strings are redacted before egress
-  (`lattice-core::redact`), and every cloud turn writes a shape-only egress
+  (`lattice-base::redact`), and every cloud turn writes a shape-only egress
   audit (provider / model / reason, never content).
   Knowledge extracted from a cloud answer is staged as a Review Center
   `kg_cloud_expansion` proposal — it is not written to the graph until a

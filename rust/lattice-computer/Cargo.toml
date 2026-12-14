@@ -1,8 +1,10 @@
 [package]
+description = "Native desktop observation and input control"
 name = "lattice-computer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 lattice-harness-api = { workspace = true }
@@ -20,7 +22,7 @@ objc2 = "=0.6.5"
 block2 = "=0.6.2"
 
 [dev-dependencies]
-lattice-governance-core = { workspace = true }
+lattice-auth = { workspace = true }
 lattice-harness = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }

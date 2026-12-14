@@ -5,7 +5,7 @@ use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
 use lattice_base::pytext::strip;
 use serde_json::{json, Map, Value};
 
-use lattice_chat_core::pyvalue::field;
+use crate::pyvalue::field;
 
 fn compile(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))
@@ -586,24 +586,22 @@ pub fn assess_answer_grounding(
             }));
         }
     }
-    let evidence_passages: Vec<lattice_retrieval_engine::grounding::EvidencePassage> = sources
+    let evidence_passages: Vec<lattice_search::grounding::EvidencePassage> = sources
         .iter()
-        .map(
-            |source| lattice_retrieval_engine::grounding::EvidencePassage {
-                id: source.id.clone(),
-                title: source.title.clone(),
-                text: source.body.clone(),
-                is_superseded: false,
-                confidence: 1.0,
-            },
-        )
+        .map(|source| lattice_search::grounding::EvidencePassage {
+            id: source.id.clone(),
+            title: source.title.clone(),
+            text: source.body.clone(),
+            is_superseded: false,
+            confidence: 1.0,
+        })
         .collect();
     let cited_id_strings: Vec<String> = source_ids
         .iter()
         .filter_map(Value::as_str)
         .map(str::to_string)
         .collect();
-    let claim_verdict = lattice_retrieval_engine::grounding::verify_grounding_and_abstention(
+    let claim_verdict = lattice_search::grounding::verify_grounding_and_abstention(
         &answer_text,
         &evidence_passages,
         Some(&answer_text),

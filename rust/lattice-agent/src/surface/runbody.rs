@@ -12,7 +12,7 @@ use crate::kernel::state::{AgentRunContext, AgentState};
 use crate::kernel::transcript::path_name;
 use crate::surface::worker::WorkerClient;
 use crate::tools::sandbox::Workspace;
-use lattice_pycompat::pystr::{is_truthy, py_str};
+use lattice_base::pystr::{is_truthy, py_str};
 
 const PREVIEWABLE_EXTENSIONS: [&str; 20] = [
     ".css",
@@ -469,11 +469,9 @@ mod tests {
             deps.prompts.executor.is_empty(),
             "nothing is baked in early"
         );
-        let resolved = deps.prompts.executor_prompt(
-            lattice_agent_parse::profile::COMPACT,
-            &deps.tool_names,
-            &[],
-        );
+        let resolved =
+            deps.prompts
+                .executor_prompt(lattice_text::profile::COMPACT, &deps.tool_names, &[]);
         assert!(resolved.contains("EXACTLY ONE JSON object"));
         assert!(
             resolved.contains("- write_file{path, content}"),
@@ -492,7 +490,7 @@ mod tests {
         let deps = body.to_deps(WorkerClient::new("http://127.0.0.1:1"), workspace);
         assert_eq!(
             deps.prompts
-                .executor_prompt(lattice_agent_parse::profile::COMPACT, &[], &[]),
+                .executor_prompt(lattice_text::profile::COMPACT, &[], &[]),
             "HOST"
         );
     }

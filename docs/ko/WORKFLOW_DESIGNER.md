@@ -4,7 +4,7 @@
 
 Workflow Designer(**v2.0.0**에서 도입되고 **v2.2.0**에서 강화됨)는 자동화 작업을 **타입화된 노드들의 방향성 그래프(directed graph)** 형태로 구축, 검증, 실행, 검사, 리플레이, 내보내기 및 가져오기할 수 있게 해줍니다. 워크플로는 단일 `trigger` 노드에서 시작해 노드에서 노드로 이동하며 `output` 노드에 도달하고, 각 실행 가능 노드를 실제 도구 레지스트리, 스킬 레지스트리, 플러그인 레지스트리 또는 멀티 에이전트 오케스트레이터를 호출하는 주입된 *러너(runner)*로 디스패치합니다.
 
-실행 모델은 [`rust/lattice-platform/src/governance/workflow_designer/definition.rs`](../../rust/lattice-platform/src/governance/workflow_designer/definition.rs)(주입된 러너를 사용하는 순수 로직)에, HTTP 표면은 [`rust/lattice-platform/src/governance/workflow_designer/handlers.rs`](../../rust/lattice-platform/src/governance/workflow_designer/handlers.rs)에 위치합니다. 두 모듈 모두 11.6.0에서 Python으로부터 Rust로 이전되었습니다. 영속성은 기존 `WorkspaceOSStore`를 재사용하므로 2.0 이전의 워크플로 이력도 그대로 보존됩니다.
+실행 모델은 [`rust/lattice-platform-agent/src/governance/workflow_designer/definition.rs`](../../rust/lattice-platform-agent/src/governance/workflow_designer/definition.rs)(주입된 러너를 사용하는 순수 로직)에, HTTP 표면은 [`rust/lattice-platform-agent/src/governance/workflow_designer/handlers.rs`](../../rust/lattice-platform-agent/src/governance/workflow_designer/handlers.rs)에 위치합니다. 두 모듈 모두 11.6.0에서 Python으로부터 Rust로 이전되었습니다. 영속성은 기존 `WorkspaceOSStore`를 재사용하므로 2.0 이전의 워크플로 이력도 그대로 보존됩니다.
 
 엔진 버전은 다음과 같이 노출됩니다.
 

@@ -73,7 +73,7 @@ export const UBUNTU_T64_LIBRARY_GROUPS = [
   },
 ];
 
-export const PLAYWRIGHT_WORKFLOWS = ["visual.yml", "e2e-sidecar.yml"];
+export const PLAYWRIGHT_WORKFLOWS = ["ci.yml", "e2e-sidecar.yml"];
 
 export function parseOsRelease(content) {
   const info = {};
@@ -132,19 +132,7 @@ export function checkWorkflows(workflowsDir = WORKFLOWS_DIR) {
     }
 
     if (PLAYWRIGHT_WORKFLOWS.includes(file)) {
-      const requiredTokens = [
-        "libasound2t64",
-        "libatk1.0-0t64",
-        "libatk-bridge2.0-0t64",
-        "libcups2t64",
-        "libgtk-3-0t64",
-        "libgbm1",
-        "libnss3",
-        "libxkbcommon0",
-        "libayatana-appindicator3-1",
-        "webkit2gtk-4.1",
-        "check_ubuntu_runner_compat.mjs",
-      ];
+      const requiredTokens = ["uses: ./.github/actions/setup-chromium", "--verify-chromium"];
       for (const token of requiredTokens) {
         if (!text.includes(token)) {
           errors.push(
@@ -158,7 +146,17 @@ export function checkWorkflows(workflowsDir = WORKFLOWS_DIR) {
   return { ok: errors.length === 0, errors, checkedFiles: files };
 }
 
-export function installUbuntuDeps() {
+function libraryCache() {
+  return spawnSync("ldconfig", ["-p"], { encoding: "utf8" }).stdout || "";
+}
+
+export function missingLibraries(cache, chromiumOnly) {
+  return UBUNTU_T64_LIBRARY_GROUPS.filter(group =>
+    (!chromiumOnly || group.requiredBy === "chromium") && !cache.includes(group.soname)
+  );
+}
+
+export function installUbuntuDeps(chromiumOnly = false) {
   if (process.platform !== "linux") {
     console.log(
       `[ubuntu-compat] skipping apt package installation on non-Linux platform (${process.platform}).`,
@@ -166,19 +164,26 @@ export function installUbuntuDeps() {
     return true;
   }
 
-  const updateRes = spawnSync("sudo", ["apt-get", "update", "-y"], {
+  const missing = missingLibraries(libraryCache(), chromiumOnly);
+  if (!missing.length) return true;
+  const apt = [
+    "--preserve-env=DEBIAN_FRONTEND,NEEDRESTART_MODE", "apt-get",
+    "-o", "Acquire::ForceIPv4=true", "-o", "Acquire::Retries=2",
+    "-o", "Acquire::http::Timeout=15", "-o", "Acquire::https::Timeout=15",
+  ];
+  const updateRes = spawnSync("sudo", [...apt, "update", "-y"], {
     stdio: "inherit",
   });
   if (updateRes.status !== 0) {
     console.warn("[ubuntu-compat] apt-get update returned non-zero; continuing with cached index.");
   }
 
-  for (const group of UBUNTU_T64_LIBRARY_GROUPS) {
+  for (const group of missing) {
     let installed = false;
     for (const candidate of group.candidates) {
       const res = spawnSync(
         "sudo",
-        ["apt-get", "install", "-y", "--no-install-recommends", candidate],
+        [...apt, "install", "-y", "--no-install-recommends", candidate],
         { stdio: "inherit" },
       );
       if (res.status === 0) {
@@ -209,22 +214,10 @@ export function verifySharedLibraries() {
     return { ok: true, missingSonames: [], missingBinaryLibs: [] };
   }
 
-  let ldcache = "";
-  try {
-    ldcache = execFileSync("ldconfig", ["-p"], { encoding: "utf8" });
-  } catch {
-    ldcache = "";
-  }
-
-  const missingSonames = [];
-  if (ldcache) {
-    for (const group of UBUNTU_T64_LIBRARY_GROUPS) {
-      if (group.requiredBy !== "chromium") continue;
-      if (!ldcache.includes(group.soname)) {
-        missingSonames.push(`${group.soname} (${group.candidates.join(" || ")})`);
-      }
-    }
-  }
+  const ldcache = libraryCache();
+  const missingSonames = ldcache
+    ? missingLibraries(ldcache, true).map(group => `${group.soname} (${group.candidates.join(" || ")})`)
+    : [];
 
   const missingBinaryLibs = [];
   const pwCheck = spawnSync(
@@ -272,7 +265,7 @@ export function main(argv = process.argv.slice(2)) {
   );
 
   if (installDeps) {
-    installUbuntuDeps();
+    installUbuntuDeps(argv.includes("--chromium-only"));
   }
 
   if (diagnostic) {

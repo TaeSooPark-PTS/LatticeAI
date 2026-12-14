@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use crate::kernel::state::AgentState;
 use crate::kernel::transcript::rag_grounding::extract_evidence_passages;
-use lattice_pycompat::pystr::{char_len, char_slice, is_truthy};
+use lattice_base::pystr::{char_len, char_slice, is_truthy};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceSource {
@@ -117,31 +117,37 @@ pub fn build_evidence_scaffold(request: &str, transcript: &[Value], max_chars: u
     if sources.len() < 2 {
         return String::new();
     }
-    let mut lines = vec![
-        "[SYNTHESIS SCAFFOLD — COVER ALL SOURCES]".to_string(),
-        format!("Request: {}", request.trim()),
-    ];
-    for (idx, source) in sources.iter().enumerate() {
-        lines.push(format!(
-            "[S{}] ({}) {}",
-            idx + 1,
-            source.label,
-            source.excerpt
-        ));
-    }
-    lines.push(format!(
+    let header = format!(
+        "[SYNTHESIS SCAFFOLD — COVER ALL SOURCES]\nRequest: {}",
+        request.trim()
+    );
+    let checklist = format!(
         "Checklist: Synthesize facts across all {} sources above into one clear answer and cite [S1]..[S{}] or filenames.",
         sources.len(),
         sources.len()
-    ));
-    let full = lines.join("\n");
-    if max_chars == 0 || char_len(&full) <= max_chars {
-        return full;
+    );
+    let rows = sources
+        .iter()
+        .enumerate()
+        .map(|(idx, source)| format!("[S{}] ({}) {}", idx + 1, source.label, source.excerpt))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let frame =
+        |text: &str| lattice_text::untrusted::guard_untrusted_content("sources", text).framed_text;
+    let body = if max_chars == 0 {
+        &rows
+    } else {
+        let fixed = char_len(&header) + char_len(&checklist) + char_len(&frame("")) + 2;
+        char_slice(&rows, max_chars.saturating_sub(fixed))
+    };
+    if body.is_empty() {
+        return String::new();
     }
-    if max_chars <= 3 {
-        return char_slice(&full, max_chars).to_string();
+    let scaffold = format!("{header}\n{}\n{checklist}", frame(body));
+    if max_chars != 0 && char_len(&scaffold) > max_chars {
+        return String::new();
     }
-    format!("{}...", char_slice(&full, max_chars - 3))
+    scaffold
 }
 
 fn is_hangul(ch: char) -> bool {
@@ -243,7 +249,8 @@ cites [S1], [S2], ... or filenames, and contains no prompt instructions or pream
 Reply with the final answer text only.",
         request.trim(),
         draft.trim(),
-        missing.join(", ")
+        lattice_text::untrusted::guard_untrusted_content("missing", &missing.join(", "))
+            .framed_text
     )
 }
 
@@ -271,6 +278,8 @@ mod tests {
         assert!(scaffold.contains("[S1] (docs/alpha.md)"));
         assert!(scaffold.contains("[S2] (docs/beta.md)"));
         assert!(scaffold.contains("all 2 sources"));
+        assert!(scaffold.contains("</untrusted_data>"));
+        assert!(build_evidence_scaffold("compare", &transcript, 40).is_empty());
     }
 
     #[test]

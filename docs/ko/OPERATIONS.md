@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../OPERATIONS.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./OPERATIONS.md)
 
-# Lattice AI — 운영 가이드 (v15.8.0)
+# Lattice AI — 운영 가이드 (v15.9.0)
 
-> **상태: 정본 (15.8.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
+> **상태: 정본 (15.9.0)** — 현재 릴리스와 동기화됩니다. 아래 저장소 구조는
 > 초기 노드별 Markdown 그래프가 아니라 SQLite 라이브 Brain 스토어와 워크스페이스
 > 스코핑을 반영합니다.
 
@@ -201,7 +201,7 @@ pip install --upgrade ltcai
 
 - 하네스는 이제 기본으로 시작합니다. `LATTICEAI_LEGACY_INFERENCE=1` 또는 `LATTICEAI_HARNESS=0`으로 끌 수 있으며, 이 스위치는 한 릴리스 동안 유지합니다. 켜져 있는 동안 `/agent/llm`과 문서 추출은 추론 관문을 거치며, 관문은 반복 루프를 감지하면 샘플링을 조정해 한 번 다시 시도합니다.
 - `/host/metrics`는 네이티브 런타임(`surface="runtime"`)과 채팅(`surface="chat"`)의 `lattice_inference_calls_total{surface, path}`를 보고합니다. 하네스가 켜져 있으면 모든 호출이 `path="gateway"`로 집계됩니다. `path="direct"`가 0이 아니면 하네스가 꺼져 있거나 관문을 건너뛴 호출이 있다는 뜻입니다. MLX 모델에 보낸 이미지 질문과 CLI로 로그인한 클라우드 제공자(`cli_oauth`)도 포함됩니다.
-- `/host/metrics`는 `lattice-resource::tasks`로 시작한 백그라운드 작업(예: `chat.answer`, `ingest.watch`, `harness.run`, `sandbox.io`)의 `lattice_tasks_live{name}`과 `lattice_tasks_started_total{name}`도 보고합니다. `live` 값이 계속 늘면 끝나지 않는 작업이 있다는 뜻입니다. 스레드는 프로파일러와 충돌 보고서에 `lattice-<이름>`으로 나타납니다.
+- `/host/metrics`는 `lattice-base::resource::tasks`로 시작한 백그라운드 작업(예: `chat.answer`, `ingest.watch`, `harness.run`, `sandbox.io`)의 `lattice_tasks_live{name}`과 `lattice_tasks_started_total{name}`도 보고합니다. `live` 값이 계속 늘면 끝나지 않는 작업이 있다는 뜻입니다. 스레드는 프로파일러와 충돌 보고서에 `lattice-<이름>`으로 나타납니다.
 - `/host/health`, `/host/metrics`, 정적 셸 자산을 뺀 모든 HTTP 응답에는 요청 `ExecContext`의 ID인 `x-lattice-run-id`가 붙습니다. 문제를 보고할 때 이 값을 함께 알려 주세요. `/host/metrics`는 `lattice_http_exec_contexts_total{scope="created"|"exempt"|"cancelled"}`와 `lattice_http_exec_contexts_live`를 보고합니다. `cancelled`는 클라이언트가 마지막 프레임 전에 버린 응답 수이며, 그런 요청 아래의 채팅 차례는 생성을 멈춥니다. 클라이언트는 `x-lattice-priority: agent` 또는 `background`로 요청 우선순위를 낮출 수 있지만, 어떤 헤더로도 높일 수는 없습니다.
 - 처음 시작할 때 호스트는 데이터 디렉터리의 `agent_profile_probe.json`과 `backend_profile_probe.json`을 `capability_store.json`으로 복사합니다. 이전 파일은 계속 읽을 수 있습니다.
 - llama.cpp는 빈 루프백 포트와 실행별 API 키로 시작합니다. 8080 포트에 기대던 방화벽 규칙이나 프록시는 지우세요. 고정 엔진 빌드는 `LATTICEAI_ENGINE_DIR`(기본 `<데이터 디렉터리>/engines`)에 두고, `LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS`로 600초 로드 한도를 늘릴 수 있습니다.
@@ -241,7 +241,7 @@ pip install --upgrade ltcai
   있을 때만 허용됩니다. 지식 노드는 `KnowledgeLifecycleState`(`active`,
   `superseded`, `deprecated`, `disputed`, `pending_verification`)를 추적하며
   기본 검색에서는 `superseded`/`deprecated` 노드를 제외합니다.
-- **임베딩 계약 및 인제스트 상태**: Rust(`lattice_core::embeddings`)가 `EmbeddingIndexContract`
+- **임베딩 계약 및 인제스트 상태**: Rust(`lattice_knowledge::embeddings`)가 `EmbeddingIndexContract`
   (`provider`, `model_id`, `model_revision`, `dimension`, `normalization`,
   `passage_mode`, `query_mode`, `index_version`, `grade`, `semantic`)를 소유합니다.
   계약이 불일치하거나 인덱스 재구축이 필요하면 `IngestStatus::ReindexRequired`

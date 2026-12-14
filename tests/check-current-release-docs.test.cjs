@@ -13,7 +13,6 @@ function makeFixture(mutator) {
   const files = [
     "package.json",
     "CHANGELOG.md",
-    "AGENTS.md",
     "ARCHITECTURE.md",
     "browser-extension/README.md",
     "docs/CI_AND_RELEASE_GATES.md",
@@ -34,7 +33,6 @@ function makeFixture(mutator) {
     "docs/WHY_LATTICE.md",
     "docs/kg-schema.md",
     "vscode-extension/README.md",
-    "docs/ko/AGENTS.md",
     "docs/ko/FEATURE_STATUS.md",
     "docs/ko/PRIVACY.md",
     "docs/ko/SECURITY.md",
@@ -135,6 +133,30 @@ test("check_current_release_docs catches stale README links and feature status t
           msg.includes("README.md: stale release notes link version") &&
           msg.includes("FEATURE_STATUS.md: title must include") &&
           msg.includes("docs/ko/FEATURE_STATUS.md: title must include")
+        );
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("check_current_release_docs catches drift and removed crates in arbitrary active docs", () => {
+  const dir = makeFixture((root) => {
+    const extraDoc = path.join(root, "docs", "CUSTOM_GUIDE.md");
+    fs.writeFileSync(
+      extraDoc,
+      "# Custom Guide\n\nCurrent release: **0.0.1**\n\nUses `lattice-core`.\n",
+    );
+  });
+  try {
+    assert.throws(
+      () => execFileSync(process.execPath, [checker, "--root", dir], { encoding: "utf8", stdio: "pipe" }),
+      (err) => {
+        const msg = `${err.stdout ?? ""}${err.stderr ?? ""}`;
+        return (
+          msg.includes("docs/CUSTOM_GUIDE.md: stale current-release marker") &&
+          msg.includes("docs/CUSTOM_GUIDE.md: stale removed crate reference")
         );
       },
     );

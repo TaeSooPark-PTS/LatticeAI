@@ -212,7 +212,7 @@ def test_pressure_relief_and_unload_clear_the_prefix_cache(fake_mlx_vlm: dict) -
     runtime._loaded["v"] = LoadedHandle("mlx_vlm", Model("block"), object())
     runtime.generate(conversation(1), {})
     assert len(fake_mlx_vlm["managers"]) == 2
-    runtime.unload_all()
+    assert runtime.unload("v") is True
     assert runtime.cache_stats() == {}
 
 

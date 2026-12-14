@@ -94,7 +94,7 @@ impl ToolHost for RecordingHost {
         Box::pin(async move {
             match (answer.get("result"), answer.get("error")) {
                 (Some(result), _) => ToolOutcome::Result(result.clone()),
-                (None, Some(error)) => ToolOutcome::Error(lattice_pycompat::pystr::py_str(error)),
+                (None, Some(error)) => ToolOutcome::Error(lattice_base::pystr::py_str(error)),
                 _ => ToolOutcome::Error("the fake worker answered nothing".into()),
             }
         })
@@ -203,7 +203,7 @@ pub(crate) async fn harness(completions: &[&str]) -> Harness {
     let root = workspace.root().to_path_buf();
     let data_dir = dir.path().join("data");
     let mut deps = LoopDeps::new(WorkerClient::new(&origin), workspace.clone());
-    deps.proposals = Arc::new(lattice_governance_core::proposals::JsonProposalStore::new(
+    deps.proposals = Arc::new(lattice_auth::governance::proposals::JsonProposalStore::new(
         &data_dir,
     ));
     deps.native = Arc::new(RecordingHost {

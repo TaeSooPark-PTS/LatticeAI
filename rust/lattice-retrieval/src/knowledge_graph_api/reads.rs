@@ -1,14 +1,14 @@
+use lattice_base::pyjson::OrderedMap;
 use lattice_base::pytext::{round_to, safe_loads};
-use lattice_core::read::{column_json, read_tables};
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
+use lattice_knowledge::read::{column_json, read_tables};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
 use crate::knowledge_graph_api::view::naive_local_iso_seconds;
 use crate::knowledge_graph_api::{DEFAULT_EMBED_DIM, GRAPH_SCHEMA_VERSION, KG_SCHEMA_V2_VERSION};
-use lattice_core::read::filter_scoped_nodes;
-use lattice_retrieval_engine::service::Scope;
+use lattice_knowledge::read::filter_scoped_nodes;
+use lattice_search::service::Scope;
 
 pub fn filter_scoped(
     conn: &Connection,
@@ -30,7 +30,7 @@ pub fn filter_scoped(
 }
 
 pub fn scope_sql(scope: &Scope) -> Option<(String, Vec<String>)> {
-    lattice_core::workspace_membership_sql(
+    lattice_knowledge::workspace_membership_sql(
         scope.allowed_workspaces.as_ref(),
         scope.include_legacy_global,
     )
@@ -244,7 +244,7 @@ pub fn list_documents(conn: &Connection, limit: i64) -> Result<Value, CoreError>
         document.insert(
             "filename",
             match metadata.get("filename") {
-                Some(value) if lattice_retrieval_engine::shape::truthy(value) => value.clone(),
+                Some(value) if lattice_search::shape::truthy(value) => value.clone(),
                 _ => title,
             },
         );
@@ -430,7 +430,7 @@ pub fn pending_promotions(conn: &Connection) -> Result<Vec<Value>, CoreError> {
             entry
                 .as_object()
                 .and_then(|object| object.get("id"))
-                .is_some_and(lattice_retrieval_engine::shape::truthy)
+                .is_some_and(lattice_search::shape::truthy)
         })
         .collect())
 }

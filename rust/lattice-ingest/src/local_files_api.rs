@@ -8,11 +8,11 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::AuthState;
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
-use lattice_inference::worker::WorkerSeamClient;
-use lattice_pycompat::pyjson::OrderedMap;
-use lattice_store::{RuntimeConfig, Store};
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::pyjson::OrderedMap;
+use lattice_base::store::{RuntimeConfig, Store};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 use serde_json::{json, Value};
 
 pub(crate) mod enrich;
@@ -288,7 +288,7 @@ pub struct LocalFilesState {
     workspaces: Option<Arc<dyn lattice_auth::WorkspaceResolver>>,
     active_jobs: jobs_checkpoint::ActiveJobs,
     scan_recognizer: Option<scans::Recognizer>,
-    ocr_provider: Option<Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>>,
+    ocr_provider: Option<Arc<dyn lattice_ingest_pipeline::document_structure::OcrVisionProvider>>,
 }
 
 impl std::fmt::Debug for LocalFilesState {
@@ -328,17 +328,9 @@ impl LocalFilesState {
         self
     }
 
-    pub fn with_ocr_provider(
-        mut self,
-        provider: Arc<dyn lattice_ingest_core::document_structure::OcrVisionProvider>,
-    ) -> Self {
-        self.ocr_provider = Some(provider);
-        self
-    }
-
     pub fn ocr_provider(
         &self,
-    ) -> Option<&dyn lattice_ingest_core::document_structure::OcrVisionProvider> {
+    ) -> Option<&dyn lattice_ingest_pipeline::document_structure::OcrVisionProvider> {
         self.ocr_provider.as_deref()
     }
 

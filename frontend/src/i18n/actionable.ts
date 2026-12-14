@@ -1,7 +1,7 @@
 import { registerCopy } from "./registry";
 import type { NamespaceCopy } from "./types";
 
-export const actionableCopy: NamespaceCopy = {
+const actionableCopy: NamespaceCopy = {
   ko: {
     "actionable.dialog.aria": "문제 해결 안내",
     "actionable.dialog.modelsLabel": "추천 모델 선택",

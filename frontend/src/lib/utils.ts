@@ -11,12 +11,6 @@ export function fmtNumber(value: unknown, fallback = "0") {
   return new Intl.NumberFormat().format(n);
 }
 
-export function pct(value: unknown) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return "0%";
-  return `${Math.round(n * 100)}%`;
-}
-
 export function shortId(value: unknown, length = 10) {
   const text = String(value || "");
   return text.length > length ? `${text.slice(0, length)}...` : text;

@@ -43,7 +43,7 @@ export function signHosts(dir, version, privateKey, pem) {
   }
 }
 
-export function verifyHosts(dir, version, pem) {
+function verifyHosts(dir, version, pem) {
   const name = path.join(dir, assets.manifestName(version));
   const bytes = readFileSync(name);
   assets.verifyManifest(bytes, readFileSync(name + ".sig"), pem, version);

@@ -4,12 +4,12 @@ use std::sync::Arc;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use lattice_auth::{AuthState, Identity};
-use lattice_core::graph_write::GraphWriter;
-use lattice_core::text_models::TextModels;
-use lattice_inference::worker::WorkerSeamClient;
-use lattice_store::{RuntimeConfig, Store};
+use lattice_base::inference::worker::WorkerSeamClient;
+use lattice_base::store::{RuntimeConfig, Store};
+use lattice_knowledge::graph_write::GraphWriter;
+use lattice_knowledge::text_models::TextModels;
 
-use lattice_retrieval_engine::service::Scope;
+use lattice_search::service::Scope;
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/embeddings/status"),
@@ -52,7 +52,7 @@ pub struct RetrievalApiState {
     text_models: TextModels,
     scopes: Option<Arc<dyn AllowedScopes>>,
     pub(crate) collection_runs: Arc<crate::collections_api::CompletedRuns>,
-    pub(crate) graph_layout: Arc<lattice_retrieval_engine::graph_layout::LayoutCache>,
+    pub(crate) graph_layout: Arc<lattice_search::graph_layout::LayoutCache>,
 }
 
 impl std::fmt::Debug for RetrievalApiState {
@@ -133,10 +133,10 @@ impl RetrievalApiState {
     }
 
     pub(crate) fn collection_scope(&self, identity: &Identity) -> Scope {
-        let allowed_workspaces = lattice_core::viewer_scope::normalize_viewer(&identity.email)
+        let allowed_workspaces = lattice_knowledge::viewer_scope::normalize_viewer(&identity.email)
             .and_then(|viewer| {
                 self.scopes.as_ref().map(|resolver| {
-                    lattice_core::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+                    lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
                 })
             });
         Scope {
@@ -148,7 +148,7 @@ impl RetrievalApiState {
     pub fn allowed_workspaces(&self, identity: &Identity) -> Option<BTreeSet<String>> {
         let viewer = self.auth.graph_viewer(&identity.email)?;
         self.scopes.as_ref().map(|resolver| {
-            lattice_core::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+            lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
         })
     }
 
@@ -188,7 +188,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use graph::*;
 use hybrid::*;
-use lattice_store::CoreError;
+use lattice_base::store::CoreError;
 
 pub fn router(state: Arc<RetrievalApiState>) -> Router {
     Router::new()
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
     use axum::http::StatusCode;
     use axum::response::Response;
-    use lattice_store::CoreError;
+    use lattice_base::store::CoreError;
     use serde_json::json;
 
     fn body_of(response: Response) -> String {

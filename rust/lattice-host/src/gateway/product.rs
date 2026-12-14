@@ -2,23 +2,23 @@ use std::sync::Arc;
 
 use axum::Router;
 use lattice_auth::WorkspaceResolver;
-use lattice_platform::governance::{
-    automation, change_proposals, hooks, review_queue, workflow_designer,
-};
-use lattice_platform_core::adminops::{admin, funnel_metrics, security_dashboard};
-use lattice_platform_core::modelops::{models_catalog, setup};
-use lattice_platform_core::shell::static_ui::{
+use lattice_platform::adminops::{admin, funnel_metrics, security_dashboard};
+use lattice_platform::modelops::{models_catalog, setup};
+use lattice_platform::shell::static_ui::{
     GpuFuture, GpuReading, GpuSource, StaticUiConfig, SysinfoState,
 };
-use lattice_platform_core::shell::{static_ui, ui_redirects};
-use lattice_platform_core::workspaceos::permissions::{
+use lattice_platform::shell::{static_ui, ui_redirects};
+use lattice_platform::workspaceos::permissions::{
     LocalTokenPending, LocalTokenSnapshot, LocalTokenStatus, LocalTokenTable,
 };
-use lattice_platform_core::workspaceos::{
+use lattice_platform::workspaceos::{
     features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
 };
-use lattice_platform_knowledge::{network, network_boundary, portability, voice};
-use lattice_platform_tools::toolsurface::{
+use lattice_platform::{network, network_boundary, portability, voice};
+use lattice_platform_agent::governance::{
+    automation, change_proposals, hooks, review_queue, workflow_designer,
+};
+use lattice_platform_agent::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
 };
 
@@ -109,7 +109,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ("platform::realtime", realtime::MOUNTED),
         (
             "platform::review_queue",
-            lattice_platform_state::review_queue::MOUNTED,
+            lattice_platform::review_queue::MOUNTED,
         ),
         ("platform::security_dashboard", security_dashboard::MOUNTED),
         ("platform::setup", setup::MOUNTED),
@@ -128,34 +128,34 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         (
             "retrieval::brain",
-            lattice_api_brain::brain_api::routes::MOUNTED,
+            lattice_retrieval::brain_api::routes::MOUNTED,
         ),
         (
             "retrieval::chronicle",
-            lattice_api_brain::chronicle_api::routes::MOUNTED,
+            lattice_retrieval::chronicle_api::routes::MOUNTED,
         ),
         (
             "retrieval::command_center",
-            lattice_api_memory::command_center_api::routes::MOUNTED,
+            lattice_retrieval::command_center_api::routes::MOUNTED,
         ),
         (
             "retrieval::evidence",
-            lattice_api_brain::evidence_api::routes::MOUNTED,
+            lattice_retrieval::evidence_api::routes::MOUNTED,
         ),
         (
             "retrieval::garden",
-            lattice_api_brain::garden_api::process::MOUNTED,
+            lattice_retrieval::garden_api::process::MOUNTED,
         ),
         (
             "retrieval::memory",
-            lattice_api_memory::memory_api::routes::MOUNTED,
+            lattice_retrieval::memory_api::routes::MOUNTED,
         ),
         ("ingest::browser", lattice_ingest::browser_api::MOUNTED),
         (
             "ingest::local_files",
             lattice_ingest::local_files_api::MOUNTED,
         ),
-        ("jobs::index", lattice_jobs::index_api::MOUNTED),
+        ("jobs::index", lattice_ingest::jobs::index_api::MOUNTED),
         ("chat", lattice_chat::MOUNTED),
     ]
 }
@@ -243,10 +243,6 @@ fn local_files_state(
     )
 }
 
-pub fn platform_router(state: &OneDoorState) -> Router {
-    platform_router_with_files(state, local_files_state(state))
-}
-
 fn platform_router_with_files(
     state: &OneDoorState,
     local_files: Arc<lattice_ingest::local_files_api::LocalFilesState>,
@@ -273,7 +269,7 @@ fn platform_router_with_files(
 
     let mut portability_state = portability::PortabilityState::new(auth(), state.config.clone());
     portability_state.graph = Some(state.graph.clone());
-    portability_state.on_database_restored = Some(Arc::new(lattice_hnsw::invalidate_db));
+    portability_state.on_database_restored = Some(Arc::new(lattice_search::hnsw::invalidate_db));
 
     let tools_state = tools::ToolsState::new(auth(), state.workspace.clone(), &state.brain_dir)
         .with_worker(state.seam.clone())
@@ -291,7 +287,7 @@ fn platform_router_with_files(
     workspace_state.deps.providers.indexing_control =
         Some(Arc::new(move |id, user, scope, enabled| {
             use lattice_ingest::local_files_api::IndexingError;
-            use lattice_platform_core::workspaceos::workspace::deps::IndexingControlError;
+            use lattice_platform::workspaceos::workspace::deps::IndexingControlError;
             lattice_ingest::local_files_api::set_indexing_watch(
                 &local_files,
                 id,
@@ -385,10 +381,6 @@ fn platform_router_with_files(
         ))
 }
 
-pub fn knowledge_router(state: &OneDoorState) -> Router {
-    knowledge_router_with_files(state, local_files_state(state))
-}
-
 fn knowledge_router_with_files(
     state: &OneDoorState,
     local_files: Arc<lattice_ingest::local_files_api::LocalFilesState>,
@@ -396,7 +388,7 @@ fn knowledge_router_with_files(
     let auth = || Arc::clone(&state.auth);
     let store = Some(Arc::clone(&state.store));
 
-    let brain = lattice_retrieval_state::BrainState::new(
+    let brain = lattice_search::state::BrainState::new(
         auth(),
         state.config.clone(),
         Arc::clone(&state.store),
@@ -418,7 +410,7 @@ fn knowledge_router_with_files(
     );
 
     let index = Arc::new(
-        lattice_jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
+        lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
             .with_text_models(state.text_models.clone()),
     );
@@ -443,20 +435,18 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
-    let chat = match chat_inference(lattice_gateway_core::settings::flag_from_env()) {
+    let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,
     };
 
     Router::new()
-        .merge(lattice_api_memory::memory_api::router(brain.clone()))
-        .merge(lattice_api_brain::brain_api::router(brain.clone()))
-        .merge(lattice_api_brain::garden_api::router(brain.clone()))
-        .merge(lattice_api_brain::chronicle_api::router(brain.clone()))
-        .merge(lattice_api_memory::command_center_api::router(
-            brain.clone(),
-        ))
-        .merge(lattice_api_brain::evidence_api::router(brain))
+        .merge(lattice_retrieval::memory_api::router(brain.clone()))
+        .merge(lattice_retrieval::brain_api::router(brain.clone()))
+        .merge(lattice_retrieval::garden_api::router(brain.clone()))
+        .merge(lattice_retrieval::chronicle_api::router(brain.clone()))
+        .merge(lattice_retrieval::command_center_api::router(brain.clone()))
+        .merge(lattice_retrieval::evidence_api::router(brain))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,
         )))
@@ -469,7 +459,7 @@ fn knowledge_router_with_files(
             lattice_ingest::browser_api::BrowserState::new(auth(), state.config.clone())
                 .with_text_models(state.text_models.clone()),
         )))
-        .merge(lattice_jobs::index_api::router(index))
+        .merge(lattice_ingest::jobs::index_api::router(index))
         .merge(lattice_chat::router(chat))
 }
 
@@ -483,11 +473,9 @@ pub fn product_router(state: &OneDoorState) -> Router {
         .merge(knowledge_router_with_files(state, local_files))
 }
 
-pub(crate) fn chat_inference(
-    enabled: bool,
-) -> Option<Arc<lattice_chat_core::inference::ChatInference>> {
+pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::inference::ChatInference>> {
     enabled.then(|| {
-        Arc::new(lattice_chat_core::inference::ChatInference::new(Arc::new(
+        Arc::new(lattice_chat::inference::ChatInference::new(Arc::new(
             lattice_harness::gateway_factory::GatewayFactory::new(),
         )))
     })

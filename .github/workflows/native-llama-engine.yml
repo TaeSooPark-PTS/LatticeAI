@@ -1,0 +1,149 @@
+name: Native llama engine
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "23 4 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - "rust/lattice-engine/**"
+      - "rust/lattice-backends/data/llama_server_pin.json"
+      - ".github/workflows/native-llama-engine.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-llama-engine-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  CARGO_TERM_COLOR: always
+  TEST_GGUF_REPO: unsloth/Qwen3.5-0.8B-GGUF
+  TEST_GGUF_REVISION: 6ab461498e2023f6e3c1baea90a8f0fe38ab64d0
+  TEST_GGUF_FILE: Qwen3.5-0.8B-Q4_K_M.gguf
+
+jobs:
+  native-llama:
+    name: Native llama.cpp build, parity & soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read pinned llama.cpp build
+        id: pin
+        run: |
+          pin=rust/lattice-backends/data/llama_server_pin.json
+          build="$(jq -r .build "$pin")"
+          revision="$(jq -r .revision "$pin")"
+          test "$build" = 12977
+          echo "$revision" | grep -Eq '^[0-9a-f]{40}$'
+          echo "repository=$(jq -r .repository "$pin")" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          prefix="$RUNNER_TEMP/llama.cpp-prefix"
+          echo "LATTICEAI_LLAMA_CPP_DIR=$prefix" >> "$GITHUB_ENV"
+          echo "LATTICEAI_LLAMA_COMPLETION=$prefix/bin/llama-completion" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+          echo "LATTICEAI_ENGINE_TEST_GGUF=$GITHUB_WORKSPACE/output/perf-assets/unsloth-Qwen3.5-0.8B-GGUF/$TEST_GGUF_REVISION/$TEST_GGUF_FILE" >> "$GITHUB_ENV"
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang libclang-dev
+
+      - name: Restore llama.cpp prefix
+        id: llama-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/llama.cpp-prefix
+          key: llama-cpp-${{ runner.os }}-${{ steps.pin.outputs.build }}-${{ steps.pin.outputs.revision }}-shared-cpu-v2
+
+      - name: Build pinned llama.cpp
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        env:
+          LLAMA_REPOSITORY: ${{ steps.pin.outputs.repository }}
+          LLAMA_REVISION: ${{ steps.pin.outputs.revision }}
+          LLAMA_BUILD: ${{ steps.pin.outputs.build }}
+        run: |
+          src="$RUNNER_TEMP/llama.cpp-src"
+          git init --quiet "$src"
+          git -C "$src" fetch --depth=1 "$LLAMA_REPOSITORY" "$LLAMA_REVISION"
+          git -C "$src" checkout --detach FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = "$LLAMA_REVISION"
+          cmake -S "$src" -B "$src/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_NUMBER="$LLAMA_BUILD" \
+            -DLLAMA_BUILD_COMMIT="$LLAMA_REVISION" \
+            -DCMAKE_INSTALL_PREFIX="$LATTICEAI_LLAMA_CPP_DIR" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_SHARED_LIBS=ON \
+            -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_TOOLS=ON
+          cmake --build "$src/build" --config Release --parallel "$(nproc)"
+          cmake --install "$src/build" --config Release
+
+      - name: Verify llama.cpp prefix
+        env:
+          LLAMA_BUILD: ${{ steps.pin.outputs.build }}
+        run: |
+          test -f "$LATTICEAI_LLAMA_CPP_DIR/include/llama.h"
+          test -d "$LATTICEAI_LLAMA_CPP_DIR/lib"
+          test -x "$LATTICEAI_LLAMA_COMPLETION"
+          "$LATTICEAI_LLAMA_COMPLETION" --version 2>&1 | tee "$RUNNER_TEMP/llama-version.txt"
+          grep -q "build $LLAMA_BUILD, commit" "$RUNNER_TEMP/llama-version.txt"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo registry and build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: native-llama-${{ steps.pin.outputs.build }}
+
+      - name: Restore parity test model
+        id: gguf-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: output/perf-assets/unsloth-Qwen3.5-0.8B-GGUF/${{ env.TEST_GGUF_REVISION }}
+          key: gguf-${{ env.TEST_GGUF_REPO }}-${{ env.TEST_GGUF_REVISION }}-${{ env.TEST_GGUF_FILE }}
+
+      - name: Download parity test model
+        if: steps.gguf-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$LATTICEAI_ENGINE_TEST_GGUF")"
+          curl --fail --location --retry 3 --silent --show-error \
+            --output "$LATTICEAI_ENGINE_TEST_GGUF" \
+            "https://huggingface.co/$TEST_GGUF_REPO/resolve/$TEST_GGUF_REVISION/$TEST_GGUF_FILE"
+          test -s "$LATTICEAI_ENGINE_TEST_GGUF"
+
+      - name: Build lattice-engine with native-llama
+        working-directory: rust
+        run: cargo build --locked -p lattice-engine --features native-llama
+
+      - name: Native FFI and llama-completion parity tests
+        working-directory: rust
+        env:
+          LATTICEAI_REQUIRE_NATIVE_PARITY: "1"
+        run: cargo test --locked -p lattice-engine --features native-llama --test native_llama_ffi -- --test-threads=1
+
+      - name: Sidecar process soak test
+        working-directory: rust
+        run: cargo test --locked -p lattice-engine --features native-llama --test sidecar_soak
+
+      - name: Engine unit tests with native-llama
+        working-directory: rust
+        run: cargo test --locked -p lattice-engine --features native-llama --lib --bins

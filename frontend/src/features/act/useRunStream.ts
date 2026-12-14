@@ -1,6 +1,6 @@
 import * as React from "react";
 
-export type StreamFrame = {
+type StreamFrame = {
   event: string;
   data: Record<string, unknown>;
 };

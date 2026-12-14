@@ -1,14 +1,4 @@
 
-.product-flow-shell {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 2.5rem 1.25rem;
-  background: var(--grad-field);
-}
-
-.product-flow-shell .living-brain { transform: scale(0.82); }
-
 .flow-ritual {
   width: min(100%, 620px);
   text-align: center;
@@ -33,132 +23,6 @@
   margin: 1.4rem auto 1.6rem;
 }
 
-
-.app-chrome, .primary-dock, .ambient-brain {
-  display: none !important;
-}
-
-.page-shell {
-  padding: 0;
-  max-width: none;
-  width: 100%;
-}
-
-
-.mind-empty {
-  display: grid;
-  align-content: center;
-  text-align: left;
-  min-width: 0;
-  min-height: 11.5rem;
-  padding: 0.35rem 0.2rem 0.1rem;
-  color: hsl(var(--fg-muted));
-}
-
-.mind-empty-title {
-  max-width: 34rem;
-  margin: 0 0 0.32rem;
-  color: hsl(var(--fg));
-  font-size: 0.95rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.mind-empty p {
-  max-width: 39rem;
-  margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.45;
-}
-
-.mind-empty-upload {
-  display: inline-flex;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  gap: 0.42rem;
-  margin-top: 1rem;
-  border: 1px solid hsl(var(--memory) / 0.46);
-  border-radius: 999px;
-  background: hsl(var(--memory) / 0.1);
-  color: hsl(var(--fg));
-  padding: 0.55rem 0.9rem;
-  font-size: 0.86rem;
-  font-weight: 700;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
-}
-
-.mind-empty-upload:hover,
-.mind-empty-upload:focus-within {
-  border-color: hsl(var(--memory) / 0.72);
-  background: hsl(var(--memory) / 0.16);
-  transform: translateY(-1px);
-}
-
-.mind-empty-upload-hint {
-  display: block;
-  margin-top: 0.42rem;
-  color: hsl(var(--fg-muted));
-  font-size: 0.68rem;
-}
-
-.mind-empty-prompts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.48rem;
-  margin-top: 0.72rem;
-  min-width: 0;
-}
-
-.mind-empty-prompts button {
-  max-width: 100%;
-  min-width: 0;
-  border: 1px solid hsl(var(--border) / 0.62);
-  border-radius: 10px;
-  background: hsl(var(--bg) / 0.46);
-  color: hsl(var(--fg));
-  padding: 0.62rem 0.7rem;
-  font-size: 0.76rem;
-  line-height: 1.15;
-  text-align: left;
-  overflow-wrap: anywhere;
-  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
-}
-
-.mind-empty-prompts button:hover,
-.mind-empty-prompts button:focus-visible {
-  border-color: hsl(var(--memory) / 0.7);
-  background: hsl(var(--memory) / 0.08);
-  outline: none;
-  transform: translateY(-1px);
-}
-
-.mind-empty-trail {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 0.45rem;
-  margin: 1rem 0 0;
-  max-width: 40rem;
-}
-
-.mind-empty-trail span {
-  border: 1px solid hsl(var(--border) / 0.55);
-  border-radius: 999px;
-  background: hsl(var(--surface-glass));
-  color: hsl(var(--fg-muted));
-  padding: 0.34rem 0.62rem;
-  font-size: 0.68rem;
-  font-weight: 700;
-  line-height: 1.15;
-}
-
-.mind-empty .icon {
-  opacity: 0.5;
-  margin-bottom: 0.8rem;
-}
-
-
 .thinking {
   animation: thinking-subtle 1.6s ease-in-out infinite;
 }
@@ -168,7 +32,6 @@
   50% { opacity: 1; }
 }
 
-
 .brain-quiet-success {
   font-size: 0.76rem;
   color: hsl(var(--memory));
@@ -176,7 +39,6 @@
   align-items: center;
   gap: 0.35rem;
 }
-
 
 @media (max-width: 720px) {
   .brain-presence { padding-top: 1.4rem; }
@@ -269,8 +131,7 @@
   .admin-console-header {
     display: grid;
   }
-  .admin-metrics,
-  .admin-grid {
+  .admin-metrics {
     grid-template-columns: 1fr;
   }
   .admin-list-row,
@@ -283,21 +144,9 @@
     max-width: 100%;
     text-align: left;
   }
-  .mind-empty {
-    padding-inline: 0.4rem;
-  }
-  .mind-empty-prompts {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  .mind-empty-prompts button {
-    width: 100%;
-    text-align: left;
-  }
   .brain-ownership-strip { order: 3; flex-basis: 100%; justify-content: flex-start; overflow-x: auto; }
   .depths { bottom: 0.9rem; }
 }
-
 
 .ritual-shell {
   min-height: 100vh;

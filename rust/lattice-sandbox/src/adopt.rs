@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use lattice_content::pydiff::{splitlines, unified_diff};
-use lattice_governance_core::proposals::{NewReviewItem, MAX_DIFF_LINES, MAX_STAGED_BYTES};
+use lattice_auth::governance::proposals::{NewReviewItem, MAX_DIFF_LINES, MAX_STAGED_BYTES};
 use lattice_harness_api::tool::BranchHandle;
 use lattice_harness_api::{HarnessError, HarnessResult};
+use lattice_text::pydiff::{splitlines, unified_diff};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 

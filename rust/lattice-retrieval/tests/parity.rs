@@ -4,10 +4,10 @@ mod common;
 use common::{allowed_set, diff, golden, manifest, open_store, pin_environment};
 
 use lattice_base::pytext::parse_iso;
-use lattice_core::LocalEmbeddingModel;
-use lattice_retrieval_engine::hybrid::{hybrid_search, HybridOptions};
-use lattice_retrieval_engine::keyword::search;
-use lattice_retrieval_engine::vector::vector_search;
+use lattice_knowledge::LocalEmbeddingModel;
+use lattice_search::hybrid::{hybrid_search, HybridOptions};
+use lattice_search::keyword::search;
+use lattice_search::vector::vector_search;
 use rusqlite::Connection;
 use serde_json::Value;
 
