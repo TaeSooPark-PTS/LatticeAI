@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch: {}
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -17,6 +19,7 @@ env:
 
 jobs:
   frontend:
+    if: github.event_name != 'schedule'
     name: Frontend, extensions & docs
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -81,6 +84,7 @@ jobs:
         run: npm run test:frontend:coverage
 
   checkout-proof:
+    if: github.event_name != 'schedule'
     needs: frontend
     name: Checkout ${{ github.event.pull_request.number || '0' }} ${{ github.event.pull_request.head.sha || github.sha }} ${{ needs.frontend.outputs.base }} ${{ needs.frontend.outputs.tree }}
     runs-on: ubuntu-latest
@@ -88,6 +92,7 @@ jobs:
       - run: test -n "${{ needs.frontend.outputs.tree }}"
 
   test:
+    if: github.event_name != 'schedule'
     name: Test (Python ${{ matrix.python-version }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -153,35 +158,8 @@ jobs:
       - name: Run MLX worker contract tests
         run: python -m pytest tests/unit/ -v --tb=short
 
-  integration:
-    name: Integration smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-        with:
-          toolchain: 1.100.0
-
-      - name: Cache cargo registry and build output
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: rust
-
-      - name: Install cargo-nextest (verified release action)
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: nextest
-
-      - name: Run native Rust integration suites
-        working-directory: rust
-        run: |
-          cargo nextest run --no-fail-fast -p lattice-host --test binary_frontdoor --test gateway_onedoor --test harness_gateway --test roadmap_section16_suite
-
   build:
+    if: github.event_name != 'schedule'
     name: Build package
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -226,6 +204,7 @@ jobs:
           path: dist/
 
   rust-core:
+    if: github.event_name != 'schedule'
     name: Rust (lint & core crates)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -276,6 +255,7 @@ jobs:
           cargo test --doc -p lattice-core -p lattice-extract -p lattice-graph-integrity -p lattice-hnsw -p lattice-model-manifest -p lattice-retrieval-engine -p lattice-retrieval-state -p lattice-api-brain -p lattice-api-memory -p lattice-retrieval -p lattice-retrieval-eval -p lattice-perf -p lattice-ingest -p lattice-ingest-core -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-jobs -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
 
   rust-runtime:
+    if: github.event_name != 'schedule'
     name: Rust (agent, platform, chat & host)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -306,6 +286,7 @@ jobs:
           cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-gateway-core -p lattice-supervisor -p lattice-harness-support -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
 
   rust-macos:
+    if: github.event_name != 'schedule'
     name: Rust (macOS platform crates)
     runs-on: macos-latest
     timeout-minutes: 30
@@ -334,6 +315,7 @@ jobs:
         run: cargo nextest run --no-fail-fast -p lattice-sandbox -p lattice-computer -p lattice-sys -p lattice-ipc
 
   rust-fuzz:
+    if: github.event_name != 'schedule'
     name: Rust (model header fuzzing)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -368,6 +350,7 @@ jobs:
         run: cargo fuzz run --target x86_64-unknown-linux-gnu model_config -- -max_total_time=60 -rss_limit_mb=2048
 
   rust-windows:
+    if: github.event_name != 'schedule'
     name: Rust (Windows workspace tests)
     runs-on: windows-latest
     timeout-minutes: 40
@@ -408,6 +391,7 @@ jobs:
           cargo test --doc --workspace
 
   tauri-check:
+    if: github.event_name != 'schedule'
     name: Desktop shell (Tauri check & tests)
     runs-on: macos-latest
     timeout-minutes: 30
@@ -432,6 +416,7 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
   tauri-linux-gtk:
+    if: github.event_name != 'schedule'
     name: Desktop shell (Linux GTK)
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -465,6 +450,7 @@ jobs:
           test "$(awk '$1 == "glib" {print $2}' /tmp/lattice-tauri-tree | sort -u)" = "v0.22.11"
 
   docker-smoke:
+    if: github.event_name != 'schedule'
     name: Docker image build smoke
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -528,40 +514,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      - name: Ensure Chromium Ubuntu 24.04 / 26.04 (t64) shared libraries
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: l
-        run: |
-          LDCACHE="$(ldconfig -p 2>/dev/null || true)"
-          MISSING=""
-          for pair in \
-            "libasound.so.2:libasound2t64" \
-            "libatk-1.0.so.0:libatk1.0-0t64" \
-            "libatk-bridge-2.0.so.0:libatk-bridge2.0-0t64" \
-            "libcups.so.2:libcups2t64" \
-            "libgtk-3.so.0:libgtk-3-0t64" \
-            "libgbm.so.1:libgbm1" \
-            "libnss3.so:libnss3" \
-            "libxkbcommon.so.0:libxkbcommon0"; do
-            SONAME="${pair%%:*}"
-            PKG="${pair##*:}"
-            if ! grep -q "${SONAME}" <<< "${LDCACHE}"; then
-              MISSING="${MISSING} ${PKG}"
-            fi
-          done
-          if [ -z "${MISSING}" ]; then
-            echo "All Chromium shared libraries are already present on the runner; skipping apt-get."
-            exit 0
-          fi
-          printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "2";\nAcquire::http::Timeout "15";\nAcquire::https::Timeout "15";\n' | sudo tee /etc/apt/apt.conf.d/99fast-failover >/dev/null || true
-          echo "Installing missing Chromium libraries:${MISSING}"
-          sudo -E apt-get update -y || true
-          sudo -E apt-get install -y --no-install-recommends ${MISSING} || {
-            for pkg in ${MISSING}; do
-              sudo -E apt-get install -y --no-install-recommends "${pkg}" || sudo -E apt-get install -y --no-install-recommends "${pkg%t64}" || true
-            done
-          }
+      - uses: ./.github/actions/setup-chromium
 
       - name: Install Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'

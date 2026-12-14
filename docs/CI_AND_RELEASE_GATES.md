@@ -2,7 +2,7 @@
 
 # CI & Release Gates
 
-> **Status: canonical** — updated 2026-12-13. Current release: **15.8.0 — Verified Runtime & Studio**.
+> **Status: canonical** — updated 2026-12-14. Current release: **15.8.0 — Verified Runtime & Studio**.
 
 Reference for the GitHub Actions workflows that guard `main` and releases, the
 supply-chain hardening applied to them, and the recommended branch-protection
@@ -13,10 +13,9 @@ configuration. Companion to [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and
 
 | Workflow | File | Triggers | Purpose |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch | 15 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS matrix, Integration smoke, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`) |
+| CI | `.github/workflows/ci.yml` | PRs to `main`, manual dispatch, daily (visual only) | 16 checks plus checkout evidence: Frontend/i18n/docs/language-purity/extensions/100% Vitest, Python 3.11/3.12/3.13/3.14 Ubuntu + 3.11 macOS matrix, Build/wheel smoke, split Ubuntu Rust `nextest` (`rust-core` + `rust-runtime`), Windows Rust `nextest` (`rust-windows`), macOS Tauri tests (`tauri-check`), digest-pinned Docker smoke (`docker-smoke`), and Playwright Visual Smoke (`visual`) |
 | Release | `.github/workflows/release.yml` | `main` push, version tags, manual dispatch | Verifies the full green merged PR and an identical tested tree, skips `[skip release]`, checks version and docs before tagging, builds and attaches artifacts, and chains CD |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, dispatch | Independently verifies CI for the exact tagged tree, reuses checksum-verified release artifacts, and publishes idempotently |
-| Visual Smoke | `.github/workflows/visual.yml` | nightly cron, dispatch | Scheduled / on-demand Playwright visual smoke with cached Chromium and fast-path shared-lib check |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | tags, relevant PR paths, nightly cron, dispatch | Live sidecar Playwright first-value loop with 15s APT mirror failover |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | nightly cron, dispatch | Requires the deterministic retrieval report and fails on workspace leaks, fabricated citations, bad metrics, or failures from configured targets. Warns when both endpoints are unset. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | tags, weekly cron, dispatch | `pip-audit` + `npm audit` + CycloneDX SBOMs |
@@ -39,18 +38,19 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 
 ### 2. Python Matrix (`test`)
-Four legs (`Test (Python <ver> on <os>)`):
+Five legs (`Test (Python <ver> on <os>)`):
 
 | Leg | OpenAPI sync | Python lint (`ruff` + `mypy`) | Unit tests | Coverage floor (>=90%) | Product readiness |
 | --- | --- | --- | --- | --- | --- |
 | 3.11 + ubuntu-latest | yes | yes (`ruff format --check .`, `BLE`, global McCabe <= 20 with zero `C901` ignores, Bandit `S608` + minimal ignores) | `pytest tests/unit/` | no | yes |
 | 3.12 + ubuntu-latest | no | no | `pytest tests/unit/` | no | no |
+| 3.13 + ubuntu-latest | no | no | `pytest tests/unit/` | no | no |
 | 3.14 + ubuntu-latest | no | no | via `--cov` invocation | yes (`fail_under = 90`) | no |
 | 3.11 + macos-latest | no | no | `pytest tests/unit/` | no | no |
 
-### 3. Parallel Downstream Jobs (`integration` & `build`)
+### 3. Host tests and package build
 After `frontend` and `test` pass, both run in parallel:
-- **`Integration smoke test` (`integration`)**: runs the native `lattice-host` integration suites (`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`) with `cargo nextest`. Locally, `npm run test:integration` boots the real host and Python worker, waits for a healthy front door, and then runs the same suites.
+- **`rust-runtime`**: runs the native `lattice-host` integration suites (`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`) with `cargo nextest`. Locally, `npm run test:integration` boots the real host and Python worker, waits for a healthy front door, and then runs the same suites.
 - **`Build package` (`build`)**: builds wheel + sdist (`python -m build`), checks metadata with `twine check`, and imports the installed wheel from a fresh venv outside the repository to confirm `latticeai.__version__`.
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
@@ -63,10 +63,11 @@ Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`c
 - **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile`, checks that `lattice-host` links and that the image carries no Python interpreter, then starts the default container with `-p 4825:4825`. `/health` must report `access.require_auth: true`, and an anonymous `GET /api/network-boundary` must answer `401`.
 - **`Rust (macOS platform crates)` (`rust-macos`)**: runs nextest for the four platform crates on `macos-latest`.
 
-### 6. Fast-Path Playwright Visual Smoke (`visual`, PR & `main`)
-- Runs on **both pull requests and pushes to `main`** (`ubuntu-24.04`) so visual regressions are blocked before merge.
+### 6. Playwright visual smoke (`visual`)
+- Runs on `ubuntu-24.04` for PRs targeting `main`, manual dispatches and daily at 03:17 UTC. Scheduled runs execute only `visual`.
+- Both workflows use `.github/actions/setup-chromium`. Only the sidecar requests AppIndicator and WebKitGTK.
 - Probes `ldconfig -p` for all 8 Chromium shared libraries first; skips `apt-get` completely when pre-installed on `ubuntu-24.04` (avoiding unnecessary Tauri/WebKit packages).
-- Caches `~/.cache/ms-playwright` keyed on `package-lock.json` via `actions/cache@v6.1.0` and serves the committed `static/app/` bundle verified by `check:bundle`.
+- Caches `~/.cache/ms-playwright` keyed on `package-lock.json` via `actions/cache@v6.1.0` and builds the Studio bundle with `npm run build:assets`.
 
 ## Supply-Chain Hardening: Pinned Actions
 
@@ -87,7 +88,7 @@ Every third-party `uses:` across all workflows is pinned to an **immutable commi
 ## Hard CI-to-CD Enforcement & Release Safety (`release.yml` -> `publish.yml`)
 
 1. **Strict fail-closed CI verification:**
-   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 15 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
+   - Both `release.yml` and `publish.yml` use `scripts/verify_release_ci.mjs` to verify the 16 required jobs and checkout evidence from the latest attempt, the merged PR's head, and that its tested tree equals the release tree based on the previous `main` commit.
    - If any check is missing or non-success, the PR branch is behind, or the trees differ, Release and CD stop. Manual releases may use a successful full CI dispatch on the exact `main` SHA.
 2. **Automatic post-CI release & premature-bump protection:**
    - A push to `main` starts `release.yml` directly without a duplicate full CI run.
@@ -105,7 +106,7 @@ See [`../RELEASE.md`](../RELEASE.md) for the release checklist and manual fallba
 
 ## Recommended Branch Protection for `main`
 
-Require pull requests and up-to-date branches (`strict: true`). Keep all 17 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
+Require pull requests and up-to-date branches (`strict: true`). Keep all 16 checks below required, including for admins. Before enabling Merge Queue, add `merge_group` CI and corresponding release verification.
 
 Required status checks (blocking):
 - `Frontend, extensions & docs`
@@ -114,7 +115,6 @@ Required status checks (blocking):
 - `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
 - `Test (Python 3.11 on macos-latest)`
-- `Integration smoke test`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`

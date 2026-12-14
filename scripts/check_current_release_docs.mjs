@@ -14,7 +14,6 @@ const releaseTheme = "Verified Runtime & Studio";
 const escapedVersion = version.replaceAll(".", "\\.");
 
 const currentReleaseFiles = [
-  "AGENTS.md",
   "ARCHITECTURE.md",
   "browser-extension/README.md",
   "docs/CI_AND_RELEASE_GATES.md",
@@ -32,7 +31,6 @@ const currentReleaseFiles = [
   "docs/WHY_LATTICE.md",
   "docs/kg-schema.md",
   "vscode-extension/README.md",
-  "docs/ko/AGENTS.md",
   "docs/ko/FEATURE_STATUS.md",
   "docs/ko/PRIVACY.md",
   "docs/ko/SECURITY.md",

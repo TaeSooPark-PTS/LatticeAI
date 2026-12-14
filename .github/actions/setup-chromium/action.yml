@@ -1,0 +1,20 @@
+name: Set up Chromium libraries
+description: Install missing Ubuntu libraries for Playwright and optionally the desktop sidecar
+inputs:
+  sidecar:
+    description: Include AppIndicator and WebKitGTK
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SIDECAR: ${{ inputs.sidecar }}
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: l
+      run: |
+        args=(--install-deps)
+        if [[ "$SIDECAR" != true ]]; then
+          args+=(--chromium-only)
+        fi
+        node scripts/check_ubuntu_runner_compat.mjs "${args[@]}"

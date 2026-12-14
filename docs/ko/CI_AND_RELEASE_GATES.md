@@ -2,7 +2,7 @@
 
 # CI 및 릴리스 게이트
 
-> **상태: 정본** — 2026-12-13 갱신. 현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
+> **상태: 정본** — 2026-12-14 갱신. 현재 릴리스: **15.8.0 — Verified Runtime & Studio**.
 
 `main` 브랜치와 릴리스를 보호하는 GitHub Actions 워크플로우, 공급망 하드닝(액션 SHA 고정), CI 통과 강제형 자동 CD 파이프라인, 권장 브랜치 보호 설정을 정리한 문서입니다. 관련 문서: [`SECURITY_AUDIT.md`](../SECURITY_AUDIT.md), [`BENCHMARKS.md`](../BENCHMARKS.md).
 
@@ -10,10 +10,9 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행 | 검사 15개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.14 Ubuntu + 3.11 macOS 매트릭스, 통합 스모크, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 16개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.13/3.14 Ubuntu + 3.11 macOS 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
 | Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
-| Visual Smoke | `.github/workflows/visual.yml` | 야간 크론, 수동 실행 | Chromium 캐시 및 공유 라이브러리 패스트패스를 사용하는 예약/수동 Playwright 시각 스모크 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
 | Nightly RAG Eval | `.github/workflows/nightly-rag-eval.yml` | 야간 크론, 수동 실행 | 결정적 검색 보고서가 필요하며, 워크스페이스 누출, 가짜 인용, 잘못된 지표 또는 설정된 모델 평가 실패가 있으면 실패합니다. 두 엔드포인트가 모두 비어 있으면 경고합니다. |
 | Dependency Audit | `.github/workflows/dependency-audit.yml` | 태그, 주간 크론, 수동 실행 | `pip-audit` + `npm audit` + CycloneDX SBOM 생성 |
@@ -39,12 +38,13 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 | --- | --- | --- | --- | --- | --- |
 | 3.11 + ubuntu-latest | 실행 | 실행(`ruff format --check .`, `BLE`, 전역 McCabe <= 20·`C901` 예외 0건, Bandit `S608` + 최소 예외) | `pytest tests/unit/` | 미실행 | 실행 |
 | 3.12 + ubuntu-latest | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
+| 3.13 + ubuntu-latest | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
 | 3.14 + ubuntu-latest | 미실행 | 미실행 | `--cov` 실행에 통합 | 실행 (`fail_under = 90`) | 미실행 |
 | 3.11 + macos-latest | 미실행 | 미실행 | `pytest tests/unit/` | 미실행 | 미실행 |
 
-### 3. 병렬 후속 잡 (`integration` & `build`)
+### 3. 호스트 테스트와 패키지 빌드
 `frontend`와 `test`가 통과하면 두 잡이 동시에 실행됩니다:
-- **`Integration smoke test` (`integration`)**: `cargo nextest`로 네이티브 `lattice-host` 통합 테스트(`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`)를 실행합니다. 로컬의 `npm run test:integration`은 실제 호스트와 Python 워커를 띄워 프런트 도어가 정상 응답하는지 확인한 뒤 같은 테스트를 실행합니다.
+- **`rust-runtime`**: `cargo nextest`로 네이티브 `lattice-host` 통합 테스트(`binary_frontdoor`, `gateway_onedoor`, `harness_gateway`, `roadmap_section16_suite`)를 실행합니다. 로컬의 `npm run test:integration`은 실제 호스트와 Python 워커를 띄워 프런트 도어가 정상 응답하는지 확인한 뒤 같은 테스트를 실행합니다.
 - **`Build package` (`build`)**: wheel/sdist 빌드(`python -m build`), `twine check`, 저장소 밖의 새 가상환경에서 설치된 휠을 가져와 `latticeai.__version__`을 확인합니다.
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
@@ -57,8 +57,9 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
 - **`Rust (macOS platform crates)` (`rust-macos`)**: `macos-latest`에서 네 개의 플랫폼 크레이트에 대해 nextest를 실행합니다.
 
-### 6. 고속 Playwright Visual Smoke (`visual`, PR 및 `main`)
-- **PR과 `main` 푸시 모두**에서 실행(`ubuntu-24.04`)되어 머지 전에 시각 회귀를 차단합니다.
+### 6. Playwright 시각 검사 (`visual`)
+- `main` 대상 PR, 수동 실행 및 매일 03:17 UTC에 `ubuntu-24.04`에서 실행합니다. 예약 실행에서는 `visual`만 실행합니다.
+- 두 워크플로는 `.github/actions/setup-chromium`을 공유합니다. 사이드카만 AppIndicator와 WebKitGTK를 요청합니다.
 - `ldconfig -p`로 Chromium 필수 공유 라이브러리 8종을 먼저 확인해 `ubuntu-24.04` 러너에 이미 존재하면 `apt-get` 전체를 건너뜁니다.
 - `actions/cache@v6.1.0`으로 `~/.cache/ms-playwright` 브라우저 캐시를 재사용합니다.
 
@@ -81,7 +82,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
 1. **실패 시 배포 완전 차단 (fail-closed):**
-   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 15개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
+   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 16개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
    - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
    - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
@@ -99,7 +100,7 @@ Python 매트릭스마다 반복 실행하지 않고 `ubuntu-latest`에서 한 �
 
 ## `main` 권장 브랜치 보호 규칙
 
-PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 17개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 16개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
 
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
@@ -108,7 +109,6 @@ PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아�
 - `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
 - `Test (Python 3.11 on macos-latest)`
-- `Integration smoke test`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
