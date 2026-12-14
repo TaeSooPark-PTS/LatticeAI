@@ -39,6 +39,10 @@ impl LlamaModel {
         Err(LlamaError::Unavailable)
     }
 
+    pub fn is_eog(&self, _token: i32) -> bool {
+        false
+    }
+
     pub fn token_to_piece(&self, _token: i32, _special: bool) -> Result<String, LlamaError> {
         Err(LlamaError::Unavailable)
     }

@@ -3,19 +3,27 @@ use std::path::PathBuf;
 use lattice_harness_api::model::SamplingParams;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub const NATIVE_ENGINE_ENV: &str = "LATTICEAI_NATIVE_ENGINE";
+pub const ENGINE_TOKEN_ENV: &str = "LATTICEAI_ENGINE_TOKEN";
+pub const ENGINE_SOCKET_ENV: &str = "LATTICEAI_ENGINE_SOCKET";
+pub const ENGINE_MODEL_ENV: &str = "LATTICEAI_ENGINE_MODEL";
 pub const ENGINE_PROTO_VERSION: u32 = 1;
 pub const MAX_ENGINE_FRAME_BYTES: usize = 8 * 1024 * 1024;
 
-pub fn native_engine_enabled() -> bool {
-    std::env::var(NATIVE_ENGINE_ENV).ok().is_some_and(|raw| {
+pub fn native_engine_flag(raw: Option<&str>) -> bool {
+    raw.is_some_and(|raw| {
         matches!(
             raw.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "on"
         )
     })
+}
+
+pub fn native_engine_enabled() -> bool {
+    native_engine_flag(std::env::var(NATIVE_ENGINE_ENV).ok().as_deref())
 }
 
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -27,6 +35,22 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= x ^ y;
     }
     diff == 0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EngineConstraint {
+    JsonSchema { schema: Value },
+    Gbnf { grammar: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineStopReason {
+    EndOfGeneration,
+    GrammarComplete,
+    StopSequence,
+    MaxTokens,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,11 +83,25 @@ pub enum EngineCommand {
     Tokenize {
         text: String,
         add_special: bool,
+        #[serde(default)]
+        parse_special: bool,
+    },
+    Detokenize {
+        tokens: Vec<u32>,
     },
     DecodeSample {
         seq_id: u64,
         sampling: SamplingParams,
         allowed_tokens: Option<Vec<u32>>,
+    },
+    Generate {
+        seq_id: u64,
+        sampling: SamplingParams,
+        max_tokens: u32,
+        #[serde(default)]
+        stop: Vec<String>,
+        #[serde(default)]
+        constraint: Option<EngineConstraint>,
     },
     SaveSeqState {
         seq_id: u64,
@@ -101,17 +139,51 @@ pub struct EngineMemoryReport {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum EngineReply {
-    Ready { version: u32 },
-    Tokenized { tokens: Vec<u32> },
-    SeqCreated { seq_id: u64, len: usize },
-    SeqUpdated { seq_id: u64, len: usize },
-    Sampled { seq_id: u64, token: u32, len: usize },
-    StateSaved { bytes: u64, sha256: String },
-    StateRestored { seq_id: u64, len: usize },
-    Deleted { seq_id: u64 },
+    Ready {
+        version: u32,
+    },
+    Tokenized {
+        tokens: Vec<u32>,
+    },
+    Detokenized {
+        text: String,
+    },
+    SeqCreated {
+        seq_id: u64,
+        len: usize,
+    },
+    SeqUpdated {
+        seq_id: u64,
+        len: usize,
+    },
+    Sampled {
+        seq_id: u64,
+        token: u32,
+        len: usize,
+    },
+    Generated {
+        seq_id: u64,
+        tokens: Vec<u32>,
+        text: String,
+        len: usize,
+        stop_reason: EngineStopReason,
+    },
+    StateSaved {
+        bytes: u64,
+        sha256: String,
+    },
+    StateRestored {
+        seq_id: u64,
+        len: usize,
+    },
+    Deleted {
+        seq_id: u64,
+    },
     Memory(EngineMemoryReport),
     Goodbye,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 pub fn encode_binary_frame<T: Serialize>(value: &T) -> HarnessResult<Vec<u8>> {
@@ -201,6 +273,37 @@ pub async fn read_engine_frame<R: AsyncRead + Unpin, T: for<'de> Deserialize<'de
     Ok(Some(value))
 }
 
+pub struct EngineClient<S> {
+    stream: S,
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> EngineClient<S> {
+    pub async fn connect(mut stream: S, token: impl Into<String>) -> HarnessResult<Self> {
+        write_engine_frame(
+            &mut stream,
+            &EngineCommand::Hello {
+                version: ENGINE_PROTO_VERSION,
+                token: token.into(),
+            },
+        )
+        .await?;
+        match read_engine_frame::<_, EngineReply>(&mut stream).await? {
+            Some(EngineReply::Ready {
+                version: ENGINE_PROTO_VERSION,
+            }) => Ok(Self { stream }),
+            Some(EngineReply::Error { message }) => Err(HarnessError::ipc(message)),
+            _ => Err(HarnessError::ipc("unexpected handshake reply")),
+        }
+    }
+
+    pub async fn call(&mut self, cmd: EngineCommand) -> HarnessResult<EngineReply> {
+        write_engine_frame(&mut self.stream, &cmd).await?;
+        read_engine_frame(&mut self.stream)
+            .await?
+            .ok_or_else(|| HarnessError::ipc("engine closed connection"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +331,45 @@ mod tests {
         assert!(constant_time_eq(b"secret-token", b"secret-token"));
         assert!(!constant_time_eq(b"secret-token", b"secret-tokeN"));
         assert!(!constant_time_eq(b"short", b"longer"));
+    }
+
+    #[test]
+    fn native_engine_flag_is_opt_in() {
+        assert!(native_engine_flag(Some("1")));
+        assert!(native_engine_flag(Some(" ON ")));
+        assert!(native_engine_flag(Some("true")));
+        assert!(!native_engine_flag(Some("0")));
+        assert!(!native_engine_flag(Some("")));
+        assert!(!native_engine_flag(None));
+    }
+
+    #[test]
+    fn generate_carries_json_schema_constraint_and_old_tokenize_frames_still_decode() {
+        let cmd = EngineCommand::Generate {
+            seq_id: 7,
+            sampling: SamplingParams::default(),
+            max_tokens: 64,
+            stop: vec!["</s>".into()],
+            constraint: Some(EngineConstraint::JsonSchema {
+                schema: serde_json::json!({"type": "object"}),
+            }),
+        };
+        let wire = serde_json::to_value(&cmd).expect("json");
+        assert_eq!(wire["cmd"], "generate");
+        assert_eq!(wire["constraint"]["kind"], "json_schema");
+        assert_eq!(wire["constraint"]["schema"]["type"], "object");
+        let back: EngineCommand = serde_json::from_value(wire).expect("decode");
+        assert_eq!(back, cmd);
+        let legacy: EngineCommand =
+            serde_json::from_str(r#"{"cmd":"tokenize","text":"hi","add_special":true}"#)
+                .expect("legacy tokenize");
+        assert_eq!(
+            legacy,
+            EngineCommand::Tokenize {
+                text: "hi".into(),
+                add_special: true,
+                parse_special: false,
+            }
+        );
     }
 }
