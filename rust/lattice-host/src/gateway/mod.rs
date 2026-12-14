@@ -27,7 +27,7 @@ use std::time::Instant;
 
 use axum::routing::get;
 use axum::Router;
-use lattice_jobs::Scheduler;
+use lattice_ingest::jobs::Scheduler;
 use tokio::net::TcpListener;
 
 use lattice_supervisor::{

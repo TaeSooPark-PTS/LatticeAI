@@ -333,7 +333,7 @@ mod tests {
             ),
             (
                 "R2",
-                "rust/lattice-platform/src/toolsurface/mod.rs",
+                "rust/lattice-platform-agent/src/toolsurface/mod.rs",
                 "let bin = \"llama-server\";",
             ),
             (
@@ -348,7 +348,7 @@ mod tests {
             ),
             (
                 "R8",
-                "rust/lattice-platform/src/toolsurface/mcp.rs",
+                "rust/lattice-platform-agent/src/toolsurface/mcp.rs",
                 "axum::serve(listener, app).await",
             ),
         ] {

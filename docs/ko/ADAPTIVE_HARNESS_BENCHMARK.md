@@ -150,7 +150,7 @@ cargo test --manifest-path rust/Cargo.toml -p lattice-agent --test adaptive_harn
 배치마다 슬롯 4개와 `--cache-ram 0`으로 로컬 엔진을 새로 시작합니다. 각 과제의 두 번째 JSON 실행 호출부터 캐시 토큰 수를 캐시 토큰과 새로 평가한 토큰 수의 합으로 나눕니다. 가이드형 세부 호출과 검증 호출은 이 지표에서 제외하며 웜 실행이 없는 과제는 null로 표시합니다. 문자 접두사 비율은 채팅 템플릿을 적용하기 전 메시지로 계산합니다. `adaptive` 또는 `standard`에 `legacy`, `stable`(제품 기본값), `replay`(이전 사용자 지시문과 짧은 모델 응답 보존)를 조합합니다. 답할 수 있는 과제는 개별 조건을 충족하고 `DONE`으로 끝나야 통과합니다. 답을 찾을 수 없는 과제는 필수 지식 검색 후 `NEEDS_REVIEW`로 끝나도 통과할 수 있습니다.
 
 ```sh
-cargo build --release --manifest-path rust/Cargo.toml -p lattice-host --example harness_bench
+cargo build --release --manifest-path rust/Cargo.toml -p lattice-bench --example harness_bench
 python3 scripts/benchmark_adaptive_harness.py --llama-server <llama-server 경로> \
   --gguf <모델.gguf> --model-id <이름> --arms adaptive:legacy,adaptive:stable,adaptive:replay
 ```

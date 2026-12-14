@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use lattice_engine_sys::{
+use crate::sys::{
     LlamaContext, LlamaContextConfig, LlamaError, LlamaModel, LlamaModelConfig, LlamaRuntime,
     PINNED_LLAMA_BUILD,
 };
@@ -107,7 +107,11 @@ mod tests {
 
     #[test]
     fn pinned_build_matches_manifest() {
-        assert_eq!(NativeLlamaEngine::pinned_build(), 9270);
+        let manifest: serde_json::Value = serde_json::from_str(include_str!(
+            "../../lattice-backends/data/llama_server_pin.json"
+        ))
+        .expect("valid llama.cpp pin");
+        assert_eq!(manifest["build"], NativeLlamaEngine::pinned_build());
     }
 
     #[cfg(not(feature = "native-llama"))]

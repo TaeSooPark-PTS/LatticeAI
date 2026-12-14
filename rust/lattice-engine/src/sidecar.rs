@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use lattice_engine_sys::LlamaModel;
+use crate::sys::LlamaModel;
 use lattice_harness_api::{HarnessError, HarnessResult};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};

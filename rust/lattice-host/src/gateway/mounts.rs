@@ -5,8 +5,8 @@ use axum::Router;
 use lattice_agent::surface::looproutes::LoopConfig;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_governance_core::proposals::ProposalStore;
+use lattice_ingest::jobs::{parse_flag, Scheduler, SchedulerConfig};
 use lattice_ingest::IngestApiConfig;
-use lattice_jobs::{parse_flag, Scheduler, SchedulerConfig};
 
 pub const AGENT_ROOT_ENV: &str = "LATTICEAI_AGENT_ROOT";
 
@@ -135,7 +135,7 @@ pub fn native_router_parts(
         router = router.merge(mounted);
     }
     if let Some(scheduler) = jobs {
-        router = router.merge(lattice_jobs::router(scheduler));
+        router = router.merge(lattice_ingest::jobs::router(scheduler));
     }
     router
 }

@@ -89,8 +89,8 @@ pub const TABLES: &[TableOwnership] = &[
         file: GRAPH_DB,
         table: "vector_jobs",
         owner: Owner::RustPlatform,
-        written_by: "lattice-jobs/src/queue.rs",
-        note: "enqueued by GraphWriter; drained natively by lattice_jobs::index_api. Python no longer serves /api/index/drain",
+        written_by: "lattice-ingest/src/jobs/queue.rs",
+        note: "enqueued by GraphWriter; drained natively by lattice_ingest::jobs::index_api. Python no longer serves /api/index/drain",
     },
     TableOwnership {
         file: GRAPH_DB,
@@ -321,12 +321,12 @@ pub mod state_files {
         StateStore {
             name: HOOKS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform/src/governance/hooks/store.rs",
+            written_by: "lattice-platform-agent/src/governance/hooks/store.rs",
         },
         StateStore {
             name: HOOKS_RUNS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform/src/governance/hooks/store.rs",
+            written_by: "lattice-platform-agent/src/governance/hooks/store.rs",
         },
         StateStore {
             name: PERMISSION_QUEUE,
@@ -341,12 +341,12 @@ pub mod state_files {
         StateStore {
             name: AGENT_REGISTRY,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-tools/src/toolsurface/agent_registry.rs",
+            written_by: "lattice-platform-agent/src/toolsurface/agent_registry.rs",
         },
         StateStore {
             name: CUSTOM_MCPS,
             owner: Owner::RustPlatform,
-            written_by: "lattice-platform-tools/src/toolsurface/mcp.rs",
+            written_by: "lattice-platform-agent/src/toolsurface/mcp.rs",
         },
         StateStore {
             name: FUNNEL_METRICS,

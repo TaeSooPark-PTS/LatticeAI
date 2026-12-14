@@ -129,7 +129,7 @@
 
 Contract tests: `tests/vscode-extension.test.cjs`,
 `tests/browser-extension.test.cjs`, `rust/lattice-host/tests/cli_subcommands.rs`,
-and `rust/lattice-platform/tests/mcp_streamable.rs`. Every test asserts exact
+and `rust/lattice-platform-agent/tests/mcp_streamable.rs`. Every test asserts exact
 host payload shapes and verifies that clients never recompute server verdicts.
 
 ### Folder watch controls

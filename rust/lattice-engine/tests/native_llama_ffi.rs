@@ -6,7 +6,7 @@ mod native_tests {
     use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
     use lattice_engine::protocol::{EngineCommand, EngineReply};
     use lattice_engine::sidecar::{serve_stream_with_native, EngineClient};
-    use lattice_engine_sys::{LlamaContextConfig, LlamaModelConfig};
+    use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
     use lattice_harness_api::model::SamplingParams;
 
     fn assets_required() -> bool {

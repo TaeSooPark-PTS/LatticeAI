@@ -21,7 +21,7 @@ Prioritize local models, graph-backed workflows, security and modular runtime an
   hidden effects, duplicated logic, cycles and tight coupling.
 - Prefer moving existing code. Preserve behavior and public APIs unless the task
   requires changes. Remove dead code and obsolete compatibility layers when safe.
-- Read the owning `mod.rs` before adding files. Consult the [agent](rust/lattice-agent/ARCHITECTURE.md) and [platform](rust/lattice-platform/ARCHITECTURE.md)
+- Read the owning `mod.rs` before adding files. Consult the [agent](rust/lattice-agent/ARCHITECTURE.md) and [platform](rust/lattice-platform-agent/ARCHITECTURE.md)
   maps, [development guide](docs/DEVELOPMENT.md) and [roadmap](docs/ROADMAP.md).
 - In `lattice-agent`, use `kernel`, `tools`, `surface` and `prompts` by responsibility. Keep write sanitization in `lattice-content`.
 - Keep knowledge routes in `lattice-platform-knowledge`, membership and review storage in `lattice-platform-state`,

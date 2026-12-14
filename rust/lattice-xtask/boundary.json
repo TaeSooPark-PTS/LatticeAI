@@ -14,7 +14,7 @@
       "allowed_prefixes": [
         "rust/lattice-backends/src/",
         "rust/lattice-inference/src/",
-        "rust/lattice-perf/src/perf/",
+        "rust/lattice-bench/src/perf/",
         "rust/lattice-host/src/gateway/proxy/"
       ],
       "warn_only_prefixes": []
@@ -32,7 +32,7 @@
         "rust/lattice-inference/src/",
         "rust/lattice-host/src/supervisor/",
         "rust/lattice-supervisor/src/",
-        "rust/lattice-perf/src/perf/"
+        "rust/lattice-bench/src/perf/"
       ],
       "warn_only_prefixes": []
     },
@@ -77,7 +77,7 @@
         "rust/lattice-inference/src/",
         "rust/lattice-auth/src/",
         "rust/lattice-ingest/src/",
-        "rust/lattice-perf/src/perf/"
+        "rust/lattice-bench/src/perf/"
       ],
       "warn_only_prefixes": []
     },

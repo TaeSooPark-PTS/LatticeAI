@@ -51,7 +51,7 @@ pub struct DesktopBackend {
     gateway_lifecycle: tokio::sync::Mutex<()>,
     restart_lock: tokio::sync::Mutex<()>,
     gateway: Mutex<Option<RunningGateway>>,
-    jobs: Mutex<Option<Arc<lattice_jobs::Scheduler>>>,
+    jobs: Mutex<Option<Arc<lattice_ingest::jobs::Scheduler>>>,
     gateway_error: Mutex<Option<String>>,
     access_token: Mutex<Option<String>>,
     discovery: Option<std::path::PathBuf>,

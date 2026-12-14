@@ -12,7 +12,7 @@ tracks genuine remaining engineering gaps sourced from
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release
 notes in [`docs/releases/README.md`](releases/README.md). Crate ownership maps
 live in [`rust/lattice-agent/ARCHITECTURE.md`](../rust/lattice-agent/ARCHITECTURE.md)
-and [`rust/lattice-platform/ARCHITECTURE.md`](../rust/lattice-platform/ARCHITECTURE.md);
+and [`rust/lattice-platform-agent/ARCHITECTURE.md`](../rust/lattice-platform-agent/ARCHITECTURE.md);
 the contributor guide is [`docs/DEVELOPMENT.md`](DEVELOPMENT.md).
 
 Difficulty: **S** one focused change · **M** a vertical slice · **L** a

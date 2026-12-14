@@ -18,7 +18,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 명시적 인터페이스, 의존성 주입, 런타임 컨텍스트, 설정 객체와 레지스트리 기반 호출을 우선합니다.
 - 담당 범위가 분명하고 테스트하기 쉬운 작은 모듈을 조합합니다. 가변 전역 상태, 숨은 부작용, 중복 로직, 순환 의존과 강한 결합을 피합니다.
 - 기존 코드를 옮기는 방식을 우선합니다. 작업상 필요한 변경 외에는 동작과 공개 API를 유지하고 안전할 때 미사용 코드와 낡은 호환 계층을 제거합니다.
-- 파일을 추가하기 전에 담당 `mod.rs`를 읽습니다. [에이전트](../../rust/lattice-agent/ARCHITECTURE.md)와 [플랫폼](../../rust/lattice-platform/ARCHITECTURE.md)
+- 파일을 추가하기 전에 담당 `mod.rs`를 읽습니다. [에이전트](../../rust/lattice-agent/ARCHITECTURE.md)와 [플랫폼](../../rust/lattice-platform-agent/ARCHITECTURE.md)
   지도, [개발 안내](DEVELOPMENT.md), [로드맵](ROADMAP.md)을 참고합니다.
 - `lattice-agent`에서는 역할에 따라 `kernel`, `tools`, `surface`, `prompts`를 사용합니다. 쓰기 내용 정제는 `lattice-content`에서 처리합니다.
 - 지식 라우트는 `lattice-platform-knowledge`, 구성원과 검토 저장소는 `lattice-platform-state`, 작업

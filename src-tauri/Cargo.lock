@@ -2865,7 +2865,7 @@ version = "15.8.0"
 dependencies = [
  "lattice-auth",
  "lattice-host",
- "lattice-jobs",
+ "lattice-ingest",
  "lattice-supervisor",
  "plist",
  "reqwest",
@@ -3249,13 +3249,11 @@ dependencies = [
  "lattice-ingest",
  "lattice-ipc",
  "lattice-ipc-proto",
- "lattice-jobs",
  "lattice-memory",
- "lattice-platform",
+ "lattice-platform-agent",
  "lattice-platform-core",
  "lattice-platform-knowledge",
  "lattice-platform-state",
- "lattice-platform-tools",
  "lattice-pycompat",
  "lattice-rag",
  "lattice-resource",
@@ -3311,6 +3309,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tracing",
  "zip",
@@ -3370,27 +3369,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-jobs"
-version = "15.8.0"
-dependencies = [
- "axum",
- "lattice-auth",
- "lattice-base",
- "lattice-core",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-resource",
- "lattice-store",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "lattice-memory"
 version = "15.8.0"
 dependencies = [
@@ -3412,17 +3390,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-platform"
+name = "lattice-platform-agent"
 version = "15.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "futures-core",
+ "getrandom 0.4.3",
  "lattice-agent",
  "lattice-agent-parse",
  "lattice-audit",
  "lattice-auth",
  "lattice-base",
+ "lattice-code-grammar",
+ "lattice-content",
  "lattice-core",
  "lattice-governance-core",
  "lattice-harness-api",
@@ -3431,6 +3412,7 @@ dependencies = [
  "lattice-pycompat",
  "lattice-render",
  "lattice-resource",
+ "lattice-retrieval-engine",
  "lattice-store",
  "reqwest",
  "rusqlite",
@@ -3519,34 +3501,6 @@ dependencies = [
  "serde_json",
  "tracing",
  "zip",
-]
-
-[[package]]
-name = "lattice-platform-tools"
-version = "15.8.0"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "futures-core",
- "getrandom 0.4.3",
- "lattice-agent",
- "lattice-auth",
- "lattice-base",
- "lattice-code-grammar",
- "lattice-content",
- "lattice-core",
- "lattice-harness-api",
- "lattice-inference",
- "lattice-platform-state",
- "lattice-pycompat",
- "lattice-render",
- "lattice-resource",
- "lattice-retrieval-engine",
- "lattice-store",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
 ]
 
 [[package]]

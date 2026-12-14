@@ -6,8 +6,8 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_core::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_inference::worker::WorkerSeamClient;
-use lattice_platform::governance::hooks::{HooksStore, NativeHookSink};
-use lattice_platform::governance::workflow_designer::{
+use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
+use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
 };
 use lattice_store::{RuntimeConfig, Store};

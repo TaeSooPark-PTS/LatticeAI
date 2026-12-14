@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod browser_api;
+pub mod jobs;
 pub mod local_files_api;
 pub mod worker;
 

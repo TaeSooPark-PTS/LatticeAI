@@ -2,8 +2,11 @@ use std::sync::Arc;
 
 use axum::Router;
 use lattice_auth::WorkspaceResolver;
-use lattice_platform::governance::{
+use lattice_platform_agent::governance::{
     automation, change_proposals, hooks, review_queue, workflow_designer,
+};
+use lattice_platform_agent::toolsurface::{
+    agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
 };
 use lattice_platform_core::adminops::{admin, funnel_metrics, security_dashboard};
 use lattice_platform_core::modelops::{models_catalog, setup};
@@ -18,9 +21,6 @@ use lattice_platform_core::workspaceos::{
     features, invitations, permission_mode, permissions, project_sessions, realtime, workspace,
 };
 use lattice_platform_knowledge::{network, network_boundary, portability, voice};
-use lattice_platform_tools::toolsurface::{
-    agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
-};
 
 use super::onedoor::OneDoorState;
 use super::scopes::WorkspaceScopes;
@@ -155,7 +155,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
             "ingest::local_files",
             lattice_ingest::local_files_api::MOUNTED,
         ),
-        ("jobs::index", lattice_jobs::index_api::MOUNTED),
+        ("jobs::index", lattice_ingest::jobs::index_api::MOUNTED),
         ("chat", lattice_chat::MOUNTED),
     ]
 }
@@ -410,7 +410,7 @@ fn knowledge_router_with_files(
     );
 
     let index = Arc::new(
-        lattice_jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
+        lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
             .with_text_models(state.text_models.clone()),
     );
@@ -461,7 +461,7 @@ fn knowledge_router_with_files(
             lattice_ingest::browser_api::BrowserState::new(auth(), state.config.clone())
                 .with_text_models(state.text_models.clone()),
         )))
-        .merge(lattice_jobs::index_api::router(index))
+        .merge(lattice_ingest::jobs::index_api::router(index))
         .merge(lattice_chat::router(chat))
 }
 

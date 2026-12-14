@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 1. **자료 추가.** `lattice-ingest`가 가져오기 요청을 받아 파일 형식(`.hwpx`·`.hwp` 5.0 포함)을 감지하고 워크스페이스 범위를 확인합니다. `lattice-ingest-core`는 최대 4,000,000자까지 문서를 전체 파싱(`native_parse_full`, 순수 Rust OWPML `.hwpx`·OLE2/CFB `.hwp` 5.0 파서와 37개 확장자 32 MB 폴더 감시 상한 포함)해 출처 위치를 가진 청크를 만들고, 다시 가져올 때 바뀌지 않은 청크를 재사용합니다. 그래프 쓰기는 `lattice-core`의 단일 라이터 `GraphWriter`를 거칩니다.
-2. **검색.** `lattice-retrieval-engine`이 로컬에서 BM25F 키워드 검색을 처리하며 벡터·하이브리드·시간 순위·재순위·근거 검증·문맥 조립 엔진을 함께 가집니다. `lattice-retrieval`은 그 위에서 HTTP 표면을 제공합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice-jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
+2. **검색.** `lattice-retrieval-engine`이 로컬에서 BM25F 키워드 검색을 처리하며 벡터·하이브리드·시간 순위·재순위·근거 검증·문맥 조립 엔진을 함께 가집니다. `lattice-retrieval`은 그 위에서 HTTP 표면을 제공합니다. 하이브리드 검색에는 임베딩과 그래프 관계도 쓰입니다. `lattice_ingest::jobs`가 백그라운드 임베딩 큐를 처리하고, 네이티브 HNSW가 벡터를 찾습니다. Global GraphRAG는 넓은 범위의 질문에 그래프 커뮤니티를 검색합니다.
 3. **질문.** `lattice-chat`이 문맥을 찾고 설정된 모델로 답변을 생성합니다. 근거 검사는 답변의 주장과 출처를 대조합니다. 화면에 표시된 인용을 열면 근거를 확인할 수 있습니다.
 
 ## 수정할 코드 찾기
@@ -42,14 +42,14 @@ flowchart LR
 | 문서 파싱, 청크 분할, 폴더 감시와 증분 동기화 | [`lattice-ingest-core`](../../rust/lattice-ingest-core/) |
 | 검색 엔진: BM25F, 네이티브 HNSW, 벡터, 하이브리드, 시간 순위, 재순위, 근거 검증, 문맥 조립 | [`lattice-retrieval-engine`](../../rust/lattice-retrieval-engine/) |
 | 검색·기억·브레인·지식 그래프 HTTP 표면, RAG 평가, 대화 | [`lattice-retrieval`](../../rust/lattice-retrieval/) · [`lattice-chat`](../../rust/lattice-chat/) |
-| 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice-jobs`](../../rust/lattice-jobs/) |
+| 그래프 쓰기, 저장소, 인덱싱 작업 | [`lattice-core`](../../rust/lattice-core/) · [`lattice_ingest::jobs`](../../rust/lattice-ingest/src/jobs/) |
 | 에이전트 실행과 중단 후 재개 가능한 워크플로우 | [`lattice-agent` 구조](crates/lattice-agent-ARCHITECTURE.md) |
 | 하네스 계약, 추론 관문, 실행 조율 | [`lattice-harness-api`](../../rust/lattice-harness-api/) · [`lattice-harness`](../../rust/lattice-harness/) |
 | 네이티브 엔진 사이드카 프로토콜, 시퀀스, 샘플러, 전문가 캐시 | [`lattice-engine`](../../rust/lattice-engine/) |
 | 메모리 원장, 압력 사다리, CPU 거버너, 엔진 슬롯 | [`lattice-resource`](../../rust/lattice-resource/) |
 | 큰 크레이트에서 분리한 공용 기반 | [`lattice-base`](../../rust/lattice-base/) · [`lattice-store`](../../rust/lattice-store/) · [`lattice-inference`](../../rust/lattice-inference/) · [`lattice-ipc-proto`](../../rust/lattice-ipc-proto/) · [`lattice-content`](../../rust/lattice-content/) · [`lattice-governance-core`](../../rust/lattice-governance-core/) · [`lattice-audit`](../../rust/lattice-audit/) · [`lattice-code-grammar`](../../rust/lattice-code-grammar/) |
 | ONNX 모델, 샌드박스, 네이티브 컴퓨터 조작, 역할 통신 | [`lattice-rag`](../../rust/lattice-rag/) · [`lattice-sandbox`](../../rust/lattice-sandbox/) · [`lattice-computer`](../../rust/lattice-computer/) · [`lattice-ipc`](../../rust/lattice-ipc/) |
-| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform` 구조](crates/lattice-platform-ARCHITECTURE.md) · 워크스페이스·관리 라우트는 [`lattice-platform-core`](../../rust/lattice-platform-core/), 아카이브·공유는 [`lattice-platform-knowledge`](../../rust/lattice-platform-knowledge/), 공용 상태는 [`lattice-platform-state`](../../rust/lattice-platform-state/) |
+| 워크스페이스 기능, 변경 제안, 도구, 모델 설정 | [`lattice-platform-agent` 구조](crates/lattice-platform-agent-ARCHITECTURE.md) · 워크스페이스·관리 라우트는 [`lattice-platform-core`](../../rust/lattice-platform-core/), 아카이브·공유는 [`lattice-platform-knowledge`](../../rust/lattice-platform-knowledge/), 공용 상태는 [`lattice-platform-state`](../../rust/lattice-platform-state/) |
 | 하드웨어 정보와 결정적 벤치 | [`lattice-sys`](../../rust/lattice-sys/) · [`lattice-bench`](../../rust/lattice-bench/) |
 | 인증과 문서 내보내기 | [`lattice-auth`](../../rust/lattice-auth/) · [`lattice-render`](../../rust/lattice-render/) |
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`latticeai/services`](../../rust/lattice-backends/src/runtime/) |

@@ -91,7 +91,7 @@
 
 - **Telegram 봇**: Python 봇 어댑터와 함께 은퇴했다. 호스트는 관리자 준비 점검이 보고하는 기본 꺼짐 플래그 `LATTICEAI_ENABLE_TELEGRAM`만 남기며, 토큰만으로는 봇이 시작되지 않는다.
 
-계약 테스트: `tests/vscode-extension.test.cjs`, `tests/browser-extension.test.cjs`, `rust/lattice-host/tests/cli_subcommands.rs`, `rust/lattice-platform/tests/mcp_streamable.rs`. 전부 호스트 페이로드 모양 그대로 검증하며, 클라이언트가 서버 판정을 재계산하지 않는지도 함께 고정한다.
+계약 테스트: `tests/vscode-extension.test.cjs`, `tests/browser-extension.test.cjs`, `rust/lattice-host/tests/cli_subcommands.rs`, `rust/lattice-platform-agent/tests/mcp_streamable.rs`. 전부 호스트 페이로드 모양 그대로 검증하며, 클라이언트가 서버 판정을 재계산하지 않는지도 함께 고정한다.
 
 ### 폴더 감시 제어
 

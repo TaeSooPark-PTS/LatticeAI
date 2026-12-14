@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
 use lattice_engine::sidecar::{serve_stream, serve_stream_with_native};
-use lattice_engine_sys::{LlamaContextConfig, LlamaModelConfig};
+use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
 
 #[tokio::main]
 async fn main() {

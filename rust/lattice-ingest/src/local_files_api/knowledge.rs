@@ -145,7 +145,7 @@ pub(super) async fn health(
             if let Some(object) = payload.as_object_mut() {
                 object.insert(
                     "vector_freshness_global".into(),
-                    json!({"status": "unavailable", "detail": "index status lives on lattice-jobs", "pending_items": 0, "total_items": 0}),
+                    json!({"status": "unavailable", "detail": "index status is provided by the indexing scheduler", "pending_items": 0, "total_items": 0}),
                 );
             }
             ok(&payload)

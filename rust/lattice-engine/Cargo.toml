@@ -11,11 +11,10 @@ path = "src/bin/lattice-engine.rs"
 
 [features]
 default = []
-native-llama = ["lattice-engine-sys/native-llama"]
+native-llama = ["dep:bindgen"]
 
 [dependencies]
 lattice-base = { workspace = true }
-lattice-engine-sys = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-resource = { workspace = true }
@@ -23,6 +22,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
+
+[build-dependencies]
+bindgen = { version = "=0.72.1", optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

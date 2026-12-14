@@ -101,7 +101,7 @@ fn first_line(text: &str) -> String {
 
 impl ToolCatalog for PlatformCatalog {
     fn entries(&self) -> Vec<CatalogEntry> {
-        let mut entries: Vec<CatalogEntry> = lattice_platform_tools::toolsurface::mcp::NATIVE_TOOLS
+        let mut entries: Vec<CatalogEntry> = lattice_platform_agent::toolsurface::mcp::NATIVE_TOOLS
             .iter()
             .filter(|tool| MCP_TOOLS.iter().any(|(name, _, _)| *name == tool.name))
             .map(|tool| {
@@ -142,7 +142,7 @@ impl ToolCatalog for PlatformCatalog {
             let Some(skill_name) = name.strip_prefix(lattice_agent::tools::catalog::SKILL_PREFIX)
             else {
                 let identity = identity_from_scope(scope);
-                return match lattice_platform_tools::toolsurface::mcp::dispatch_for_agent(
+                return match lattice_platform_agent::toolsurface::mcp::dispatch_for_agent(
                     None,
                     &self.skills_dir,
                     &identity,
@@ -182,7 +182,7 @@ impl ToolCatalog for PlatformCatalog {
 }
 
 pub fn skills_dir_for(auth: Arc<lattice_auth::AuthState>, data_dir: &Path) -> PathBuf {
-    lattice_platform_tools::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
+    lattice_platform_agent::toolsurface::mcp::McpState::new(auth, data_dir).skills_dir
 }
 
 #[cfg(test)]

@@ -29,7 +29,7 @@ flowchart LR
 ```
 
 1. **Add a source.** `lattice-ingest` accepts the import, sniffs file formats (including `.hwpx` and `.hwp` 5.0), and checks workspace scope. `lattice-ingest-core` parses full-length documents up to 4,000,000 characters (`native_parse_full`, including pure-Rust OWPML `.hwpx` and OLE2/CFB `.hwp` 5.0 parsers and a 32 MB folder-watch limit across 37 extensions), produces chunks with source locations, and reuses unchanged chunks on repeat imports. Graph writes go through the single-writer `GraphWriter` in `lattice-core`.
-2. **Find it.** `lattice-retrieval-engine` answers a keyword query with BM25F locally and holds the vector, hybrid, temporal, reranking, grounding, and context-assembly engines; `lattice-retrieval` serves the HTTP surfaces on top of it. Hybrid search can also use embeddings and graph relationships. `lattice-jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
+2. **Find it.** `lattice-retrieval-engine` answers a keyword query with BM25F locally and holds the vector, hybrid, temporal, reranking, grounding, and context-assembly engines; `lattice-retrieval` serves the HTTP surfaces on top of it. Hybrid search can also use embeddings and graph relationships. `lattice_ingest::jobs` drains the background embedding queue. Native HNSW handles vector lookup, and Global GraphRAG searches graph communities for broader questions.
 3. **Ask about it.** `lattice-chat` retrieves context and generates an answer through the configured model. Grounding checks evaluate claims against sources. The UI displays citations so the reader can inspect the evidence.
 
 ## Where to change code
@@ -42,14 +42,14 @@ flowchart LR
 | Parsing, chunking, folder watching, and incremental sync | [`lattice-ingest-core`](rust/lattice-ingest-core/) |
 | Search engines: BM25F, native HNSW, vector, hybrid, temporal ranking, reranking, grounding, context assembly | [`lattice-retrieval-engine`](rust/lattice-retrieval-engine/) |
 | Search, memory, brain, and knowledge-graph HTTP surfaces, RAG evaluation, and chat | [`lattice-retrieval`](rust/lattice-retrieval/) · [`lattice-chat`](rust/lattice-chat/) |
-| Graph writes, storage, or indexing jobs | [`lattice-core`](rust/lattice-core/) · [`lattice-jobs`](rust/lattice-jobs/) |
+| Graph writes, storage, or indexing jobs | [`lattice-core`](rust/lattice-core/) · [`lattice_ingest::jobs`](rust/lattice-ingest/src/jobs/) |
 | Agent execution and durable workflows | [`lattice-agent` map](rust/lattice-agent/ARCHITECTURE.md) |
 | Harness contracts, the inference gateway, and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |
 | Native engine sidecar protocol, sequences, sampler, and expert cache | [`lattice-engine`](rust/lattice-engine/) |
 | Memory ledger, pressure ladder, CPU governor, and engine slots | [`lattice-resource`](rust/lattice-resource/) |
 | Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-store`](rust/lattice-store/) · [`lattice-inference`](rust/lattice-inference/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-content`](rust/lattice-content/) · [`lattice-governance-core`](rust/lattice-governance-core/) · [`lattice-audit`](rust/lattice-audit/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
-| Workspace features, proposals, tools, or model setup | [`lattice-platform` map](rust/lattice-platform/ARCHITECTURE.md) · workspace and admin routes in [`lattice-platform-core`](rust/lattice-platform-core/), archives and sharing in [`lattice-platform-knowledge`](rust/lattice-platform-knowledge/), shared state in [`lattice-platform-state`](rust/lattice-platform-state/) |
+| Workspace features, proposals, tools, or model setup | [`lattice-platform-agent` map](rust/lattice-platform-agent/ARCHITECTURE.md) · workspace and admin routes in [`lattice-platform-core`](rust/lattice-platform-core/), archives and sharing in [`lattice-platform-knowledge`](rust/lattice-platform-knowledge/), shared state in [`lattice-platform-state`](rust/lattice-platform-state/) |
 | Hardware facts or deterministic benchmarks | [`lattice-sys`](rust/lattice-sys/) · [`lattice-bench`](rust/lattice-bench/) |
 | Authentication or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](rust/lattice-backends/src/runtime/) |

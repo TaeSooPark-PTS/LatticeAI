@@ -150,7 +150,7 @@ The current runner uses the 25 tasks in `datasets/adaptive_harness_v2.json`. All
 Each arm starts a fresh local engine with four slots and `--cache-ram 0`. The runner reports cached tokens divided by cached plus newly evaluated tokens for calls after the first JSON executor call in each task. Guided micro-turns and verification calls do not enter this metric. A task with no warm execution reports null. The separate character-prefix metric measures the messages before chat-template rendering. Select `adaptive` or `standard` and pair it with `legacy`, `stable` (the default product layout), or `replay` (preserve the previous user instruction and short assistant reply). An answerable task must satisfy its checks and finish in `DONE`. The unanswerable task also accepts `NEEDS_REVIEW` with the required knowledge search.
 
 ```sh
-cargo build --release --manifest-path rust/Cargo.toml -p lattice-host --example harness_bench
+cargo build --release --manifest-path rust/Cargo.toml -p lattice-bench --example harness_bench
 python3 scripts/benchmark_adaptive_harness.py --llama-server <path/to/llama-server> \
   --gguf <model.gguf> --model-id <name> --arms adaptive:legacy,adaptive:stable,adaptive:replay
 ```

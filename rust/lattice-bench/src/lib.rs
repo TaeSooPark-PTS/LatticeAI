@@ -1,3 +1,5 @@
+pub mod perf;
+
 use lattice_core::read::NodeRow;
 use lattice_harness_api::context::{ContextCategory, PromptSegment, Stability};
 use lattice_harness_api::model::{ChatMessage, Role};

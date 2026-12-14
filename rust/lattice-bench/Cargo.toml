@@ -11,6 +11,23 @@ lattice-core = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 
+lattice-agent-parse = { workspace = true }
+axum = { workspace = true }
+getrandom = { workspace = true }
+lattice-agent = { workspace = true }
+lattice-backends = { workspace = true }
+lattice-chat = { workspace = true }
+lattice-harness = { workspace = true }
+lattice-host = { workspace = true }
+lattice-retrieval-eval = { workspace = true }
+lattice-sys = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
 [features]
 allocator-mimalloc = ["dep:mimalloc"]
 allocator-jemalloc = ["dep:tikv-jemallocator"]
@@ -23,17 +40,11 @@ optional = true
 tikv-jemallocator = { version = "=0.7.0", optional = true }
 
 [dev-dependencies]
-lattice-agent-parse = { workspace = true }
+lattice-governance-core = { workspace = true }
 lattice-store = { workspace = true }
 criterion = { version = "=0.8.2", default-features = false }
-tokio = { workspace = true }
-lattice-sys = { workspace = true }
-tempfile = { workspace = true }
 gungraun = "=0.20.1"
-lattice-backends = { workspace = true }
-lattice-harness = { workspace = true }
 lattice-ingest-core = { workspace = true }
-serde_json = { workspace = true }
 
 [[example]]
 name = "allocator_mimalloc"
