@@ -20,8 +20,7 @@ pub fn write_file(workspace: &Workspace, args: &Map<String, Value>) -> Result<Va
         ));
     }
     let target = workspace.resolve(&path)?;
-    let (content, _sanitize) =
-        lattice_content::sanitize::sanitize_write_content(&path, &content, "");
+    let (content, _sanitize) = lattice_text::sanitize::sanitize_write_content(&path, &content, "");
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err(ToolError::tool("Content is too large to write."));
     }

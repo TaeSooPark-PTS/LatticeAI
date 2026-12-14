@@ -17,7 +17,7 @@ rusqlite = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-lattice-governance-core = { workspace = true }
+lattice-auth = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints.clippy]

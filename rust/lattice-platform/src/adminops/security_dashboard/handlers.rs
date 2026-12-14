@@ -8,7 +8,7 @@ use crate::{
     adminops::admin::detail_status, adminops::admin::json_ok, adminops::admin::json_status,
     adminops::admin::now_iso, adminops::admin::tz_name,
 };
-use lattice_audit::audit::{build_sensitivity_report, classify_sensitive_message};
+use lattice_auth::audit::{build_sensitivity_report, classify_sensitive_message};
 use lattice_base::redact::{redact_secret_text, redact_structure};
 
 use super::export::utf8_json;

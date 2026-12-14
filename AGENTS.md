@@ -23,7 +23,7 @@ Prioritize local models, graph-backed workflows, security and modular runtime an
   requires changes. Remove dead code and obsolete compatibility layers when safe.
 - Read the owning `mod.rs` before adding files. Consult the [agent](rust/lattice-agent/ARCHITECTURE.md) and [platform](rust/lattice-platform-agent/ARCHITECTURE.md)
   maps, [development guide](docs/DEVELOPMENT.md) and [roadmap](docs/ROADMAP.md).
-- In `lattice-agent`, use `kernel`, `tools`, `surface` and `prompts` by responsibility. Keep write sanitization in `lattice-content`.
+- In `lattice-agent`, use `kernel`, `tools`, `surface` and `prompts` by responsibility. Keep write sanitization in `lattice-text`.
 - Keep knowledge, workspace, admin, model and shell routes together with membership and review storage in agent-free `lattice-platform`.
 - Import from the owning crate. `cargo xtask layers` rejects cross-crate `pub use lattice_*`
   except `lattice_harness_api::API_VERSION` and `lattice_harness_api as api`.
@@ -79,7 +79,7 @@ Only these exceptions are allowed.
   format repairs, corrections, tool outcomes and retries. Return the `loop` summary with every agent response.
 - Keep `kernel/agentloop/verification.rs` fail-closed and covered by crate
   tests. Unverifiable outcomes enter the review queue as `NEEDS_REVIEW`.
-- Share decoding and scoring through direct imports from `lattice-agent-parse` in agent
+- Share decoding and scoring through direct imports from `lattice-text` in agent
   and backend probes. Keep transport, caching and execution in their owning crates.
 - Keep think-block stripping, fence extraction, object slicing, trailing-comma and Python literal repair in
   `parse::action::extract_action_details`. Make every tolerance deterministic and report it in `repairs`.

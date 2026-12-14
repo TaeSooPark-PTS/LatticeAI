@@ -388,7 +388,7 @@ impl Runtime {
                         }
                     });
                 let (cleaned, meta) =
-                    lattice_content::sanitize::sanitize_write_content(&target, content, &request);
+                    lattice_text::sanitize::sanitize_write_content(&target, content, &request);
                 if meta.sanitized {
                     let mut rewritten = args.clone();
                     rewritten.insert("content".into(), json!(cleaned));

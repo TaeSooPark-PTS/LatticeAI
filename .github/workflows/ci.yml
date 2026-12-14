@@ -251,8 +251,8 @@ jobs:
       - name: Test core crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
-          cargo test --doc -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-audit -p lattice-bench -p lattice-content -p lattice-governance-core -p lattice-render -p lattice-resource -p lattice-sys
+          cargo nextest run --no-fail-fast -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-xtask -p lattice-bench -p lattice-text -p lattice-render -p lattice-resource -p lattice-sys
+          cargo test --doc -p lattice-knowledge -p lattice-model-manifest -p lattice-search -p lattice-retrieval -p lattice-ingest -p lattice-ingest-pipeline -p lattice-code-grammar -p lattice-base -p lattice-pycompat -p lattice-store -p lattice-inference -p lattice-auth -p lattice-harness-api -p lattice-harness -p lattice-backends -p lattice-sandbox -p lattice-bench -p lattice-text -p lattice-render -p lattice-resource -p lattice-sys
 
   rust-runtime:
     if: github.event_name != 'schedule'
@@ -282,8 +282,8 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
-          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
+          cargo nextest run --no-fail-fast -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
+          cargo test --doc -p lattice-agent -p lattice-platform -p lattice-platform-agent -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-ipc -p lattice-ipc-proto -p lattice-rag
 
   rust-macos:
     if: github.event_name != 'schedule'

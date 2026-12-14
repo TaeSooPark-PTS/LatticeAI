@@ -47,8 +47,7 @@ pub fn sanitize_write_content(
     if content.trim().is_empty() {
         return (content.to_string(), SanitizeMeta::untouched("empty"));
     }
-    let (content, framed) = match lattice_agent_parse::parse::channel::strip_channel_frames(content)
-    {
+    let (content, framed) = match crate::parse::channel::strip_channel_frames(content) {
         Some(stripped) => (stripped, true),
         None => (content.to_string(), false),
     };

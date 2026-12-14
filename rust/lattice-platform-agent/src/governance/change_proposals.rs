@@ -8,7 +8,7 @@ use lattice_auth::Identity;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
-use lattice_audit::audit as admin;
+use lattice_auth::audit as admin;
 use lattice_base::runtime::sha256_text;
 use lattice_platform::review_queue;
 use lattice_platform::review_queue::{
@@ -29,7 +29,7 @@ const ALREADY_HINT: &str = "이미 처리된 제안입니다. 다시 적용할 �
 
 const REORG_KIND: &str = "folder_reorganization";
 
-const MAX_STAGED_BYTES: usize = lattice_governance_core::proposals::MAX_STAGED_BYTES;
+const MAX_STAGED_BYTES: usize = lattice_auth::governance::proposals::MAX_STAGED_BYTES;
 
 #[derive(Debug)]
 pub enum ProposalConflict {

@@ -3,14 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::AuthState;
 use fancy_regex::Regex;
-use lattice_auth::AuthState;
 use lattice_pycompat::pyjson::OrderedMap;
 use lattice_store::tables::state_files;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{json_from_ordered, now_iso, value_as_string};
 use lattice_base::redact::redact_secrets;
 
 const AUDIT_CAP: usize = 5000;
@@ -128,7 +127,7 @@ pub fn try_append_audit_event(
     }
     let text = lattice_pycompat::pyjson::dumps_indent2(&events)
         .map_err(|e| format!("render audit log: {e}"))?;
-    lattice_auth::atomic::try_write_text(path, &text)
+    crate::atomic::try_write_text(path, &text)
         .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
     if let Some(data_dir) = path.parent() {
         crate::audit_sqlite::record_event(data_dir, &event)?;
@@ -175,7 +174,7 @@ pub fn try_prune_audit_events_before(
     if pruned > 0 {
         let text = lattice_pycompat::pyjson::dumps_indent2(&kept)
             .map_err(|e| format!("render audit log: {e}"))?;
-        lattice_auth::atomic::try_write_text(path, &text)
+        crate::atomic::try_write_text(path, &text)
             .map_err(|e| format!("write audit log {}: {e}", path.display()))?;
     }
     Ok((kept.len(), pruned))
@@ -341,7 +340,7 @@ pub fn build_sensitivity_report(history: &[Value]) -> OrderedMap {
 }
 
 pub fn build_admin_audit_report(
-    users: &lattice_auth::Users,
+    users: &crate::Users,
     auth: &AuthState,
     events: &[Value],
     graph_stats: Option<&Value>,
@@ -816,4 +815,19 @@ fn audit_event_contract(event: &Map<String, Value>) -> Value {
     body.insert("status", json!(event_type));
     body.insert("timestamp", ts);
     json_from_ordered(&body)
+}
+
+fn json_from_ordered(map: &OrderedMap) -> Value {
+    serde_json::to_value(map).unwrap_or(json!({}))
+}
+
+fn value_as_string(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn now_iso() -> String {
+    format!("{}+00:00", lattice_pycompat::pytime::now_iso())
 }

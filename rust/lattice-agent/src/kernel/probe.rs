@@ -7,8 +7,8 @@ use crate::{
     kernel::profile::profile_for_model, kernel::profile::profile_named,
     kernel::profile::PROFILE_OVERRIDE_ENV,
 };
-use lattice_agent_parse::probe::{score_action, verdict_for, ActionScore, ProbeVerdict};
-use lattice_agent_parse::profile::AgentProfile;
+use lattice_text::probe::{score_action, verdict_for, ActionScore, ProbeVerdict};
+use lattice_text::profile::AgentProfile;
 
 pub const PROBE_ENV: &str = "LATTICEAI_AGENT_PROBE";
 
@@ -236,7 +236,7 @@ pub async fn measure(
         })
         .await
         .unwrap_or_default();
-    let menu_ok = lattice_agent_parse::probe::parse_choice(&menu_reply, 3) == Some(MENU_ANSWER);
+    let menu_ok = lattice_text::probe::parse_choice(&menu_reply, 3) == Some(MENU_ANSWER);
     let grounding_reply = worker
         .llm(Completion {
             model_id: Some(model_id),
@@ -265,16 +265,16 @@ pub fn fallback_profile(model_id: Option<&str>) -> AgentProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_agent_parse::profile::{COMPACT, GUIDED, STANDARD};
+    use lattice_text::profile::{COMPACT, GUIDED, STANDARD};
 
     #[test]
     fn the_menu_turn_is_asked_with_the_loops_own_instrument() {
         assert_eq!(MENU_TOKENS, crate::kernel::agentloop::guided::MENU_TOKENS);
         let prefix = crate::prompts::guided::MENU_ANSWER_PREFIX;
         assert!(!prefix.chars().any(|character| character.is_ascii_digit()));
-        assert_eq!(lattice_agent_parse::probe::parse_choice(prefix, 3), None);
+        assert_eq!(lattice_text::probe::parse_choice(prefix, 3), None);
         assert_eq!(
-            lattice_agent_parse::probe::parse_choice(&format!("{prefix}{MENU_ANSWER}"), 3),
+            lattice_text::probe::parse_choice(&format!("{prefix}{MENU_ANSWER}"), 3),
             Some(MENU_ANSWER)
         );
     }

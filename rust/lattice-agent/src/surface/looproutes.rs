@@ -32,7 +32,7 @@ pub struct LoopConfig {
     pub worker_origin: String,
     pub runs_dir: std::path::PathBuf,
     pub client: Option<reqwest::Client>,
-    pub proposals: Option<Arc<dyn lattice_governance_core::proposals::ProposalStore>>,
+    pub proposals: Option<Arc<dyn lattice_auth::governance::proposals::ProposalStore>>,
     pub hooks: Option<Arc<dyn crate::tools::HookSink>>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub pointer: Option<Arc<dyn crate::tools::pointer::PointerActuator>>,
@@ -68,7 +68,7 @@ impl LoopConfig {
 
     pub fn with_proposals(
         mut self,
-        store: Arc<dyn lattice_governance_core::proposals::ProposalStore>,
+        store: Arc<dyn lattice_auth::governance::proposals::ProposalStore>,
     ) -> Self {
         self.proposals = Some(store);
         self

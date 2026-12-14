@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::http::{Method, StatusCode};
 use common::{client, FixedProvider, TestGateway};
-use lattice_governance_core::policy::DefaultPolicyEngine;
+use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_harness::mock::{mock_profile, ScriptedBackend, StaticRouter};
 use lattice_harness_api::ids::{RunId, ToolCallId};
 use lattice_harness_api::model::{ModelBackend, ModelRouter, ModelTier};

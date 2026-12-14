@@ -235,7 +235,7 @@ fn run_command(
     context_json: &str,
     timeout: Duration,
 ) -> Outcome {
-    let argv = match lattice_agent_parse::parse::pyshlex::split(command) {
+    let argv = match lattice_text::parse::pyshlex::split(command) {
         Ok(argv) => argv,
         Err(error) => return Outcome::error(format!("invalid command: {}", error.message())),
     };

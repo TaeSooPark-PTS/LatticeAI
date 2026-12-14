@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 lattice-base = { workspace = true }
-lattice-governance-core = { workspace = true }
+lattice-auth = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-resource = { workspace = true }

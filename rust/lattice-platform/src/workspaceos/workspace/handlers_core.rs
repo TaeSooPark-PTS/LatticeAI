@@ -16,7 +16,7 @@ use crate::adminops::admin::json_from_ordered;
 use crate::modelops::models_catalog;
 use crate::modelops::models_catalog::{fetch_worker_catalog, probe_host, recommend_from_catalog};
 use crate::modelops::setup;
-use lattice_audit::audit::append_audit_event;
+use lattice_auth::audit::append_audit_event;
 
 const STEP: &[reqbody::Field] = &[
     field("step", Kind::RequiredStr),

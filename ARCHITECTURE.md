@@ -47,11 +47,11 @@ flowchart LR
 | Harness contracts, the inference gateway, and execution orchestration | [`lattice-harness-api`](rust/lattice-harness-api/) · [`lattice-harness`](rust/lattice-harness/) |
 | Native engine sidecar protocol, sequences, sampler, and expert cache | [`lattice-engine`](rust/lattice-engine/) |
 | Memory ledger, pressure ladder, CPU governor, and engine slots | [`lattice-resource`](rust/lattice-resource/) |
-| Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-store`](rust/lattice-store/) · [`lattice-inference`](rust/lattice-inference/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-content`](rust/lattice-content/) · [`lattice-governance-core`](rust/lattice-governance-core/) · [`lattice-audit`](rust/lattice-audit/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
+| Shared foundations split out of larger crates | [`lattice-base`](rust/lattice-base/) · [`lattice-store`](rust/lattice-store/) · [`lattice-inference`](rust/lattice-inference/) · [`lattice-ipc-proto`](rust/lattice-ipc-proto/) · [`lattice-text`](rust/lattice-text/) · [`lattice-code-grammar`](rust/lattice-code-grammar/) |
 | ONNX models, sandbox, native computer interaction, or transport | [`lattice-rag`](rust/lattice-rag/) · [`lattice-sandbox`](rust/lattice-sandbox/) · [`lattice-computer`](rust/lattice-computer/) · [`lattice-ipc`](rust/lattice-ipc/) |
 | Workspace features, proposals, tools, or model setup | [`lattice-platform-agent` map](rust/lattice-platform-agent/ARCHITECTURE.md) · [Workspace, admin, archives, sharing and shared state](rust/lattice-platform/) |
 | Hardware facts or deterministic benchmarks | [`lattice-sys`](rust/lattice-sys/) · [`lattice-bench`](rust/lattice-bench/) |
-| Authentication or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
+| Authentication, audit, governance or document export | [`lattice-auth`](rust/lattice-auth/) · [`lattice-render`](rust/lattice-render/) |
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`latticeai/services`](rust/lattice-backends/src/runtime/) |
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 

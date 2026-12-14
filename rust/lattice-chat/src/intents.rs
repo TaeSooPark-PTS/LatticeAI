@@ -5,11 +5,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use fancy_regex::Regex;
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_agent_parse::parse::inference::{infer_file_target, infer_project_manifest};
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_knowledge::graph_write::types::{IngestionRecord, SuppliedVector};
 use lattice_pycompat::pyjson::OrderedMap;
+use lattice_text::parse::inference::{infer_file_target, infer_project_manifest};
 use serde_json::{json, Map, Value};
 
 use crate::contracts::ChatRequest;

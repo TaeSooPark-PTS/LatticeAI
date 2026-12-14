@@ -262,10 +262,10 @@ impl GatewayState {
         self
     }
 
-    fn proposal_store(&self) -> Arc<dyn lattice_governance_core::proposals::ProposalStore> {
+    fn proposal_store(&self) -> Arc<dyn lattice_auth::governance::proposals::ProposalStore> {
         match self.product() {
             Some(product) => Arc::new(product.governance.clone()),
-            None => Arc::new(lattice_governance_core::proposals::JsonProposalStore::from_env()),
+            None => Arc::new(lattice_auth::governance::proposals::JsonProposalStore::from_env()),
         }
     }
 

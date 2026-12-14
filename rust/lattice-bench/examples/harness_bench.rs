@@ -9,9 +9,9 @@ use lattice_agent::seam::worker::WorkerClient;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_agent::tools::vault::scope_root;
 use lattice_agent::tools::{NativeTools, ToolConfig};
-use lattice_agent_parse::profile::STANDARD;
-use lattice_governance_core::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
+use lattice_auth::governance::proposals::{JsonProposalStore, NewReviewItem, ProposalStore};
 use lattice_host::gateway::agent_bind::product_policy_table;
+use lattice_text::profile::STANDARD;
 use serde_json::{json, Value};
 
 #[derive(Debug)]

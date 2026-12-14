@@ -16,11 +16,11 @@ use crate::review_queue::store::{
     create_review_item, load_review_item, transition_approve, ReviewError,
 };
 use crate::review_queue::GovernanceState;
-use lattice_audit::org_policy::{
-    load_org_governance_policy, normalize_tenant_scope, validate_tenant_scope,
-};
 use lattice_auth::http_reply;
 use lattice_auth::http_reply::{detail, json_ok, message_detail, missing_body, parse_json_object};
+use lattice_auth::org_policy::{
+    load_org_governance_policy, normalize_tenant_scope, validate_tenant_scope,
+};
 
 use super::archive::missing_archive;
 use super::archive_tables::array_rows;

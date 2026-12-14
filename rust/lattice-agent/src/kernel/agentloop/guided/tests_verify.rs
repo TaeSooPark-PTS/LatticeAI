@@ -5,7 +5,7 @@ use super::*;
 use crate::kernel::agentloop::harness::harness;
 use crate::kernel::state::AgentState;
 use crate::tools::catalog::{ArgSpec, CatalogEntry, EntryKind};
-use lattice_agent_parse::profile::GUIDED;
+use lattice_text::profile::GUIDED;
 
 #[tokio::test]
 async fn a_write_with_no_body_is_never_dispatched() {

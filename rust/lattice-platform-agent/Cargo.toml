@@ -8,11 +8,9 @@ publish.workspace = true
 [dependencies]
 lattice-code-grammar = { workspace = true }
 lattice-search = { workspace = true }
-lattice-content = { workspace = true }
+lattice-text = { workspace = true }
 getrandom = { workspace = true }
 lattice-pycompat = { workspace = true }
-lattice-governance-core = { workspace = true }
-lattice-agent-parse = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-resource = { workspace = true }
@@ -25,7 +23,6 @@ reqwest = { workspace = true }
 lattice-knowledge = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-platform = { workspace = true }
-lattice-audit = { workspace = true }
 lattice-auth = { workspace = true }
 lattice-agent = { workspace = true }
 lattice-render = { workspace = true }

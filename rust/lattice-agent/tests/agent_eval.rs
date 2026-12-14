@@ -11,7 +11,7 @@ use lattice_agent::kernel::eval::{
 };
 use lattice_agent::kernel::state::{AgentRunContext, AgentState};
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_governance_core::proposals::JsonProposalStore;
+use lattice_auth::governance::proposals::JsonProposalStore;
 use serde_json::json;
 
 fn scratch(name: &str) -> std::path::PathBuf {
@@ -61,9 +61,9 @@ async fn evaluates_cross_model_consistency_repairs_claims_and_safe_aborts() {
         let store = Arc::new(JsonProposalStore::new(dir.join("data")));
         let mut deps = loop_deps_with(&server, ws.clone(), store);
         deps.agent_profile = Some(if profile_name == "compact" {
-            lattice_agent_parse::profile::COMPACT
+            lattice_text::profile::COMPACT
         } else {
-            lattice_agent_parse::profile::STANDARD
+            lattice_text::profile::STANDARD
         });
         let mut runtime = Runtime::new(deps);
         let mut req = loop_request("Create hello.txt");

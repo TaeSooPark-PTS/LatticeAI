@@ -10,7 +10,7 @@ use lattice_inference::worker::WorkerSeamClient;
 use serde_json::{json, Map, Value};
 
 use crate::{adminops::admin::load_chat_history, adminops::admin::today_str};
-use lattice_audit::audit::{
+use lattice_auth::audit::{
     append_audit_event, audit_log_path, classify_sensitive_message, load_audit_log,
 };
 

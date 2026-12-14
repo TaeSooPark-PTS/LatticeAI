@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use lattice_governance_core::policy::PolicyConfig;
+use lattice_auth::governance::policy::PolicyConfig;
 
 pub const HARNESS_ENV: &str = "LATTICEAI_HARNESS";
 pub const LEGACY_INFERENCE_ENV: &str = "LATTICEAI_LEGACY_INFERENCE";

@@ -18,9 +18,7 @@ path = "src/main.rs"
 [dependencies]
 lattice-pycompat = { workspace = true }
 lattice-search = { workspace = true }
-lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }
-lattice-governance-core = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 serde = { workspace = true }
@@ -69,7 +67,7 @@ libc = { workspace = true }
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
-lattice-agent-parse = { workspace = true }
+lattice-text = { workspace = true }
 image = { workspace = true }
 lattice-search = { workspace = true, features = ["eval"] }
 

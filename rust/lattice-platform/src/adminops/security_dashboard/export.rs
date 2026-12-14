@@ -4,7 +4,7 @@ use axum::response::Response;
 use serde_json::{json, Map, Value};
 
 use crate::{adminops::admin::detail_status, adminops::admin::now_iso};
-use lattice_audit::audit::build_sensitivity_report;
+use lattice_auth::audit::build_sensitivity_report;
 use lattice_base::redact::{redact_secret_text, redact_structure};
 
 use super::*;

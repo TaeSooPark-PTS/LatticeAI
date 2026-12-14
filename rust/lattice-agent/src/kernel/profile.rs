@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use fancy_regex::Regex;
 
-use lattice_agent_parse::profile::{AgentProfile, COMPACT, GUIDED, STANDARD};
+use lattice_text::profile::{AgentProfile, COMPACT, GUIDED, STANDARD};
 
 pub const ALL_PROFILES: [AgentProfile; 3] = [STANDARD, COMPACT, GUIDED];
 
@@ -269,9 +269,8 @@ mod tests {
         );
         assert_eq!(EXECUTE_JSON_PREFIX, "{\"thoughts\": \"");
         let completed = format!("{EXECUTE_JSON_PREFIX}note\", \"action\": \"final\"}}");
-        let (action, repairs) =
-            lattice_agent_parse::parse::action::extract_action_details(&completed)
-                .expect("prefilled reply");
+        let (action, repairs) = lattice_text::parse::action::extract_action_details(&completed)
+            .expect("prefilled reply");
         assert_eq!(action["action"], "final");
         assert_eq!(repairs, Vec::<String>::new());
     }

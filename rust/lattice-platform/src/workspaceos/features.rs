@@ -17,7 +17,7 @@ use crate::adminops::admin;
 use crate::{
     adminops::admin::json_ok, adminops::admin::language_from, adminops::admin::message_error,
 };
-use lattice_audit::audit::{append_audit_event, audit_log_path};
+use lattice_auth::audit::{append_audit_event, audit_log_path};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/api/features"),

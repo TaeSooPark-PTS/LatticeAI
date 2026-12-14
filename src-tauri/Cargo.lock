@@ -2830,17 +2830,15 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "getrandom 0.4.3",
- "lattice-agent-parse",
  "lattice-auth",
  "lattice-base",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-pycompat",
  "lattice-render",
  "lattice-resource",
  "lattice-store",
+ "lattice-text",
  "libc",
  "reqwest",
  "serde",
@@ -2848,15 +2846,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "lattice-agent-parse"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-pycompat",
- "serde_json",
 ]
 
 [[package]]
@@ -2882,32 +2871,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-audit"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-auth",
- "lattice-base",
- "lattice-knowledge",
- "lattice-pycompat",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tracing",
-]
-
-[[package]]
 name = "lattice-auth"
 version = "15.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "fancy-regex 0.20.2",
  "getrandom 0.4.3",
  "lattice-base",
+ "lattice-harness-api",
  "lattice-pycompat",
  "lattice-store",
+ "rusqlite",
  "scrypt",
  "serde",
  "serde_json",
@@ -2927,13 +2902,13 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "image",
- "lattice-agent-parse",
  "lattice-base",
  "lattice-harness-api",
  "lattice-knowledge",
  "lattice-model-manifest",
  "lattice-resource",
  "lattice-sys",
+ "lattice-text",
  "pdfium-render",
  "reqwest",
  "serde",
@@ -2965,11 +2940,8 @@ dependencies = [
  "fancy-regex 0.20.2",
  "futures-core",
  "lattice-agent",
- "lattice-agent-parse",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-content",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
@@ -2979,6 +2951,7 @@ dependencies = [
  "lattice-resource",
  "lattice-search",
  "lattice-store",
+ "lattice-text",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3023,27 +2996,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-content"
-version = "15.8.0"
-dependencies = [
- "fancy-regex 0.20.2",
- "lattice-agent-parse",
- "lattice-pycompat",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lattice-governance-core"
-version = "15.8.0"
-dependencies = [
- "lattice-harness-api",
- "lattice-pycompat",
- "serde_json",
- "sha2",
-]
-
-[[package]]
 name = "lattice-harness"
 version = "15.8.0"
 dependencies = [
@@ -3075,13 +3027,11 @@ dependencies = [
  "getrandom 0.4.3",
  "http-body",
  "lattice-agent",
- "lattice-audit",
  "lattice-auth",
  "lattice-backends",
  "lattice-base",
  "lattice-chat",
  "lattice-computer",
- "lattice-governance-core",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-inference",
@@ -3179,8 +3129,8 @@ dependencies = [
 name = "lattice-ipc"
 version = "15.8.0"
 dependencies = [
+ "lattice-auth",
  "lattice-base",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-resource",
@@ -3244,10 +3194,8 @@ dependencies = [
  "ed25519-dalek",
  "futures-core",
  "getrandom 0.4.3",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-ipc",
@@ -3279,13 +3227,9 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "lattice-agent",
- "lattice-agent-parse",
- "lattice-audit",
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-inference",
  "lattice-knowledge",
@@ -3295,6 +3239,7 @@ dependencies = [
  "lattice-resource",
  "lattice-search",
  "lattice-store",
+ "lattice-text",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3385,13 +3330,13 @@ dependencies = [
 name = "lattice-sandbox"
 version = "15.8.0"
 dependencies = [
+ "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
- "lattice-content",
- "lattice-governance-core",
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-resource",
+ "lattice-text",
  "libc",
  "serde",
  "serde_json",
@@ -3440,6 +3385,16 @@ dependencies = [
  "serde",
  "sha2",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lattice-text"
+version = "15.8.0"
+dependencies = [
+ "fancy-regex 0.20.2",
+ "lattice-pycompat",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

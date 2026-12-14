@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use lattice_audit::audit::{
+use lattice_auth::audit::{
     audit_log_path, load_audit_log, try_append_audit_event, try_prune_audit_events_before,
 };
-use lattice_audit::audit_sqlite::query_recent_events;
+use lattice_auth::audit_sqlite::query_recent_events;
 use serde_json::{json, Map, Value};
 
 fn payload(index: usize) -> Map<String, Value> {

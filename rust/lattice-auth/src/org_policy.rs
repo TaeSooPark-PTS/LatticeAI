@@ -82,7 +82,7 @@ pub fn save_org_governance_policy(
     }
     let mut stored = policy.clone();
     stored.organization_id = normalized.clone();
-    stored.updated_at = Some(lattice_auth::http_reply::now_iso_offset());
+    stored.updated_at = Some(crate::http_reply::now_iso_offset());
 
     let path = data_dir.join(ORG_POLICIES_FILE);
     let mut all = std::fs::read_to_string(&path)
@@ -92,7 +92,7 @@ pub fn save_org_governance_policy(
     let encoded = serde_json::to_value(&stored).map_err(|e| e.to_string())?;
     all.insert(normalized.clone(), encoded);
     let json_text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
-    lattice_auth::atomic::write_text(&path, &json_text);
+    crate::atomic::write_text(&path, &json_text);
 
     let mut audit = serde_json::Map::new();
     audit.insert("organization_id".into(), json!(normalized));

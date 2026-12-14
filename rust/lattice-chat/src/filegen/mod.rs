@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use lattice_agent_parse::parse::inference::manifest_paths;
-use lattice_content::sanitize::validate_file_content;
 use lattice_pycompat::pyjson::OrderedMap;
+use lattice_text::parse::inference::manifest_paths;
+use lattice_text::sanitize::validate_file_content;
 use serde_json::{json, Value};
 
 use crate::contracts::ChatRequest;

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lattice_audit::audit::load_audit_log;
-use lattice_audit::org_policy::{
+use lattice_auth::audit::load_audit_log;
+use lattice_auth::org_policy::{
     load_org_governance_policy, save_org_governance_policy, validate_tenant_scope,
     OrganizationGovernancePolicy,
 };

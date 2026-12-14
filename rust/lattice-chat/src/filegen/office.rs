@@ -1,5 +1,5 @@
-use lattice_content::sanitize::ext_of;
 use lattice_render::{Cell, RenderFormat, Slide};
+use lattice_text::sanitize::ext_of;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {

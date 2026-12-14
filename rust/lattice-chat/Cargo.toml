@@ -8,8 +8,7 @@ publish.workspace = true
 [dependencies]
 tracing = { workspace = true }
 lattice-pycompat = { workspace = true }
-lattice-content = { workspace = true }
-lattice-agent-parse = { workspace = true }
+lattice-text = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-resource = { workspace = true }
@@ -34,7 +33,6 @@ lattice-agent = { workspace = true }
 lattice-render = { workspace = true }
 lattice-ipc = { workspace = true }
 lattice-harness-api = { workspace = true }
-lattice-audit = { workspace = true }
 # The Python originals lean on lookbehind (`(?<![\w.-])`), which `regex`
 # refuses; `fancy-regex` has `re`'s backtracking semantics.
 fancy-regex = "0.20"

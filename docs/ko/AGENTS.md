@@ -20,7 +20,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - 기존 코드를 옮기는 방식을 우선합니다. 작업상 필요한 변경 외에는 동작과 공개 API를 유지하고 안전할 때 미사용 코드와 낡은 호환 계층을 제거합니다.
 - 파일을 추가하기 전에 담당 `mod.rs`를 읽습니다. [에이전트](../../rust/lattice-agent/ARCHITECTURE.md)와 [플랫폼](../../rust/lattice-platform-agent/ARCHITECTURE.md)
   지도, [개발 안내](DEVELOPMENT.md), [로드맵](ROADMAP.md)을 참고합니다.
-- `lattice-agent`에서는 역할에 따라 `kernel`, `tools`, `surface`, `prompts`를 사용합니다. 쓰기 내용 정제는 `lattice-content`에서 처리합니다.
+- `lattice-agent`에서는 역할에 따라 `kernel`, `tools`, `surface`, `prompts`를 사용합니다. 쓰기 내용 정제는 `lattice-text`에서 처리합니다.
 - 지식·작업 공간·관리·모델·셸 라우트와 구성원·검토 저장소는 에이전트 의존성이 없는 `lattice-platform`에서 관리합니다.
 - 담당 크레이트에서 직접 가져옵니다. `cargo xtask layers`는 `lattice_harness_api::API_VERSION`과
   `lattice_harness_api as api` 외의 크레이트 간 `pub use lattice_*`를 거부합니다.
@@ -69,7 +69,7 @@ LatticeAI는 개인과 조직을 위한 로컬 우선 AI 작업 공간입니다.
 - `lattice-agent/src/kernel/{agentloop,workflow}`의 단일 에이전트 루프와 영속 DAG를 관찰하고 평가할 수 있게 유지합니다.
 - 모든 실행은 `kernel/trace.rs`의 `LoopTrace`에 LLM 호출, 복구 여부와 관계없는 파싱 오류, 형식 복구, 교정, 도구 결과와 재시도를 기록합니다. 모든 에이전트 응답에 `loop` 요약을 반환합니다.
 - `kernel/agentloop/verification.rs`는 검증 실패 시 차단하고 크레이트 테스트로 보호합니다. 검증할 수 없는 결과는 `NEEDS_REVIEW`로 검토 대기열에 넣습니다.
-- 에이전트와 백엔드 탐침은 `lattice-agent-parse`에서 디코딩과 채점 기능을 직접 가져와 공유합니다. 전송, 캐싱과 실행은 담당 크레이트에 둡니다.
+- 에이전트와 백엔드 탐침은 `lattice-text`에서 디코딩과 채점 기능을 직접 가져와 공유합니다. 전송, 캐싱과 실행은 담당 크레이트에 둡니다.
 - 사고 블록 제거, 코드 펜스 추출, 객체 분리, 후행 쉼표와 Python 리터럴 복구는 `parse::action::extract_action_details`에서 처리합니다. 모든 보정은 결정적이어야 하며 `repairs`에 기록합니다.
 - `kernel/probe.rs`에서 루프 파서로 실제 응답을 채점해 `standard`, `compact`, `guided`를 선택합니다. 모델 이름별 분기를 금지하며 동작이 같으면 같은 보정을 적용합니다.
 

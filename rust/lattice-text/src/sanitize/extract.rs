@@ -32,7 +32,7 @@ pub fn extract_file_content(raw: &str, target_path: &str) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let text = match lattice_agent_parse::parse::channel::strip_channel_frames(text) {
+    let text = match crate::parse::channel::strip_channel_frames(text) {
         Some(stripped) if !stripped.is_empty() => stripped,
         _ => text.to_string(),
     };

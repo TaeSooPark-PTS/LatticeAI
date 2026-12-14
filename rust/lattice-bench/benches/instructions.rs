@@ -55,9 +55,7 @@ fn parse_actions(samples: &'static [String]) -> usize {
 fn count_valid_actions(samples: &[String]) -> usize {
     samples
         .iter()
-        .filter(|raw| {
-            lattice_agent_parse::parse::action::extract_action_details(black_box(raw)).is_ok()
-        })
+        .filter(|raw| lattice_text::parse::action::extract_action_details(black_box(raw)).is_ok())
         .count()
 }
 

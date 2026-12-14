@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use axum::Router;
 use lattice_agent::tools::sandbox::Workspace;
-use lattice_audit::audit::{append_audit_event, audit_log_path};
+use lattice_auth::audit::{append_audit_event, audit_log_path};
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_platform::{adminops::admin::router as admin_router, adminops::admin::AdminState};
 use lattice_platform_agent::governance::workflow_designer::{

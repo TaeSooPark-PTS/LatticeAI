@@ -8,7 +8,7 @@ use crate::kernel::state::AgentState;
 use crate::seam::worker::ToolOutcome;
 use crate::tools::catalog::{ArgSpec, CatalogEntry, EntryKind, ToolCatalog};
 use crate::tools::{CallScope, ToolFuture};
-use lattice_agent_parse::profile::GUIDED;
+use lattice_text::profile::GUIDED;
 
 #[test]
 fn a_menu_answer_is_read_from_anywhere_a_digit_appears() {

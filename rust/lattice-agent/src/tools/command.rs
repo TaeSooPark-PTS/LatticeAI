@@ -1,7 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use crate::tools::sandbox::{resolve_soft, ToolError, Workspace};
-use lattice_agent_parse::parse::pyshlex;
+use lattice_text::parse::pyshlex;
 
 pub const BLOCKED_COMMANDS: [&str; 15] = [
     "chmod",
