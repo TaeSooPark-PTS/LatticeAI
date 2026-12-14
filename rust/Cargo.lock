@@ -1788,49 +1788,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-api-brain"
-version = "15.8.0"
-dependencies = [
- "axum",
- "fancy-regex 0.20.2",
- "lattice-base",
- "lattice-core",
- "lattice-extract",
- "lattice-graph-integrity",
- "lattice-pycompat",
- "lattice-render",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
- "lattice-store",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "lattice-api-memory"
-version = "15.8.0"
-dependencies = [
- "axum",
- "fancy-regex 0.20.2",
- "lattice-base",
- "lattice-core",
- "lattice-inference",
- "lattice-pycompat",
- "lattice-retrieval-engine",
- "lattice-retrieval-state",
- "lattice-store",
- "rusqlite",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "lattice-audit"
 version = "15.8.0"
 dependencies = [
@@ -2159,8 +2116,6 @@ dependencies = [
  "image",
  "lattice-agent",
  "lattice-agent-parse",
- "lattice-api-brain",
- "lattice-api-memory",
  "lattice-audit",
  "lattice-auth",
  "lattice-backends",
@@ -2588,15 +2543,16 @@ name = "lattice-retrieval"
 version = "15.8.0"
 dependencies = [
  "axum",
- "lattice-api-brain",
- "lattice-api-memory",
+ "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
  "lattice-core",
  "lattice-extract",
+ "lattice-graph-integrity",
  "lattice-hnsw",
  "lattice-inference",
  "lattice-pycompat",
+ "lattice-render",
  "lattice-retrieval-engine",
  "lattice-retrieval-state",
  "lattice-store",

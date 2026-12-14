@@ -128,27 +128,27 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         (
             "retrieval::brain",
-            lattice_api_brain::brain_api::routes::MOUNTED,
+            lattice_retrieval::brain_api::routes::MOUNTED,
         ),
         (
             "retrieval::chronicle",
-            lattice_api_brain::chronicle_api::routes::MOUNTED,
+            lattice_retrieval::chronicle_api::routes::MOUNTED,
         ),
         (
             "retrieval::command_center",
-            lattice_api_memory::command_center_api::routes::MOUNTED,
+            lattice_retrieval::command_center_api::routes::MOUNTED,
         ),
         (
             "retrieval::evidence",
-            lattice_api_brain::evidence_api::routes::MOUNTED,
+            lattice_retrieval::evidence_api::routes::MOUNTED,
         ),
         (
             "retrieval::garden",
-            lattice_api_brain::garden_api::process::MOUNTED,
+            lattice_retrieval::garden_api::process::MOUNTED,
         ),
         (
             "retrieval::memory",
-            lattice_api_memory::memory_api::routes::MOUNTED,
+            lattice_retrieval::memory_api::routes::MOUNTED,
         ),
         ("ingest::browser", lattice_ingest::browser_api::MOUNTED),
         (
@@ -441,14 +441,12 @@ fn knowledge_router_with_files(
     };
 
     Router::new()
-        .merge(lattice_api_memory::memory_api::router(brain.clone()))
-        .merge(lattice_api_brain::brain_api::router(brain.clone()))
-        .merge(lattice_api_brain::garden_api::router(brain.clone()))
-        .merge(lattice_api_brain::chronicle_api::router(brain.clone()))
-        .merge(lattice_api_memory::command_center_api::router(
-            brain.clone(),
-        ))
-        .merge(lattice_api_brain::evidence_api::router(brain))
+        .merge(lattice_retrieval::memory_api::router(brain.clone()))
+        .merge(lattice_retrieval::brain_api::router(brain.clone()))
+        .merge(lattice_retrieval::garden_api::router(brain.clone()))
+        .merge(lattice_retrieval::chronicle_api::router(brain.clone()))
+        .merge(lattice_retrieval::command_center_api::router(brain.clone()))
+        .merge(lattice_retrieval::evidence_api::router(brain))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,
         )))

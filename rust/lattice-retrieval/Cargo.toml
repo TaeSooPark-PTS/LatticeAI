@@ -7,6 +7,9 @@ publish.workspace = true
 
 [dependencies]
 lattice-pycompat = { workspace = true }
+lattice-render = { workspace = true }
+lattice-graph-integrity = { workspace = true }
+fancy-regex = { workspace = true }
 lattice-inference = { workspace = true }
 lattice-store = { workspace = true }
 lattice-base = { workspace = true }
@@ -29,8 +32,6 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 lattice-hnsw = { workspace = true }
-lattice-api-brain = { workspace = true }
-lattice-api-memory = { workspace = true }
 tempfile = { workspace = true }
 # Fixture replay talks to a real loopback listener (WP-R5/R6).
 reqwest = { workspace = true }
