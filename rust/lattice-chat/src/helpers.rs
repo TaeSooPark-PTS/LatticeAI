@@ -5,7 +5,7 @@ use lattice_base::chat_layout::{history_window, HistoryMessage, HistoryRole};
 use lattice_base::pytext::strip;
 use serde_json::{json, Map, Value};
 
-use lattice_chat_core::pyvalue::field;
+use crate::pyvalue::field;
 
 fn compile(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("ported pattern must compile"))

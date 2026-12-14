@@ -11,6 +11,10 @@ use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_retrieval_engine::history::{history as read_history, HistoryScope};
 use serde_json::{json, Value};
 
+use crate::boundary::{
+    escalation_reason, request_network_mode, resolve_hybrid_policy, NetworkMode,
+};
+use crate::contracts::parse_chat_request;
 use crate::helpers::{
     build_recent_chat_context, is_clear_command, is_current_url_request, is_file_action_request,
     is_network_status_request,
@@ -18,10 +22,6 @@ use crate::helpers::{
 use crate::history::{error_body, history_scope, json_body};
 use crate::intents::{self, current_url, direct_file_action, no_model_response, HistoryMeta};
 use crate::state::ChatState;
-use lattice_chat_core::boundary::{
-    escalation_reason, request_network_mode, resolve_hybrid_policy, NetworkMode,
-};
-use lattice_chat_core::contracts::parse_chat_request;
 use lattice_harness_api::exec::ExecContext;
 
 mod abstain;
@@ -267,7 +267,7 @@ async fn request_model(
 ) -> Result<Option<String>, String> {
     let snapshot = match state.worker.as_ref() {
         Some(worker) => worker.models().await.unwrap_or_default(),
-        None => lattice_chat_core::worker::ModelSnapshot::default(),
+        None => crate::worker::ModelSnapshot::default(),
     };
     if let Some(model) = requested.filter(|id| !id.is_empty()) {
         if !snapshot.is_loaded(model) {

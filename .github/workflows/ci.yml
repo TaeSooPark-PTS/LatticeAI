@@ -282,8 +282,8 @@ jobs:
       - name: Test runtime crates (nextest + doctests)
         working-directory: rust
         run: |
-          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
-          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat-core -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
+          cargo nextest run --no-fail-fast -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
+          cargo test --doc -p lattice-agent-parse -p lattice-agent -p lattice-platform-state -p lattice-platform-knowledge -p lattice-platform-core -p lattice-platform-tools -p lattice-platform -p lattice-chat -p lattice-host -p lattice-computer -p lattice-engine -p lattice-engine-sys -p lattice-ipc -p lattice-ipc-proto -p lattice-memory -p lattice-rag
 
   rust-macos:
     if: github.event_name != 'schedule'

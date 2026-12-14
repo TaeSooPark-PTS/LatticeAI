@@ -42,7 +42,6 @@
     "lattice-platform-core": { "layer": "L3", "enforce": true },
     "lattice-platform-knowledge": { "layer": "L3", "enforce": true },
     "lattice-platform-state": { "layer": "L2", "enforce": true },
-    "lattice-chat-core": { "layer": "L2", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },
     "lattice-host": { "layer": "L4", "enforce": true },
     "lattice-bench": { "layer": "Dev", "enforce": true },
@@ -105,11 +104,6 @@
       "from": "lattice-platform",
       "to": "lattice-platform-knowledge",
       "reason": "integration parity tests exercise portability, network, voice, and multimodal routes"
-    },
-    {
-      "from": "lattice-chat-core",
-      "to": "lattice-harness",
-      "reason": "unit tests route chat turns and cloud providers through GatewayFactory"
     },
     {
       "from": "lattice-graph-integrity",

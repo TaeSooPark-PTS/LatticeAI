@@ -21,7 +21,6 @@ lattice-hnsw = { workspace = true }
 lattice-audit = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-governance-core = { workspace = true }
-lattice-chat-core = { workspace = true }
 lattice-platform-state = { workspace = true }
 lattice-retrieval-engine = { workspace = true }
 lattice-store = { workspace = true }

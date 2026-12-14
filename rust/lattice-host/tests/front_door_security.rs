@@ -122,7 +122,7 @@ async fn a_cross_site_text_plain_post_cannot_repoint_cloud_egress() {
     );
     assert!(
         !data_dir
-            .join(lattice_chat_core::cloud::CLOUD_PROVIDER_FILE)
+            .join(lattice_chat::cloud::CLOUD_PROVIDER_FILE)
             .exists(),
         "nothing may be written by a refused request"
     );

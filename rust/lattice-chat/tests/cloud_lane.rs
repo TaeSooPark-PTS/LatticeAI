@@ -8,8 +8,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock};
+use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState};
-use lattice_chat_core::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {

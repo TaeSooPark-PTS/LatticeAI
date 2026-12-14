@@ -7,11 +7,9 @@ use lattice_core::embeddings::LocalEmbeddingModel;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
+use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
 use crate::cloud::MinimalContext;
-use lattice_chat_core::boundary::{
-    resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode,
-};
-use lattice_chat_core::cloud::{
+use crate::cloud::{
     cloud_egress_event, ingest_expansion, plan_kg_expansion_rich, CloudProvider, CloudTurnResult,
 };
 use lattice_core::cloud_budget::{budget_for, scope_key, settle_budget, try_reserve_budget};
@@ -53,15 +51,15 @@ impl Drop for BudgetReservation {
         }
     }
 }
+use crate::contracts::ChatRequest;
 use crate::documents::DocumentPreparation;
 use crate::graph::trace_record;
 use crate::history::json_body;
+use crate::inference::ChatGate;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::inference::ChatGate;
-use lattice_chat_core::sse::{data_frame, stream_response, DONE};
-use lattice_chat_core::stream::frame_channel;
+use crate::stream::frame_channel;
 
 use super::model::collect_completion;
 use super::{now_secs, utc_now};
@@ -133,7 +131,7 @@ pub(crate) async fn document_response(
                 temperature,
                 None,
                 true,
-                lattice_chat_core::worker::ChatLayout::Legacy,
+                crate::worker::ChatLayout::Legacy,
             )
             .await;
             if !full.is_empty() {
@@ -230,7 +228,7 @@ pub(crate) async fn document_response(
         temperature,
         None,
         true,
-        lattice_chat_core::worker::ChatLayout::Legacy,
+        crate::worker::ChatLayout::Legacy,
     )
     .await;
     if !footnote.is_empty() {

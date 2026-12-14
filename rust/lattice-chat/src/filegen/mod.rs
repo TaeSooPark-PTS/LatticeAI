@@ -13,13 +13,13 @@ use lattice_content::sanitize::validate_file_content;
 use lattice_pycompat::pyjson::OrderedMap;
 use serde_json::{json, Value};
 
+use crate::contracts::ChatRequest;
 use crate::helpers::inline_file_action_content;
 use crate::history::{error_body, json_body};
 use crate::intents::{ingest_generated, next_available_path, no_model_response};
+use crate::sse::{agent_payload_stream, data_frame, stream_response, DONE};
 use crate::state::ChatState;
-use lattice_chat_core::contracts::ChatRequest;
-use lattice_chat_core::sse::{agent_payload_stream, data_frame, stream_response, DONE};
-use lattice_chat_core::stream::{frame_channel, FrameSink};
+use crate::stream::{frame_channel, FrameSink};
 
 use author::author_file;
 use reply::{created_sentence, file_name_of, project_sentence};

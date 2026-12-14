@@ -473,11 +473,9 @@ pub fn product_router(state: &OneDoorState) -> Router {
         .merge(knowledge_router_with_files(state, local_files))
 }
 
-pub(crate) fn chat_inference(
-    enabled: bool,
-) -> Option<Arc<lattice_chat_core::inference::ChatInference>> {
+pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::inference::ChatInference>> {
     enabled.then(|| {
-        Arc::new(lattice_chat_core::inference::ChatInference::new(Arc::new(
+        Arc::new(lattice_chat::inference::ChatInference::new(Arc::new(
             lattice_harness::gateway_factory::GatewayFactory::new(),
         )))
     })

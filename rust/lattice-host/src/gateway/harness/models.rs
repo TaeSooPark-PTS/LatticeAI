@@ -17,7 +17,7 @@ use lattice_resource::slots::UnifiedMemorySlots;
 use serde_json::Value;
 
 use lattice_agent::surface::worker::{DIRECT_ENDPOINT_ENV, DIRECT_KEY_ENV, DIRECT_MODEL_ENV};
-use lattice_chat_core::cloud::{
+use lattice_chat::cloud::{
     CLOUD_API_KEY_ENV, CLOUD_BASE_URL_ENV, CLOUD_MODEL_ENV, CLOUD_PROVIDER_FILE,
     DEFAULT_CLOUD_BASE_URL, DEFAULT_CLOUD_MODEL,
 };
