@@ -372,6 +372,9 @@ jobs:
           test "$(rust/target/release/lattice-host --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
           cp rust/target/release/lattice-host lattice-host-darwin-arm64
 
+      - name: Smoke-verify native host install on macOS
+        run: node scripts/smoke_host_install.mjs --local-binary lattice-host-darwin-arm64 "${{ needs.verify-ci.outputs.version }}" darwin-arm64
+
       - name: Upload native lattice-host (darwin-arm64)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -502,6 +505,13 @@ jobs:
           test "$(rust/target/release/lattice-host.exe --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
           cp rust/target/release/lattice-host.exe lattice-host-win32-x64.exe
 
+      - name: Smoke-verify native host install on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/smoke_host_install.mjs --local-binary lattice-host-win32-x64.exe "${{ needs.verify-ci.outputs.version }}" win32-x64
+
       - name: Upload native lattice-host (win32-x64)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -577,7 +587,11 @@ jobs:
     needs: [verify-ci, host-manifest]
     strategy:
       matrix:
-        include: ${{ fromJSON(needs.verify-ci.outputs.targets) }}
+        include:
+          - key: linux-x64
+            runner: ubuntu-24.04
+          - key: linux-arm64
+            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

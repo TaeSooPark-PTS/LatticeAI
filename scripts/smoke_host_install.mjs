@@ -1,17 +1,48 @@
 import { spawn, execFileSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
-import { createReadStream, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import assets from "./host_assets.cjs";
 
-const [dir, version, key] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const localMode = args[0] === "--local-binary";
+const [sourceArg, version, key] = localMode ? args.slice(1) : args;
 if (key !== `${process.platform}-${process.arch}`) throw Error("Wrong runner architecture");
 const asset = assets.target(key);
 const files = [asset.assetName, asset.assetName + ".sha256", assets.manifestName(version), assets.manifestName(version) + ".sig"];
 const home = mkdtempSync(path.join(tmpdir(), "ltcai-smoke-"));
+let dir = sourceArg;
+const stageDir = localMode ? mkdtempSync(path.join(tmpdir(), "ltcai-local-stage-")) : null;
+const pubKeyPath = path.resolve("scripts", "host-public.pem");
+const priorPubKey = localMode && existsSync(pubKeyPath) ? readFileSync(pubKeyPath) : null;
+if (localMode) {
+  dir = stageDir;
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pubPem = publicKey.export({ type: "spki", format: "pem" });
+  const binaryBytes = readFileSync(sourceArg);
+  const sha = assets.digest(binaryBytes);
+  copyFileSync(sourceArg, path.join(stageDir, asset.assetName));
+  writeFileSync(path.join(stageDir, `${asset.assetName}.sha256`), `${sha}  ${asset.assetName}\n`);
+  const hosts = assets.targets.map(item => item.key === key
+    ? { key: item.key, assetName: item.assetName, size: binaryBytes.length, sha256: sha }
+    : { key: item.key, assetName: item.assetName, size: 1, sha256: "0".repeat(64) });
+  const manifestBytes = Buffer.from(JSON.stringify({ version, hosts }, null, 2) + "\n");
+  const manifestFile = assets.manifestName(version);
+  writeFileSync(path.join(stageDir, manifestFile), manifestBytes);
+  writeFileSync(path.join(stageDir, `${manifestFile}.sig`), sign(null, manifestBytes, privateKey));
+  try {
+    writeFileSync(pubKeyPath, pubPem);
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    execFileSync(npm, ["pack", "--pack-destination", stageDir], { stdio: "inherit", shell: process.platform === "win32" });
+  } finally {
+    if (priorPubKey !== null) writeFileSync(pubKeyPath, priorPubKey);
+    else rmSync(pubKeyPath, { force: true });
+  }
+}
 const server = createServer((req, res) => {
   const name = files.find(file => req.url === `/v${version}/${file}`);
   if (!name) return res.writeHead(404).end();
@@ -66,4 +97,5 @@ try {
 } finally {
   server.close();
   rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  if (stageDir) rmSync(stageDir, { recursive: true, force: true, maxRetries: 3 });
 }
