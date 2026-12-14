@@ -38,15 +38,12 @@ Runs once on `ubuntu-latest` (instead of duplicating across every Python matrix 
 - `npm run test:frontend:coverage` (`vitest.config.mts` pins 100% coverage on statements, branches, functions, and lines across the frontend test suite)
 
 ### 2. Python Matrix (`test`)
-Five legs (`Test (Python <ver> on <os>)`):
+Two Ubuntu legs (`Test (Python <ver> on ubuntu-latest)`), while macOS Python 3.11 runs inside the unified `rust-macos` job to avoid duplicate macOS runner queues:
 
 | Leg | OpenAPI sync | Python lint (`ruff` + `mypy`) | Unit tests | Coverage floor (>=90%) | Product readiness |
 | --- | --- | --- | --- | --- | --- |
 | 3.11 + ubuntu-latest | yes | yes (`ruff format --check .`, `BLE`, global McCabe <= 20 with zero `C901` ignores, Bandit `S608` + minimal ignores) | `pytest tests/unit/` | no | yes |
-| 3.12 + ubuntu-latest | no | no | `pytest tests/unit/` | no | no |
-| 3.13 + ubuntu-latest | no | no | `pytest tests/unit/` | no | no |
 | 3.14 + ubuntu-latest | no | no | via `--cov` invocation | yes (`fail_under = 90`) | no |
-| 3.11 + macos-latest | no | no | `pytest tests/unit/` | no | no |
 
 ### 3. Host tests and package build
 After `frontend` and `test` pass, both run in parallel:
@@ -55,13 +52,12 @@ After `frontend` and `test` pass, both run in parallel:
 
 ### 4. Split Parallel Ubuntu Rust Workspace (`rust-core` & `rust-runtime`)
 Both jobs use `Swatinem/rust-cache` and pinned `taiki-e/install-action` for **`cargo-nextest`**:
-`rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 53 packages run once under nextest and the 52 with doctest targets run once under `cargo test --doc`. Only `lattice-xtask` lacks a doctest target. The same script requires a `rust-macos` job on `macos-latest` that runs nextest for `lattice-sandbox`, `lattice-computer`, `lattice-sys`, and `lattice-ipc`, so the real Seatbelt, Accessibility, sysctl, and Unix-socket code paths run on macOS as well as Linux.
+`rust-core` runs formatting, Clippy, layer checks and `node scripts/check_rust_ci.mjs`. The script compares the actual commands in both jobs against Cargo metadata. Across `rust-core` and `rust-runtime`, all 28 packages run once under nextest and the 27 with doctest targets run once under `cargo test --doc`. Only `lattice-xtask` lacks a doctest target. The same script requires a `rust-macos` job on `macos-latest` that runs nextest for `lattice-sandbox`, `lattice-computer`, `lattice-sys`, and `lattice-ipc`, so the real Seatbelt, Accessibility, sysctl, and Unix-socket code paths run on macOS as well as Linux.
 
-### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-windows`, `tauri-check`, `docker-smoke`)
-- **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
-- **`Desktop shell (Tauri check & tests)` (`tauri-check`)**: runs `cargo test --manifest-path src-tauri/Cargo.toml` on `macos-latest`, verifying `PortPolicy::PinnedProduction`, config/capability parity, and gateway lifecycle state.
+### 5. Cross-Platform Rust, Desktop & Container Jobs (`rust-macos`, `rust-windows`, `tauri-linux-gtk`, `docker-smoke`)
+- **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: runs Python 3.11 MLX worker contract tests, `cargo nextest` for the four macOS platform crates (`lattice-sandbox`, `lattice-computer`, `lattice-sys`, `lattice-ipc`), and `cargo test --manifest-path src-tauri/Cargo.toml` in a single `macos-latest` runner sharing one Cargo cache.
+- **`Rust (Windows workspace tests)` (`rust-windows`)**: runs `cargo nextest run --workspace --no-fail-fast` and `cargo test --doc --workspace` on `windows-latest` in separate `pwsh` steps with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_PROFILE_TEST_DEBUG=0` to avoid PDB I/O overhead. Each starts with `$ErrorActionPreference = 'Stop'` and `$PSNativeCommandUseErrorActionPreference = $true`, and the tests exercise Windows handle-pinned `safe_io.rs` and path semantics.
 - **`Docker image build smoke` (`docker-smoke`)**: builds the SHA256 digest-pinned multi-stage `Dockerfile`, checks that `lattice-host` links and that the image carries no Python interpreter, then starts the default container with `-p 4825:4825`. `/health` must report `access.require_auth: true`, and an anonymous `GET /api/network-boundary` must answer `401`.
-- **`Rust (macOS platform crates)` (`rust-macos`)**: runs nextest for the four platform crates on `macos-latest`.
 
 ### 6. Playwright visual smoke (`visual`)
 - Runs on `ubuntu-24.04` for PRs targeting `main`, manual dispatches and daily at 03:17 UTC. Scheduled runs execute only `visual`.

@@ -2,7 +2,7 @@
 
 # Lattice AI long-term development plan
 
-> **Status: reference** — v15.6.0 Complete Local Studio, 2026-12-12, commit `3e57ab42`.
+> **Status: reference** — synced for **v15.9.0 — Lean 28-Crate Core & Native Engine** (2026-12-14).
 
 The first milestone lets people verify the program they installed and the conclusions their agents reached. The next milestones follow a Korean document from import through citations, taught rules, calculation, approval and recovery. The [Korean plan](../plan.md) includes the complete file inventory and test cases. Durations and acceptance targets are proposals. Source inspection alone does not establish the signing status of published assets, repository secret configuration or live provider behavior.
 

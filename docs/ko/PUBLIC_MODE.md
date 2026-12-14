@@ -2,11 +2,13 @@
 
 # Lattice AI 로컬 / 퍼블릭 모드
 
-`ltcai` 실행기는 Rust 호스트를 시작하고 필요한 경우 루프백 전용 Python 워커를 설정합니다. 호스트를 시작하기 전에 런타임 모드를 선택하세요.
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
+`ltcai` 실행기는 Rust 호스트(`lattice-host`)를 시작하고 Apple Silicon에서 필요한 경우 루프백 전용 Python MLX 워커를 설정합니다. 호스트를 시작하기 전에 런타임 모드를 선택하세요.
 
 ## 로컬 모드 (Local Mode)
 
-Mac에서 MLX-VLM, 로컬 파일, 이미지 분석, 데스크톱 인접 도구를 사용하고자 할 때 사용합니다. Telegram은 옵트인(opt-in) 방식이며 두 가지 보안 설정이 모두 존재하지 않으면 안전하게 비활성화(fail-closed)됩니다.
+워크스테이션에서 로컬 GGUF(`llama-server` 또는 opt-in `lattice-engine`), Apple Silicon MLX-VLM, 로컬 파일, 이미지 분석, 데스크톱 인접 도구를 사용하고자 할 때 사용합니다.
 
 ```bash
 LATTICEAI_MODE=local \

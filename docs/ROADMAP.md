@@ -2,11 +2,9 @@
 
 # Lattice AI Gap Roadmap
 
-> **Status: reference** — point-in-time gap inventory, refreshed at **v15.0.0**
-> (2026-11-29). Not a canonical current-release document; version gates do not
-> bind it.
+> **Status: reference** — refreshed for **v15.9.0 — Lean 28-Crate Core & Native Engine** (2026-12-14).
 
-As of **2026-11-29**, against the **15.0.0 — Native Runtime, Living Studio** tree. This page
+As of **2026-12-14**, against the **15.9.0 — Lean 28-Crate Core & Native Engine** tree. This page
 tracks genuine remaining engineering gaps sourced from
 [`FEATURE_STATUS.md`](../FEATURE_STATUS.md),
 [`docs/SECURITY_AUDIT.md`](SECURITY_AUDIT.md), and the active `v13.0.0+` release

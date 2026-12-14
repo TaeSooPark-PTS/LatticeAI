@@ -2,6 +2,8 @@
 
 # 개인정보 및 데이터 정책
 
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
 ## 요약
 
 **Lattice AI는 기본 상태에서 텔레메트리를 수집하거나 사용자 데이터를 외부로
@@ -40,18 +42,14 @@
 - Together AI: https://www.together.ai/privacy
 - OpenRouter: https://openrouter.ai/privacy
 
-Apple Silicon MLX 로컬 모델 사용 시에는 프롬프트가 외부로 전송되지 않습니다.
+로컬 GGUF(`llama-server` / `lattice-engine`) 또는 Apple Silicon MLX 모델 사용 시에는 프롬프트가 외부로 전송되지 않습니다.
 
-## Telegram 및 권한 알림
-
-Telegram bridge는 사용자가 명시적으로 활성화하고 chat ID를
-`LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS`에 등록한 경우에만 해당 chat의 메시지와
-callback query를 처리하도록 설계되었으며, v11.6.0부터 제거되어 더 이상 외부로
-메시지를 보내지 않습니다.
+## 권한 알림
 
 Discord 등의 권한 요청 알림에는 전체 승인 토큰이 아닌 짧은 hint만 포함됩니다.
 운영자가 `LATTICEAI_PERMISSION_UI_URL`을 설정하면 검토 페이지 링크를 제공할 수
-있지만, 승인 토큰 자체는 메시지나 URL에 넣지 않습니다.
+있지만, 승인 토큰 자체는 메시지나 URL에 넣지 않습니다. (Telegram 봇 브리지는
+제거되었습니다. [클라우드 봇 이력](CLOUD_BOTS.md)을 참고하세요.)
 
 ## 웹/브라우저 수집
 

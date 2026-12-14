@@ -362,6 +362,23 @@ jobs:
           path: release-macos-assets/
           retention-days: 7
 
+      - name: Build native lattice-host (darwin-arm64)
+        working-directory: rust
+        run: cargo build --locked --release -p lattice-host --bin lattice-host
+
+      - name: Stage native lattice-host (darwin-arm64)
+        shell: bash
+        run: |
+          test "$(rust/target/release/lattice-host --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
+          cp rust/target/release/lattice-host lattice-host-darwin-arm64
+
+      - name: Upload native lattice-host (darwin-arm64)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-darwin-arm64
+          path: lattice-host-darwin-arm64
+          if-no-files-found: error
+
   windows-installer:
     name: Build Windows NSIS & MSI installers
     needs: verify-ci
@@ -471,12 +488,41 @@ jobs:
           path: release-windows-assets/
           retention-days: 7
 
+      - name: Build native lattice-host (win32-x64)
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --locked --release -p lattice-host --bin lattice-host
+
+      - name: Stage native lattice-host (win32-x64)
+        shell: bash
+        run: |
+          test "$(rust/target/release/lattice-host.exe --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
+          cp rust/target/release/lattice-host.exe lattice-host-win32-x64.exe
+
+      - name: Upload native lattice-host (win32-x64)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-win32-x64
+          path: lattice-host-win32-x64.exe
+          if-no-files-found: error
+
   native-host:
     needs: verify-ci
     if: needs.verify-ci.outputs.should_release == 'true'
     strategy:
       matrix:
-        include: ${{ fromJSON(needs.verify-ci.outputs.targets) }}
+        include:
+          - key: linux-x64
+            assetName: lattice-host-linux-x64
+            binaryName: lattice-host
+            runner: ubuntu-24.04
+          - key: linux-arm64
+            assetName: lattice-host-linux-arm64
+            binaryName: lattice-host
+            runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -486,6 +532,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: rust
+          key: release-native-${{ matrix.key }}
       - working-directory: rust
         run: cargo build --locked --release -p lattice-host --bin lattice-host
       - shell: bash
@@ -499,7 +549,7 @@ jobs:
           if-no-files-found: error
 
   host-manifest:
-    needs: [verify-ci, native-host, build]
+    needs: [verify-ci, native-host, macos-dmg, windows-installer, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

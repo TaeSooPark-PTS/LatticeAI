@@ -1,12 +1,14 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../mcp-tools.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](./mcp-tools.md)
 
-# MCP 도구 카탈로그 (v9.6.0)
+# MCP 도구 카탈로그
+
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 Lattice AI는 MCP(Model Context Protocol) 서버로 동작하여 Claude Desktop, Cursor 등에서 거버넌스가 적용된 도구를 직접 사용할 수 있습니다.
 
 ## 연결 설정
 
-MCP 표면은 루프백 게이트웨이(기본값 `http://localhost:4825`)의 `POST /mcp`에서 **스트리밍 가능 HTTP JSON-RPC**로 제공됩니다. 별도의 stdio나 SSE 전송 계층은 없습니다.
+MCP 표면은 루프백 게이트웨이(기본값 `http://localhost:4825`)의 `POST /mcp`에서 **스트리밍 가능 HTTP JSON-RPC**로 제공되며, stdio 기반 MCP 클라이언트를 위한 `ltcai mcp-stdio` CLI 브리지도 함께 제공합니다. 가르친 업무 규칙 역시 설치된 스킬과 함께 `skill.*` 도구로 MCP에 투영됩니다.
 
 `claude_desktop_config.json` 또는 Cursor MCP 설정:
 
