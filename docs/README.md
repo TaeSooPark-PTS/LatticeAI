@@ -2,6 +2,8 @@
 
 # Lattice AI documentation
 
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
 [First 30 minutes for developers](MINIMAL_MENTAL_MODEL.md)
 
 | I want to… | Start here |

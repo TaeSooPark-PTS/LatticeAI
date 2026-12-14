@@ -2,11 +2,13 @@
 
 # Privacy and Data Policy
 
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
 ## Summary
 
 **By default, Lattice AI collects no telemetry and transmits no user data
 externally.** External features explicitly chosen by the user—such as cloud
-models, model downloads, web page reading, Telegram, or Brain Network—communicate
+models, model downloads, web page reading, or Brain Network—communicate
 only with their configured targets.
 
 All data is stored exclusively on the user's local machine.
@@ -43,22 +45,17 @@ provider's servers and are governed by their privacy policies:
 - Together AI: https://www.together.ai/privacy
 - OpenRouter: https://openrouter.ai/privacy
 
-When using local Apple Silicon MLX models, prompts never leave your machine.
+When using local GGUF (`llama-server` / `lattice-engine`) or Apple Silicon MLX models, prompts never leave your machine.
 
-## Telegram and Permission Notifications
-
-The Telegram bridge only processes messages and callback queries from chat IDs
-explicitly registered in `LATTICEAI_TELEGRAM_ALLOWED_CHAT_IDS` when enabled by
-the user. Local Lattice API calls require a dedicated
-`LATTICEAI_SERVER_SESSION_TOKEN` and never read bearer tokens out of the session
-store file.
+## Permission Notifications
 
 Permission request notifications (e.g., Discord) include only a short hint
 rather than the full approval token. Operators may optionally configure
 `LATTICEAI_PERMISSION_UI_URL` to link to the review page, but the approval token
-itself is never embedded in the message or URL.
+itself is never embedded in the message or URL. (Telegram bot bridges were
+retired and removed; see [Cloud Bots](CLOUD_BOTS.md).)
 
-## Web and Browser Ingestion (v3.6.0)
+## Web and Browser Ingestion
 
 - **URL reader** (`/api/browser/read-url`): The **local runtime directly**
   fetches a URL explicitly requested by the user, extracts text, and indexes it
@@ -71,7 +68,7 @@ itself is never embedded in the message or URL.
   There is no cloud endpoint (verifiable via the single `fetch` target in
   `browser-extension/`).
 
-## Graph Export and Backup (v3.6.0)
+## Graph Export and Backup
 
 Knowledge Graph export/import and backup/restore operate **entirely locally**
 and require no cloud service. Moving or sharing exported files is the user's

@@ -2,13 +2,13 @@
 
 # Lattice AI Local / Public Mode
 
-The `ltcai` launcher starts the Rust host and configures a loopback-only Python worker when required. Choose the runtime mode before starting the host.
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
+The `ltcai` launcher starts the Rust host (`lattice-host`) and configures a loopback-only Python MLX worker on Apple Silicon when required. Choose the runtime mode before starting the host.
 
 ## Local Mode
 
-Use this on your Mac when you want MLX-VLM, local files, image analysis, and
-desktop-adjacent tools. Telegram is opt-in and fails closed unless both of its
-security settings are present.
+Use this on your workstation when you want local GGUF (`llama-server` or opt-in `lattice-engine`), Apple Silicon MLX-VLM, local files, image analysis, and desktop-adjacent tools.
 
 ```bash
 LATTICEAI_MODE=local \

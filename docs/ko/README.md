@@ -2,6 +2,8 @@
 
 # Lattice AI 문서
 
+현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+
 [첫 30분 개발자 안내서](MINIMAL_MENTAL_MODEL.md)
 
 | 하려는 일 | 시작할 문서 |

@@ -146,7 +146,7 @@ test("check_current_release_docs catches drift and removed crates in arbitrary a
     const extraDoc = path.join(root, "docs", "CUSTOM_GUIDE.md");
     fs.writeFileSync(
       extraDoc,
-      "# Custom Guide\n\nCurrent release: **0.0.1**\n\nUses `lattice-core`.\n",
+      "# Custom Guide\n\n> **Status: reference** — v0.0.1\n\nCurrent release: **0.0.1**\n\nUses `lattice-core` across 53 packages.\n",
     );
   });
   try {
@@ -156,6 +156,8 @@ test("check_current_release_docs catches drift and removed crates in arbitrary a
         const msg = `${err.stdout ?? ""}${err.stderr ?? ""}`;
         return (
           msg.includes("docs/CUSTOM_GUIDE.md: stale current-release marker") &&
+          msg.includes("docs/CUSTOM_GUIDE.md: stale reference-doc version header") &&
+          msg.includes("docs/CUSTOM_GUIDE.md: stale pre-consolidation 53-crate count") &&
           msg.includes("docs/CUSTOM_GUIDE.md: stale removed crate reference")
         );
       },

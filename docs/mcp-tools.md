@@ -1,6 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./mcp-tools.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/mcp-tools.md)
 
-# MCP Tool Catalog (v9.6.0)
+# MCP Tool Catalog
+
+Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 
 Lattice AI runs as an MCP (Model Context Protocol) server so clients such as
 Claude Desktop and Cursor can invoke governed tools directly.
@@ -8,8 +10,9 @@ Claude Desktop and Cursor can invoke governed tools directly.
 ## Connection Setup
 
 The MCP surface is **streamable HTTP JSON-RPC** at `POST /mcp` on the
-loopback gateway (default `http://localhost:4825`). There is no separate
-stdio or SSE transport.
+loopback gateway (default `http://localhost:4825`), paired with the `ltcai mcp-stdio`
+CLI bridge for stdio-based MCP clients. Taught task rules also project onto MCP
+as `skill.*` tools alongside installed skills.
 
 `claude_desktop_config.json` or Cursor MCP settings:
 

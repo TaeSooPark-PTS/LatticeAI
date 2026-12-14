@@ -7,6 +7,7 @@
 > Updated: v9.9.7 — closed **every** remaining `✖` gap in the table.
 > Updated: **v10.4.0 — closed every remaining `◐` (partial) entry.** No `◐` remains in the matrix.
 > Updated: **v15.4.0 — the retired Telegram bot column is replaced by the CLI (`ltcai`) and MCP (`POST /mcp`, `ltcai mcp-stdio`) surfaces that ship today, and taught task skills join MCP.**
+> Updated: **v15.9.0 — Lean 28-Crate Core & Native Engine**: consolidated 28-crate Rust workspace, opt-in native `lattice-engine` sidecar with KV branching and constrained JSON/GBNF decoding, guarded untrusted prompt framing, and full-source cleanup.
 > Purpose: **honestly** record how much of the Brain contract each surface provides.
 > This is the reference contract preventing "a different Lattice per app" without overstating capabilities.
 

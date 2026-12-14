@@ -73,6 +73,15 @@ const skipRemovedCrateRel = new Set([
   "docs/ko/PERFORMANCE.md",
 ]);
 
+const staleCrateCountPattern = /\b53\s*(?:workspace\s*)?(?:crates|packages|개\s*(?:패키지|크레이트))/i;
+
+const skipCrateCountRel = new Set([
+  "docs/PERFORMANCE.md",
+  "docs/ko/PERFORMANCE.md",
+  "docs/SOURCE_CLEANUP_15.9.0.md",
+  "docs/ko/SOURCE_CLEANUP_15.9.0.md",
+]);
+
 const removedCratePattern =
   /\b(?:lattice-core|lattice-pycompat|lattice-store|lattice-inference|lattice-resource|lattice-audit|lattice-governance-core|lattice-agent-parse|lattice-content|lattice-extract|lattice-graph-integrity|lattice-retrieval-engine|lattice-retrieval-state|lattice-hnsw|lattice-retrieval-eval|lattice-api-brain|lattice-api-memory|lattice-chat-core|lattice-jobs|lattice-memory|lattice-gateway-core|lattice-harness-support|lattice-supervisor|lattice-platform-core|lattice-platform-knowledge|lattice-platform-state|lattice-platform-tools|lattice-ingest-core|lattice-engine-sys|lattice-perf)\b|rust\/xtask/;
 
@@ -126,6 +135,18 @@ function assertNoCurrentDrift(rel) {
   }
   if (new RegExp(`current release is\\s+\\*\\*(?!${escapedVersion}\\b)`, "i").test(text)) {
     errors.push(`${rel}: stale README current release sentence`);
+  }
+  const staleRef = text.match(
+    new RegExp(`^>\\s*\\*\\*(?:Status|상태):\\s*(?:reference|참고(?:\\s*문서)?)\\*\\*[^\\n]*\\bv(?!${escapedVersion}\\b)\\d+\\.\\d+\\.\\d+`, "im"),
+  );
+  if (staleRef) {
+    errors.push(`${rel}: stale reference-doc version header ${JSON.stringify(staleRef[0])}`);
+  }
+  if (!skipCrateCountRel.has(rel)) {
+    const staleCount = text.match(staleCrateCountPattern);
+    if (staleCount) {
+      errors.push(`${rel}: stale pre-consolidation 53-crate count ${JSON.stringify(staleCount[0])}`);
+    }
   }
   if (!skipRemovedCrateRel.has(rel)) {
     const removedMatch = text.match(removedCratePattern);
