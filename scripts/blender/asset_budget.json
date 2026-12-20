@@ -1,0 +1,9 @@
+{
+  "brain-core.glb": {"triangles": 18000, "bytes": 491520},
+  "memory-prism.glb": {"triangles": 2400, "bytes": 81920},
+  "community-shell.glb": {"triangles": 4000, "bytes": 122880},
+  "synapse-beacon.glb": {"triangles": 1800, "bytes": 65536},
+  "chronicle-strata.glb": {"triangles": 3200, "bytes": 98304},
+  "source-capsule.glb": {"triangles": 900, "bytes": 40960},
+  "knowledge-node.glb": {"triangles": 160, "bytes": 12288}
+}

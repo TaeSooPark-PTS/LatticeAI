@@ -2,15 +2,17 @@
 
 # Lattice AI architecture
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
-Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, source metadata, and conversation state. The host can start a Python worker on loopback for model management and selected compute.
+Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
-## 15.9.0 implementation boundaries
+For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**28-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
-The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+## 16.0.0 implementation boundaries
 
-This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 28 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+
+Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4`; `spatial_bookmarks` and `spatial_export_jobs` are strictly additive and trigger-free (using deterministic `graph_revision(conn)`), preserving `.latticebrain` archive restore compatibility. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Follow a file through the system
 
@@ -61,7 +63,7 @@ flowchart LR
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`lattice-backends`](rust/lattice-backends/src/runtime/) |
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 
-[Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
+[28-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
 
 ## Inference ownership and cancellation
 

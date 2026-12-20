@@ -2,7 +2,7 @@
 
 # Lattice AI Local / Public Mode
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 The `ltcai` launcher starts the Rust host (`lattice-host`) and configures a loopback-only Python MLX worker on Apple Silicon when required. Choose the runtime mode before starting the host.
 

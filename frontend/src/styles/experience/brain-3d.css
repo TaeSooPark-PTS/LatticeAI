@@ -2,14 +2,14 @@
   position: relative;
   width: 100%;
   overflow: hidden;
-  border-radius: var(--lt-radius-xl);
+  border-radius: var(--lt-stage-radius);
 }
 
 .brain-3d-host.is-explorer {
   height: 32rem;
   min-height: 24rem;
   border: 1px solid hsl(var(--border) / 0.8);
-  background: radial-gradient(circle at 50% 42%, hsl(217 64% 16% / 0.45), hsl(var(--background)) 76%);
+  background: var(--stage-light);
   cursor: grab;
 }
 
@@ -17,9 +17,6 @@
   cursor: grabbing;
 }
 
-:root[data-theme="light"] .brain-3d-host.is-explorer {
-  background: radial-gradient(circle at 50% 42%, hsl(214 82% 94% / 0.85), hsl(var(--background)) 78%);
-}
 
 .brain-3d-host.is-ambient {
   width: 100%;
@@ -53,8 +50,7 @@
 .brain-3d-hemisphere-legend > span {
   border: 1px solid hsl(var(--border) / 0.55);
   border-radius: var(--lt-radius-pill);
-  background: hsl(var(--surface-overlay) / 0.72);
-  backdrop-filter: blur(12px);
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--muted-foreground));
   padding: 0.22rem 0.65rem;
   font-size: var(--lt-type-caption);
@@ -75,7 +71,7 @@
   top: 0;
   left: 0;
   border-radius: var(--lt-radius-pill);
-  background: hsl(var(--surface-overlay) / 0.78);
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--foreground));
   padding: 0 0.35rem;
   font-size: var(--lt-type-caption);
@@ -108,8 +104,8 @@
   width: min(22rem, 85%);
   transform: translate(-50%, -50%);
   border: 1px solid hsl(var(--border));
-  border-radius: var(--lt-radius-xl);
-  background: hsl(var(--surface-overlay) / 0.94);
+  border-radius: var(--lt-stage-radius);
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--foreground));
   padding: 0.75rem 1rem;
   font-size: var(--lt-type-small);

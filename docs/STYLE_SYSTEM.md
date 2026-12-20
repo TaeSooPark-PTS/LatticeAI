@@ -1,8 +1,8 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./STYLE_SYSTEM.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/STYLE_SYSTEM.md)
 
-# Lattice AI style system (v15.9.0)
+# Lattice AI style system (v16.0.0)
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 The React Studio source is the visual source of truth. `frontend/src/main.tsx` loads `styles.css` and `styles/experience.css`. Vite generates content-hashed assets; `scripts/build_frontend_assets.mjs` records the package version in `static/app/asset-manifest.json` and updates the service-worker cache version. Generated bundles stay outside Git.
 
@@ -10,14 +10,19 @@ The React Studio source is the visual source of truth. `frontend/src/main.tsx` l
 
 | Source | Responsibility |
 | --- | --- |
-| `frontend/src/styles/tokens.css` | Semantic colors, type, spacing, motion and light/dark tokens |
+| `frontend/src/styles/tokens.css` | Semantic colors, dark/light spatial tokens (WCAG >= 4.5:1), type, spacing, motion |
 | `frontend/src/styles/base.css` | Reset, typography and shared element behavior |
-| `frontend/src/styles/core/` | Brain, onboarding, ingestion and approval layouts |
-| `frontend/src/styles/experience/` | Product views, responsive layout and 3D surfaces |
+| `frontend/src/styles/core/` | `SpatialShell`, Brain, onboarding, ingestion and approval layouts |
+| `frontend/src/styles/experience/` | All 10 overhauled Studio views, responsive layout and 3D PBR/PMREM surfaces |
+| `frontend/src/assets/spatial/` | Seven Blender 5.3.1 deterministic textureless PBR `.glb` assets + `manifest.json` |
 | `frontend/src/components/ui/` | Typed React primitives and Tailwind variants |
 | `frontend/src/routes.ts` | Routes and mode visibility |
 
 Use semantic tokens for themed surfaces. Keep dynamic state selectors (`is-*`, depth, progress and third-party graph classes) when auditing CSS. A missing literal alone does not prove a generated class is dead. The 15.9.0 audit removed 358 unreachable rules or selector branches and the unused legacy token sheet.
+
+At 761 CSS pixels and wider, the rail groups Work, AI model and Settings in a separate navigation landmark. At 760 pixels and below, More provides those destinations. Keep the top bar blur over the opaque overlay token so text contrast stays independent of the scene.
+
+The 3D explorer uses direct lighting, simpler instanced nodes, half-resolution buffers and a 24 fps cap on recognized software renderers. Other renderers build the reflection map after initialization. Asset parsing yields before decoding each GLB. These presentation changes require no data migration.
 
 ## Setup and verification
 

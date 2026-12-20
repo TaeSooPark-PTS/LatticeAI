@@ -17,12 +17,27 @@ fn is_same_document_index(name: &str) -> bool {
     SAME_DOCUMENT_INDEXES.contains(&name)
 }
 
-fn without_same_document_indexes(schema: &Value) -> Value {
+fn spatial_object(name: &str) -> bool {
+    matches!(
+        name,
+        "spatial_bookmarks"
+            | "spatial_export_jobs"
+            | "spatial_bookmarks_recent"
+            | "spatial_export_key"
+            | "spatial_export_recent"
+            | "sqlite_autoindex_spatial_bookmarks_1"
+            | "sqlite_autoindex_spatial_export_jobs_1"
+    )
+}
+
+fn without_additive_objects(schema: &Value) -> Value {
     let mut trimmed = schema.clone();
     if let Some(objects) = trimmed["objects"].as_array_mut() {
         objects.retain(|object| {
             let name = object["name"].as_str().unwrap_or("");
-            !is_same_document_index(name) && !lattice_base::store::schema_v15::is_v15_object(name)
+            !spatial_object(name)
+                && !is_same_document_index(name)
+                && !lattice_base::store::schema_v15::is_v15_object(name)
         });
     }
     trimmed
@@ -107,7 +122,8 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
     }
     for object in actual_objects {
         let name = object["name"].as_str().expect("a name");
-        if is_platform_conversation_object(name)
+        if spatial_object(name)
+            || is_platform_conversation_object(name)
             || is_same_document_index(name)
             || lattice_base::store::schema_v15::is_v15_object(name)
         {
@@ -170,11 +186,27 @@ fn opening_a_python_built_brain_migrates_nothing() {
     };
     let (store, writer) = open_writer(&path);
     let after = (schema_master(&store), row_counts(&store));
+    assert_eq!(
+        after.0["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|o| spatial_object(o["name"].as_str().unwrap()))
+            .count(),
+        7
+    );
+    let mut before = before;
+    before
+        .1
+        .iter_mut()
+        .find(|(table, _)| table == "kg_meta")
+        .unwrap()
+        .1 += 1;
 
     assert_eq!(
-        without_same_document_indexes(&after.0),
+        without_additive_objects(&after.0),
         before.0,
-        "opening a Python-built Brain changed the schema beyond the additive identity indexes"
+        "opening a Python-built Brain changed the schema beyond the additive schema"
     );
     assert_eq!(same_document_indexes(&after.0), SAME_DOCUMENT_INDEXES);
     assert_eq!(
@@ -187,7 +219,7 @@ fn opening_a_python_built_brain_migrates_nothing() {
         .expect("set_node_sensitivity");
     assert_eq!(outcome["ok"], Value::Bool(true));
     assert_eq!(
-        without_same_document_indexes(&schema_master(&store)).get("objects"),
+        without_additive_objects(&schema_master(&store)).get("objects"),
         before.0.get("objects"),
         "a Rust write changed the schema"
     );

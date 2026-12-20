@@ -1,0 +1,48 @@
+.spatial-toolbar,
+.spatial-inspector {
+  position: absolute;
+  z-index: var(--lt-z-sticky);
+  background: hsl(var(--surface-overlay));
+  border: 1px solid hsl(var(--border));
+  box-shadow: var(--elev-2);
+  border-radius: var(--lt-radius-xl);
+}
+
+.spatial-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--lt-space-1);
+  top: var(--lt-space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--lt-space-5));
+  overflow-x: auto;
+  padding: var(--lt-space-1);
+}
+
+.spatial-inspector {
+  inset: var(--lt-space-3) var(--lt-space-3) var(--lt-space-3) auto;
+  width: min(var(--lt-inspector-width), calc(100% - var(--lt-space-5)));
+  overflow: auto;
+  padding: var(--lt-space-4);
+  box-shadow: var(--elev-3);
+}
+
+.spatial-inspector header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--lt-space-4);
+}
+
+.spatial-inspector header button,
+.spatial-toolbar button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--lt-radius-md);
+}
+
+.spatial-toolbar button[aria-pressed="true"] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}

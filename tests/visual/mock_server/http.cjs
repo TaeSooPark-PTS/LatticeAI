@@ -32,6 +32,7 @@ function serveFile(res, filePath) {
   }
   const ext = path.extname(filePath).toLowerCase();
   const types = {
+    ".glb": "model/gltf-binary",
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",

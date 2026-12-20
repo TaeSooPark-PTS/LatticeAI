@@ -8,6 +8,8 @@ pub mod lifecycle;
 pub mod pyaux;
 pub mod schema;
 pub mod share_import;
+pub mod spatial;
+pub mod spatial_schema;
 pub mod taxonomy;
 pub mod types;
 

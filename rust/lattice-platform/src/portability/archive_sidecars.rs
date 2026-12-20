@@ -19,7 +19,9 @@ pub(super) const SIDECARS: [(&str, &str); 2] = [
     ("sidecars/harness_memory.sqlite", HARNESS_MEMORY_DB),
 ];
 
-pub(super) const LEDGER_TABLES: [&str; 6] = [
+pub(super) const LEDGER_TABLES: [&str; 8] = [
+    "spatial_bookmarks",
+    "spatial_export_jobs",
     "knowledge_corrections",
     "task_specs",
     "task_spec_revisions",

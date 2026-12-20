@@ -29,6 +29,7 @@ mod answers;
 pub(crate) mod model;
 mod pieces;
 mod retrieval;
+mod spatial;
 
 use model::run_model_turn;
 
@@ -44,6 +45,27 @@ pub async fn chat(
         Ok(req) => req,
         Err(refusal) => return refusal,
     };
+    let snapshot = req
+        .spatial_snapshot_id
+        .clone()
+        .filter(|s| req.stream && spatial::valid_id(s));
+    let run = state
+        .request
+        .as_ref()
+        .map(|r| r.ids().run_id.to_string())
+        .unwrap_or_else(|| format!("chat-{}", now_secs()));
+    let mut edges = Vec::new();
+    let response = respond(state, headers, query, req, &mut edges).await;
+    spatial::prepend(response, snapshot.as_deref(), &run, edges)
+}
+
+async fn respond(
+    state: ChatState,
+    headers: HeaderMap,
+    query: Option<String>,
+    req: crate::contracts::ChatRequest,
+    edges: &mut Vec<Value>,
+) -> Response {
     let identity = match state.auth.require_user(&headers) {
         Ok(identity) => identity,
         Err(refusal) => return refusal,
@@ -135,7 +157,7 @@ pub async fn chat(
         return run_model_turn(
             state,
             req,
-            headers,
+            edges,
             String::new(),
             effective_email,
             workspace,
@@ -151,7 +173,7 @@ pub async fn chat(
     run_model_turn(
         state,
         req,
-        headers,
+        edges,
         model_id,
         effective_email,
         workspace,

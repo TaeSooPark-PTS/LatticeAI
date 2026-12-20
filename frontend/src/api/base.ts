@@ -192,7 +192,7 @@ export function friendlyCaughtError(error: unknown, fallback: string) {
   return message || fallback;
 }
 
-async function apiJson<T>(
+export async function apiJson<T>(
   method: HttpMethod,
   path: string,
   opts: {
@@ -229,6 +229,9 @@ async function apiJson<T>(
       ) => Promise<{ data?: unknown; error?: unknown; response: Response }>
     )(path as never, request);
     const { data, error, response } = result;
+    if (response.status === 204 && method === "DELETE") {
+      return { ok: true, status: response.status, data: opts.shape, source: "live" };
+    }
     if (response.ok && data !== undefined) {
       return { ok: true, status: response.status, data: data as T, source: "live" };
     }

@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
 import type * as Three from "three";
+
+const sheet = document.createElement("style");
+sheet.textContent = readFileSync("frontend/src/styles/tokens.css", "utf8");
+document.head.appendChild(sheet);
 
 type FakePass = { disposed: boolean; dispose: () => void };
 type FakeComposer = { passes: FakePass[]; renders: number; size: number[]; disposed: boolean };
@@ -10,10 +15,16 @@ export const gpu = {
   lastScene: null as Three.Scene | null,
   lastCamera: null as Three.PerspectiveCamera | null,
   failComposer: false,
+  failEnvironment: false,
+  device: "",
+  disposeTarget: 0,
   failRenderer: false,
 };
 
 export function resetGpu(): void {
+  gpu.device = "";
+  gpu.failEnvironment = false;
+  gpu.disposeTarget = 0;
   gpu.renderers = [];
   gpu.composers = [];
   gpu.blooms = [];
@@ -46,6 +57,14 @@ export class FakeRenderer {
     gpu.renderers.push(this);
   }
 
+  getContext() {
+    return {
+      RENDERER: 1,
+      getExtension: () => gpu.device ? { UNMASKED_RENDERER_WEBGL: 2 } : null,
+      getParameter: () => gpu.device,
+    };
+  }
+
   setPixelRatio(ratio: number) {
     this.pixelRatio = ratio;
   }
@@ -70,7 +89,14 @@ export class FakeRenderer {
 }
 
 export function mockThree(actual: unknown) {
-  return { ...(actual as typeof Three), WebGLRenderer: FakeRenderer };
+  class PMREMGenerator {
+    fromScene() {
+      if (gpu.failEnvironment) throw new Error("float targets unavailable");
+      return { texture: {}, dispose: () => { gpu.disposeTarget++; } };
+    }
+    dispose() {}
+  }
+  return { ...(actual as typeof Three), WebGLRenderer: FakeRenderer, PMREMGenerator };
 }
 
 class Pass {
@@ -110,6 +136,8 @@ class EffectComposer {
     this.passes.push(pass);
   }
 
+  setPixelRatio() {}
+
   setSize(width: number, height: number) {
     this.size = [width, height];
   }
@@ -128,3 +156,4 @@ class EffectComposer {
 export const composerModule = { EffectComposer };
 export const renderPassModule = { RenderPass };
 export const bloomModule = { UnrealBloomPass };
+export const outputModule = { OutputPass: Pass };

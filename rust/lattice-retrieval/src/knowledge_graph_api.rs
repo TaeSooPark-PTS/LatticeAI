@@ -91,7 +91,7 @@ pub use reads::{
 };
 pub use view::{
     civil_from_days, context_for_query, format_context, get_node, graph_view,
-    naive_local_iso_seconds, pipeline_payload, stage_view,
+    graph_view_with_layout, naive_local_iso_seconds, pipeline_payload, stage_view,
 };
 
 pub use crate::search_api::detail as json_detail;

@@ -45,7 +45,9 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 5] = [
+const SKIPPED: [&str; 7] = [
+    "spatial_bookmarks",
+    "spatial_export_jobs",
     "kgv2_nodes",
     "kgv2_edges",
     FTS_TABLE,
@@ -91,9 +93,14 @@ pub fn dump_store(
             dump.insert(table.into(), Value::Null);
             continue;
         }
+        let predicate = if table == "kg_meta" {
+            " WHERE key != 'graph_revision'"
+        } else {
+            ""
+        };
         let rows = select_rows(
             conn,
-            &format!("SELECT * FROM {table} ORDER BY {}", order[table]),
+            &format!("SELECT * FROM {table}{predicate} ORDER BY {}", order[table]),
             blobs,
             substitutions,
         )?;

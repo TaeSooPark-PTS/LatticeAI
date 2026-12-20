@@ -34,12 +34,35 @@ struct NativePrompt<'a> {
     image_data: Option<&'a str>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalEndpoint {
+    pub provider: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub model: Option<String>,
+}
+
+pub type LocalEndpointResolver = Arc<dyn Fn() -> Option<LocalEndpoint> + Send + Sync>;
+
+#[derive(Clone)]
 pub struct ChatWorker {
     client: WorkerSeamClient,
     inference: Option<Arc<ChatInference>>,
     caller: ChatCaller,
     coverage: Arc<GatewayCoverage>,
+    local_endpoint: Option<LocalEndpointResolver>,
+}
+
+impl std::fmt::Debug for ChatWorker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatWorker")
+            .field("client", &self.client)
+            .field("inference", &self.inference)
+            .field("caller", &self.caller)
+            .field("coverage", &self.coverage)
+            .field("has_local_endpoint", &self.local_endpoint.is_some())
+            .finish()
+    }
 }
 
 struct LocalLlm {
@@ -102,6 +125,39 @@ fn native_error(error: TransportError) -> WorkerSeamError {
     WorkerSeamError::Client(error.to_string())
 }
 
+fn build_local_llm(
+    provider: String,
+    url: &str,
+    key: String,
+    model: Option<String>,
+    timeout: Duration,
+) -> Result<LocalLlm, WorkerSeamError> {
+    let mut endpoint =
+        reqwest::Url::parse(url).map_err(|_| native_error(TransportError::Endpoint))?;
+    match endpoint.host_str() {
+        Some("localhost") => endpoint
+            .set_host(Some("127.0.0.1"))
+            .map_err(|_| native_error(TransportError::Endpoint))?,
+        Some(host)
+            if host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback()) => {}
+        _ => return Err(native_error(TransportError::Endpoint)),
+    }
+    if endpoint.path() == "/" {
+        endpoint.set_path("/v1");
+    }
+    let transport = LlmHttp::new(Provider::OpenAi, endpoint.as_str(), key)
+        .map_err(native_error)?
+        .with_deadlines(timeout, timeout);
+    Ok(LocalLlm {
+        transport,
+        provider,
+        model,
+    })
+}
+
 fn local_transport(timeout: Duration) -> Result<Option<LocalLlm>, WorkerSeamError> {
     let read = |name: &str| {
         std::env::var(name)
@@ -127,33 +183,10 @@ fn local_transport(timeout: Duration) -> Result<Option<LocalLlm>, WorkerSeamErro
     let url = read("LATTICEAI_LLM_BASE_URL")
         .or_else(|| read(&url_key))
         .unwrap_or_else(|| Provider::default_base_url(&name).unwrap_or_default().into());
-    let mut endpoint =
-        reqwest::Url::parse(&url).map_err(|_| native_error(TransportError::Endpoint))?;
-    match endpoint.host_str() {
-        Some("localhost") => endpoint
-            .set_host(Some("127.0.0.1"))
-            .map_err(|_| native_error(TransportError::Endpoint))?,
-        Some(host)
-            if host
-                .trim_matches(['[', ']'])
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|ip| ip.is_loopback()) => {}
-        _ => return Err(native_error(TransportError::Endpoint)),
-    }
-    if endpoint.path() == "/" {
-        endpoint.set_path("/v1");
-    }
     let key = read("LATTICEAI_LLM_API_KEY")
         .or_else(|| read(&api_key_var))
         .unwrap_or_default();
-    let transport = LlmHttp::new(Provider::OpenAi, endpoint.as_str(), key)
-        .map_err(native_error)?
-        .with_deadlines(timeout, timeout);
-    Ok(Some(LocalLlm {
-        transport,
-        provider: name,
-        model: read("LATTICEAI_LLM_MODEL"),
-    }))
+    build_local_llm(name, &url, key, read("LATTICEAI_LLM_MODEL"), timeout).map(Some)
 }
 
 impl ChatWorker {
@@ -163,6 +196,7 @@ impl ChatWorker {
             inference: None,
             caller: ChatCaller::local(),
             coverage: Arc::default(),
+            local_endpoint: None,
         })
     }
 
@@ -172,7 +206,27 @@ impl ChatWorker {
             inference: None,
             caller: ChatCaller::local(),
             coverage: Arc::default(),
+            local_endpoint: None,
         }
+    }
+
+    pub fn with_local_endpoint(mut self, resolver: LocalEndpointResolver) -> Self {
+        self.local_endpoint = Some(resolver);
+        self
+    }
+
+    fn resolve_local(&self) -> Result<Option<LocalLlm>, WorkerSeamError> {
+        if let Some(endpoint) = self.local_endpoint.as_ref().and_then(|resolver| resolver()) {
+            return build_local_llm(
+                endpoint.provider,
+                &endpoint.base_url,
+                endpoint.api_key,
+                endpoint.model,
+                self.client.timeout(),
+            )
+            .map(Some);
+        }
+        local_transport(self.client.timeout())
     }
 
     pub fn with_inference(mut self, inference: Arc<ChatInference>) -> Self {
@@ -220,7 +274,7 @@ impl ChatWorker {
     pub async fn models(&self) -> Result<ModelSnapshot, WorkerSeamError> {
         if let Some(LocalLlm {
             transport, model, ..
-        }) = local_transport(self.client.timeout())?
+        }) = self.resolve_local()?
         {
             let mut loaded = transport.models().await.map_err(native_error)?;
             if let Some(model) = model.as_ref() {
@@ -259,7 +313,7 @@ impl ChatWorker {
         image_data: Option<&str>,
         layout: ChatLayout<'_>,
     ) -> Result<ChatUpstream, WorkerSeamError> {
-        if let Some(local) = local_transport(self.client.timeout())? {
+        if let Some(local) = self.resolve_local()? {
             let default_model = local.model.clone();
             let model = model_id.or(default_model.as_deref());
             let task = if context.is_empty() {
@@ -332,7 +386,7 @@ impl ChatWorker {
         max_tokens: i64,
         temperature: f64,
     ) -> Result<ChatUpstream, WorkerSeamError> {
-        if let Some(local) = local_transport(self.client.timeout())? {
+        if let Some(local) = self.resolve_local()? {
             let default_model = local.model.clone();
             return self
                 .native_stream(
@@ -623,5 +677,43 @@ mod tests {
             missing.to_string(),
             native_error(TransportError::Model).to_string()
         );
+    }
+
+    #[tokio::test]
+    async fn local_endpoint_resolver_serves_models_and_rejects_remote_hosts() {
+        let app = axum::Router::new().route(
+            "/v1/models",
+            axum::routing::get(|| async { axum::Json(json!({"data": [{"id": "muse-1.5"}]})) }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let worker = ChatWorker::new("http://127.0.0.1:9")
+            .unwrap()
+            .with_local_endpoint(Arc::new(move || {
+                Some(LocalEndpoint {
+                    provider: "llamacpp".into(),
+                    base_url: base.clone(),
+                    api_key: String::new(),
+                    model: Some("muse-1.5".into()),
+                })
+            }));
+        let snapshot = worker.models().await.unwrap();
+        assert_eq!(snapshot.current.as_deref(), Some("muse-1.5"));
+        assert!(snapshot.is_loaded("muse-1.5"));
+
+        let remote = ChatWorker::new("http://127.0.0.1:9")
+            .unwrap()
+            .with_local_endpoint(Arc::new(|| {
+                Some(LocalEndpoint {
+                    provider: "llamacpp".into(),
+                    base_url: "http://example.com/v1".into(),
+                    api_key: String::new(),
+                    model: Some("muse-1.5".into()),
+                })
+            }));
+        assert!(remote.models().await.is_err());
     }
 }

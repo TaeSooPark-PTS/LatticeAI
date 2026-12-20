@@ -67,7 +67,7 @@ export function createSparkMaterial(isDark: boolean): THREE.ShaderMaterial {
         float dist = length(centered);
         if (dist > 0.5) discard;
         float core = exp(-dist * dist * 14.0);
-        float halo = smoothstep(0.5, 0.0, dist) * 0.65;
+        float halo = (1.0 - smoothstep(0.0, 0.5, dist)) * 0.65;
         float alpha = clamp((core + halo) * vIntensity, 0.0, 1.0);
         gl_FragColor = vec4(vColor * (1.1 + core * 0.9), alpha);
       }
@@ -75,14 +75,14 @@ export function createSparkMaterial(isDark: boolean): THREE.ShaderMaterial {
     transparent: true,
     depthWrite: false,
     vertexColors: true,
-    blending: THREE.AdditiveBlending,
+    blending: isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
 }
 
-export function createDustMaterial(isDark: boolean): THREE.PointsMaterial {
+export function createDustMaterial(isDark: boolean, color: THREE.Color): THREE.PointsMaterial {
   return new THREE.PointsMaterial({
     size: 0.045,
-    color: isDark ? 0x67e8f9 : 0x3b82f6,
+    color,
     transparent: true,
     opacity: isDark ? 0.32 : 0.22,
     depthWrite: false,

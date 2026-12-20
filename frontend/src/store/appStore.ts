@@ -16,6 +16,8 @@ type AppState = {
   pendingChatPrompt: string | null;
   pendingConversationId: string | null;
   briefingRequested: boolean;
+  exportOpen: boolean;
+  setExportOpen: (open: boolean) => void;
   graphViewMode: GraphViewMode;
   showSuperseded: boolean;
   activeFiringTrace: FiringTrace | null;
@@ -97,6 +99,8 @@ export const useAppStore = create<AppState>((set) => ({
   pendingChatPrompt: null,
   pendingConversationId: null,
   briefingRequested: false,
+  exportOpen: false,
+  setExportOpen: (exportOpen) => set({ exportOpen }),
   graphViewMode: readGraphViewMode(),
   showSuperseded: true,
   activeFiringTrace: null,

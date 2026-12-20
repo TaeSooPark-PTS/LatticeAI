@@ -295,7 +295,7 @@ body {
   place-items: center;
   border: 1px solid hsl(var(--border) / 0.58);
   border-radius: 10px;
-  background: hsl(var(--surface-glass));
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--fg-muted));
   font-size: 0.86rem;
   font-weight: 700;

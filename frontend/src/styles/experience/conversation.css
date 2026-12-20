@@ -332,3 +332,17 @@
   border-radius: var(--experience-radius);
   background: transparent;
 }
+
+.brain-chat-header .active-model,
+.brain-composer .retrieval-path {
+  padding: var(--lt-space-2);
+  background: hsl(var(--surface));
+  box-shadow: var(--elev-1);
+  border-radius: var(--lt-radius-lg);
+}
+
+.brain-composer .retrieval-path {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  border-left: 2px solid hsl(var(--trace-active));
+}

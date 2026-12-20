@@ -2,7 +2,7 @@
 
 # Lattice AI documentation
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 [First 30 minutes for developers](MINIMAL_MENTAL_MODEL.md)
 
@@ -10,11 +10,11 @@ Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
 | --- | --- |
 | Install the app or ask my first question | [Getting started](ONBOARDING.md) |
 | Run the app from source or contribute | [Development guide](DEVELOPMENT.md) |
-| Find the code that owns a feature | [Architecture](../ARCHITECTURE.md) |
+| Find the code that owns a feature or check change blast radius | [Architecture](../ARCHITECTURE.md) · [28-Crate Ownership & Impact Map](CRATE_MAP.md) |
 | Set up an editor or browser extension | [VS Code](../vscode-extension/README.md) · [Browser capture](../browser-extension/README.md) |
 | Back up my library or operate a server | [Operations](OPERATIONS.md) |
 | Understand storage, privacy, and permissions | [Privacy](../PRIVACY.md) · [Trust model](TRUST_MODEL.md) · [Code sandbox](SANDBOX.md) |
 | Check availability or planned work | [Feature status](../FEATURE_STATUS.md) · [Roadmap](ROADMAP.md) |
 | Find releases or build distribution packages | [Changelog](CHANGELOG.md) · [Release guide](../RELEASE.md) |
 
-For implementation details, see [knowledge graph schema](kg-schema.md), [model setup](MODEL_POLICY.md), [agent runtime](MULTI_AGENT_RUNTIME.md), [workflows](WORKFLOW_DESIGNER.md), and [plugins](PLUGIN_SDK.md).
+For implementation details, see [28-crate ownership & change-impact map](CRATE_MAP.md), [16.0.0 plan](V16_0_0_PLAN.md), [knowledge graph schema](kg-schema.md), [model setup](MODEL_POLICY.md), [agent runtime](MULTI_AGENT_RUNTIME.md), [workflows](WORKFLOW_DESIGNER.md), and [plugins](PLUGIN_SDK.md).

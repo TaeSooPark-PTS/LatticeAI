@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::Body;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -17,6 +18,7 @@ use axum::{Json, Router};
 use base64::Engine as _;
 use lattice_auth::AuthState;
 use lattice_backends::pdf::PdfiumParser;
+use lattice_backends::runtime::fit_api::FitApiRequest;
 use lattice_backends::runtime::load::LoadRequest;
 use lattice_backends::runtime::mlx::{MlxClient, OriginProbe, WORKER_TOKEN_ENV};
 use lattice_backends::runtime::progress::ProgressSink;
@@ -39,6 +41,7 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/health"),
     ("GET", "/models"),
     ("POST", "/models/load"),
+    ("POST", "/models/fit"),
     ("DELETE", "/models/unload/*model_id"),
     ("POST", "/engines/prepare-model"),
     ("POST", "/engines/prepare-model/stream"),
@@ -213,6 +216,7 @@ pub fn router(state: Arc<NativeRuntime>) -> Router {
         .route("/health", get(health))
         .route("/models", get(list_models))
         .route("/models/load", post(load_model))
+        .route("/models/fit", post(fit_model))
         .route("/models/unload/{*model_id}", delete(unload_model))
         .route("/engines/prepare-model", post(prepare_model))
         .route("/engines/prepare-model/stream", post(prepare_model_stream))
@@ -314,6 +318,33 @@ async fn load_model(
         draft_model_id: body.draft_model_id,
     };
     match state.models.prepare_and_load(&request, None).await {
+        Ok(reply) => Json(reply).into_response(),
+        Err(error) => runtime_error_response(&error),
+    }
+}
+
+async fn fit_model(
+    State(state): State<Arc<NativeRuntime>>,
+    headers: HeaderMap,
+    body: Result<Json<FitApiRequest>, JsonRejection>,
+) -> Response {
+    if let Err(refusal) = state.auth.require_user(&headers) {
+        return refusal;
+    }
+    let Json(body) = match body {
+        Ok(body) => body,
+        Err(rejection) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"detail": {
+                    "code": "invalid_request",
+                    "detail": rejection.body_text(),
+                }})),
+            )
+                .into_response()
+        }
+    };
+    match state.models.fit_model(body).await {
         Ok(reply) => Json(reply).into_response(),
         Err(error) => runtime_error_response(&error),
     }
@@ -435,6 +466,41 @@ mod tests {
         let parsed: Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(parsed["mlx_available"], false);
         assert_eq!(parsed["capabilities"]["llm_extraction_ready"], false);
+    }
+
+    #[tokio::test]
+    async fn model_fit_is_read_only_and_reports_400_and_404() {
+        let dir = tempfile::tempdir().expect("dir");
+        let app = router(test_state(dir.path()));
+        let post_fit = |body: &'static str| {
+            Request::post("/models/fit")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .expect("req")
+        };
+        let res = app
+            .clone()
+            .oneshot(post_fit(
+                r#"{"model_id":"llamacpp:nonexistent-org/Uninstalled-Test-Model-GGUF"}"#,
+            ))
+            .await
+            .expect("res");
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(res.into_body(), 65536)
+            .await
+            .expect("bytes");
+        let parsed: Value = serde_json::from_slice(&body).expect("json");
+        assert_eq!(parsed["detail"]["code"], "model_not_installed");
+
+        for invalid in [
+            r#"{"model_id":""}"#,
+            r#"{"workload":"chat"}"#,
+            r#"not json"#,
+        ] {
+            let res = app.clone().oneshot(post_fit(invalid)).await.expect("res");
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{invalid}");
+        }
+        assert!(MOUNTED.contains(&("POST", "/models/fit")));
     }
 
     #[tokio::test]

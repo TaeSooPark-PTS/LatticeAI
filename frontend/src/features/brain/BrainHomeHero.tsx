@@ -44,7 +44,7 @@ export const BrainHomeHero = React.memo(function BrainHomeHero({
   const empty = memoryCount === 0 && conceptCount === 0;
 
   return (
-    <section className="brain-hero" data-testid="brain-knowledge-flow" aria-labelledby="brain-home-title">
+    <section className="brain-hero" data-tracing={Boolean(activeFiringTrace)} data-testid="brain-knowledge-flow" aria-labelledby="brain-home-title">
       <div
         className="brain-hero-organism"
         data-growth={readiness.state}

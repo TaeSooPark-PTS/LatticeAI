@@ -1,3 +1,4 @@
+import { ActiveModelIndicator } from "./ActiveModelIndicator";
 import * as React from "react";
 import { CheckCircle2, Copy, DatabaseZap, ListTodo, MessageCirclePlus, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 
@@ -51,6 +52,7 @@ import { navigateHash } from "./navigation";
 export function BrainConversation({
   language,
   modelName,
+  runtime,
   modelReady,
   messages,
   pastConversations,
@@ -102,6 +104,7 @@ export function BrainConversation({
   brainState: BrainState;
   intensity: number;
   modelName: string;
+  runtime?: unknown;
   modelReady: boolean;
   messages: Message[];
   pastConversations: ConversationSummary[];
@@ -183,6 +186,7 @@ export function BrainConversation({
     </div>
   ) : null;
 
+  const indicator = <ActiveModelIndicator language={language} modelName={modelName} runtime={runtime} />;
   return (
     <section className="brain-conversation" aria-label={t(language, "brain.aria.conversation")}>
       <div className="brain-chat-home-layout">
@@ -210,7 +214,7 @@ export function BrainConversation({
                   </div>
                 </div>
                 <div className="brain-header-actions">
-                  {isBasic ? null : <div className="brain-model-pill">{modelName}</div>}
+                  {isBasic ? null : indicator}
                   <button type="button" className="brain-deeper-btn" onClick={onNewConversation}>
                     <MessageCirclePlus className="h-3.5 w-3.5" aria-hidden="true" />
                     {t(language, "brain.newChat")}
@@ -352,7 +356,7 @@ export function BrainConversation({
                   graph={graph}
                   relationshipCount={relationshipCount}
                   onExploreBrain={onExploreBrain}
-                  trailing={modelReady ? null : <ModelMissingNotice language={language} />}
+                  trailing={modelReady ? indicator : <ModelMissingNotice language={language} />}
                 />
 
                 <div className="brain-writing-desk">

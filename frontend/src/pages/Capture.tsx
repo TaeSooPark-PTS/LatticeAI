@@ -1,3 +1,4 @@
+import { IngestionCrystal } from "@/features/capture/IngestionCrystal";
 import * as React from "react";
 import "@/i18n/workspace";
 import { Upload } from "lucide-react";
@@ -33,10 +34,13 @@ export function CapturePage({ initialTab }: { initialTab?: string }) {
   };
   return (
     <div className="product-page capture-page space-y-5">
-      <header className="page-hero">
+      <header className="page-hero studio-hero">
+        <div>
         <div className="page-kicker"><Upload className="h-4 w-4" /> {t(language, "capture.kicker")}</div>
         <h1 className="page-title">{t(language, "capture.title")}</h1>
         <p className="page-copy">{t(language, "capture.body")}</p>
+        </div>
+        <IngestionCrystal language={language} />
       </header>
 
       <section className="capture-station" aria-label={t(language, "capture.station.aria")}>

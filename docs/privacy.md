@@ -2,7 +2,7 @@
 
 # Privacy and Data Policy
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 ## Summary
 

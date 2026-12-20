@@ -8,6 +8,7 @@ use lattice_sys::HardwareProfile;
 use serde::{Deserialize, Serialize};
 
 use super::hf::GGUF_QUANT_PREFERENCE;
+use super::hf_gguf::GgufSelection;
 use super::llama_server::args::{FlashAttention, GpuLayers, LlamaServerPlan, Speculative};
 use lattice_model_manifest::{KvDtype, ModelManifest};
 
@@ -15,6 +16,12 @@ const ENGINE_OVERHEAD_BYTES: u64 = 512 * 1024 * 1024;
 const CONTEXT_LADDER: [u32; 6] = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
 const INTERACTIVE_MIN_DECODE_TPS: f32 = 8.0;
 const INTERACTIVE_MAX_TTFT_4K_MS: f32 = 2_000.0;
+const LONG_CONTEXT_THRESHOLD: u32 = 131_072;
+const BALANCED_LONG_CONTEXT_CAP: u32 = 32_768;
+
+mod speculative;
+use speculative::{dflash_eligible, select_speculative, SpecMode};
+pub use speculative::{CompanionBudget, DrafterBudget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -49,10 +56,17 @@ pub struct FitRequest {
     pub p95_prompt_tokens: Option<u32>,
     pub pressure_level: u8,
     pub recommendations: Vec<RecommendedModel>,
+    #[serde(default)]
+    pub min_context: Option<u32>,
+    #[serde(default)]
+    pub companions: CompanionBudget,
 }
 
 impl FitRequest {
     pub fn min_context_tokens(&self) -> u32 {
+        if let Some(explicit) = self.min_context.filter(|&tokens| tokens > 0) {
+            return explicit.max(512);
+        }
         let floor = match self.workload {
             WorkloadKind::Agent => 8_192,
             WorkloadKind::Chat | WorkloadKind::Batch => 4_096,
@@ -91,6 +105,8 @@ pub enum SpeculativeChoice {
     None,
     NgramSimple,
     Mtp,
+    #[serde(rename = "dflash2")]
+    DFlash2,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -129,7 +145,7 @@ impl FitPlan {
             WeightPlacement::AllCpu => (GpuLayers::Count(0), None),
         };
         let speculative = match &self.speculative {
-            SpeculativeChoice::None => None,
+            SpeculativeChoice::None | SpeculativeChoice::DFlash2 => None,
             SpeculativeChoice::NgramSimple => Some(Speculative::NgramSimple),
             SpeculativeChoice::Mtp => Some(Speculative::Mtp),
         };
@@ -151,6 +167,30 @@ impl FitPlan {
             lazy_engram_cpu,
             lora: None,
         }
+    }
+}
+
+impl FitPlan {
+    pub fn to_llama_server_bundle(
+        &self,
+        selection: &GgufSelection,
+        alias: impl Into<String>,
+        port: u16,
+    ) -> LlamaServerPlan {
+        let mut plan = self.to_llama_server_plan(
+            selection.primary.clone(),
+            alias,
+            port,
+            selection.mmproj.clone(),
+        );
+        if self.speculative == SpeculativeChoice::DFlash2 {
+            plan.speculative = selection
+                .dflash
+                .clone()
+                .map(|model| Speculative::DFlash2 { model });
+        }
+        plan.lora = selection.lora.clone();
+        plan
     }
 }
 
@@ -181,19 +221,33 @@ impl FitRefusal {
 
 pub struct FitPlanner;
 
-impl FitPlanner {
-    pub fn plan(
-        hw: &HardwareProfile,
-        manifest: &ModelManifest,
-        request: &FitRequest,
-    ) -> Result<FitPlan, Box<FitRefusal>> {
+struct SearchSpace<'a> {
+    hw: &'a HardwareProfile,
+    manifest: &'a ModelManifest,
+    request: &'a FitRequest,
+    ceiling: u64,
+    gpu_limit: u64,
+    min_ctx: u32,
+    contexts: Vec<u32>,
+    placements: Vec<WeightPlacement>,
+    kv_pairs: Vec<(KvDtype, KvDtype)>,
+    slots_list: &'static [u32],
+    threads: u16,
+    n_batch: u32,
+    n_ubatch: u32,
+    compute_buffer: u64,
+}
+
+impl<'a> SearchSpace<'a> {
+    fn new(hw: &'a HardwareProfile, manifest: &'a ModelManifest, request: &'a FitRequest) -> Self {
         let ceiling = request.model_budget_bytes.saturating_mul(9) / 10;
         let gpu_limit = effective_gpu_limit(hw, ceiling);
         let min_ctx = request
             .min_context_tokens()
             .min(manifest.arch.trained_context.max(512));
-        let contexts = candidate_contexts(manifest.arch.trained_context, min_ctx);
-        let (placements, kv_pairs, slots_list): (_, _, &[u32]) = match request.engine {
+        let contexts =
+            candidate_contexts(manifest.arch.trained_context, min_ctx, request.preference);
+        let (placements, kv_pairs, slots_list): (_, _, &'static [u32]) = match request.engine {
             FitEngine::Mlx => (
                 vec![WeightPlacement::AllGpu],
                 vec![(KvDtype::F16, KvDtype::F16)],
@@ -218,41 +272,67 @@ impl FitPlanner {
             .saturating_mul(u64::from(manifest.arch.hidden))
             .saturating_mul(16)
             .max(128 * 1024 * 1024);
+        Self {
+            hw,
+            manifest,
+            request,
+            ceiling,
+            gpu_limit,
+            min_ctx,
+            contexts,
+            placements,
+            kv_pairs,
+            slots_list,
+            threads,
+            n_batch,
+            n_ubatch,
+            compute_buffer,
+        }
+    }
 
+    fn search(&self, mode: SpecMode) -> Option<(CandidateScore, FitPlan)> {
+        let (hw, manifest, request) = (self.hw, self.manifest, self.request);
+        let slots_list: &[u32] = match mode {
+            SpecMode::DFlash2 => &[1],
+            SpecMode::Standard => self.slots_list,
+        };
         let mut best: Option<(CandidateScore, FitPlan)> = None;
-
-        for &placement in &placements {
+        for &placement in &self.placements {
             let (resident_weights, gpu_weights, ssd_active_bytes, ram_active_bytes) =
-                placement_memory(manifest, placement, ceiling, gpu_limit);
-            if gpu_weights > gpu_limit && !matches!(placement, WeightPlacement::AllCpu) {
+                placement_memory(manifest, placement);
+            if gpu_weights > self.gpu_limit && !matches!(placement, WeightPlacement::AllCpu) {
                 continue;
             }
-            for &context in &contexts {
-                for &(kv_k, kv_v) in &kv_pairs {
+            for &context in &self.contexts {
+                for &(kv_k, kv_v) in &self.kv_pairs {
                     let kv_per_slot = manifest.arch.kv_bytes(context, kv_k, kv_v, false);
                     let rec_per_slot = manifest.arch.recurrent_state_bytes();
+                    let companions = request.companions.resident_bytes(mode, context, kv_k, kv_v);
                     for &slots in slots_list {
                         let kv_total = kv_per_slot.saturating_mul(u64::from(slots));
                         let rec_total = rec_per_slot.saturating_mul(u64::from(slots));
                         let total_mem = resident_weights
                             .saturating_add(kv_total)
                             .saturating_add(rec_total)
-                            .saturating_add(compute_buffer)
+                            .saturating_add(companions)
+                            .saturating_add(self.compute_buffer)
                             .saturating_add(ENGINE_OVERHEAD_BYTES);
-                        if total_mem > ceiling {
+                        if total_mem > self.ceiling {
                             continue;
                         }
                         let gpu_mem = gpu_weights
                             .saturating_add(kv_total)
                             .saturating_add(rec_total)
-                            .saturating_add(compute_buffer);
-                        if !matches!(placement, WeightPlacement::AllCpu) && gpu_mem > gpu_limit {
+                            .saturating_add(companions)
+                            .saturating_add(self.compute_buffer);
+                        if !matches!(placement, WeightPlacement::AllCpu) && gpu_mem > self.gpu_limit
+                        {
                             continue;
                         }
-
-                        let spec = match request.engine {
-                            FitEngine::Mlx => SpeculativeChoice::None,
-                            FitEngine::LlamaCpp => {
+                        let spec = match (mode, request.engine) {
+                            (SpecMode::DFlash2, _) => SpeculativeChoice::DFlash2,
+                            (SpecMode::Standard, FitEngine::Mlx) => SpeculativeChoice::None,
+                            (SpecMode::Standard, FitEngine::LlamaCpp) => {
                                 select_speculative(manifest, request.workload, slots)
                             }
                         };
@@ -271,64 +351,79 @@ impl FitPlanner {
                         {
                             continue;
                         }
-                        let quality = quality_score(manifest, kv_k, kv_v, context, min_ctx);
+                        let quality = quality_score(manifest, kv_k, kv_v, context, self.min_ctx);
                         let score = CandidateScore {
-                            meets_min_ctx: context >= min_ctx,
+                            meets_min_ctx: context >= self.min_ctx,
                             interactive,
                             quality_q: (quality * 1000.0) as i32,
                             decode_q: (decode_tps * 100.0) as i32,
                             neg_mem: i64::MAX - i64::try_from(total_mem).unwrap_or(i64::MAX),
                         };
-
                         let better = match &best {
                             Some((cur, _)) => score.is_better_than(cur, request.preference),
                             None => true,
                         };
-                        if better {
-                            let mut decisions = Vec::new();
-                            if context < request.min_context_tokens() {
-                                decisions.push(DecisionCode::CtxClampedByBudget);
-                            }
-                            if kv_v != KvDtype::F16 {
-                                decisions.push(DecisionCode::KvQuantizedV);
-                            }
-                            if matches!(
-                                placement,
-                                WeightPlacement::CpuMoe { .. }
-                                    | WeightPlacement::ExpertCacheSsd { .. }
-                            ) {
-                                decisions.push(DecisionCode::ExpertsStreamed);
-                            }
-                            let explanation = build_explanation(placement, context, kv_k, kv_v);
-                            best = Some((
-                                score,
-                                FitPlan {
-                                    placement,
-                                    context_tokens: context,
-                                    kv_k,
-                                    kv_v,
-                                    slots,
-                                    speculative: spec,
-                                    n_batch,
-                                    n_ubatch,
-                                    threads,
-                                    estimated_memory_bytes: total_mem,
-                                    predicted_decode_tps: decode_tps,
-                                    predicted_ttft_4k_ms: ttft_4k_ms,
-                                    interactive_capable: interactive,
-                                    decisions,
-                                    explanation,
-                                },
-                            ));
+                        if !better {
+                            continue;
                         }
+                        let mut decisions = Vec::new();
+                        if context < request.min_context_tokens() {
+                            decisions.push(DecisionCode::CtxClampedByBudget);
+                        }
+                        if kv_v != KvDtype::F16 {
+                            decisions.push(DecisionCode::KvQuantizedV);
+                        }
+                        if matches!(
+                            placement,
+                            WeightPlacement::CpuMoe { .. } | WeightPlacement::ExpertCacheSsd { .. }
+                        ) {
+                            decisions.push(DecisionCode::ExpertsStreamed);
+                        }
+                        best = Some((
+                            score,
+                            FitPlan {
+                                placement,
+                                context_tokens: context,
+                                kv_k,
+                                kv_v,
+                                slots,
+                                speculative: spec,
+                                n_batch: self.n_batch,
+                                n_ubatch: self.n_ubatch,
+                                threads: self.threads,
+                                estimated_memory_bytes: total_mem,
+                                predicted_decode_tps: decode_tps,
+                                predicted_ttft_4k_ms: ttft_4k_ms,
+                                interactive_capable: interactive,
+                                decisions,
+                                explanation: build_explanation(placement, context, kv_k, kv_v),
+                            },
+                        ));
                     }
                 }
             }
         }
+        best
+    }
+}
 
-        match best {
+impl FitPlanner {
+    pub fn plan(
+        hw: &HardwareProfile,
+        manifest: &ModelManifest,
+        request: &FitRequest,
+    ) -> Result<FitPlan, Box<FitRefusal>> {
+        let space = SearchSpace::new(hw, manifest, request);
+        if dflash_eligible(request) {
+            if let Some((score, plan)) = space.search(SpecMode::DFlash2) {
+                if score.meets_min_ctx {
+                    return Ok(plan);
+                }
+            }
+        }
+        match space.search(SpecMode::Standard) {
             Some((_, plan)) => Ok(plan),
-            None => Err(Box::new(build_refusal(manifest, request, ceiling))),
+            None => Err(Box::new(build_refusal(manifest, request, space.ceiling))),
         }
     }
 }
@@ -379,12 +474,14 @@ fn effective_gpu_limit(hw: &HardwareProfile, ceiling: u64) -> u64 {
     ceiling
 }
 
-fn candidate_contexts(trained: u32, min_ctx: u32) -> Vec<u32> {
+fn candidate_contexts(trained: u32, min_ctx: u32, preference: UserPreference) -> Vec<u32> {
     let trained = trained.max(512);
+    let balanced_cap = (preference == UserPreference::Balanced && trained > LONG_CONTEXT_THRESHOLD)
+        .then_some(BALANCED_LONG_CONTEXT_CAP.max(min_ctx));
     let mut out: Vec<u32> = CONTEXT_LADDER
         .iter()
         .copied()
-        .filter(|&c| c <= trained)
+        .filter(|&c| c <= trained && balanced_cap.is_none_or(|cap| c <= cap))
         .collect();
     if out.is_empty() || !out.contains(&min_ctx) && min_ctx <= trained {
         out.push(min_ctx.min(trained));
@@ -446,12 +543,7 @@ fn candidate_kv_pairs(manifest: &ModelManifest, pressure_level: u8) -> Vec<(KvDt
     pairs
 }
 
-fn placement_memory(
-    manifest: &ModelManifest,
-    placement: WeightPlacement,
-    _ceiling: u64,
-    _gpu_limit: u64,
-) -> (u64, u64, u64, u64) {
+fn placement_memory(manifest: &ModelManifest, placement: WeightPlacement) -> (u64, u64, u64, u64) {
     let total = manifest.bytes.total_weight_bytes;
     let non_expert = manifest.bytes.non_expert_bytes();
     let experts = manifest.bytes.expert_bytes;
@@ -488,23 +580,6 @@ fn placement_memory(
         }
         WeightPlacement::AllCpu => (total, 0, 0, active_total),
     }
-}
-
-fn select_speculative(
-    manifest: &ModelManifest,
-    workload: WorkloadKind,
-    slots: u32,
-) -> SpeculativeChoice {
-    if matches!(workload, WorkloadKind::Batch) {
-        return SpeculativeChoice::None;
-    }
-    if manifest.speculative_assets.has_mtp_tensors && slots == 1 {
-        return SpeculativeChoice::Mtp;
-    }
-    if manifest.arch.moe.is_none() {
-        return SpeculativeChoice::NgramSimple;
-    }
-    SpeculativeChoice::None
 }
 
 fn predict_speed(

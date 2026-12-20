@@ -374,6 +374,7 @@ pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
         rusqlite::params!["schema_version", GRAPH_SCHEMA_VERSION.to_string()],
     )?;
     init_v2_schema(txn, now)?;
+    super::spatial_schema::ensure_spatial_schema(txn)?;
     init_fts(txn)?;
     ensure_conversation_schema(txn)?;
     lattice_base::store::schema_v15::apply_v15_migrations(txn)?;

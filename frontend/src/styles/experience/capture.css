@@ -752,3 +752,15 @@
 .capture-import .capture-method-switch {
   padding: 0;
 }
+
+.capture-page .capture-station {
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-2);
+  background: hsl(var(--surface));
+}
+
+.capture-station .capture-method-switch {
+  padding: var(--lt-space-2);
+  border-radius: var(--lt-radius-lg);
+  background: hsl(var(--surface-sunken));
+}

@@ -1,0 +1,11 @@
+.act-page .work-goal-card,
+.act-page [data-testid="act-workflow-graph"] {
+  background: hsl(var(--surface));
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-2);
+}
+
+.act-page .work-safety-note,
+.act-page .studio-object[data-active="true"] {
+  border-inline-start: var(--lt-space-1) solid hsl(var(--trace-active));
+}

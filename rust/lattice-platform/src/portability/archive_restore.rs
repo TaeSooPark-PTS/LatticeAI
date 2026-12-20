@@ -168,6 +168,15 @@ impl PreparedRestore {
                 .map_err(|err| format!("Transactional archive restore failed: {err}"))?;
             &stage_db
         };
+        if !dry_run {
+            let mut conn =
+                lattice_base::store::open_read_write(staged).map_err(|e| e.to_string())?;
+            lattice_knowledge::graph_write::GraphWriter::restore_spatial_exports(
+                &mut conn,
+                state.config.data_dir(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
         let resulting = query_live_counts(staged)?;
         let mut to_add = Vec::new();
         let blobs = if replace {

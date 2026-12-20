@@ -7,15 +7,13 @@
 > 갱신: v9.9.7 — 표에 남아 있던 ✖ 갭을 **전부** 해소.
 > 갱신: **v10.4.0 — 남아 있던 ◐(부분 제공)를 전부 해소.** 표에 ◐ 는 더 이상 없다.
 > 갱신: **v15.4.0 — 은퇴한 Telegram 봇 열을 지금 실제로 제공되는 CLI(`ltcai`)와 MCP(`POST /mcp`, `ltcai mcp-stdio`) 표면으로 교체하고, 가르친 업무 스킬을 MCP에 합류.**
-> 갱신: **v15.9.0 — Lean 28-Crate Core & Native Engine**: 28개 크레이트 Rust 워크스페이스 통합, KV 갈래·제약 JSON/GBNF 디코딩을 갖춘 opt-in 네이티브 `lattice-engine` 사이드카, 비신뢰 프롬프트 가드 및 전체 소스 정리 반영.
+> 갱신: **v16.0.0 — Spatial Intelligence Studio**: 10개 화면 UI/UX 전면 개편, Blender 5.3.1 `.glb` 7종 기반 Three.js PBR 3D 탐색기, 순수 Rust `.glb` 및 OS 강제 샌드박스 Blender `.blend` 내보내기 12개 `/api/spatial/*` 라우트, Muse Glimmer 1.5 (30B) + DFlash-2 + `POST /models/fit`, 실시간 `event: retrieval_edges` SSE, 백엔드-프런트엔드 100% 패리티, 28개 크레이트 역할·영향도 지도(`docs/ko/CRATE_MAP.md`) 반영.
 > 목적: 각 표면(서피스)이 Brain 계약의 어디까지를 제공하는지 **정직하게** 기록한다.
 > "앱마다 다른 Lattice"를 방지하는 기준표이며, 기능을 과장하지 않는다.
 
-## 15.9.0 구현 경계
+## 16.0.0 구현 경계
 
-Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
-
-이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 28개 크레이트로 책임을 명확히 분리합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 모든 백엔드 라우트와 SSE 이벤트는 웹 스튜디오 소비자와 1:1 연결되며 모든 프런트엔드 요청은 OpenAPI 계약과 일치합니다. 기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며 트리거 없는 추가형 공간 테이블만 더합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 견적서 비교와 접근 경계
 

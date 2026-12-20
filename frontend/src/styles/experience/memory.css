@@ -1,0 +1,39 @@
+.memory-workspace {
+  display: grid;
+  gap: var(--lt-space-4);
+  align-items: start;
+}
+
+.memory-workspace > * {
+  min-width: 0;
+}
+
+.memory-overview,
+.memory-inspector {
+  display: grid;
+  gap: var(--lt-space-4);
+}
+
+.memory-governance {
+  grid-column: 1 / -1;
+}
+
+.memory-stage .studio-row {
+  justify-content: center;
+}
+
+@media (min-width: 1160px) {
+  .memory-workspace {
+    grid-template-columns: minmax(14rem, 1fr) minmax(22rem, 1.65fr) minmax(16rem, 1.1fr);
+  }
+}
+
+.memory-workspace .memory-ledger {
+  border-radius: var(--lt-stage-radius);
+  background: hsl(var(--surface));
+  box-shadow: var(--elev-2);
+}
+
+.memory-workspace .grid.grid-cols-2 {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+}

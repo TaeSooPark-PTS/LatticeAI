@@ -6,8 +6,7 @@
   padding: 0.24rem 0.65rem;
   border: 1px solid hsl(var(--primary) / 0.34);
   border-radius: var(--lt-radius-pill);
-  background: hsl(var(--surface-glass) / 0.72);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--foreground));
   font-size: var(--lt-type-caption);
   font-weight: 650;
@@ -64,8 +63,7 @@
 .brain-home-drawer,
 .brain-chat-header,
 .evidence-drawer {
-  background: hsl(var(--surface-glass) / 0.74);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--surface-overlay));
   border-color: hsl(var(--border) / 0.7);
 }
 
@@ -153,45 +151,19 @@
 }
 
 .brain-topbar {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   flex-wrap: nowrap;
-  padding-inline: max(1rem, calc((100vw - 92rem) / 2));
 }
 
 .brain-more-popover {
-  right: max(1rem, calc((100vw - 92rem) / 2));
+  right: var(--lt-space-4);
 }
 
 .brain-shell-brand,
-.brain-nav-link,
-.brain-utility-link,
 .brain-more-button {
   flex-shrink: 0;
   white-space: nowrap;
-}
-
-.brain-desktop-nav {
-  margin-left: clamp(0.5rem, 2vw, 2.5rem);
-}
-
-@media (min-width: 761px) and (max-width: 1599px) {
-  .brain-local-badge {
-    display: none;
-  }
-}
-
-@media (min-width: 1120px) and (max-width: 1359px) {
-  .brain-utility-link > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .brain-utility-link {
-    min-width: 2.35rem;
-    justify-content: center;
-  }
 }
 
 .review-inbox {
@@ -327,8 +299,7 @@
 }
 
 .graph-explorer-aside.is-docked-open .graph-inspector-card {
-  background: hsl(var(--surface-glass) / 0.78);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--surface-overlay));
   border-color: hsl(var(--primary) / 0.42);
   box-shadow: var(--elev-3);
 }
@@ -432,7 +403,7 @@
   }
 }
 
-@media (min-width: 761px) and (max-height: 700px) {
+@media (min-width: 761px) and (max-height: 760px) {
   .brain-chat-home-card.has-messages > .brain-chat-header {
     padding-block: 0.15rem;
   }
@@ -456,7 +427,9 @@
   .brain-chat-home-card.has-messages .brain-stream {
     padding-block: 0.5rem;
   }
+}
 
+@media (min-width: 761px) and (max-height: 700px) {
   .brain-centered-home {
     justify-content: flex-start;
     gap: var(--lt-space-2);

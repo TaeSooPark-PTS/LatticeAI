@@ -2,7 +2,7 @@
 
 # MCP Tool Catalog
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 Lattice AI runs as an MCP (Model Context Protocol) server so clients such as
 Claude Desktop and Cursor can invoke governed tools directly.

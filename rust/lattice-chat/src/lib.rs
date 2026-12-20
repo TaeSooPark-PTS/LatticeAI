@@ -24,6 +24,6 @@ pub use inference::{ChatCaller, ChatGate, ChatInference, ChatRoute};
 pub use routes::{router, MOUNTED};
 pub use state::{AuditSink, ChatConfig, ChatState};
 pub use turn::{write_chat_turn, RecordedTurn};
-pub use worker::{ChatLayout, ChatWorker, ModelSnapshot};
+pub use worker::{ChatLayout, ChatWorker, LocalEndpoint, ModelSnapshot};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

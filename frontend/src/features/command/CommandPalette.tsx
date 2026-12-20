@@ -1,3 +1,6 @@
+import "@/i18n/studio";
+import { cycleQuality } from "../shell/useSpatialLayout";
+import { openSpatialGraph } from "../spatial/navigation";
 import * as React from "react";
 import "@/i18n/brain";
 import { useQuery } from "@tanstack/react-query";
@@ -27,13 +30,14 @@ import { useAppStore } from "@/store/appStore";
 
 type PaletteItem = {
   id: string;
-  group: "proactive" | "pages" | "knowledge" | "conversation" | "automation" | "collections";
+  group: "spatial" | "proactive" | "pages" | "knowledge" | "conversation" | "automation" | "collections";
   title: string;
   detail?: string;
   icon: React.ReactNode;
   target: string;
   focusNodeId?: string;
   conversationId?: string;
+  spatial?: "graph" | "export" | "cycle" | "muse";
   action?: "open-briefing" | "toggle-language" | "toggle-graph-view";
 };
 
@@ -217,7 +221,11 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
         icon: <Database className="h-4 w-4" />,
         target: collectionHref(collection.id),
       }));
-    return [...proactive, ...pins, ...remote, ...pages];
+    const studio = (["graph", "export", "cycle", "muse"] as const).map((spatial): PaletteItem => ({
+      id: "studio-" + spatial, group: "spatial", spatial,
+      title: t(language, `studio.${spatial}`), icon: <Box className="h-4 w-4" />, target: "/models",
+    })).filter(item => item.title.toLowerCase().includes(needle));
+    return [...proactive, ...pins, ...remote, ...pages, ...studio];
   }, [language, query, searchQ.data, briefingQ.data, pinnedQ.data]);
 
   React.useEffect(() => {
@@ -231,6 +239,8 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
     (item: PaletteItem | undefined) => {
       if (!item) return;
       close();
+      if (item.spatial === "cycle") return cycleQuality();
+      if (item.spatial === "graph" || item.spatial === "export") return openSpatialGraph(item.spatial === "export");
       if (item.action === "toggle-language") {
         useAppStore.getState().setLanguage(language === "ko" ? "en" : "ko");
         return;
@@ -281,6 +291,7 @@ export function CommandPalette({ language, initialOpen = false }: { language: La
   if (!open) return null;
 
   const groupLabels: Record<PaletteItem["group"], string> = {
+    spatial: t(language, "studio.title"),
     proactive: t(language, "command.proactive.title"),
     pages: t(language, "command.group.pages"),
     knowledge: t(language, "command.group.knowledge"),

@@ -1,0 +1,81 @@
+:root {
+  --stage-light: radial-gradient(ellipse at 50% 44%, hsl(var(--stage-horizon)), hsl(var(--stage-bg)) 78%);
+}
+
+.spatial-object {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  border-radius: var(--lt-stage-radius);
+  overflow: hidden;
+  background: var(--stage-light);
+  color: hsl(var(--fg));
+  cursor: grab;
+}
+
+.spatial-object canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.spatial-object canvas,
+.brain-3d-host.is-explorer canvas {
+  touch-action: none;
+}
+
+.spatial-object:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lt-panel-duration: 0ms;
+    --lt-camera-duration: 0ms;
+  }
+}
+
+.studio-object {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--lt-stage-radius);
+  background: var(--stage-light);
+  color: hsl(var(--fg));
+  box-shadow: var(--elev-inset);
+}
+
+.studio-object :is(.spatial-object, .studio-orbit) {
+  height: clamp(8rem, 18vh, 14rem);
+  min-height: 0;
+}
+
+.studio-orbit {
+  display: grid;
+  place-items: center;
+  background: repeating-radial-gradient(ellipse at center, transparent 0 15px, hsl(var(--trace-historical) / 0.25) 16px, transparent 17px 26px);
+}
+
+.studio-orbit::before {
+  content: "";
+  width: var(--lt-space-7);
+  aspect-ratio: 1;
+  border: 2px solid hsl(var(--trace-historical));
+  transform: rotate(45deg);
+  box-shadow: var(--elev-2);
+  background: var(--stage-light);
+}
+
+.studio-object[data-active="true"] .studio-orbit::before {
+  border-color: hsl(var(--trace-active));
+  background: hsl(var(--stage-horizon));
+}
+
+.studio-object figcaption {
+  padding: var(--lt-space-2);
+  font-size: var(--lt-type-caption);
+  font-weight: 600;
+  text-align: center;
+  background: hsl(var(--surface-sunken));
+}

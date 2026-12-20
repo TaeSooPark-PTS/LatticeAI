@@ -66,6 +66,8 @@ pub fn asset_content_type(path: &str) -> &'static str {
         "gif" => "image/gif",
         "webp" => "image/webp",
         "ico" => "image/x-icon",
+        "glb" => "model/gltf-binary",
+        "gltf" => "model/gltf+json",
         "woff" => "font/woff",
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
@@ -74,4 +76,11 @@ pub fn asset_content_type(path: &str) -> &'static str {
         "webm" => "video/webm",
         _ => "application/octet-stream",
     }
+}
+
+#[cfg(test)]
+#[test]
+fn spatial_content_types() {
+    assert_eq!(asset_content_type("scene.glb"), "model/gltf-binary");
+    assert_eq!(asset_content_type("scene.gltf"), "model/gltf+json");
 }

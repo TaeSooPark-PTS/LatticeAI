@@ -2,10 +2,12 @@
 
 # Knowledge Graph 스키마
 
-현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
 명세 출처: `lattice_ai_full_spec.pptx` 슬라이드 20·21·22  
-구현: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
+구현: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
+
+> **16.0.0 공간 스튜디오 원장**: 롤백 안전성을 위해 `KG_DB_FORMAT_VERSION`은 `4`를 유지합니다. 트리거 없는 두 추가형 로컬 테이블(`spatial_bookmarks` 소프트 삭제 지원, `spatial_export_jobs` 멱등 키 고유 인덱스)이 3D 카메라 북마크와 `.glb`/`.blend` 내보내기 상태를 저장하며, 결정적 `graph_revision(conn)` 해시와 `.latticebrain` 아카이브 원장 집계에 포함됩니다.
 
 ---
 

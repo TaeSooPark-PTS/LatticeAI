@@ -95,18 +95,33 @@ pub(crate) async fn graph_route(
     headers: HeaderMap,
     RawQuery(raw): RawQuery,
 ) -> Response {
-    let (_identity, scope) = match state.guard(&headers) {
+    let query = Query::parse(raw.as_deref());
+    let dim = lattice_search::graph_layout::LayoutDim::from_query(query.raw("dim"));
+    let access = if dim == lattice_search::graph_layout::LayoutDim::Spatial {
+        state
+            .spatial_scope(
+                &headers,
+                raw.as_deref(),
+                query
+                    .raw("scope")
+                    .filter(|s| !matches!(*s, "all" | "workspace")),
+            )
+            .map(|(user, scope, _)| (user, scope))
+    } else {
+        state.guard(&headers)
+    };
+    let (_identity, scope) = match access {
         Ok(pair) => pair,
         Err(refusal) => return refusal,
     };
-    let query = Query::parse(raw.as_deref());
+
     let limit = match query.int_or("limit", 300) {
         Ok(limit) => limit,
         Err(refusal) => return refusal,
     };
     let now = crate::routes::naive_local_now();
     let layout = (query.raw("layout") == Some("precomputed")).then(|| state.graph_layout.clone());
-    let dim = lattice_search::graph_layout::LayoutDim::from_query(query.raw("dim"));
+
     match read(&state, move |conn| {
         graph_view_with_layout(conn, limit, &scope, now, layout.as_deref(), dim)
     })

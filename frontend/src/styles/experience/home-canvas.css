@@ -345,3 +345,19 @@
     text-align: center;
   }
 }
+
+.brain-hero .active-model {
+  justify-content: center;
+  gap: var(--lt-space-3);
+  font-size: var(--lt-type-caption);
+}
+
+.brain-hero .active-model strong {
+  color: hsl(var(--fg));
+  letter-spacing: var(--lt-tracking-tight);
+}
+
+.brain-hero[data-tracing="true"] .brain-growth-ring.is-inner {
+  border-color: hsl(var(--trace-active));
+  box-shadow: var(--elev-ring);
+}

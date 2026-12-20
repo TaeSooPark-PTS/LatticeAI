@@ -108,6 +108,19 @@ pub enum Speculative {
     NgramSimple,
     NgramMod,
     Mtp,
+    #[serde(rename = "dflash2")]
+    DFlash2 {
+        model: PathBuf,
+    },
+}
+
+pub const DFLASH2_SPEC_TYPE: &str = "draft-dflash2";
+const DRAFT_MODEL_FLAGS: [&str; 3] = ["--spec-draft-model", "--model-draft", "-md"];
+
+pub fn supports_dflash2(features: &ServerFeatures) -> bool {
+    features.supports("--spec-type")
+        && features.mentions(DFLASH2_SPEC_TYPE)
+        && features.preferred(&DRAFT_MODEL_FLAGS).is_some()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +223,17 @@ pub fn resolve_speculative(
         Some("ngram-mod") => Some(Speculative::NgramMod),
         Some("ngram-simple") => Some(Speculative::NgramSimple),
         Some("mtp" | "draft-mtp") => Some(Speculative::Mtp),
+        Some("dflash2" | "draft-dflash2") => {
+            let drafter = read("LATTICEAI_LLAMACPP_DRAFT_MODEL")
+                .map(|model| PathBuf::from(model.trim()))
+                .or_else(|| match &planned {
+                    Some(Speculative::DFlash2 { model }) => Some(model.clone()),
+                    _ => None,
+                });
+            return drafter
+                .map(|model| Speculative::DFlash2 { model })
+                .or(planned);
+        }
         _ => planned,
     };
     read("LATTICEAI_LLAMACPP_DRAFT_MODEL")
@@ -338,9 +362,7 @@ impl Emitter<'_> {
                         detail: "draft token bounds must satisfy 0 <= min <= max and max > 0",
                     });
                 }
-                let model_flag =
-                    self.features
-                        .preferred(&["--spec-draft-model", "--model-draft", "-md"]);
+                let model_flag = self.features.preferred(&DRAFT_MODEL_FLAGS);
                 let max_flag = self
                     .features
                     .preferred(&["--spec-draft-n-max", "--draft-max"]);
@@ -364,6 +386,17 @@ impl Emitter<'_> {
                     ),
                 }
             }
+            Speculative::DFlash2 { model } => match self.features.preferred(&DRAFT_MODEL_FLAGS) {
+                Some(model_flag) if supports_dflash2(self.features) => {
+                    self.args.extend(spec_type(DFLASH2_SPEC_TYPE));
+                    self.args
+                        .extend([model_flag.to_string(), model.to_string_lossy().into_owned()]);
+                }
+                _ => self.drop(
+                    "speculative.dflash2",
+                    "this build does not offer --spec-type draft-dflash2 with a draft model flag",
+                ),
+            },
             Speculative::NgramSimple | Speculative::NgramMod | Speculative::Mtp => {
                 let kind = match speculative {
                     Speculative::NgramSimple => "ngram-simple",

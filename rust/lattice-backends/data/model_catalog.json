@@ -674,6 +674,62 @@
      "pipeline_tag": "image-text-to-text",
      "verified": true
     }
+   },
+   {
+    "architecture": "muse-glimmer",
+    "category": "chat",
+    "context_cap_tokens": 1048576,
+    "download_strategy": "hf_hub",
+    "execution_method": "내 컴퓨터에서만 실행",
+    "family": "Muse Glimmer 1.5",
+    "hardware": {
+     "apple_silicon_pref": true,
+     "cuda_pref": false,
+     "min_ram_gb": 24.0,
+     "notes": "Muse Glimmer 1.5 30B INT4 (Q4_K) with a paired DFlash-2 drafter (dflash-*.gguf, llama.cpp --spec-type draft-dflash2). 1M-token trained context; Balanced plans 32K on 32GB Apple Silicon. The mmproj projector needs a newer llama.cpp and is skipped automatically when the engine rejects it.",
+     "recommended_ram_gb": 32.0
+    },
+    "hf_repo_id": "meta-models/Muse-Glimmer-1.5-30B-GGUF",
+    "hf_revision": "916bf4e6737f6e99751310a7d4c569f21da516aa",
+    "id": "llamacpp:meta-models/Muse-Glimmer-1.5-30B-GGUF",
+    "internet_requirement": "모델을 다운로드할 때만 인터넷 필요; 실행 중에는 필요 없음",
+    "license": "apache-2.0",
+    "lifecycle": "recommended",
+    "modality": "multimodal",
+    "model_name": "Muse Glimmer 1.5 30B",
+    "name": "Muse Glimmer 1.5 30B",
+    "pullable": true,
+    "quantization": "4bit",
+    "recommended_default": false,
+    "role": "chat",
+    "run_location": "내 컴퓨터에서만 실행",
+    "safety_notes": "Standard open weights; review license and responsible use guidelines.",
+    "size": "실행 도구에서 관리",
+    "source_company": "Meta Superintelligence Labs",
+    "source_country": "미국",
+    "source_display_order": [
+     "source_country",
+     "source_company",
+     "execution_method",
+     "internet_requirement",
+     "model_name"
+    ],
+    "speculative": {
+     "drafter_file": "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+     "preferred": "dflash2"
+    },
+    "tag": "local-vlm",
+    "task": "chat",
+    "verification": {
+     "has_config": true,
+     "has_tokenizer": true,
+     "has_weights_hint": true,
+     "hf_exists": true,
+     "hf_last_checked": "2026-12-20",
+     "notes": "Apache-2.0 GGUF bundle: INT4 Q4_K weights, DFlash-2 drafter and mmproj; files pinned by SHA-256.",
+     "pipeline_tag": "image-text-to-text",
+     "verified": true
+    }
    }
   ],
   "lmstudio": [
@@ -4031,6 +4087,7 @@
   "google/gemma-4-31B-it": "842da3794eaa0b77d5f08bae87a17459d91ff475",
   "google/gemma-4-E2B-it": "4adf15748de9e1a0097b6274cee9c15836c41c37",
   "google/gemma-4-E4B-it": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+  "meta-models/Muse-Glimmer-1.5-30B-GGUF": "916bf4e6737f6e99751310a7d4c569f21da516aa",
   "mlx-community/LFM2.5-2.6B-4bit": "72a08228cf703cd7dc0187abf4edbbd8e935f864",
   "mlx-community/Qwen3.5-9B-MLX-4bit": "938d8919941c6e7efd3c7150eff7fe9d12afa631",
   "mlx-community/Qwen3.6-27B-4bit": "c000ac2c2057d94be3fa931000c31723aac53282",
@@ -4059,7 +4116,11 @@
   "unsloth/Qwen4-35B-A3B-GGUF": "85a51187d937d87d799be9a10fa30732ee31432c",
   "unsloth/gemma-4-26B-A4B-it-GGUF": "c099eb48e663fd284577b04978a94ffccb261841"
  },
- "hf_pinned_sha256": {},
+ "hf_pinned_sha256": {
+  "meta-models/Muse-Glimmer-1.5-30B-GGUF/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf": "ded20b3bb3e98b9872a53e6e4c59b4b2e4c77d793c9559ac5c534d415addeb91",
+  "meta-models/Muse-Glimmer-1.5-30B-GGUF/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf": "f60ab6dee1087d830cea161e8b9aa0190fe4e1dd857a78caa892aa2664f461d2",
+  "meta-models/Muse-Glimmer-1.5-30B-GGUF/mmproj-Muse-Glimmer-1.5-30B-INT4.gguf": "7b7ccaf0d05732d42c6c41add16616086cffdf426c7c55b9460db82429da2827"
+ },
  "model_engine_aliases": {
   "embeddinggemma-2": {
    "llamacpp": "ggml-org/embeddinggemma-2-GGUF",

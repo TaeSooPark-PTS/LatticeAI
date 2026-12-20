@@ -1,3 +1,5 @@
+import { museId } from "@/api/modelsFit";
+import { MuseGlimmerShowcase } from "@/features/library/MuseGlimmerShowcase";
 import { DownloadConsentPanel } from "./DownloadConsentPanel";
 import { Button } from "@/components/ui/button";
 import { t, type Language } from "@/i18n";
@@ -86,6 +88,7 @@ export function RecommendationScreen({
   }
 
   const items = recommendations;
+  const muse = items.find(item => item.id === museId && item.supported);
 
   function renderEnvironmentCheck(analysis: FlowAnalysis | null, language: Language) {
     if (!analysis) {
@@ -178,6 +181,9 @@ export function RecommendationScreen({
         </section>
       ) : null}
 
+      <MuseGlimmerShowcase language={language}>
+        {muse && <button onClick={() => onSelect(muse)}>{t(language, "studio.chooseMuse")}</button>}
+      </MuseGlimmerShowcase>
       {items.length > 1 ? (
         <details className="ritual-alternatives-details">
           <summary id="recommend-alternatives" className="ritual-alternatives-title cursor-pointer">

@@ -228,6 +228,9 @@
           "community_id": {
             "type": "string"
           },
+          "community_index": {
+            "type": "integer"
+          },
           "hemisphere": {
             "type": "string"
           },
@@ -3736,6 +3739,7 @@
     },
     "/knowledge-graph/graph": {
       "get": {
+        "description": "With dim=3d, returns deterministic scoped snapshot metadata, supersession flags and community indices pointing into community_hulls.",
         "operationId": "knowledge_graph_data_knowledge_graph_graph_get",
         "parameters": [
           {
@@ -3773,6 +3777,13 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3791,10 +3802,23 @@
                     "edges": {
                       "items": {
                         "additionalProperties": true,
-                        "properties": {},
+                        "properties": {
+                          "superseded": {
+                            "type": "boolean"
+                          }
+                        },
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "graph_revision": {
+                      "type": "string"
+                    },
+                    "layout_version": {
+                      "enum": [
+                        1
+                      ],
+                      "type": "integer"
                     },
                     "nodes": {
                       "items": {
@@ -3802,6 +3826,16 @@
                         "properties": {
                           "community_id": {
                             "type": "string"
+                          },
+                          "community_index": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "id": {
                             "type": "string"
@@ -3811,6 +3845,9 @@
                           },
                           "position3d": {
                             "$ref": "#/components/schemas/GraphPosition3D"
+                          },
+                          "superseded": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -3819,6 +3856,12 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "snapshot_id": {
+                      "type": "string"
+                    },
+                    "truncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

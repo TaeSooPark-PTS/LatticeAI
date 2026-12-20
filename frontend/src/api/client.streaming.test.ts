@@ -82,6 +82,7 @@ describe("streamChat SSE parsing", () => {
     const onHybridDone = vi.fn();
     const onChunk = vi.fn();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse([
+      'event: retrieval_edges\ndata: {"edges":[{"source":"a","target":"b"}]}\n\n',
       'event: hybrid_context\ndata: {"node_ids":["n9"]}\n\n',
       'data: {"type":"future_lane","note":"ignore me"}\n\n',
       'data: {"chunk":"로컬 답"}\n\n',
@@ -94,6 +95,7 @@ describe("streamChat SSE parsing", () => {
       { onHybridContext, onHybridDone, onChunk },
     );
 
+    expect(result.trace).toEqual({ edges: [{ source: "a", target: "b" }] });
     expect(onHybridContext).toHaveBeenCalledWith({ node_ids: ["n9"] });
     expect(onHybridDone).toHaveBeenCalledWith({ answer: "끝", model: "x" });
     expect(onChunk).toHaveBeenCalledWith("로컬 답", "로컬 답");

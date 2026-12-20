@@ -1,3 +1,4 @@
+import { MemoryStageHeader } from "@/features/brain/MemoryStageHeader";
 import * as React from "react";
 import "@/i18n/brain";
 import "@/i18n/workspace";
@@ -275,132 +276,138 @@ function UnifiedMemoryPanel() {
     setExpandedSection((prev) => (prev === section ? null : section));
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="py-4">
-          <StatGrid stats={mode === "basic" ? [
-            { label: t(language, "brain.stats.sources"), value: usage.sources ?? 0 },
-            { label: t(language, "brain.stats.items"), value: usage.total_items ?? 0 },
-            { label: t(language, "brain.stats.savedWhere"), value: t(language, "brain.stats.savedWhere.local") },
-            {
-              label: t(language, "brain.stats.exportable"),
-              value: t(language, port.data?.ok ? "brain.stats.exportable.yes" : "brain.stats.exportable.unknown"),
-            },
-          ] : [
-            { label: t(language, "brain.stats.sources"), value: usage.sources ?? 0 },
-            { label: t(language, "brain.stats.items"), value: usage.total_items ?? 0 },
-            { label: t(language, "brain.stats.format"), value: portData.graph_schema_version || portData.schema_version || "–" },
-            { label: t(language, "brain.stats.storage"), value: portStorage.engine || "–" },
-          ]} />
-        </CardContent>
-      </Card>
+    <div className="memory-workspace">
+      <div className="memory-overview">
+        <MemoryStageHeader language={language} />
+        <Card>
+          <CardContent className="py-4">
+            <StatGrid stats={mode === "basic" ? [
+              { label: t(language, "brain.stats.sources"), value: usage.sources ?? 0 },
+              { label: t(language, "brain.stats.items"), value: usage.total_items ?? 0 },
+              { label: t(language, "brain.stats.savedWhere"), value: t(language, "brain.stats.savedWhere.local") },
+              {
+                label: t(language, "brain.stats.exportable"),
+                value: t(language, port.data?.ok ? "brain.stats.exportable.yes" : "brain.stats.exportable.unknown"),
+              },
+            ] : [
+              { label: t(language, "brain.stats.sources"), value: usage.sources ?? 0 },
+              { label: t(language, "brain.stats.items"), value: usage.total_items ?? 0 },
+              { label: t(language, "brain.stats.format"), value: portData.graph_schema_version || portData.schema_version || "–" },
+              { label: t(language, "brain.stats.storage"), value: portStorage.engine || "–" },
+            ]} />
+          </CardContent>
+        </Card>
 
-      <SelfModelPanel />
-
+        <SelfModelPanel />
+      </div>
       <MemoryListPanel />
+      <div className="memory-inspector">
 
-      <Card>
-        <CardHeader
-          className="cursor-pointer select-none"
-          onClick={() => toggle("recall")}
-        >
-          <CardTitle className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4" />
-            {t(language, "brain.memory.recall.title")}
-            <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "recall" ? "▲" : "▼"}</span>
-          </CardTitle>
-          <CardDescription>{t(language, "brain.memory.recall.detail")}</CardDescription>
-        </CardHeader>
-        {expandedSection === "recall" && (
-          <CardContent className="space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                value={recallQuery}
-                onChange={(e) => setRecallQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && recallQuery.trim() && recall.mutate()}
-                placeholder={t(language, "brain.memory.recall.placeholder")}
-              />
-              <Button disabled={!recallQuery.trim() || recall.isPending} onClick={() => recall.mutate()}>{t(language, "brain.memory.recall.action")}</Button>
-            </div>
-            {mode !== "basic" && (
-              <div className="flex flex-wrap gap-2">
-                <ActionButton label={t(language, "brain.memory.compact")} action={() => latticeApi.memoryCompact()} />
-                <ActionButton label={t(language, "brain.memory.rebuildVector")} action={() => latticeApi.memoryRebuild()} />
+        <Card>
+          <CardHeader
+            className="cursor-pointer select-none"
+            onClick={() => toggle("recall")}
+          >
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              {t(language, "brain.memory.recall.title")}
+              <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "recall" ? "▲" : "▼"}</span>
+            </CardTitle>
+            <CardDescription>{t(language, "brain.memory.recall.detail")}</CardDescription>
+          </CardHeader>
+          {expandedSection === "recall" && (
+            <CardContent className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={recallQuery}
+                  onChange={(e) => setRecallQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && recallQuery.trim() && recall.mutate()}
+                  placeholder={t(language, "brain.memory.recall.placeholder")}
+                />
+                <Button disabled={!recallQuery.trim() || recall.isPending} onClick={() => recall.mutate()}>{t(language, "brain.memory.recall.action")}</Button>
               </div>
-            )}
-            {recall.data ? <OperationResult result={recall.data} successLabel={t(language, "brain.memory.recall.completed")} /> : null}
-          </CardContent>
-        )}
-      </Card>
+              {mode !== "basic" && (
+                <div className="flex flex-wrap gap-2">
+                  <ActionButton label={t(language, "brain.memory.compact")} action={() => latticeApi.memoryCompact()} />
+                  <ActionButton label={t(language, "brain.memory.rebuildVector")} action={() => latticeApi.memoryRebuild()} />
+                </div>
+              )}
+              {recall.data ? <OperationResult result={recall.data} successLabel={t(language, "brain.memory.recall.completed")} /> : null}
+            </CardContent>
+          )}
+        </Card>
 
-      <Card>
-        <CardHeader
-          className="cursor-pointer select-none"
-          onClick={() => toggle("sources")}
-        >
-          <CardTitle className="flex items-center gap-2">
-            <Layers3 className="h-4 w-4" />
-            {t(language, "brain.sources.title")}
-            <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "sources" ? "▲" : "▼"}</span>
-          </CardTitle>
-          <CardDescription>{t(language, "brain.sources.detail")}</CardDescription>
-        </CardHeader>
-        {expandedSection === "sources" && (
-          <CardContent className="space-y-3">
-            {provenance.isLoading ? (
-              <LoadingPanel title={t(language, "brain.sources.loading")} />
-            ) : (
-              <SourceProvenanceList
-                items={
-                  isRecord((provenance.data as Record<string, unknown>)?.data)
-                    ? ((provenance.data as Record<string, unknown>).data as Record<string, unknown>).items || (provenance.data as Record<string, unknown>).data
-                    : provenance.data
-                }
-                limit={10}
+        <Card>
+          <CardHeader
+            className="cursor-pointer select-none"
+            onClick={() => toggle("sources")}
+          >
+            <CardTitle className="flex items-center gap-2">
+              <Layers3 className="h-4 w-4" />
+              {t(language, "brain.sources.title")}
+              <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "sources" ? "▲" : "▼"}</span>
+            </CardTitle>
+            <CardDescription>{t(language, "brain.sources.detail")}</CardDescription>
+          </CardHeader>
+          {expandedSection === "sources" && (
+            <CardContent className="space-y-3">
+              {provenance.isLoading ? (
+                <LoadingPanel title={t(language, "brain.sources.loading")} />
+              ) : (
+                <SourceProvenanceList
+                  items={
+                    isRecord((provenance.data as Record<string, unknown>)?.data)
+                      ? ((provenance.data as Record<string, unknown>).data as Record<string, unknown>).items || (provenance.data as Record<string, unknown>).data
+                      : provenance.data
+                  }
+                  limit={10}
+                />
+              )}
+            </CardContent>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader
+            className="cursor-pointer select-none"
+            onClick={() => toggle("backup")}
+          >
+            <CardTitle className="flex items-center gap-2">
+              <DatabaseBackup className="h-4 w-4" />
+              {t(language, "brain.portability.title")}
+              <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "backup" ? "▲" : "▼"}</span>
+            </CardTitle>
+            <CardDescription>{t(language, "brain.portability.detail")}</CardDescription>
+          </CardHeader>
+          {expandedSection === "backup" && (
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <ActionButton label={t(language, "brain.portability.export")} action={() => latticeApi.graphExport()} />
+                <ActionButton label={t(language, "brain.portability.backup")} action={() => latticeApi.graphBackup()} />
+              </div>
+              <Textarea
+                value={importArtifact}
+                onChange={(e) => setImportArtifact(e.target.value)}
+                placeholder={t(language, "brain.portability.importPlaceholder")}
               />
-            )}
-          </CardContent>
-        )}
-      </Card>
+              <Button
+                variant="outline"
+                disabled={!importArtifact.trim() || importMutation.isPending}
+                onClick={() => importMutation.mutate()}
+              >
+                {t(language, "brain.portability.previewImport")}
+              </Button>
+              {importMutation.data ? <OperationResult result={importMutation.data} successLabel={t(language, "brain.portability.importCompleted")} /> : null}
+            </CardContent>
+          )}
+        </Card>
 
-      <Card>
-        <CardHeader
-          className="cursor-pointer select-none"
-          onClick={() => toggle("backup")}
-        >
-          <CardTitle className="flex items-center gap-2">
-            <DatabaseBackup className="h-4 w-4" />
-            {t(language, "brain.portability.title")}
-            <span className="ml-auto text-xs text-muted-foreground">{expandedSection === "backup" ? "▲" : "▼"}</span>
-          </CardTitle>
-          <CardDescription>{t(language, "brain.portability.detail")}</CardDescription>
-        </CardHeader>
-        {expandedSection === "backup" && (
-          <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <ActionButton label={t(language, "brain.portability.export")} action={() => latticeApi.graphExport()} />
-              <ActionButton label={t(language, "brain.portability.backup")} action={() => latticeApi.graphBackup()} />
-            </div>
-            <Textarea
-              value={importArtifact}
-              onChange={(e) => setImportArtifact(e.target.value)}
-              placeholder={t(language, "brain.portability.importPlaceholder")}
-            />
-            <Button
-              variant="outline"
-              disabled={!importArtifact.trim() || importMutation.isPending}
-              onClick={() => importMutation.mutate()}
-            >
-              {t(language, "brain.portability.previewImport")}
-            </Button>
-            {importMutation.data ? <OperationResult result={importMutation.data} successLabel={t(language, "brain.portability.importCompleted")} /> : null}
-          </CardContent>
-        )}
-      </Card>
-
-      <LazyPanel language={language} resetKey="brain-governance">
-        <BrainGovernanceHub language={language} />
-      </LazyPanel>
+      </div>
+      <div className="memory-governance">
+        <LazyPanel language={language} resetKey="brain-governance">
+          <BrainGovernanceHub language={language} />
+        </LazyPanel>
+      </div>
     </div>
   );
 }

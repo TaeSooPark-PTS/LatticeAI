@@ -1,0 +1,31 @@
+.spatial-settings {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--lt-space-3);
+}
+
+.spatial-settings label {
+  justify-content: space-between;
+  padding-bottom: var(--lt-space-3);
+  border-bottom: 1px solid hsl(var(--border));
+  font-size: var(--lt-type-lead);
+  font-weight: 600;
+}
+
+.system-tab-groups {
+  padding: var(--lt-space-3);
+  background: hsl(var(--surface));
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-1);
+}
+
+@media (max-width: 760px) {
+  .spatial-settings .studio-row,
+  .spatial-settings .studio-row :is(select, button, code) {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

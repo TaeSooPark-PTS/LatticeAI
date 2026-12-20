@@ -1,3 +1,4 @@
+import { WorkflowSpatialPreview } from "@/features/act/WorkflowSpatialPreview";
 import * as React from "react";
 import "@/i18n/workspace";
 import "@/i18n/harness";
@@ -94,10 +95,13 @@ export function ActPage({ initialTab }: { initialTab?: string }) {
   const { titleKey, copyKey } = heroCopy[activeTab];
   return (
     <div className="product-page act-page space-y-5">
-      <header className="page-hero">
+      <header className="page-hero studio-hero">
+        <div>
         <div className="page-kicker"><Workflow className="h-4 w-4" /> {t(language, "act.kicker")}</div>
         <h1 className="page-title">{t(language, titleKey)}</h1>
         <p className="page-copy">{t(language, copyKey)}</p>
+        </div>
+        <WorkflowSpatialPreview language={language} />
       </header>
       <Tabs
         tabs={visibleTabs.map((item: { id: ActTab; labelKey: string; advancedLabelKey?: string }) => ({

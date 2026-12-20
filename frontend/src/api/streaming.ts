@@ -146,6 +146,11 @@ export async function streamChat(body: Record<string, unknown>, handlers: ChatEv
     const frameType = frame.event !== "message"
       ? frame.event
       : typeof data?.type === "string" ? data.type : "";
+    if (frameType === "retrieval_edges") {
+      trace = data;
+      handlers.onTrace?.(trace);
+      continue;
+    }
     if (frameType === "hybrid_context" && data) {
       hybridContext = data;
       handlers.onHybridContext?.(data);

@@ -1,3 +1,4 @@
+import { RetrievalPathPanel } from "./RetrievalPathPanel";
 import * as React from "react";
 import { FileUp, ImagePlus, Plus, Send, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,7 @@ export function BrainComposer({
 
   return (
     <div className="brain-composer" aria-busy={streaming}>
+      <RetrievalPathPanel language={language} />
       <textarea
         ref={textareaRef}
         rows={1}

@@ -1,0 +1,710 @@
+{
+  "components": {
+    "schemas": {
+      "SpatialBlender": {
+        "additionalProperties": true,
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "binary_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sandbox_enforced": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SpatialBookmark": {
+        "additionalProperties": true,
+        "properties": {
+          "camera": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "focus_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "layout_version": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "camera",
+          "focus_node_ids",
+          "filters"
+        ],
+        "type": "object"
+      },
+      "SpatialJob": {
+        "additionalProperties": true,
+        "properties": {
+          "approval_token": {
+            "type": "string"
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "download_url": {
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "glb",
+              "blend"
+            ],
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "waiting_approval",
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "format",
+          "status",
+          "progress"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "family": "spatial",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 12,
+  "operation_order": [
+    "POST /api/spatial/blender/approval",
+    "GET /api/spatial/bookmarks",
+    "POST /api/spatial/bookmarks",
+    "PATCH /api/spatial/bookmarks/{id}",
+    "DELETE /api/spatial/bookmarks/{id}",
+    "GET /api/spatial/capabilities",
+    "POST /api/spatial/exports",
+    "GET /api/spatial/exports/{job_id}",
+    "DELETE /api/spatial/exports/{job_id}",
+    "POST /api/spatial/exports/{job_id}/approval",
+    "GET /api/spatial/exports/{job_id}/download",
+    "GET /api/spatial/exports/{job_id}/events"
+  ],
+  "path_count": 9,
+  "path_order": [
+    "/api/spatial/blender/approval",
+    "/api/spatial/bookmarks",
+    "/api/spatial/bookmarks/{id}",
+    "/api/spatial/capabilities",
+    "/api/spatial/exports",
+    "/api/spatial/exports/{job_id}",
+    "/api/spatial/exports/{job_id}/approval",
+    "/api/spatial/exports/{job_id}/download",
+    "/api/spatial/exports/{job_id}/events"
+  ],
+  "paths": {
+    "/api/spatial/blender/approval": {
+      "post": {
+        "operationId": "post_api_spatial_blender_approval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {
+                  "binary_sha256": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "binary_sha256"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialBlender"
+                }
+              }
+            },
+            "description": "Pin the installed binary as owner"
+          },
+          "409": {
+            "description": "Binary hash mismatch"
+          }
+        },
+        "summary": "Pin the installed binary as owner"
+      }
+    },
+    "/api/spatial/bookmarks": {
+      "get": {
+        "operationId": "get_api_spatial_bookmarks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "bookmarks": {
+                      "items": {
+                        "$ref": "#/components/schemas/SpatialBookmark"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List active bookmarks"
+          }
+        },
+        "summary": "List active bookmarks"
+      },
+      "post": {
+        "operationId": "post_api_spatial_bookmarks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {
+                  "camera": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "filters": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "focus_node_ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "layout_version": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "snapshot_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialBookmark"
+                }
+              }
+            },
+            "description": "Save a camera bookmark"
+          }
+        },
+        "summary": "Save a camera bookmark"
+      }
+    },
+    "/api/spatial/bookmarks/{id}": {
+      "delete": {
+        "operationId": "delete_api_spatial_bookmarks_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Soft-delete a bookmark"
+          }
+        },
+        "summary": "Soft-delete a bookmark"
+      },
+      "patch": {
+        "operationId": "patch_api_spatial_bookmarks_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {
+                  "camera": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "filters": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "focus_node_ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "layout_version": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "snapshot_id": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialBookmark"
+                }
+              }
+            },
+            "description": "Update a bookmark"
+          }
+        },
+        "summary": "Update a bookmark"
+      }
+    },
+    "/api/spatial/capabilities": {
+      "get": {
+        "operationId": "get_api_spatial_capabilities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "blender": {
+                      "$ref": "#/components/schemas/SpatialBlender"
+                    },
+                    "glb": {
+                      "type": "boolean"
+                    },
+                    "limits": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "max_artifact_bytes": {
+                          "type": "integer"
+                        },
+                        "max_edges": {
+                          "type": "integer"
+                        },
+                        "max_nodes": {
+                          "type": "integer"
+                        },
+                        "timeout_s": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Inspect GLB limits and local Blender approval"
+          }
+        },
+        "summary": "Inspect GLB limits and local Blender approval"
+      }
+    },
+    "/api/spatial/exports": {
+      "post": {
+        "operationId": "post_api_spatial_exports",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-lattice-idempotency-key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {
+                  "format": {
+                    "enum": [
+                      "glb",
+                      "blend"
+                    ],
+                    "type": "string"
+                  },
+                  "include_superseded": {
+                    "type": "boolean"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "snapshot_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snapshot_id",
+                  "format"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialJob"
+                }
+              }
+            },
+            "description": "Export a scoped 3D snapshot"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialJob"
+                }
+              }
+            },
+            "description": "Waiting for approval or queued"
+          },
+          "409": {
+            "description": "snapshot_stale or idempotency conflict"
+          },
+          "503": {
+            "description": "Blender unavailable"
+          }
+        },
+        "summary": "Export a scoped 3D snapshot"
+      }
+    },
+    "/api/spatial/exports/{job_id}": {
+      "delete": {
+        "operationId": "delete_api_spatial_exports_job_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancel export and remove artifact"
+          }
+        },
+        "summary": "Cancel export and remove artifact"
+      },
+      "get": {
+        "operationId": "get_api_spatial_exports_job_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialJob"
+                }
+              }
+            },
+            "description": "Read export status"
+          }
+        },
+        "summary": "Read export status"
+      }
+    },
+    "/api/spatial/exports/{job_id}/approval": {
+      "post": {
+        "operationId": "post_api_spatial_exports_job_id_approval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "anyOf": [
+                  {
+                    "required": [
+                      "token"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "approval_token"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "approval_token": {
+                    "type": "string"
+                  },
+                  "approve": {
+                    "type": "boolean"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialJob"
+                }
+              }
+            },
+            "description": "Approval declined and job cancelled"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialJob"
+                }
+              }
+            },
+            "description": "Confirm a pending export after binary approval"
+          }
+        },
+        "summary": "Confirm a pending export after binary approval"
+      }
+    },
+    "/api/spatial/exports/{job_id}/download": {
+      "get": {
+        "operationId": "get_api_spatial_exports_job_id_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "model/gltf-binary": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download verified artifact"
+          }
+        },
+        "summary": "Download verified artifact"
+      }
+    },
+    "/api/spatial/exports/{job_id}/events": {
+      "get": {
+        "operationId": "get_api_spatial_exports_job_id_events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Stream spatial_export status events"
+          }
+        },
+        "summary": "Stream spatial_export status events"
+      }
+    }
+  },
+  "schema_count": 3,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "Scoped 3D graph bookmarks and governed exports",
+  "target": "lattice-host",
+  "wp": "16.0.0"
+}

@@ -319,7 +319,7 @@ export const latticeApi = {
   }),
   indexStatus: () => get("/api/index/status", {}),
   rebuildIndex: () => post("/api/index/rebuild", { full: false, include_nodes: true, include_chunks: true }, {}),
-  graph: () => get("/knowledge-graph/graph", { nodes: [], edges: [] }, { layout: "precomputed", limit: 500 }),
+  graph: () => get("/knowledge-graph/graph", { nodes: [], edges: [] }, { layout: "precomputed", dim: "3d", limit: 500 }),
   graphPreview: (limit = 48) => get("/knowledge-graph/graph", { nodes: [], edges: [] }, { limit }),
   graphStats: () => get("/knowledge-graph/stats", { nodes: {}, edges: {}, total_nodes: 0, total_edges: 0 }),
   graphPortability: () => get("/api/knowledge-graph/portability", {}),

@@ -3,15 +3,22 @@ import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import {
   computeBrainGrowth,
-  layoutBrainHemispheres,
   type Brain3DEdgeInput,
   type Brain3DNodeInput,
   type FiringTrace,
 } from "./brainGrowth";
+import { spatialLayout } from "./spatialLayout";
+import { SpatialQuality } from "../shell/useSpatialLayout";
+import type { CameraPreset, SpatialCamera } from "./SpatialCamera";
 import { Brain3DSceneController } from "./Brain3DScene";
 import { detectWebGLSupport, prefersReducedMotion } from "./webglSupport";
 
 export type Brain3DCanvasProps = {
+  spatialData?: unknown;
+  preset?: CameraPreset;
+  presetSignal?: number;
+  cameraRef?: React.RefObject<Pick<SpatialCamera, "snapshot" | "restore"> | null>;
+
   nodes: Brain3DNodeInput[];
   edges: Brain3DEdgeInput[];
   selectedId?: string | null;
@@ -33,6 +40,10 @@ const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 export function Brain3DCanvas({
   nodes,
+  spatialData,
+  preset,
+  presetSignal,
+  cameraRef,
   edges,
   selectedId = null,
   onSelectNode,
@@ -52,7 +63,10 @@ export function Brain3DCanvas({
   const [webglReady, setWebglReady] = React.useState<boolean>(() => detectWebGLSupport());
   const [contextLost, setContextLost] = React.useState(false);
   const growth = React.useMemo(() => computeBrainGrowth(nodes.length, edges.length), [nodes.length, edges.length]);
-  const points = React.useMemo(() => layoutBrainHemispheres(nodes, growth), [nodes, growth]);
+  const quality = React.useContext(SpatialQuality);
+  const { points, hulls, snapshot } = React.useMemo(
+    () => spatialLayout(nodes, growth, spatialData), [nodes, growth, spatialData],
+  );
   const onSelectRef = React.useRef(onSelectNode);
   onSelectRef.current = onSelectNode;
 
@@ -64,6 +78,7 @@ export function Brain3DCanvas({
         container: hostRef.current,
         isDark: theme === "dark",
         ambientOnly: variant === "ambient",
+        quality,
         reducedMotion: prefersReducedMotion(),
         onSelectNode: (id) => onSelectRef.current?.(id),
         onContextLost: () => setContextLost(true),
@@ -77,7 +92,13 @@ export function Brain3DCanvas({
       controller?.dispose();
       controllerRef.current = null;
     };
-  }, [webglReady, variant]);
+  }, [webglReady, variant, quality]);
+
+  React.useEffect(() => {
+    if (!cameraRef) return;
+    cameraRef.current = controllerRef.current?.orbit ?? null;
+    return () => { cameraRef.current = null; };
+  }, [cameraRef, quality, variant, webglReady]);
 
   React.useEffect(() => {
     if (!contextLost || !webglReady) return;
@@ -90,20 +111,25 @@ export function Brain3DCanvas({
   }, [theme]);
 
   React.useEffect(() => {
-    controllerRef.current?.updateGraph(points, edges, growth, showSuperseded);
-  }, [points, edges, growth, showSuperseded]);
+    controllerRef.current?.updateGraph(points, edges, growth, showSuperseded, hulls);
+  }, [points, edges, growth, showSuperseded, hulls, quality, variant]);
 
   React.useEffect(() => {
     controllerRef.current?.setSelection(selectedId);
-  }, [selectedId]);
+  }, [selectedId, quality, variant]);
+
+  React.useEffect(() => {
+    if (preset) controllerRef.current?.setPreset(preset);
+  }, [preset, presetSignal, quality, variant, selectedId]);
 
   React.useEffect(() => {
     controllerRef.current?.setLabels(labels);
-  }, [labels]);
+  }, [labels, quality, variant]);
 
   React.useEffect(() => {
-    controllerRef.current?.setFiring(firingTrace, intensity);
-  }, [firingTrace, intensity]);
+    const stale = snapshot && firingTrace?.snapshotId && snapshot !== firingTrace.snapshotId;
+    controllerRef.current?.setFiring(stale ? null : firingTrace, intensity);
+  }, [firingTrace, snapshot, intensity, quality, variant]);
 
   React.useEffect(() => {
     if (resetSignal > 0) controllerRef.current?.resetCamera();
@@ -131,6 +157,7 @@ export function Brain3DCanvas({
       className={`brain-3d-host ${variant === "ambient" ? "is-ambient" : "is-explorer"} ${className || ""}`.trim()}
       data-testid={variant === "ambient" ? "brain-ambient-3d" : "brain-graph-3d"}
       data-stage={growth.stage}
+      data-snapshot={snapshot}
       data-nodes={growth.nodeCount}
       data-edges={growth.edgeCount}
       role={variant === "explorer" ? "region" : undefined}

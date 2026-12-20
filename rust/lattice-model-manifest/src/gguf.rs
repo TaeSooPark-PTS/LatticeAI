@@ -14,6 +14,9 @@ const MAX_TENSOR_COUNT: u64 = 262_144;
 const MAX_STRING_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_ARRAY_LEN: u64 = 1_048_576;
 const MAX_TENSOR_DIMS: u32 = 8;
+const PROJECTOR_TYPE_KEY: &str = "clip.vision.projector_type";
+const LEGACY_PROJECTOR_TYPE_KEY: &str = "clip.projector_type";
+const DEFAULT_SWA_PATTERN: u32 = 6;
 
 #[derive(Debug, Clone)]
 enum GgufValue {
@@ -41,6 +44,10 @@ impl GgufValue {
             Self::Bool(v) => Some(v),
             _ => None,
         }
+    }
+
+    fn as_u32_bool(&self) -> Option<u32> {
+        self.as_bool().map(u32::from).or_else(|| self.as_u32())
     }
 
     fn as_str(&self) -> Option<&str> {
@@ -183,12 +190,13 @@ impl<R: Read> Reader<R> {
                 "gguf array length {count} exceeds {MAX_ARRAY_LEN}"
             )));
         }
-        if keep_key && elem_type == 4 {
+        if keep_key && is_integral_type(elem_type) {
             let cap = usize::try_from(count)
                 .map_err(|_| ManifestError::LimitExceeded("array length overflow".into()))?;
             let mut out = Vec::with_capacity(cap.min(4096));
             for _ in 0..count {
-                out.push(self.read_u32()?);
+                let value = self.read_value(elem_type, true)?;
+                out.push(value.as_u32_bool().unwrap_or(0));
             }
             return Ok(GgufValue::U32Array(out));
         }
@@ -204,6 +212,10 @@ impl<R: Read> Reader<R> {
         }
         Ok(GgufValue::Other)
     }
+}
+
+const fn is_integral_type(value_type: u32) -> bool {
+    matches!(value_type, 0..=5 | 7 | 10)
 }
 
 const fn fixed_scalar_size(value_type: u32) -> Option<u64> {
@@ -280,6 +292,10 @@ fn should_keep_key(key: &str) -> bool {
         || key.ends_with(".attention.head_count_kv")
         || key.ends_with(".attention.key_length")
         || key.ends_with(".attention.sliding_window")
+        || key.ends_with(".attention.sliding_window_pattern")
+        || key.ends_with(".attention.value_length")
+        || key == PROJECTOR_TYPE_KEY
+        || key == LEGACY_PROJECTOR_TYPE_KEY
         || key.ends_with(".attention.kv_lora_rank")
         || key.ends_with(".expert_count")
         || key.ends_with(".expert_used_count")
@@ -312,12 +328,27 @@ pub fn inspect_file(path: &Path, digest: String) -> Result<ModelManifest, Manife
     Ok(manifest)
 }
 
-pub fn inspect_reader<R: Read>(
-    reader: R,
-    digest: String,
-    fallback_file_bytes: u64,
-) -> Result<ModelManifest, ManifestError> {
-    let mut r = Reader { inner: reader };
+/// Reads `clip.vision.projector_type` (or the legacy `clip.projector_type`) from a GGUF
+/// header without reading tensor data, so callers can check `mmproj` compatibility.
+pub fn projector_type(path: &Path) -> Result<Option<String>, ManifestError> {
+    let file =
+        File::open(path).map_err(|e| ManifestError::Io(format!("open {}: {e}", path.display())))?;
+    let mut r = Reader {
+        inner: BufReader::new(file),
+    };
+    let (_, kv) = read_header(&mut r, |key| {
+        key == PROJECTOR_TYPE_KEY || key == LEGACY_PROJECTOR_TYPE_KEY
+    })?;
+    Ok([PROJECTOR_TYPE_KEY, LEGACY_PROJECTOR_TYPE_KEY]
+        .iter()
+        .find_map(|key| kv.get(*key).and_then(GgufValue::as_str))
+        .map(str::to_string))
+}
+
+fn read_header<R: Read>(
+    r: &mut Reader<R>,
+    keep: impl Fn(&str) -> bool,
+) -> Result<(u64, BTreeMap<String, GgufValue>), ManifestError> {
     let mut magic = [0u8; 4];
     r.inner
         .read_exact(&mut magic)
@@ -348,12 +379,44 @@ pub fn inspect_reader<R: Read>(
     for _ in 0..kv_count {
         let key = r.read_string(true)?;
         let value_type = r.read_u32()?;
-        let keep = should_keep_key(&key);
-        let value = r.read_value(value_type, keep)?;
-        if keep {
+        let kept = keep(&key);
+        let value = r.read_value(value_type, kept)?;
+        if kept {
             kv.insert(key, value);
         }
     }
+    Ok((tensor_count, kv))
+}
+
+fn sliding_layers(kv: &BTreeMap<String, GgufValue>, arch_name: &str, n_layers: usize) -> Vec<bool> {
+    let key = format!("{arch_name}.attention.sliding_window_pattern");
+    match kv.get(&key) {
+        Some(GgufValue::U32Array(flags)) if !flags.is_empty() => (0..n_layers)
+            .map(|i| flags.get(i).is_some_and(|&flag| flag != 0))
+            .collect(),
+        Some(value) => {
+            let period = value
+                .as_u32_bool()
+                .filter(|&p| p > 1)
+                .unwrap_or(DEFAULT_SWA_PATTERN);
+            swa_period_layers(period, n_layers)
+        }
+        None => swa_period_layers(DEFAULT_SWA_PATTERN, n_layers),
+    }
+}
+
+fn swa_period_layers(period: u32, n_layers: usize) -> Vec<bool> {
+    let period = usize::try_from(period.max(1)).unwrap_or(1);
+    (0..n_layers).map(|i| i % period != period - 1).collect()
+}
+
+pub fn inspect_reader<R: Read>(
+    reader: R,
+    digest: String,
+    fallback_file_bytes: u64,
+) -> Result<ModelManifest, ManifestError> {
+    let mut r = Reader { inner: reader };
+    let (tensor_count, kv) = read_header(&mut r, should_keep_key)?;
 
     let mut bytes = BytesByClass::default();
     let mut total_elements = 0u64;
@@ -426,8 +489,13 @@ pub fn inspect_reader<R: Read>(
         Some(n_layers) if n_layers > 0 && n_layers <= 1024 => {
             let hidden = get_u32("embedding_length").unwrap_or(4096);
             let head_count = get_u32("attention.head_count").unwrap_or(32).max(1);
-            let head_dim =
+            let key_dim =
                 get_u32("attention.key_length").unwrap_or_else(|| (hidden / head_count).max(64));
+            let head_dim = get_u32("attention.value_length")
+                .filter(|&v| v > 0 && v != key_dim)
+                .map_or(key_dim, |value_dim| {
+                    key_dim.saturating_add(value_dim).div_ceil(2)
+                });
             let sliding_window = get_u32("attention.sliding_window").filter(|&w| w > 0);
             let kv_lora_rank = get_u32("attention.kv_lora_rank").filter(|&r| r > 0);
             let full_attn_interval = get_u32("full_attention_interval").filter(|&i| i > 1);
@@ -443,6 +511,9 @@ pub fn inspect_reader<R: Read>(
                 None => vec![head_count; n_layers as usize],
             };
 
+            let swa_layers = sliding_window
+                .map(|_| sliding_layers(&kv, &arch_name, n_layers as usize))
+                .unwrap_or_default();
             let mut layers = Vec::with_capacity(n_layers as usize);
             for i in 0..n_layers as usize {
                 let kv_h = kv_heads_per_layer.get(i).copied().unwrap_or(head_count);
@@ -461,8 +532,7 @@ pub fn inspect_reader<R: Read>(
                 } else if let Some(latent_dim) = kv_lora_rank {
                     layers.push(LayerKind::LatentAttention { latent_dim });
                 } else if let Some(window) = sliding_window {
-                    let is_global = i % 6 == 5;
-                    if is_global {
+                    if !swa_layers.get(i).copied().unwrap_or(false) {
                         layers.push(LayerKind::FullAttention {
                             kv_heads: u16::try_from(kv_h).unwrap_or(u16::MAX),
                             head_dim: u16::try_from(head_dim).unwrap_or(u16::MAX),
@@ -638,6 +708,122 @@ mod tests {
         let tpl = manifest.template.expect("template");
         assert!(tpl.mentions_enable_thinking);
         assert!(tpl.mentions_tools);
+    }
+
+    fn push_kv_bool_array(buf: &mut Vec<u8>, k: &str, values: &[bool]) {
+        push_str(buf, k);
+        buf.extend_from_slice(&9u32.to_le_bytes());
+        buf.extend_from_slice(&7u32.to_le_bytes());
+        buf.extend_from_slice(&(values.len() as u64).to_le_bytes());
+        buf.extend(values.iter().map(|&v| u8::from(v)));
+    }
+
+    fn header(tensors: u64, kvs: u64) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"GGUF");
+        buf.extend_from_slice(&3u32.to_le_bytes());
+        buf.extend_from_slice(&tensors.to_le_bytes());
+        buf.extend_from_slice(&kvs.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn parses_muse_glimmer_sliding_window_pattern_and_value_length() {
+        let pattern: Vec<bool> = (0..52).map(|i| i % 4 != 3).collect();
+        let mut buf = header(0, 10);
+        push_kv_str(&mut buf, "general.architecture", "muse-glimmer");
+        push_kv_u32(&mut buf, "muse-glimmer.block_count", 52);
+        push_kv_u32(&mut buf, "muse-glimmer.context_length", 1_048_576);
+        push_kv_u32(&mut buf, "muse-glimmer.embedding_length", 4096);
+        push_kv_u32(&mut buf, "muse-glimmer.attention.head_count", 32);
+        push_kv_u32(&mut buf, "muse-glimmer.attention.head_count_kv", 2);
+        push_kv_u32(&mut buf, "muse-glimmer.attention.key_length", 128);
+        push_kv_u32(&mut buf, "muse-glimmer.attention.value_length", 128);
+        push_kv_u32(&mut buf, "muse-glimmer.attention.sliding_window", 2048);
+        push_kv_bool_array(
+            &mut buf,
+            "muse-glimmer.attention.sliding_window_pattern",
+            &pattern,
+        );
+        let manifest = inspect_reader(Cursor::new(buf), "m".into(), 1).expect("parse");
+        assert_eq!(manifest.arch.architecture, "muse-glimmer");
+        assert_eq!(manifest.arch.trained_context, 1_048_576);
+        assert_eq!(manifest.arch.layer_count(), 52);
+        let sliding = manifest
+            .arch
+            .layers
+            .iter()
+            .filter(|layer| {
+                matches!(
+                    layer,
+                    LayerKind::SlidingAttention {
+                        kv_heads: 2,
+                        head_dim: 128,
+                        window: 2048
+                    }
+                )
+            })
+            .count();
+        assert_eq!(sliding, 39);
+        assert_eq!(
+            manifest.arch.layers[3],
+            LayerKind::FullAttention {
+                kv_heads: 2,
+                head_dim: 128
+            }
+        );
+        let kv_32k =
+            manifest
+                .arch
+                .kv_bytes(32_768, crate::KvDtype::F16, crate::KvDtype::F16, false);
+        assert_eq!(kv_32k, 13 * 32_768 * 1024 + 39 * 2048 * 1024);
+    }
+
+    #[test]
+    fn parses_dflash_drafter_header_with_scalar_head_count_kv() {
+        let mut buf = header(0, 6);
+        push_kv_str(&mut buf, "general.architecture", "dflash");
+        push_kv_u32(&mut buf, "dflash.block_count", 5);
+        push_kv_u32(&mut buf, "dflash.attention.head_count", 32);
+        push_kv_u32(&mut buf, "dflash.attention.head_count_kv", 8);
+        push_kv_u32(&mut buf, "dflash.attention.key_length", 128);
+        push_kv_u32(&mut buf, "dflash.attention.sliding_window", 2048);
+        let manifest = inspect_reader(Cursor::new(buf), "d".into(), 1).expect("parse");
+        assert_eq!(manifest.arch.architecture, "dflash");
+        assert_eq!(manifest.arch.layer_count(), 5);
+        assert!(manifest.arch.layers.iter().all(|layer| matches!(
+            layer,
+            LayerKind::SlidingAttention {
+                kv_heads: 8,
+                head_dim: 128,
+                window: 2048
+            }
+        )));
+    }
+
+    #[test]
+    fn reads_the_mmproj_projector_type_without_tensor_data() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("mmproj-Muse-Glimmer-1.5-30B-INT4.gguf");
+        let mut buf = header(1, 2);
+        push_kv_str(&mut buf, "general.architecture", "clip");
+        push_kv_str(&mut buf, "clip.vision.projector_type", "muse-glimmer-1.5");
+        std::fs::write(&path, &buf).expect("write");
+        assert_eq!(
+            projector_type(&path).expect("read").as_deref(),
+            Some("muse-glimmer-1.5")
+        );
+        assert_eq!(
+            crate::gguf_projector_type(&path).as_deref(),
+            Some("muse-glimmer-1.5")
+        );
+        let plain = dir.path().join("plain.gguf");
+        std::fs::write(&plain, header(0, 0)).expect("write");
+        assert_eq!(projector_type(&plain).expect("read"), None);
+        assert_eq!(
+            crate::gguf_projector_type(&dir.path().join("missing.gguf")),
+            None
+        );
     }
 
     #[test]

@@ -23,3 +23,11 @@
 @import "./experience/desktop-hud.css";
 
 @import "./experience/affordance.css";
+@import "./experience/spatial-stage.css";
+@import "./experience/inspector.css";
+@import "./experience/command.css";
+@import "./experience/memory.css";
+@import "./experience/models.css";
+@import "./experience/settings.css";
+@import "./experience/workflows.css";
+@import "./experience/onboarding.css";

@@ -1,3 +1,4 @@
+import { StudioObject } from "@/features/spatial/StudioObject";
 import * as React from "react";
 import "@/i18n/brain";
 import "@/i18n/onboarding";
@@ -89,12 +90,13 @@ export function ProductFlow({ onComplete }: { onComplete: () => void }) {
       <main className="ritual-container" aria-label={t(language, "flow.shell")}>
         <LanguageChooser />
         <div className="ritual-brain" data-scale={step === "wake" ? "hero" : "mark"}>
-          <LivingBrain
+          {step === "wake" ? <StudioObject asset="brain-core" label={t(language, "flow.wake.aria")}
+            alternative={<LivingBrain state={brainStateForStep(step)} intensity={0.7} size="large" showLabel={false} />} /> : <LivingBrain
             state={brainStateForStep(step)}
             intensity={step === "install" ? 0.92 : 0.7}
             size="large"
             showLabel={false}
-          />
+          />}
           <div className="ritual-edition" title={t(language, "brain.edition.tip")}>
             {t(language, "brain.edition")}
           </div>

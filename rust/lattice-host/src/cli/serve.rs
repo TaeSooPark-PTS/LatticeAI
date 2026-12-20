@@ -409,8 +409,13 @@ async fn run(options: Options) -> Result<(), String> {
         })
     });
 
-    let result =
-        serve_gateway_with_auth_guard(listener, state, require_auth, shutdown_signal()).await;
+    let result = serve_gateway_with_auth_guard(
+        listener,
+        Arc::clone(&state),
+        require_auth,
+        shutdown_signal(),
+    )
+    .await;
     if let Some(task) = start_task {
         let _ = task.await;
     }
@@ -423,6 +428,9 @@ async fn run(options: Options) -> Result<(), String> {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(5), handle).await;
     }
     drop(publication);
+    if let Some(product) = state.product() {
+        product.native_runtime.models.unload_all().await;
+    }
     let final_status = supervisor.stop().await;
     log(&format!(
         "stopped (restarts: {}, last error: {})",

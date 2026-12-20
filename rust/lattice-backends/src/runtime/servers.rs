@@ -13,6 +13,7 @@ use super::providers::{endpoint, EnvLookup};
 mod arguments;
 mod binaries;
 mod llama;
+pub mod llama_mmproj;
 mod lmstudio;
 #[cfg(unix)]
 pub mod native;
@@ -21,9 +22,11 @@ pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
 use lmstudio::{lmstudio_auth, LmStudioCache};
 
+pub(crate) use llama::llama_bundle;
 pub use llama::{
-    free_loopback_port, parse_version, random_key, ready_timeout, LlamaBinary, PublishedEndpoints,
-    API_KEY_ENV as LLAMACPP_API_KEY_ENV, BASE_URL_ENV as LLAMACPP_BASE_URL_ENV,
+    free_loopback_port, parse_version, random_key, ready_timeout, EngineFacts, LaunchEngine,
+    LlamaBinary, PublishedEndpoints, API_KEY_ENV as LLAMACPP_API_KEY_ENV,
+    BASE_URL_ENV as LLAMACPP_BASE_URL_ENV,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,6 +119,8 @@ pub struct ServerManager {
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
     log_dir: Option<PathBuf>,
+    runtime_dir: Option<PathBuf>,
+    engine_facts: Arc<std::sync::RwLock<Option<EngineFacts>>>,
     hardware: HardwareProbe,
 }
 
@@ -127,6 +132,8 @@ impl ServerManager {
             lmstudio_cache: Arc::new(Mutex::new(None)),
             published: PublishedEndpoints::default(),
             log_dir: None,
+            runtime_dir: None,
+            engine_facts: Arc::default(),
             hardware: measured_hardware_probe(),
         }
     }
@@ -152,6 +159,17 @@ impl ServerManager {
     pub fn with_log_dir(mut self, log_dir: Option<PathBuf>) -> Self {
         self.log_dir = log_dir;
         self
+    }
+
+    pub fn with_runtime_dir(mut self, runtime_dir: Option<PathBuf>) -> Self {
+        self.runtime_dir = runtime_dir;
+        self
+    }
+
+    pub fn mmproj_cache(&self) -> Option<llama_mmproj::MmprojCompatCache> {
+        self.runtime_dir
+            .as_deref()
+            .map(llama_mmproj::MmprojCompatCache::in_runtime_dir)
     }
 
     async fn get_json(&self, url: &str, auth: Option<&str>, timeout: Duration) -> Option<Value> {
