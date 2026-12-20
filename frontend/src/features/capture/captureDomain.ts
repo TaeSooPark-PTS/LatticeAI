@@ -133,7 +133,7 @@ export function normalizeWebUrl(value: string) {
   return raw;
 }
 
-export type JourneyState = "done" | "working" | "waiting";
+export type JourneyState = "done" | "working" | "waiting" | "error";
 
 export function readJourney(pipelineStatus: unknown, index: unknown, stats: unknown) {
   const statusData = isRecord(pipelineStatus) ? pipelineStatus : {};
@@ -163,7 +163,7 @@ export function readJourney(pipelineStatus: unknown, index: unknown, stats: unkn
       const raw = stages[k];
       const st = (typeof raw === "object" && raw !== null ? raw.status : raw);
       if (st === "done" || st === "working" || st === "waiting" || st === "error") {
-        return st as JourneyState;
+        return st;
       }
     }
     return fallbackState;

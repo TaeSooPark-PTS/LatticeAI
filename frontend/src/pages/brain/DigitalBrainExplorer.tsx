@@ -1,3 +1,8 @@
+import "@/i18n/studio";
+import { CameraPresetBar } from "@/features/spatial/CameraPresetBar";
+import { SpatialBookmarksBar } from "@/features/spatial/SpatialBookmarksBar";
+import type { SpatialCamera, CameraPreset } from "@/features/brain3d/SpatialCamera";
+import type { BookmarkInput } from "@/api/spatial";
 import * as React from "react";
 import "@/i18n/brain";
 import { useMutation } from "@tanstack/react-query";
@@ -16,6 +21,7 @@ import { GraphNodeInspector } from "./GraphNodeInspector";
 import { buildExplorerModel, nodeDisplayLabels, parseGraph, type LabelMode } from "./graphExplorer";
 import { graphTypeLabel } from "./sourceMeta";
 
+const BlenderExportStudio = React.lazy(() => import("@/features/spatial/BlenderExportStudio"));
 const Brain3DCanvas = React.lazy(() =>
   import("@/features/brain3d/Brain3DCanvas").then((module) => ({ default: module.Brain3DCanvas })),
 );
@@ -33,6 +39,19 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const showSuperseded = useAppStore((state) => state.showSuperseded);
   const setShowSuperseded = useAppStore((state) => state.setShowSuperseded);
   const activeFiringTrace = useAppStore((state) => state.activeFiringTrace);
+  const exportOpen = useAppStore(state => state.exportOpen);
+  const setExportOpen = useAppStore(state => state.setExportOpen);
+  const workspace = useAppStore(state => state.workspaceId);
+  const [preset, setPreset] = React.useState<CameraPreset>("overview");
+  const [presetSignal, reapply] = React.useReducer((signal: number) => signal + 1, 0);
+  function choosePreset(value: CameraPreset) {
+    setPreset(value);
+    reapply();
+  }
+  const [saved, setSaved] = React.useState<BookmarkInput["camera"]>();
+  const camera = React.useRef<Pick<SpatialCamera, "snapshot" | "restore"> | null>(null);
+  const payload = data as { data?: unknown };
+  const graph = (payload?.data ?? data) as { snapshot_id?: string; truncated?: boolean };
   const parsed = React.useMemo(() => parseGraph(data, language), [data, language]);
   const [search, setSearch] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("all");
@@ -43,6 +62,21 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [showCommunities, setShowCommunities] = React.useState(false);
   const [fitSignal, setFitSignal] = React.useState(0);
+  React.useEffect(() => {
+    if (saved?.angles && saved.center) camera.current?.restore({ angles: saved.angles, center: saved.center });
+  }, [saved]);
+
+  function restore(item: BookmarkInput) {
+    setSearch(item.filters.search);
+    setGroupFilter(item.filters.group);
+    setMinImportance(item.filters.importance);
+    setConflictsOnly(item.filters.conflicts);
+    setShowSuperseded(item.filters.superseded);
+    setSelectedId(item.focus_node_ids[0] ?? null);
+    choosePreset(item.camera.preset);
+    setSaved({ ...item.camera });
+  }
+
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const backendSearch = useMutation({ mutationFn: () => latticeApi.hybridSearch(search.trim()) });
 
@@ -164,7 +198,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
           {showSuperseded ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
           {t(language, showSuperseded ? "graph.superseded.show" : "graph.superseded.hide")}
         </Button>
-        <Button variant="outline" onClick={() => setFitSignal((value) => value + 1)}>
+        <Button variant="outline" onClick={() => { setPreset("overview"); setFitSignal((value) => value + 1); }}>
           <LocateFixed className="h-4 w-4" /> {t(language, "graph.fit")}
         </Button>
         {mode !== "basic" ? (
@@ -181,6 +215,25 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
         ) : null}
       </div>
 
+      {graph.truncated === true && <span className="studio-pill">{t(language, "studio.truncated")}</span>}
+      {graphViewMode === "3d" && <div className="studio-card graph-tools">
+        <CameraPresetBar language={language} preset={preset} choose={choosePreset} />
+        <SpatialBookmarksBar language={language} restore={restore} capture={() => ({
+          snapshot_id: graph.snapshot_id,
+          camera: { preset, ...camera.current?.snapshot() },
+          focus_node_ids: selectedId ? [selectedId] : [],
+          filters: { search, group: groupFilter, importance: minImportance, conflicts: conflictsOnly, superseded: showSuperseded },
+        })} />
+        <div className="studio-row">
+          <button disabled={!graph.snapshot_id} aria-expanded={exportOpen} onClick={() => setExportOpen(!exportOpen)}>
+            {t(language, "studio.export")}
+          </button>
+        </div>
+        {exportOpen && graph.snapshot_id && <React.Suspense fallback={t(language, "ui.loading")}>
+          <BlenderExportStudio key={workspace + graph.snapshot_id} snapshot={graph.snapshot_id} language={language} />
+        </React.Suspense>}
+      </div>}
+
       <div className="graph-explorer-stage" data-testid="brain-graph-stage">
         <div className="graph-explorer-canvas-col">
           {graphViewMode === "3d" ? (
@@ -196,6 +249,10 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
               }
             >
               <Brain3DCanvas
+                spatialData={data}
+                preset={preset}
+                presetSignal={presetSignal}
+                cameraRef={camera}
                 nodes={model.visibleNodes}
                 labels={labels}
                 edges={model.visibleEdges}

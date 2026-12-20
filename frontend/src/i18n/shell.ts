@@ -3,6 +3,10 @@ import type { NamespaceCopy } from "./types";
 
 const shellCopy: NamespaceCopy = {
   ko: {
+    "shell.brand": "Lattice",
+    "shell.shortcut": "⌘K",
+    "shell.expand": "탐색 펼치기",
+    "shell.collapse": "탐색 접기",
     "brain.title": "Lattice Brain",
     "language.label": "언어",
     "language.ko": "한국어",
@@ -269,6 +273,10 @@ const shellCopy: NamespaceCopy = {
     "proposals.conflict.failed": "다시 적용을 준비하지 못했어요: {reason}",
   },
   en: {
+    "shell.brand": "Lattice",
+    "shell.shortcut": "⌘K",
+    "shell.expand": "Expand navigation",
+    "shell.collapse": "Collapse navigation",
     "brain.title": "Lattice Brain",
     "language.label": "Language",
     "language.ko": "한국어",

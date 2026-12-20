@@ -64,7 +64,7 @@ export function MemoryListPanel() {
   }
 
   return (
-    <Card data-testid="memory-list-panel">
+    <Card className="memory-ledger" data-testid="memory-list-panel">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <NotebookPen className="h-4 w-4" aria-hidden="true" />

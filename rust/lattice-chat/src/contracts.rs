@@ -28,6 +28,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("image_data", Kind::OptStr),
     ("allow_file_context", Kind::Bool),
     ("network_mode", Kind::OptStr),
+    ("spatial_snapshot_id", Kind::OptStr),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +47,7 @@ pub struct ChatRequest {
     pub image_data: Option<String>,
     pub allow_file_context: bool,
     pub network_mode: Option<String>,
+    pub spatial_snapshot_id: Option<String>,
 }
 
 impl Default for ChatRequest {
@@ -65,6 +67,7 @@ impl Default for ChatRequest {
             image_data: None,
             allow_file_context: false,
             network_mode: None,
+            spatial_snapshot_id: None,
         }
     }
 }
@@ -296,6 +299,7 @@ fn assign_opt(request: &mut ChatRequest, name: &str, value: Option<String>) {
         "user_nickname" => request.user_nickname = value,
         "image_data" => request.image_data = value,
         "network_mode" => request.network_mode = value,
+        "spatial_snapshot_id" => request.spatial_snapshot_id = value,
         _ => {}
     }
 }

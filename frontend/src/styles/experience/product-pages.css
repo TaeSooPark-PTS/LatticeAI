@@ -614,3 +614,97 @@
     transition: none;
   }
 }
+
+.studio-card,
+.product-page .studio-hero {
+  display: grid;
+  align-items: center;
+  gap: var(--lt-space-4);
+  padding: var(--lt-space-5);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-stage-radius);
+  background: hsl(var(--surface));
+  color: hsl(var(--fg));
+  box-shadow: var(--elev-1);
+  min-width: 0;
+}
+
+.product-page .studio-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 29%);
+  padding: var(--lt-space-3) var(--lt-space-3) var(--lt-space-3) var(--lt-space-6);
+}
+
+.studio-hero .page-title,
+.muse-plan h2 {
+  font-size: clamp(var(--lt-type-title), 3vw, var(--lt-type-display));
+  font-weight: 650;
+  letter-spacing: var(--lt-tracking-tight);
+  line-height: 1.15;
+  margin-block: var(--lt-space-2);
+}
+
+.studio-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lt-space-2);
+  font-size: var(--lt-type-small);
+  color: hsl(var(--fg));
+}
+
+.studio-pill,
+.studio-row :is(button, input, select) {
+  padding: var(--lt-space-2) var(--lt-space-3);
+  background: hsl(var(--surface-raised));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-radius-md);
+  color: hsl(var(--fg));
+  max-width: 100%;
+}
+
+.studio-pill {
+  display: inline-flex;
+  width: fit-content;
+  border-radius: var(--lt-radius-pill);
+  font-size: var(--lt-type-caption);
+  padding-block: var(--lt-space-1);
+  background: hsl(var(--surface-sunken));
+}
+
+.studio-row button:disabled {
+  cursor: not-allowed;
+  color: hsl(var(--fg-muted));
+  background: hsl(var(--surface-sunken));
+}
+
+.studio-row button:enabled:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: hsl(var(--trace-active));
+  box-shadow: var(--elev-1);
+  background: hsl(var(--stage-horizon));
+}
+
+.graph-tools {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--lt-space-3);
+  gap: var(--lt-space-2);
+}
+
+.camera-bank, .export-studio {
+  grid-column: 1 / -1;
+}
+
+.export-studio {
+  background: hsl(var(--surface-sunken));
+}
+
+.studio-card code {
+  overflow-wrap: anywhere;
+  font-size: var(--lt-type-caption);
+}
+
+@media (max-width: 760px) {
+  .product-page .studio-hero, .graph-tools {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--lt-space-4);
+  }
+}

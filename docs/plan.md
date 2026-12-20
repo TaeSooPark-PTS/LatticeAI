@@ -2,15 +2,13 @@
 
 # Lattice AI long-term development plan
 
-> **Status: reference** — synced for **v15.9.0 — Lean 28-Crate Core & Native Engine** (2026-12-14).
+> **Status: reference** — synced for **v16.0.0 — Spatial Intelligence Studio** (2026-12-20).
 
 The first milestone lets people verify the program they installed and the conclusions their agents reached. The next milestones follow a Korean document from import through citations, taught rules, calculation, approval and recovery. The [Korean plan](../plan.md) includes the complete file inventory and test cases. Durations and acceptance targets are proposals. Source inspection alone does not establish the signing status of published assets, repository secret configuration or live provider behavior.
 
-## Current implementation — 15.9.0
+## Current implementation — 16.0.0
 
-The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
-
-This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 28 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns pure-Rust `.glb` export, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including governed OS-sandboxed Blender 5.3.1 `.blend` exports. For the detailed 16.0.0 3-way consensus architecture and execution ledger, see [`docs/V16_0_0_PLAN.md`](V16_0_0_PLAN.md). Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 The dated estimates and source measurements below are historical planning evidence. Current generated OpenAPI and Cargo metadata are authoritative.
 

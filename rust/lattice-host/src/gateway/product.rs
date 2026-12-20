@@ -84,6 +84,7 @@ pub const REDIRECTS_OWNED_ELSEWHERE: [&str; 1] = ["/plugins/sdk"];
 pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str)])> {
     vec![
         ("host::metrics", super::metrics::MOUNTED),
+        ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
         ("platform::agent_registry", agent_registry::MOUNTED),
@@ -420,14 +421,47 @@ fn knowledge_router_with_files(
     )));
     let egress = Arc::new(super::sinks::PlatformEgress::new(&state.data_dir));
     let audit = Arc::new(super::sinks::PlatformAudit::new(&state.data_dir));
+    let chat_runtime = Arc::clone(&state.native_runtime);
+    let chat_local_endpoint = Arc::new(move || {
+        let published = chat_runtime.models.servers().published();
+        let current = chat_runtime.models.current_model();
+        let clean_model = |prefix: &str| {
+            current.as_deref().map(|raw| {
+                let unscoped = raw.split_once("::").map_or(raw, |(id, _)| id);
+                unscoped
+                    .strip_prefix(prefix)
+                    .unwrap_or(unscoped)
+                    .to_string()
+            })
+        };
+        for (provider, url_key, key_var, prefix) in [
+            (
+                "llamacpp",
+                "LLAMACPP_BASE_URL",
+                "LLAMACPP_API_KEY",
+                "llamacpp:",
+            ),
+            ("vllm", "VLLM_BASE_URL", "VLLM_API_KEY", "vllm:"),
+        ] {
+            if let Some(base_url) = published.get(url_key) {
+                return Some(lattice_chat::LocalEndpoint {
+                    provider: provider.to_string(),
+                    base_url,
+                    api_key: published.get(key_var).unwrap_or_default(),
+                    model: clean_model(prefix),
+                });
+            }
+        }
+        None
+    });
     let chat = lattice_chat::ChatState::new(
         auth(),
         lattice_chat::ChatConfig::from_data_dir(&state.data_dir, &state.agent_root),
     )
-    .with_worker(lattice_chat::ChatWorker::with_client(
-        state.client.clone(),
-        state.seam.origin(),
-    ))
+    .with_worker(
+        lattice_chat::ChatWorker::with_client(state.client.clone(), state.seam.origin())
+            .with_local_endpoint(chat_local_endpoint),
+    )
     .with_text_models(state.text_models.clone())
     .with_graph(state.graph.clone())
     .with_workspace(Arc::clone(&state.resolver) as Arc<dyn lattice_auth::WorkspaceResolver>)
@@ -447,6 +481,7 @@ fn knowledge_router_with_files(
         .merge(lattice_retrieval::chronicle_api::router(brain.clone()))
         .merge(lattice_retrieval::command_center_api::router(brain.clone()))
         .merge(lattice_retrieval::evidence_api::router(brain))
+        .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,
         )))

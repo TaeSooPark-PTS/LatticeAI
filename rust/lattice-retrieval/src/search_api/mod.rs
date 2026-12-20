@@ -158,6 +158,33 @@ impl RetrievalApiState {
         Ok((identity, scope))
     }
 
+    pub fn spatial_scope(
+        &self,
+        headers: &HeaderMap,
+        query: Option<&str>,
+        requested: Option<&str>,
+    ) -> Result<(Identity, Scope, Option<String>), Response> {
+        let (identity, mut scope) = self.guard(headers)?;
+        let workspace = lattice_auth::requested_workspace(headers, query, requested)?;
+        if let Some(id) = workspace.as_deref() {
+            if lattice_knowledge::viewer_scope::is_viewer_entry(id)
+                || scope
+                    .allowed_workspaces
+                    .as_ref()
+                    .is_some_and(|set| !set.contains(id))
+            {
+                return Err(axum::response::IntoResponse::into_response(
+                    axum::http::StatusCode::FORBIDDEN,
+                ));
+            }
+            scope.allowed_workspaces = lattice_knowledge::workspace_scope(
+                Some(id),
+                lattice_knowledge::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
+            );
+        }
+        Ok((identity, scope, workspace))
+    }
+
     pub fn guard_admin(&self, headers: &HeaderMap) -> Result<Identity, Response> {
         self.auth.require_admin(headers)
     }

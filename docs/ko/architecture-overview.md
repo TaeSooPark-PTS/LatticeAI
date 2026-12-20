@@ -2,7 +2,7 @@
 
 # Lattice AI 하위 시스템
 
-현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
 시스템 다이어그램과 코드 위치는 [아키텍처](ARCHITECTURE.md)에 있습니다.
 

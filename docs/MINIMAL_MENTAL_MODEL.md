@@ -2,7 +2,7 @@
 
 # Lattice AI in your first 30 minutes
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 ## 1. Native Rust Host, Engine, and Optional MLX Worker
 

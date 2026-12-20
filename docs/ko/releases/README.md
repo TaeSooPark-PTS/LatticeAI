@@ -6,6 +6,8 @@ Lattice AI(`v13.0.0` 이후)의 버전별 상세 릴리스 노트입니다. 통�
 
 | 버전 | 테마 | 릴리스 노트 |
 | --- | --- | --- |
+| 16.0.0 | Spatial Intelligence Studio | [RELEASE_NOTES_v16.0.0.md](./RELEASE_NOTES_v16.0.0.md) |
+| 15.9.0 | Lean 28-Crate Core & Native Engine | [RELEASE_NOTES_v15.9.0.md](./RELEASE_NOTES_v15.9.0.md) |
 | 15.8.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.8.0.md](./RELEASE_NOTES_v15.8.0.md) |
 | 15.7.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.7.0.md](./RELEASE_NOTES_v15.7.0.md) |
 | 15.6.0 | Complete Local Studio | [RELEASE_NOTES_v15.6.0.md](./RELEASE_NOTES_v15.6.0.md) |
@@ -48,4 +50,4 @@ Lattice AI(`v13.0.0` 이후)의 버전별 상세 릴리스 노트입니다. 통�
 | 13.1.0 | Living Synthesis | [RELEASE_NOTES_v13.1.0.md](RELEASE_NOTES_v13.1.0.md) |
 | 13.0.0 | Sovereign Synthesis | [RELEASE_NOTES_v13.0.0.md](RELEASE_NOTES_v13.0.0.md) |
 
-이 저장소의 공개 릴리스 히스토리 및 지원 범위는 `v13.x–v15.x` 계열(`13.0.0+`)을 기준으로 합니다. 자세한 내용은 [`SECURITY.md`](../SECURITY.md)를 참고하세요.
+이 저장소의 공개 릴리스 히스토리 및 지원 범위는 `v13.x–v16.x` 계열(`13.0.0+`)을 기준으로 합니다. 자세한 내용은 [`SECURITY.md`](../SECURITY.md)를 참고하세요.

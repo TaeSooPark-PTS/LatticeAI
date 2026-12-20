@@ -32,6 +32,15 @@ pub fn engine_models(engine: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+pub fn engine_entry(engine: &str, id: &str) -> Option<Value> {
+    engine_models(engine).into_iter().find(|entry| {
+        entry
+            .get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|value| value.eq_ignore_ascii_case(id))
+    })
+}
+
 pub fn recommended_local() -> Vec<Value> {
     data()
         .get("recommended_local_mlx")
@@ -132,6 +141,36 @@ mod tests {
             .any(|item| item["recommended_default"] == true));
         assert!(providers().contains_key("openai") && providers().contains_key("ollama"));
         assert_eq!(embedding_recommendation()["runtime"], "onnx");
+    }
+
+    #[test]
+    fn muse_glimmer_is_pinned_opt_in_and_prefers_dflash2() {
+        let repo = "meta-models/Muse-Glimmer-1.5-30B-GGUF";
+        let entry = engine_entry("llamacpp", &format!("llamacpp:{repo}")).expect("muse");
+        assert_eq!(entry["recommended_default"], false);
+        assert_eq!(entry["license"], "apache-2.0");
+        assert_eq!(entry["architecture"], "muse-glimmer");
+        assert_eq!(entry["context_cap_tokens"], 1_048_576);
+        assert_eq!(entry["speculative"]["preferred"], "dflash2");
+        assert_eq!(entry["hardware"]["min_ram_gb"], 24.0);
+        assert_eq!(entry["hardware"]["recommended_ram_gb"], 32.0);
+        assert_eq!(entry["source_company"], "Meta Superintelligence Labs");
+        let revision = data()["hf_pinned_revisions"][repo].as_str().expect("rev");
+        assert_eq!(entry["hf_revision"], revision);
+        assert_eq!(revision.len(), 40);
+        let digests = data()["hf_pinned_sha256"].as_object().expect("digests");
+        for file in [
+            "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+            "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+            "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf",
+        ] {
+            let digest = digests[&format!("{repo}/{file}")].as_str().expect(file);
+            assert_eq!(digest.len(), 64);
+            assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        assert!(digests
+            .keys()
+            .all(|key| key.starts_with(&format!("{repo}/"))));
     }
 
     #[test]

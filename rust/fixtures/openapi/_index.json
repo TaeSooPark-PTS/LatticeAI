@@ -24,10 +24,10 @@
     {
       "family": "chat",
       "file": "chat.json",
-      "operations": 12,
-      "paths": 10,
+      "operations": 14,
+      "paths": 11,
       "schemas": 6,
-      "sha256": "1fc6ac6dbcea6d7050c32116d67f52fc2ada562ccdedf8a0ef4e13bbfeb3f3ee"
+      "sha256": "8e8172438fd27286d401bb452aaed3adb250b8c60c204068314f89af0eefa726"
     },
     {
       "family": "knowledge_search",
@@ -35,23 +35,31 @@
       "operations": 67,
       "paths": 56,
       "schemas": 38,
-      "sha256": "7e16061f9c638184adfa6aa9247ec1828442cdfa9641b7ba813d514b38e30147"
+      "sha256": "681dcda46684a091b889bd90cfc1d575759cff3c1341c03fcc87cf663fa2d050"
     },
     {
       "family": "mcp_market",
       "file": "mcp_market.json",
-      "operations": 98,
-      "paths": 93,
+      "operations": 99,
+      "paths": 94,
       "schemas": 44,
-      "sha256": "4a701c7307b1840c43a34c88ea552fd7b48bac2e6962322c6162f0e639f768e3"
+      "sha256": "538ab3bc1b79e629f5ad658118f25e0c18477b4da608fb2f95535258f341e0a6"
     },
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 54,
-      "paths": 52,
-      "schemas": 21,
-      "sha256": "5f99586262cc3bb74592738a21dff184dad17d9c446e1e030e9cbf3cce584b77"
+      "operations": 67,
+      "paths": 63,
+      "schemas": 29,
+      "sha256": "265b36b4405c54f9c277845b71abcdf73e0dc6461d720769774e0310ca0dabab"
+    },
+    {
+      "family": "models_fit",
+      "file": "models_fit.json",
+      "operations": 1,
+      "paths": 1,
+      "schemas": 0,
+      "sha256": "8c103192c59943138243f7b9ab8767a53b610f25bb622d5c730389d0367ee429"
     },
     {
       "family": "models_misc",
@@ -78,12 +86,20 @@
       "sha256": "f3daafb576449610f596f5bfee356397ae92d9d6f1c7fc0ac3c08b4432bfecd7"
     },
     {
+      "family": "spatial",
+      "file": "spatial.json",
+      "operations": 12,
+      "paths": 9,
+      "schemas": 3,
+      "sha256": "7da9cbfa7fc5b8e9f4424b5a68a8b649941758aae2349490f61dce40bf1e5422"
+    },
+    {
       "family": "static_ui",
       "file": "static_ui.json",
-      "operations": 28,
-      "paths": 28,
-      "schemas": 40,
-      "sha256": "dce911dfc82923186524d902284e7dc74f3b4519c1f70e0fa4f60f55ccf6e990"
+      "operations": 32,
+      "paths": 32,
+      "schemas": 52,
+      "sha256": "c29783b0ccbb1611c7953e2a8d462d0248c80b0e584002ab02283e55d18606cf"
     },
     {
       "family": "ui_redirects",
@@ -128,9 +144,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 13,
-    "operations": 513,
-    "paths": 468,
-    "schemas": 245
+    "families": 15,
+    "operations": 546,
+    "paths": 496,
+    "schemas": 291
   }
 }

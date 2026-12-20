@@ -19,7 +19,7 @@ pub fn graph_view(
     graph_view_with_layout(conn, limit, scope, now, None, LayoutDim::Flat)
 }
 
-pub(super) fn graph_view_with_layout(
+pub fn graph_view_with_layout(
     conn: &Connection,
     limit: i64,
     scope: &Scope,
@@ -27,6 +27,14 @@ pub(super) fn graph_view_with_layout(
     layout: Option<&LayoutCache>,
     dim: LayoutDim,
 ) -> Result<Value, CoreError> {
+    let spatial = dim == LayoutDim::Spatial;
+    let _transaction = if spatial && conn.is_autocommit() {
+        Some(conn.unchecked_transaction()?)
+    } else {
+        None
+    };
+    let fallback = LayoutCache::default();
+    let layout = layout.or_else(|| spatial.then_some(&fallback));
     let max_limit = if layout.is_some() {
         lattice_search::graph_layout::MAX_NODES
     } else {
@@ -53,13 +61,25 @@ pub(super) fn graph_view_with_layout(
         .cloned()
         .map(rusqlite::types::Value::Text)
         .collect();
-    node_params.push(rusqlite::types::Value::Integer(limit));
+    node_params.push(rusqlite::types::Value::Integer(limit + i64::from(spatial)));
+    let superseded = |table: &str| {
+        if spatial && table.starts_with("kgv2_") {
+            ", superseded_by IS NOT NULL AS superseded"
+        } else {
+            ", 0 AS superseded"
+        }
+    };
+    let node_state = superseded(nodes_table);
+    let edge_state = superseded(edges_table);
     let mut statement = conn.prepare(&format!(
-        "SELECT id, type, title, summary, metadata_json, updated_at FROM {nodes_table} \
+        "SELECT id, type, title, summary, metadata_json, updated_at{node_state} FROM {nodes_table} \
          WHERE type IN ({visible}){scope_clause} ORDER BY updated_at DESC, id ASC LIMIT ?"
     ))?;
     let rows = statement.query_map(rusqlite::params_from_iter(node_params.iter()), |row| {
         let mut node = OrderedMap::new();
+        if spatial {
+            node.insert("superseded", json!(row.get::<_, bool>("superseded")?));
+        }
         node.insert("id", column_json(row, "id")?);
         node.insert("type", column_json(row, "type")?);
         node.insert("title", column_json(row, "title")?);
@@ -75,10 +95,16 @@ pub(super) fn graph_view_with_layout(
     })?;
     let mut nodes: Vec<OrderedMap> = rows.filter_map(Result::ok).collect();
 
-    let edge_limit = if scope.allowed_workspaces.is_some() {
+    let mut truncated = nodes.len() > limit as usize;
+    nodes.truncate(limit as usize);
+    node_params.pop();
+    node_params.push(limit.into());
+    let edge_limit = if !spatial && scope.allowed_workspaces.is_some() {
         -1
     } else {
-        layout.map_or(-1, |_| lattice_search::graph_layout::MAX_EDGES as i64)
+        layout.map_or(-1, |_| {
+            lattice_search::graph_layout::MAX_EDGES as i64 + i64::from(spatial)
+        })
     };
     let mut edges: Vec<Value> = Vec::new();
     if !nodes.is_empty() {
@@ -86,7 +112,7 @@ pub(super) fn graph_view_with_layout(
         edge_params.extend(node_params);
         edge_params.push(rusqlite::types::Value::Integer(edge_limit));
         let mut statement = conn.prepare(&format!(
-            "SELECT id, from_node, to_node, type, weight, metadata_json FROM {edges_table} \
+            "SELECT id, from_node, to_node, type, weight, metadata_json{edge_state} FROM {edges_table} \
              WHERE from_node IN (SELECT id FROM {nodes_table} WHERE type IN ({visible}){scope_clause} \
                                  ORDER BY updated_at DESC, id ASC LIMIT ?) \
              AND to_node IN (SELECT id FROM {nodes_table} WHERE type IN ({visible}){scope_clause} \
@@ -95,6 +121,9 @@ pub(super) fn graph_view_with_layout(
         ))?;
         let rows = statement.query_map(rusqlite::params_from_iter(edge_params.iter()), |row| {
             let mut edge = OrderedMap::new();
+            if spatial {
+                edge.insert("superseded", json!(row.get::<_, bool>("superseded")?));
+            }
             edge.insert("id", column_json(row, "id")?);
             edge.insert("from", column_json(row, "from_node")?);
             edge.insert("to", column_json(row, "to_node")?);
@@ -132,6 +161,7 @@ pub(super) fn graph_view_with_layout(
         });
     }
     if layout.is_some() {
+        truncated |= edges.len() > lattice_search::graph_layout::MAX_EDGES;
         edges.truncate(lattice_search::graph_layout::MAX_EDGES);
     }
     let mut hulls: Option<Value> = None;
@@ -233,6 +263,23 @@ pub(super) fn graph_view_with_layout(
     payload.insert("nodes", Value::Array(out));
     payload.insert("edges", Value::Array(edges));
     if let Some(hulls) = hulls {
+        use lattice_search::graph_layout::{compute_snapshot_id, LAYOUT_VERSION};
+        let revision =
+            lattice_knowledge::graph_write::spatial_schema::graph_revision(conn).to_string();
+        let scope_key = json!([scope.allowed_workspaces, scope.include_legacy_global]).to_string();
+        payload.insert(
+            "snapshot_id",
+            json!(compute_snapshot_id(
+                LAYOUT_VERSION,
+                &revision,
+                &scope_key,
+                limit,
+                "3d"
+            )),
+        );
+        payload.insert("graph_revision", json!(revision));
+        payload.insert("layout_version", json!(LAYOUT_VERSION));
+        payload.insert("truncated", json!(truncated));
         payload.insert("community_hulls", hulls);
     }
     Ok(serde_json::to_value(payload).unwrap_or(Value::Null))
@@ -305,8 +352,9 @@ fn attach_spatial(
         .layout(scope, limit, ids.len(), &pairs, &groups);
     for (position, node) in nodes.iter_mut().enumerate() {
         node.insert("position3d", json!(spatial.positions[position]));
+        node.insert("community_index", json!(spatial.community_of[position]));
         if let Some(group) = spatial.community_of[position] {
-            node.insert("community_id", json!(groups[group].id));
+            node.insert("community_id", json!(spatial.hulls[group].community_id));
         }
     }
     json!(spatial.hulls)

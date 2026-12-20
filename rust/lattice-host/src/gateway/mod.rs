@@ -15,6 +15,7 @@ pub mod routes;
 pub mod scopes;
 pub mod search;
 pub mod sinks;
+mod spatial;
 
 use crate::worker_gateway::{allowlist, exec_layer, identity, params, pointer, runtime_api};
 

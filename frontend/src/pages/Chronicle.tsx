@@ -1,3 +1,4 @@
+import { TemporalStrataStage } from "@/features/chronicle/TemporalStrataStage";
 import * as React from "react";
 import "@/i18n/chronicle";
 import { useQuery } from "@tanstack/react-query";
@@ -43,10 +44,13 @@ export function ChroniclePage() {
 
   return (
     <div className="product-page chronicle-page" data-testid="page-chronicle">
-      <header className="page-hero">
+      <header className="page-hero studio-hero">
+        <div>
         <div className="page-kicker"><History className="h-4 w-4" /> {t(language, "chronicle.kicker")}</div>
         <h1 className="page-title">{t(language, "chronicle.title")}</h1>
         <p className="page-copy">{t(language, "chronicle.copy")}</p>
+        </div>
+        <TemporalStrataStage language={language} date={selectedDate} count={selected?.daily ?? 0} />
       </header>
 
       {overview.isLoading ? (

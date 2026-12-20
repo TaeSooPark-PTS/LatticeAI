@@ -1,0 +1,39 @@
+.ritual-shell .ritual-container {
+  width: min(100%, 52rem);
+  padding: clamp(var(--lt-space-3), 3vw, var(--lt-space-6));
+  background: hsl(var(--surface));
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-3);
+  color: hsl(var(--fg));
+}
+
+.ritual-container :is(.ritual-card, .ritual-value-card, .ritual-model-card, .ritual-wake-plan div) {
+  background: hsl(var(--surface-raised));
+  border-color: hsl(var(--border));
+  border-radius: var(--lt-radius-lg);
+  box-shadow: var(--elev-1);
+}
+
+.ritual-container .ritual-title {
+  letter-spacing: var(--lt-tracking-tight);
+  font-size: var(--lt-type-hero);
+}
+
+.ritual-brain .studio-object {
+  width: min(100%, 24rem);
+  margin-inline: auto;
+}
+
+.ritual-brain .studio-object figcaption {
+  display: none;
+}
+
+.ritual-container .muse-showcase {
+  margin-block: var(--lt-space-4);
+}
+
+@media (min-width: 761px) and (max-height: 820px) {
+  .ritual-shell .ritual-container:has(.ritual-wake) {
+    padding-block: var(--lt-space-3);
+  }
+}

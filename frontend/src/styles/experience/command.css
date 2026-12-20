@@ -1,0 +1,19 @@
+.command-palette-backdrop .command-palette {
+  background: hsl(var(--surface-overlay));
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-4);
+  border: 1px solid hsl(var(--border));
+  padding: var(--lt-space-2);
+}
+
+.command-palette .command-palette-item.is-active {
+  background: hsl(var(--surface-raised));
+  border-inline-start: var(--lt-space-1) solid hsl(var(--trace-active));
+  color: hsl(var(--fg));
+}
+
+.command-palette .command-palette-group {
+  letter-spacing: var(--lt-tracking-tight);
+  font-size: var(--lt-type-small);
+  color: hsl(var(--fg-muted));
+}

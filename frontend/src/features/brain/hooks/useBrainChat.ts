@@ -164,9 +164,11 @@ export function useBrainChat({
       }
     };
     try {
+      const snapshot = qc.getQueryData<{ data: { snapshot_id?: string } }>(["graph"])?.data?.snapshot_id;
       const result = await latticeApi.streamChat(
         {
           message: text,
+          spatial_snapshot_id: snapshot,
           conversation_id: activeConversationId,
           image_data: imageData || undefined,
           ...(preferLocalOnly ? { network_mode: "local_only" } : {}),

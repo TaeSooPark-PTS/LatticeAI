@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use axum::body::Body;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
 use lattice_base::pyjson::OrderedMap;
@@ -31,7 +31,7 @@ use super::{file_path_count, now_secs, recent_context, recent_messages};
 pub(crate) async fn run_model_turn(
     state: ChatState,
     req: ChatRequest,
-    _headers: HeaderMap,
+    edges: &mut Vec<Value>,
     model_id: String,
     effective_email: Option<String>,
     workspace_id: Option<String>,
@@ -103,6 +103,17 @@ pub(crate) async fn run_model_turn(
     let historical = gated.found.as_ref().is_some_and(|found| found.historical);
     let mut diversity = Value::Null;
     if let Some(found) = gated.found {
+        if req.stream
+            && req
+                .spatial_snapshot_id
+                .as_deref()
+                .is_some_and(super::spatial::valid_id)
+        {
+            if let Some(conn) = state.read_conn() {
+                *edges = super::spatial::expansion(&conn, found.matches(), &context_request)
+                    .unwrap_or_default();
+            }
+        }
         diversity = found.diversity;
         context_request.knowledge_limit = found
             .payload

@@ -6,6 +6,26 @@ use sha2::{Digest, Sha256};
 
 use crate::service::Scope;
 
+pub mod scene;
+pub const LAYOUT_VERSION: u32 = 1;
+
+pub fn compute_snapshot_id(
+    layout_version: u32,
+    graph_revision: &str,
+    scope_key: &str,
+    limit: i64,
+    dim: &str,
+) -> String {
+    let mut digest = Sha256::new();
+    digest.update(layout_version.to_le_bytes());
+    digest.update(limit.to_le_bytes());
+    for key in [graph_revision, scope_key, dim] {
+        digest.update((key.len() as u64).to_le_bytes());
+        digest.update(key.as_bytes());
+    }
+    lattice_base::runtime::hex_lower(&digest.finalize())
+}
+
 mod layout2d;
 pub mod layout3d;
 

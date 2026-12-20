@@ -1,3 +1,4 @@
+const spatial = require("./routes_spatial.cjs");
 const { repoRoot, json } = require("./http.cjs");
 const { graphNodes, graphEdges, workspaceOs } = require("./fixtures.cjs");
 
@@ -24,6 +25,7 @@ function withBody(req, handle) {
 }
 
 module.exports = function handleKnowledge({ req, res, url, pathname }) {
+  if (pathname.startsWith("/api/spatial/") || pathname === "/models/fit") return spatial(req, res, pathname, withBody);
   if (pathname === "/api/ingestion/interop" && req.method === "GET") return json(res, {
     sources: { notion: { available: true }, git: { available: true }, mail: { available: true } },
   });
@@ -59,6 +61,7 @@ module.exports = function handleKnowledge({ req, res, url, pathname }) {
     const edges = large ? largeEdges : graphEdges;
     if (url.searchParams.get("dim") !== "3d") return json(res, { nodes, edges });
     return json(res, {
+      snapshot_id: "visual-scene", layout_version: 1, truncated: large,
       nodes: nodes.map((node, index) => ({
         ...node, community_id: "community-retrieval",
         position3d: { ...node.position, z: index % 7 * 15 },

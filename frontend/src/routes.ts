@@ -30,6 +30,14 @@ export const productShellRoutes = [
   { id: "system", path: "settings", labelKey: "shell.route.system", icon: Settings, description: "Keep your Brain safe and portable" },
 ] as const;
 
+export const primaryRoutes = productShellRoutes.filter((item) => (
+  item.id === "brain" || item.id === "capture" || item.id === "memory" || item.id === "chronicle"
+));
+const secondaryOrder = ["act", "library", "system"];
+export const secondaryRoutes = secondaryOrder.flatMap((id) => (
+  productShellRoutes.filter((item) => item.id === id)
+));
+
 export const directProductRoutes: Record<string, RouteTarget> = {
   brain: { primary: "brain", tab: "conversation" },
   capture: { primary: "capture", tab: "files" },

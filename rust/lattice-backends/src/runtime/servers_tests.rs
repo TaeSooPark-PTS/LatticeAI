@@ -101,6 +101,9 @@ if "--version" in args:
 if CRASH:
     print("fatal: model rejected by fake engine", file=sys.stderr)
     sys.exit(3)
+if MMPROJ_CRASH and "--mmproj" in args:
+    print("mtmd_init_from_file: error: load_hparams: unknown projector type: muse-glimmer-1.5", file=sys.stderr, flush=True)
+    sys.exit(1)
 value = lambda flag: args[args.index(flag) + 1]
 port = int(value("--port"))
 alias = value("--alias")
@@ -131,6 +134,11 @@ http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 #[cfg(unix)]
 fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
+    fake_llama_server_with(dir, crash, false)
+}
+
+#[cfg(unix)]
+fn fake_llama_server_with(dir: &Path, crash: bool, mmproj_crash: bool) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).expect("bin");
@@ -141,6 +149,7 @@ fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
     );
     let body = FAKE_SERVER
         .replace("HELP_PATH", &format!("{help:?}"))
+        .replace("MMPROJ_CRASH", if mmproj_crash { "True" } else { "False" })
         .replace("CRASH:", if crash { "True:" } else { "False:" });
     std::fs::write(&script, body).expect("script");
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
@@ -394,4 +403,64 @@ async fn llamacpp_launch_refuses_oversized_gguf_before_spawning() {
         .as_array()
         .is_some_and(|list| !list.is_empty()));
     assert!(manager.running("llamacpp").await.is_none());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unknown_projector_is_cached_and_the_engine_retries_once_as_text_only() {
+    let dir = tempfile::tempdir().expect("dir");
+    let bin = fake_llama_server_with(dir.path(), false, true);
+    let models = dir.path().join("model");
+    std::fs::create_dir_all(&models).expect("models");
+    std::fs::write(models.join("Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"), b"gguf").expect("gguf");
+    std::fs::write(
+        models.join("mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"),
+        b"mmproj",
+    )
+    .expect("mmproj");
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let home = dir.path().join("home");
+    let runtime_dir = dir.path().join("runtime");
+    let manager = ServerManager::new(reqwest::Client::new())
+        .with_runtime_dir(Some(runtime_dir.clone()))
+        .with_hardware(roomy_host());
+    let published = manager.published();
+    let env = move |key: &str| match key {
+        "PATH" => Some(path.clone()),
+        "LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS" => Some("20".into()),
+        other => published.get(other),
+    };
+    let binaries = Binaries {
+        home: &home,
+        env: &env,
+    };
+    let report = manager
+        .ensure_llamacpp(&binaries, "muse", &models, 32.0)
+        .await
+        .expect("text-only retry");
+    assert_eq!(report["multimodal"]["status"], "engine_upgrade_required");
+    assert!(report["plan"]["mmproj"].is_null());
+    let args: Vec<String> = serde_json::from_value(report["args"].clone()).expect("args");
+    assert!(!args.iter().any(|arg| arg == "--mmproj" || arg == "-mm"));
+    assert!(report["speculative"].is_object());
+    assert!(report["log"].is_null());
+    let cache = std::fs::read_to_string(runtime_dir.join("mmproj_compat.json")).expect("cache");
+    assert!(cache.contains("incompatible"), "{cache}");
+    assert!(cache.contains("unknown projector type"), "{cache}");
+    assert!(manager.release("llamacpp").await.expect("release"));
+
+    let again = manager
+        .ensure_llamacpp(&binaries, "muse", &models, 32.0)
+        .await
+        .expect("cached text-only launch");
+    assert_eq!(again["multimodal"]["status"], "engine_upgrade_required");
+    assert!(again["plan"]["mmproj"].is_null());
+    let facts = manager.llama_engine_facts(&binaries).expect("facts");
+    assert_eq!(facts.kind, "external");
+    assert!(!facts.supports_dflash2);
+    assert!(manager.release("llamacpp").await.expect("release"));
 }

@@ -2,10 +2,12 @@
 
 # Knowledge Graph Schema
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 Spec reference: `lattice_ai_full_spec.pptx` slides 20, 21, and 22  
-Implementation: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `taxonomy.rs`)
+Implementation: `rust/lattice-knowledge/src/graph_write/` (`schema.rs`, `spatial_schema.rs`, `spatial.rs`, `taxonomy.rs`)
+
+> **16.0.0 Spatial Studio Ledgers**: `KG_DB_FORMAT_VERSION` remains `4` for rollback safety. Two additive, trigger-free local tables (`spatial_bookmarks` with soft-delete and `spatial_export_jobs` with unique idempotency keys) store 3D camera bookmarks and `.glb`/`.blend` export state, paired with deterministic `graph_revision(conn)` hashing and `.latticebrain` archive ledger counts.
 
 ---
 

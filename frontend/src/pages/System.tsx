@@ -1,3 +1,4 @@
+import { SpatialSettingsPanel } from "@/features/system/SpatialSettingsPanel";
 import * as React from "react";
 import "@/i18n/workspace";
 import { ShieldCheck } from "lucide-react";
@@ -84,6 +85,7 @@ export function SystemPage({ initialTab }: { initialTab?: string }) {
       {tab === "workspaces" ? <WorkspacePanel /> : null}
       {tab === "settings" ? (
         <div className="space-y-4">
+          <SpatialSettingsPanel language={language} />
           <EngineTogglesCard />
           <SettingsPanel />
         </div>

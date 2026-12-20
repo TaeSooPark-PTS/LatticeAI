@@ -6,7 +6,7 @@
   
   --experience-radius: var(--lt-radius-xl);
   --experience-control-radius: var(--lt-radius-lg);
-  --experience-header-height: 4.25rem;
+  --experience-header-height: var(--lt-header-height);
   --experience-shadow: var(--elev-3);
 }
 
@@ -145,7 +145,7 @@ summary {
   max-width: none;
   min-height: var(--experience-header-height);
   margin: 0;
-  padding: 0.65rem max(1rem, calc((100vw - 72rem) / 2));
+  padding: 0 var(--lt-space-4);
   border: 0;
   border-bottom: 1px solid hsl(var(--border));
   border-radius: 0;
@@ -188,54 +188,6 @@ summary {
   height: 1.15rem;
 }
 
-.brain-desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
-  margin-left: clamp(1rem, 3vw, 2.5rem);
-}
-
-.brain-nav-link {
-  position: relative;
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  gap: 0.42rem;
-  border-radius: var(--experience-control-radius);
-  color: hsl(var(--muted-foreground));
-  padding: 0 0.78rem;
-  font-size: 0.86rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: color var(--lt-dur-2) var(--lt-ease), background var(--lt-dur-2) var(--lt-ease);
-}
-
-.brain-nav-link .nav-icon {
-  width: 1rem;
-  height: 1rem;
-}
-
-.brain-nav-link:hover {
-  background: hsl(var(--muted) / 0.72);
-  color: hsl(var(--foreground));
-}
-
-.brain-nav-link.is-active {
-  background: hsl(var(--primary) / 0.12);
-  color: hsl(var(--primary));
-}
-
-.brain-nav-link.is-active::after {
-  content: "";
-  position: absolute;
-  right: 0.75rem;
-  bottom: 0.22rem;
-  left: 0.75rem;
-  height: 2px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
 .brain-shell-actions {
   display: flex;
   align-items: center;
@@ -244,36 +196,6 @@ summary {
 .brain-command-button {
   flex-shrink: 0;
   margin-left: auto;
-}
-
-@media (min-width: 761px) and (max-width: 959px) {
-  .brain-topbar .brain-nav-link {
-    padding: 0 0.45rem;
-  }
-
-  .brain-topbar .brain-nav-link .nav-icon,
-  .brain-topbar .brain-more-button span {
-    display: none;
-  }
-}
-
-
-.brain-utility-quick-nav {
-  display: none;
-  align-items: center;
-  gap: 0.15rem;
-  margin-right: 0.35rem;
-}
-
-@media (min-width: 1120px) {
-  .brain-utility-quick-nav {
-    display: flex;
-  }
-
-  
-  .brain-more-section-compact-only {
-    display: none;
-  }
 }
 
 .brain-more-button.brain-menu-button {
@@ -302,6 +224,10 @@ summary {
   color: hsl(var(--foreground));
 }
 
+.spatial-scrim {
+  background: hsl(var(--scrim));
+}
+
 .brain-more-scrim {
   position: fixed;
   inset: 0;
@@ -322,37 +248,6 @@ summary {
   background: hsl(var(--surface-overlay));
   box-shadow: var(--elev-4);
   padding: 0.65rem;
-}
-
-.brain-utility-link {
-  display: inline-flex;
-  min-height: 2.35rem;
-  align-items: center;
-  gap: 0.42rem;
-  border-radius: var(--lt-radius-md);
-  color: hsl(var(--muted-foreground));
-  padding: 0 0.7rem;
-  font-size: 0.76rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: color var(--lt-dur-2) var(--lt-ease), background var(--lt-dur-2) var(--lt-ease);
-}
-
-.brain-utility-link .nav-icon,
-.brain-utility-link svg {
-  width: 0.9rem;
-  height: 0.9rem;
-}
-
-.brain-utility-link:hover {
-  background: hsl(var(--muted) / 0.7);
-  color: hsl(var(--foreground));
-}
-
-.brain-utility-link.is-active {
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
-  font-weight: 700;
 }
 
 .brain-theme-toggle {
@@ -455,4 +350,129 @@ summary {
   background: transparent;
   color: hsl(var(--muted-foreground));
   font-size: 0.86rem;
+}
+
+.brain-topbar .brain-command-button {
+  width: auto;
+  gap: var(--lt-space-2);
+  padding-inline: var(--lt-space-3);
+  border-color: hsl(var(--border));
+  background: hsl(var(--surface-sunken));
+}
+
+.brain-command-button kbd {
+  font-size: var(--lt-type-caption);
+  color: hsl(var(--fg-muted));
+}
+
+.spatial-quality {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lt-space-3);
+  padding: var(--lt-space-2);
+  font-size: var(--lt-type-small);
+}
+
+.spatial-quality select {
+  background: hsl(var(--surface-raised));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--lt-radius-md);
+  padding: var(--lt-space-2);
+}
+
+@media (min-width: 761px) {
+  .brain-shell-page {
+    --rail: var(--lt-rail-width);
+    padding-inline-start: var(--rail);
+    transition: padding-inline-start var(--lt-panel-duration) var(--lt-ease);
+  }
+
+  .brain-shell-page[data-rail-collapsed="false"] {
+    --rail: var(--lt-rail-expanded);
+  }
+
+  .brain-shell-page .brain-topbar {
+    width: calc(100% + var(--rail));
+    margin-inline-start: calc(-1 * var(--rail));
+    padding-inline: var(--lt-space-4);
+    height: var(--lt-header-height);
+    transition: width var(--lt-panel-duration), margin-inline-start var(--lt-panel-duration);
+  }
+
+  .spatial-rail {
+    position: fixed;
+    inset: var(--lt-header-height) auto 0 0;
+    z-index: var(--lt-z-sticky);
+    width: var(--rail);
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    gap: var(--lt-space-2);
+    padding: var(--lt-space-4) var(--lt-space-3);
+    border-inline-end: 1px solid hsl(var(--border));
+    background: hsl(var(--bg-elevated));
+    transition: width var(--lt-panel-duration) var(--lt-ease);
+  }
+
+  .spatial-rail :is(a, button) {
+    display: flex;
+    position: relative;
+    align-items: center;
+    min-height: 48px;
+    padding-inline: 15px;
+    gap: var(--lt-space-3);
+    color: hsl(var(--fg-muted));
+    border-radius: var(--lt-radius-lg);
+    white-space: nowrap;
+    font-size: var(--lt-type-small);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .spatial-rail svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  .spatial-rail nav {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+
+  .spatial-rail .brain-utility-quick-nav {
+    flex: 1 0 auto;
+  }
+
+  .brain-utility-quick-nav a:last-child {
+    margin-top: auto;
+  }
+
+  .spatial-rail :is(a, button):hover {
+    background: hsl(var(--muted));
+    color: hsl(var(--fg));
+  }
+
+  .spatial-rail a[aria-current] {
+    background: var(--grad-accent);
+    color: hsl(var(--primary));
+    box-shadow: var(--elev-1);
+  }
+
+  .spatial-rail a[aria-current]::before {
+    content: "";
+    position: absolute;
+    inset: 25% auto 25% 0;
+    width: 3px;
+    border-radius: var(--lt-radius-pill);
+    background: currentColor;
+    box-shadow: 0 0 12px hsl(var(--primary) / 0.6);
+  }
+
+  [data-rail-collapsed="true"] .spatial-rail span,
+  .brain-more-section-compact-only {
+    display: none;
+  }
 }

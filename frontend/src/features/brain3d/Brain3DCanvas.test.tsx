@@ -10,6 +10,7 @@ import { resetWebGLSupportCacheForTest } from "./webglSupport";
 
 vi.mock("three", async (importOriginal) => (await import("@/test/threeHarness")).mockThree(await importOriginal()));
 vi.mock("three/examples/jsm/postprocessing/EffectComposer.js", async () => (await import("@/test/threeHarness")).composerModule);
+vi.mock("three/examples/jsm/postprocessing/OutputPass.js", async () => (await import("@/test/threeHarness")).outputModule);
 vi.mock("three/examples/jsm/postprocessing/RenderPass.js", async () => (await import("@/test/threeHarness")).renderPassModule);
 vi.mock("three/examples/jsm/postprocessing/UnrealBloomPass.js", async () => (await import("@/test/threeHarness")).bloomModule);
 
@@ -93,7 +94,7 @@ describe("Brain3DCanvas with WebGL", () => {
     expect(reset).not.toHaveBeenCalled();
 
     view.rerender(
-      <Brain3DCanvas nodes={nodes} edges={edges} language="en" selectedId="n2" firingTrace={trace} intensity={1} resetSignal={1} showSuperseded={false} />,
+      <Brain3DCanvas nodes={nodes} edges={edges} language="en" selectedId="n2" preset="retrieval" firingTrace={trace} intensity={1} resetSignal={1} showSuperseded={false} />,
     );
     expect(select).toHaveBeenLastCalledWith("n2");
     expect(firing).toHaveBeenLastCalledWith(trace, 1);
@@ -181,4 +182,12 @@ describe("Brain3DCanvas context loss", () => {
     expect(screen.getByTestId("custom-2d-fallback")).toBeTruthy();
     expect(gpu.renderers.at(-1)!.disposed).toBe(true);
   });
+});
+
+it("rejects firing traces from a different scene snapshot", () => {
+  enableWebGL();
+  const fire = vi.spyOn(Brain3DSceneController.prototype, "setFiring");
+  const trace = { snapshotId: "old", nodeIds: ["n1"], edges: [], timestamp: 1 };
+  render(<Brain3DCanvas nodes={nodes} edges={edges} language="en" firingTrace={trace} spatialData={{ snapshot_id: "new" }} />);
+  expect(fire).toHaveBeenCalledWith(null, 0.65);
 });

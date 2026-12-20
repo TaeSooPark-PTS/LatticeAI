@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-base"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "bytes",
  "fancy-regex",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-code-grammar"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "lattice-base",
  "tree-sitter",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-harness-api"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-ingest-pipeline"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "flate2",
  "html5ever",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-knowledge"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "blake2",
  "bytes",
@@ -1036,7 +1036,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-model-manifest"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "lattice-harness-api",
  "serde",
@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-sys"
-version = "15.9.0"
+version = "16.0.0"
 dependencies = [
  "libc",
  "objc2-foundation",

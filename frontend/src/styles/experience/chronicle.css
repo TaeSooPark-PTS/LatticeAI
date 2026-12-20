@@ -433,3 +433,14 @@
     transition: none;
   }
 }
+
+.chronicle-stack .chronicle-panel {
+  background: hsl(var(--surface));
+  border-radius: var(--lt-stage-radius);
+  box-shadow: var(--elev-1);
+}
+
+.chronicle-stack .chronicle-panel-head {
+  padding-inline-start: var(--lt-space-3);
+  border-inline-start: 2px solid hsl(var(--trace-active));
+}

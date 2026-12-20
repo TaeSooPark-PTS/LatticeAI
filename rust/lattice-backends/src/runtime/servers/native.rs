@@ -477,13 +477,14 @@ impl ServerManager {
         ram: f64,
         env: EnvLookup<'_>,
     ) -> Result<PathBuf, ServerError> {
-        let (plan, _) = super::llama::plan_llama_launch(
+        let (plan, _, _) = super::llama::plan_llama_launch(
             self.hardware_profile(dir).await,
             dir,
             model,
             ram,
             0,
             env,
+            &super::llama::LaunchEngine::default(),
         )?;
         Ok(plan.model_file)
     }

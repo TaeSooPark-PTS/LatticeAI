@@ -1,3 +1,4 @@
+import { scenePalette } from "./scenePalette";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeBrainGrowth, layoutBrainHemispheres, type Brain3DEdgeInput } from "./brainGrowth";
@@ -6,6 +7,7 @@ import { gpu, resetGpu } from "@/test/threeHarness";
 
 vi.mock("three", async (importOriginal) => (await import("@/test/threeHarness")).mockThree(await importOriginal()));
 vi.mock("three/examples/jsm/postprocessing/EffectComposer.js", async () => (await import("@/test/threeHarness")).composerModule);
+vi.mock("three/examples/jsm/postprocessing/OutputPass.js", async () => (await import("@/test/threeHarness")).outputModule);
 vi.mock("three/examples/jsm/postprocessing/RenderPass.js", async () => (await import("@/test/threeHarness")).renderPassModule);
 vi.mock("three/examples/jsm/postprocessing/UnrealBloomPass.js", async () => (await import("@/test/threeHarness")).bloomModule);
 
@@ -31,6 +33,7 @@ const controllers: Brain3DSceneController[] = [];
 
 beforeEach(() => {
   resetGpu();
+  document.documentElement.dataset.theme = "dark";
   frames = new Map();
   nextFrame = 1;
   observers = [];
@@ -53,10 +56,9 @@ beforeEach(() => {
       this.entry.disconnected = true;
     }
   });
-  vi.spyOn(THREE.Clock.prototype, "getDelta").mockImplementation(function (this: THREE.Clock) {
-    this.elapsedTime += 0.05;
-    return 0.05;
-  });
+  let elapsed = 0;
+  vi.spyOn(THREE.Timer.prototype, "getDelta").mockReturnValue(0.05);
+  vi.spyOn(THREE.Timer.prototype, "getElapsed").mockImplementation(() => elapsed += 0.05);
 });
 
 afterEach(() => {
@@ -145,10 +147,12 @@ describe("Brain3DSceneController lifecycle", () => {
 
   it("renders the light theme directly so the canvas stays see-through, and blooms again in the dark", () => {
     const { renderer, controller } = mount();
+    document.documentElement.dataset.theme = "light";
     controller.setTheme(false);
     step();
     expect(renderer.renders).toBe(1);
     expect(gpu.composers[0]!.renders).toBe(0);
+    document.documentElement.dataset.theme = "dark";
     controller.setTheme(true);
     step();
     expect(gpu.composers[0]!.renders).toBe(1);
@@ -159,6 +163,7 @@ describe("Brain3DSceneController lifecycle", () => {
     const { renderer, controller } = mount();
     step();
     controller.resize();
+    document.documentElement.dataset.theme = "light";
     controller.setTheme(false);
     expect(renderer.renders).toBe(1);
   });
@@ -236,6 +241,17 @@ describe("Brain3DSceneController graph rendering", () => {
     expect(attr("aAlpha")).toHaveLength(4);
   });
 
+  it("paces software rendering and avoids multipass effects on small graphs too", () => {
+    gpu.device = "SwiftShader";
+    const { renderer, controller } = mount();
+    controller.updateGraph(points, edges, growth, true);
+    step(2);
+    expect(renderer.renders).toBe(1);
+    expect(renderer.pixelRatio).toBe(0.5);
+    expect(gpu.composers).toHaveLength(0);
+    expect(nodeMesh()!.material).toBeInstanceOf(THREE.MeshBasicMaterial);
+  });
+
   it("reduces geometry and skips bloom on dense graphs", () => {
     const { controller, renderer } = mount();
     const densePoints = Array.from({ length: 500 }, (_, index) => ({ ...points[0]!, id: String(index) }));
@@ -296,7 +312,7 @@ describe("Brain3DSceneController graph rendering", () => {
       9,
     );
     step();
-    expect(attr("aPulse")).toEqual([1, 1, 1, 1, 0, 0]);
+    expect(attr("aPulse")).toEqual([1, 1, 0, 0, 0, 0]);
     expect(scaleOf(1)).toBeCloseTo(points[1]!.radius * 1.55);
     expect(sparks()!.geometry.getAttribute("position").count).toBe(1);
     expect(Array.from(sparks()!.geometry.getAttribute("aIntensity").array)).toEqual([1]);
@@ -322,31 +338,35 @@ describe("Brain3DSceneController graph rendering", () => {
     const sparkMaterial = sparks()!.material as THREE.ShaderMaterial;
     const darkDim = colorOf(3);
 
+    document.documentElement.dataset.theme = "dark";
     controller.setTheme(true);
     expect(colorOf(3)).toBe(darkDim);
 
+    document.documentElement.dataset.theme = "light";
     controller.setTheme(false);
     expect(renderer.toneMappingExposure).toBe(1);
     expect(ambient.intensity).toBe(1.15);
-    expect(material().emissive.getHex()).toBe(0x2563eb);
+    expect(material().emissive.getHex()).toBe(scenePalette().key.getHex());
     expect(colorOf(3)).not.toBe(darkDim);
     expect(edgeMaterial.blending).toBe(THREE.NormalBlending);
     expect(sparkMaterial.uniforms.uSize!.value).toBe(14);
     expect(gpu.blooms[0]!.strength).toBe(0.24);
     expect((dust().material as THREE.PointsMaterial).opacity).toBe(0.22);
 
+    document.documentElement.dataset.theme = "dark";
     controller.setTheme(true);
     expect(renderer.toneMappingExposure).toBe(1.18);
-    expect(material().emissive.getHex()).toBe(0x0ea5e9);
+    expect(material().emissive.getHex()).toBe(scenePalette().key.getHex());
     expect(gpu.blooms[0]!.strength).toBe(0.58);
     expect(edgeMaterial.blending).toBe(THREE.AdditiveBlending);
   });
 
   it("flips the theme of a light scene that has no graph yet", () => {
     const { controller } = mount({ isDark: false, ambientOnly: true });
+    document.documentElement.dataset.theme = "dark";
     controller.setTheme(true);
     step();
-    expect((scene().fog as THREE.FogExp2).color.getHex()).toBe(0x060a14);
+    expect((scene().fog as THREE.FogExp2).color.getHex()).toBe(scenePalette().stage.getHex());
     expect(dust()).toBeDefined();
   });
 
@@ -582,4 +602,40 @@ describe("Brain3DSceneController labels and context loss", () => {
     renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
     expect(frames.size).toBe(0);
   });
+});
+
+it("installs real sculpture geometry, PBR reflections, hulls and directional traces", async () => {
+  const { serveSculptures } = await import("@/test/gltfHarness");
+  const requests = serveSculptures();
+  const { controller } = mount({ quality: "high" });
+  const hulls = [{ id: "group", index: 2, center: points[0]!, radius: 1 }];
+  controller.updateGraph(points, edges, growth, true, hulls);
+  controller.setPreset("topology");
+  step();
+  expect(scene().environment).toBeNull();
+  expect(scene().getObjectByName("group")!.children).toHaveLength(1);
+  await vi.waitFor(() => expect(scene().environment).toBeTruthy());
+  await vi.waitFor(() => expect(scene().getObjectByName("group")!.children[0]!.children.length).toBeGreaterThan(1));
+  expect(requests).toHaveBeenCalledTimes(3);
+  expect(nodeMesh()!.geometry).not.toBeInstanceOf(THREE.SphereGeometry);
+  controller.updateGraph(points.slice(0, 2), [{ source: "a", target: "b", superseded: true }], growth, false, hulls);
+  expect(lines()).toBeUndefined();
+  controller.setSelection("a");
+  controller.setPreset("community");
+  controller.setFiring({ nodeIds: ["b", "a"], edges: [{ source: "b", target: "a" }], timestamp: 1 }, 1);
+  expect(sparks()!.geometry.getAttribute("position").getX(0)).toBeCloseTo(points[1]!.x);
+  controllers.pop()!.dispose();
+  expect(gpu.disposeTarget).toBe(1);
+});
+
+it("keeps procedural rendering when studio reflection allocation fails", async () => {
+  gpu.failEnvironment = true;
+  const { serveSculptures } = await import("@/test/gltfHarness");
+  serveSculptures();
+  const { controller } = mount({ quality: "dense" });
+  controller.updateGraph(points, edges, growth, true);
+  step();
+  await vi.waitFor(() => expect(scene().getObjectByName("Core")).toBeDefined());
+  expect(scene().environment).toBeNull();
+  expect(nodeMesh()!.geometry).toBeInstanceOf(THREE.IcosahedronGeometry);
 });

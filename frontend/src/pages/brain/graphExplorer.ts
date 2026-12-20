@@ -27,6 +27,7 @@ export type GraphEdge = {
   target: string;
   label: string;
   weight: number;
+  superseded?: boolean;
 };
 
 export type GraphGroup = {
@@ -154,6 +155,7 @@ export function parseGraph(data: unknown, language: Language = "en"): ParsedGrap
       source,
       target,
       label: field(edge, ["type", "label", "relationship"], "related"),
+      superseded: edge.superseded === true,
       weight: Math.max(0.2, numberField(edge, ["weight", "score", "confidence"]) || 1),
     }];
   });
@@ -272,7 +274,9 @@ export function buildExplorerModel({
   });
   const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
   const aggregateIds = new Set(aggregateNodes.keys());
-  const visibleEdges = graph.edges.filter((edge) => visibleCandidateIds.has(edge.source) && visibleCandidateIds.has(edge.target));
+  const visibleEdges = graph.edges.filter((edge) =>
+    (showSuperseded || !edge.superseded) && visibleCandidateIds.has(edge.source) && visibleCandidateIds.has(edge.target),
+  );
   const nodesById = new Map(graph.nodes.slice().reverse().map((node) => [node.id, node]));
   const mappedEdges = visibleEdges.flatMap((edge, index): ElementDefinition[] => {
     const sourceNode = nodesById.get(edge.source);

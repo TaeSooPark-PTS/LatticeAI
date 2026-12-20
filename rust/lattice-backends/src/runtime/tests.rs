@@ -279,6 +279,21 @@ async fn unloading_the_last_llamacpp_model_releases_the_server_process() {
     let last = runtime.unload("llamacpp:b::global").await;
     assert_eq!(last["process_released"], true);
     assert!(runtime.servers().running("llamacpp").await.is_none());
+
+    runtime
+        .servers()
+        .spawn(
+            "llamacpp",
+            std::path::Path::new("/bin/sleep"),
+            &["30".into()],
+            &[],
+        )
+        .await
+        .expect("spawn");
+    runtime.registry().insert("llamacpp:c::global", remote("c"));
+    let unscoped = runtime.unload("llamacpp:c").await;
+    assert_eq!(unscoped["process_released"], true);
+    assert!(runtime.servers().running("llamacpp").await.is_none());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-const CACHE = "lattice-v1590";
+const CACHE = "lattice-v1600";
 const MANIFEST_URL = "/static/app/asset-manifest.json";
 
 const SHELL = [
@@ -26,7 +26,7 @@ async function precache() {
     const manifest = await res.json();
     const entry = manifest.entrypoints || {};
     manifestPaths = [entry.app, ...Object.values(manifest.assets || {})]
-      .filter(Boolean);
+      .filter((path) => path && !/\.glb(?:[?#]|$)/i.test(path));
   } catch (err) {}
   const unique = [...new Set([...SHELL, ...manifestPaths])];
   await Promise.all(unique.map(async (path) => {

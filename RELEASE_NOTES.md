@@ -1,5 +1,11 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./RELEASE_NOTES.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./docs/ko/RELEASE_NOTES.md)
 
+# [v16.0.0 - Spatial Intelligence Studio] (2026-12-20)
+
+Lattice AI 16.0.0 introduces **Spatial Intelligence Studio**: a full UI/UX overhaul across all 10 Web Studio screens, a Three.js PBR 3D Knowledge Explorer powered by 7 deterministic Blender 5.3.1 `.glb` assets, live chat `event: retrieval_edges` SSE beam tracing, 12 `/api/spatial/*` routes with pure-Rust `.glb` and governed OS-sandboxed Blender 5.3.1 `.blend` exports, native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding (`--spec-type draft-dflash2`) with `POST /models/fit` and `MmprojCompatCache`, zero-worker native `ChatWorker` routing with clean `llama-server` shutdown reaping, and the bilingual 28-crate ownership & change-impact map (`docs/CRATE_MAP.md`). Existing Brain data stays on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables.
+
+[Release notes](docs/releases/RELEASE_NOTES_v16.0.0.md).
+
 # [v15.9.0 - Lean 28-Crate Core & Native Engine] (2026-12-14)
 
 The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
@@ -310,10 +316,12 @@ See [docs/releases/RELEASE_NOTES_v13.0.0.md](docs/releases/RELEASE_NOTES_v13.0.0
 
 # Release Notes
 
-This repository keeps public release history from **13.0.0 through 15.9.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
+This repository keeps public release history from **13.0.0 through 16.0.0** (the modern Rust-host + domain-grouped architecture era). `SECURITY.md` supports the `16.x`, `15.x`, `14.x`, and `13.x` eras, and this index follows the same boundary.
 
 ## Releases (13.0.0+)
 
+- [v16.0.0 - Spatial Intelligence Studio](docs/releases/RELEASE_NOTES_v16.0.0.md)
+- [v15.9.0 - Lean 28-Crate Core & Native Engine](docs/releases/RELEASE_NOTES_v15.9.0.md)
 - [v15.8.0 - Verified Runtime & Studio](docs/releases/RELEASE_NOTES_v15.8.0.md)
 - [v15.7.0 - Verified Runtime & Studio](docs/releases/RELEASE_NOTES_v15.7.0.md)
 - [v15.6.0 - Complete Local Studio](docs/releases/RELEASE_NOTES_v15.6.0.md)

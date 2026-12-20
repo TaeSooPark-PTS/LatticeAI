@@ -2,15 +2,17 @@
 
 # Lattice AI 아키텍처
 
-현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
-Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 출처 정보, 대화 상태를 저장합니다. 모델 관리와 일부 연산에는 호스트가 같은 컴퓨터에서 Python 워커를 실행할 수 있습니다.
+Lattice AI는 로컬 Rust 서버인 `lattice-host`에서 실행됩니다. 호스트는 Three.js PBR 3D 지식 탐색기와 Blender 제작 `.glb` 공간 자산을 포함한 웹 스튜디오를 제공하고 데스크톱 앱, CLI, 확장 프로그램의 요청을 처리합니다. SQLite에 지식 그래프, 공간 북마크·내보내기 원장, 출처 정보, 대화 상태를 저장합니다. 호스트는 로컬 `llama.cpp` 추론을 네이티브로 실행하며 선택적 Apple Silicon MLX 연산에 한해 루프백 Python 워커를 시작합니다.
 
-## 15.9.0 구현 경계
+각 크레이트의 계층, 소유 책임, 직접/전이 변경 영향 반경(Blast Radius) 및 검증 명령은 [**28개 크레이트 역할 및 변경 영향도 가이드**](CRATE_MAP.md)를 참고하세요.
 
-Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+## 16.0.0 구현 경계
 
-이번 릴리스는 모든 소스 언어를 점검하고 미사용 프런트엔드 내보내기와 이전 CSS, 워커 래퍼, 편집기 쓰기 헬퍼, 사용하지 않는 벤더 번들과 Cargo 의존성을 제거합니다. 등록된 브라우저 핸들러, 운영자 벤치마크, 복구 경로와 네이티브 엔진 API는 유지합니다. 이 정리로 기존 Brain 데이터의 새 마이그레이션은 필요하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 `L0`–`L4` + `Dev` 6계층에 걸쳐 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`FitPlanner`(`POST /models/fit`)·DFlash-2 투기 디코딩(`--spec-type draft-dflash2`)·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정, `lattice-render::spatial::glb`는 외부 의존성 없는 바이너리 glTF 2.0 내보내기, `lattice-search::graph_layout`은 결정적 3D 공간 레이아웃 및 `snapshot_id`, `lattice-chat::pipeline::spatial`은 `event: retrieval_edges` SSE 빔 스트리밍, `lattice-host::gateway::spatial`은 `GovernedSandbox` 내부의 SHA-256 TOFU 고정 Blender 5.3.1 `.blend` 내보내기를 포함한 12개 `/api/spatial/*` 라우트를 담당합니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.
+
+기존 Brain 데이터는 `KG_DB_FORMAT_VERSION = 4`를 유지하며, `spatial_bookmarks`와 `spatial_export_jobs`는 트리거 없는 순수 추가형 테이블(결정적 `graph_revision(conn)` 사용)로 `.latticebrain` 아카이브 복원 호환성을 그대로 보존합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 파일이 검색 결과가 되기까지
 
@@ -61,7 +63,7 @@ flowchart LR
 | 워커 연산과 엔진 어댑터 | [`latticeai/worker_app.py`](../../latticeai/worker_app.py) · [`lattice-backends`](../../rust/lattice-backends/src/runtime/) |
 | 웹 스튜디오 외의 클라이언트 | [데스크톱 셸](../../src-tauri/) · [VS Code](../../vscode-extension/) · [브라우저 캡처](../../browser-extension/) |
 
-[Rust 워크스페이스 매니페스트](../../rust/Cargo.toml) · [개발 가이드](DEVELOPMENT.md)
+[28개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md) · [Rust 워크스페이스 매니페스트](../../rust/Cargo.toml) · [개발 가이드](DEVELOPMENT.md)
 
 ## 추론 실행 주체와 취소
 

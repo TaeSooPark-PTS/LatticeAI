@@ -35,7 +35,7 @@ describe("what the client sends", () => {
   it("requests precomputed positions for the full Brain graph", async () => {
     const calls = recordFetch(() => jsonResponse({ nodes: [], edges: [] }));
     await latticeApi.graph();
-    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ layout: "precomputed", limit: "500" });
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ layout: "precomputed", dim: "3d", limit: "500" });
   });
 
   it("percent-encodes an id that would otherwise change the path", async () => {

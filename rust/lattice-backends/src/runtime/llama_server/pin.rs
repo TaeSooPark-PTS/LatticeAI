@@ -41,6 +41,27 @@ pub struct BuildManifest {
     pub sha256: String,
     pub version: String,
     pub options: Vec<String>,
+    #[serde(default)]
+    pub spec_types: Vec<String>,
+}
+
+impl BuildManifest {
+    pub fn features(&self) -> super::ServerFeatures {
+        super::ServerFeatures::from_options(self.options.iter().cloned())
+            .with_description("--spec-type", &self.spec_types.join("|"))
+    }
+}
+
+pub fn read_manifest(candidate: &PinnedCandidate) -> Result<BuildManifest, PinError> {
+    let path = candidate.dir.join(MANIFEST);
+    let raw = std::fs::read_to_string(&path).map_err(|error| PinError::Manifest {
+        path: path.clone(),
+        detail: error.to_string(),
+    })?;
+    serde_json::from_str(&raw).map_err(|error| PinError::Manifest {
+        path,
+        detail: error.to_string(),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,16 +165,7 @@ pub fn verify(
     pin: &LlamaServerPin,
     target: &str,
 ) -> Result<VerifiedBuild, PinError> {
-    let path = candidate.dir.join(MANIFEST);
-    let raw = std::fs::read_to_string(&path).map_err(|error| PinError::Manifest {
-        path: path.clone(),
-        detail: error.to_string(),
-    })?;
-    let manifest: BuildManifest =
-        serde_json::from_str(&raw).map_err(|error| PinError::Manifest {
-            path: path.clone(),
-            detail: error.to_string(),
-        })?;
+    let manifest = read_manifest(candidate)?;
     let mismatch = |detail: String| PinError::Mismatch {
         path: candidate.binary.clone(),
         detail,

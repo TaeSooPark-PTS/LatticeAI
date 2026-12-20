@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use crate::runtime::catalog;
 use crate::runtime::fit_planner::{
-    memory_busy_refusal, FitEngine, FitPlan, FitPlanner, FitRefusal, FitRequest, UserPreference,
-    WorkloadKind,
+    memory_busy_refusal, CompanionBudget, FitEngine, FitPlan, FitPlanner, FitRefusal, FitRequest,
+    UserPreference, WorkloadKind,
 };
 use lattice_model_manifest::{self as manifest, ModelManifest};
 
@@ -89,6 +89,8 @@ pub fn fit_request(
         p95_prompt_tokens: None,
         pressure_level: 0,
         recommendations,
+        min_context: None,
+        companions: CompanionBudget::default(),
     }
 }
 

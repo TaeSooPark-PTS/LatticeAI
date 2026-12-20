@@ -2,7 +2,7 @@
 
 # 왜 Lattice AI인가
 
-현재 릴리스: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
 **모델은 바꿔도, 내 지식은 남는 로컬 AI 브레인.**
 

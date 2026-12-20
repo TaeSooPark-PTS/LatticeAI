@@ -5,6 +5,13 @@
 최상단 항목은 현재 릴리스 라인 또는 미배포 `main` 브랜치 작업 내역입니다.
 이전 항목은 해당 릴리스 시점의 동작을 기록한 이력이며, 공개 변경 이력은 `v13.0.0` 이후 버전만 유지합니다.
 
+## [16.0.0] - 2026-12-20
+
+- **Spatial Intelligence Studio 및 3D Blender 5.3.1 파이프라인**: Blender 5.3.1 프로시저럴 PBR `.glb` 7종(`scripts/blender/` -> `frontend/src/assets/spatial/`, 총 588 KiB), `lattice-platform`의 `.glb`/`.gltf` MIME 서빙, `lattice-search`·`lattice-retrieval`의 결정적 3D `graph_layout` 및 `snapshot_id`/`community_index`, `lattice-knowledge`의 트리거 없는 추가형 공간 테이블(`spatial_bookmarks`, `spatial_export_jobs`, 결정적 `graph_revision`)과 `.latticebrain` 백업/복원 연동, `lattice-render::spatial::glb` 순수 Rust glTF 2.0 바이너리 인코더, `lattice-host::gateway::spatial`의 12개 `/api/spatial/*` 엔드포인트 및 SHA-256 TOFU 고정·강제 샌드박스 Blender 5.3.1 `.blend` 내보내기, `lattice-chat::pipeline::spatial`의 실시간 `event: retrieval_edges` SSE 추적을 추가했습니다.
+- **웹 스튜디오 전 화면 UI/UX 전면 개편 및 백엔드-프런트엔드 100% 패리티**: `SpatialShell`, 다크/라이트 공간 토큰(WCAG 대비 >= 4.5:1), Three.js PBR/PMREM 3D 탐색기(`frontend/src/features/brain3d/`), 10개 전체 화면을 전면 개편하고 OpenAPI 계약(`spatial.json`, `models_fit.json`, `chat.json`, `knowledge_search.json`), SSE 내보내기 스트림 및 폴링 폴백, 북마크 수정/삭제, 내보내기 승인/거절, Vitest 100% 커버리지(문장·분기·함수·줄), 초기 JS gzip 150 KiB 이내를 달성했습니다.
+- **Muse Glimmer 1.5 (30B, Apache 2.0) 및 DFlash-2 투기 디코딩**: `lattice-model-manifest`에 `muse-glimmer`·`dflash`·`clip.vision.projector_type` GGUF 헤더 파싱을 추가하고, `lattice-backends`에 고정 리비전·SHA-256 검증 `llamacpp:meta-models/Muse-Glimmer-1.5-30B-GGUF`, `SpeculativeChoice::DFlash2`(`--spec-type draft-dflash2`), `CompanionBudget`, 읽기 전용 `POST /models/fit`, `MmprojCompatCache` 1회 자동 텍스트 폴백, Python 워커 없이 `NativeRuntime`과 직접 연동되는 `ChatWorker` 라우팅, 모델 언로드 및 호스트 종료 시 `llama-server` 프로세스 완전 회수를 구현했습니다.
+- **28개 크레이트 역할 및 변경 영향도 가이드**: 모든 Rust 크레이트의 계층, 소유 책임, 직접/전이 파급 반경(Blast Radius) 및 검증 대상을 정리한 [`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)와 [`docs/CRATE_MAP.md`](../CRATE_MAP.md)를 추가했습니다.
+
 ## [15.9.0] - 2026-12-14
 
 Rust 워크스페이스는 책임을 명시한 28개 크레이트로 구성됩니다. `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기와 라우팅, `lattice-harness`는 정책에 따른 실행 조정을 담당합니다. Studio, CLI, 데스크톱과 확장은 Rust 호스트를 사용하며 Python은 선택적인 MLX 연산 워커로 유지됩니다. 모델은 명시적으로 설치하고 SHA-256을 검증해야 하며 조회 중에는 다운로드하지 않습니다.

@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::catalog;
+pub use super::hf_gguf::{
+    companion_dflash, companion_lora, installed_llamacpp_dir, preferred_gguf,
+    preferred_gguf_for_budget, select_gguf_bundle_for_budget, GgufSelection,
+};
 use super::providers::EnvLookup;
 use crate::assets::sha256_file;
 
@@ -196,7 +200,7 @@ pub fn expected_sha256(repo_id: &str, filename: &str, env: EnvLookup<'_>) -> Opt
     overrides.get(&file_key).cloned()
 }
 
-fn walk_files(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn walk_files(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -559,57 +563,6 @@ pub fn resolve_local_model(
 
 pub fn model_ready(home: &Path, repo_id: &str, provider: &str, env: EnvLookup<'_>) -> bool {
     resolve_local_model(home, repo_id, provider, env).is_some()
-}
-
-pub fn companion_lora(dir: &Path) -> Option<PathBuf> {
-    walk_files(dir).into_iter().find(|path| is_lora_path(path))
-}
-
-pub fn preferred_gguf(dir: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
-    preferred_gguf_for_budget(dir, 0)
-}
-
-pub fn preferred_gguf_for_budget(
-    dir: &Path,
-    budget_bytes: u64,
-) -> Option<(PathBuf, Option<PathBuf>)> {
-    let ggufs: Vec<PathBuf> = walk_files(dir)
-        .into_iter()
-        .filter(|path| path.extension().is_some_and(|ext| ext == "gguf"))
-        .collect();
-    let name = |path: &PathBuf| {
-        path.file_name()
-            .map(|name| name.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default()
-    };
-    let primary: Vec<&PathBuf> = ggufs
-        .iter()
-        .filter(|path| !is_auxiliary_gguf(&name(path)) && !is_lora_path(path))
-        .collect();
-    if primary.is_empty() {
-        return None;
-    }
-    let candidates: Vec<super::fit_planner::GgufCandidate> = primary
-        .iter()
-        .map(|path| super::fit_planner::GgufCandidate {
-            filename: name(path),
-            size_bytes: std::fs::metadata(path)
-                .ok()
-                .map(|meta| meta.len())
-                .filter(|&len| len > 0),
-        })
-        .collect();
-    let chosen_name = super::fit_planner::select_gguf_for_budget(&candidates, budget_bytes)
-        .map(|candidate| candidate.filename.as_str());
-    let chosen = chosen_name
-        .and_then(|target| primary.iter().find(|path| name(path) == target))
-        .or_else(|| primary.first())
-        .map(|path| (*path).clone())?;
-    let mmproj = ggufs
-        .iter()
-        .find(|path| name(path).starts_with("mmproj-"))
-        .cloned();
-    Some((chosen, mmproj))
 }
 
 pub fn public_mirrors(repo_id: &str) -> Vec<String> {

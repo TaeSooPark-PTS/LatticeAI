@@ -157,6 +157,9 @@ impl OneDoorState {
                 }
             }));
 
+        graph
+            .reset_interrupted_spatial_exports()
+            .map_err(|e| GatewayError::State(e.to_string()))?;
         let kv_data_dir = data_dir.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {

@@ -14,11 +14,9 @@ chat, run model workflows, and trigger coding actions from the editor.
 
 ## Current Release
 
-**15.9.0 — Lean 28-Crate Core & Native Engine**
+**16.0.0 — Spatial Intelligence Studio**
 
-The Rust workspace contains 28 crates with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle and routing, and `lattice-harness` owns governed orchestration. Studio, CLI, desktop and extensions use the Rust host; Python remains the optional MLX compute worker. Model assets require explicit installation and SHA-256 verification. Queries never download models.
-
-This release audits all source languages, removes unused frontend exports and legacy CSS, unused worker wrappers, an unused editor write helper, obsolete vendor bundles and unused Cargo dependencies. Registered browser handlers, operator benchmarks, recovery paths and native engine APIs remain available. Existing Brain data needs no new migration for this cleanup. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+Lattice AI 16.0.0 ships **Spatial Intelligence Studio** on top of the 28-crate Rust workspace ([`docs/CRATE_MAP.md`](../docs/CRATE_MAP.md)): full Web Studio UI/UX overhaul, Three.js PBR 3D Knowledge Explorer with Blender 5.3.1 `.glb`/`.blend` pipelines, native **Muse Glimmer 1.5 (30B, Apache 2.0)** + **DFlash-2** speculative decoding with `POST /models/fit`, and zero-worker native `ChatWorker` routing. Existing Brain data remains on `KG_DB_FORMAT_VERSION = 4` with additive trigger-free spatial tables. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 **The core protocol remains backward-compatible.** Sync, status, recall, staged proposals, `POST /agent` with `stream:true`, and `strict` / `trusted` / `bypass` travel over the wire as before; cloud escalation and MCP live on the host, not in the editor.
 

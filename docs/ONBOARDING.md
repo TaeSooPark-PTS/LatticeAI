@@ -14,7 +14,7 @@ The chat model is separate from the ONNX search models. Keyword search works wit
 
 For macOS or Linux, the [Developer Quick Start](../README.md#developer-quick-start) builds the native CLI and tests search. The [development guide](DEVELOPMENT.md#run-web-studio-from-source) explains how to start Web Studio locally with the model worker. The [operations guide](OPERATIONS.md) covers running a server and backing up your library.
 
-Current release: **15.9.0 — Lean 28-Crate Core & Native Engine**.
+Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 The first-run goal is a five-minute path from "I opened the app" to "my Brain
 has a source, a question, and proof." This page is the product contract behind

@@ -6,12 +6,12 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Mutex;
 
 pub const LOG_CAP_BYTES: u64 = 8 * 1024 * 1024;
-const TAIL_BYTES: usize = 4096;
+pub const TAIL_BYTES: usize = 64 * 1024;
 const TRUNCATED: &[u8] =
     b"\n[lattice: engine log reached its size cap; further output discarded]\n";
 
 struct Sink {
-    file: tokio::fs::File,
+    file: Option<tokio::fs::File>,
     written: u64,
     cap: u64,
     truncated: bool,
@@ -26,21 +26,24 @@ impl Sink {
             }
             self.tail.push_back(*byte);
         }
+        let Some(file) = self.file.as_mut() else {
+            return;
+        };
         if self.truncated {
             return;
         }
         let room = self.cap.saturating_sub(self.written);
         let take = usize::try_from(room).unwrap_or(usize::MAX).min(chunk.len());
-        if self.file.write_all(&chunk[..take]).await.is_err() {
+        if file.write_all(&chunk[..take]).await.is_err() {
             self.truncated = true;
             return;
         }
         self.written += take as u64;
         if take < chunk.len() {
             self.truncated = true;
-            let _ = self.file.write_all(TRUNCATED).await;
+            let _ = file.write_all(TRUNCATED).await;
         }
-        let _ = self.file.flush().await;
+        let _ = file.flush().await;
     }
 }
 
@@ -60,8 +63,16 @@ impl EngineLog {
             tokio::fs::rename(path, &previous).await?;
         }
         let file = tokio::fs::File::create(path).await?;
-        Ok(Self {
-            path: path.to_path_buf(),
+        Ok(Self::with_sink(path.to_path_buf(), Some(file), cap))
+    }
+
+    pub fn memory() -> Self {
+        Self::with_sink(PathBuf::new(), None, 0)
+    }
+
+    fn with_sink(path: PathBuf, file: Option<tokio::fs::File>, cap: u64) -> Self {
+        Self {
+            path,
             sink: Arc::new(Mutex::new(Sink {
                 file,
                 written: 0,
@@ -69,11 +80,22 @@ impl EngineLog {
                 truncated: false,
                 tail: VecDeque::with_capacity(TAIL_BYTES),
             })),
-        })
+        }
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn file_path(&self) -> Option<&Path> {
+        (!self.path.as_os_str().is_empty()).then_some(self.path.as_path())
+    }
+
+    pub async fn tail_excerpt(&self, max_bytes: usize) -> String {
+        let sink = self.sink.lock().await;
+        let skip = sink.tail.len().saturating_sub(max_bytes);
+        let bytes: Vec<u8> = sink.tail.iter().skip(skip).copied().collect();
+        String::from_utf8_lossy(&bytes).into_owned()
     }
 
     pub fn drain<R>(&self, mut reader: R) -> tokio::task::JoinHandle<()>

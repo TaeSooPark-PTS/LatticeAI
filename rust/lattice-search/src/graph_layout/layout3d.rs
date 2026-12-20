@@ -11,7 +11,7 @@ const CACHE_CAPACITY: usize = 16;
 const RELAX_ITERATIONS: usize = 12;
 const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, serde::Deserialize)]
 pub struct Position3 {
     pub x: f64,
     pub y: f64,
@@ -45,6 +45,7 @@ pub struct CommunityGroup {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CommunityHull3D {
+    pub community_index: u32,
     pub community_id: String,
     pub label: String,
     pub center: Position3,
@@ -143,6 +144,13 @@ pub fn layout_3d(
             Position3::default().plus(sphere_direction(rank, unplaced.len()), brain * 1.15);
     }
     relax(&mut positions, edges, &community_of, &centers, groups);
+    let mut indices = vec![0; groups.len()];
+    for (rank, &group) in order.iter().enumerate() {
+        indices[group] = rank;
+    }
+    for index in community_of.iter_mut().flatten() {
+        *index = indices[*index];
+    }
     let hulls = order
         .iter()
         .enumerate()
@@ -212,6 +220,7 @@ fn hull(
         .fold(0.0, f64::max)
         + 4.0;
     CommunityHull3D {
+        community_index: rank as u32,
         community_id: group.id.clone(),
         label: group.label.clone(),
         center,
@@ -329,6 +338,31 @@ mod tests {
             .iter()
             .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()));
         assert_eq!(layout, layout_3d(62, &edges, &groups()));
+    }
+
+    #[test]
+    fn spatial_indices_follow_sorted_hulls() {
+        let groups = vec![
+            CommunityGroup {
+                id: "small".into(),
+                label: "small".into(),
+                members: vec![0],
+            },
+            CommunityGroup {
+                id: "large".into(),
+                label: "large".into(),
+                members: vec![1, 2],
+            },
+        ];
+        let result = layout_3d(3, &[], &groups);
+        assert_eq!(result.hulls[0].community_id, "large");
+        for group in &groups {
+            for &member in &group.members {
+                let i = result.community_of[member].unwrap();
+                assert_eq!(result.hulls[i].community_id, group.id);
+                assert_eq!(result.hulls[i].community_index, i as u32);
+            }
+        }
     }
 
     #[test]

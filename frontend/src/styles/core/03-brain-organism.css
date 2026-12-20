@@ -452,7 +452,7 @@
 .brain-ownership-strip span {
   border: 1px solid hsl(var(--border) / 0.58);
   border-radius: 999px;
-  background: hsl(var(--surface-glass));
+  background: hsl(var(--surface-overlay));
   padding: 0.28rem 0.58rem;
   color: hsl(var(--fg-muted));
   font-size: 0.6rem;
@@ -477,7 +477,7 @@
   gap: 0.35rem;
   border: 1px solid hsl(var(--border) / 0.58);
   border-radius: 999px;
-  background: hsl(var(--surface-glass));
+  background: hsl(var(--surface-overlay));
   color: hsl(var(--fg-muted));
   padding: 0 0.62rem;
   font-size: 0.68rem;
@@ -510,7 +510,7 @@
   gap: 0.25rem;
   border: 1px solid hsl(var(--border) / 0.58);
   border-radius: 999px;
-  background: hsl(var(--surface-glass));
+  background: hsl(var(--surface-overlay));
   padding: 0.18rem;
 }
 

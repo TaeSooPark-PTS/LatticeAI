@@ -1,11 +1,13 @@
 pub mod catalog;
 pub mod context_plan;
 pub mod delegate;
+pub mod fit_api;
 pub mod fit_launch;
 pub mod fit_planner;
 pub mod gateway_wire;
 pub mod hf;
 pub mod hf_fetch;
+pub mod hf_gguf;
 pub mod hw_measure;
 pub mod image;
 pub mod llama_server;
@@ -302,12 +304,17 @@ impl ModelRuntime {
         let max_local = (config.env)("LATTICEAI_MAX_LOCAL_MODELS")
             .and_then(|value| value.trim().parse::<usize>().ok())
             .unwrap_or(1);
-        let servers = ServerManager::new(client.clone()).with_log_dir(
-            config
-                .scratch_dir
-                .parent()
-                .map(|data| data.join("logs").join("engines")),
-        );
+        let data_dir = config
+            .scratch_dir
+            .parent()
+            .map(std::path::Path::to_path_buf);
+        let servers = ServerManager::new(client.clone())
+            .with_log_dir(
+                data_dir
+                    .as_ref()
+                    .map(|data| data.join("logs").join("engines")),
+            )
+            .with_runtime_dir(data_dir.as_ref().map(|data| data.join("runtime")));
         let published = servers.published();
         let base = Arc::clone(&config.env);
         config.env = Arc::new(move |name| published.get(name).or_else(|| base(name)));
@@ -406,12 +413,24 @@ impl ModelRuntime {
 
     pub async fn unload(&self, model_id: &str) -> Value {
         self.board.request_cancel(model_id);
-        self.model_metadata
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(model_id);
+        let global_key = (!model_id.contains("::")).then(|| format!("{model_id}::global"));
+        {
+            let mut meta = self
+                .model_metadata
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            meta.remove(model_id);
+            if let Some(ref key) = global_key {
+                meta.remove(key);
+            }
+        }
         let mut process_released = false;
-        match self.registry.remove(model_id) {
+        let removed = self.registry.remove(model_id).or_else(|| {
+            global_key
+                .as_deref()
+                .and_then(|key| self.registry.remove(key))
+        });
+        match removed {
             Some(LoadedModel::Mlx { model_id: id, .. }) => {
                 let _ = self.mlx.unload(&id).await;
             }

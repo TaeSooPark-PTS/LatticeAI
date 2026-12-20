@@ -173,6 +173,7 @@ export function BrainHome({
         brainState={visibleBrainState}
         intensity={visibleBrainIntensity}
         modelName={modelName}
+        runtime={modelsQ.data?.data}
         modelReady={modelReady}
         messages={chat.messages}
         pastConversations={history.pastConversations}

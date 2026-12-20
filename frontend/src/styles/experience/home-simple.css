@@ -253,6 +253,12 @@
   border-radius: 0 0 calc(var(--lt-radius-2xl) - 1px) calc(var(--lt-radius-2xl) - 1px);
 }
 
+.brain-station-toolbar :is(.brain-quick-controls, .brain-quick-dial, .brain-quick-segments) {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 .brain-station-toolbar > .brain-quick-controls {
   display: flex;
   flex-wrap: wrap;

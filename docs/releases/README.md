@@ -6,6 +6,8 @@ Per-version release notes for Lattice AI (`v13.0.0` and later). The rolling summ
 
 | Version | Theme | Note |
 | --- | --- | --- |
+| 16.0.0 | Spatial Intelligence Studio | [RELEASE_NOTES_v16.0.0.md](./RELEASE_NOTES_v16.0.0.md) |
+| 15.9.0 | Lean 28-Crate Core & Native Engine | [RELEASE_NOTES_v15.9.0.md](./RELEASE_NOTES_v15.9.0.md) |
 | 15.8.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.8.0.md](./RELEASE_NOTES_v15.8.0.md) |
 | 15.7.0 | Verified Runtime & Studio | [RELEASE_NOTES_v15.7.0.md](./RELEASE_NOTES_v15.7.0.md) |
 | 15.6.0 | Complete Local Studio | [RELEASE_NOTES_v15.6.0.md](./RELEASE_NOTES_v15.6.0.md) |
@@ -48,4 +50,4 @@ Per-version release notes for Lattice AI (`v13.0.0` and later). The rolling summ
 | 13.1.0 | Living Synthesis | [RELEASE_NOTES_v13.1.0.md](RELEASE_NOTES_v13.1.0.md) |
 | 13.0.0 | Sovereign Synthesis | [RELEASE_NOTES_v13.0.0.md](RELEASE_NOTES_v13.0.0.md) |
 
-Public release history and support in this repository cover the `v13.x–v15.x` eras (`13.0.0+`); see [`SECURITY.md`](../../SECURITY.md).
+Public release history and support in this repository cover the `v13.x–v16.x` eras (`13.0.0+`); see [`SECURITY.md`](../../SECURITY.md).

@@ -314,6 +314,12 @@ pub fn inspect_artifact(
     }
 }
 
+/// Returns the `mmproj` projector type declared in a GGUF header, or `None` when the file
+/// is unreadable or declares none.
+pub fn gguf_projector_type(path: &Path) -> Option<String> {
+    gguf::projector_type(path).ok().flatten()
+}
+
 pub(crate) fn scan_sibling_assets(dir: &Path) -> (SpeculativeAssets, ModalityAssets) {
     let mut spec = SpeculativeAssets::default();
     let mut modality = ModalityAssets::default();

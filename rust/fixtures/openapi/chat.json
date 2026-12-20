@@ -351,6 +351,17 @@
             ],
             "title": "Source"
           },
+          "spatial_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opt in to one retrieval_edges event for a 3D snapshot."
+          },
           "stream": {
             "default": true,
             "title": "Stream",
@@ -451,7 +462,7 @@
     "DELETE /history/conversations/{conversation_id}": "conversation_id",
     "GET /history/conversations/{conversation_id}": "conversation_id"
   },
-  "operation_count": 12,
+  "operation_count": 14,
   "operation_order": [
     "POST /agent",
     "GET /agent/approvals",
@@ -788,6 +799,7 @@
     },
     "/chat": {
       "post": {
+        "description": "Streaming requests with spatial_snapshot_id receive a retrieval_edges event before [DONE]. Its JSON contains run_id, snapshot_id, seq, final and up to 256 authorized edges with id, from, to, score and hop.",
         "operationId": "chat_chat_post",
         "requestBody": {
           "content": {
@@ -804,6 +816,11 @@
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"

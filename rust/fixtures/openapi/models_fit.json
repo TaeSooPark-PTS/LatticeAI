@@ -1,0 +1,77 @@
+{
+  "components": {
+    "schemas": {}
+  },
+  "family": "models_fit",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 1,
+  "operation_order": [
+    "POST /models/fit"
+  ],
+  "path_count": 1,
+  "path_order": [
+    "/models/fit"
+  ],
+  "paths": {
+    "/models/fit": {
+      "post": {
+        "operationId": "post_models_fit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "properties": {
+                  "engine": {
+                    "type": "string"
+                  },
+                  "min_context_tokens": {
+                    "type": "integer"
+                  },
+                  "model_id": {
+                    "type": "string"
+                  },
+                  "preference": {
+                    "type": "string"
+                  },
+                  "pressure_level": {
+                    "type": "integer"
+                  },
+                  "workload": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "model_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Plan local model fit without downloading weights"
+          }
+        },
+        "summary": "Plan local model fit without downloading weights"
+      }
+    }
+  },
+  "schema_count": 0,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "Read-only hardware fit planning for local models",
+  "target": "lattice-host",
+  "wp": "16.0.0"
+}

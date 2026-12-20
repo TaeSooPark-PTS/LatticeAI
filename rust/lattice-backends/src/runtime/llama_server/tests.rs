@@ -439,3 +439,128 @@ fn lazy_engram_cpu_and_lora_compile_flags_and_env_overrides() {
         compiled.args
     );
 }
+
+const HELP_DFLASH2: &str = "\
+-m, --model FNAME                       model path
+-a, --alias STRING                      served alias
+--host HOST                             ip address to listen
+--port PORT                             port to listen
+-c, --ctx-size N                        size of the prompt context
+--api-key KEY                           API key to use for authentication
+--spec-type [none|ngram-simple|ngram-mod|draft-mtp|draft-dflash2]
+                                        speculative decoding type (default: none)
+-md, --model-draft, --spec-draft-model FNAME
+                                        draft model for speculative decoding
+";
+
+fn dflash_plan() -> LlamaServerPlan {
+    let none = |_: &str| None;
+    let mut plan = LlamaServerPlan::from_environment(
+        PathBuf::from("/m/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"),
+        "meta-models/Muse-Glimmer-1.5-30B-GGUF",
+        None,
+        32.0,
+        8082,
+        &none,
+    );
+    plan.speculative = Some(Speculative::DFlash2 {
+        model: PathBuf::from("/m/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"),
+    });
+    plan
+}
+
+#[test]
+fn dflash2_is_detected_from_spec_type_help_and_compiles_with_the_drafter() {
+    let features = ServerFeatures::from_help(HELP_DFLASH2);
+    assert!(features.mentions("draft-dflash2"));
+    assert!(features.mentions(DFLASH2_SPEC_TYPE));
+    assert!(!features.mentions("draft-dflash"));
+    assert!(!features.mentions(""));
+    assert!(super::args::supports_dflash2(&features));
+    let compiled = compile(&dflash_plan(), &features).expect("compiled");
+    let joined = compiled.args.join(" ");
+    assert!(
+        joined.contains(
+            "--spec-type draft-dflash2 --spec-draft-model /m/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+        ),
+        "{joined}"
+    );
+    assert!(
+        !compiled
+            .dropped
+            .iter()
+            .any(|dropped| dropped.option.starts_with("speculative")),
+        "{:?}",
+        compiled.dropped
+    );
+    let serialized = serde_json::to_value(dflash_plan().speculative).expect("json");
+    assert_eq!(serialized["kind"], "dflash2");
+}
+
+#[test]
+fn dflash2_is_dropped_without_falling_back_to_plain_draft_decoding() {
+    for features in [
+        features("9270"),
+        ServerFeatures::from_options([
+            "--model",
+            "--alias",
+            "--host",
+            "--port",
+            "--ctx-size",
+            "--api-key",
+            "--spec-type",
+            "--model-draft",
+            "--draft-max",
+            "--draft-min",
+        ]),
+    ] {
+        assert!(!super::args::supports_dflash2(&features));
+        let compiled = compile(&dflash_plan(), &features).expect("compiled");
+        assert!(
+            !compiled.args.iter().any(|arg| arg.contains("dflash")
+                || arg == "--model-draft"
+                || arg == "--spec-draft-model"
+                || arg == "--draft-max"),
+            "{:?}",
+            compiled.args
+        );
+        assert!(compiled
+            .dropped
+            .iter()
+            .any(|dropped| dropped.option == "speculative.dflash2"));
+    }
+    let pinned = ServerFeatures::from_options(["--spec-type", "--spec-draft-model"])
+        .with_description("--spec-type", "ngram-simple|draft-mtp|draft-dflash2")
+        .with_description("--unknown", "draft-dflash2");
+    assert!(pinned.mentions("draft-dflash2"));
+}
+
+#[test]
+fn the_speculative_switch_selects_dflash2_only_with_a_drafter() {
+    use crate::runtime::llama_server::args::resolve_speculative;
+    let planned = Some(Speculative::DFlash2 {
+        model: PathBuf::from("/p/dflash-x.gguf"),
+    });
+    let switch = |value: &'static str, draft: Option<&'static str>| {
+        move |key: &str| match key {
+            "LATTICEAI_LLAMACPP_SPECULATIVE" => Some(value.to_string()),
+            "LATTICEAI_LLAMACPP_DRAFT_MODEL" => draft.map(str::to_string),
+            _ => None,
+        }
+    };
+    assert_eq!(
+        resolve_speculative(planned.clone(), &switch("dflash2", None)),
+        planned
+    );
+    assert_eq!(
+        resolve_speculative(None, &switch("draft-dflash2", Some("/e/dflash-y.gguf"))),
+        Some(Speculative::DFlash2 {
+            model: PathBuf::from("/e/dflash-y.gguf")
+        })
+    );
+    assert_eq!(
+        resolve_speculative(Some(Speculative::Mtp), &switch("dflash2", None)),
+        Some(Speculative::Mtp)
+    );
+    assert_eq!(resolve_speculative(planned, &switch("off", None)), None);
+}

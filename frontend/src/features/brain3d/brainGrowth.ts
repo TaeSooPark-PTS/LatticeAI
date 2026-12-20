@@ -27,6 +27,10 @@ export type Brain3DNodeInput = {
   y?: number;
   z?: number;
   communityId?: number;
+  community_id?: string;
+  community_index?: number;
+  position3d?: { x: number; y: number; z: number };
+  superseded?: boolean;
   raw?: Record<string, unknown>;
 };
 
@@ -36,6 +40,7 @@ export type Brain3DEdgeInput = {
   target: string;
   label?: string;
   weight?: number;
+  superseded?: boolean;
 };
 
 export type Brain3DPoint = {
@@ -58,6 +63,7 @@ export type FiringTrace = {
   nodeIds: string[];
   edges: Array<{ source: string; target: string }>;
   timestamp: number;
+  snapshotId?: string;
 };
 
 const LEFT_HEMISPHERE_TYPES = new Set([
@@ -220,6 +226,7 @@ function spatialCoords(node: Brain3DNodeInput): { x: number; y: number; z: numbe
 }
 
 export function isSupersededNode(node: Brain3DNodeInput): boolean {
+  if (node.superseded === true || node.raw?.superseded === true) return true;
   if (typeof node.status === "string" && node.status.toLowerCase() === "superseded") {
     return true;
   }
@@ -357,7 +364,7 @@ export function extractFiringTrace(payload: unknown): FiringTrace | null {
     if (Array.isArray(list)) list.forEach(collectNode);
   }
 
-  const rawEdges = record.graph_edges ?? record.edges;
+  const rawEdges = record.retrieval_edges ?? record.graph_edges ?? record.edges;
   if (Array.isArray(rawEdges)) {
     for (const entry of rawEdges) {
       if (!entry || typeof entry !== "object") continue;
@@ -377,5 +384,6 @@ export function extractFiringTrace(payload: unknown): FiringTrace | null {
     nodeIds: Array.from(nodeIds),
     edges,
     timestamp: Date.now(),
+    snapshotId: typeof record.snapshot_id === "string" ? record.snapshot_id : undefined,
   };
 }

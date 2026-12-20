@@ -2,7 +2,7 @@
 
 @media (max-width: 760px) {
   :root {
-    --experience-header-height: 3.8rem;
+    --experience-header-height: var(--lt-header-height);
   }
 
   .brain-shell-page {
@@ -11,15 +11,18 @@
 
   .brain-topbar {
     min-height: var(--experience-header-height);
-    padding: 0.45rem 1rem;
+    padding: 0 var(--lt-space-2);
   }
 
   .brain-shell-brand {
     min-height: 2.65rem;
   }
 
-  .brain-desktop-nav,
-  .brain-shell-actions {
+  .spatial-rail,
+  .brain-utility-quick-nav,
+  .spatial-workspace,
+  .brain-command-button kbd,
+  .brain-shell-actions .brain-more-button {
     display: none;
   }
 
@@ -585,5 +588,32 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 1060px) {
+  .spatial-workspace,
+  .brain-more-button span {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  .brain-topbar .brain-local-badge {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .spatial-brand-name {
+    display: none;
+  }
+
+  .brain-topbar {
+    gap: var(--lt-space-1);
+  }
+
+  .brain-topbar .language-switcher button {
+    padding-inline: var(--lt-space-1);
   }
 }

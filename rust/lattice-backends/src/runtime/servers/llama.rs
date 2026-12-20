@@ -7,14 +7,21 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tokio::process::Command;
 
+use super::llama_mmproj::{
+    is_projector_failure, MmprojCompatCache, MmprojVerdict, MultimodalStatus,
+};
 use super::{Binaries, ServerError, ServerManager};
 use crate::runtime::fit_launch::{
     catalog_recommendations, constrain_to_ram, fit_request, plan_on_device,
 };
-use crate::runtime::fit_planner::{FitEngine, FitPlan};
-use crate::runtime::llama_server::args::{resolve_speculative, GpuLayers};
+use crate::runtime::fit_planner::{CompanionBudget, FitEngine, FitPlan, FitRequest};
+use crate::runtime::hf_gguf::{select_gguf_bundle_for_budget, GgufSelection};
+use crate::runtime::llama_server::args::{
+    resolve_lora, resolve_speculative, supports_dflash2, GpuLayers,
+};
 use crate::runtime::llama_server::{
-    self, compile, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures, LOG_CAP_BYTES,
+    self, compile, CompiledArgs, EngineLog, LlamaServerPlan, PinnedCandidate, ServerFeatures,
+    LOG_CAP_BYTES,
 };
 use crate::runtime::providers::EnvLookup;
 use lattice_model_manifest as manifest;
@@ -26,6 +33,7 @@ pub const READY_TIMEOUT_ENV: &str = "LATTICEAI_LLAMACPP_READY_TIMEOUT_SECS";
 const DEFAULT_READY_TIMEOUT: Duration = Duration::from_secs(600);
 const READY_POLL: Duration = Duration::from_millis(250);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+const ERROR_TAIL_BYTES: usize = 4096;
 
 type EnvPairs = Vec<(String, String)>;
 
@@ -137,6 +145,26 @@ struct ResolvedBinary {
     path: PathBuf,
     features: ServerFeatures,
     provenance: Value,
+    facts: EngineFacts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct EngineFacts {
+    pub kind: &'static str,
+    pub version: Option<String>,
+    pub build: String,
+    pub supports_dflash2: bool,
+}
+
+impl EngineFacts {
+    fn pinned(manifest: &llama_server::BuildManifest, build: u32) -> Self {
+        Self {
+            kind: "pinned",
+            version: Some(manifest.version.clone()),
+            build: format!("{build}:{}", manifest.revision),
+            supports_dflash2: supports_dflash2(&manifest.features()),
+        }
+    }
 }
 
 async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
@@ -159,8 +187,10 @@ async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
                             ),
                         )
                     })?;
+            let build = llama_server::pin().map_or(0, |pin| pin.build);
             Ok(ResolvedBinary {
-                features: ServerFeatures::from_options(verified.manifest.options.iter().cloned()),
+                features: verified.manifest.features(),
+                facts: EngineFacts::pinned(&verified.manifest, build),
                 provenance: json!({
                     "source": "pinned",
                     "binary": verified.binary,
@@ -178,8 +208,15 @@ async fn resolve(source: LlamaBinary) -> Result<ResolvedBinary, ServerError> {
             let matches_pin = version
                 .as_deref()
                 .is_some_and(|value| pin.matches_version(value));
+            let features = ServerFeatures::from_help(&help);
             Ok(ResolvedBinary {
-                features: ServerFeatures::from_help(&help),
+                facts: EngineFacts {
+                    kind: "external",
+                    build: version.clone().unwrap_or_else(|| "unknown".into()),
+                    version: version.clone(),
+                    supports_dflash2: supports_dflash2(&features),
+                },
+                features,
                 provenance: json!({
                     "source": "external",
                     "binary": path,
@@ -210,6 +247,58 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
     plan.speculative = resolve_speculative(plan.speculative.take(), env);
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LaunchEngine<'a> {
+    pub supports_dflash2: bool,
+    pub build: &'a str,
+    pub mmproj_cache: Option<&'a MmprojCompatCache>,
+}
+
+pub(crate) struct LlamaBundle {
+    pub found: GgufSelection,
+    pub selection: GgufSelection,
+    pub multimodal: MultimodalStatus,
+    pub request: FitRequest,
+    pub artifact: Option<manifest::ModelManifest>,
+}
+
+pub(crate) fn llama_bundle(
+    model_dir: &Path,
+    model: &str,
+    ram_gb: f64,
+    budget_bytes: u64,
+    engine: &LaunchEngine<'_>,
+    env: EnvLookup<'_>,
+) -> Option<LlamaBundle> {
+    let found = select_gguf_bundle_for_budget(model_dir, budget_bytes)?;
+    let multimodal = match engine.mmproj_cache {
+        Some(cache) => cache.status(found.mmproj.as_deref(), engine.build),
+        None if found.mmproj.is_some() => MultimodalStatus::Unverified,
+        None => MultimodalStatus::Absent,
+    };
+    let selection = GgufSelection {
+        mmproj: found.mmproj.clone().filter(|_| !multimodal.blocks_mmproj()),
+        dflash: found.dflash.clone().filter(|_| engine.supports_dflash2),
+        lora: resolve_lora(found.lora.clone(), env),
+        primary: found.primary.clone(),
+    };
+    let mut request = fit_request(
+        FitEngine::LlamaCpp,
+        budget_bytes,
+        catalog_recommendations(LABEL, ram_gb, model),
+    );
+    request.companions =
+        CompanionBudget::from_artifacts(selection.dflash.as_deref(), selection.mmproj.as_deref());
+    let artifact = manifest::inspect_artifact(&selection.primary, "").ok();
+    Some(LlamaBundle {
+        found,
+        selection,
+        multimodal,
+        request,
+        artifact,
+    })
+}
+
 pub(crate) fn plan_llama_launch(
     hw: lattice_sys::HardwareProfile,
     model_dir: &Path,
@@ -217,45 +306,165 @@ pub(crate) fn plan_llama_launch(
     ram_gb: f64,
     port: u16,
     env: EnvLookup<'_>,
-) -> Result<(LlamaServerPlan, Option<FitPlan>), ServerError> {
+    engine: &LaunchEngine<'_>,
+) -> Result<(LlamaServerPlan, Option<FitPlan>, MultimodalStatus), ServerError> {
     let (hw, budget_bytes) = constrain_to_ram(hw, ram_gb);
-    let (gguf, mmproj) = crate::runtime::hf::preferred_gguf_for_budget(model_dir, budget_bytes)
+    let bundle = llama_bundle(model_dir, model, ram_gb, budget_bytes, engine, env)
         .ok_or_else(|| ServerError::new(500, "다운로드된 GGUF 파일을 찾지 못했습니다."))?;
-    let detected_lora = crate::runtime::hf::companion_lora(model_dir);
-    match manifest::inspect_artifact(&gguf, "") {
-        Ok(artifact) => {
-            let request = fit_request(
-                FitEngine::LlamaCpp,
-                budget_bytes,
-                catalog_recommendations(LABEL, ram_gb, model),
-            );
-            match plan_on_device(&hw, &artifact, &request) {
-                Ok(fit) => {
-                    let mut plan = fit.to_llama_server_plan(gguf, model, port, mmproj);
-                    plan.lora =
-                        crate::runtime::llama_server::args::resolve_lora(detected_lora, env);
-                    apply_env_overrides(&mut plan, env);
-                    Ok((plan, Some(fit)))
-                }
-                Err(refusal) => Err(ServerError::structured(
-                    refusal.status(),
-                    refusal.explanation.ko.clone(),
-                    refusal.detail(),
-                )),
-            }
+    let Some(artifact) = &bundle.artifact else {
+        let mut plan = LlamaServerPlan::from_environment(
+            bundle.selection.primary.clone(),
+            model,
+            bundle.selection.mmproj.clone(),
+            ram_gb,
+            port,
+            env,
+        );
+        plan.lora = bundle.selection.lora.clone();
+        return Ok((plan, None, bundle.multimodal));
+    };
+    match plan_on_device(&hw, artifact, &bundle.request) {
+        Ok(fit) => {
+            let mut plan = fit.to_llama_server_bundle(&bundle.selection, model, port);
+            apply_env_overrides(&mut plan, env);
+            Ok((plan, Some(fit), bundle.multimodal))
         }
-        Err(_) => {
-            let mut plan =
-                LlamaServerPlan::from_environment(gguf, model, mmproj, ram_gb, port, env);
-            plan.lora = crate::runtime::llama_server::args::resolve_lora(detected_lora, env);
-            Ok((plan, None))
-        }
+        Err(refusal) => Err(ServerError::structured(
+            refusal.status(),
+            refusal.explanation.ko.clone(),
+            refusal.detail(),
+        )),
     }
+}
+
+struct LaunchFailure {
+    error: ServerError,
+    output: Option<String>,
+}
+
+fn speculative_report(plan: &LlamaServerPlan, compiled: &CompiledArgs) -> Value {
+    let dropped: Vec<&llama_server::DroppedOption> = compiled
+        .dropped
+        .iter()
+        .filter(|dropped| dropped.option.starts_with("speculative"))
+        .collect();
+    json!({
+        "plan": plan.speculative,
+        "active": plan.speculative.is_some() && dropped.is_empty(),
+        "dropped": dropped,
+    })
+}
+
+fn compile_for(
+    plan: &LlamaServerPlan,
+    features: &ServerFeatures,
+) -> Result<CompiledArgs, ServerError> {
+    compile(plan, features).map_err(|error| {
+        ServerError::new(
+            500,
+            format!("llama.cpp 실행 계획을 이 빌드에 맞출 수 없습니다: {error}"),
+        )
+    })
 }
 
 impl ServerManager {
     pub fn published(&self) -> PublishedEndpoints {
         self.published.clone()
+    }
+
+    fn remember_engine(&self, facts: &EngineFacts) {
+        *self
+            .engine_facts
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(facts.clone());
+    }
+
+    pub fn llama_engine_facts(&self, binaries: &Binaries<'_>) -> Option<EngineFacts> {
+        let cached = self
+            .engine_facts
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if cached.is_some() {
+            return cached;
+        }
+        match binaries.llama_server_source()? {
+            LlamaBinary::Pinned(candidate) => {
+                let build = llama_server::pin().map_or(0, |pin| pin.build);
+                llama_server::read_manifest(&candidate)
+                    .ok()
+                    .map(|manifest| EngineFacts::pinned(&manifest, build))
+            }
+            LlamaBinary::External(_) => Some(EngineFacts {
+                kind: "external",
+                version: None,
+                build: "unknown".into(),
+                supports_dflash2: false,
+            }),
+        }
+    }
+
+    pub async fn probe_llama_engine_facts(&self, binaries: &Binaries<'_>) -> Option<EngineFacts> {
+        let cached = self
+            .engine_facts
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if cached.is_some() {
+            return cached;
+        }
+        let source = binaries.llama_server_source()?;
+        if let Ok(resolved) = resolve(source).await {
+            self.remember_engine(&resolved.facts);
+            return Some(resolved.facts);
+        }
+        self.llama_engine_facts(binaries)
+    }
+
+    async fn engine_log(&self) -> Result<EngineLog, ServerError> {
+        match &self.log_dir {
+            Some(dir) => EngineLog::create(&dir.join("llama-server.log"), LOG_CAP_BYTES)
+                .await
+                .map_err(|error| {
+                    ServerError::new(500, format!("엔진 로그를 열지 못했습니다: {error}"))
+                }),
+            None => Ok(EngineLog::memory()),
+        }
+    }
+
+    async fn spawn_llamacpp(
+        &self,
+        binary: &Path,
+        compiled: &CompiledArgs,
+        key: &str,
+        port: u16,
+        log: &EngineLog,
+        timeout: Duration,
+    ) -> Result<String, Box<LaunchFailure>> {
+        let mut command = Command::new(binary);
+        command
+            .args(&compiled.args)
+            .env("LLAMA_API_KEY", key)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(false);
+        let mut child = command.spawn().map_err(|error| {
+            Box::new(LaunchFailure {
+                error: ServerError::new(500, format!("llamacpp 서버 시작 실패: {error}")),
+                output: None,
+            })
+        })?;
+        if let Some(stdout) = child.stdout.take() {
+            log.drain(stdout);
+        }
+        if let Some(stderr) = child.stderr.take() {
+            log.drain(stderr);
+        }
+        self.processes.lock().await.insert(LABEL.to_string(), child);
+        let origin = format!("http://{}:{port}", llama_server::args::LOOPBACK);
+        self.wait_llamacpp_ready(&origin, key, timeout, log).await?;
+        Ok(origin)
     }
 
     pub async fn ensure_llamacpp(
@@ -279,67 +488,71 @@ impl ServerManager {
             .llama_server_source()
             .ok_or_else(|| ServerError::new(400, "llama.cpp가 설치되지 않았습니다."))?;
         let binary = resolve(source).await?;
-        let port = free_loopback_port()?;
+        self.remember_engine(&binary.facts);
+        let cache = self.mmproj_cache();
+        let engine = LaunchEngine {
+            supports_dflash2: binary.facts.supports_dflash2,
+            build: &binary.facts.build,
+            mmproj_cache: cache.as_ref(),
+        };
         let key = random_key()?;
-        let (plan, fit_plan) = plan_llama_launch(
+        let (mut plan, fit_plan, mut multimodal) = plan_llama_launch(
             self.hardware_profile(model_dir).await,
             model_dir,
             model,
             ram_gb,
-            port,
+            free_loopback_port()?,
             env,
+            &engine,
         )?;
-        let compiled = compile(&plan, &binary.features).map_err(|error| {
-            ServerError::new(
-                500,
-                format!("llama.cpp 실행 계획을 이 빌드에 맞출 수 없습니다: {error}"),
-            )
-        })?;
-        let log = match &self.log_dir {
-            Some(dir) => Some(
-                EngineLog::create(&dir.join("llama-server.log"), LOG_CAP_BYTES)
-                    .await
-                    .map_err(|error| {
-                        ServerError::new(500, format!("엔진 로그를 열지 못했습니다: {error}"))
-                    })?,
-            ),
-            None => None,
+        let mut compiled = compile_for(&plan, &binary.features)?;
+        let log = self.engine_log().await?;
+        let timeout = ready_timeout(env(READY_TIMEOUT_ENV));
+        let mut outcome = self
+            .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+            .await;
+        if let (Err(failure), Some(mmproj)) = (&outcome, plan.mmproj.clone()) {
+            if let Some(output) = failure
+                .output
+                .as_deref()
+                .filter(|output| is_projector_failure(output))
+            {
+                multimodal = MultimodalStatus::EngineUpgradeRequired {
+                    projector_type: manifest::gguf_projector_type(&mmproj),
+                    engine_build: binary.facts.build.clone(),
+                };
+                if let Some(cache) = &cache {
+                    if let Ok(status) = cache.record(
+                        &mmproj,
+                        &binary.facts.build,
+                        MmprojVerdict::Incompatible,
+                        output,
+                    ) {
+                        multimodal = status;
+                    }
+                }
+                let _ = self.reap(LABEL).await;
+                plan.mmproj = None;
+                plan.port = free_loopback_port()?;
+                compiled = compile_for(&plan, &binary.features)?;
+                outcome = self
+                    .spawn_llamacpp(&binary.path, &compiled, &key, plan.port, &log, timeout)
+                    .await;
+            }
+        }
+        let origin = match outcome {
+            Ok(origin) => origin,
+            Err(failure) => {
+                let _ = self.reap(LABEL).await;
+                return Err(failure.error);
+            }
         };
-        let mut command = Command::new(&binary.path);
-        command
-            .args(&compiled.args)
-            .env("LLAMA_API_KEY", &key)
-            .stdin(Stdio::null())
-            .kill_on_drop(false);
-        if log.is_some() {
-            command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        } else {
-            command.stdout(Stdio::null()).stderr(Stdio::null());
-        }
-        let mut child = command
-            .spawn()
-            .map_err(|error| ServerError::new(500, format!("llamacpp 서버 시작 실패: {error}")))?;
-        if let Some(log) = &log {
-            if let Some(stdout) = child.stdout.take() {
-                log.drain(stdout);
+        if let (Some(mmproj), Some(cache)) = (&plan.mmproj, &cache) {
+            if multimodal != MultimodalStatus::Ready {
+                multimodal = cache
+                    .record(mmproj, &binary.facts.build, MmprojVerdict::Compatible, "")
+                    .unwrap_or(MultimodalStatus::Ready);
             }
-            if let Some(stderr) = child.stderr.take() {
-                log.drain(stderr);
-            }
-        }
-        self.processes.lock().await.insert(LABEL.to_string(), child);
-        let origin = format!("http://{}:{port}", llama_server::args::LOOPBACK);
-        if let Err(error) = self
-            .wait_llamacpp_ready(
-                &origin,
-                &key,
-                ready_timeout(env(READY_TIMEOUT_ENV)),
-                log.as_ref(),
-            )
-            .await
-        {
-            let _ = self.reap(LABEL).await;
-            return Err(error);
         }
         self.published.publish(
             LABEL,
@@ -350,13 +563,15 @@ impl ServerManager {
         );
         Ok(json!({
             "engine": binary.provenance,
-            "port": port,
+            "port": plan.port,
             "plan": plan,
             "fit_plan": fit_plan,
             "explanation": fit_plan.as_ref().map(|fit| &fit.explanation),
             "args": compiled.args,
             "dropped": compiled.dropped,
-            "log": log.as_ref().map(|log| log.path().to_path_buf()),
+            "multimodal": multimodal,
+            "speculative": speculative_report(&plan, &compiled),
+            "log": log.file_path(),
         }))
     }
 
@@ -365,8 +580,8 @@ impl ServerManager {
         origin: &str,
         key: &str,
         timeout: Duration,
-        log: Option<&EngineLog>,
-    ) -> Result<(), ServerError> {
+        log: &EngineLog,
+    ) -> Result<(), Box<LaunchFailure>> {
         let deadline = Instant::now() + timeout;
         let url = format!("{origin}/health");
         loop {
@@ -382,17 +597,19 @@ impl ServerManager {
                 }
             };
             if let Some(status) = exited {
-                let tail = match log {
-                    Some(log) => log.tail().await,
-                    None => String::new(),
-                };
-                return Err(ServerError::new(
-                    500,
-                    format!(
-                        "llama.cpp 서버가 모델을 로드하는 중 종료되었습니다({status}). {}",
-                        tail.trim()
+                tokio::time::sleep(READY_POLL).await;
+                let output = log.tail().await;
+                let excerpt = log.tail_excerpt(ERROR_TAIL_BYTES).await;
+                return Err(Box::new(LaunchFailure {
+                    error: ServerError::new(
+                        500,
+                        format!(
+                            "llama.cpp 서버가 모델을 로드하는 중 종료되었습니다({status}). {}",
+                            excerpt.trim()
+                        ),
                     ),
-                ));
+                    output: Some(output),
+                }));
             }
             let healthy = self
                 .client
@@ -406,13 +623,16 @@ impl ServerManager {
                 return Ok(());
             }
             if Instant::now() >= deadline {
-                return Err(ServerError::new(
-                    504,
-                    format!(
-                        "llama.cpp 서버가 {}초 안에 준비되지 않았습니다.",
-                        timeout.as_secs()
+                return Err(Box::new(LaunchFailure {
+                    error: ServerError::new(
+                        504,
+                        format!(
+                            "llama.cpp 서버가 {}초 안에 준비되지 않았습니다.",
+                            timeout.as_secs()
+                        ),
                     ),
-                ));
+                    output: None,
+                }));
             }
             tokio::time::sleep(READY_POLL).await;
         }

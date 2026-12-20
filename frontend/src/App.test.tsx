@@ -251,6 +251,8 @@ describe("the more menu behaves like a dialog", () => {
     const trigger = await openMenu();
     await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("true"));
     expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("3D quality"), { target: { value: "dense" } });
+    expect(localStorage.getItem("lattice.quality")).toBe("dense");
   });
 
   it("closes on Escape and gives focus back to the trigger", async () => {

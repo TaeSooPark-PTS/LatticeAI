@@ -5,6 +5,7 @@ pub struct ServerFeatures {
     options: BTreeSet<String>,
     deprecated: BTreeSet<String>,
     signatures: BTreeMap<String, String>,
+    descriptions: BTreeMap<String, String>,
 }
 
 fn leading_flag(text: &str) -> Option<usize> {
@@ -79,6 +80,7 @@ impl ServerFeatures {
                 self.deprecated.insert(flag.clone());
             }
             self.signatures.insert(flag.clone(), signature.clone());
+            self.descriptions.insert(flag.clone(), description.clone());
             self.options.insert(flag);
         }
     }
@@ -92,7 +94,29 @@ impl ServerFeatures {
             options: options.into_iter().map(Into::into).collect(),
             deprecated: BTreeSet::new(),
             signatures: BTreeMap::new(),
+            descriptions: BTreeMap::new(),
         }
+    }
+
+    pub fn with_description(mut self, flag: &str, description: &str) -> Self {
+        if self.supports(flag) {
+            self.descriptions
+                .entry(flag.to_string())
+                .and_modify(|text| {
+                    text.push(' ');
+                    text.push_str(description);
+                })
+                .or_insert_with(|| description.to_string());
+        }
+        self
+    }
+
+    pub fn mentions(&self, token: &str) -> bool {
+        !token.is_empty()
+            && self.descriptions.values().any(|text| {
+                text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                    .any(|word| word == token)
+            })
     }
 
     pub fn supports(&self, flag: &str) -> bool {

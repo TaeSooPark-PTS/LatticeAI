@@ -1,7 +1,7 @@
 const path = require("path");
 
 const { repoRoot, json, redirect, serveFile } = require("./http.cjs");
-const { graphNodes } = require("./fixtures.cjs");
+const { graphNodes, graphEdges } = require("./fixtures.cjs");
 
 module.exports = function handleShell({ req, res, url, pathname }) {
   if (pathname === "/app" || pathname === "/v3") return serveFile(res, path.join(repoRoot, "static/app/index.html"));
@@ -16,9 +16,15 @@ module.exports = function handleShell({ req, res, url, pathname }) {
   if (pathname === "/chat" && req.method === "POST") {
     res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
     const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    const edges = graphEdges.slice(0, 2).map(({ from, to }, index) => ({
+      id: String(index), from, to, hop: 1, score: 0.9,
+    }));
+    const retrieval = { run_id: "visual-run", snapshot_id: "visual-scene", seq: 1, edges, final: true };
+    res.write(`event: retrieval_edges\ndata: ${JSON.stringify(retrieval)}\n\n`);
     send({ chunk: "Hybrid retrieval ", model: "mock-local-model" });
     send({ chunk: "fuses the knowledge graph with the vector index, then reconciles the two ranked lists.", model: "mock-local-model" });
     send({ chunk: "", model: "mock-local-model", trace_id: "trace-mock", trace: {
+      snapshot_id: retrieval.snapshot_id, retrieval_edges: edges,
       question: "", confidence: 0.9,
       graph_nodes: graphNodes.slice(0, 3).map((n) => ({ id: n.id, title: n.title, type: n.type })),
       source_files: [{ source: "notes/retrieval.md" }, { source: "config/index.yaml" }],

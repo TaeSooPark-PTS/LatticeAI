@@ -1,9 +1,9 @@
 [![English](https://img.shields.io/badge/English-Active-2563eb?style=flat-square)](./FIGMA_SPEC.md) [![한국어](https://img.shields.io/badge/한국어-Korean-475569?style=flat-square)](./ko/FIGMA_SPEC.md)
 
-# Lattice AI Figma-Equivalent Spec (v15.9.0)
+# Lattice AI Figma-Equivalent Spec (v16.0.0)
 
 This repository does not currently contain an editable Figma component library.
-For v15.9.0, this document is the implementation-grade product spec used in
+For v16.0.0, this document is the implementation-grade product spec used in
 place of a completed Figma library. The production source remains the tokenized
 `/app` implementation in `frontend/src/styles/tokens.css` and `frontend/src/styles/**/*.css`.
 

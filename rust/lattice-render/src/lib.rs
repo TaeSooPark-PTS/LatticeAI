@@ -189,3 +189,4 @@ mod tests {
         assert!(matches!(font, RenderError::InvalidInput(_)));
     }
 }
+pub mod spatial;

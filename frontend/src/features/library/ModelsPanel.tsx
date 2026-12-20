@@ -1,3 +1,5 @@
+import { museId } from "@/api/modelsFit";
+import { MuseGlimmerShowcase } from "./MuseGlimmerShowcase";
 import * as React from "react";
 import { CheckCircle2, Cpu, Download, PackagePlus, PlayCircle, ShieldAlert } from "lucide-react";
 import { extractActionableError, localizeActionableBody, pickLocalizedText } from "@/api/actionable";
@@ -59,6 +61,14 @@ export function ModelsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      <label className="flex items-start gap-2 rounded-lg border border-border bg-background/55 p-3 text-sm leading-6">
+        <input className="mt-1" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+        <span>
+          {t(language, "library.consent")}
+        </span>
+      </label>
+      <MuseGlimmerShowcase consent={consent} language={language} active={currentId === museId} busy={busy}
+        onPrepare={() => void prepareModel(museId, "llamacpp", consent)} />
       <div className="space-y-4">
         <DataPanel title={t(language, "library.models.setup.title")} description={t(language, "library.models.setup.desc")} result={recs.data}>
           {(data) => {
@@ -104,12 +114,7 @@ export function ModelsPanel() {
                     </li>
                   ))}
                 </ol>
-                <label className="flex items-start gap-2 rounded-lg border border-border bg-background/55 p-3 text-sm leading-6">
-                  <input className="mt-1" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-                  <span>
-                    {t(language, "library.consent")}
-                  </span>
-                </label>
+
                 {latestProgress ? (
                   <div className="rounded-lg border border-border bg-background/55 p-3 text-sm" data-testid="library-download-progress">
                     <div className="flex flex-wrap items-center justify-between gap-2">
