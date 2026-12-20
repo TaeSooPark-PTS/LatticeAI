@@ -1,6 +1,6 @@
 # v16.0.0 Release Evidence
 
-Captured from the built React/Vite app served by the release visual API on 2026-12-20T11:09:34.744Z.
+Captured from the built React/Vite app served by the release visual API on 2026-12-20T11:27:31.546Z.
 
 ## Build Binding
 
@@ -10,8 +10,8 @@ Evidence is only trustworthy while this fingerprint matches
 A later `build:assets` or mock-server edit without recapture invalidates the
 screenshots even when their mtimes look fresh.
 
-- asset-manifest.sha256: `b89410661e3f233dbdc6af60c7f6d6fd8f21b4651a6eb0336afec07609786849`
-- asset-manifest.mtime: `2026-12-20T11:09:04.364Z`
+- asset-manifest.sha256: `36c159deb1279f93f9c7dfc4d4748a51e0b77338ba4f260f4d15bed6e551d7ba`
+- asset-manifest.mtime: `2026-12-20T11:26:59.363Z`
 - asset-manifest.bytes: 8190
 - mock-server.sha256: `36c8ef21aefacba31cb19fde52f88d6e8e8fb90a702f735f467fd23c96f74d24`
 - mock-server.mtime: `2026-12-20T10:15:37.881Z`
@@ -24,14 +24,14 @@ Run `npm run release:evidence` after building the release tag to regenerate loca
 
 | File | Flow |
 | --- | --- |
-| 01-login.png d7e393e1146483401e968898af0f666859d94131e85ad21653221988c5c1d4e9 | Login |
-| 02-recommended-models.png 70b00a5063be8772f75ce0bea4245e177bfc5936ec3f9d3f1cedadc1db1b59da | Recommended Models |
-| 03-install-load-progress.png be857f1dad7416629fe5feb7916475e8adcbf86b5d0d087bae1dceaf7cf30e24 | Install & Load progress |
-| 04-brain-chat-home.png 8e421c2747bf03bb94d87411849cd028973d385ae77efb9641df6d8cee74797c | Brain Chat home |
-| 05-memory-graph.png 1da87b642c7c8aa984895b4715f06e2f71f33792dbb193b9f956c2978939449a | Memory Graph |
+| 01-login.png 21fcd2ec4a6dee3aeabb4dd75bb87451f10bbb2c9602a3b8beb6fa797fdda871 | Login |
+| 02-recommended-models.png 89a8b7af9ccf3215675fa30f9b099049e871443d370d114db93bea96a3c7193a | Recommended Models |
+| 03-install-load-progress.png efa24e5675467f72865e30680b498d56031c8e3ff635d04a284e585014debe93 | Install & Load progress |
+| 04-brain-chat-home.png 4228c8b1db89a3f9bceba3bac4b6fd5a4c7b6e8add46e9df69de826d601bd0f2 | Brain Chat home |
+| 05-memory-graph.png 37fb4e6f158a73b9b6bf6e8563d64c23a2f1867319b6ba93950aaa3bd4d64c50 | Memory Graph |
 | 06-capture.png 743f787b1e680c99a1146b7f28898d5a495f77a5025b59016e1029d633687529 | Add Sources |
-| 07-model-library.png 0360692b55972f37062fc6be590d5d71f427388a207c55d81439b825560b1528 | Model Library |
-| 08-system.png 624ca05c49835c4fe02f64ec161d9f5ecd5c62736b31dfd7dc638eb987e5af7b | System |
+| 07-model-library.png 4d2f9a1ef30ecca2ab56f56c5d07a1b3b0132a89b8800c4b4dc6db05b469c99c | Model Library |
+| 08-system.png 8a05a21f13bf7dc2ef578ce5351253905620b2b86e269c23eec7d9e06cec4b40 | System |
 | 09-automation-runs.png 90ecfaf19271e583c4265c1394c55a2156f2eb49f3706682253d9c05255d9fee | Automation runs, named and status-spoken |
 | 10-admin-console.png 9eea0f7692553eea28b64c6e9fd3956911c7d8d5528c2cb1baa822736996d5c0 | Separate Admin Console |
 | 11-knowledge-journey.png 224044f61e23ea59c02d3ec288dca356f0db3f381381f142a161f6ff7177e748 | Material-to-memory steps |

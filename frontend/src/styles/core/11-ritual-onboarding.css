@@ -74,12 +74,11 @@
   cursor: pointer;
   margin-top: 1rem;
   box-shadow: var(--elev-2);
-  transition: transform var(--lt-dur-2) var(--lt-ease), box-shadow var(--lt-dur-2) var(--lt-ease), border-color var(--lt-dur-2) var(--lt-ease);
+  transition: box-shadow var(--lt-dur-2) var(--lt-ease), border-color var(--lt-dur-2) var(--lt-ease);
 }
 
 .ritual-full-button:hover,
 .ritual-full-button:focus-visible {
-  transform: translateY(-1px);
   border-color: hsl(var(--ring));
   box-shadow: var(--elev-3);
   outline: none;
