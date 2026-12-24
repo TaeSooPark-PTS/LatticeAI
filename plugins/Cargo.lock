@@ -4995,6 +4995,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "voice-restore-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "lattice-pack-sdk",
+ "rustfft",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

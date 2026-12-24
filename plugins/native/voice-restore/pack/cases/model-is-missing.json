@@ -1,0 +1,16 @@
+{
+  "action": "restore",
+  "input": {
+    "noise": "neural"
+  },
+  "files": [
+    {
+      "slot": "recording",
+      "path": "clean.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "unavailable"
+  }
+}
