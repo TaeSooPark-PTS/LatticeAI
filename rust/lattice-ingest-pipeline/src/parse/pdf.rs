@@ -192,6 +192,7 @@ pub(super) fn parse_with_tables(
             parent: None,
         };
         let mut walker = Walker::new(&doc, remaining, MAX_BYTES);
+        walker.use_page_widths(id, &encodings);
         if sink.is_some() {
             walker.record_geometry(PageGeometry::new(page_frame(&doc, id)));
         }

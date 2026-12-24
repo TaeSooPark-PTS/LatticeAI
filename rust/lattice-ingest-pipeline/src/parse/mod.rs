@@ -4,6 +4,7 @@ pub mod hwp;
 pub mod hwpx;
 mod ooxml;
 pub mod pdf;
+mod pdf_font;
 mod pdf_grid;
 pub mod pdf_walk;
 mod pptx;
