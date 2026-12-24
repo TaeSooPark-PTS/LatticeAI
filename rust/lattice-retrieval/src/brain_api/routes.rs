@@ -12,6 +12,7 @@ use lattice_search::state::shared::{
 use super::{consistency, digest, health, proposals};
 
 pub const MOUNTED: &[(&str, &str)] = &[
+    ("POST", "/api/brain/as-of/ask"),
     ("GET", "/api/brain/communities"),
     ("GET", "/api/brain/clusters"),
     ("POST", "/api/brain/consolidate"),
@@ -72,6 +73,7 @@ pub fn router(state: BrainState) -> Router {
     let ext = super::extensions::router(state.clone())
         .merge(super::task_specs::router(state.clone()))
         .merge(super::whatif::router(state.clone()))
+        .merge(super::as_of::router(state.clone()))
         .merge(super::branches::router(state.clone()))
         .merge(super::decisions::router(state.clone()));
     Router::new()

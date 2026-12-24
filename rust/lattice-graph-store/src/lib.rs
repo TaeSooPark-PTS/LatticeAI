@@ -1,5 +1,6 @@
 //! The knowledge graph's tables: the single writer, scoped reads, history and repair.
 
+pub mod as_of;
 pub mod bm25_stats;
 pub mod cag;
 pub mod cloud_budget;

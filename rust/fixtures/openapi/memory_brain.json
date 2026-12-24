@@ -1,6 +1,250 @@
 {
   "components": {
     "schemas": {
+      "AsOfAnswer": {
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/AsOfReasoning"
+          },
+          "known_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "valid_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "terms",
+          "valid_at",
+          "known_at",
+          "answer"
+        ],
+        "title": "AsOfAnswer",
+        "type": "object"
+      },
+      "AsOfConflict": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "stated",
+              "numbers"
+            ],
+            "type": "string"
+          },
+          "left": {
+            "$ref": "#/components/schemas/AsOfFact"
+          },
+          "right": {
+            "$ref": "#/components/schemas/AsOfFact"
+          }
+        },
+        "required": [
+          "kind",
+          "left",
+          "right"
+        ],
+        "title": "AsOfConflict",
+        "type": "object"
+      },
+      "AsOfFact": {
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "node_type": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "title",
+          "summary",
+          "valid_from",
+          "valid_until",
+          "recorded_at"
+        ],
+        "title": "AsOfFact",
+        "type": "object"
+      },
+      "AsOfLeftOut": {
+        "properties": {
+          "fact": {
+            "$ref": "#/components/schemas/AsOfFact"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why": {
+            "enum": [
+              "not_yet_known",
+              "not_yet_valid",
+              "ended",
+              "replaced"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "why",
+          "replaced_by"
+        ],
+        "title": "AsOfLeftOut",
+        "type": "object"
+      },
+      "AsOfLink": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "relation"
+        ],
+        "title": "AsOfLink",
+        "type": "object"
+      },
+      "AsOfPath": {
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfFact"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfLink"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "facts",
+          "links"
+        ],
+        "title": "AsOfPath",
+        "type": "object"
+      },
+      "AsOfQuestion": {
+        "properties": {
+          "known_at": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "valid_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "AsOfQuestion",
+        "type": "object"
+      },
+      "AsOfReasoning": {
+        "properties": {
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfConflict"
+            },
+            "type": "array"
+          },
+          "direct": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfFact"
+            },
+            "type": "array"
+          },
+          "learned_later": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfFact"
+            },
+            "type": "array"
+          },
+          "left_out": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfLeftOut"
+            },
+            "type": "array"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/AsOfPath"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "direct",
+          "paths",
+          "conflicts",
+          "left_out",
+          "learned_later"
+        ],
+        "title": "AsOfReasoning",
+        "type": "object"
+      },
       "BrainCorrectionCreateRequest": {
         "properties": {
           "after_snapshot": {
@@ -1778,7 +2022,7 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 78,
+  "operation_count": 79,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -1857,9 +2101,10 @@
     "POST /api/brain/whatif/branches/simulate",
     "GET /api/brain/whatif/branches/{scenario_id}",
     "POST /api/brain/entities/reject",
-    "POST /api/brain/entities/reject/withdraw"
+    "POST /api/brain/entities/reject/withdraw",
+    "POST /api/brain/as-of/ask"
   ],
-  "path_count": 72,
+  "path_count": 73,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -1932,9 +2177,49 @@
     "/api/brain/whatif/branches/simulate",
     "/api/brain/whatif/branches/{scenario_id}",
     "/api/brain/entities/reject",
-    "/api/brain/entities/reject/withdraw"
+    "/api/brain/entities/reject/withdraw",
+    "/api/brain/as-of/ask"
   ],
   "paths": {
+    "/api/brain/as-of/ask": {
+      "post": {
+        "description": "Answer a question from what held, and what was known, at a time.",
+        "operationId": "api_brain_as_of_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsOfQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsOfAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer a question from what held, and what was known, at a time"
+      }
+    },
     "/api/brain/calibration": {
       "get": {
         "description": "Compare stated chances with what happened.",
@@ -4420,7 +4705,7 @@
       }
     }
   },
-  "schema_count": 59,
+  "schema_count": 67,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",
