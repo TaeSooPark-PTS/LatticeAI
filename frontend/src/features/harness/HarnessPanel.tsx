@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OctagonX, Play, ShieldCheck } from "lucide-react";
 import { latticeApi } from "@/api/client";
+import { pickLocalizedText } from "@/api/actionable";
 import type { HarnessOutcomeFrame, HarnessRecord } from "@/api/harness";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,11 @@ export function HarnessPanel() {
           {data ? (
             <div className="space-y-1 text-xs text-muted-foreground">
               <p>{t(language, "harness.tcc", { accessibility: data.tcc.accessibility, screen: data.tcc.screen_recording })}</p>
+              {data.desktop_advice.length ? (
+                <ul aria-label={t(language, "harness.advice")} className="m-0 list-none space-y-1 p-0">
+                  {data.desktop_advice.map((advice) => <li key={advice.message}>{pickLocalizedText(advice.explanation, language) ?? advice.message}</li>)}
+                </ul>
+              ) : null}
               <p className="font-medium">{t(language, "harness.roles.title")}</p>
               <ul className="m-0 list-none space-y-1 p-0">
                 {data.roles.map((role) => (

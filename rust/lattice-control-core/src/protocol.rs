@@ -21,7 +21,8 @@ pub const CONTROL_PROTOCOL: u32 = 2;
 #[serde(rename_all = "snake_case")]
 pub enum NetworkIsolation {
     Seatbelt,
-    EmptyNetworkNamespace,
+    SystemCallFilter,
+    WindowsFilteringPlatform,
 }
 
 /// What the control process says about itself when it starts.

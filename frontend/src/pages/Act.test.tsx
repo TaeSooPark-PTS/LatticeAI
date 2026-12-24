@@ -639,6 +639,7 @@ describe("ActPage harness tab", () => {
     const status = {
       enabled: true,
       kill_switch: { engaged: false, reason: null, engagements: 0 },
+      desktop_advice: [],
       tcc: { accessibility: "unsupported", screen_recording: "unsupported" },
       roles: [],
       model_lanes: [],

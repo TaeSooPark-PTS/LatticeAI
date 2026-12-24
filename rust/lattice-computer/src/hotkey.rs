@@ -1,25 +1,40 @@
 use lattice_control_core::AtomicKillSwitch;
 use lattice_harness_api::HarnessResult;
 
+#[cfg(target_os = "linux")]
+use lattice_desktop_linux::x11::watch;
+#[cfg(target_os = "macos")]
+use lattice_desktop_macos::tap as watch;
+#[cfg(windows)]
+use lattice_desktop_windows::watch;
+
+#[cfg(target_os = "macos")]
+type Listening = watch::TapGuard;
+#[cfg(any(target_os = "linux", windows))]
+type Listening = watch::WatchGuard;
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+type Listening = ();
+
 /// Keeps the kill-switch shortcut registered until it is dropped.
 #[derive(Debug)]
 pub struct HotkeyGuard {
-    #[cfg(target_os = "macos")]
-    _tap: lattice_desktop_macos::tap::TapGuard,
+    _listening: Listening,
 }
 
 /// Listens for the default shortcut and engages `switch` when the person presses it.
-#[cfg(target_os = "macos")]
+///
+/// A Wayland session lets no program listen to the keyboard. There the person
+/// ends the sharing of the window instead.
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub fn register_kill_hotkey(switch: &AtomicKillSwitch) -> HarnessResult<HotkeyGuard> {
     let chord = AtomicKillSwitch::default_chord()?;
-    lattice_desktop_macos::tap::register_hotkey(switch.clone(), chord)
-        .map(|_tap| HotkeyGuard { _tap })
+    watch::register_hotkey(switch.clone(), chord).map(|_listening| HotkeyGuard { _listening })
 }
 
 /// Listens for the default shortcut and engages `switch` when the person presses it.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn register_kill_hotkey(_switch: &AtomicKillSwitch) -> HarnessResult<HotkeyGuard> {
     Err(lattice_harness_api::HarnessError::unsupported(
-        "the kill-switch hotkey requires macOS",
+        "the kill-switch hotkey on this platform",
     ))
 }

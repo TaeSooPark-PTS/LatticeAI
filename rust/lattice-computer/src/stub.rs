@@ -585,7 +585,7 @@ impl ScriptedControl {
                 port: desktop.clone(),
                 guard: guard.clone(),
                 guardrails,
-                tcc: crate::tcc_report,
+                tcc: Arc::new(crate::tcc_report),
             },
             AtomicKillSwitch::new(),
             boot_clock()?,
@@ -595,7 +595,7 @@ impl ScriptedControl {
             screen,
             guard,
             session,
-            isolation: Some(NetworkIsolation::EmptyNetworkNamespace),
+            isolation: Some(NetworkIsolation::SystemCallFilter),
             serving: Serving::default(),
         })
     }

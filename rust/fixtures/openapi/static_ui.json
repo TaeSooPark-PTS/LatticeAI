@@ -1693,6 +1693,12 @@
       },
       "HarnessStatus": {
         "properties": {
+          "desktop_advice": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessActionableError"
+            },
+            "type": "array"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -1756,7 +1762,8 @@
           "roles",
           "model_lanes",
           "keychain_available",
-          "workspace_root"
+          "workspace_root",
+          "desktop_advice"
         ],
         "title": "HarnessStatus",
         "type": "object"

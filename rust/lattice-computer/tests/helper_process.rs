@@ -108,15 +108,6 @@ fn a_worker_that_stops_answering_while_it_holds_something_is_ended() {
     assert!(run.guard_ended().expect("guard ends").success());
 }
 
-/// Whether this machine lets an ordinary program have a network of its own.
-fn namespaces_allowed() -> bool {
-    Command::new("unshare")
-        .args(["--user", "--net", "true"])
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 fn helper() -> std::sync::Arc<ControlClient> {
     let path = PathBuf::from(env!("CARGO_BIN_EXE_lattice-control"));
     ControlClient::new(HelperProgram { path }, AtomicKillSwitch::new())
@@ -125,32 +116,21 @@ fn helper() -> std::sync::Arc<ControlClient> {
 #[tokio::test]
 async fn the_control_program_answers_only_when_it_has_no_network() {
     let client = helper();
-    let greeting = client.greeting().await;
-    if !namespaces_allowed() {
-        assert!(greeting.is_err(), "served without isolation");
-        return;
+    let greeting = client.greeting().await.expect("greeting");
+    assert_eq!(greeting.isolation, Some(NetworkIsolation::SystemCallFilter));
+    let tasks = std::fs::read_dir(format!("/proc/{}/task", greeting.pid)).expect("threads");
+    for task in tasks {
+        let status = task.expect("thread").path().join("status");
+        let status = std::fs::read_to_string(status).expect("status");
+        assert!(status.contains("\nSeccomp:\t2\n"), "{status}");
+        assert!(status.contains("\nNoNewPrivs:\t1\n"), "{status}");
     }
-    let greeting = greeting.expect("greeting");
-    assert_eq!(
-        greeting.isolation,
-        Some(NetworkIsolation::EmptyNetworkNamespace)
-    );
-    let devices = std::fs::read_to_string(format!("/proc/{}/net/dev", greeting.pid)).expect("dev");
-    let names: Vec<&str> = devices
-        .lines()
-        .skip(2)
-        .filter_map(|line| line.split(':').next().map(str::trim))
-        .collect();
-    assert_eq!(names, ["lo"]);
     let seen = client.observe(ObserveQuery { event: None }).await;
     assert!(seen.is_err(), "there is no desktop to see on this platform");
 }
 
 #[tokio::test]
 async fn a_helper_that_was_killed_starts_again_only_after_a_pause() {
-    if !namespaces_allowed() {
-        return;
-    }
     let client = helper();
     let first = client.greeting().await.expect("greeting").pid;
     let killed = Command::new("kill")

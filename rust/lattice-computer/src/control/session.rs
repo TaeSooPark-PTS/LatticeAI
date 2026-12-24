@@ -65,6 +65,9 @@ pub trait InputGuard: Send + Sync + 'static {
     fn rest(&self);
 }
 
+/// Reads what the person granted, without asking for anything.
+pub type Permissions = Arc<dyn Fn() -> lattice_control_core::TccReport + Send + Sync>;
+
 /// The parts of one desktop.
 pub struct Desktop {
     pub inspector: Arc<dyn UiInspector>,
@@ -73,7 +76,7 @@ pub struct Desktop {
     pub guard: Arc<dyn InputGuard>,
     /// Reviewed tables of what the controls of applications do.
     pub guardrails: GuardrailPacks,
-    pub tcc: fn() -> lattice_control_core::TccReport,
+    pub tcc: Permissions,
 }
 
 struct Running {

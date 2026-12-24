@@ -69,6 +69,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         "retrieval_models": retrieval.status_json(),
         "kill_switch": kill_switch_json(&runtime),
         "tcc": lattice_computer::tcc_report(),
+        "desktop_advice": lattice_computer::desktop_advice(),
         "roles": roles,
         "model_lanes": lanes,
         "keychain_available": KeychainSecretStore::available(),

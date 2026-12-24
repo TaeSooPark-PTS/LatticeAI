@@ -100,7 +100,7 @@ impl Bench {
     fn new(elements: Vec<UiElement>) -> Self {
         Self::connected(
             snapshot(APP, elements),
-            Some(NetworkIsolation::EmptyNetworkNamespace),
+            Some(NetworkIsolation::SystemCallFilter),
         )
     }
 

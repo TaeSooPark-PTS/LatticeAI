@@ -94,8 +94,8 @@ test("macOS installs the control helpers beside the host and refuses a changed o
   const { install, dir, root, version } = await releaseFixture(t);
   const mac = assets.target("darwin-arm64");
   assert.deepEqual(mac.helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd", "packs.shelf"]);
-  assert.deepEqual(assets.target("linux-x64").helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-pluginhostd", "lattice-inferd", "packs.shelf"]);
-  assert.deepEqual(assets.target("win32-x64").helpers.map(item => item.binaryName), ["lattice-egressd.exe"]);
+  assert.deepEqual(assets.target("linux-x64").helpers.map(item => item.binaryName), ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd", "packs.shelf"]);
+  assert.deepEqual(assets.target("win32-x64").helpers.map(item => item.binaryName), ["lattice-egressd.exe", "lattice-control.exe", "lattice-inputguard.exe"]);
   const release = path.join(dir, mac.helpers[0].assetName);
   const original = fs.readFileSync(release);
   fs.writeFileSync(release, "x".repeat(original.length));

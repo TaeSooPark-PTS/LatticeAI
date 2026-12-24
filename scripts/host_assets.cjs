@@ -12,9 +12,9 @@ const runners = Object.freeze({
 
 const helperPrograms = Object.freeze({
   "darwin-arm64": ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd"],
-  "linux-x64": ["lattice-egressd", "lattice-pluginhostd", "lattice-inferd"],
-  "linux-arm64": ["lattice-egressd", "lattice-pluginhostd", "lattice-inferd"],
-  "win32-x64": ["lattice-egressd"],
+  "linux-x64": ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd"],
+  "linux-arm64": ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard", "lattice-inferd"],
+  "win32-x64": ["lattice-egressd", "lattice-control", "lattice-inputguard"],
 });
 
 const packTargets = new Set(["darwin-arm64", "linux-x64", "linux-arm64"]);

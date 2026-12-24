@@ -9,6 +9,7 @@ import { HarnessPanel } from "./HarnessPanel";
 const STATUS: HarnessStatus = {
   enabled: true,
   kill_switch: { engaged: false, reason: null, engagements: 0 },
+  desktop_advice: [],
   tcc: { accessibility: "granted", screen_recording: "not_granted" },
   roles: [
     { role: "code_sandbox_worker", socket: "/d/ipc/c.sock", running: true, error: null },
@@ -49,6 +50,17 @@ describe("HarnessPanel", () => {
     expect(screen.getByText("edit_file is staged as proposal p-1")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open the Review queue" }));
     expect(window.location.hash).toBe("#/review");
+  });
+
+  it("says what the desktop is missing", async () => {
+    const advice = (message: string, ko: string) => ({
+      code: "PolicyDenied", message, action: "retry", action_target: null, detail: null, error: message,
+      recommended_models: [], remediation_steps: [], retryable: false, explanation: ko ? { key: message, en: message, ko } : null,
+    });
+    const status = { ...STATUS, desktop_advice: [advice("No portal.", "포털이 없습니다."), advice("Plain.", "")] } as unknown as HarnessStatus;
+    renderPage(<HarnessPanel />, { language: "ko", api: { harnessStatus: ok(status) } });
+    const list = await screen.findByRole("list", { name: "이 데스크톱에서 할 수 있는 일" });
+    expect(list.textContent).toBe("포털이 없습니다.Plain.");
   });
 
   it("shows run failures, outcome errors and unknown statuses without a badge", async () => {

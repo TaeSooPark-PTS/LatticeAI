@@ -49,9 +49,10 @@ pub struct HelperProgram {
 impl Connector for HelperProgram {
     fn connect(&self) -> HarnessResult<Pipes> {
         let kept = ["HOME", "TMPDIR", "USER", "LANG", "__CF_USER_TEXT_ENCODING"];
-        let environment = kept
-            .into_iter()
-            .filter_map(|name| std::env::var_os(name).map(|value| (name, value)));
+        let environment = super::told(
+            kept.into_iter()
+                .chain(super::SESSION_VARIABLES.iter().copied()),
+        );
         let mut child = tokio::process::Command::new(&self.path)
             .env_clear()
             .envs(environment)
