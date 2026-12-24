@@ -1,9 +1,14 @@
 use super::{
     ooxml::{visit, Package, Xml},
+    tables::{self, TableSink},
     ParseError, TextOutput,
 };
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, ParseError> {
+pub(super) fn read(
+    bytes: &[u8],
+    output: &mut TextOutput,
+    tables: Option<&mut TableSink>,
+) -> Result<usize, ParseError> {
     let mut package = Package::open(bytes)?;
     let parts = package.relationships("")?;
     let document = parts
@@ -62,6 +67,9 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
     })?;
     if !seen_body {
         return Err(ParseError::Xml);
+    }
+    if let Some(sink) = tables {
+        tables::docx::collect(&xml, sink);
     }
     Ok(paragraphs)
 }

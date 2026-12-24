@@ -9,6 +9,7 @@ use quick_xml::Reader;
 use serde::Serialize;
 use zip::ZipArchive;
 
+use super::tables::{self, TableSink};
 use super::{ParseError, TextOutput};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -28,7 +29,11 @@ pub struct HwpxOutcome {
 
 const MANIFEST: &str = "META-INF/manifest.xml";
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome, ParseError> {
+pub(super) fn read(
+    bytes: &[u8],
+    output: &mut TextOutput,
+    mut sink: Option<&mut TableSink>,
+) -> Result<HwpxOutcome, ParseError> {
     let mut archive = ZipArchive::new(Cursor::new(bytes))?;
     let mut scan_budget =
         ArchiveBudget::with_limits(MAX_ENTRIES, MAX_DOC_ENTRY_BYTES, MAX_DOC_EXPANDED_BYTES);
@@ -94,6 +99,9 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<HwpxOutcome,
             &mut outcome,
             &mut cell_count,
         )?;
+        if let Some(sink) = sink.as_deref_mut() {
+            tables::hwpx::collect(&xml, (section_idx + 1) as u32, sink);
+        }
     }
 
     Ok(outcome)
