@@ -9,6 +9,7 @@ export const requiredJobs = [
   "Rust (lint & core crates)",
   "Rust (agent, platform, chat & host)",
   "Rust (macOS platform crates, Python & Tauri)",
+  "Rust (plugin packs)",
   "Rust (model header fuzzing)",
   "Rust (Windows workspace tests)",
   "Desktop shell (Linux GTK)",

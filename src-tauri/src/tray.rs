@@ -178,7 +178,7 @@ async fn toggle_watchers(app: &AppHandle, pausing: bool) -> Result<(), String> {
     let response = request
         .send()
         .await
-        .and_then(|response| response.error_for_status())
+        .and_then(|response| response.error_for_status().map_err(Into::into))
         .map_err(|error| error.to_string())?;
     let sources: Value = response.json().await.map_err(|error| error.to_string())?;
     let enabled = |item: &&Value| item["watch_enabled"].as_bool() == Some(pausing);

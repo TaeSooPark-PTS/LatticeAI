@@ -126,11 +126,11 @@ mod tests {
 
     #[test]
     fn follows_the_speaker_and_ignores_short_words() {
-        let mut levels = vec![vec![Some(-45.0); 200]; 2];
-        for step in 0..200 {
-            let speaker = usize::from(step >= 100);
-            levels[speaker][step] = Some(-20.0);
-            levels[1 - speaker][step] = Some(-32.0);
+        let mut levels = vec![vec![None; 200]; 2];
+        for (speaker, level) in levels.iter_mut().enumerate() {
+            let quiet = if speaker == 0 { 100..200 } else { 0..100 };
+            level.fill(Some(-20.0));
+            level[quiet].fill(Some(-32.0));
         }
         levels[1][40..45].fill(Some(-20.0));
         levels[0][40..45].fill(Some(-32.0));

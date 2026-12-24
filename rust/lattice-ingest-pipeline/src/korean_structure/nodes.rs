@@ -1,5 +1,5 @@
 use lattice_base::runtime::sha256_text;
-use lattice_knowledge::graph_write::types::StructureChild;
+use lattice_store_api::graph::StructureChild;
 use serde_json::{json, Map, Value};
 
 use super::cases::court_cases;

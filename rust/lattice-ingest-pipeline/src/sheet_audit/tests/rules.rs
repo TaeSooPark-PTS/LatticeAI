@@ -91,9 +91,9 @@ fn random_graphs_agree_with_a_plain_search() {
             }
         }
         let mut expected = 0;
-        for at in 0..size {
-            let first = (0..at).all(|other| !(reads[at][other] && reads[other][at]));
-            expected += usize::from(reads[at][at] && first);
+        for (at, row) in reads.iter().enumerate() {
+            let first = (0..at).all(|other| !(row[other] && reads[other][at]));
+            expected += usize::from(row[at] && first);
         }
         let lines: Vec<Vec<&str>> = rows.iter().map(|text| vec![text.as_str()]).collect();
         let lines: Vec<&[&str]> = lines.iter().map(Vec::as_slice).collect();

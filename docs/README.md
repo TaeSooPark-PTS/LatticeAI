@@ -17,4 +17,4 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 | Check availability or planned work | [Feature status](../FEATURE_STATUS.md) · [Roadmap](ROADMAP.md) |
 | Find releases or build distribution packages | [Changelog](CHANGELOG.md) · [Release guide](../RELEASE.md) |
 
-For implementation details, see [28-crate ownership & change-impact map](CRATE_MAP.md), [16.0.0 plan](V16_0_0_PLAN.md), [knowledge graph schema](kg-schema.md), [model setup](MODEL_POLICY.md), [agent runtime](MULTI_AGENT_RUNTIME.md), [workflows](WORKFLOW_DESIGNER.md), and [plugins](PLUGIN_SDK.md).
+For implementation details, see [28-crate ownership & change-impact map](CRATE_MAP.md), [16.0.0 plan](V16_0_0_PLAN.md), [knowledge graph schema](kg-schema.md), [third-party licenses](THIRD_PARTY_LICENSES.md), [model setup](MODEL_POLICY.md), [agent runtime](MULTI_AGENT_RUNTIME.md), [workflows](WORKFLOW_DESIGNER.md), and [plugins](PLUGIN_SDK.md).

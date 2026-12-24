@@ -17,4 +17,4 @@
 | 기능 지원 여부나 개발 계획 확인하기 | [기능 현황](FEATURE_STATUS.md) · [로드맵](ROADMAP.md) |
 | 릴리스를 찾거나 배포 패키지 빌드하기 | [변경 이력](CHANGELOG.md) · [릴리스 가이드](RELEASE.md) |
 
-구현 세부 내용은 [28개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md), [16.0.0 설계·진행 계획](V16_0_0_PLAN.md), [지식 그래프 스키마](kg-schema.md), [모델 설정](MODEL_POLICY.md), [에이전트 런타임](MULTI_AGENT_RUNTIME.md), [워크플로우](WORKFLOW_DESIGNER.md), [플러그인](PLUGIN_SDK.md)에서 확인할 수 있습니다.
+구현 세부 내용은 [28개 크레이트 역할 및 변경 영향도 가이드](CRATE_MAP.md), [16.0.0 설계·진행 계획](V16_0_0_PLAN.md), [지식 그래프 스키마](kg-schema.md), [외부 라이선스](THIRD_PARTY_LICENSES.md), [모델 설정](MODEL_POLICY.md), [에이전트 런타임](MULTI_AGENT_RUNTIME.md), [워크플로우](WORKFLOW_DESIGNER.md), [플러그인](PLUGIN_SDK.md)에서 확인할 수 있습니다.
