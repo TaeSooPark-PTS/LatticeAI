@@ -218,3 +218,24 @@ fn a_permit_survives_the_way_to_the_daemon() {
     assert_eq!(book.charge(&permit, &cloud, 10, terms.clock_ms), Ok(()));
     assert_eq!(format!("{:?}", desk.terms().key), "PermitKey");
 }
+
+#[test]
+fn bytes_are_paid_from_the_oldest_permit_first() {
+    let desk = desk();
+    let scope = scope("https://api.example.com/v1");
+    let issue = |bytes| {
+        desk.issue(scope.clone(), bytes, MAX_PERMIT_TTL)
+            .expect("permit")
+    };
+    let mut permits = VecDeque::from([issue(5), issue(5), issue(5)]);
+    let mut state = lock(&desk.state);
+    let now = desk.clock.now_ms();
+    let mut charge = |permits: &mut VecDeque<EgressPermit>, bytes| {
+        state.book.charge_all(permits, &scope, bytes, now)
+    };
+    assert_eq!(charge(&mut permits, 3), Ok(()));
+    assert_eq!(charge(&mut permits, 4), Ok(()));
+    assert_eq!(permits.len(), 2);
+    assert_eq!(charge(&mut permits, 8), Ok(()));
+    assert_eq!(charge(&mut permits, 1), Err(PermitRefusal::OverBytes));
+}

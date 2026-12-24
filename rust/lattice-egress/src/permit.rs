@@ -5,7 +5,7 @@
 //! permit before it sends. A revocation makes every issued permit worthless at
 //! once and ends every [`Lease`] that was granted on one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -224,6 +224,47 @@ impl PermitBook {
             policy_epoch,
             generation,
             spent: HashMap::new(),
+        }
+    }
+
+    /// How many bytes a genuine permit still covers.
+    fn left(&self, permit: &EgressPermit) -> u64 {
+        let spent = self.spent.get(&permit.id).map_or(0, |spent| spent.bytes);
+        permit.max_bytes.saturating_sub(spent)
+    }
+
+    /// Adds a later permit behind those that have not ended.
+    pub(crate) fn renew(permits: &mut VecDeque<EgressPermit>, later: EgressPermit, now_ms: u64) {
+        permits.retain(|permit| permit.expires_ms > now_ms);
+        permits.push_back(later);
+    }
+
+    /// Accepts `bytes` more on permits that follow each other, the oldest first.
+    pub(crate) fn charge_all(
+        &mut self,
+        permits: &mut VecDeque<EgressPermit>,
+        scope: &EgressScope,
+        mut bytes: u64,
+        now_ms: u64,
+    ) -> Result<(), PermitRefusal> {
+        loop {
+            let Some(permit) = permits.front() else {
+                return Err(PermitRefusal::OverBytes);
+            };
+            let part = if permits.len() > 1 {
+                self.left(permit).min(bytes)
+            } else {
+                bytes
+            };
+            match self.charge(permit, scope, part, now_ms) {
+                Ok(()) => bytes -= part,
+                Err(PermitRefusal::Expired) if permits.len() > 1 => {}
+                Err(refusal) => return Err(refusal),
+            }
+            if bytes == 0 {
+                return Ok(());
+            }
+            permits.pop_front();
         }
     }
 

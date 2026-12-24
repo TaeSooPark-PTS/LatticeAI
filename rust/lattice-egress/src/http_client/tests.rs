@@ -4,7 +4,7 @@ use axum::response::Redirect;
 use axum::routing::get;
 use axum::Router;
 
-use super::{turns_inward, HttpClientError, HttpClientSpec, HttpPurpose, ProxyRoute, Redirects};
+use super::{may_follow, HttpClientError, HttpClientSpec, HttpPurpose, ProxyRoute, Redirects};
 
 async fn serve() -> String {
     let app = Router::new()
@@ -122,6 +122,8 @@ async fn the_total_deadline_bounds_a_slow_response() {
 fn a_public_host_cannot_redirect_into_this_network() {
     let url = |raw: &str| reqwest::Url::parse(raw).expect("address");
     let public = url("https://example.com/page");
+    let follow =
+        |from: &reqwest::Url, to: &reqwest::Url| may_follow(HttpPurpose::WebFetch, from, to, false);
     for inward in [
         "http://127.0.0.1:8080/admin",
         "http://localhost/",
@@ -129,10 +131,14 @@ fn a_public_host_cannot_redirect_into_this_network() {
         "http://169.254.169.254/latest/meta-data",
         "http://[::1]/",
     ] {
-        assert!(turns_inward(&public, &url(inward)), "{inward}");
+        assert!(!follow(&public, &url(inward)), "{inward}");
     }
-    assert!(!turns_inward(&public, &url("https://cdn.example.net/")));
-    assert!(!turns_inward(
+    assert!(!follow(
+        &url("http://192.168.0.1/"),
+        &url("http://localhost/")
+    ));
+    assert!(follow(&public, &url("https://cdn.example.net/")));
+    assert!(follow(
         &url("http://127.0.0.1/"),
         &url("http://127.0.0.1/x")
     ));

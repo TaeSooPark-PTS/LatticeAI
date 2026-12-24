@@ -1,7 +1,7 @@
 //! The daemon's side: judges permits, opens connections, and closes them all
 //! before it confirms a revocation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::pin::Pin;
 use std::process::ExitCode;
@@ -24,6 +24,7 @@ use super::wire::{
 use crate::credentials::Vault;
 use crate::dial::{head_bytes, Dialer};
 use crate::fault::{Fault, FaultKind};
+use crate::http_client::Shape;
 use crate::permit::SessionClock;
 use crate::permit::{EgressPermit, EgressScope, PermitBook, PermitRefusal, PermitTerms};
 use crate::policy::{self, Outgoing, Rule};
@@ -247,6 +248,10 @@ impl Daemon {
             self.vault
                 .inject(name, shape.purpose, &url, request.headers_mut())?;
         }
+        let shape = &Shape {
+            fixed_origin: true,
+            ..shape.clone()
+        };
         let client = self.dialer.client(shape)?;
         if shape.upgrades {
             let response = client.execute(request).await?;
@@ -265,7 +270,7 @@ impl Daemon {
                     daemon: Arc::clone(self),
                     id,
                     received: Mutex::new(received),
-                    paid: (permit, scope.clone()),
+                    paid: (VecDeque::from([permit]), scope.clone()),
                     left: Rule::of(shape.purpose).max_body,
                     refused: Arc::clone(&refused),
                 }));
@@ -281,6 +286,16 @@ impl Daemon {
     fn charge(&self, permit: &EgressPermit, scope: &EgressScope, bytes: u64) -> Result<(), Fault> {
         let now = self.clock.now_ms();
         Ok(lock(&self.book).charge(permit, scope, bytes, now)?)
+    }
+
+    fn charge_all(
+        &self,
+        permits: &mut VecDeque<EgressPermit>,
+        scope: &EgressScope,
+        bytes: u64,
+    ) -> Result<(), Fault> {
+        let now = self.clock.now_ms();
+        Ok(lock(&self.book).charge_all(permits, scope, bytes, now)?)
     }
 
     /// Waits for a whole request body, so that it can be sent again on a redirect.
@@ -355,12 +370,13 @@ impl Daemon {
         }
         self.answer_head(id, &response)?;
         let (mut from_server, mut to_server) = tokio::io::split(response.upgrade().await?);
-        let (mut permit, scope) = paid;
+        let (permit, scope) = paid;
+        let mut permits = VecDeque::from([permit]);
         let up = async {
             loop {
                 match received.recv().await {
                     Some(Upload::Chunk(chunk)) => {
-                        self.charge(&permit, &scope, chunk.len() as u64)?;
+                        self.charge_all(&mut permits, &scope, chunk.len() as u64)?;
                         to_server
                             .write_all(&chunk)
                             .await
@@ -368,7 +384,9 @@ impl Daemon {
                         to_server.flush().await.map_err(|error| cut(&error))?;
                         self.say(&FromDaemon::Took { id, chunks: 1 })?;
                     }
-                    Some(Upload::Renewed(later)) => permit = later,
+                    Some(Upload::Renewed(later)) => {
+                        PermitBook::renew(&mut permits, later, self.clock.now_ms())
+                    }
                     Some(Upload::End) | None => {
                         return to_server.shutdown().await.map_err(|error| cut(&error));
                     }
@@ -408,7 +426,7 @@ struct Uploading {
     daemon: Arc<Daemon>,
     id: u64,
     received: Mutex<mpsc::Receiver<Upload>>,
-    paid: (EgressPermit, EgressScope),
+    paid: (VecDeque<EgressPermit>, EgressScope),
     left: u64,
     refused: Arc<Mutex<Option<Fault>>>,
 }
@@ -420,7 +438,8 @@ impl Uploading {
             .left
             .checked_sub(bytes)
             .ok_or(PermitRefusal::OverBytes)?;
-        self.daemon.charge(&self.paid.0, &self.paid.1, bytes)?;
+        self.daemon
+            .charge_all(&mut self.paid.0, &self.paid.1, bytes)?;
         self.daemon.say(&FromDaemon::Took {
             id: self.id,
             chunks: 1,
@@ -444,7 +463,7 @@ impl Body for Uploading {
                 Poll::Pending => return Poll::Pending,
                 Poll::Ready(Some(Upload::Chunk(chunk))) => this.accept(chunk),
                 Poll::Ready(Some(Upload::Renewed(later))) => {
-                    this.paid.0 = later;
+                    PermitBook::renew(&mut this.paid.0, later, this.daemon.clock.now_ms());
                     continue;
                 }
                 Poll::Ready(Some(Upload::End)) => return Poll::Ready(None),

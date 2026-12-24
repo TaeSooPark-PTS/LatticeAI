@@ -36,8 +36,8 @@ fn a_credential_reaches_only_its_own_origin() {
 #[test]
 fn a_header_that_would_follow_a_redirect_is_not_given_to_a_download() {
     let vault = Vault::default();
-    vault.put(Credential::header("key", CLOUD, "X-Api-Key", "", "value").expect("credential"));
-    vault.put(Credential::bearer("hub", CLOUD, "value").expect("credential"));
+    vault.put(Credential::header("key", CLOUD, "X-Api-Key", "", "value-0001").expect("credential"));
+    vault.put(Credential::bearer("hub", CLOUD, "value-0001").expect("credential"));
     assert!(inject(&vault, "key", HttpPurpose::ModelProvider, CLOUD).is_ok());
     assert!(inject(&vault, "key", HttpPurpose::ModelDownload, CLOUD).is_err());
     assert!(inject(&vault, "hub", HttpPurpose::ModelDownload, CLOUD).is_ok());
@@ -65,4 +65,22 @@ fn a_debug_text_never_shows_a_secret() {
     let shown = format!("{vault:?}");
     assert!(shown.contains("cloud"));
     assert!(!shown.contains("sk-value"));
+}
+
+#[test]
+fn a_secret_too_short_to_be_found_in_text_is_not_kept() {
+    let short = Credential::bearer("hub", CLOUD, "seven77");
+    assert_eq!(short.expect_err("short"), CredentialError::Short);
+}
+
+#[test]
+fn a_secret_may_go_to_its_own_origin_only() {
+    let vault = Vault::default();
+    vault.put(Credential::bearer("hub", CLOUD, "value-0001").expect("credential"));
+    let origin = policy::origin(&Url::parse(CLOUD).expect("address"));
+    assert!(vault.known_in("a value-0001 b"));
+    assert!(vault.may_receive("Bearer value-0001", &origin));
+    assert!(!vault.may_receive("Bearer value-0001", "https://elsewhere.example"));
+    assert!(vault.may_receive("Bearer other", "https://elsewhere.example"));
+    assert!(!vault.redacted("a value-0001 b").contains("value-0001"));
 }

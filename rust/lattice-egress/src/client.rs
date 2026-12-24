@@ -6,8 +6,11 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{IntoUrl, Method, Response, Url};
 use serde::Serialize;
 
-use crate::http_client::HttpPurpose;
-use crate::policy::{self, EgressDenied, Outgoing};
+use crate::fault::{Fault, FaultKind};
+use crate::http_client::{HttpPurpose, Shape};
+use crate::permit::EgressPermit;
+use crate::policy::{self, EgressDenied, Outgoing, Reach};
+use crate::proxy::{self, Carried, EgressSocket, OutboundProxy, Passage};
 
 pub const NETWORK_MODE_ENV: &str = "LATTICEAI_NETWORK_MODE";
 
@@ -19,20 +22,34 @@ pub fn offline() -> bool {
 /// An HTTP client that judges every request before it opens a connection.
 #[derive(Debug, Clone)]
 pub struct Client {
-    inner: reqwest::Client,
-    purpose: HttpPurpose,
-    configured: Arc<[String]>,
-    local_only: bool,
+    /// Connects to this machine only.
+    here: reqwest::Client,
+    rules: Arc<Rules>,
+    proxy: Option<Arc<OutboundProxy>>,
+}
+
+#[derive(Debug, Clone)]
+struct Rules {
+    shape: Shape,
+    configured: Vec<String>,
 }
 
 impl Client {
-    pub(crate) fn new(inner: reqwest::Client, purpose: HttpPurpose, local_only: bool) -> Self {
+    pub(crate) fn new(here: reqwest::Client, shape: Shape) -> Self {
         Self {
-            inner,
-            purpose,
-            configured: Arc::default(),
-            local_only,
+            here,
+            rules: Arc::new(Rules {
+                shape,
+                configured: Vec::new(),
+            }),
+            proxy: None,
         }
+    }
+
+    /// The same client, on this proxy instead of the installed one.
+    pub fn through(mut self, proxy: Arc<OutboundProxy>) -> Self {
+        self.proxy = Some(proxy);
+        self
     }
 
     /// The same client, also allowed to reach the origin of a configured URL.
@@ -41,8 +58,8 @@ impl Client {
     pub fn for_origin(mut self, url: &str) -> Self {
         if let Ok(parsed) = Url::parse(url) {
             let origin = policy::origin(&parsed);
-            if !self.configured.contains(&origin) {
-                self.configured = self.configured.iter().cloned().chain([origin]).collect();
+            if !self.rules.configured.contains(&origin) {
+                Arc::make_mut(&mut self.rules).configured.push(origin);
             }
         }
         self
@@ -50,20 +67,20 @@ impl Client {
 
     /// The same client, for content that must stay on this machine.
     pub fn local_only(&self) -> Self {
-        Self {
-            local_only: true,
-            ..self.clone()
-        }
+        let mut client = self.clone();
+        Arc::make_mut(&mut client.rules).shape.local_only = true;
+        client
     }
 
     pub fn purpose(&self) -> HttpPurpose {
-        self.purpose
+        self.rules.shape.purpose
     }
 
     pub fn request(&self, method: Method, url: impl IntoUrl) -> RequestBuilder {
         RequestBuilder {
-            inner: Ok(self.inner.request(method, url)),
+            inner: Ok(self.here.request(method, url)),
             client: self.clone(),
+            extras: Box::default(),
         }
     }
 
@@ -87,23 +104,84 @@ impl Client {
         self.request(Method::DELETE, url)
     }
 
-    async fn execute(&self, request: reqwest::Request) -> Result<Response, Error> {
+    fn proxy(&self) -> Result<Arc<OutboundProxy>, Error> {
+        self.proxy.clone().map_or_else(proxy::current, Ok)
+    }
+
+    fn judge(&self, request: &reqwest::Request) -> Result<(), EgressDenied> {
         let body_bytes = match request.body() {
             None => Some(0),
             Some(body) => body.as_bytes().map(|bytes| bytes.len() as u64),
         };
         policy::check(
             Outgoing {
-                purpose: self.purpose,
+                purpose: self.rules.shape.purpose,
                 method: request.method(),
                 url: request.url(),
                 body_bytes,
             },
-            &self.configured,
-            self.local_only,
-        )?;
-        Ok(self.inner.execute(request).await?)
+            &self.rules.configured,
+            self.rules.shape.local_only,
+        )
     }
+
+    async fn execute(
+        &self,
+        mut request: reqwest::Request,
+        extras: Box<Extras>,
+    ) -> Result<Response, Error> {
+        if let Err(denied) = self.judge(&request) {
+            return Err(self.turned_away(request, extras, denied).await);
+        }
+        if Reach::of_url(request.url()) == Reach::Loopback {
+            if let Some(name) = &extras.credential {
+                let url = request.url().clone();
+                self.proxy()?.vault().inject(
+                    name,
+                    self.rules.shape.purpose,
+                    &url,
+                    request.headers_mut(),
+                )?;
+            }
+            return Ok(self.here.execute(request).await?);
+        }
+        let proxy = self.proxy()?;
+        proxy.send(self.passage(request, *extras)).await
+    }
+
+    /// Records a request that the rule of its purpose refused.
+    async fn turned_away(
+        &self,
+        request: reqwest::Request,
+        extras: Box<Extras>,
+        denied: EgressDenied,
+    ) -> Error {
+        let error = denied.into();
+        if let Ok(proxy) = self.proxy() {
+            proxy
+                .turn_away(&self.passage(request, *extras), &error)
+                .await;
+        }
+        error
+    }
+
+    fn passage(&self, request: reqwest::Request, extras: Extras) -> Passage {
+        Passage {
+            shape: self.rules.shape.clone(),
+            request,
+            credential: extras.credential,
+            permit: extras.permit,
+            carried: extras.carried,
+        }
+    }
+}
+
+/// What a request brings along that is not part of HTTP.
+#[derive(Debug, Default)]
+struct Extras {
+    credential: Option<String>,
+    permit: Option<EgressPermit>,
+    carried: Carried,
 }
 
 /// A request that has not been judged yet; [`RequestBuilder::send`] judges it.
@@ -112,13 +190,14 @@ impl Client {
 pub struct RequestBuilder {
     inner: Result<reqwest::RequestBuilder, Error>,
     client: Client,
+    extras: Box<Extras>,
 }
 
 impl RequestBuilder {
     fn map(self, change: impl FnOnce(reqwest::RequestBuilder) -> reqwest::RequestBuilder) -> Self {
         Self {
             inner: self.inner.map(change),
-            client: self.client,
+            ..self
         }
     }
 
@@ -126,7 +205,7 @@ impl RequestBuilder {
         let (Ok(name), Ok(value)) = (name.try_into(), value.try_into()) else {
             return Self {
                 inner: self.inner.and(Err(Error::Header)),
-                client: self.client,
+                ..self
             };
         };
         self.map(|inner| inner.header(name, value))
@@ -156,9 +235,39 @@ impl RequestBuilder {
         self.map(|inner| inner.timeout(limit))
     }
 
+    /// Names a credential of the proxy's vault, which is added at the last step.
+    pub fn credential(mut self, name: &str) -> Self {
+        self.extras.credential = Some(name.to_owned());
+        self
+    }
+
+    /// Sends on this permit instead of one that the proxy issues.
+    pub fn permit(mut self, permit: EgressPermit) -> Self {
+        self.extras.permit = Some(permit);
+        self
+    }
+
+    /// Declares what the request was made from.
+    pub fn carrying(mut self, carried: Carried) -> Self {
+        self.extras.carried = carried;
+        self
+    }
+
     pub async fn send(self) -> Result<Response, Error> {
         let request = self.inner?.build()?;
-        self.client.execute(request).await
+        Box::pin(self.client.execute(request, self.extras)).await
+    }
+
+    /// Opens a WebSocket at this address, whose scheme is `http` or `https`.
+    pub async fn open_socket(self) -> Result<EgressSocket, Error> {
+        let request = self.inner?.build()?;
+        if let Err(denied) = self.client.judge(&request) {
+            let error = Box::pin(self.client.turned_away(request, self.extras, denied)).await;
+            return Err(error);
+        }
+        let proxy = self.client.proxy()?;
+        let passage = self.client.passage(request, *self.extras);
+        Box::pin(proxy.open_socket(passage)).await
     }
 }
 
@@ -168,42 +277,64 @@ pub enum Error {
     /// A header name or value held characters that HTTP does not allow.
     Header,
     Transport(reqwest::Error),
+    /// The permit, the credential or the daemon did not let the request pass.
+    Fault(Fault),
 }
 
 impl Error {
     pub fn denied(&self) -> Option<&EgressDenied> {
         match self {
             Self::Denied(denied) => Some(denied),
-            Self::Header | Self::Transport(_) => None,
+            Self::Header | Self::Transport(_) | Self::Fault(_) => None,
         }
     }
 
     pub fn is_timeout(&self) -> bool {
-        matches!(self, Self::Transport(error) if error.is_timeout())
+        match self {
+            Self::Transport(error) => error.is_timeout(),
+            Self::Fault(fault) => fault.kind() == FaultKind::Timeout,
+            Self::Denied(_) | Self::Header => false,
+        }
     }
 
     pub fn is_connect(&self) -> bool {
-        matches!(self, Self::Transport(error) if error.is_connect())
+        match self {
+            Self::Transport(error) => error.is_connect(),
+            Self::Fault(fault) => fault.kind() == FaultKind::Connect,
+            Self::Denied(_) | Self::Header => false,
+        }
     }
 
     pub fn is_request(&self) -> bool {
-        matches!(self, Self::Transport(error) if error.is_request())
+        match self {
+            Self::Transport(error) => error.is_request(),
+            Self::Fault(fault) => fault.kind() == FaultKind::Request,
+            Self::Denied(_) | Self::Header => false,
+        }
     }
 
     pub fn is_builder(&self) -> bool {
         match self {
-            Self::Denied(_) => false,
+            Self::Denied(_) | Self::Fault(_) => false,
             Self::Header => true,
             Self::Transport(error) => error.is_builder(),
         }
     }
 
     pub fn is_body(&self) -> bool {
-        matches!(self, Self::Transport(error) if error.is_body())
+        match self {
+            Self::Transport(error) => error.is_body(),
+            Self::Fault(fault) => fault.kind() == FaultKind::Body,
+            Self::Denied(_) | Self::Header => false,
+        }
     }
 
     pub fn is_decode(&self) -> bool {
-        matches!(self, Self::Transport(error) if error.is_decode())
+        match self {
+            Self::Transport(error) => error.is_decode(),
+            Self::Fault(fault) => fault.kind() == FaultKind::Decode,
+            Self::Denied(_) | Self::Header => false,
+        }
     }
 
     /// The same error without the address, which may hold a secret.
@@ -221,6 +352,7 @@ impl fmt::Display for Error {
             Self::Denied(denied) => denied.fmt(formatter),
             Self::Header => formatter.write_str("the request has an invalid header"),
             Self::Transport(error) => error.fmt(formatter),
+            Self::Fault(fault) => fault.fmt(formatter),
         }
     }
 }
@@ -230,6 +362,7 @@ impl std::error::Error for Error {
         match self {
             Self::Denied(_) | Self::Header => None,
             Self::Transport(error) => std::error::Error::source(error),
+            Self::Fault(fault) => Some(fault),
         }
     }
 }
@@ -237,6 +370,12 @@ impl std::error::Error for Error {
 impl From<EgressDenied> for Error {
     fn from(denied: EgressDenied) -> Self {
         Self::Denied(denied)
+    }
+}
+
+impl From<Fault> for Error {
+    fn from(fault: Fault) -> Self {
+        Self::Fault(fault)
     }
 }
 

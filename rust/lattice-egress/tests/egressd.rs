@@ -516,7 +516,7 @@ async fn a_tunnel_is_paid_for_and_ends_with_its_permit() {
     tunnel.read_exact(&mut echo).await.expect("read");
     assert_eq!(&echo, b"0123456789");
     let (later, _) = host.permit(&ask(), 4);
-    tunnel.renew(&later).await.expect("renew");
+    tunnel.renewer().renew(&later).await.expect("renew");
     tunnel.write_all(b"more").await.expect("write");
     tunnel.read_exact(&mut echo[..4]).await.expect("read");
     assert_eq!(&echo[..4], b"more");

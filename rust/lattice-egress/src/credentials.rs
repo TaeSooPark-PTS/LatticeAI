@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Mutex;
 
+use lattice_base::redact::REDACTION;
 use lattice_base::runtime::lock;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION};
 use reqwest::Url;
@@ -16,6 +17,9 @@ use serde::{Deserialize, Serialize};
 use crate::fault::{Fault, FaultKind};
 use crate::http_client::HttpPurpose;
 use crate::policy::{self, Hosts, Reach, Rule};
+
+/// Shorter values are too common to be told from ordinary words.
+pub(crate) const SHORTEST_SECRET: usize = 8;
 
 /// A header value that belongs to one origin.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +39,9 @@ pub enum CredentialError {
     /// The header name or value holds characters that HTTP does not allow.
     Header,
     Empty,
+    /// The secret has fewer than eight characters, so it cannot be told from
+    /// ordinary text when requests are searched for it.
+    Short,
 }
 
 impl fmt::Display for CredentialError {
@@ -43,6 +50,7 @@ impl fmt::Display for CredentialError {
             Self::Origin => "a credential needs an https origin",
             Self::Header => "the credential does not fit in a header",
             Self::Empty => "the credential is empty",
+            Self::Short => "the credential is shorter than eight characters",
         })
     }
 }
@@ -70,6 +78,9 @@ impl Credential {
         }
         if secret.trim().is_empty() {
             return Err(CredentialError::Empty);
+        }
+        if secret.len() < SHORTEST_SECRET {
+            return Err(CredentialError::Short);
         }
         let credential = Self {
             name: name.to_owned(),
@@ -165,6 +176,35 @@ impl Vault {
         }
         headers.insert(header, value);
         Ok(())
+    }
+
+    /// Whether the text holds the secret of any credential.
+    pub(crate) fn known_in(&self, text: &str) -> bool {
+        lock(&self.kept)
+            .1
+            .values()
+            .any(|kept| text.contains(&kept.credential.secret))
+    }
+
+    /// Whether every secret in the text belongs to this origin.
+    pub(crate) fn may_receive(&self, text: &str, origin: &str) -> bool {
+        let kept = lock(&self.kept);
+        let mut found = kept
+            .1
+            .values()
+            .map(|kept| &kept.credential)
+            .filter(|credential| text.contains(&credential.secret))
+            .peekable();
+        found.peek().is_none() || found.any(|credential| credential.origin == origin)
+    }
+
+    /// The text with a mark in place of every secret of a credential.
+    pub(crate) fn redacted(&self, text: &str) -> String {
+        let mut text = text.to_owned();
+        for kept in lock(&self.kept).1.values() {
+            text = text.replace(&kept.credential.secret, REDACTION);
+        }
+        text
     }
 
     /// The named credential with a number that grows with every change.

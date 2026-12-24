@@ -17,7 +17,7 @@ lattice-ipc-proto = { workspace = true }
 lattice-sys = { workspace = true }
 bytes = "1"
 futures-core = { workspace = true }
-futures-util = { version = "=0.3.34", default-features = false }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 getrandom = { workspace = true }
 hmac = "0.13"
 http = "1"
@@ -27,6 +27,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 
 [dev-dependencies]
 axum = { workspace = true }

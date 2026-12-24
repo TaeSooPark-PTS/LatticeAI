@@ -2,6 +2,7 @@
 
 use std::error::Error as StdError;
 use std::fmt;
+use std::io;
 
 use serde::{Deserialize, Serialize};
 
@@ -91,3 +92,14 @@ impl fmt::Display for Fault {
 }
 
 impl StdError for Fault {}
+
+impl From<Fault> for io::Error {
+    fn from(fault: Fault) -> Self {
+        let kind = match fault.kind {
+            FaultKind::Timeout => io::ErrorKind::TimedOut,
+            FaultKind::Revoked | FaultKind::Permit(_) => io::ErrorKind::PermissionDenied,
+            _ => io::ErrorKind::ConnectionAborted,
+        };
+        Self::new(kind, fault)
+    }
+}

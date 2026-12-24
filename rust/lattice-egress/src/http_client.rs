@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::{offline, Client};
 use crate::policy::{self, Reach};
 
-const MAX_REDIRECTS: usize = 10;
+pub(crate) const MAX_REDIRECTS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum HttpPurpose {
@@ -133,8 +133,12 @@ impl HttpClientSpec {
     /// Builds the client. `LATTICEAI_NETWORK_MODE=offline` makes it local only.
     pub fn build(self) -> Result<Client, HttpClientError> {
         let shape = self.sealed();
-        let inner = shape.open()?;
-        Ok(Client::new(inner, self.purpose, shape.local_only))
+        let here = Shape {
+            proxy: ProxyRoute::Bypass,
+            local_only: true,
+            ..shape.clone()
+        };
+        Ok(Client::new(here.open()?, shape))
     }
 
     /// The shape of this client, local only when the operator went offline.
@@ -149,6 +153,7 @@ impl HttpClientSpec {
             user_agent: self.user_agent.map(str::to_owned),
             local_only: self.local_only || offline(),
             upgrades: false,
+            fixed_origin: false,
         }
     }
 }
@@ -166,6 +171,8 @@ pub(crate) struct Shape {
     pub(crate) local_only: bool,
     /// Whether a connection may turn into a two-way stream, which needs HTTP/1.1.
     pub(crate) upgrades: bool,
+    /// Whether redirects must stay on the origin that a permit names.
+    pub(crate) fixed_origin: bool,
 }
 
 impl Shape {
@@ -174,13 +181,14 @@ impl Shape {
             return reqwest::redirect::Policy::none();
         }
         let (purpose, local_only) = (self.purpose, self.local_only);
+        let fixed_origin = self.fixed_origin;
         reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() > MAX_REDIRECTS {
                 return attempt.error("too many redirects");
             }
             let allowed = attempt.previous().last().is_some_and(|from| {
-                policy::may_follow(purpose, from, attempt.url(), local_only)
-                    && !turns_inward(from, attempt.url())
+                may_follow(purpose, from, attempt.url(), local_only)
+                    && (!fixed_origin || policy::origin(from) == policy::origin(attempt.url()))
             });
             if allowed {
                 attempt.follow()
@@ -217,9 +225,15 @@ impl Shape {
     }
 }
 
-/// Whether a host on the internet points at this machine or its network.
-fn turns_inward(from: &reqwest::Url, to: &reqwest::Url) -> bool {
-    Reach::of_url(from) == Reach::Internet && Reach::of_url(to) != Reach::Internet
+/// Whether a redirect may be followed. A host may not point at one that is
+/// closer to this machine than itself.
+pub(crate) fn may_follow(
+    purpose: HttpPurpose,
+    from: &reqwest::Url,
+    to: &reqwest::Url,
+    local_only: bool,
+) -> bool {
+    policy::may_follow(purpose, from, to, local_only) && Reach::of_url(to) >= Reach::of_url(from)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

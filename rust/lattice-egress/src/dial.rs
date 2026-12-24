@@ -25,7 +25,10 @@ pub struct Call {
 impl Call {
     pub fn new(spec: HttpClientSpec, method: Method, url: Url) -> Self {
         Self {
-            shape: spec.sealed(),
+            shape: Shape {
+                fixed_origin: true,
+                ..spec.sealed()
+            },
             request: Request::new(method, url),
             credential: None,
         }
@@ -108,5 +111,10 @@ impl Dialer {
         }
         clients.insert(shape.clone(), client.clone());
         Ok(client)
+    }
+
+    /// Closes the connections that wait for another request.
+    pub(crate) fn forget(&self) {
+        lock(&self.clients).clear();
     }
 }

@@ -24,7 +24,7 @@ use super::session::{send, unavailable, Part, Session, Shared, Ticket};
 use super::wire::{broken, Answer, Content, Head, Opening, ToDaemon, CHUNK_BYTES};
 use crate::credentials::Vault;
 use crate::dial::Call;
-use crate::fault::{Fault, FaultKind};
+use crate::fault::Fault;
 use crate::permit::{EgressPermit, Lease, PermitDesk};
 
 /// The daemon's file and the digest that it must have.
@@ -367,15 +367,15 @@ impl Drop for Incoming {
 
 impl Body for Incoming {
     type Data = Bytes;
-    type Error = Fault;
+    type Error = io::Error;
 
     fn poll_frame(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, Fault>>> {
+    ) -> Poll<Option<io::Result<Frame<Bytes>>>> {
         self.get_mut()
             .poll_part(context)
-            .map(|part| part.map(|chunk| chunk.map(Frame::data)))
+            .map(|part| part.map(|chunk| chunk.map(Frame::data).map_err(io::Error::from)))
     }
 
     fn is_end_stream(&self) -> bool {
@@ -388,13 +388,31 @@ impl Body for Incoming {
     }
 }
 
+/// Lets a two-way stream go on with later permits.
+#[derive(Debug, Clone)]
+pub struct Renewer {
+    id: u64,
+    queue: mpsc::Sender<Vec<u8>>,
+    desk: Arc<PermitDesk>,
+}
+
+impl Renewer {
+    /// Adds a permit that is used after the earlier ones are spent or ended.
+    pub async fn renew(&self, permit: &EgressPermit) -> Result<(), Fault> {
+        let frame = ToDaemon::Renew {
+            id: self.id,
+            clock_ms: self.desk.now_ms(),
+            permit: permit.clone(),
+        };
+        send(&self.queue, &frame, &[]).await
+    }
+}
+
 /// A two-way stream through the daemon.
 pub struct Tunnel {
     near: DuplexStream,
-    id: u64,
-    queue: mpsc::Sender<Vec<u8>>,
+    renewer: Renewer,
     failed: Arc<Mutex<Option<Fault>>>,
-    desk: Arc<PermitDesk>,
     _pumps: JoinSet<()>,
 }
 
@@ -444,32 +462,22 @@ impl Tunnel {
         });
         Self {
             near,
-            id,
-            queue,
+            renewer: Renewer {
+                id,
+                queue,
+                desk: Arc::clone(desk),
+            },
             failed,
-            desk: Arc::clone(desk),
             _pumps: pumps,
         }
     }
 
-    /// Lets the stream go on with a later permit.
-    pub async fn renew(&self, permit: &EgressPermit) -> Result<(), Fault> {
-        let frame = ToDaemon::Renew {
-            id: self.id,
-            clock_ms: self.desk.now_ms(),
-            permit: permit.clone(),
-        };
-        send(&self.queue, &frame, &[]).await
+    pub fn renewer(&self) -> Renewer {
+        self.renewer.clone()
     }
 
     fn fault(&self) -> Option<io::Error> {
-        lock(&self.failed).clone().map(|fault| {
-            let kind = match fault.kind() {
-                FaultKind::Revoked | FaultKind::Permit(_) => io::ErrorKind::PermissionDenied,
-                _ => io::ErrorKind::ConnectionAborted,
-            };
-            io::Error::new(kind, fault)
-        })
+        lock(&self.failed).clone().map(io::Error::from)
     }
 }
 

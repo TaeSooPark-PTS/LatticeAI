@@ -195,7 +195,7 @@ impl Fields {
     }
 }
 
-pub(super) fn broken(detail: impl fmt::Display) -> Fault {
+pub(crate) fn broken(detail: impl fmt::Display) -> Fault {
     Fault::new(FaultKind::Protocol, detail.to_string())
 }
 

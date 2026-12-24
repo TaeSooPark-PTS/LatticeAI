@@ -15,9 +15,10 @@ mod serve;
 mod session;
 mod wire;
 
-pub use link::{Egressd, EgressdProgram, Ended, Revocation, Tunnel};
+pub use link::{Egressd, EgressdProgram, Ended, Renewer, Revocation, Tunnel};
 pub use pin::ProgramPin;
 pub use serve::run;
 
 /// How long the daemon has to confirm a revocation before it is killed.
 pub const ACK_LIMIT: Duration = Duration::from_millis(20);
+pub(crate) use wire::broken;
