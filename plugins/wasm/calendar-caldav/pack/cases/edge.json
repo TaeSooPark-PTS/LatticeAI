@@ -1,0 +1,21 @@
+{
+  "action": "expand",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": {
+        "events": [],
+        "warnings": [
+          "Skipped invalid or unsupported event bad"
+        ]
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "calendar",
+      "path": "invalid.txt",
+      "media_type": "text/calendar"
+    }
+  ]
+}
