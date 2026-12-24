@@ -23,7 +23,10 @@
     "output_mib": 16
   },
   "capabilities": {
-    "graph": true
+    "graph": true,
+    "documents": [
+      "original"
+    ]
   },
   "actions": [
     {
@@ -169,7 +172,11 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/vnd.sqlite3",
+            "application/x-sqlite3",
+            "application/geo+json",
+            "application/json"
           ],
           "required": true
         }
@@ -232,7 +239,11 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "application/vnd.sqlite3",
+            "application/x-sqlite3",
+            "application/geo+json",
+            "application/json"
           ],
           "required": true
         }

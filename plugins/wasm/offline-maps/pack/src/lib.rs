@@ -38,6 +38,15 @@ impl Pack for OfflineMaps {
                 .collect::<Vec<_>>();
             let pin = lib::locate(&pins, &data.address).ok_or_else(bad)?;
             let node = host.graph_node(&pin.graph_note)?;
+            if let Some(id) = &pin.photo {
+                if let Ok(blob) = host.document_open(id, "original") {
+                    if !blob.media_type.starts_with("image/") {
+                        return Err(bad());
+                    }
+                    let bytes = lattice_pack_sdk::read_all(host, &blob, 16000000)?;
+                    return Ok(Outcome::of(&json!({"result":{"lat":pin.lat,"lon":pin.lon,"note":node.title,"photo":id}}))?.with_file("photo",&blob.media_type,bytes));
+                }
+            }
             return Outcome::of(
                 &json!({"result":{"lat":pin.lat,"lon":pin.lon,"note":node.title,"photo":pin.photo}}),
             );
@@ -128,4 +137,22 @@ impl Pack for OfflineMaps {
             .collect::<Vec<_>>();
         Outcome::of(&json!({"result":lib::nearest(&pins,lat,lon).ok_or_else(invalid)?.address}))
     }
+}
+#[test]
+fn original_photo() -> PackResult<()> {
+    let sample: serde_json::Value = serde_json::from_str(include_str!("../cases/photo.json"))
+        .map_err(|_| PackError::invalid("photo case"))?;
+    let bytes = include_bytes!("../cases/pin.png");
+    let nodes =
+        serde_json::from_value(sample["nodes"].clone()).map_err(|_| PackError::invalid("nodes"))?;
+    let host = lattice_pack_sdk::testing::MemoryHost::for_pack::<OfflineMaps>()?
+        .graph(nodes, vec![])
+        .document("p", "original", "image/png", bytes);
+    let out = host.run::<OfflineMaps>("locate", sample["input"].clone())?;
+    assert_eq!(out.output["result"]["photo"], "p");
+    assert_eq!(
+        out.files[0].content,
+        lattice_pack_sdk::Content::Inline(lattice_pack_sdk::Bytes(bytes.to_vec()))
+    );
+    Ok(())
 }
