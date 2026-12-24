@@ -104,6 +104,9 @@ impl Pack for ResearchCitations {
             16000000,
         )?;
         let document = std::str::from_utf8(&document).map_err(|_| invalid())?;
+        if let Some(paper) = paper(document) {
+            return Outcome::of(&json!({"result":paper}));
+        }
         if let Some(records) = lib::records(document) {
             return Outcome::of(&json!({"result":records}));
         }
@@ -128,4 +131,81 @@ impl Pack for ResearchCitations {
         }
         Outcome::of(&json!({"result":records,"warnings":warnings}))
     }
+}
+
+fn paper(text: &str) -> Option<serde_json::Value> {
+    let mut lines = text.lines().map(str::trim).filter(|s| !s.is_empty());
+    let title = lines.next()?;
+    let mut sections = vec![];
+    let mut refs = vec![];
+    let mut abstract_text = vec![];
+    let mut heading = None;
+    let mut body = vec![];
+    let mut references = false;
+    let mut started = false;
+    for line in lines {
+        let lower = line.to_lowercase();
+        let label = lower.trim_end_matches([':', '：']);
+        if !started {
+            if let Some((key, body)) = line.split_once([':', '：']) {
+                if matches!(
+                    key.trim().to_lowercase().as_str(),
+                    "abstract" | "초록" | "요약"
+                ) {
+                    started = true;
+                    if !body.trim().is_empty() {
+                        abstract_text.push(body.trim())
+                    }
+                    continue;
+                }
+            }
+        }
+        if matches!(label, "abstract" | "초록" | "요약") {
+            started = true;
+            continue;
+        }
+        if references {
+            refs.push(line);
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        if matches!(
+            label,
+            "references" | "bibliography" | "참고문헌" | "참고 문헌"
+        ) {
+            references = true;
+            continue;
+        }
+        if matches!(
+            label,
+            "introduction"
+                | "methods"
+                | "results"
+                | "discussion"
+                | "conclusion"
+                | "서론"
+                | "연구 방법"
+                | "결과"
+                | "결론"
+        ) || line.split_once(' ').is_some_and(|(n, _)| {
+            n.trim_end_matches('.')
+                .split('.')
+                .all(|v| v.parse::<u16>().is_ok())
+        }) {
+            if let Some(h) = heading.replace(line) {
+                sections.push(json!({"heading":h,"body":body.join("\n")}));
+                body.clear()
+            }
+        } else if heading.is_some() {
+            body.push(line)
+        } else {
+            abstract_text.push(line)
+        }
+    }
+    if let Some(h) = heading {
+        sections.push(json!({"heading":h,"body":body.join("\n")}))
+    }
+    (!abstract_text.is_empty()).then(||json!({"title":title,"abstract":abstract_text.join("\n"),"sections":sections,"references":refs}))
 }
