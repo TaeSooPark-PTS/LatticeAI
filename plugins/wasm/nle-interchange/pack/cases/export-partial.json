@@ -1,0 +1,28 @@
+{
+  "action": "export",
+  "input": {
+    "format": "edl",
+    "fps": 59.94,
+    "cuts": [
+      {},
+      {
+        "source": 0,
+        "length": 60,
+        "caption": "서울",
+        "graph": "g",
+        "marker": "m"
+      }
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": 1,
+      "warnings": [
+        {
+          "index": 0,
+          "reason": "invalid cut"
+        }
+      ]
+    }
+  }
+}

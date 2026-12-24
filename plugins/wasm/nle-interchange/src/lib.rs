@@ -13,16 +13,33 @@ pub enum Format {
     Fcpxml,
     Otio,
 }
-fn tc(f: u32) -> String {
+fn tc(f: u32, rate: u32) -> String {
     format!(
         "{:02}:{:02}:{:02}:{:02}",
-        f / 86400,
-        f / 1440 % 60,
-        f / 24 % 60,
-        f % 24
+        f / rate / 3600,
+        f / rate / 60 % 60,
+        f / rate % 60,
+        f % rate
     )
 }
 pub fn encode(cuts: &[Cut], format: Format) -> Option<String> {
+    encode_at(cuts, format, 24.)
+}
+fn timing(fps: f64) -> Option<(u32, u32)> {
+    if ![23.976, 24., 25., 29.97, 30., 48., 50., 59.94, 60.].contains(&fps) {
+        return None;
+    }
+    let rate = fps.round() as u32;
+    Some(if fps.fract() == 0. {
+        (rate, 1)
+    } else {
+        (rate * 1000, 1001)
+    })
+}
+pub fn encode_at(cuts: &[Cut], format: Format, fps: f64) -> Option<String> {
+    let (n, d) = timing(fps)?;
+    let tc = |f| tc(f, fps.round() as u32);
+    let seconds = |f: u32| format!("{}/{}s", u64::from(f) * u64::from(d), n);
     let mut pos = 0u32;
     let mut edl = String::from("TITLE: Sequence\nFCM: NON-DROP FRAME\n");
     let mut xml = String::new();
@@ -48,17 +65,25 @@ pub fn encode(cuts: &[Cut], format: Format) -> Option<String> {
             .replace('<', "&lt;")
             .replace('"', "&quot;");
         xml.push_str(&format!(
-            r#"<gap name="{escaped}" offset="{pos}/24s" start="{}/24s" duration="{}/24s"/>"#,
-            c.source, c.length
+            r#"<gap name="{escaped}" offset="{}" start="{}" duration="{}"/>"#,
+            seconds(pos),
+            seconds(c.source),
+            seconds(c.length)
         ));
-        let rt = |v| serde_json::json!({"OTIO_SCHEMA":"RationalTime.1","rate":24,"value":v});
+        let rate = if d == 1 {
+            serde_json::json!(n)
+        } else {
+            serde_json::json!(f64::from(n) / f64::from(d))
+        };
+        let rt = |v| serde_json::json!({"OTIO_SCHEMA":"RationalTime.1","rate":rate,"value":v});
         clips.push(serde_json::json!({"OTIO_SCHEMA":"Clip.2","name":"AX","metadata":{"lattice":c},"source_range":{"OTIO_SCHEMA":"TimeRange.1","start_time":rt(c.source),"duration":rt(c.length)}}));
         pos = end
     }
     Some(match format {
         Format::Edl => edl,
         Format::Fcpxml => format!(
-            r#"<fcpxml version="1.10"><resources><format id="r1" frameDuration="1/24s"/></resources><library><event name="Sequence"><project name="Sequence"><sequence format="r1" duration="{pos}/24s"><spine>{xml}</spine></sequence></project></event></library></fcpxml>"#
+            r#"<fcpxml version="1.10"><resources><format id="r1" frameDuration="{d}/{n}s"/></resources><library><event name="Sequence"><project name="Sequence"><sequence format="r1" duration="{}"><spine>{xml}</spine></sequence></project></event></library></fcpxml>"#,
+            seconds(pos)
         ),
         Format::Otio => {
             serde_json::json!({"OTIO_SCHEMA":"Track.1","kind":"Video","children":clips}).to_string()
@@ -66,6 +91,9 @@ pub fn encode(cuts: &[Cut], format: Format) -> Option<String> {
     })
 }
 pub fn decode(s: &str, format: Format) -> Option<Vec<Cut>> {
+    decode_at(s, format, 24.)
+}
+pub fn decode_at(s: &str, format: Format, fps: f64) -> Option<Vec<Cut>> {
     let cuts: Vec<Cut> = match format {
         Format::Edl => s
             .lines()
@@ -84,7 +112,7 @@ pub fn decode(s: &str, format: Format) -> Option<Vec<Cut>> {
             .map(|c| serde_json::from_value(c["metadata"]["lattice"].clone()).ok())
             .collect::<Option<_>>()?,
     };
-    (encode(&cuts, format)? == s).then_some(cuts)
+    (encode_at(&cuts, format, fps)? == s).then_some(cuts)
 }
 #[cfg(test)]
 mod tests {
@@ -182,10 +210,10 @@ fn frames(t: &str, fps: f64, df: bool) -> Option<u32> {
     let mins = h * 60 + m;
     let mut n = (mins * 60 + s) * rate + f;
     if df {
-        if rate != 30 || (s == 0 && f < 2 && !mins.is_multiple_of(10)) {
+        if !matches!(rate, 30 | 60) || (s == 0 && f < rate / 15 && !mins.is_multiple_of(10)) {
             return None;
         }
-        n -= 2 * (mins - mins / 10)
+        n -= rate / 15 * (mins - mins / 10)
     }
     Some(n)
 }
@@ -194,14 +222,8 @@ fn count(v: f64) -> Option<u32> {
         .then(|| v.round() as u32)
 }
 pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
-    if ![23.976, 24., 25., 29.97, 30., 60.].contains(&fps) {
-        return None;
-    }
-    let rate = if fps == 23.976 || fps == 29.97 {
-        fps.round() * 1000. / 1001.
-    } else {
-        fps
-    };
+    let (n, d) = timing(fps)?;
+    let rate = f64::from(n) / f64::from(d);
     let mut t = Timeline {
         fps,
         drop_frame: false,
@@ -215,7 +237,7 @@ pub fn timeline(text: &str, format: Format, fps: f64) -> Option<Timeline> {
                     || l.trim().starts_with(|c: char| c.is_ascii_digit())
                         && l.split_whitespace().last().is_some_and(|s| s.contains(';'))
             });
-            if t.drop_frame && fps != 29.97 {
+            if t.drop_frame && fps != 29.97 && fps != 59.94 {
                 return None;
             }
             let mut ends = std::collections::BTreeMap::new();
@@ -436,4 +458,25 @@ fn rates_and_dissolves() {
     }
     assert_eq!(frames("00:01:00;00", 29.97, true), None);
     assert_eq!(frames("00:10:00;00", 29.97, true), Some(17982));
+}
+
+#[test]
+fn fractional_roundtrip() {
+    let cuts = [Cut {
+        source: 3700,
+        length: 60,
+        caption: "서울".into(),
+        marker: "A&B".into(),
+        graph: "g".into(),
+    }];
+    for format in [Format::Edl, Format::Otio, Format::Fcpxml] {
+        for rate in [23.976, 24., 25., 29.97, 30., 48., 50., 59.94, 60.] {
+            let text = encode_at(&cuts, format, rate).unwrap();
+            assert_eq!(decode_at(&text, format, rate).unwrap(), cuts);
+            let t = timeline(&text, format, rate).unwrap();
+            assert_eq!((t.items[0].source, t.items[0].length), (3700, 60))
+        }
+    }
+    assert_eq!(frames("00:01:00;04", 59.94, true), Some(3600));
+    assert_eq!(frames("00:01:00;03", 59.94, true), None);
 }
