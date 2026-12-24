@@ -30,6 +30,7 @@ pub mod physical;
 pub mod port;
 pub mod predicates;
 pub mod protocol;
+pub mod screen;
 pub mod sink;
 pub mod target;
 pub mod verify;
@@ -55,5 +56,8 @@ pub use permit::{dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState
 pub use port::DesktopPort;
 pub use predicates::{Grounding, Predicate, StabilityEvidence};
 pub use protocol::ControlPort;
+pub use screen::{
+    CallOrigin, DataSlot, MaskedFrame, ScreenSlots, SecretKind, SlotOrigin, TextRegion, TextSource,
+};
 pub use sink::{HostClass, TextSinkProof};
 pub use target::{Origin, ProcessIdentity, SurfacePin, TargetPin};
