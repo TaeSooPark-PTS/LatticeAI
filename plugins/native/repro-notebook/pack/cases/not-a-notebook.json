@@ -1,0 +1,14 @@
+{
+ "action": "run",
+ "input": {},
+ "files": [
+  {
+   "slot": "notebook",
+   "path": "notes.ipynb",
+   "media_type": "application/x-ipynb+json"
+  }
+ ],
+ "expect": {
+  "error": "invalid_input"
+ }
+}

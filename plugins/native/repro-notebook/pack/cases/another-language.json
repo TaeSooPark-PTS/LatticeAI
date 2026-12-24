@@ -1,0 +1,14 @@
+{
+ "action": "run",
+ "input": {},
+ "files": [
+  {
+   "slot": "notebook",
+   "path": "statistics-r.ipynb",
+   "media_type": "application/x-ipynb+json"
+  }
+ ],
+ "expect": {
+  "error": "unsupported"
+ }
+}
