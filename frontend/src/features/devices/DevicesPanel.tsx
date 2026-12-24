@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { devicesApi } from "@/api/devices";
+import { type DeviceOverview, devicesApi } from "@/api/devices";
 import { t } from "@/i18n";
 import "@/i18n/devices";
 import { useAppStore } from "@/store/appStore";
@@ -11,6 +11,8 @@ import { Runs, Shares } from "./Shares";
 
 const BUSY = ["code", "compare", "waiting"];
 
+const isMoving = (seen?: DeviceOverview) => BUSY.includes(String(seen?.pairing?.stage)) || (seen?.settings?.enabled && seen.reach.state === "off");
+
 export default function DevicesPanel() {
   const language = useAppStore((state) => state.language);
   const mode = useAppStore((state) => state.mode);
@@ -18,7 +20,7 @@ export default function DevicesPanel() {
   const seen = useQuery({
     queryKey: DEVICES,
     queryFn: devicesApi.overview,
-    refetchInterval: ({ state }) => (BUSY.includes(String(state.data?.data.pairing?.stage)) ? 1_000 : 5_000),
+    refetchInterval: ({ state }) => (isMoving(state.data?.data) ? 1_000 : 5_000),
   });
   if (!seen.data) return <p role="status" className="text-sm text-muted-foreground">{t(language, "devices.loading")}</p>;
   if (!seen.data.ok) return <Problem text={String(seen.data.error)} />;

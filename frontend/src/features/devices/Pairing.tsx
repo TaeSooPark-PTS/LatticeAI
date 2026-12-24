@@ -11,7 +11,7 @@ function Code({ pairing }: { pairing: DevicePairing }) {
   return (
     <div className="flex flex-wrap items-start gap-4">
       {pairing.qr ? (
-        <svg role="img" aria-label={t(language, "devices.pair.qr")} viewBox={`0 0 ${pairing.qr.size} ${pairing.qr.size}`} className="h-44 w-44 rounded bg-white" shapeRendering="crispEdges">
+        <svg role="img" aria-label={t(language, "devices.pair.qr")} viewBox={`-4 -4 ${pairing.qr.size + 8} ${pairing.qr.size + 8}`} className="h-44 w-44 rounded bg-white" shapeRendering="crispEdges">
           <path d={pairing.qr.path} fill="#000" />
         </svg>
       ) : null}
