@@ -1,7 +1,9 @@
 use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_egress::text_models::{TextModels, TextPurpose};
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::types::{ChunkPiece, SuppliedVector};
+use lattice_ingest_pipeline::doc_ir::{table_chunks, DocIR, Table};
+use lattice_ingest_pipeline::parse::{self, ParseError, ParsedDocument};
+use lattice_store_api::graph::{ChunkPiece, SuppliedVector};
 use serde_json::{json, Map, Value};
 
 pub(crate) use lattice_knowledge::extract::{ExtractKind, Extractor};
@@ -12,18 +14,26 @@ pub(crate) use super::upload_parse::{
 
 pub(crate) const PARSE_PATH: &str = "/worker/parse";
 
+/// Parses an uploaded or watched document.
+///
+/// Table blocks come only from the native parser; a document that the worker had to read has none.
 pub(crate) async fn parse_document(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Result<Option<Map<String, Value>>, lattice_ingest_pipeline::parse::ParseError> {
-    let native = lattice_ingest_pipeline::parse::native_parse_full(filename, bytes).await?;
+) -> Result<Option<ParsedDocument>, ParseError> {
+    let native = parse::parse_document(filename, bytes).await?;
     if native.as_ref().is_some_and(|parsed| {
-        parsed.get("needs_ocr_fallback").and_then(Value::as_bool) != Some(true)
+        parsed
+            .fields
+            .get("needs_ocr_fallback")
+            .and_then(Value::as_bool)
+            != Some(true)
     }) {
         return Ok(native);
     }
-    let native = native.filter(|parsed| {
+    let native = native.filter(|document| {
+        let parsed = &document.fields;
         !parsed_text(parsed).trim().is_empty()
             || parsed
                 .get("pages")
@@ -46,30 +56,47 @@ pub(crate) async fn parse_document(
     Ok(payload
         .and_then(|value| match value {
             Value::Object(object)
-                if native.as_ref().is_none_or(|parsed| {
+                if native.as_ref().is_none_or(|document| {
+                    let parsed = &document.fields;
                     !parsed_text(&object).trim().is_empty()
                         || (!parsed.contains_key("pages") && parsed_text(parsed).trim().is_empty())
                 }) =>
             {
-                Some(object)
+                Some(ParsedDocument {
+                    fields: object,
+                    ..ParsedDocument::default()
+                })
             }
             _ => None,
         })
         .or(native))
 }
 
+/// The readable parts of one file.
+#[derive(Debug, Default)]
+pub(crate) struct FileText {
+    pub text: String,
+    /// Counts that are kept with the document.
+    pub fields: Map<String, Value>,
+    pub table_chunks: Vec<ChunkPiece>,
+}
+
 pub(crate) async fn file_text(
     seam: Option<&WorkerSeamClient>,
     filename: &str,
     bytes: &[u8],
-) -> Result<(String, Map<String, Value>), String> {
+) -> Result<FileText, String> {
     if !needs_parse(filename, bytes) {
-        return Ok((String::from_utf8_lossy(bytes).into_owned(), Map::new()));
+        return Ok(FileText {
+            text: String::from_utf8_lossy(bytes).into_owned(),
+            ..FileText::default()
+        });
     }
-    let mut parsed = parse_document(seam, filename, bytes)
+    let document = parse_document(seam, filename, bytes)
         .await
         .map_err(|error| error.to_string())?
         .unwrap_or_default();
+    let mut parsed = document.fields;
     let text = parsed_text(&parsed);
     if let Some(pages) = parsed.get("pages").and_then(Value::as_array) {
         parsed.insert("pages".into(), json!(pages.len()));
@@ -80,7 +107,18 @@ pub(crate) async fn file_text(
             "chars" | "pages" | "paragraphs" | "sheets" | "slides" | "sections"
         ) && value.as_u64().is_some()
     });
-    Ok((text, parsed))
+    let tables: Vec<&Table> = document.blocks.iter().filter_map(DocIR::as_table).collect();
+    if !tables.is_empty() {
+        parsed.insert("table_count".into(), json!(tables.len()));
+    }
+    if !document.table_issues.is_empty() {
+        parsed.insert("table_issues".into(), json!(document.table_issues));
+    }
+    Ok(FileText {
+        text,
+        fields: parsed,
+        table_chunks: table_chunks(tables),
+    })
 }
 
 pub(crate) fn parsed_text(parsed: &Map<String, Value>) -> String {
@@ -133,7 +171,7 @@ impl SeamEmbedOutcome {
 
 #[derive(Debug, Clone)]
 pub(crate) struct EnrichmentTelemetry {
-    pub ingest_status: lattice_knowledge::IngestStatus,
+    pub ingest_status: lattice_store_api::graph::IngestStatus,
     pub embedding_mode: String,
     pub semantic: bool,
     pub degraded_reasons: Vec<String>,
@@ -235,11 +273,11 @@ pub(crate) fn build_enrichment_telemetry(
     .to_string();
 
     let ingest_status = if reindex_required {
-        lattice_knowledge::IngestStatus::ReindexRequired
+        lattice_store_api::graph::IngestStatus::ReindexRequired
     } else if !degraded_reasons.is_empty() || !written_vectors {
-        lattice_knowledge::IngestStatus::Partial
+        lattice_store_api::graph::IngestStatus::Partial
     } else {
-        lattice_knowledge::IngestStatus::Complete
+        lattice_store_api::graph::IngestStatus::Complete
     };
 
     EnrichmentTelemetry {

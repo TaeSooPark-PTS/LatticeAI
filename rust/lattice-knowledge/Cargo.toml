@@ -1,5 +1,5 @@
 [package]
-description = "Knowledge graph storage, entity resolution and temporal history"
+description = "Extraction, taught tasks and scenarios over the knowledge graph, without storage"
 name = "lattice-knowledge"
 version.workspace = true
 edition.workspace = true
@@ -8,16 +8,17 @@ publish.workspace = true
 
 [dependencies]
 lattice-base = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-text = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
-rusqlite = { workspace = true, features = ["functions", "hooks"] }
-tokio = { workspace = true }
 fancy-regex = { workspace = true }
 icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
 
 [dev-dependencies]
 lattice-egress = { workspace = true }
 tempfile = { workspace = true }
+tokio = { workspace = true }
 axum = { workspace = true }
 
 [lints.clippy]

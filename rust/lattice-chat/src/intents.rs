@@ -8,7 +8,7 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_base::messages;
 use lattice_base::messages::LANGUAGE_HEADER;
 use lattice_base::pyjson::OrderedMap;
-use lattice_knowledge::graph_write::types::{IngestionRecord, SuppliedVector};
+use lattice_store_api::graph::{IngestionRecord, SuppliedVector};
 use lattice_text::parse::inference::{infer_file_target, infer_project_manifest};
 use serde_json::{json, Map, Value};
 
@@ -159,7 +159,7 @@ pub async fn clear(
             let mut metadata = Map::new();
             metadata.insert("command".into(), json!(command));
             metadata.insert("scope".into(), json!(clear_scope));
-            let request = lattice_knowledge::graph_write::types::IngestEventRequest {
+            let request = lattice_store_api::graph::IngestEventRequest {
                 event_type: "ClearEvent".into(),
                 title: format!("{command} requested"),
                 user_email: effective_email.map(str::to_string),
@@ -393,7 +393,7 @@ pub(crate) async fn ingest_generated(
     let extracted = extracted.reply;
     let path = state.config.agent_root.join(rel_path);
     let source_uri = format!("workspace://{rel_path}");
-    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
+    let request = lattice_store_api::graph::IngestFileRequest {
         path,
         original_filename: Some(filename.clone()),
         uploader: effective_email.map(str::to_string),

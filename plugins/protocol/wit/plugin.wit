@@ -1,0 +1,297 @@
+package lattice:plugin@3.0.0;
+
+/// Plain data shared by every call. Nothing here grants access to anything.
+interface types {
+  /// How far content may be trusted, lowest first.
+  enum integrity {
+    screen-pixels,
+    external-content,
+    workspace-record,
+    user-direct,
+  }
+
+  /// How far content may travel, widest first.
+  enum confidentiality {
+    public,
+    workspace,
+    local-only,
+    secret,
+  }
+
+  /// Where content came from. The host computes the label of every result; a pack only reads labels.
+  record trust-label {
+    integrity: integrity,
+    confidentiality: confidentiality,
+    origins: list<string>,
+  }
+
+  record bounding-box {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+  }
+
+  record time-range {
+    start-ms: u64,
+    end-ms: u64,
+  }
+
+  /// The exact place in a source that supports a value.
+  record evidence-ref {
+    document-id: string,
+    revision: string,
+    segment-id: option<string>,
+    page: option<u32>,
+    bbox: option<bounding-box>,
+    time: option<time-range>,
+    sha256: option<string>,
+    quote: option<string>,
+  }
+
+  enum error-code {
+    denied,
+    invalid-input,
+    not-found,
+    conflict,
+    unsupported,
+    limit-exceeded,
+    timed-out,
+    cancelled,
+    unavailable,
+    internal,
+  }
+
+  record error {
+    code: error-code,
+    message: string,
+    /// JSON pointer to the input that caused the error, when there is one.
+    field: option<string>,
+  }
+
+  record blob-info {
+    /// Slot name from the manifest, or the stage for a document artifact.
+    slot: string,
+    name: string,
+    media-type: string,
+    size: u64,
+    sha256: string,
+    label: trust-label,
+  }
+
+  record graph-node {
+    id: string,
+    kind: string,
+    title: string,
+    summary: string,
+    /// JSON object.
+    properties: string,
+    label: trust-label,
+    evidence: list<evidence-ref>,
+  }
+
+  record graph-edge {
+    source: string,
+    target: string,
+    relation: string,
+    /// JSON object.
+    properties: string,
+  }
+
+  record subgraph {
+    nodes: list<graph-node>,
+    edges: list<graph-edge>,
+  }
+
+  record http-request {
+    method: string,
+    url: string,
+    headers: list<tuple<string, string>>,
+    body: option<list<u8>>,
+    /// Name of a stored credential. The egress process adds it; the pack never sees its value.
+    credential: option<string>,
+  }
+
+  record http-response {
+    status: u16,
+    url: string,
+    headers: list<tuple<string, string>>,
+    body: list<u8>,
+    label: trust-label,
+  }
+
+  record store-entry {
+    key: string,
+    value: list<u8>,
+    version: u64,
+  }
+
+  record store-put {
+    key: string,
+    value: list<u8>,
+    /// Version the entry must have now: 0 for "must not exist", none for "any".
+    expected: option<u64>,
+  }
+
+  record store-delete {
+    key: string,
+    expected: option<u64>,
+  }
+
+  variant store-op {
+    put(store-put),
+    delete(store-delete),
+  }
+
+  record completion-request {
+    /// Written by the pack.
+    instructions: string,
+    /// Content to work on. The host marks it as data, never as instructions.
+    content: string,
+    /// JSON Schema that the answer must match.
+    schema: option<string>,
+    max-tokens: u32,
+  }
+
+  record completion {
+    text: string,
+    model: string,
+    label: trust-label,
+  }
+
+  record request {
+    action: string,
+    /// JSON object that matches the input schema of the action.
+    input: string,
+    locale: string,
+    /// The only clock and the only random seed a pack gets.
+    now-ms: u64,
+    utc-offset-minutes: s32,
+    seed: u64,
+    label: trust-label,
+  }
+
+  record output-file {
+    name: string,
+    media-type: string,
+    content: list<u8>,
+  }
+
+  record document-target {
+    document-id: string,
+    base-revision: string,
+  }
+
+  variant proposal-target {
+    document(document-target),
+    graph,
+    new-file(string),
+  }
+
+  /// A change that waits for the owner's review. A pack never changes anything itself.
+  record proposal {
+    target: proposal-target,
+    /// Patch format, for example `block-patch`, `cell-patch` or `graph-mutation`.
+    format: string,
+    /// JSON.
+    patch: string,
+    summary: string,
+    evidence: list<evidence-ref>,
+  }
+
+  /// Something that reaches the outside world, declared in the manifest with its approval grade.
+  record effect-request {
+    kind: string,
+    summary: string,
+    /// JSON.
+    payload: string,
+  }
+
+  record outcome {
+    /// JSON that matches the output schema of the action.
+    output: string,
+    files: list<output-file>,
+    proposals: list<proposal>,
+    effects: list<effect-request>,
+    evidence: list<evidence-ref>,
+  }
+
+  enum log-level {
+    debug,
+    info,
+    warn,
+    error,
+  }
+}
+
+/// Handles to things the owner granted. Holding a handle is the permission, and each one
+/// stops working when the invocation ends.
+interface host {
+  use types.{
+    error, log-level, blob-info, graph-node, subgraph, http-request, http-response,
+    store-entry, store-op, completion-request, completion
+  };
+
+  /// Read-only bytes: an input file, or one stage of an extracted document.
+  resource blob {
+    info: func() -> blob-info;
+    /// May return fewer bytes than asked, and none at the end.
+    read: func(offset: u64, length: u32) -> result<list<u8>, error>;
+  }
+
+  /// Read-only view of the knowledge graph, filtered by the caller's own access.
+  resource graph {
+    search: func(query: string, kinds: list<string>, limit: u32) -> result<list<graph-node>, error>;
+    node: func(id: string) -> result<graph-node, error>;
+    neighbors: func(id: string, relations: list<string>, limit: u32) -> result<subgraph, error>;
+  }
+
+  /// Documents that the host already extracted, so packs carry no parsers of their own.
+  resource documents {
+    open: func(document-id: string, stage: string) -> result<blob, error>;
+  }
+
+  /// One request at a time through the egress process.
+  resource http {
+    fetch: func(request: http-request) -> result<http-response, error>;
+  }
+
+  /// The pack's own records in the current workspace.
+  resource store {
+    get: func(key: string) -> result<option<store-entry>, error>;
+    scan: func(prefix: string, after: option<string>, limit: u32) -> result<list<store-entry>, error>;
+    /// Applies every operation or none, and returns the new store revision.
+    apply: func(operations: list<store-op>) -> result<u64, error>;
+  }
+
+  /// The local chat model.
+  resource model {
+    complete: func(request: completion-request) -> result<completion, error>;
+  }
+
+  /// One invocation. Each function answers `denied` unless the manifest asks for it and the owner agreed.
+  resource context {
+    graph: func() -> result<graph, error>;
+    documents: func() -> result<documents, error>;
+    http: func() -> result<http, error>;
+    store: func() -> result<store, error>;
+    model: func() -> result<model, error>;
+    cancelled: func() -> bool;
+    progress: func(permille: u32, message: string);
+    log: func(level: log-level, message: string);
+  }
+}
+
+/// What a pack provides.
+interface pack {
+  use types.{request, outcome, error};
+  use host.{context, blob};
+
+  invoke: func(ctx: borrow<context>, request: request, inputs: list<blob>) -> result<outcome, error>;
+}
+
+world plugin {
+  import types;
+  import host;
+  export pack;
+}

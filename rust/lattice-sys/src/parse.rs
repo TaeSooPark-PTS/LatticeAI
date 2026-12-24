@@ -215,3 +215,44 @@ pub fn usable_gpus(mut devices: Vec<GpuDevice>) -> Vec<GpuDevice> {
     devices.dedup_by(|a, b| a.name == b.name && a.dedicated_bytes == b.dedicated_bytes);
     devices
 }
+
+/// Thermal states from cool to critical, in the words of [`crate::PowerFacts::thermal_state`].
+pub const THERMAL_STATES: [&str; 4] = ["nominal", "fair", "serious", "critical"];
+
+/// Index into [`THERMAL_STATES`] for one thermal zone, in thousandths of a degree.
+///
+/// A zone without a passive, hot or critical limit says nothing about throttling.
+pub fn thermal_level(temperature: i64, trips: &[(String, i64)]) -> Option<usize> {
+    const NEAR_SHUTDOWN: i64 = 3_000;
+    const NEAR_THROTTLE: i64 = 5_000;
+    let lowest = |kinds: &[&str]| {
+        trips
+            .iter()
+            .filter(|(kind, limit)| kinds.contains(&kind.as_str()) && *limit > 0)
+            .map(|(_, limit)| *limit)
+            .min()
+    };
+    let shutdown = lowest(&["hot", "critical"]);
+    let throttle = lowest(&["passive"]);
+    if temperature <= 0 || (shutdown.is_none() && throttle.is_none()) {
+        return None;
+    }
+    Some(
+        if shutdown.is_some_and(|limit| temperature >= limit - NEAR_SHUTDOWN) {
+            3
+        } else if throttle.is_some_and(|limit| temperature >= limit) {
+            2
+        } else if throttle.is_some_and(|limit| temperature >= limit - NEAR_THROTTLE) {
+            1
+        } else {
+            0
+        },
+    )
+}
+
+/// Whether a kernel device message is about a power supply or a thermal zone.
+pub fn is_power_uevent(message: &[u8]) -> bool {
+    message.split(|byte| *byte == 0).any(|field| {
+        field == b"SUBSYSTEM=power_supply".as_slice() || field == b"SUBSYSTEM=thermal".as_slice()
+    })
+}

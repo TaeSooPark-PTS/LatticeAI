@@ -451,45 +451,49 @@ async fn run(
 
     let (sender, receiver) = mpsc::channel::<String>(256);
     let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    lattice_base::resource::tasks::spawn("agent.loop_stream", async move {
-        let payload = match drive(
-            &state,
-            &body,
-            &request,
-            exec,
-            Some((sender.clone(), dropped)),
-        )
-        .await
-        {
-            Outcome::Finished(ctx, audit, workspace) => {
-                let deps = state.deps_for(&body);
-                finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
+    lattice_base::resource::tasks::spawn(
+        "agent.loop_stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let payload = match drive(
+                &state,
+                &body,
+                &request,
+                exec,
+                Some((sender.clone(), dropped)),
+            )
+            .await
+            {
+                Outcome::Finished(ctx, audit, workspace) => {
+                    let deps = state.deps_for(&body);
+                    finish_payload(&ctx, &body, &workspace, &deps.file_create_actions, &audit)
+                }
+                Outcome::Paused(mut ctx, requirements) => {
+                    let response = pause(&state, &body, &mut ctx, &requirements);
+                    body_json(response).await
+                }
+                Outcome::Unreachable(detail, summary) => json!({"error": detail, "loop": summary}),
+                Outcome::Denied(_status, detail) => json!({"error": detail}),
+            };
+            let answer = payload
+                .get("response")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            for frame in [
+                json!({"chunk": answer, "agent": payload.clone()}),
+                json!({"chunk": "", "agent": payload}),
+            ] {
+                let _ = sender
+                    .send(format!(
+                        "data: {}\n\n",
+                        serde_json::to_string(&frame).unwrap_or_default()
+                    ))
+                    .await;
             }
-            Outcome::Paused(mut ctx, requirements) => {
-                let response = pause(&state, &body, &mut ctx, &requirements);
-                body_json(response).await
-            }
-            Outcome::Unreachable(detail, summary) => json!({"error": detail, "loop": summary}),
-            Outcome::Denied(_status, detail) => json!({"error": detail}),
-        };
-        let answer = payload
-            .get("response")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        for frame in [
-            json!({"chunk": answer, "agent": payload.clone()}),
-            json!({"chunk": "", "agent": payload}),
-        ] {
-            let _ = sender
-                .send(format!(
-                    "data: {}\n\n",
-                    serde_json::to_string(&frame).unwrap_or_default()
-                ))
-                .await;
-        }
-        let _ = sender.send("data: [DONE]\n\n".to_string()).await;
-    });
+            let _ = sender.send("data: [DONE]\n\n".to_string()).await;
+        },
+    );
 
     Response::builder()
         .header(header::CONTENT_TYPE, "text/event-stream")

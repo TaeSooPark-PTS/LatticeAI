@@ -28,11 +28,11 @@ pub(super) fn expansion(
         request
             .viewer
             .as_ref()
-            .map(|_| lattice_knowledge::DEFAULT_WORKSPACE_ID)
+            .map(|_| lattice_graph_store::DEFAULT_WORKSPACE_ID)
     });
-    let allowed = lattice_knowledge::workspace_scope(workspace, request.viewer.as_deref());
+    let allowed = lattice_graph_store::workspace_scope(workspace, request.viewer.as_deref());
     let (predicate, mut args) =
-        lattice_knowledge::workspace_membership_sql(allowed.as_ref(), false)
+        lattice_graph_store::workspace_membership_sql(allowed.as_ref(), false)
             .unwrap_or_else(|| ("1".into(), vec![]));
     let marks = vec!["?"; seeds.len()].join(",");
     args.extend(seeds.iter().chain(&seeds).map(|s| s.to_string()));

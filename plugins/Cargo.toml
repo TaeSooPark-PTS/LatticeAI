@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = ["protocol", "sdk", "tools/pack", "tools/rogue/pack", "wasm/*/pack", "native/*/pack"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+protocol = { package = "lattice-plugin-protocol", path = "protocol" }
+lattice-pack-sdk = { path = "sdk" }
+lattice-pack-tool = { path = "tools/pack" }
+base64 = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "=0.11.3"
+wit-bindgen = { version = "=0.64.1", default-features = false, features = ["macros", "realloc"] }
+wit-component = "=0.264.0"
+wasmtime = { version = "=51.0.2", default-features = false, features = ["component-model", "cranelift", "runtime", "std"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+debug = "line-tables-only"
+
+[profile.wasm]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+print_stdout = "warn"

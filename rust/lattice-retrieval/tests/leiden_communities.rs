@@ -4,13 +4,13 @@ use std::time::Instant;
 
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_base::store::{RuntimeConfig, Store};
-use lattice_knowledge::graph_write::types::IngestContentRequest;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_search::communities::{
     communities_for, compute, hierarchy, leiden, load_input, load_persisted, modularity,
     persist_communities, WeightedGraph,
 };
 use lattice_search::state::shared::BrainState;
+use lattice_store_api::graph::IngestContentRequest;
 use reqwest::{Client, StatusCode};
 use serde_json::{json, Value};
 

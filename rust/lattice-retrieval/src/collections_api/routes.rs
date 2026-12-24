@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use lattice_auth::Identity;
-use lattice_knowledge::viewer_scope::{normalize_viewer, workspace_entries};
+use lattice_graph_store::viewer_scope::{normalize_viewer, workspace_entries};
 use serde_json::json;
 
 use super::run::{self, Acknowledgement, CompletedRun};
@@ -103,7 +103,7 @@ async fn create(
     let saved = state
         .require_graph()?
         .write(move |txn| {
-            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_graph_store::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::create(txn, owner, input, crate::routes::naive_local_now())
         })
         .await
@@ -123,7 +123,7 @@ async fn update(
     match state
         .require_graph()?
         .write(move |txn| {
-            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_graph_store::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::update(txn, &owner, &id, input, crate::routes::naive_local_now())
         })
         .await
@@ -144,7 +144,7 @@ async fn delete(
     let removed = state
         .require_graph()?
         .write(move |txn| {
-            lattice_knowledge::graph_write::schema::ensure_saved_collections_schema(txn)?;
+            lattice_graph_store::graph_write::schema::ensure_saved_collections_schema(txn)?;
             store::delete(txn, &owner, &id)
         })
         .await

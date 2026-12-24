@@ -67,57 +67,61 @@ pub(super) async fn run_stream(
     let mut rx_bus = state.events_tx.subscribe();
     let store = state.store.clone();
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
-    lattice_base::resource::tasks::spawn("workflow.stream", async move {
-        let initial = serde_json::to_string(&run).unwrap_or_else(|_| "{}".into());
-        let _ = tx
-            .send(Ok(Bytes::from(format!(
-                "event: snapshot\ndata: {initial}\n\n"
-            ))))
-            .await;
-        let current_status = run
-            .get("status")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        if TERMINAL_STATUSES.contains(&current_status.as_str()) {
-            return;
-        }
-        let mut poll_tick = tokio::time::interval(Duration::from_millis(250));
-        let mut last_rendered = initial;
-        loop {
-            tokio::select! {
-                _ = poll_tick.tick() => {
-                    if let Ok(latest) = store.get_workflow_run(&run_id, &workspace) {
-                        let text = serde_json::to_string(&latest).unwrap_or_else(|_| "{}".into());
-                        if text != last_rendered {
-                            last_rendered = text.clone();
-                            if tx.send(Ok(Bytes::from(format!("event: update\ndata: {text}\n\n")))).await.is_err() {
+    lattice_base::resource::tasks::spawn_service(
+        "workflow.stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let initial = serde_json::to_string(&run).unwrap_or_else(|_| "{}".into());
+            let _ = tx
+                .send(Ok(Bytes::from(format!(
+                    "event: snapshot\ndata: {initial}\n\n"
+                ))))
+                .await;
+            let current_status = run
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if TERMINAL_STATUSES.contains(&current_status.as_str()) {
+                return;
+            }
+            let mut poll_tick = tokio::time::interval(Duration::from_millis(250));
+            let mut last_rendered = initial;
+            loop {
+                tokio::select! {
+                    _ = poll_tick.tick() => {
+                        if let Ok(latest) = store.get_workflow_run(&run_id, &workspace) {
+                            let text = serde_json::to_string(&latest).unwrap_or_else(|_| "{}".into());
+                            if text != last_rendered {
+                                last_rendered = text.clone();
+                                if tx.send(Ok(Bytes::from(format!("event: update\ndata: {text}\n\n")))).await.is_err() {
+                                    break;
+                                }
+                            }
+                            let st = latest.get("status").and_then(Value::as_str).unwrap_or("");
+                            if TERMINAL_STATUSES.contains(&st) {
                                 break;
                             }
                         }
-                        let st = latest.get("status").and_then(Value::as_str).unwrap_or("");
-                        if TERMINAL_STATUSES.contains(&st) {
-                            break;
-                        }
                     }
-                }
-                recv = rx_bus.recv() => {
-                    if let Ok(ev) = recv {
-                        if ev.run_id != run_id {
-                            continue;
-                        }
-                        let text = serde_json::to_string(&ev.payload).unwrap_or_else(|_| "{}".into());
-                        if tx.send(Ok(Bytes::from(format!("event: update\ndata: {text}\n\n")))).await.is_err() {
-                            break;
-                        }
-                        if TERMINAL_STATUSES.contains(&ev.status.as_str()) {
-                            break;
+                    recv = rx_bus.recv() => {
+                        if let Ok(ev) = recv {
+                            if ev.run_id != run_id {
+                                continue;
+                            }
+                            let text = serde_json::to_string(&ev.payload).unwrap_or_else(|_| "{}".into());
+                            if tx.send(Ok(Bytes::from(format!("event: update\ndata: {text}\n\n")))).await.is_err() {
+                                break;
+                            }
+                            if TERMINAL_STATUSES.contains(&ev.status.as_str()) {
+                                break;
+                            }
                         }
                     }
                 }
             }
-        }
-    });
+        },
+    );
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")

@@ -539,7 +539,7 @@ pub(super) async fn upload_document(
         super::enrich::unwrap_upload_with_visibility(&headers, &body);
     let mime = super::enrich::mime_hint(&filename);
     let needs_parse = super::enrich::needs_parse(&filename, &bytes);
-    let mut parsed = if needs_parse {
+    let document = if needs_parse {
         match super::enrich::parse_document(state.seam(), &filename, &bytes).await {
             Ok(parsed) => parsed,
             Err(error) => {
@@ -558,6 +558,13 @@ pub(super) async fn upload_document(
         }
     } else {
         None
+    };
+    let (mut parsed, tables) = match document {
+        Some(document) => (
+            Some(document.fields),
+            (document.blocks, document.table_issues),
+        ),
+        None => (None, (Vec::new(), Vec::new())),
     };
     if let Some(recognize) = state.scan_recognizer {
         super::scans::enrich(&mut parsed, &bytes, recognize).await;
@@ -608,13 +615,17 @@ pub(super) async fn upload_document(
             }
         }
     }
-    let structure_plan = lattice_ingest_pipeline::document_structure::extract_document_structure(
-        &filename,
-        mime.as_deref().unwrap_or(""),
-        &text,
-        &extracted_map,
-        state.ocr_provider(),
-    );
+    let mut structure_plan =
+        lattice_ingest_pipeline::document_structure::extract_document_structure(
+            &filename,
+            mime.as_deref().unwrap_or(""),
+            &text,
+            &extracted_map,
+            state.ocr_provider(),
+        );
+    if !tables.0.is_empty() || !tables.1.is_empty() {
+        structure_plan.adopt_tables(&tables.0, &tables.1);
+    }
     let mut receipt = serde_json::Map::new();
     for key in [
         "truncated",
@@ -624,6 +635,7 @@ pub(super) async fn upload_document(
         "section_count",
         "page_count",
         "table_count",
+        "table_issues",
         "expanded_bytes",
     ] {
         if let Some(value) = structure_plan.structure.get(key) {
@@ -680,11 +692,9 @@ pub(super) async fn upload_document(
     let chunks_for_overlay = chunks.clone();
     let (overlay_owner, overlay_workspace) = (owner.clone(), workspace_id.clone());
     let overlay_visibility = upload_visibility.clone();
-    let request = lattice_knowledge::graph_write::types::IngestFileRequest {
+    let request = lattice_store_api::graph::IngestFileRequest {
         path: tmp.clone(),
-        source_uri: Some(lattice_knowledge::graph_write::identity::upload_source_uri(
-            &filename,
-        )),
+        source_uri: Some(lattice_graph_store::graph_write::identity::upload_source_uri(&filename)),
         original_filename: Some(filename),
         owner,
         workspace_id,

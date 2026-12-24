@@ -19,7 +19,7 @@ const PRUNE_ABOVE: usize = 1024;
 /// How generated text reaches a reader, from least to most restrictive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum PublicationMode {
-    /// Every token is published as it arrives.
+    /// Tokens are published as they arrive. Sentences with numbers are published whole.
     #[default]
     TokenStreaming,
     /// Whole sentences are checked, then published.
@@ -155,7 +155,7 @@ impl PublicationGate {
     pub fn workspace_scope(workspace_id: Option<&str>) -> String {
         let id = workspace_id
             .filter(|id| !id.is_empty())
-            .unwrap_or(lattice_knowledge::DEFAULT_WORKSPACE_ID);
+            .unwrap_or(lattice_graph_store::DEFAULT_WORKSPACE_ID);
         format!("workspace:{id}")
     }
 

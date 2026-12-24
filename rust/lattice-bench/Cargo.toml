@@ -7,10 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+lattice-graph-store = { workspace = true }
 lattice-base = { workspace = true }
 lattice-egress = { workspace = true }
 lattice-search = { workspace = true, features = ["eval"] }
-lattice-knowledge = { workspace = true }
 lattice-harness-api = { workspace = true }
 
 lattice-text = { workspace = true }

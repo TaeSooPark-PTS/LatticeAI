@@ -104,7 +104,7 @@ fn the_scope_sql_covers_every_branch() {
     );
     assert_eq!(
         scoped(HistoryScope {
-            allowed_workspaces: Some(vec![lattice_knowledge::DEFAULT_WORKSPACE_ID.into()]),
+            allowed_workspaces: Some(vec![lattice_graph_store::DEFAULT_WORKSPACE_ID.into()]),
             ..Default::default()
         }),
         2,

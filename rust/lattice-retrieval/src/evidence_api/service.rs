@@ -195,7 +195,7 @@ fn read_node(
     let Some(allowed) = allowed_workspaces else {
         return Some(node);
     };
-    lattice_knowledge::filter_scoped_nodes(conn, vec![node], Some(allowed), false, |item| {
+    lattice_graph_store::filter_scoped_nodes(conn, vec![node], Some(allowed), false, |item| {
         item.get("id")
             .filter(|v| truthy(v))
             .map(py_str)

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
 use lattice_bench::{sentence, Lcg, BM25_QUERY};
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
-use lattice_knowledge::graph_write::GraphWriter;
 use lattice_search::bm25::{Bm25SidecarIndex, Bm25fParams};
 use lattice_search::service::Scope;
 use lattice_sys::{current_process_memory, ProcessMemorySample};
@@ -96,6 +96,7 @@ fn workload(documents: usize, cycle: u64) -> BenchResult<Value> {
             owner: Some("bench".into()),
             modified_at: Some("2026-12-04T00:00:00Z".into()),
             metadata: Default::default(),
+            table_chunks: Vec::new(),
         };
         let receipt =
             sync_document_incremental(&writer, &request, &contract, |texts: &[String]| {

@@ -77,7 +77,7 @@ const PERMISSION_URLS: &[(&str, &str)] = &[
 pub struct SetupState {
     pub auth: Arc<AuthState>,
     pub demo: Option<DemoStore>,
-    pub graph: Option<lattice_knowledge::graph_write::GraphWriter>,
+    pub graph: Option<lattice_graph_store::graph_write::GraphWriter>,
     pub pipeline_available: bool,
     pub data_dir: PathBuf,
     pub worker: Option<WorkerSeamClient>,

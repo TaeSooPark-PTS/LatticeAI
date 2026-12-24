@@ -100,11 +100,11 @@ fn the_cache_evicts_the_least_recently_used_graph() {
 fn a_busy_graph_does_not_block_another_database() {
     let graphs = std::sync::Arc::new(GraphCache::new(4));
     let busy = graphs.checkout(&key("busy")).entry;
-    let _held = busy.lock();
+    let _held = busy.write();
     let other = std::sync::Arc::clone(&graphs);
     let reader = std::thread::spawn(move || {
         let entry = other.checkout(&key("idle")).entry;
-        let guard = entry.lock();
+        let guard = entry.write();
         guard.is_none()
     });
     assert!(reader.join().unwrap());

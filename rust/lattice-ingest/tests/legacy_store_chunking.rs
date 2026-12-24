@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::Store;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest_pipeline::{sync_document_incremental, IncrementalSyncRequest};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use rusqlite::Connection;
 use serde_json::{json, Map};
 
@@ -42,6 +42,7 @@ fn request(text: &str, at: &str) -> IncrementalSyncRequest {
         owner: Some("owner@local".into()),
         modified_at: Some(at.into()),
         metadata: Map::new(),
+        table_chunks: Vec::new(),
     }
 }
 

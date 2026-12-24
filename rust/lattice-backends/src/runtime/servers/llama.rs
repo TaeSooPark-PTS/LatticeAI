@@ -24,6 +24,7 @@ use crate::runtime::llama_server::{
     LOG_CAP_BYTES,
 };
 use crate::runtime::providers::EnvLookup;
+use lattice_base::resource::{DraftGain, EcoScheduler};
 use lattice_model_manifest as manifest;
 
 pub const LABEL: &str = "llamacpp";
@@ -245,6 +246,12 @@ fn apply_env_overrides(plan: &mut LlamaServerPlan, env: EnvLookup<'_>) {
         plan.n_cpu_moe = Some(moe);
     }
     plan.speculative = resolve_speculative(plan.speculative.take(), env);
+}
+
+/// Whether the power state and the free memory leave room for a draft model beside the main one.
+/// Nothing has measured this pair yet, so on battery the draft stays off.
+pub(crate) fn drafting_pays() -> bool {
+    EcoScheduler::process().draft_ok(DraftGain::default())
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -491,7 +498,7 @@ impl ServerManager {
         self.remember_engine(&binary.facts);
         let cache = self.mmproj_cache();
         let engine = LaunchEngine {
-            supports_dflash2: binary.facts.supports_dflash2,
+            supports_dflash2: binary.facts.supports_dflash2 && drafting_pays(),
             build: &binary.facts.build,
             mmproj_cache: cache.as_ref(),
         };

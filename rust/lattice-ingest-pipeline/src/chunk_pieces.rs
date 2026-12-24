@@ -1,7 +1,7 @@
-use lattice_knowledge::graph_write::chunk_parents::{
+use lattice_graph_store::graph_write::chunk_parents::{
     chunk_index_text, CONTEXT_PREFIX_FIELD, PARENT_INDEX_FIELD,
 };
-use lattice_knowledge::graph_write::types::{ChunkParentPiece, ChunkPiece};
+use lattice_store_api::graph::{ChunkParentPiece, ChunkPiece};
 use serde_json::{json, Map, Value};
 
 use crate::chunk::{

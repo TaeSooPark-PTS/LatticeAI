@@ -1,0 +1,6 @@
+{
+  "action": "count",
+  "input": {},
+  "files": [{ "slot": "document", "path": "note.txt", "media_type": "text/plain" }],
+  "expect": { "output": { "words": 5, "characters": 17, "lines": 2 } }
+}

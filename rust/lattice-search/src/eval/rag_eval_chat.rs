@@ -366,6 +366,7 @@ fn query_vector(
             model_id: vectors.model_id.clone(),
             vector: vectors.query(query_id)?.clone(),
             is_hash_fallback: false,
+            fresh: Vec::new(),
         })),
         _ => Ok(None),
     }

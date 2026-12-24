@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_base::store::CoreError;
+use lattice_graph_store::read::NodeRow;
 use lattice_harness_api::{HarnessError, HarnessResult};
-use lattice_knowledge::read::NodeRow;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 
 #[derive(Clone)]

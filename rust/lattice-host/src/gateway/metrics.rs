@@ -274,6 +274,9 @@ async fn observe(
         .headers()
         .get(header::UPGRADE)
         .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    if !request.method().is_safe() {
+        lattice_base::resource::tasks::TaskRegistry::process().touch();
+    }
     let route = metrics.route(&request);
     let start = Instant::now();
     let mut response = next.run(request).await;
@@ -295,21 +298,25 @@ async fn observe(
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
         let (sink, stream) = lattice_chat::stream::frame_channel();
-        lattice_base::resource::tasks::spawn("host.metrics_stream", async move {
-            let _guard = guard;
-            loop {
-                let frame = tokio::select! {
-                    _ = sink.closed() => break,
-                    frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
-                };
-                let Some(Ok(frame)) = frame else { break };
-                if let Ok(data) = frame.into_data() {
-                    if !sink.send(data).await {
-                        break;
+        lattice_base::resource::tasks::spawn_service(
+            "host.metrics_stream",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let _guard = guard;
+                loop {
+                    let frame = tokio::select! {
+                        _ = sink.closed() => break,
+                        frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
+                    };
+                    let Some(Ok(frame)) = frame else { break };
+                    if let Ok(data) = frame.into_data() {
+                        if !sink.send(data).await {
+                            break;
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
         response = Response::from_parts(parts, Body::from_stream(stream));
     }
     response

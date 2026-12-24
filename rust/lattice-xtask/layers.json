@@ -9,6 +9,8 @@
     "lattice-code-grammar": { "layer": "L0", "enforce": true },
     "lattice-model-manifest": { "layer": "L0", "enforce": true },
     "lattice-text": { "layer": "L0", "enforce": true },
+    "lattice-store-api": { "layer": "L0", "enforce": true },
+    "lattice-graph-store": { "layer": "L1", "enforce": true },
     "lattice-knowledge": { "layer": "L1", "enforce": true },
     "lattice-auth": { "layer": "L1", "enforce": true },
     "lattice-egress": { "layer": "L1", "enforce": true },
@@ -35,6 +37,11 @@
     "lattice-xtask": { "layer": "Dev", "enforce": true }
   },
   "allow_dev": [
+    {
+      "from": "lattice-graph-store",
+      "to": "lattice-knowledge",
+      "reason": "store tests save and reload what the task and scenario logic produces"
+    },
     {
       "from": "lattice-knowledge",
       "to": "lattice-egress",

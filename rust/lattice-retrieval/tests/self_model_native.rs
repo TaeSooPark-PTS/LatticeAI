@@ -312,7 +312,7 @@ async fn resolving_a_contradiction_writes_the_validity_window() {
     let store =
         lattice_base::store::Store::open(&install.data_dir().join("knowledge_graph.sqlite"))
             .unwrap();
-    let writer = lattice_knowledge::graph_write::GraphWriter::open(
+    let writer = lattice_graph_store::graph_write::GraphWriter::open(
         std::sync::Arc::new(store),
         install.data_dir().join("knowledge_graph_blobs"),
     )

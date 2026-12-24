@@ -312,7 +312,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 fn system_local(utc_secs: i64) -> Option<Naive> {
-    let parts = lattice_knowledge::graph_write::clock::local_wall_parts(utc_secs)?;
+    let parts = lattice_graph_store::graph_write::clock::local_wall_parts(utc_secs)?;
     Some(Naive {
         year: parts.year,
         month: parts.month,

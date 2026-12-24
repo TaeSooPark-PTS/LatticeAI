@@ -1,5 +1,5 @@
 use lattice_control_core::delta::{
-    frame_bounds, frame_interval_ms, DeltaGate, Pace, Planes, Region, TILE,
+    frame_bounds, frame_interval_ms, DeltaGate, FrameRates, Pace, Planes, Region, TILE,
 };
 
 const W: usize = 256;
@@ -193,12 +193,16 @@ fn an_odd_frame_size_is_compared_to_its_last_pixel() {
 
 #[test]
 fn pacing_spends_nothing_when_idle_or_ambient_on_battery() {
-    assert_eq!(frame_interval_ms(Pace::Idle, false), None);
-    assert_eq!(frame_interval_ms(Pace::Ambient, true), None);
-    assert!(
-        frame_interval_ms(Pace::ActiveTracking, true)
-            > frame_interval_ms(Pace::ActiveTracking, false)
-    );
+    let rates = |ambient, region| FrameRates { ambient, region };
+    let (mains, battery, overheated) = (rates(5, 30), rates(0, 15), rates(0, 0));
+    assert_eq!(frame_interval_ms(Pace::Idle, mains), None);
+    assert_eq!(frame_interval_ms(Pace::Ambient, mains), Some(200));
+    assert_eq!(frame_interval_ms(Pace::Ambient, battery), None);
+    assert_eq!(frame_interval_ms(Pace::ActiveTracking, mains), Some(33));
+    assert_eq!(frame_interval_ms(Pace::ActiveTracking, battery), Some(66));
+    for pace in [Pace::Ambient, Pace::ActiveTracking, Pace::PostAction] {
+        assert_eq!(frame_interval_ms(pace, overheated), None);
+    }
     let (w, h) = frame_bounds(Pace::ActiveTracking).unwrap();
     let per_second = |px: f64, interval: f64| px * 1000.0 / interval;
     let full = per_second(3840.0 * 2160.0, 1000.0 / 60.0);

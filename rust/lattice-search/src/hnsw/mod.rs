@@ -1,23 +1,30 @@
 pub mod arena;
 mod cache;
+mod catch_up;
+mod fence;
 mod graph;
 mod links;
 mod rows;
 pub mod simd;
 pub mod snapshot;
 pub mod snapshot_v2;
+pub mod upkeep;
 mod visited;
 
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 mod external;
 
 use cache::{GraphCache, GraphKey};
 
+use lattice_graph_store::read_epoch;
+use lattice_store_api::epoch::GraphEpoch;
 use rusqlite::{Connection, OpenFlags};
 
+pub use fence::{query_fenced, FenceState, FencedCandidates};
 pub use graph::{
     level_for, NativeHnswGraph, EF_CONSTRUCTION, MAX_LEVEL, MAX_NEIGHBORS, MAX_NEIGHBORS_LAYER0,
 };
@@ -28,7 +35,10 @@ pub use snapshot::{
     SNAPSHOT_MAGIC, SNAPSHOT_VERSION,
 };
 
+/// Indexes up to this size are brought up to date by the reader itself.
+pub const INLINE_SYNC_ROWS: i64 = 2_000;
 const MAX_CACHED_GRAPHS: usize = 32;
+const COMPACT_AFTER: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HnswCacheStats {
     pub cache_hits: u64,
@@ -38,6 +48,7 @@ pub struct HnswCacheStats {
     pub snapshot_loads: u64,
     pub snapshot_saves: u64,
     pub snapshot_failures: u64,
+    pub catch_up_failures: u64,
 }
 
 static CACHE_HITS: AtomicU64 = AtomicU64::new(0);
@@ -47,6 +58,7 @@ static INCREMENTAL_SYNCS: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_LOADS: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_SAVES: AtomicU64 = AtomicU64::new(0);
 static SNAPSHOT_FAILURES: AtomicU64 = AtomicU64::new(0);
+static CATCH_UP_FAILURES: AtomicU64 = AtomicU64::new(0);
 
 pub fn cache_stats() -> HnswCacheStats {
     HnswCacheStats {
@@ -57,6 +69,7 @@ pub fn cache_stats() -> HnswCacheStats {
         snapshot_loads: SNAPSHOT_LOADS.load(Ordering::Relaxed),
         snapshot_saves: SNAPSHOT_SAVES.load(Ordering::Relaxed),
         snapshot_failures: SNAPSHOT_FAILURES.load(Ordering::Relaxed),
+        catch_up_failures: CATCH_UP_FAILURES.load(Ordering::Relaxed),
     }
 }
 
@@ -101,13 +114,14 @@ pub fn decode_f32_blob(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
 type Watermark = (i64, String, i64);
 
 struct CachedGraph {
-    monitor: Connection,
+    monitor: Mutex<Connection>,
     version: Option<i64>,
     watermark: Option<Watermark>,
+    /// The commit position the graph is known to have applied.
+    applied: Option<GraphEpoch>,
     tail_rowid: i64,
     restored_watermark: Option<String>,
     dirty: usize,
-    last_query: std::time::Instant,
     graph: NativeHnswGraph,
 }
 
@@ -120,6 +134,10 @@ enum Refresh {
 }
 
 static NATIVE_CACHE: OnceLock<GraphCache> = OnceLock::new();
+
+/// Tests that rely on their graph staying cached read this. A test that empties the cache writes it.
+#[cfg(test)]
+pub(crate) static CACHE_USERS: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 fn cache() -> &'static GraphCache {
     NATIVE_CACHE.get_or_init(|| GraphCache::new(MAX_CACHED_GRAPHS))
@@ -161,51 +179,88 @@ fn open_cached(path: &Path, model_id: &str, dim: usize) -> Result<CachedGraph, S
         }
     }
     Ok(CachedGraph {
-        monitor,
+        monitor: Mutex::new(monitor),
         version: None,
         watermark: None,
+        applied: None,
         tail_rowid: 0,
         dirty: 0,
-        last_query: std::time::Instant::now(),
         restored_watermark,
-
         graph,
     })
 }
 
 fn persist(path: &Path, model: &str, cached: &mut CachedGraph, token: &str) {
-    if !snapshots_enabled() || cached.dirty == 0 {
-        return;
-    }
-    match external::save(path, model, &cached.graph, token) {
-        Ok(()) => {
-            cached.dirty = 0;
-            bump(&SNAPSHOT_SAVES)
-        }
-        Err(_) => bump(&SNAPSHOT_FAILURES),
+    if store_snapshot(path, model, cached, token) {
+        cached.dirty = 0;
     }
 }
 
+/// Whether the changes since the last snapshot are now on disk.
+fn store_snapshot(path: &Path, model: &str, cached: &CachedGraph, token: &str) -> bool {
+    if !snapshots_enabled() || cached.dirty == 0 {
+        return false;
+    }
+    let saved = external::save(path, model, &cached.graph, token).is_ok();
+    bump(if saved {
+        &SNAPSHOT_SAVES
+    } else {
+        &SNAPSHOT_FAILURES
+    });
+    saved
+}
+
+/// Names the stored state a snapshot was taken from. Two lineages never share a token.
+fn state_token(watermark: &Watermark, epoch: Option<&GraphEpoch>) -> String {
+    let mark = watermark_token(watermark);
+    match epoch {
+        Some(epoch) => format!("{mark}|{:032x}", u128::from_be_bytes(epoch.lineage)),
+        None => mark,
+    }
+}
+
+/// Rebuilds the graphs that nobody queried for a minute and that hold too many dead nodes.
 pub fn compact_idle() {
     for (_, entry) in cache().entries() {
-        let Ok(mut guard) = entry.graph.try_lock() else {
+        if !entry.idle_for(COMPACT_AFTER) || entry.catching_up.swap(true, Ordering::AcqRel) {
+            continue;
+        }
+        let entry = catch_up::Running::new(entry);
+        let rebuilt = entry
+            .read()
+            .as_ref()
+            .filter(|cached| cached.graph.wants_rebuild())
+            .map(|cached| {
+                (
+                    cached.applied,
+                    cached.graph.slot_count(),
+                    cached.graph.compacted(),
+                )
+            });
+        let (Some((applied, slots, graph)), mut slot) = (rebuilt, entry.write()) else {
             continue;
         };
-        if let Some(cached) = guard.as_mut() {
-            if cached.last_query.elapsed().as_secs() >= 60 && cached.graph.wants_rebuild() {
-                cached.graph = cached.graph.compacted();
-                entry
-                    .bytes
-                    .store(cached.graph.heap_bytes(), Ordering::Relaxed);
-                cached.dirty = cached.dirty.max(1);
-            }
+        let unchanged = |cached: &&mut CachedGraph| {
+            cached.applied == applied && cached.graph.slot_count() == slots
+        };
+        if let Some(cached) = slot.as_mut().filter(unchanged) {
+            cached.graph = graph;
+            cached.dirty = cached.dirty.max(1);
+            entry
+                .bytes
+                .store(cached.graph.heap_bytes(), Ordering::Relaxed);
         }
     }
 }
+
 pub fn flush_dirty() {
     for ((path, model, _), entry) in cache().entries() {
-        if let Some(cached) = entry.lock().as_mut() {
-            if let Some(mark) = cached.watermark.as_ref().map(watermark_token) {
+        if let Some(cached) = entry.write().as_mut() {
+            if let Some(mark) = cached
+                .watermark
+                .as_ref()
+                .map(|mark| state_token(mark, cached.applied.as_ref()))
+            {
                 if cached.graph.wants_rebuild() {
                     cached.graph = cached.graph.compacted();
                     cached.dirty = cached.dirty.max(1);
@@ -222,27 +277,32 @@ fn refresh(
     dim: usize,
     cached: &mut CachedGraph,
 ) -> Result<Refresh, String> {
-    let version: i64 = cached
+    let monitor = cached
         .monitor
+        .get_mut()
+        .unwrap_or_else(PoisonError::into_inner);
+    let version: i64 = monitor
         .query_row("PRAGMA data_version", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
     if cached.version == Some(version) {
         bump(&CACHE_HITS);
         return Ok(Refresh::Unchanged);
     }
-    let read = cached
-        .monitor
-        .unchecked_transaction()
-        .map_err(|e| e.to_string())?;
+    let read = monitor.unchecked_transaction().map_err(|e| e.to_string())?;
+    let epoch = read_epoch(&read).map_err(|e| e.to_string())?;
+    if epoch.map(|epoch| epoch.lineage) != cached.applied.map(|epoch| epoch.lineage) {
+        cached.watermark = None;
+    }
     let (watermark, tail_rowid) =
         watermark_with_tail(&read, model_id, dim).map_err(|e| e.to_string())?;
     if cached.watermark.as_ref() == Some(&watermark) {
         cached.tail_rowid = tail_rowid;
+        cached.applied = epoch;
         cached.version = Some(version);
         bump(&CACHE_HITS);
         return Ok(Refresh::Unchanged);
     }
-    let token = watermark_token(&watermark);
+    let token = state_token(&watermark, epoch.as_ref());
     let outcome = if cached.restored_watermark.take().as_deref() == Some(token.as_str()) {
         Refresh::Restored
     } else {
@@ -286,6 +346,7 @@ fn refresh(
         }
     };
     cached.watermark = Some(watermark);
+    cached.applied = epoch;
     cached.tail_rowid = tail_rowid;
     cached.version = Some(version);
     Ok(outcome)
@@ -305,6 +366,10 @@ pub fn query_native_hnsw(
         .path()
         .filter(|p| !p.is_empty() && conn.is_autocommit())
     else {
+        let rows = stored_rows(conn, model_id, dim, INLINE_SYNC_ROWS + 1)?;
+        if rows > INLINE_SYNC_ROWS {
+            return Err("a transaction or in-memory store of this size has no index".into());
+        }
         let mut graph = NativeHnswGraph::new(dim);
         sync_graph_with_conn(conn, model_id, dim, &mut graph).map_err(|e| e.to_string())?;
         return Ok((graph.query(query_vector, k), graph.active_len()));
@@ -314,14 +379,14 @@ pub fn query_native_hnsw(
     if checkout.miss {
         bump(&CACHE_MISSES);
     }
-    let mut slot = checkout.entry.lock();
+    checkout.entry.touch();
+    let mut slot = checkout.entry.write();
     if slot.is_none() {
         *slot = Some(open_cached(&key.0, model_id, dim)?);
     }
     let Some(cached) = slot.as_mut() else {
         return Err("native HNSW cache entry vanished".into());
     };
-    cached.last_query = std::time::Instant::now();
     if refresh(&key.0, model_id, dim, cached)? != Refresh::Unchanged {
         checkout
             .entry
@@ -332,6 +397,17 @@ pub fn query_native_hnsw(
         cached.graph.query(query_vector, k),
         cached.graph.active_len(),
     ))
+}
+
+/// How many vectors of a model are stored, counted up to `limit`.
+fn stored_rows(conn: &Connection, model_id: &str, dim: usize, limit: i64) -> Result<i64, String> {
+    conn.query_row(
+        "SELECT COUNT(*) FROM (SELECT 1 FROM vector_embeddings
+         WHERE embedding_model=?1 AND embedding_dim=?2 LIMIT ?3)",
+        rusqlite::params![model_id, dim as i64, limit],
+        |row| row.get(0),
+    )
+    .map_err(|error| error.to_string())
 }
 
 pub fn vector_watermark(

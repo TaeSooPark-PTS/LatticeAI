@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
-use lattice_knowledge::graph_write::schema::bootstrap;
+use lattice_graph_store::graph_write::schema::bootstrap;
 use lattice_search::hybrid::{hybrid_search, HybridOptions};
 use lattice_search::service::{vector_search, Scope};
 use lattice_search::service_hybrid::{service_hybrid_search, ServiceHybridOptions};

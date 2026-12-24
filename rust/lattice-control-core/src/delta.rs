@@ -33,14 +33,20 @@ pub fn frame_bounds(pace: Pace) -> Option<(u32, u32)> {
     }
 }
 
+/// Frames per second that the power state allows. A rate of 0 means that no frame may be taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameRates {
+    pub ambient: u32,
+    pub region: u32,
+}
+
 /// Milliseconds between frames, or `None` when no frame may be taken.
-pub fn frame_interval_ms(pace: Pace, on_battery: bool) -> Option<u32> {
-    match (pace, on_battery) {
-        (Pace::Idle, _) | (Pace::Ambient, true) => None,
-        (Pace::Ambient, false) => Some(200),
-        (Pace::ActiveTracking, false) => Some(33),
-        (Pace::ActiveTracking, true) => Some(66),
-        (Pace::PostAction, _) => Some(16),
+pub fn frame_interval_ms(pace: Pace, rates: FrameRates) -> Option<u32> {
+    match pace {
+        Pace::Idle => None,
+        Pace::Ambient => 1_000_u32.checked_div(rates.ambient),
+        Pace::ActiveTracking => 1_000_u32.checked_div(rates.region),
+        Pace::PostAction => (rates.region > 0).then_some(16),
     }
 }
 

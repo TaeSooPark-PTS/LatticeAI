@@ -1,7 +1,7 @@
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::{citation_locator, clean_text, round6, safe_loads, truncate_chars};
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
+use lattice_graph_store::read::{vector_row_from, VectorRow, VECTOR_ROW_SELECT};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

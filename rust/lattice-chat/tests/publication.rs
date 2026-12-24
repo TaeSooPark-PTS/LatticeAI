@@ -9,8 +9,8 @@ use axum::Router;
 use lattice_auth::{AuthConfig, AuthState, Clock, WorkspaceResolver};
 use lattice_base::pyjson::OrderedMap;
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker, PublicationGate, PublicationMode};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 
@@ -284,7 +284,7 @@ fn write_node(rig: &Rig, sql: &str, node: &str) {
     let mut conn =
         rusqlite::Connection::open(rig.data.path().join("knowledge_graph.sqlite")).unwrap();
     conn.busy_timeout(Duration::from_secs(5)).unwrap();
-    lattice_knowledge::register_graph_writer_functions(&mut conn).unwrap();
+    lattice_graph_store::register_graph_writer_functions(&mut conn).unwrap();
     assert_eq!(conn.execute(sql, [node]).unwrap(), 1);
 }
 
@@ -388,6 +388,44 @@ async fn a_records_answer_never_states_a_number_the_records_do_not_contain() {
     assert!(seen.contains("1200 dollars."), "{seen}");
     assert!(!seen.contains("9900"), "{seen}");
     assert!(seen.contains("\"withheld_claims\":1"), "{seen}");
+}
+
+#[tokio::test]
+async fn a_wrong_calculation_is_never_shown_or_stored_without_its_correction() {
+    let mut rig = Rig::start(PublicationMode::default()).await;
+    let mut response = rig.ask("add these for me", true).await;
+    rig.say("It is 60 km/h * 2 h = 1");
+    rig.say("30 km. And 5 km + 3 kg = 8 km. Fine: 2 + 2 = 4.");
+    let (replacement, _) = channel(1);
+    drop(std::mem::replace(&mut rig.model, replacement));
+    let mut seen = String::new();
+    read_until(&mut response, &mut seen, "[DONE]").await;
+    let text = text_of(&seen);
+    assert!(text.contains("= 130 km [checked: 120 km]."), "{text}");
+    assert!(text.contains("= 8 km [units do not match: "), "{text}");
+    assert!(text.ends_with(" Fine: 2 + 2 = 4."), "{text}");
+    let counts = seen.split("\"calculations\":").nth(1).expect("counts");
+    for field in ["\"verified\":1", "\"wrong\":1", "\"unit_mismatch\":1"] {
+        assert!(counts.contains(field), "{seen}");
+    }
+    assert!(rig.history().contains("[checked: 120 km]"));
+}
+
+#[tokio::test]
+async fn a_whole_answer_carries_the_corrections_too() {
+    let mut rig = Rig::start(PublicationMode::default()).await;
+    let (replacement, _) = channel(1);
+    let model = std::mem::replace(&mut rig.model, replacement);
+    model.try_send("12 + 30 = 43".into()).unwrap();
+    drop(model);
+    let body: Value = rig
+        .ask("add these for me", false)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(body["response"], "12 + 30 = 43 [checked: 42]");
+    assert_eq!(body["calculations"]["wrong"], 1);
 }
 
 #[tokio::test]

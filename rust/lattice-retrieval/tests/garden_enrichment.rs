@@ -11,7 +11,7 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::{FnEmbedder, TextModels};
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_retrieval::garden_api;
 use lattice_search::state::shared::BrainState;
 use serde_json::{json, Value};

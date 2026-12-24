@@ -174,27 +174,32 @@ pub(super) async fn worker_llm_stream(
     let request = stream_generation(body);
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(128);
     let models = Arc::clone(&state.models);
-    lattice_base::resource::tasks::spawn("runtime.stream", async move {
-        let mut queue = FrameQueue::new(tx);
-        let outcome = models
-            .stream(&request, |chunk| {
-                queue.push(format!(
+    lattice_base::resource::tasks::spawn(
+        "runtime.stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mut queue = FrameQueue::new(tx);
+            let outcome = models
+                .stream(&request, |chunk| {
+                    queue.push(format!(
+                        "data: {}\n\n",
+                        serde_json::to_string(&json!({"text": chunk}))
+                            .unwrap_or_else(|_| "{}".into())
+                    ))
+                })
+                .await;
+            let mut tail = Vec::new();
+            if let Err(error) = outcome {
+                tail.push(format!(
                     "data: {}\n\n",
-                    serde_json::to_string(&json!({"text": chunk})).unwrap_or_else(|_| "{}".into())
-                ))
-            })
-            .await;
-        let mut tail = Vec::new();
-        if let Err(error) = outcome {
-            tail.push(format!(
-                "data: {}\n\n",
-                serde_json::to_string(&json!({"error": error.message()}))
-                    .unwrap_or_else(|_| "{}".into())
-            ));
-        }
-        tail.push("data: [DONE]\n\n".to_string());
-        queue.finish(tail).await;
-    });
+                    serde_json::to_string(&json!({"error": error.message()}))
+                        .unwrap_or_else(|_| "{}".into())
+                ));
+            }
+            tail.push("data: [DONE]\n\n".to_string());
+            queue.finish(tail).await;
+        },
+    );
     let stream = ReceiverStream(rx);
     Response::builder()
         .status(StatusCode::OK)

@@ -12,7 +12,7 @@ pub fn naive_local_now() -> f64 {
 }
 
 fn naive_local_secs(utc_secs: i64) -> Option<f64> {
-    let iso = lattice_knowledge::graph_write::clock::local_iso_for(utc_secs)?;
+    let iso = lattice_graph_store::graph_write::clock::local_iso_for(utc_secs)?;
     parse_iso(Some(&iso))
 }
 

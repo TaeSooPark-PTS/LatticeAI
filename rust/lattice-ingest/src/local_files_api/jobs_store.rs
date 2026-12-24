@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::clock::{Clock, SystemClock};
+use lattice_graph_store::graph_write::clock::{Clock, SystemClock};
 use serde_json::{json, Value};
 
 use super::LocalFilesState;

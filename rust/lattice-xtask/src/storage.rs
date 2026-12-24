@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::boundary::{collect_src_files, non_test_prefix, test_only_modules};
 
 const AUDIT_TABLES: [&str; 1] = ["audit_events"];
-const SEAL_SOURCE: &str = "rust/lattice-knowledge/src/graph_write/seal.rs";
+const SEAL_SOURCE: &str = "rust/lattice-graph-store/src/graph_write/seal.rs";
 const MIN_SQLITE: [u32; 3] = [3, 51, 3];
 
 fn tracked_tables(seal: &str) -> Result<BTreeSet<String>, String> {

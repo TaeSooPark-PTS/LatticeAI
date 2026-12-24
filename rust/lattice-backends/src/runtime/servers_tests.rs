@@ -128,12 +128,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/v1/models":
             return self.reply(200, {"data": [{"id": alias}]})
         self.reply(404, {})
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        said = json.dumps(body)
+        once = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "crashed")
+        if "always crash" in said or ("crash once" in said and not os.path.exists(once)):
+            open(once, "w").close()
+            os._exit(9)
+        if body.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            piece = json.dumps({"choices": [{"delta": {"content": "half "}}]})
+            self.wfile.write(("data: " + piece + chr(10) + chr(10)).encode())
+            self.wfile.flush()
+            if "crash midway" in said:
+                time.sleep(0.2)
+                os._exit(9)
+            self.wfile.write(("data: [DONE]" + chr(10) + chr(10)).encode())
+            return
+        self.reply(200, {"choices": [{"message": {"content": "answer from " + str(os.getpid())}}]})
 print("argv " + json.dumps(args), flush=True)
 http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 "#;
 
 #[cfg(unix)]
-fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
+pub(crate) fn fake_llama_server(dir: &Path, crash: bool) -> PathBuf {
     fake_llama_server_with(dir, crash, false)
 }
 

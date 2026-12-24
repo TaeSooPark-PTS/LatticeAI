@@ -101,6 +101,22 @@ impl ModelRegistry {
         state.last_used.insert(key.to_string(), Instant::now());
     }
 
+    /// Swaps the model behind a loaded key without changing which one is current.
+    pub fn replace(&self, key: &str, model: LoadedModel) -> bool {
+        let mut state = self.lock();
+        match state
+            .entries
+            .iter_mut()
+            .find(|(existing, _)| existing == key)
+        {
+            Some((_, slot)) => {
+                *slot = model;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn touch_current(&self, key: &str) -> bool {
         let mut state = self.lock();
         if !state.entries.iter().any(|(existing, _)| existing == key) {

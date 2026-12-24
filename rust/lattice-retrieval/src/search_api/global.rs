@@ -34,10 +34,10 @@ pub(super) async fn global_post(
         .opt_str("workspace_id")
         .map(str::trim)
         .filter(|ws| !ws.is_empty())
-        .unwrap_or(lattice_knowledge::DEFAULT_WORKSPACE_ID)
+        .unwrap_or(lattice_graph_store::DEFAULT_WORKSPACE_ID)
         .to_string();
     if let Some(allowed) = scope.allowed_workspaces.as_ref() {
-        if !lattice_knowledge::viewer_scope::workspace_entries(allowed)
+        if !lattice_graph_store::viewer_scope::workspace_entries(allowed)
             .any(|ws| *ws == workspace_id)
         {
             return detail(403, "workspace is not in your scope");

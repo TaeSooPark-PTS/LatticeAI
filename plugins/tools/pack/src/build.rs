@@ -1,0 +1,154 @@
+//! Compiles packs.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use protocol::manifest::PackKind;
+use wit_component::ComponentEncoder;
+
+use crate::workspace::{crate_name, Pack};
+use crate::Result;
+
+const WASM_TARGET: &str = "wasm32-unknown-unknown";
+
+/// Builds a pack and returns its entry: the component, or the program for `target`.
+pub fn entry(root: &Path, pack: &Pack, target: Option<&str>) -> Result<Vec<u8>> {
+    let path = compile(root, pack, target)?;
+    let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    match pack.manifest.kind {
+        PackKind::Wasm => component(&bytes),
+        PackKind::Native => Ok(bytes),
+    }
+}
+
+/// Wraps the compiled module as a component. It gets no WASI, so no clock, files or sockets.
+fn component(module: &[u8]) -> Result<Vec<u8>> {
+    ComponentEncoder::default()
+        .validate(true)
+        .module(module)
+        .and_then(|encoder| encoder.encode())
+        .map_err(|error| format!("cannot make a component: {error:#}"))
+}
+
+/// Builds a pack with cargo and returns the path of what cargo wrote.
+pub fn compile(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf> {
+    let id = &pack.manifest.id;
+    let name = crate_name(id);
+    let host;
+    let (target, profile, folder, file) = match pack.manifest.kind {
+        PackKind::Wasm => {
+            if target.is_some_and(|target| target != WASM_TARGET) {
+                return Err(format!("{id} is a WASM pack and has no other target"));
+            }
+            let file = format!("{}.wasm", name.replace('-', "_"));
+            (WASM_TARGET, "wasm", "wasm", file)
+        }
+        PackKind::Native => {
+            let target = match target {
+                Some(target) => target,
+                None => {
+                    host = host_target()?;
+                    &host
+                }
+            };
+            let suffix = if target.contains("windows") {
+                ".exe"
+            } else {
+                ""
+            };
+            (target, "release", "release", format!("{name}{suffix}"))
+        }
+    };
+    let status = Command::new(cargo())
+        .current_dir(root)
+        .args(["build", "--quiet", "--locked", "--package", &name])
+        .args(["--target", target, "--profile", profile])
+        .env("CARGO_ENCODED_RUSTFLAGS", path_flags(root))
+        .status()
+        .map_err(|error| format!("cannot run cargo: {error}"))?;
+    if !status.success() {
+        return Err(format!("{id} does not compile"));
+    }
+    let output = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| root.join("target"), |folder| root.join(folder));
+    Ok(output.join(target).join(folder).join(file))
+}
+
+/// Keeps the paths of this computer out of the result, so every computer builds the same bytes.
+fn path_flags(root: &Path) -> String {
+    let registry = std::env::var_os("CARGO_HOME").map_or_else(
+        || {
+            std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(|home| PathBuf::from(home).join(".cargo"))
+        },
+        |home| Some(PathBuf::from(home)),
+    );
+    [
+        Some((root.to_path_buf(), "/pack")),
+        registry.map(|folder| (folder, "/cargo")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(folder, name)| format!("--remap-path-prefix={}={name}", folder.display()))
+    .collect::<Vec<_>>()
+    .join("\u{1f}")
+}
+
+fn cargo() -> std::ffi::OsString {
+    std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
+}
+
+fn host_target() -> Result<String> {
+    let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .arg("-vV")
+        .output()
+        .map_err(|error| format!("cannot run rustc: {error}"))?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_string)
+        .ok_or_else(|| "rustc does not name its host".into())
+}
+
+/// Writes `dist/<id>-<version>/` with the manifest and the entry. Several targets of a native
+/// pack share one folder.
+pub fn stage(root: &Path, pack: &Pack, target: Option<&str>) -> Result<PathBuf> {
+    let host;
+    let target = match (pack.manifest.kind, target) {
+        (PackKind::Native, None) => {
+            host = host_target()?;
+            Some(host.as_str())
+        }
+        (_, target) => target,
+    };
+    let bytes = entry(root, pack, target)?;
+    let folder = root
+        .join("dist")
+        .join(format!("{}-{}", pack.manifest.id, pack.manifest.version));
+    let path = folder.join(pack.manifest.entry(target.unwrap_or(WASM_TARGET)));
+    let parent = path.parent().unwrap_or(&folder);
+    std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    std::fs::write(&path, bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    make_executable(&path, pack.manifest.kind)?;
+    let manifest = folder.join("pack.json");
+    std::fs::copy(pack.folder.join("pack.json"), &manifest)
+        .map_err(|error| format!("{}: {error}", manifest.display()))?;
+    Ok(folder)
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path, kind: PackKind) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = match kind {
+        PackKind::Wasm => 0o644,
+        PackKind::Native => 0o755,
+    };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path, _kind: PackKind) -> Result<()> {
+    Ok(())
+}

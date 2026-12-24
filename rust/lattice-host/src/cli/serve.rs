@@ -392,21 +392,25 @@ async fn run(options: Options) -> Result<(), String> {
 
     let starter = supervisor.clone();
     let start_task = (!required).then(|| {
-        lattice_base::resource::tasks::spawn("host.serve_start", async move {
-            match starter.start().await {
-                Ok(status) if status.healthy => {
-                    if let Some(command) = &status.command {
-                        log(&format!("worker command: {command}"));
+        lattice_base::resource::tasks::spawn(
+            "host.serve_start",
+            lattice_base::resource::WorkClass::Foreground,
+            async move {
+                match starter.start().await {
+                    Ok(status) if status.healthy => {
+                        if let Some(command) = &status.command {
+                            log(&format!("worker command: {command}"));
+                        }
+                        log(&format!(
+                            "worker healthy on {} (pid {:?})",
+                            status.origin, status.pid
+                        ));
                     }
-                    log(&format!(
-                        "worker healthy on {} (pid {:?})",
-                        status.origin, status.pid
-                    ));
+                    Ok(_) => log("worker is idle"),
+                    Err(err) => log(&format!("worker did not come up: {err}")),
                 }
-                Ok(_) => log("worker is idle"),
-                Err(err) => log(&format!("worker did not come up: {err}")),
-            }
-        })
+            },
+        )
     });
 
     let result = serve_gateway_with_auth_guard(

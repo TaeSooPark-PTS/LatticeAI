@@ -22,6 +22,7 @@ pub use binaries::{find_on_path, Binaries};
 pub use lmstudio::{find_lmstudio_key, lmstudio_native_base};
 use lmstudio::{lmstudio_auth, LmStudioCache};
 
+pub(crate) use llama::drafting_pays;
 pub(crate) use llama::llama_bundle;
 pub use llama::{
     free_loopback_port, parse_version, random_key, ready_timeout, EngineFacts, LaunchEngine,
@@ -141,9 +142,11 @@ impl ServerManager {
     pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
         let probe = Arc::clone(&self.hardware);
         let dir = model_dir.to_path_buf();
-        match lattice_base::resource::tasks::spawn_cpu("runtime.hardware_probe", move || {
-            probe(&dir)
-        })
+        match lattice_base::resource::tasks::spawn_cpu(
+            "runtime.hardware_probe",
+            lattice_base::resource::WorkClass::Interactive,
+            move || probe(&dir),
+        )
         .await
         {
             Ok(profile) => profile,
@@ -690,4 +693,4 @@ impl ServerManager {
 
 #[cfg(test)]
 #[path = "servers_tests.rs"]
-mod tests;
+pub(super) mod tests;

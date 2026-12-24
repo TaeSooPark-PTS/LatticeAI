@@ -148,35 +148,23 @@ impl ModelBackend for RuntimeModelBackend {
     ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
         Box::pin(async move {
             let runtime = self.runtime()?;
-            #[cfg(unix)]
-            if let Some((_, LoadedModel::Native(engine))) =
-                runtime.loaded(Some(request.model.as_str()))
-            {
-                let resp = engine.generate(request).await?;
-                if let Some(sink) = sink {
-                    sink.emit(&resp.text);
+            let shown = sink.map(|sink| {
+                Arc::new(ShownSink {
+                    sink,
+                    shown: AtomicBool::new(false),
+                })
+            });
+            let model = request.model.clone();
+            let first = answer(&runtime, &request, shown.clone()).await;
+            let untouched = shown
+                .as_ref()
+                .is_none_or(|sink| !sink.shown.load(Ordering::Acquire));
+            match first {
+                Err(_) if untouched && runtime.lost(Some(model.as_str())).await => {
+                    answer(&runtime, &request, shown).await
                 }
-                return Ok(resp);
+                outcome => outcome,
             }
-            let started = Instant::now();
-            let text = match sink {
-                Some(sink) => runtime
-                    .dispatch_stream(&request, sink)
-                    .await
-                    .map_err(|error| encode_error(&error))?,
-                None => runtime
-                    .dispatch(&request)
-                    .await
-                    .map_err(|error| encode_error(&error))?,
-            };
-            Ok(GenerationResponse {
-                model: request.model,
-                text,
-                tool_calls: Vec::new(),
-                stop_reason: StopReason::EndTurn,
-                usage: TokenUsage::default(),
-                latency_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            })
         })
     }
 
@@ -201,6 +189,59 @@ impl ModelBackend for RuntimeModelBackend {
     fn unload<'a>(&'a self) -> BoxFuture<'a, HarnessResult<()>> {
         Box::pin(async { Ok(()) })
     }
+}
+
+/// Passes text on and remembers whether any of it was shown, after which a retry would repeat it.
+struct ShownSink {
+    sink: Arc<dyn TokenSink>,
+    shown: AtomicBool,
+}
+
+impl TokenSink for ShownSink {
+    fn on_text(&self, delta: &str) {
+        if !delta.is_empty() {
+            self.shown.store(true, Ordering::Release);
+        }
+        self.sink.on_text(delta);
+    }
+
+    fn should_continue(&self) -> bool {
+        self.sink.should_continue()
+    }
+}
+
+/// One attempt at a request, on a model server that is brought back first if it died.
+async fn answer(
+    runtime: &ModelRuntime,
+    request: &GenerationRequest,
+    sink: Option<Arc<ShownSink>>,
+) -> HarnessResult<GenerationResponse> {
+    runtime
+        .heal(Some(request.model.as_str()))
+        .await
+        .map_err(|error| encode_error(&error))?;
+    #[cfg(unix)]
+    if let Some((_, LoadedModel::Native(engine))) = runtime.loaded(Some(request.model.as_str())) {
+        let resp = engine.generate(request.clone()).await?;
+        if let Some(sink) = sink {
+            sink.emit(&resp.text);
+        }
+        return Ok(resp);
+    }
+    let started = Instant::now();
+    let text = match sink {
+        Some(sink) => runtime.dispatch_stream(request, sink).await,
+        None => runtime.dispatch(request).await,
+    }
+    .map_err(|error| encode_error(&error))?;
+    Ok(GenerationResponse {
+        model: request.model.clone(),
+        text,
+        tool_calls: Vec::new(),
+        stop_reason: StopReason::EndTurn,
+        usage: TokenUsage::default(),
+        latency_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
 }
 
 pub struct RuntimeRouter {

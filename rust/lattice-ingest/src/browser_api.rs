@@ -13,8 +13,8 @@ use lattice_base::store::{tables, RuntimeConfig};
 use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::types::IngestContentRequest;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestContentRequest;
 use serde_json::{json, Map, Value};
 
 use crate::local_files_api::http::{
@@ -157,6 +157,7 @@ async fn read_url(
                 content: text,
                 source: Some(url.clone()),
                 metadata,
+                table_chunks: Vec::new(),
             };
             let ingestor = match state.seam.as_ref() {
                 Some(seam) => crate::worker::NoteIngestor::new(graph).with_seam(seam.clone()),

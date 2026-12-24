@@ -1,3 +1,5 @@
+mod documents;
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -12,8 +14,8 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::{FnEmbedder, TextModelError, TextModels};
 use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::local_files_api::{self, LocalFilesState};
-use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Value};
 
 fn seed_users(dir: &Path) {
@@ -474,4 +476,29 @@ async fn re_uploading_a_file_supersedes_the_older_version_and_records_its_scope(
         )
         .expect("chunks");
     assert!(kept >= 1);
+}
+
+#[tokio::test]
+async fn an_uploaded_table_is_stored_with_its_merged_cells_in_place() {
+    let data = tempfile::tempdir().expect("data");
+    let (worker, models) = spawn_worker(WorkerSpec::default(), SeamLog::default()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
+    let (status, payload) = post_bytes(
+        &origin,
+        &token,
+        documents::merged_sales_docx("140"),
+        "sales.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    .await;
+    assert_eq!(status, 200, "{payload}");
+    assert_eq!(payload["table_count"], 1, "{payload}");
+    let chunks = documents::stored_table_chunks(&db);
+    assert_eq!(chunks.len(), 1, "{chunks:?}");
+    for row in [
+        "지역=서울; 매출 / 분기=1분기; 매출 / 금액=120",
+        "지역=서울; 매출 / 분기=2분기; 매출 / 금액=140",
+    ] {
+        assert!(chunks[0].contains(row), "{}", chunks[0]);
+    }
 }

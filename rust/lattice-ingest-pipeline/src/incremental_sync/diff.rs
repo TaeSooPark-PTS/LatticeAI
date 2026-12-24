@@ -5,9 +5,9 @@ use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_base::pytext::clean_text;
 use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::chunk_parents::chunk_index_text_json;
-use lattice_knowledge::graph_write::types::{ChunkParentPiece, ChunkPiece, SuppliedVector};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::chunk_parents::chunk_index_text_json;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkParentPiece, ChunkPiece, SuppliedVector};
 use rusqlite::params;
 use serde_json::{json, Value};
 
@@ -210,6 +210,7 @@ pub fn plan_incremental_sync(
     let chunk_set = chunk_set_for(&req.text, &req.title, "", &req.title);
     let parents = chunk_set.parents;
     let mut chunks: Vec<ChunkPiece> = chunk_set.children;
+    chunks.extend(req.table_chunks.iter().cloned());
     let index_texts = embedding_inputs(&chunks);
     let new_hashes: Vec<String> = index_texts
         .iter()

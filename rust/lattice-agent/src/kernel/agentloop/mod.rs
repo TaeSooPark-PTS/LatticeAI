@@ -416,6 +416,7 @@ impl Runtime {
                 _ => ctx.state = AgentState::Failed,
             }
         }
+        ctx.final_message = lattice_text::units::check_answer(&ctx.final_message).0;
         ctx.state_history.push(ctx.state.as_str().to_string());
         tracing::info!(state = ctx.state.as_str(), "agent run finished");
         self.emit_step("terminal", "state", &[("state", json!(ctx.state.as_str()))]);

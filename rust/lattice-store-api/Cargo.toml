@@ -1,0 +1,14 @@
+[package]
+description = "Typed graph mutations, read fences and commit receipts, with no storage engine"
+name = "lattice-store-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

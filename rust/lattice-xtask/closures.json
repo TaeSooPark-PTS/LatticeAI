@@ -24,6 +24,16 @@
       ]
     },
     {
+      "package": "lattice-store-api",
+      "reason": "the graph contract must stay usable without the storage engine",
+      "forbid": [
+        "lattice-*",
+        "libsqlite3-sys",
+        "rusqlite",
+        "tokio"
+      ]
+    },
+    {
       "package": "lattice-host",
       "reason": "heavy engines belong in worker processes, not in the host",
       "forbid": [
@@ -59,11 +69,11 @@
         "lattice-auth",
         "lattice-base",
         "lattice-chat",
+        "lattice-graph-store",
         "lattice-harness",
         "lattice-host",
         "lattice-ingest",
         "lattice-ingest-pipeline",
-        "lattice-knowledge",
         "lattice-platform",
         "lattice-platform-agent",
         "lattice-rag",

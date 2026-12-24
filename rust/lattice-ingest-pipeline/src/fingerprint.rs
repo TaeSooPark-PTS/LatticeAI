@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use lattice_base::store::Store;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 
 use crate::hashes::file_content_hash;
@@ -161,8 +161,8 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use lattice_knowledge::graph_write::types::IngestionRecord;
-    use lattice_knowledge::graph_write::GraphWriter;
+    use lattice_graph_store::graph_write::GraphWriter;
+    use lattice_store_api::graph::IngestionRecord;
 
     fn scanned(path: &str, size: u64, mtime: f64) -> ScannedFile {
         ScannedFile {

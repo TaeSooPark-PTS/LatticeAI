@@ -257,12 +257,16 @@ pub async fn setup(
     if created {
         let worker = Arc::clone(&runtime);
         let tracked = Arc::clone(&job);
-        lattice_base::resource::tasks::spawn("harness.model_setup", async move {
-            let outcome = install_observed(&worker, body, &fetcher, tracked.as_ref())
-                .await
-                .map_err(|error| with_recommendations(ActionableError::from_harness(&error)));
-            tracked.finish(outcome);
-        });
+        lattice_base::resource::tasks::spawn(
+            "harness.model_setup",
+            lattice_base::resource::WorkClass::Foreground,
+            async move {
+                let outcome = install_observed(&worker, body, &fetcher, tracked.as_ref())
+                    .await
+                    .map_err(|error| with_recommendations(ActionableError::from_harness(&error)));
+                tracked.finish(outcome);
+            },
+        );
     }
     if background {
         return (

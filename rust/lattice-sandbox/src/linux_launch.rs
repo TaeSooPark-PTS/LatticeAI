@@ -97,13 +97,31 @@ pub(crate) async fn launch(
         .stderr
         .take()
         .ok_or_else(|| HarnessError::internal("bwrap stderr missing"))?;
-    let stdout_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stdout, ceiling));
-    let stderr_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stderr, ceiling));
+    let stdout_task = lattice_base::resource::tasks::spawn(
+        "sandbox.io",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        drain(stdout, ceiling),
+    );
+    let stderr_task = lattice_base::resource::tasks::spawn(
+        "sandbox.io",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        drain(stderr, ceiling),
+    );
     if let (Some(mut pipe), Some(input)) = (child.stdin.take(), request.stdin.clone()) {
-        lattice_base::resource::tasks::spawn("sandbox.io", async move {
-            let _ = pipe.write_all(input.as_bytes()).await;
-            let _ = pipe.shutdown().await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "sandbox.io",
+            lattice_base::resource::WorkClass::current_or(
+                lattice_base::resource::WorkClass::Foreground,
+            ),
+            async move {
+                let _ = pipe.write_all(input.as_bytes()).await;
+                let _ = pipe.shutdown().await;
+            },
+        );
     }
     let wall = Duration::from_millis(request.profile.limits.wall_ms.max(1));
     let (status, timed_out) = match tokio::time::timeout(wall, child.wait()).await {

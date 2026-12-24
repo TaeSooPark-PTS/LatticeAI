@@ -13,8 +13,8 @@ use lattice_base::pyjson::OrderedMap;
 use lattice_base::store::CoreError;
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::TextModels;
-use lattice_knowledge::graph_write::types::RebuildRequest;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::RebuildRequest;
 use serde_json::{json, Value};
 
 pub const MOUNTED: &[(&str, &str)] = &[

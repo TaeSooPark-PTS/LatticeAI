@@ -9,6 +9,7 @@ const MAX_CLAIM_BYTES: usize = 2048;
 pub struct ClaimBuffer {
     mode: PublicationMode,
     pending: String,
+    line_start: bool,
 }
 
 impl ClaimBuffer {
@@ -16,6 +17,7 @@ impl ClaimBuffer {
         Self {
             mode,
             pending: String::new(),
+            line_start: true,
         }
     }
 
@@ -24,11 +26,8 @@ impl ClaimBuffer {
         match self.mode {
             PublicationMode::NoPublication => return Vec::new(),
             PublicationMode::TokenStreaming => {
-                return if text.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![text.to_string()]
-                }
+                self.pending.push_str(text);
+                return self.stream();
             }
             PublicationMode::ClaimBuffered | PublicationMode::FullBuffered => {
                 self.pending.push_str(text);
@@ -36,12 +35,40 @@ impl ClaimBuffer {
         }
         let mut claims = Vec::new();
         if self.mode == PublicationMode::ClaimBuffered {
-            while let Some(end) = claim_end(&self.pending) {
+            while let Some(end) = claim_end(&self.pending, true) {
                 let rest = self.pending.split_off(end);
                 claims.push(std::mem::replace(&mut self.pending, rest));
             }
         }
         claims
+    }
+
+    /// Releases text at once, but holds a sentence from its first digit on until it is complete.
+    fn stream(&mut self) -> Vec<String> {
+        let mut pieces = Vec::new();
+        while let Some(digit) = self.pending.find(|ch: char| ch.is_ascii_digit()) {
+            if digit > 0 {
+                self.release(digit, &mut pieces);
+            }
+            let line_start = self.line_start;
+            let Some(end) = claim_end(&self.pending, line_start) else {
+                return pieces;
+            };
+            self.release(end, &mut pieces);
+        }
+        if !self.pending.is_empty() {
+            self.release(self.pending.len(), &mut pieces);
+        }
+        pieces
+    }
+
+    fn release(&mut self, end: usize, pieces: &mut Vec<String>) {
+        let rest = self.pending.split_off(end);
+        let piece = std::mem::replace(&mut self.pending, rest);
+        for ch in piece.chars() {
+            self.line_start = ch == '\n' || (self.line_start && ch.is_whitespace());
+        }
+        pieces.push(piece);
     }
 
     /// Returns whatever is left once the model has stopped.
@@ -56,7 +83,9 @@ impl ClaimBuffer {
     }
 }
 
-fn claim_end(text: &str) -> Option<usize> {
+/// `at_line_start` tells whether a number at the start of `text` can be a list marker.
+fn claim_end(text: &str, at_line_start: bool) -> Option<usize> {
+    let mut list_marker = at_line_start;
     let mut line_start = 0;
     let mut chars = text.char_indices().peekable();
     while let Some((index, current)) = chars.next() {
@@ -67,11 +96,13 @@ fn claim_end(text: &str) -> Option<usize> {
                     return Some(end);
                 }
                 line_start = end;
+                list_marker = true;
             }
             '。' | '！' | '？' => return Some(end),
             '.' | '!' | '?' => {
                 let marker = text[line_start..index].trim();
-                let numbered = !marker.is_empty() && marker.chars().all(|c| c.is_ascii_digit());
+                let numbered =
+                    list_marker && !marker.is_empty() && marker.chars().all(|c| c.is_ascii_digit());
                 let ends = chars.peek().is_some_and(|(_, next)| next.is_whitespace());
                 if ends && !numbered {
                     return Some(end);
@@ -129,6 +160,18 @@ mod tests {
         assert_eq!(buffer.push(". Then"), ["It costs 3.50 now."]);
         buffer.discard();
         assert_eq!(buffer.finish(), None);
+    }
+
+    #[test]
+    fn streamed_text_waits_only_while_a_sentence_holds_numbers() {
+        let mut buffer = ClaimBuffer::new(PublicationMode::TokenStreaming);
+        assert_eq!(buffer.push("The su"), ["The su"]);
+        assert_eq!(buffer.push("m is 2 "), ["m is "]);
+        assert!(buffer.push("+ 2 = 5").is_empty());
+        assert_eq!(buffer.push(". And"), ["2 + 2 = 5.", " And"]);
+        assert_eq!(buffer.push(" in 2024. Then"), [" in ", "2024.", " Then"]);
+        assert_eq!(buffer.push("\n1. one"), ["\n"]);
+        assert_eq!(buffer.finish().as_deref(), Some("1. one"));
     }
 
     #[test]

@@ -5,6 +5,7 @@ pub fn build_pattern(pattern: &str) -> fancy_regex::Regex {
 }
 
 pub mod bm25;
+mod channels;
 pub mod clock;
 pub mod communities;
 pub mod context;
@@ -15,6 +16,7 @@ pub mod docgen_context;
 #[cfg(feature = "eval")]
 pub mod eval;
 pub mod expansion;
+pub mod fresh_chunks;
 pub mod graph_layout;
 pub mod graph_reads;
 pub mod grounding;

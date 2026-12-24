@@ -73,11 +73,15 @@ pub(crate) async fn abstention_response(
         body.insert("grounding", grounding);
         body.insert("abstention", abstention);
         let trailer = serde_json::to_value(body).unwrap_or(Value::Null);
-        lattice_base::resource::tasks::spawn("chat.abstain", async move {
-            let _ = sink.send(data_frame(&piece)).await;
-            let _ = sink.send(data_frame(&trailer)).await;
-            let _ = sink.send(DONE).await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "chat.abstain",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let _ = sink.send(data_frame(&piece)).await;
+                let _ = sink.send(data_frame(&trailer)).await;
+                let _ = sink.send(DONE).await;
+            },
+        );
         return stream_response(Body::from_stream(stream), &[("X-Model", model_id)]);
     }
     body.insert("response", json!(message));

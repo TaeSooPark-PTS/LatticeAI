@@ -320,6 +320,7 @@ fn vector_search_reports_semantic_match_hash_fallback_and_reindex_required() {
             model_id: "embeddinggemma-2:768",
             vector: &q_vec,
             is_hash_fallback: false,
+            fresh: &[],
         },
         "Semantic Embedding",
         &VectorSearchOptions {

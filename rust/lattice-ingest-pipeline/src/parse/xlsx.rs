@@ -1,8 +1,10 @@
 use lattice_base::pytext::days_from_civil;
-use lattice_knowledge::graph_write::clock::civil_from_days;
+use lattice_graph_store::graph_write::clock::civil_from_days;
 
 use super::ooxml::{attribute, relationship_id, required, visit, Package, Xml};
+use super::tables::{self, TableSink};
 use super::{ParseError, TextOutput};
+use crate::doc_ir::Cell as TableCell;
 
 const MAX_ROWS: usize = 1_048_576;
 const MAX_COLUMNS: usize = 16_384;
@@ -18,7 +20,11 @@ enum NumberFormat {
     Duration,
 }
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, ParseError> {
+pub(super) fn read(
+    bytes: &[u8],
+    output: &mut TextOutput,
+    mut tables: Option<&mut TableSink>,
+) -> Result<usize, ParseError> {
     let mut package = Package::open(bytes)?;
     let parts = package.relationships("")?;
     let workbook = parts
@@ -68,7 +74,8 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
         }
         output.push(&format!("[Sheet: {name}]"));
         let xml = package.part(&part.path)?;
-        read_sheet(&xml, output, &strings, &styles, date1904)?;
+        let sheet = tables.as_deref_mut().map(|sink| (name.as_str(), sink));
+        read_sheet(&xml, output, &strings, &styles, date1904, sheet)?;
         count += 1;
     }
     Ok(count)
@@ -200,7 +207,9 @@ fn read_sheet(
     strings: &[String],
     styles: &[NumberFormat],
     date1904: bool,
+    table: Option<(&str, &mut TableSink)>,
 ) -> Result<(), ParseError> {
+    let mut merges = Vec::new();
     let mut sheet_data = false;
     let mut row = 0;
     let mut column = 0;
@@ -214,6 +223,7 @@ fn read_sheet(
         match event {
             Xml::Start(tag) => match (tag.local_name().as_ref(), depth) {
                 ("sheetData", 2) => sheet_data = true,
+                ("mergeCell", 3) if table.is_some() => merges.push(attribute(tag, "ref")?),
                 ("row", 3) if sheet_data => {
                     row = attribute(tag, "r")?
                         .map_or(Ok(row + 1), |value| value.parse())
@@ -281,6 +291,18 @@ fn read_sheet(
     {
         return Err(ParseError::Xml);
     }
+    if let Some((name, sink)) = table {
+        let mut texts = Vec::new();
+        for cell in &cells {
+            let mut text = output.sub_buffer();
+            display_cell(cell, strings, styles, date1904, &mut text)?;
+            if !text.content.is_empty() {
+                let (row, column) = (cell.row as u32 - 1, cell.column as u32 - 1);
+                texts.push(TableCell::new(row, column, text.content));
+            }
+        }
+        tables::xlsx::collect(name, texts, &merges, sink);
+    }
     let mut row = 0;
     let mut column = width;
     let blank = "\t".repeat(width.saturating_sub(1)) + "\n";
@@ -300,7 +322,7 @@ fn read_sheet(
     Ok(())
 }
 
-fn coordinates(reference: &str) -> Result<(usize, usize), ParseError> {
+pub(super) fn coordinates(reference: &str) -> Result<(usize, usize), ParseError> {
     let split = reference.bytes().take_while(u8::is_ascii_uppercase).count();
     if !(1..=3).contains(&split) {
         return Err(ParseError::Xml);

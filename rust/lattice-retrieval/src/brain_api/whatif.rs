@@ -2,10 +2,10 @@ use axum::extract::{Path, Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use lattice_knowledge::numeric::Decimal;
+use lattice_graph_store::scenario_store::{list_scenarios, load_scenario, save_scenario};
 use lattice_knowledge::scenario::{breakpoints, rank_at, Assumption, CostModel};
-use lattice_knowledge::scenario_store::{list_scenarios, load_scenario, save_scenario};
 use lattice_render::{evidence_sheet, render_workbook, Cell, EvidenceRow, Sheet};
+use lattice_text::numeric::Decimal;
 use serde_json::{json, Value};
 
 use super::{auth_scope, map_domain_err, parse_json_body};
@@ -54,7 +54,7 @@ fn decode_models(body: &mut Value) -> Result<Vec<CostModel>, Response> {
                     model[field] = json!(value);
                     continue;
                 }
-                let mentions = lattice_knowledge::numeric::parse_numbers(value);
+                let mentions = lattice_text::numeric::parse_numbers(value);
                 let [amount] = mentions.as_slice() else {
                     return Err(detail_response(400, "expected a single decimal amount"));
                 };
@@ -231,7 +231,7 @@ async fn list_saved(State(state): State<BrainState>, req: Request) -> Response {
     let scope = ws.clone();
     match state
         .store()
-        .write_conn(move |conn| list_scenarios(conn, &scope, &email))
+        .write_conn(move |conn| list_scenarios::<CostModel, Assumption>(conn, &scope, &email))
         .await
     {
         Ok(items) => ok_json(&json!({"workspace_id": ws, "scenarios": items})),
@@ -286,7 +286,7 @@ async fn load_saved(
     let lookup = scenario_id.clone();
     match state
         .store()
-        .write_conn(move |conn| load_scenario(conn, &ws, &email, &lookup))
+        .write_conn(move |conn| load_scenario::<CostModel, Assumption>(conn, &ws, &email, &lookup))
         .await
     {
         Ok(Some(saved)) => {

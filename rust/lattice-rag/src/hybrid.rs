@@ -26,15 +26,15 @@ pub fn query_scope(query: &RetrievalQuery) -> Scope {
     let viewer = query
         .viewer
         .as_deref()
-        .and_then(lattice_knowledge::viewer_scope::normalize_viewer);
+        .and_then(lattice_graph_store::viewer_scope::normalize_viewer);
     match (workspace, viewer) {
         (Some(id), viewer) => Scope {
-            allowed_workspaces: lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+            allowed_workspaces: lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
             include_legacy_global: false,
         },
         (None, Some(viewer)) => Scope {
-            allowed_workspaces: Some(lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+            allowed_workspaces: Some(lattice_graph_store::with_viewer(
+                BTreeSet::from([lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]),
                 Some(&viewer),
             )),
             include_legacy_global: true,

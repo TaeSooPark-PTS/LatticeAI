@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lattice AI pack manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Address of this schema, for editors."
+    },
+    "schema": {
+      "const": "lattice.pack.v1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "description": "Lowercase letters and digits joined by single hyphens. Also the folder and the crate name."
+    },
+    "version": {
+      "type": "string",
+      "description": "Three numbers, such as 1.0.0."
+    },
+    "kind": {
+      "enum": [
+        "wasm",
+        "native"
+      ],
+      "description": "wasm: a component inside the plugin host process. native: a program in its own sandboxed process."
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "major": {
+          "const": 3
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "major",
+        "minor"
+      ],
+      "description": "Lowest protocol the pack needs."
+    },
+    "name": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "ko"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ko": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        }
+      }
+    },
+    "description": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "ko"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "ko": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "SPDX expression."
+    },
+    "example": {
+      "type": "boolean",
+      "default": false,
+      "description": "Shows how packs are made. Releases leave it out."
+    },
+    "pool": {
+      "enum": [
+        "data",
+        "media"
+      ],
+      "description": "Worker pool. Required for native packs, absent for WASM packs."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memory_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192,
+          "description": "At most 256 for a WASM pack.",
+          "default": 64
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "description": "At most 60000 for a WASM pack.",
+          "default": 5000
+        },
+        "output_mib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "description": "All output files together.",
+          "default": 16
+        }
+      },
+      "description": "Ceilings for one invocation."
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "graph": {
+          "type": "boolean",
+          "description": "Search and read the knowledge graph with the caller's own access."
+        },
+        "documents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Stages of extracted documents the pack may open, such as text or tables."
+        },
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "methods": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "GET",
+                  "HEAD",
+                  "OPTIONS",
+                  "PROPFIND",
+                  "REPORT",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE",
+                  "MKCALENDAR"
+                ]
+              },
+              "description": "Methods after REPORT change something and need the effect http.send with grade a4.",
+              "minItems": 1
+            },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Exact host names, or *. and a domain for its subdomains."
+            },
+            "user_hosts": {
+              "type": "boolean",
+              "description": "The owner may add hosts of their own."
+            }
+          },
+          "required": [
+            "methods"
+          ],
+          "description": "Requests through the egress process."
+        },
+        "store": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "durability": {
+              "enum": [
+                "authoritative",
+                "derived"
+              ],
+              "description": "authoritative: belongs to the owner and is backed up. derived: can be rebuilt."
+            },
+            "max_mib": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096,
+              "description": "Largest size in one workspace."
+            },
+            "encrypted": {
+              "type": "boolean",
+              "description": "Encrypts values at rest."
+            }
+          },
+          "required": [
+            "durability",
+            "max_mib"
+          ],
+          "description": "The pack's own records in each workspace."
+        },
+        "model": {
+          "type": "boolean",
+          "description": "Ask the local chat model."
+        },
+        "native": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "devices": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "serial",
+                  "usb"
+                ]
+              },
+              "description": "Each opening needs the effect device.open with grade a4."
+            },
+            "loopback": {
+              "type": "boolean",
+              "description": "Connections to programs on this computer."
+            },
+            "streams": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "web_socket",
+                  "imap",
+                  "smtp",
+                  "mqtt",
+                  "tls"
+                ]
+              },
+              "description": "Outside connections that the egress process opens."
+            },
+            "child_processes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "File names of programs the pack may start."
+            },
+            "gpu": {
+              "type": "boolean"
+            },
+            "inference": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Names of models it may run in the shared inference process."
+            }
+          },
+          "description": "Native packs only. The sandbox is built from these."
+        }
+      },
+      "description": "Everything the pack may ask for. What is absent is denied."
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "description": "Lowercase letters, digits and underscores."
+          },
+          "title": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "en",
+              "ko"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "ko": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "en",
+              "ko"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "ko": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            }
+          },
+          "input": {
+            "type": "object",
+            "description": "JSON Schema of the input object. plugins/README.md lists the supported keywords."
+          },
+          "output": {
+            "type": "object",
+            "description": "JSON Schema of the output."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "media_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "many": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "slot",
+                "media_types"
+              ]
+            },
+            "description": "Files the action takes."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Kinds from the list of effects that this action may ask for."
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "input",
+          "output"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 3
+          },
+          "grade": {
+            "enum": [
+              "a3",
+              "a4"
+            ],
+            "description": "a3: a draft or change inside the owner's own data. a4: reaches people, money or devices, or cannot be undone; confirmed every time."
+          },
+          "title": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "en",
+              "ko"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "ko": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "grade",
+          "title"
+        ]
+      },
+      "description": "Everything the pack may do to the outside world."
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "version",
+    "kind",
+    "protocol",
+    "name",
+    "description",
+    "license",
+    "actions"
+  ],
+  "description": "What a Lattice AI pack is, what it offers and everything it may ask for."
+}

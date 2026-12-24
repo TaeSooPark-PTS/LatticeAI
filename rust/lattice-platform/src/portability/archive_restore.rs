@@ -76,7 +76,7 @@ impl PreparedRestore {
                             | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
                     ) && !lattice_base::store::workspace::is_schema_object(sql)
                         && !(kind == "trigger"
-                            && (lattice_knowledge::is_touch_trigger(name, sql)
+                            && (lattice_graph_store::is_touch_trigger(name, sql)
                                 || state
                                     .known_index_trigger
                                     .is_some_and(|known| known(name, sql))))
@@ -174,7 +174,7 @@ impl PreparedRestore {
             check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
             let mut conn =
                 lattice_base::store::open_read_write(&stage_db).map_err(|err| err.to_string())?;
-            lattice_knowledge::register_graph_writer_functions(&mut conn)
+            lattice_graph_store::register_graph_writer_functions(&mut conn)
                 .map_err(|err| err.to_string())?;
             let data = self.json.as_ref().ok_or("Archive graph data is missing.")?;
             merge = restore_tables_transactionally(&mut conn, data, replace)
@@ -184,7 +184,7 @@ impl PreparedRestore {
         if !dry_run {
             let mut conn =
                 lattice_base::store::open_read_write(staged).map_err(|e| e.to_string())?;
-            lattice_knowledge::graph_write::GraphWriter::restore_spatial_exports(
+            lattice_graph_store::graph_write::GraphWriter::restore_spatial_exports(
                 &mut conn,
                 state.config.data_dir(),
             )

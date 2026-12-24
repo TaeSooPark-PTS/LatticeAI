@@ -3,7 +3,7 @@ use std::path::Path;
 
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::schema::bootstrap;
+use lattice_graph_store::graph_write::schema::bootstrap;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
@@ -296,6 +296,7 @@ pub fn evaluate_versioned_dataset_retrieval_with_embeddings(
                 model_id: model_name.clone(),
                 vector: qvec,
                 is_hash_fallback: is_hash,
+                fresh: Vec::new(),
             }),
             ..GraphRagOptions::default()
         };
@@ -560,6 +561,7 @@ mod tests {
                     model_id: embedder.model_id(),
                     vector: &vector,
                     is_hash_fallback: true,
+                    fresh: &[],
                 },
                 &query.query,
                 &VectorSearchOptions {
