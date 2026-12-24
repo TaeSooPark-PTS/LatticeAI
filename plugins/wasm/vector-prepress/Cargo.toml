@@ -3,7 +3,6 @@ name="vector-prepress"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
 geo={version="0.31",default-features=false}
 moxcms={version="0.8",default-features=false,features=["lut"]}

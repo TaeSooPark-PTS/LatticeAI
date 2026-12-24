@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "vector-prepress",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "vector-prepress",
+    "ko": "vector-prepress"
+  },
+  "description": {
+    "en": "Split (vector-prepress)",
+    "ko": "베지어 곡선 분할"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "split",
+      "title": {
+        "en": "Split (vector-prepress)",
+        "ko": "베지어 곡선 분할"
+      },
+      "description": {
+        "en": "Split (vector-prepress)",
+        "ko": "베지어 곡선 분할"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "curve": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "t": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "curve",
+          "t"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
