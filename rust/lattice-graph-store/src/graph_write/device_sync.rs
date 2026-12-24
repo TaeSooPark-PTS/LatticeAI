@@ -481,6 +481,27 @@ fn lacks_piece(conn: &Connection, value: &Value) -> Result<bool, CoreError> {
     Ok(false)
 }
 
+/// Whether a piece is already part of another document here, which only its own change may touch.
+fn takes_piece_of_another(conn: &Connection, id: &str, value: &Value) -> Result<bool, CoreError> {
+    let mut places = vec![(
+        "chunks",
+        "SELECT 1 FROM chunks WHERE id = ?1 AND source_node <> ?2",
+    )];
+    if chunk_parents_exist(conn) {
+        let parents = "SELECT 1 FROM chunk_parents WHERE id = ?1 AND source_node <> ?2";
+        places.push(("parents", parents));
+    }
+    for (key, sql) in places {
+        let mut others = conn.prepare_cached(sql)?;
+        for piece in value[key].as_array().into_iter().flatten() {
+            if others.exists([field(piece, "id").as_str(), id])? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// What the state here means for a change that expected another one.
 fn compare(
     target: &SharedTarget<'_>,
@@ -545,6 +566,11 @@ impl GraphWriter {
         let kind = field(&value, "type");
         if !is_shareable_node(&kind, &object(&value, "metadata")) {
             return Ok(SharedOutcome::Blocked("not a kind that devices share"));
+        }
+        if takes_piece_of_another(txn, id, &value)? {
+            return Ok(SharedOutcome::Blocked(
+                "a piece belongs to another document",
+            ));
         }
         if lacks_piece(txn, &value)? {
             return Ok(SharedOutcome::Blocked("a piece of it is missing"));

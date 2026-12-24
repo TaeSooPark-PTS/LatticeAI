@@ -302,3 +302,34 @@ fn a_document_waits_for_all_of_its_pieces() {
     assert_eq!(early, SharedOutcome::Blocked("a piece of it is missing"));
     copy(&shared, &two, "personal", "a@x");
 }
+
+#[test]
+fn a_document_cannot_take_the_pieces_of_another_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let one = writer(&dir, "one");
+    one.ingest_content(&note("salary", "only for work", "a@x", Some("work")))
+        .unwrap();
+    let kept = scan(&one, &part("work"));
+    for key in ["chunks", "parents"] {
+        let piece = kept
+            .iter()
+            .find_map(|document| {
+                let value: serde_json::Value = serde_json::from_slice(&document.value).ok()?;
+                value[key][0]["id"]
+                    .is_string()
+                    .then(|| value[key][0].clone())
+            })
+            .unwrap();
+        let mut stolen = json!({"type": "Document", "title": "mine", "metadata": {}, "raw": {}});
+        stolen[key] = json!([{"id": piece["id"], "index": 0, "text": "replaced", "metadata": {}}]);
+        let document = SharedDocument {
+            name: "node:mine".into(),
+            stamp: "2030-01-01T00:00:00".into(),
+            value: serde_json::to_vec(&stolen).unwrap(),
+        };
+        let outcome = apply(&one, "personal", "a@x", &document, None);
+        let refused = SharedOutcome::Blocked("a piece belongs to another document");
+        assert_eq!(outcome, refused, "{key}");
+    }
+    assert_eq!(scan(&one, &part("work")), kept);
+}

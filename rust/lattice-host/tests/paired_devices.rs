@@ -359,9 +359,8 @@ async fn two_hosts_sync_keep_both_versions_and_agree_again_after_a_cut() {
         .filter_map(|branch| branch["title"].as_str())
         .collect();
     assert_eq!(titles, BTreeSet::from(["Guide of one", "Guide of two"]));
-    let (status, queue) = one.raw(0, "GET", "/automation/reviews", Vec::new()).await;
-    assert_eq!(status, 200);
-    assert!(String::from_utf8_lossy(&queue).contains("device_conflict"));
+    // WHY: the ledger knows a conflict a moment before the pass that puts it into the queue.
+    let first = waiting_review(&one).await;
 
     let kept = branches
         .iter()
@@ -392,6 +391,7 @@ async fn two_hosts_sync_keep_both_versions_and_agree_again_after_a_cut() {
     })
     .await;
     let item = waiting_review(&one).await;
+    assert_ne!(item, first, "the first conflict is over and left the queue");
     let approve = format!("/automation/reviews/{item}/approve");
     assert_eq!(one.raw(0, "POST", &approve, b"{}".to_vec()).await.0, 200);
     for host in [&one, &two] {
