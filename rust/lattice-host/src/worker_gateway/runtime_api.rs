@@ -542,4 +542,33 @@ mod tests {
         let parsed: Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(parsed["status"], "unavailable");
     }
+
+    #[tokio::test]
+    async fn a_parsed_document_keeps_the_merged_cells_of_its_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<table><tr><td rowspan=2>서울<td>1<tr><td>2</table>";
+        let request = Request::builder()
+            .method("POST")
+            .uri("/worker/parse")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "filename": "a.html",
+                    "content_b64": base64::engine::general_purpose::STANDARD.encode(page),
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let response = router(test_state(dir.path()))
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let answer: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(answer["table_blocks"][0]["cells"][0]["row_span"], 2);
+        assert_eq!(answer["table_issues"], json!([]));
+    }
 }

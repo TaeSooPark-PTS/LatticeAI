@@ -65,6 +65,9 @@ pub enum TableFormat {
     Xlsx,
     Hwpx,
     Pdf,
+    Html,
+    Pptx,
+    Hwp,
 }
 
 /// The cell that contains a nested table. `table` is the parent's position in the table list.

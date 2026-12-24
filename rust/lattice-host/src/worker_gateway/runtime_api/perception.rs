@@ -104,6 +104,22 @@ pub(super) struct ParseBody {
     content_b64: String,
 }
 
+/// The tables with merged cells that ingest and the agent read as well, and what was lost.
+async fn table_blocks(filename: &str, bytes: &[u8]) -> (Value, Value) {
+    match lattice_ingest_pipeline::parse::parse_document(filename, bytes).await {
+        Ok(Some(document)) => {
+            let tables: Vec<_> = document
+                .blocks
+                .iter()
+                .filter_map(|block| block.as_table())
+                .collect();
+            (json!(tables), json!(document.table_issues))
+        }
+        Ok(None) => (json!([]), json!([])),
+        Err(error) => (json!([]), json!([{ "reason": error.to_string() }])),
+    }
+}
+
 pub(super) async fn worker_parse(
     State(state): State<Arc<NativeRuntime>>,
     headers: HeaderMap,
@@ -141,6 +157,7 @@ pub(super) async fn worker_parse(
         if let Ok(parsed) = state.pdfium.parse(request).await {
             let preview: String = parsed.text.chars().take(500).collect();
             let chars = parsed.text.chars().count();
+            let (blocks, issues) = table_blocks(&body.filename, &bytes).await;
             return Json(json!({
                 "filename": parsed.filename,
                 "ext": parsed.ext,
@@ -151,12 +168,19 @@ pub(super) async fn worker_parse(
                 "pages": parsed.pages,
                 "metadata": parsed.metadata,
                 "tables": parsed.tables,
+                "table_blocks": blocks,
+                "table_issues": issues,
             }))
             .into_response();
         }
     }
     match lattice_ingest_pipeline::parse::native_parse(&body.filename, &bytes).await {
-        Ok(Some(object)) => Json(Value::Object(object)).into_response(),
+        Ok(Some(mut object)) => {
+            let (blocks, issues) = table_blocks(&body.filename, &bytes).await;
+            object.insert("table_blocks".into(), blocks);
+            object.insert("table_issues".into(), issues);
+            Json(Value::Object(object)).into_response()
+        }
         Ok(None) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({"detail": format!("unsupported document format: {}", body.filename)})),

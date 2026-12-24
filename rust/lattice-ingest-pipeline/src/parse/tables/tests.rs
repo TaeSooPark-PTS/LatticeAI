@@ -233,6 +233,79 @@ fn hwpx_table(rows: u32, cells: &[Cell], addressed: bool) -> String {
     xml + "</hp:tbl>"
 }
 
+fn html_table(rows: u32, cells: &[Cell]) -> String {
+    let mut page = String::from("<html><body><p>앞글</p><table>");
+    for row in 0..rows {
+        page.push_str("<tr>");
+        for cell in cells.iter().filter(|cell| cell.row == row) {
+            page.push_str(&format!(
+                r#"<td rowspan="{}" colspan="{}">{}"#,
+                cell.row_span, cell.col_span, cell.text
+            ));
+        }
+    }
+    page + "</table></body></html>"
+}
+
+fn pptx(shapes: &str) -> Vec<u8> {
+    package(&[
+        ("[Content_Types].xml", "<Types/>".into()),
+        (
+            "_rels/.rels",
+            relationships(&[("r1", "officeDocument", "ppt/presentation.xml")]),
+        ),
+        (
+            "ppt/presentation.xml",
+            format!(
+                r#"<p:presentation xmlns:p="p" xmlns:r="{RELS}"><p:sldIdLst><p:sldId id="256" r:id="r1"/></p:sldIdLst></p:presentation>"#
+            ),
+        ),
+        (
+            "ppt/_rels/presentation.xml.rels",
+            relationships(&[("r1", "slide", "slides/slide1.xml")]),
+        ),
+        (
+            "ppt/slides/slide1.xml",
+            format!(
+                r#"<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>{shapes}</p:spTree></p:cSld></p:sld>"#
+            ),
+        ),
+    ])
+}
+
+fn pptx_table(rows: u32, cols: u32, cells: &[Cell]) -> String {
+    let mut xml = String::from("<p:graphicFrame><a:graphic><a:graphicData><a:tbl>");
+    for row in 0..rows {
+        xml.push_str("<a:tr>");
+        for col in 0..cols {
+            let cell = covering(cells, row, col);
+            let mut marks = String::new();
+            if (cell.row, cell.col) == (row, col) {
+                marks = format!(
+                    r#" gridSpan="{}" rowSpan="{}""#,
+                    cell.col_span, cell.row_span
+                );
+            }
+            if col > cell.col {
+                marks.push_str(r#" hMerge="1""#);
+            }
+            if row > cell.row {
+                marks.push_str(r#" vMerge="1""#);
+            }
+            let text = if (cell.row, cell.col) == (row, col) {
+                cell.text.as_str()
+            } else {
+                ""
+            };
+            xml.push_str(&format!(
+                "<a:tc{marks}><a:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></a:txBody></a:tc>"
+            ));
+        }
+        xml.push_str("</a:tr>");
+    }
+    xml + "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+}
+
 fn reference(row: u32, col: u32) -> String {
     format!("{}{}", char::from(b'A' + col as u8), row + 1)
 }
@@ -304,6 +377,8 @@ fn random_merged_layouts_are_read_without_a_misplaced_cell() {
             ("a.hwpx", hwpx(&hwpx_table(rows, &cells, true))),
             ("a.hwpx", hwpx(&hwpx_table(rows, &cells, false))),
             ("a.xlsx", xlsx(&xlsx_sheet(rows, &cells))),
+            ("a.html", html_table(rows, &cells).into_bytes()),
+            ("a.pptx", pptx(&pptx_table(rows, cols, &cells))),
         ];
         for (name, bytes) in documents {
             let parsed = parse(name, &bytes);
@@ -503,6 +578,85 @@ fn xlsx_reports_offsets_hidden_values_and_broken_merges() {
 }
 
 #[test]
+fn html_reads_captions_header_groups_and_open_ended_cells() {
+    let page = r#"<table><caption>분기 <b>실적</b></caption>
+        <thead><tr><th rowspan=2>구분</th><th colspan=2>매출</th></tr><tr><th>1분기</th><th>2분기</th></tr></thead>
+        <tbody><tr><td rowspan=0>서울</td><td>10<br>백만</td><td>20 <script>x</script></td></tr><tr><td>30</td><td>40</td></tr></tbody>
+        <tbody><tr><td>부산</td><td>5</td><td>6</td></tr></tbody></table>"#;
+    let parsed = parse("a.html", page.as_bytes());
+    let found = tables(&parsed);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].caption(), Some("분기 실적"));
+    assert_eq!(found[0].header_rows(), 2);
+    assert_eq!(found[0].column_labels()[2], "매출 / 2분기");
+    assert_eq!(
+        layout(found[0])[4..],
+        [
+            (2, 0, 2, 1, "서울"),
+            (2, 1, 1, 1, "10\n백만"),
+            (2, 2, 1, 1, "20"),
+            (3, 1, 1, 1, "30"),
+            (3, 2, 1, 1, "40"),
+            (4, 0, 1, 1, "부산"),
+            (4, 1, 1, 1, "5"),
+            (4, 2, 1, 1, "6"),
+        ]
+    );
+}
+
+#[test]
+fn html_tables_that_only_arrange_the_page_are_left_out() {
+    let inner = "<table><tr><th>이름<th>값<tr><td>가<td>1</table>";
+    let page = format!(
+        r#"<table><tr><td>메뉴</td><td>{inner}</td></tr></table>
+        <table role="presentation"><tr><td>a</td><td>b</td></tr></table>
+        <table><tr><th>묶음</th></tr><tr><td>{inner}</td></tr></table>"#
+    );
+    let parsed = parse("a.html", page.as_bytes());
+    let found = tables(&parsed);
+    assert_eq!(found.len(), 3);
+    assert_eq!(layout(found[0])[3], (1, 1, 1, 1, "1"));
+    assert_eq!(found[0].source().parent, None);
+    assert_eq!(
+        found[2].source().parent,
+        Some(ParentCell {
+            table: 1,
+            row: 1,
+            col: 0
+        })
+    );
+}
+
+#[test]
+fn html_spans_far_beyond_the_table_stay_small() {
+    let page = "<table><tr><td colspan=99999999 rowspan=4000000000>a</td></tr></table>".repeat(3);
+    let parsed = parse("a.html", page.as_bytes());
+    assert_eq!(tables(&parsed).len() + parsed.table_issues.len(), 3);
+}
+
+#[test]
+fn pptx_names_the_slide_and_reports_text_under_a_merge() {
+    let table = r#"<p:graphicFrame><a:graphic><a:graphicData><a:tbl><a:tblPr firstRow="1"/>
+        <a:tr><a:tc gridSpan="2"><a:txBody><a:p><a:r><a:t>제목</a:t></a:r></a:p></a:txBody></a:tc>
+        <a:tc hMerge="1"><a:txBody><a:p><a:r><a:t>숨음</a:t></a:r></a:p></a:txBody></a:tc></a:tr>
+        <a:tr><a:tc><a:txBody><a:p><a:r><a:t>a</a:t></a:r></a:p><a:p><a:r><a:t>b</a:t></a:r></a:p></a:txBody></a:tc>
+        <a:tc><a:txBody><a:p/></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#;
+    let parsed = parse("a.pptx", &pptx(table));
+    let found = tables(&parsed);
+    assert_eq!(found[0].source().page, Some(1));
+    assert_eq!(found[0].header_rows(), 1);
+    assert_eq!(layout(found[0])[1], (1, 0, 1, 1, "a\nb"));
+    assert_eq!(
+        found[0].notes(),
+        [TableNote::CoveredText {
+            row: 0,
+            col: 1,
+            text: "숨음".into()
+        }]
+    );
+}
+
+#[test]
 fn pdf_follows_transforms_rotation_open_sides_and_nesting() {
     let cells = [
         Cell::new(0, 0, "Head").spanning(1, 2),
@@ -598,7 +752,7 @@ fn pdf_marks_what_it_cannot_be_sure_of() {
 }
 
 #[test]
-fn existing_parser_output_is_unchanged_and_other_formats_say_so() {
+fn reading_tables_does_not_change_the_text() {
     let mut random = Random(7);
     let (rows, cols, cells) = random_cells(&mut random);
     for (name, bytes) in [
@@ -606,15 +760,14 @@ fn existing_parser_output_is_unchanged_and_other_formats_say_so() {
         ("a.hwpx", hwpx(&hwpx_table(rows, &cells, true))),
         ("a.xlsx", xlsx(&xlsx_sheet(rows, &cells))),
         ("a.pdf", pdf(&pdf_table(&cells, 40.0, 700.0, true), 0)),
+        ("a.html", html_table(rows, &cells).into_bytes()),
+        ("a.pptx", pptx(&pptx_table(rows, cols, &cells))),
     ] {
         let before = native_parse_bytes_full(name, &bytes)
             .expect("parse")
             .expect("supported");
         assert_eq!(parse(name, &bytes).fields, before, "{name}");
     }
-    let page = b"<table><tr><td>1</td></tr></table>";
-    let parsed = parse("a.html", page);
-    assert_eq!(parsed.table_issues[0].reason, TableIssueReason::Format);
     assert!(parse_document_bytes("a.txt", b"x")
         .expect("parse")
         .is_none());

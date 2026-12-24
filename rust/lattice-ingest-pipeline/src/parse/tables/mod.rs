@@ -1,6 +1,9 @@
 pub(super) mod docx;
+pub(super) mod html;
+pub(super) mod hwp;
 pub(super) mod hwpx;
 pub(super) mod pdf;
+pub(super) mod pptx;
 pub(super) mod xlsx;
 
 #[cfg(test)]
@@ -16,8 +19,6 @@ use crate::doc_ir::{DocIR, ParentCell, Table, TableError, TableParts, TableSourc
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TableIssueReason {
-    /// Tables of this file format are not read.
-    Format,
     /// The part that holds the table could not be read.
     Unreadable,
     /// The cells of a drawn table do not form rectangles.
@@ -54,10 +55,6 @@ pub(super) struct TableSink {
 }
 
 impl TableSink {
-    pub fn unsupported(&mut self) {
-        self.issue(None, TableIssueReason::Format);
-    }
-
     pub fn issue(&mut self, source: Option<TableSource>, reason: TableIssueReason) {
         self.issues.push(TableIssue { source, reason });
     }
@@ -100,6 +97,13 @@ pub(super) struct CellText(String);
 impl CellText {
     pub fn push(&mut self, text: &str) {
         self.0.push_str(text);
+    }
+
+    /// Separates words, unless the text already ends with white space.
+    pub fn space(&mut self) {
+        if !self.0.is_empty() && !self.0.ends_with(char::is_whitespace) {
+            self.0.push(' ');
+        }
     }
 
     pub fn end_paragraph(&mut self) {

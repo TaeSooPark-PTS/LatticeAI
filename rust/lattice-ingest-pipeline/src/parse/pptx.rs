@@ -1,9 +1,14 @@
+use super::tables::{pptx::SlideTables, TableSink};
 use super::{
     ooxml::{relationship_id, visit, Package, Xml},
     ParseError, TextOutput,
 };
 
-pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, ParseError> {
+pub(super) fn read(
+    bytes: &[u8],
+    output: &mut TextOutput,
+    mut tables: Option<&mut TableSink>,
+) -> Result<usize, ParseError> {
     let mut package = Package::open(bytes)?;
     let parts = package.relationships("")?;
     let presentation = parts
@@ -34,18 +39,30 @@ pub(super) fn read(bytes: &[u8], output: &mut TextOutput) -> Result<usize, Parse
             output.push("\n\n");
         }
         output.push(&format!("[Slide {}]\n", index + 1));
-        read_slide(&xml, output)?;
+        let page = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        let mut found = tables.is_some().then(|| SlideTables::new(page));
+        read_slide(&xml, output, found.as_mut())?;
+        if let (Some(sink), Some(found)) = (tables.as_deref_mut(), found) {
+            found.finish(sink);
+        }
     }
     Ok(ids.len())
 }
 
-fn read_slide(xml: &[u8], output: &mut TextOutput) -> Result<(), ParseError> {
+fn read_slide(
+    xml: &[u8],
+    output: &mut TextOutput,
+    mut tables: Option<&mut SlideTables>,
+) -> Result<(), ParseError> {
     let mut shape = false;
     let mut body = false;
     let mut shapes = 0;
     let mut paragraphs = 0;
     let mut text_depth = None;
     visit(xml, "sld", |event, depth| {
+        if let Some(tables) = tables.as_deref_mut() {
+            tables.event(&event, depth)?;
+        }
         match event {
             Xml::Start(tag) => match tag.local_name().as_ref() {
                 "sp" if depth == 4 => {

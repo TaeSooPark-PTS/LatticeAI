@@ -37,6 +37,44 @@ pub fn record(tag: u16, payload: &[u8]) -> Vec<u8> {
     out
 }
 
+/// A record nested `level` deep.
+pub fn record_at(level: u32, tag: u16, payload: &[u8]) -> Vec<u8> {
+    let mut out = record(tag, payload);
+    let header = u32::from_le_bytes([out[0], out[1], out[2], out[3]]) | (level << 10);
+    out[..4].copy_from_slice(&header.to_le_bytes());
+    out
+}
+
+fn utf16(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// The place of a cell as `(row, col, row_span, col_span, text)`.
+pub type HwpCell<'a> = (u16, u16, u16, u16, &'a str);
+
+/// A table control at `level`. `inside` holds more records for the last cell.
+pub fn hwp_table(level: u32, caption: &str, cells: &[HwpCell<'_>], inside: &[u8]) -> Vec<u8> {
+    let mut out = record_at(level, 71, b" lbt\0\0\0\0");
+    if !caption.is_empty() {
+        out.extend(record_at(level + 1, 72, &[1, 0, 0, 0, 0, 0, 0, 0]));
+        out.extend(record_at(level + 1, 66, &[0; 22]));
+        out.extend(record_at(level + 2, 67, &utf16(caption)));
+    }
+    out.extend(record_at(level + 1, 77, &[0; 18]));
+    for (row, col, rows, cols, text) in cells {
+        let mut list = vec![1, 0, 0, 0, 0, 0, 0, 0];
+        for value in [col, row, cols, rows] {
+            list.extend(value.to_le_bytes());
+        }
+        list.resize(47, 0);
+        out.extend(record_at(level + 1, 72, &list));
+        out.extend(record_at(level + 1, 66, &[0; 22]));
+        out.extend(record_at(level + 2, 67, &utf16(text)));
+    }
+    out.extend(inside);
+    out
+}
+
 pub fn section(paragraphs: &[&str]) -> Vec<u8> {
     paragraphs
         .iter()

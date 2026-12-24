@@ -79,18 +79,27 @@ pub fn read_document(
     }
     let bytes = read_bytes(workspace, &target, DOCUMENT_MAX_READ_BYTES)?;
     let decoded = decode_text(&bytes).text.into_owned();
-    let text = if matches!(ext.as_str(), "html" | "htm") {
+    let is_page = matches!(ext.as_str(), "html" | "htm");
+    let text = if is_page {
         crate::tools::web::distill_html_to_text(&decoded, "").text
     } else {
         decoded
     };
-    Ok(json!({
+    let mut answer = json!({
         "path": target.display().to_string(),
         "ext": format!(".{ext}"),
         "text": text,
         "chars": text.chars().count(),
         "reader": "native",
-    }))
+    });
+    let page = formats
+        .filter(|_| is_page)
+        .and_then(|formats| formats.read(&raw, &bytes))
+        .and_then(Result::ok);
+    if let Some(tables) = page.and_then(|mut fields| fields.remove("merged_tables")) {
+        answer["merged_tables"] = tables;
+    }
+    Ok(answer)
 }
 
 pub fn local_list(workspace: &Workspace, args: &Map<String, Value>) -> Result<Value, ToolError> {

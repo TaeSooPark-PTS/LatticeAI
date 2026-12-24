@@ -4,12 +4,12 @@ use lattice_ingest_pipeline::document_structure::{
     extract_document_structure, OCR_NEEDS_RECOGNITION,
 };
 use lattice_ingest_pipeline::parse::{
-    native_parse_bytes, native_parse_bytes_full, ParseError, COMPAT_CONTENT_CHARS,
-    FULL_CONTENT_CHARS,
+    native_parse_bytes, native_parse_bytes_full, parse_document_bytes, ParseError,
+    COMPAT_CONTENT_CHARS, FULL_CONTENT_CHARS,
 };
 use serde_json::{json, Map, Value};
 use support::{
-    hwp, hwpx, hwpx_cell, hwpx_paragraph, hwpx_section, para_record, record, section,
+    hwp, hwp_table, hwpx, hwpx_cell, hwpx_paragraph, hwpx_section, para_record, record, section,
     FLAG_COMPRESSED, FLAG_DISTRIBUTION, FLAG_ENCRYPTED,
 };
 
@@ -324,4 +324,59 @@ fn full_text_limits_count_characters_in_both_formats() {
             );
         }
     }
+}
+
+#[test]
+fn hwp_tables_keep_merged_cells_captions_and_nesting() {
+    let inner = hwp_table(3, "", &[(0, 0, 1, 1, "안쪽"), (0, 1, 1, 1, "표")], &[]);
+    let cells = [
+        (0, 0, 2, 1, "구분"),
+        (0, 1, 1, 2, "매출"),
+        (1, 1, 1, 1, "1분기"),
+        (1, 2, 1, 1, "2분기"),
+        (2, 0, 1, 1, "서울"),
+        (2, 1, 1, 1, "10"),
+        (2, 2, 1, 1, "20"),
+    ];
+    let mut body = para_record("앞 문단");
+    body.extend(hwp_table(1, "표 1. 실적", &cells, &inner));
+    body.extend(para_record("뒤 문단"));
+    let parsed = parse_document_bytes("a.hwp", &hwp(FLAG_COMPRESSED, &[body]))
+        .expect("parse")
+        .expect("supported");
+    assert!(parsed.table_issues.is_empty());
+    let tables: Vec<_> = parsed
+        .blocks
+        .iter()
+        .filter_map(|block| block.as_table())
+        .collect();
+    assert_eq!(tables.len(), 2);
+    let places: Vec<_> = tables[0]
+        .cells()
+        .iter()
+        .map(|cell| {
+            (
+                cell.row as u16,
+                cell.col as u16,
+                cell.row_span as u16,
+                cell.col_span as u16,
+                cell.text.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(places, cells);
+    assert_eq!(tables[0].caption(), Some("표 1. 실적"));
+    let parent = tables[1].source().parent.expect("nested");
+    assert_eq!((parent.table, parent.row, parent.col), (0, 2, 2));
+    let content = parsed.fields["content"].as_str().unwrap();
+    assert!(content.starts_with("앞 문단") && content.ends_with("뒤 문단"));
+}
+
+#[test]
+fn a_tab_with_its_settings_is_one_tab() {
+    let mut payload: Vec<u8> = "가".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    payload.extend([9, 0, 0xA0, 0x0F, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 9, 0]);
+    payload.extend("나".encode_utf16().flat_map(u16::to_le_bytes));
+    let parsed = full("a.hwp", &hwp(0, &[record(67, &payload)]));
+    assert_eq!(parsed["content"], json!("가\t나"));
 }

@@ -132,7 +132,7 @@ pub struct ParsedDocument {
 /// Parses a supported document and keeps its tables as [`DocIR::Table`] blocks, followed by its
 /// formulas as [`DocIR::Math`] blocks.
 ///
-/// Tables cover DOCX, XLSX, HWPX and PDF. Other formats report `TableIssueReason::Format`.
+/// Tables cover every supported format.
 /// Formulas cover DOCX and HTML.
 pub fn parse_document_bytes(
     filename: &str,
@@ -319,15 +319,9 @@ fn parse_bytes(
     let mut output = TextOutput::with_limit(char_limit);
     let mut extras: Vec<(&'static str, Value)> = Vec::new();
     let mut damaged = false;
-    let mut tables = tables;
-    if matches!(format, Format::Html | Format::Pptx | Format::Hwp) {
-        if let Some(sink) = tables.take() {
-            sink.unsupported();
-        }
-    }
     match format {
         Format::Html => {
-            html::read(bytes, &mut output);
+            html::read(bytes, &mut output, tables);
         }
         Format::Docx => {
             extras.push(("paragraphs", json!(docx::read(bytes, &mut output, tables)?)));
@@ -336,7 +330,7 @@ fn parse_bytes(
             extras.push(("sheets", json!(xlsx::read(bytes, &mut output, tables)?)));
         }
         Format::Pptx => {
-            extras.push(("slides", json!(pptx::read(bytes, &mut output)?)));
+            extras.push(("slides", json!(pptx::read(bytes, &mut output, tables)?)));
         }
         Format::Hwpx => {
             let outcome = hwpx::read(bytes, &mut output, tables)?;
@@ -349,7 +343,7 @@ fn parse_bytes(
             }
         }
         Format::Hwp => {
-            let outcome = hwp::read(bytes, &mut output)?;
+            let outcome = hwp::read(bytes, &mut output, tables)?;
             extras.push(("sections", json!(outcome.sections)));
             extras.push(("paragraphs", json!(outcome.paragraphs)));
             extras.push(("expanded_bytes", json!(outcome.expanded_bytes)));

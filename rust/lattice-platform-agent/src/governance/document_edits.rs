@@ -5,6 +5,7 @@ use lattice_agent::tools::native_readonly::DOCUMENT_MAX_READ_BYTES;
 use lattice_agent::tools::safe_io::safe_read_bytes;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::governance::proposals::MAX_DIFF_LINES;
+use lattice_ingest_pipeline::doc_ir::{Cell, DocIR};
 use lattice_ingest_pipeline::parse::{parse_document_bytes, ParsedDocument};
 use lattice_ingest_pipeline::parts::audit_summary;
 use lattice_ingest_pipeline::{BlockPatch, HwpxDocument, HwpxProposal};
@@ -19,6 +20,56 @@ pub struct PipelineFormats;
 
 fn is_hwpx(name: &str) -> bool {
     name.trim().to_ascii_lowercase().ends_with(".hwpx")
+}
+
+/// Most rows of merged tables that one answer repeats.
+const MAX_MERGED_ROWS: usize = 60;
+
+/// The tables whose merged cells plain text cannot show.
+///
+/// Every place that a merged cell covers holds its text, and every column has its full header
+/// path. `more_rows` counts the rows that did not fit.
+fn merged_tables(blocks: &[DocIR]) -> Vec<Value> {
+    let mut left = MAX_MERGED_ROWS;
+    let mut output = Vec::new();
+    for (index, table) in blocks.iter().filter_map(DocIR::as_table).enumerate() {
+        if left == 0 {
+            break;
+        }
+        if !table.cells().iter().any(Cell::is_merged) {
+            continue;
+        }
+        let rows: Vec<u32> = table
+            .filled_rows()
+            .iter()
+            .copied()
+            .filter(|row| *row >= table.header_rows())
+            .collect();
+        let shown = rows.len().min(left);
+        left -= shown;
+        let mut entry = Map::from_iter([
+            ("table".into(), json!(index + 1)),
+            ("columns".into(), json!(table.column_labels())),
+            (
+                "rows".into(),
+                rows[..shown]
+                    .iter()
+                    .map(|row| json!(table.row(*row)))
+                    .collect(),
+            ),
+        ]);
+        if let Some(caption) = table.caption() {
+            entry.insert("caption".into(), json!(caption));
+        }
+        if let Some(page) = table.source().page {
+            entry.insert("page".into(), json!(page));
+        }
+        if shown < rows.len() {
+            entry.insert("more_rows".into(), json!(rows.len() - shown));
+        }
+        output.push(Value::Object(entry));
+    }
+    output
 }
 
 fn answer(document: ParsedDocument, name: &str, bytes: &[u8]) -> Map<String, Value> {
@@ -44,6 +95,10 @@ fn answer(document: ParsedDocument, name: &str, bytes: &[u8]) -> Map<String, Val
     fields.insert("text".into(), json!(text));
     let tables = blocks.iter().filter(|block| block.as_table().is_some());
     fields.insert("table_count".into(), json!(tables.count()));
+    let merged = merged_tables(&blocks);
+    if !merged.is_empty() {
+        fields.insert("merged_tables".into(), json!(merged));
+    }
     if !table_issues.is_empty() {
         fields.insert("table_issues".into(), json!(table_issues));
     }

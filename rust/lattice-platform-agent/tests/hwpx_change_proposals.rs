@@ -267,6 +267,21 @@ async fn the_tools_read_documents_and_never_write_a_reviewed_format_themselves()
     assert_eq!(read["reader"], "native");
     let sheet = result(ask("read_document", json!({"path": "b.xlsx"}), "read").await);
     assert_eq!(sheet["sheet_audit"]["errors"], 1);
+    assert!(sheet.get("merged_tables").is_none());
+    std::fs::write(
+        workspace.root().join("c.html"),
+        "<table><tr><th rowspan=2>지역<th colspan=2>매출<tr><th>1분기<th>2분기<tr><td rowspan=2>서울<td>1<td>2<tr><td>3<td>4</table>",
+    )
+    .expect("seed");
+    let page = result(ask("read_document", json!({"path": "c.html"}), "read").await);
+    assert_eq!(
+        page["merged_tables"],
+        json!([{
+            "table": 1,
+            "columns": ["지역", "매출 / 1분기", "매출 / 2분기"],
+            "rows": [["서울", "1", "2"], ["서울", "3", "4"]],
+        }])
+    );
     for (tool, asked) in [
         (
             "edit_file",
