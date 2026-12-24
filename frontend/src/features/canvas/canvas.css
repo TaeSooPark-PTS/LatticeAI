@@ -19,3 +19,15 @@
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
+
+.canvas-passages {
+  display: grid;
+  gap: var(--lt-space-1);
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.canvas-passages button {
+  width: 100%;
+  text-align: start;
+}

@@ -45,8 +45,9 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 10] = [
+const SKIPPED: [&str; 11] = [
     "graph_outbox",
+    "canvas_boards",
     "spatial_bookmarks",
     "spatial_export_jobs",
     "kgv2_nodes",

@@ -20,7 +20,9 @@ fn is_same_document_index(name: &str) -> bool {
 fn spatial_object(name: &str) -> bool {
     matches!(
         name,
-        "spatial_bookmarks"
+        "canvas_boards"
+            | "sqlite_autoindex_canvas_boards_1"
+            | "spatial_bookmarks"
             | "spatial_export_jobs"
             | "spatial_bookmarks_recent"
             | "spatial_export_key"
@@ -205,7 +207,7 @@ fn opening_a_python_built_brain_migrates_nothing() {
             .iter()
             .filter(|o| spatial_object(o["name"].as_str().unwrap()))
             .count(),
-        7
+        9
     );
     let mut before = before;
     before

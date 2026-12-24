@@ -17,7 +17,7 @@ export type ApiResult<T = unknown> = {
   actionable?: ActionableError;
 };
 
-type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Query = Record<string, string | number | boolean | null | undefined>;
 export type OpenApiClient = ReturnType<typeof createClient<paths>>;
 
@@ -220,6 +220,7 @@ export async function apiJson<T>(
     const call =
       method === "GET" ? client.GET :
       method === "POST" ? client.POST :
+      method === "PUT" ? client.PUT :
       method === "PATCH" ? client.PATCH :
       client.DELETE;
     const result = await (
@@ -305,6 +306,10 @@ export function get<T>(path: string, shape: T, query?: Query, signal?: AbortSign
 
 export function post<T>(path: string, body: unknown, shape: T, timeoutMs?: number) {
   return apiJson<T>("POST", path, { body, shape, timeoutMs });
+}
+
+export function put<T>(path: string, body: unknown, shape: T, timeoutMs?: number) {
+  return apiJson<T>("PUT", path, { body, shape, timeoutMs });
 }
 
 export function patch<T>(path: string, body: unknown, shape: T) {

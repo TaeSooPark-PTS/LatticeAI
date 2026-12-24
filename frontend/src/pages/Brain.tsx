@@ -31,7 +31,7 @@ const DigitalBrainExplorer = React.lazy(() =>
   import("./brain/DigitalBrainExplorer").then((module) => ({ default: module.DigitalBrainExplorer })),
 );
 
-const KnowledgeCanvas = React.lazy(() => import("@/features/canvas/KnowledgeCanvas"));
+const ConnectedCanvas = React.lazy(() => import("@/features/canvas/ConnectedCanvas"));
 
 const BrainGovernanceHub = React.lazy(() =>
   import("@/features/brain/governance/BrainGovernanceHub").then((module) => ({
@@ -116,7 +116,7 @@ export function BrainPage({ initialTab, collectionId }: { initialTab?: string; c
           <OperationResult result={graph.data} />
         ) : isCanvas ? (
           <LazyPanel language={language} resetKey="knowledge-canvas">
-            <KnowledgeCanvas key={workspace} graph={graph.data} language={language} />
+            <ConnectedCanvas key={workspace} graph={graph.data} language={language} />
           </LazyPanel>
         ) : (
           <LazyPanel language={language} resetKey="brain-graph">

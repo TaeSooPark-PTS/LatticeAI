@@ -15,6 +15,79 @@
         "title": "Body_upload_document_upload_document_post",
         "type": "object"
       },
+      "CanvasBoardWrite": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "base_version",
+          "content"
+        ],
+        "title": "CanvasBoardWrite",
+        "type": "object"
+      },
+      "CanvasMediaRequest": {
+        "properties": {
+          "asset_ids": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "asset_ids"
+        ],
+        "title": "CanvasMediaRequest",
+        "type": "object"
+      },
+      "CanvasSegmentRef": {
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "segment_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "revision",
+          "segment_id"
+        ],
+        "title": "CanvasSegmentRef",
+        "type": "object"
+      },
+      "CanvasSegmentsRequest": {
+        "properties": {
+          "refs": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/CanvasSegmentRef"
+            }
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "title": "CanvasSegmentsRequest",
+        "type": "object"
+      },
       "CollectionAcknowledgement": {
         "additionalProperties": false,
         "properties": {
@@ -1554,7 +1627,7 @@
   "greedy_path_params": {
     "GET /knowledge-graph/neighbors/{node_id}": "node_id"
   },
-  "operation_count": 70,
+  "operation_count": 78,
   "operation_order": [
     "POST /api/browser/ingest-current-tab",
     "POST /api/browser/read-url",
@@ -1594,6 +1667,13 @@
     "POST /api/search/keyword",
     "GET /api/search/vector",
     "POST /api/search/vector",
+    "GET /canvas/boards",
+    "GET /canvas/boards/{board_id}",
+    "PUT /canvas/boards/{board_id}",
+    "DELETE /canvas/boards/{board_id}",
+    "POST /canvas/media",
+    "GET /canvas/segments",
+    "POST /canvas/segments",
     "GET /knowledge-graph/clauses",
     "GET /knowledge-graph/context",
     "POST /knowledge-graph/curate",
@@ -1619,6 +1699,7 @@
     "GET /knowledge-graph/provenance/coverage",
     "GET /knowledge-graph/schema",
     "GET /knowledge-graph/search",
+    "GET /knowledge-graph/spatial",
     "GET /knowledge-graph/stats",
     "GET /local/list",
     "POST /local/list",
@@ -1627,7 +1708,7 @@
     "POST /local/write",
     "POST /upload/document"
   ],
-  "path_count": 59,
+  "path_count": 64,
   "path_order": [
     "/api/browser/ingest-current-tab",
     "/api/browser/read-url",
@@ -1657,6 +1738,10 @@
     "/api/search/image-query",
     "/api/search/keyword",
     "/api/search/vector",
+    "/canvas/boards",
+    "/canvas/boards/{board_id}",
+    "/canvas/media",
+    "/canvas/segments",
     "/knowledge-graph/clauses",
     "/knowledge-graph/context",
     "/knowledge-graph/curate",
@@ -1682,6 +1767,7 @@
     "/knowledge-graph/provenance/coverage",
     "/knowledge-graph/schema",
     "/knowledge-graph/search",
+    "/knowledge-graph/spatial",
     "/knowledge-graph/stats",
     "/local/list",
     "/local/read",
@@ -3604,6 +3690,252 @@
         "summary": "Vector Search"
       }
     },
+    "/canvas/boards": {
+      "get": {
+        "operationId": "canvas_boards_canvas_boards_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Canvas Boards"
+      }
+    },
+    "/canvas/boards/{board_id}": {
+      "get": {
+        "operationId": "canvas_board_canvas_boards_board_id_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Canvas Board"
+      },
+      "put": {
+        "operationId": "save_canvas_board_canvas_boards_board_id_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasBoardWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Canvas Board"
+      },
+      "delete": {
+        "operationId": "delete_canvas_board_canvas_boards_board_id_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "board_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Canvas Board"
+      }
+    },
+    "/canvas/media": {
+      "post": {
+        "operationId": "canvas_media_canvas_media_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasMediaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Canvas Media"
+      }
+    },
+    "/canvas/segments": {
+      "get": {
+        "operationId": "canvas_passages_canvas_segments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Canvas Passages"
+      },
+      "post": {
+        "operationId": "canvas_segments_canvas_segments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasSegmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Canvas Segments"
+      }
+    },
     "/knowledge-graph/clauses": {
       "get": {
         "operationId": "knowledge_graph_clauses_knowledge_graph_clauses_get",
@@ -4502,6 +4834,45 @@
         "summary": "Knowledge Graph Search"
       }
     },
+    "/knowledge-graph/spatial": {
+      "get": {
+        "operationId": "knowledge_graph_spatial_knowledge_graph_spatial_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10000,
+              "minimum": 1,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Graph Spatial"
+      }
+    },
     "/knowledge-graph/stats": {
       "get": {
         "operationId": "knowledge_graph_stats_knowledge_graph_stats_get",
@@ -4751,7 +5122,7 @@
       }
     }
   },
-  "schema_count": 38,
+  "schema_count": 42,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Knowledge graph, search, index jobs, local files, local knowledge roots and browser capture.",

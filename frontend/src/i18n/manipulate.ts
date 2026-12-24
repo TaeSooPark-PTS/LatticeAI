@@ -26,6 +26,8 @@ registerCopy({
     "manipulate.until": "끝 {date}",
     "manipulate.undated": "날짜 없는 {count}개는 숨김",
     "manipulate.stats": "화면 안 {view}개 중 {visible}개 표시, 전체 {total}개. 연결 {allLinks}개 중 {links}개, 묶음 {groups}개.",
+    "manipulate.loading": "전체 그래프를 불러오는 중입니다.",
+    "manipulate.partial": "전체 그래프를 불러오지 못해 화면에 있던 노드만 보여 줍니다.",
     "manipulate.unsupported": "이 기기에서는 3D 조작을 사용할 수 없습니다.",
   },
   en: {
@@ -53,6 +55,8 @@ registerCopy({
     "manipulate.until": "To {date}",
     "manipulate.undated": "{count} without a date are hidden",
     "manipulate.stats": "Drawing {visible} of {view} in view, {total} in all. {links} of {allLinks} connections, {groups} groups.",
+    "manipulate.loading": "Loading the whole graph.",
+    "manipulate.partial": "The whole graph could not be loaded, so only the nodes already on screen are shown.",
     "manipulate.unsupported": "Arranging in 3D is not available on this device.",
   },
 });

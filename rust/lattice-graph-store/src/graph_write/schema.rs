@@ -376,6 +376,7 @@ pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
     )?;
     init_v2_schema(txn, now)?;
     super::spatial_schema::ensure_spatial_schema(txn)?;
+    super::canvas::ensure_canvas_schema(txn)?;
     init_fts(txn)?;
     crate::node_terms::ensure_schema(txn)?;
     ensure_conversation_schema(txn)?;

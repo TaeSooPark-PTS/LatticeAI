@@ -1,13 +1,16 @@
 import * as React from "react";
 import "@/i18n/canvas";
 import "./canvas.css";
-import type { CanvasSources } from "@/api/canvas";
+import type { CanvasBoards, CanvasSources, SegmentRef } from "@/api/canvas";
 import { t, type Language } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import { Board, isSegmentRef, linkId, makeCard, MAX_CARDS, parseBoard } from "./board";
 import { contentOf, gridCards, linksBetween, readSourceGraph } from "./boardSources";
 import { CanvasController } from "./CanvasController";
+import { BoardSyncNotice } from "./BoardSyncNotice";
+import { PassagePicker } from "./PassagePicker";
 import { describeCard, type CanvasCopy, type CardViews } from "./drawBoard";
+import { useBoardSync } from "./useBoardSync";
 import { useCardViews } from "./useCardViews";
 
 export const SAVE_DELAY_MS = 500;
@@ -36,17 +39,18 @@ function copyFor(language: Language): CanvasCopy {
   return Object.fromEntries(keys.map((key) => [key, t(language, `canvas.card.${key}`)])) as CanvasCopy;
 }
 
-export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES }: {
+export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES, boards }: {
   graph: unknown;
   language: Language;
   sources?: CanvasSources;
+  boards?: CanvasBoards;
 }) {
   const workspace = useAppStore((state) => state.workspaceId);
   const theme = useAppStore((state) => state.theme);
   const palette = useAppStore((state) => state.paletteRevision);
   const surface = React.useRef<HTMLCanvasElement>(null);
   const controller = React.useRef<CanvasController | null>(null);
-  const [{ board, damaged }] = React.useState(() => readBoard(workspace));
+  const [{ board, damaged }, setLoaded] = React.useState(() => readBoard(workspace));
   const [revision, advance] = React.useReducer((value: number) => value + 1, 0);
   const dirty = React.useRef(false);
   const [, selected] = React.useReducer((value: number) => value + 1, 0);
@@ -58,16 +62,34 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES 
   const source = React.useMemo(() => readSourceGraph(graph), [graph]);
   const copy = React.useMemo(() => copyFor(language), [language]);
 
+  const adopt = React.useCallback((next: Board, text: string) => {
+    dirty.current = false;
+    setLoaded({ board: next, damaged: false });
+    try {
+      localStorage.setItem(storageKey(workspace), text);
+      setNotice("");
+      return true;
+    } catch {
+      setNotice("canvas.notice.full");
+      return false;
+    }
+  }, [workspace]);
+  const { state: syncState, resolve, stored } = useBoardSync({
+    boards, storage: storageKey(workspace), name: t(language, "canvas.title"), board, damaged, revision, adopt,
+  });
+
   const save = React.useCallback(() => {
     if (!dirty.current) return;
     dirty.current = false;
     try {
       localStorage.setItem(storageKey(workspace), board.serialize());
+      stored(true);
       setNotice("canvas.notice.saved");
     } catch {
+      stored(false);
       setNotice("canvas.notice.full");
     }
-  }, [board, workspace]);
+  }, [board, stored, workspace]);
   const showViews = React.useCallback((next: CardViews) => {
     setViews({ ...next });
     controller.current?.show(next);
@@ -131,6 +153,12 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES 
     setNotice(added < contents.length ? "canvas.notice.limit" : "canvas.notice.added");
     if (added > 1) view.fit();
   };
+  const placePassage = (ref: SegmentRef) => {
+    const [card] = gridCards([{ kind: "segment", ref }], controller.current!.center());
+    board.add([card!]);
+    controller.current!.edited();
+    controller.current!.focus(card!.id);
+  };
   const addReference = (event: React.FormEvent) => {
     event.preventDefault();
     const ref = {
@@ -139,10 +167,7 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES 
       segment_id: reference.segment_id.trim(),
     };
     if (!isSegmentRef(ref)) return;
-    const [card] = gridCards([{ kind: "segment", ref }], controller.current!.center());
-    board.add([card!]);
-    controller.current!.edited();
-    controller.current!.focus(card!.id);
+    placePassage(ref);
     setReference(EMPTY_REF);
   };
   const history = (step: "undo" | "redo") => {
@@ -152,6 +177,8 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES 
   const chosen = [...controller.current?.selection ?? []];
   const [first, second] = chosen;
   const pair = chosen.length === 2;
+  const picked = chosen.length === 1 ? board.cards.get(first!)?.content : undefined;
+  const documentId = picked?.kind === "node" ? picked.nodeId : picked?.kind === "segment" ? picked.ref.document_id : null;
   const run = (action: (view: CanvasController) => void) => () => action(controller.current!);
 
   return (
@@ -183,6 +210,10 @@ export default function KnowledgeCanvas({ graph, language, sources = NO_SOURCES 
         {notice ? ` ${t(language, notice)}` : ""}
         {sourceFailed ? ` ${t(language, "canvas.notice.sources")}` : ""}
       </p>
+      <BoardSyncNotice state={syncState} language={language} resolve={resolve} />
+      {documentId && sources.passages ? (
+        <PassagePicker key={documentId} documentId={documentId} language={language} load={sources.passages} place={placePassage} />
+      ) : null}
       <div className="studio-row">
         <input
           type="search"

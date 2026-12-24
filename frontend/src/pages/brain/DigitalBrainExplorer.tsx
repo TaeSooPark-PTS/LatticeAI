@@ -19,11 +19,11 @@ import { t } from "@/i18n";
 import { fmtNumber } from "@/lib/utils";
 import { CytoscapeGraph } from "./CytoscapeGraph";
 import { GraphNodeInspector } from "./GraphNodeInspector";
-import { buildExplorerModel, nodeDisplayLabels, parseGraph, type LabelMode } from "./graphExplorer";
+import { buildExplorerModel, nodeDisplayLabels, parseGraph, type GraphNode, type LabelMode } from "./graphExplorer";
 import { graphTypeLabel } from "./sourceMeta";
 
 const BlenderExportStudio = React.lazy(() => import("@/features/spatial/BlenderExportStudio"));
-const GraphManipulator = React.lazy(() => import("@/features/spatial/GraphManipulator"));
+const ConnectedManipulator = React.lazy(() => import("@/features/spatial/ConnectedManipulator"));
 const Brain3DCanvas = React.lazy(() =>
   import("@/features/brain3d/Brain3DCanvas").then((module) => ({ default: module.Brain3DCanvas })),
 );
@@ -62,6 +62,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
   const [labelMode, setLabelMode] = React.useState<LabelMode>("important");
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [farNode, setFarNode] = React.useState<GraphNode>();
   const [showCommunities, setShowCommunities] = React.useState(false);
   const [manipulating, setManipulating] = React.useState(false);
   const [fitSignal, setFitSignal] = React.useState(0);
@@ -124,7 +125,7 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
 
   const labels = React.useMemo(() => nodeDisplayLabels(model), [model]);
 
-  const selected = parsed.nodes.find((node) => node.id === selectedId);
+  const selected = parsed.nodes.find((node) => node.id === selectedId) ?? (farNode?.id === selectedId ? farNode : undefined);
   const selectedGroup = selectedId?.startsWith("group:") ? model.groups.find((group) => group.id === selectedId.replace("group:", "")) : null;
   const toggleGroup = (id: string) => {
     setCollapsedGroups((current) => {
@@ -246,12 +247,15 @@ export function DigitalBrainExplorer({ data }: { data: unknown }) {
         <div className="graph-explorer-canvas-col">
           {graphViewMode === "3d" && manipulating ? (
             <React.Suspense fallback={<p role="status">{t(language, "ui.loading")}</p>}>
-              <GraphManipulator
+              <ConnectedManipulator
                 nodes={parsed.nodes}
                 edges={parsed.edges}
                 spatialData={data}
                 showSuperseded={showSuperseded}
-                onSelect={setSelectedId}
+                onSelect={(id, node) => {
+                  setSelectedId(id);
+                  setFarNode(node ? parseGraph({ nodes: [node] }, language).nodes[0] : undefined);
+                }}
                 language={language}
               />
             </React.Suspense>

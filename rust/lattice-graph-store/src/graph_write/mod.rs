@@ -1,3 +1,4 @@
+pub mod canvas;
 pub mod chunk_parents;
 pub mod clock;
 pub mod curator;
