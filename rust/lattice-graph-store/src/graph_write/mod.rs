@@ -1,6 +1,7 @@
 pub mod chunk_parents;
 pub mod clock;
 pub mod curator;
+pub mod device_sync;
 pub mod dump;
 pub mod frontmatter;
 pub mod identity;
