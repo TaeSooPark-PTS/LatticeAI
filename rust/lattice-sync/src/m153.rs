@@ -260,7 +260,7 @@ impl DiskLog {
         incoming: Vec<Envelope>,
         writer: &mut impl GraphWriter,
     ) -> Result<OperationLog> {
-        disk::update(&self.0, |records: &mut Vec<Envelope>| {
+        disk::locked(&self.0, |records: &mut Vec<Envelope>| {
             let mut log = OperationLog::default();
             for entry in std::mem::take(records).into_iter().chain(incoming) {
                 log.ingest(entry, workspace, key, &mut std::io::sink(), &mut Sink)?;
@@ -271,9 +271,7 @@ impl DiskLog {
                     body: entry.body.clone(),
                 })
             }
-            Ok(log)
-        })
-        .and_then(|log: OperationLog| {
+            disk::save(&self.0, records)?;
             for (doc, heads) in &log.replica.0 {
                 writer.commit_heads_and_review(*doc, heads, heads.len() > 1)?
             }
@@ -339,5 +337,55 @@ fn reconnect() {
             .iter()
             .all(|e| e.clock.values().all(|n| *n == 8)));
         assert_eq!(graph.reviews().unwrap(), [doc])
+    }
+}
+#[test]
+fn interrupted_projection_replays_every_prefix() {
+    struct Cut(DiskGraph, usize);
+    impl GraphWriter for Cut {
+        fn commit_heads_and_review(&mut self, id: Id, h: &[Edit], r: bool) -> Result<()> {
+            assert_ne!(self.1, 0, "after log");
+            self.0.commit_heads_and_review(id, h, r)?;
+            self.1 -= 1;
+            assert_ne!(self.1, 0, "after graph write");
+            Ok(())
+        }
+    }
+    let key = workspace_key();
+    let ws = [7; 32];
+    for cut in 0..=3 {
+        let dir = tempfile::tempdir().unwrap();
+        let log = DiskLog(dir.path().join("log"));
+        let mut w = Cut(DiskGraph(dir.path().join("graph")), cut);
+        let mut ops = vec![];
+        for d in 1..=3 {
+            for a in 1..=2 {
+                ops.push(
+                    Edit {
+                        document: [d; 32],
+                        clock: BTreeMap::from([([a; 32], 1)]),
+                        value: vec![a],
+                    }
+                    .encrypt(ws, &key)
+                    .unwrap(),
+                );
+            }
+        }
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+            || log.sync(ws, &key, ops, &mut w)
+        ))
+        .is_err());
+        for _ in 0..2 {
+            let restored = DiskLog(log.0.clone())
+                .sync(ws, &key, vec![], &mut w.0)
+                .unwrap();
+            let rows: Heads = disk::load(&w.0 .0).unwrap();
+            assert_eq!(rows.len(), 3);
+            for (doc, h, r) in rows {
+                assert!(r);
+                assert_eq!(h, restored.heads(&doc));
+                assert_eq!(h.len(), 2)
+            }
+        }
     }
 }
