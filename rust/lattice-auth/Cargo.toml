@@ -21,6 +21,8 @@ sha2 = { workspace = true }
 # `secrets.token_urlsafe(32)` is base64url(os.urandom(32)) with padding stripped.
 base64 = { workspace = true }
 getrandom = { workspace = true }
+# Capability tokens are chained HMAC-SHA256 blocks; `lattice-egress` uses the same version.
+hmac = "0.13"
 # Not in the workspace list — declared here with an explicit version.
 # UUIDv5 (`uuid.uuid5`) is SHA-1 over namespace||name; `core/users.py` derives
 # every stable user id that way and the ids are already on disk, so the digest

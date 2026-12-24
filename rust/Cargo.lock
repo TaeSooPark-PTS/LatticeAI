@@ -1780,6 +1780,7 @@ dependencies = [
  "base64 0.23.1",
  "fancy-regex 0.20.2",
  "getrandom 0.4.3",
+ "hmac",
  "lattice-base",
  "lattice-harness-api",
  "reqwest",
