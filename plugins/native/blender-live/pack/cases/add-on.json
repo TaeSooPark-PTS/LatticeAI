@@ -1,0 +1,15 @@
+{
+  "action": "add_on",
+  "input": {},
+  "expect": {
+    "files": {
+      "output": {
+        "file": "lattice_live.py",
+        "sha256": "ba95f81ebb5c586997257812f61b3c2c51846cbafd54dda874fb9e73428c6153"
+      },
+      "files": {
+        "lattice_live.py": "add-on.lattice_live.py"
+      }
+    }
+  }
+}

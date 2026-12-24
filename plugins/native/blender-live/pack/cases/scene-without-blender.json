@@ -1,0 +1,7 @@
+{
+  "action": "scene",
+  "input": {},
+  "expect": {
+    "error": "unavailable"
+  }
+}

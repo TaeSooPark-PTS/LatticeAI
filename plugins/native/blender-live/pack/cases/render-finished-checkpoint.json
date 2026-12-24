@@ -1,0 +1,39 @@
+{
+  "action": "render",
+  "input": {
+    "first": 1,
+    "last": 4,
+    "step": 1,
+    "width": 64,
+    "height": 36,
+    "samples": 4,
+    "checkpoint": {
+      "schema": "lattice.blender-render.v1",
+      "sha256": "80f45defcea84be57087dafc7f43f937159bb7620cb896d45b842c4f9f36985a",
+      "settings": {
+        "first": 1,
+        "last": 4,
+        "step": 1,
+        "width": 64,
+        "height": 36,
+        "samples": 4
+      },
+      "done": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "scene",
+      "path": "not-a-scene.blend",
+      "media_type": "application/x-blender"
+    }
+  ],
+  "expect": {
+    "error": "conflict"
+  }
+}

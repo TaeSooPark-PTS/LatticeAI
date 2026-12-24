@@ -131,7 +131,10 @@ impl Ports for SystemPorts {
     }
 
     #[cfg(not(unix))]
-    fn open(&self, _name: &str, _settings: &Settings) -> PackResult<Box<dyn Line>> {
+    fn open(&self, name: &str, _settings: &Settings) -> PackResult<Box<dyn Line>> {
+        if !name.starts_with("COM") {
+            return Err(PackError::new(ErrorCode::NotFound, "there is no such port").at("/port"));
+        }
         Err(PackError::unsupported(
             "serial ports are not available on this system yet",
         ))
