@@ -1,6 +1,6 @@
 use lattice_base::pytext::clean_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::NodeRow;
+use lattice_graph_store::NodeRow;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
 
 use crate::service::Scope;
@@ -221,7 +221,7 @@ pub(crate) fn build_workspace_sql_predicate(
     scope: &Scope,
 ) -> Option<(String, Vec<SqlValue>)> {
     let allowed = scope.allowed_workspaces.as_ref()?;
-    let names: Vec<String> = lattice_knowledge::viewer_scope::workspace_entries(allowed)
+    let names: Vec<String> = lattice_graph_store::viewer_scope::workspace_entries(allowed)
         .cloned()
         .collect();
     let legacy_or_personal = |inner: String| -> String {
@@ -243,7 +243,7 @@ pub(crate) fn build_workspace_sql_predicate(
         .join(", ");
     let allows_personal = names
         .iter()
-        .any(|name| name == lattice_knowledge::DEFAULT_WORKSPACE_ID);
+        .any(|name| name == lattice_graph_store::DEFAULT_WORKSPACE_ID);
     let params: Vec<SqlValue> = names.into_iter().map(SqlValue::Text).collect();
     let clause = if scope.include_legacy_global || allows_personal {
         legacy_or_personal(format!(
@@ -328,17 +328,17 @@ pub(crate) fn build_node_scope_sql(
         params.extend(ws_params);
     }
 
-    if let Some(viewer) = lattice_knowledge::scope_viewer(scope.allowed_workspaces.as_ref()) {
+    if let Some(viewer) = lattice_graph_store::scope_viewer(scope.allowed_workspaces.as_ref()) {
         if schema.exists && schema.has_owner_id {
             let node_type_col = format!("{node_alias}.type");
             let metadata_col = format!("{node_alias}.metadata_json");
-            let cols = lattice_knowledge::viewer_scope::OwnerColumns {
+            let cols = lattice_graph_store::viewer_scope::OwnerColumns {
                 owner: "v2.owner_id",
                 node_type: &node_type_col,
                 metadata: &metadata_col,
                 visibility: schema.has_visibility.then_some("v2.visibility"),
             };
-            clauses.push(lattice_knowledge::viewer_scope::owner_visible_sql(
+            clauses.push(lattice_graph_store::viewer_scope::owner_visible_sql(
                 &cols, "?",
             ));
             params.push(SqlValue::Text(viewer.to_string()));

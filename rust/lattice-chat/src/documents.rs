@@ -376,10 +376,10 @@ pub fn prepare_for(
         return prepared;
     };
     let allowed_workspaces = match workspace_id.filter(|id| !id.is_empty()) {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer),
+        Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer),
         None => viewer.map(|v| {
-            lattice_knowledge::with_viewer(
-                [lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]
+            lattice_graph_store::with_viewer(
+                [lattice_graph_store::DEFAULT_WORKSPACE_ID.to_string()]
                     .into_iter()
                     .collect(),
                 Some(v),

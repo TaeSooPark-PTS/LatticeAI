@@ -119,7 +119,7 @@ pub async fn native_parse_full(
 }
 
 /// A document read once: the fields of [`native_parse_full`] and its tables with merged cells.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ParsedDocument {
     pub fields: Map<String, Value>,
     pub blocks: Vec<DocIR>,

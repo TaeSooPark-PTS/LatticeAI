@@ -333,6 +333,7 @@ pub fn run_separated_rag_evaluation(
                 model_id: model_name.clone(),
                 vector: qvec.clone(),
                 is_hash_fallback: true,
+                fresh: Vec::new(),
             }),
             ..GraphRagOptions::default()
         };

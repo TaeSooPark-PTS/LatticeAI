@@ -185,9 +185,13 @@ impl Reranker for OrtReranker {
             let inner = Arc::clone(&self.inner);
             let query = query.to_string();
             let documents: Vec<String> = chunks.iter().map(document_text).collect();
-            let scores = lattice_base::resource::tasks::spawn_cpu("onnx.rerank", move || {
-                inner.score(&query, &documents)
-            })
+            let scores = lattice_base::resource::tasks::spawn_cpu(
+                "onnx.rerank",
+                lattice_base::resource::WorkClass::current_or(
+                    lattice_base::resource::WorkClass::Interactive,
+                ),
+                move || inner.score(&query, &documents),
+            )
             .await
             .map_err(|error| HarnessError::internal(format!("onnx rerank task: {error}")))??;
             Ok(order(chunks, &scores, top_k))

@@ -300,9 +300,15 @@ pub fn caption_model_id(name: &str) -> String {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    lattice_base::resource::tasks::spawn_cpu("onnx.caption", work)
-        .await
-        .map_err(|error| HarnessError::internal(format!("onnx caption task: {error}")))?
+    lattice_base::resource::tasks::spawn_cpu(
+        "onnx.caption",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        work,
+    )
+    .await
+    .map_err(|error| HarnessError::internal(format!("onnx caption task: {error}")))?
 }
 
 impl ImageCaptioner for OrtCaptioner {

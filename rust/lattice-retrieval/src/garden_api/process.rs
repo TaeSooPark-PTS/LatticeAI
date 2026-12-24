@@ -7,9 +7,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use lattice_base::pyjson::OrderedMap;
 use lattice_egress::text_models::{TextModels, TextPurpose};
-use lattice_knowledge::graph_write::types::{
-    ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector,
-};
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector};
 use serde_json::{json, Value};
 
 use lattice_search::state::shared::{

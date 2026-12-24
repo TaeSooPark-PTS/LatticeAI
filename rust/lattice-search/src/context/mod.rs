@@ -4,7 +4,7 @@ use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pytext::truncate_chars;
 use lattice_base::store::CoreError;
 use lattice_base::tokens::{estimate_tokens, truncate_to_tokens};
-use lattice_knowledge::graph_write::chunk_parents::ChunkParentRow;
+use lattice_graph_store::graph_write::chunk_parents::ChunkParentRow;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 

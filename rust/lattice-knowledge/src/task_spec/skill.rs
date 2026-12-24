@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use super::{SpecRevision, TaskSpec};
 use lattice_base::store::CoreError;
+use lattice_store_api::task_spec::{SpecRevision, TaskSpec};
 
 pub const TASK_SKILLS_DIR: &str = "task_skills";
 

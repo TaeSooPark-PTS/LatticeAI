@@ -101,8 +101,17 @@ pub struct ArchSpec {
     pub known: bool,
 }
 
+/// How many cells the engine keeps for a sliding-window layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwaCells {
+    /// Every position, as `--swa-full` does.
+    Full,
+    /// The window plus one physical batch that is still being evaluated.
+    Window { ubatch: u32 },
+}
+
 impl ArchSpec {
-    pub fn kv_bytes(&self, context: u32, k: KvDtype, v: KvDtype, swa_full: bool) -> u64 {
+    pub fn kv_bytes(&self, context: u32, k: KvDtype, v: KvDtype, swa: SwaCells) -> u64 {
         let pair = k.bits_per_32().saturating_add(v.bits_per_32());
         let bits: u64 = self.layers.iter().fold(0u64, |acc, layer| {
             let layer_bits = match *layer {
@@ -115,10 +124,11 @@ impl ArchSpec {
                     head_dim,
                     window,
                 } => {
-                    let effective = if swa_full {
-                        context
-                    } else {
-                        context.min(window.max(1))
+                    let effective = match swa {
+                        SwaCells::Full => context,
+                        SwaCells::Window { ubatch } => {
+                            context.min(window.max(1).saturating_add(ubatch))
+                        }
                     };
                     u64::from(effective)
                         .saturating_mul(u64::from(kv_heads))
@@ -387,10 +397,20 @@ mod tests {
             known: true,
         };
         assert_eq!(
-            full.kv_bytes(1024, KvDtype::F16, KvDtype::F16, false),
+            full.kv_bytes(
+                1024,
+                KvDtype::F16,
+                KvDtype::F16,
+                SwaCells::Window { ubatch: 0 }
+            ),
             134_217_728
         );
-        let q8 = full.kv_bytes(1024, KvDtype::Q8_0, KvDtype::Q8_0, false);
+        let q8 = full.kv_bytes(
+            1024,
+            KvDtype::Q8_0,
+            KvDtype::Q8_0,
+            SwaCells::Window { ubatch: 0 },
+        );
         assert!(q8 > 67_108_864 && q8 < 80_000_000);
 
         let hybrid = ArchSpec {
@@ -412,7 +432,12 @@ mod tests {
         };
         assert!(hybrid.is_hybrid());
         assert_eq!(hybrid.recurrent_state_bytes(), 3 * 65536);
-        let hybrid_kv = hybrid.kv_bytes(16_384, KvDtype::F16, KvDtype::F16, false);
+        let hybrid_kv = hybrid.kv_bytes(
+            16_384,
+            KvDtype::F16,
+            KvDtype::F16,
+            SwaCells::Window { ubatch: 0 },
+        );
         assert_eq!(hybrid_kv, 67_108_864 + 3 * 65536);
 
         let swa = ArchSpec {
@@ -429,12 +454,27 @@ mod tests {
             known: true,
         };
         assert_eq!(
-            swa.kv_bytes(16_384, KvDtype::F16, KvDtype::F16, false),
-            swa.kv_bytes(1024, KvDtype::F16, KvDtype::F16, false)
+            swa.kv_bytes(
+                16_384,
+                KvDtype::F16,
+                KvDtype::F16,
+                SwaCells::Window { ubatch: 0 }
+            ),
+            swa.kv_bytes(
+                1024,
+                KvDtype::F16,
+                KvDtype::F16,
+                SwaCells::Window { ubatch: 0 }
+            )
         );
         assert_eq!(
-            swa.kv_bytes(16_384, KvDtype::F16, KvDtype::F16, true),
-            16 * swa.kv_bytes(1024, KvDtype::F16, KvDtype::F16, false)
+            swa.kv_bytes(16_384, KvDtype::F16, KvDtype::F16, SwaCells::Full),
+            16 * swa.kv_bytes(
+                1024,
+                KvDtype::F16,
+                KvDtype::F16,
+                SwaCells::Window { ubatch: 0 }
+            )
         );
     }
 }

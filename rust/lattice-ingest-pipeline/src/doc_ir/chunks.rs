@@ -1,4 +1,4 @@
-use lattice_knowledge::graph_write::types::ChunkPiece;
+use lattice_store_api::graph::ChunkPiece;
 use serde_json::json;
 
 use super::Table;

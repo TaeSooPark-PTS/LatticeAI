@@ -6,7 +6,7 @@ use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::{AuthConfig, AuthState};
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::{BrainIngestEvent, GraphWriter};
+use lattice_graph_store::graph_write::{BrainIngestEvent, GraphWriter};
 use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
@@ -159,7 +159,7 @@ impl OneDoorState {
 
         graph
             .store()
-            .with_read_conn(lattice_knowledge::serve_lineage)
+            .with_read_conn(lattice_graph_store::serve_lineage)
             .map_err(|e| GatewayError::State(e.to_string()))?;
         lattice_search::bm25::changes::install(&graph)
             .map_err(|e| GatewayError::State(e.to_string()))?;

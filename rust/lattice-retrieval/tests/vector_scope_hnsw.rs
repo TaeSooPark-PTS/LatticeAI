@@ -1,5 +1,5 @@
 use lattice_base::embeddings::LocalEmbeddingModel;
-use lattice_knowledge::graph_write::schema::bootstrap;
+use lattice_graph_store::graph_write::schema::bootstrap;
 use lattice_search::service::Scope;
 use lattice_search::vector_alignment::{
     vector_search_aligned, VectorQueryInput, VectorSearchOptions,

@@ -16,7 +16,7 @@ use crate::jobs::tick::{self, pick_resumable, DrainOutcome, ResumeOutcome, TickR
 
 const MAX_DRAIN_WAVES: u32 = 32;
 use lattice_egress::text_models::TextModels;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobsError(String);
@@ -289,19 +289,23 @@ impl Scheduler {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        lattice_base::resource::tasks::spawn("jobs.scheduler", async move {
-            self.running.store(true, Ordering::SeqCst);
-            tokio::pin!(shutdown);
-            loop {
-                self.tick().await;
-                let delay = self.next_delay();
-                tokio::select! {
-                    _ = &mut shutdown => break,
-                    _ = tokio::time::sleep(delay) => {}
+        lattice_base::resource::tasks::spawn_service(
+            "jobs.scheduler",
+            lattice_base::resource::WorkClass::Background,
+            async move {
+                self.running.store(true, Ordering::SeqCst);
+                tokio::pin!(shutdown);
+                loop {
+                    self.tick().await;
+                    let delay = self.next_delay();
+                    tokio::select! {
+                        _ = &mut shutdown => break,
+                        () = lattice_base::resource::grid_wait(delay) => {}
+                    }
                 }
-            }
-            self.running.store(false, Ordering::SeqCst);
-        })
+                self.running.store(false, Ordering::SeqCst);
+            },
+        )
     }
 
     async fn autoresume(&self) -> Result<Vec<ResumeOutcome>, String> {

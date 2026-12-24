@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use super::catalog;
 use super::context_plan::planned_context;
 use super::fit_launch;
+use super::heal::Recipe;
 use super::hf::{self, normalize_omlx_repo};
 use super::hf_fetch::{download_snapshot, SnapshotRequest};
 use super::progress::{payload, ProgressSink, ProgressUpdate};
@@ -98,6 +99,8 @@ struct Prepared {
     model_id: String,
     download: Value,
     local_path: Option<PathBuf>,
+    /// Where a model server started by this host reads the model from.
+    served_from: Option<PathBuf>,
 }
 
 fn inspect_loaded_metadata(path: &std::path::Path) -> Option<super::LoadedModelMetadata> {
@@ -230,9 +233,11 @@ impl ModelRuntime {
         let hardware = self.servers.hardware_profile(&dir).await;
         let model = prepared.model.clone();
         let ram_gb = self.host().ram_gb;
-        let outcome = lattice_base::resource::tasks::spawn_cpu("runtime.mlx_fit", move || {
-            fit_launch::plan_mlx(hardware, &dir, &model, ram_gb)
-        })
+        let outcome = lattice_base::resource::tasks::spawn_cpu(
+            "runtime.mlx_fit",
+            lattice_base::resource::WorkClass::Interactive,
+            move || fit_launch::plan_mlx(hardware, &dir, &model, ram_gb),
+        )
         .await
         .map_err(|error| RuntimeError::new(500, error.to_string()))?;
         match outcome {
@@ -325,6 +330,7 @@ impl ModelRuntime {
             model_id: model_id.to_string(),
             download: Value::Null,
             local_path: None,
+            served_from: None,
         };
         if LOCAL_ENGINES.contains(&provider) {
             emit(
@@ -499,6 +505,7 @@ impl ModelRuntime {
                 download["provider"] = json!(provider);
                 download["model"] = json!(active);
                 download["server_ready"] = json!(true);
+                prepared.served_from = path;
                 prepared.model_id = format!("{provider}:{active}");
                 prepared.model = active;
                 prepared.download = download;
@@ -641,6 +648,14 @@ impl ModelRuntime {
                 .map_err(super::delegate::decode_error)?;
             self.registry
                 .insert(key, LoadedModel::Native(std::sync::Arc::new(engine)));
+            self.healer.remember(
+                key,
+                Recipe {
+                    provider: "lattice-engine".into(),
+                    model: prepared.model.clone(),
+                    path: Some(file.clone()),
+                },
+            );
             return Ok(format!("Native engine ready: {key}"));
         }
         if !parsed.is_mlx() {
@@ -682,6 +697,18 @@ impl ModelRuntime {
                     endpoint: target,
                 },
             );
+            if super::SINGLE_MODEL_SERVERS.contains(&parsed.provider.as_str())
+                && self.servers.running(&parsed.provider).await.is_some()
+            {
+                self.healer.remember(
+                    &key,
+                    Recipe {
+                        provider: parsed.provider.clone(),
+                        model: parsed.model.clone(),
+                        path: prepared.served_from.clone(),
+                    },
+                );
+            }
             return Ok(format!("Cloud provider ready: {key}"));
         }
         let key = match draft {

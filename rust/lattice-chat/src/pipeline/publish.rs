@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::response::Response;
-use lattice_knowledge::numeric::canonical_numbers;
+use lattice_text::numeric::canonical_numbers;
+use lattice_text::units::{AnswerChecker, CheckSummary};
 use serde_json::{json, Value};
 
 use crate::history::json_body;
@@ -153,6 +154,7 @@ pub(crate) struct Publisher<'a> {
     frame: Box<dyn Fn(&str) -> Value + Send + Sync + 'a>,
     published: String,
     withheld: usize,
+    calculations: AnswerChecker,
 }
 
 impl<'a> Publisher<'a> {
@@ -172,6 +174,7 @@ impl<'a> Publisher<'a> {
             frame: Box::new(frame),
             published: String::new(),
             withheld: 0,
+            calculations: AnswerChecker::default(),
         }
     }
 
@@ -193,22 +196,25 @@ impl<'a> Publisher<'a> {
     async fn publish(&mut self, claim: &str) -> Result<(), Stopped> {
         self.confirm().await?;
         let text = if self.mode == PublicationMode::TokenStreaming || self.evidence.admits(claim) {
-            claim
+            self.calculations.check(claim)
         } else {
             self.withheld += 1;
             if self.withheld > 1 {
                 return Ok(());
             }
-            WITHHELD_NOTICE
+            WITHHELD_NOTICE.to_string()
         };
         if !self
             .sink
-            .send_gated(data_frame(&(self.frame)(text)), &self.barrier.access.permit)
+            .send_gated(
+                data_frame(&(self.frame)(&text)),
+                &self.barrier.access.permit,
+            )
             .await
         {
             return Err(Stopped::Disconnected);
         }
-        self.published.push_str(text);
+        self.published.push_str(&text);
         Ok(())
     }
 
@@ -235,6 +241,11 @@ impl<'a> Publisher<'a> {
 
     pub(crate) fn withheld(&self) -> usize {
         self.withheld
+    }
+
+    /// Results of recomputing the calculations in the published text.
+    pub(crate) fn calculations(&self) -> CheckSummary {
+        self.calculations.summary()
     }
 }
 

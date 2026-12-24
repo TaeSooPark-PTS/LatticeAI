@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use lattice_base::pytext::clean_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::bm25_stats::QueryTerm;
+use lattice_graph_store::bm25_stats::QueryTerm;
 use rusqlite::Connection;
 
 use crate::service::Scope;
@@ -15,7 +15,7 @@ use super::scoring::{
     Bm25fScoredNode,
 };
 use super::sidecar::{Bm25SidecarIndex, SidecarCacheStats};
-use lattice_knowledge::bm25_stats::extract_query_terms;
+use lattice_graph_store::bm25_stats::extract_query_terms;
 
 pub const MAX_CACHED_SIDECARS: usize = 64;
 pub const DEFAULT_MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;

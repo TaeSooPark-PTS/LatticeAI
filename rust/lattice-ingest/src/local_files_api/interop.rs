@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use lattice_knowledge::graph_write::types::EdgeSpec;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::EdgeSpec;
 use serde_json::{json, Map, Value};
 use zip::ZipArchive;
 
@@ -118,6 +118,7 @@ pub(super) async fn ingest_obsidian_native(
             content: note.content.clone(),
             source: Some(note.abs_path.clone()),
             metadata,
+            table_chunks: Vec::new(),
         };
         match ingestor.ingest_note(&submission, owner, workspace_id).await {
             Ok(receipt) => {
@@ -241,6 +242,7 @@ pub(super) async fn ingest_interop_native(
             content: item.content.clone(),
             source: Some(item.origin.clone()),
             metadata,
+            table_chunks: Vec::new(),
         };
         match ingestor.ingest_note(&submission, owner, workspace_id).await {
             Ok(receipt) => {

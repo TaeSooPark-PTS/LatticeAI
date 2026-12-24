@@ -37,7 +37,10 @@ fn embed_dim() -> u64 {
 pub(crate) fn schema_versions() -> OrderedMap {
     let mut map = OrderedMap::new();
     map.insert("graph_schema_version", json!(GRAPH_SCHEMA_VERSION));
-    map.insert("db_format_version", json!(DB_FORMAT_VERSION));
+    map.insert(
+        "db_format_version",
+        json!(lattice_graph_store::graph_write::schema::KG_DB_FORMAT_VERSION),
+    );
     map.insert("kg_v2_schema_version", json!(KG_V2_SCHEMA_VERSION));
     map.insert("projection_version", json!(PROJECTION_VERSION));
     map.insert("embed_dim", json!(embed_dim()));

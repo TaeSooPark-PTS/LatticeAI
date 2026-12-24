@@ -1855,11 +1855,11 @@ dependencies = [
  "lattice-base",
  "lattice-chat",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-host",
  "lattice-ingest-pipeline",
- "lattice-knowledge",
  "lattice-search",
  "lattice-sys",
  "lattice-text",
@@ -1886,12 +1886,14 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
  "lattice-text",
  "rusqlite",
  "serde",
@@ -1997,6 +1999,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-graph-store"
+version = "16.0.0"
+dependencies = [
+ "lattice-base",
+ "lattice-knowledge",
+ "lattice-store-api",
+ "lattice-text",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "lattice-harness"
 version = "16.0.0"
 dependencies = [
@@ -2040,6 +2057,7 @@ dependencies = [
  "lattice-computer",
  "lattice-control-core",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ingest",
@@ -2054,6 +2072,7 @@ dependencies = [
  "lattice-retrieval",
  "lattice-sandbox",
  "lattice-search",
+ "lattice-store-api",
  "lattice-sys",
  "libc",
  "reqwest",
@@ -2070,6 +2089,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "lattice-inferd"
+version = "16.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "lattice-control-core",
+ "lattice-harness-api",
+ "lattice-ipc-proto",
+ "lattice-store-api",
+ "lattice-sys",
+ "ort",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "lattice-ingest"
 version = "16.0.0"
 dependencies = [
@@ -2078,8 +2115,10 @@ dependencies = [
  "lattice-base",
  "lattice-code-grammar",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-ingest-pipeline",
  "lattice-knowledge",
+ "lattice-store-api",
  "lopdf",
  "rusqlite",
  "serde",
@@ -2100,7 +2139,9 @@ dependencies = [
  "html5ever",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-graph-store",
  "lattice-knowledge",
+ "lattice-store-api",
  "lopdf",
  "notify",
  "quick-xml",
@@ -2150,7 +2191,8 @@ dependencies = [
  "icu_normalizer",
  "lattice-base",
  "lattice-egress",
- "rusqlite",
+ "lattice-store-api",
+ "lattice-text",
  "serde",
  "serde_json",
  "tempfile",
@@ -2180,10 +2222,12 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
  "lattice-render",
+ "lattice-store-api",
  "lattice-sys",
  "libc",
  "rusqlite",
@@ -2210,11 +2254,13 @@ dependencies = [
  "lattice-base",
  "lattice-code-grammar",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
  "lattice-knowledge",
  "lattice-platform",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
  "lattice-text",
  "rusqlite",
  "serde",
@@ -2236,9 +2282,10 @@ dependencies = [
  "lattice-base",
  "lattice-code-grammar",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
- "lattice-knowledge",
  "lattice-search",
+ "lattice-store-api",
  "ort",
  "rusqlite",
  "serde",
@@ -2273,9 +2320,12 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-knowledge",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
+ "lattice-text",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2314,13 +2364,24 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-egress",
+ "lattice-graph-store",
  "lattice-knowledge",
+ "lattice-store-api",
+ "lattice-text",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "lattice-store-api"
+version = "16.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

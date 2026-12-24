@@ -3,8 +3,8 @@ mod product_controls;
 
 use axum::http::{Method, StatusCode};
 use lattice_auth::stable_user_id;
+use lattice_graph_store::cloud_budget::{budget_for, record_budget, scope_key};
 use lattice_host::gateway::product::product_router;
-use lattice_knowledge::cloud_budget::{budget_for, record_budget, scope_key};
 use lattice_platform::workspace::orgs;
 use serde_json::json;
 

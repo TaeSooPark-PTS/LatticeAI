@@ -56,25 +56,29 @@ pub(super) async fn prepare_model_stream(
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, Infallible>>(64);
     let models = Arc::clone(&state.models);
-    lattice_base::resource::tasks::spawn("runtime.stream", async move {
-        let progress_tx = tx.clone();
-        let sink: ProgressSink = Arc::new(move |payload| {
-            let _ = progress_tx.try_send(Ok(sse_frame("progress", &payload)));
-        });
-        match models.prepare_and_load(&request, Some(sink)).await {
-            Ok(result) => {
-                let _ = tx.send(Ok(sse_frame("complete", &result))).await;
+    lattice_base::resource::tasks::spawn(
+        "runtime.stream",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let progress_tx = tx.clone();
+            let sink: ProgressSink = Arc::new(move |payload| {
+                let _ = progress_tx.try_send(Ok(sse_frame("progress", &payload)));
+            });
+            match models.prepare_and_load(&request, Some(sink)).await {
+                Ok(result) => {
+                    let _ = tx.send(Ok(sse_frame("complete", &result))).await;
+                }
+                Err(error) => {
+                    let _ = tx
+                        .send(Ok(sse_frame(
+                            "error",
+                            &json!({"status": error.status, "detail": error.detail}),
+                        )))
+                        .await;
+                }
             }
-            Err(error) => {
-                let _ = tx
-                    .send(Ok(sse_frame(
-                        "error",
-                        &json!({"status": error.status, "detail": error.detail}),
-                    )))
-                    .await;
-            }
-        }
-    });
+        },
+    );
     let stream = ReceiverStream(rx);
     Response::builder()
         .status(StatusCode::OK)

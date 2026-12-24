@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::read::read_tables;
-use lattice_knowledge::viewer_scope::{foreign_conversation_ids, retain_visible_to_viewer};
+use lattice_graph_store::read::read_tables;
+use lattice_graph_store::viewer_scope::{foreign_conversation_ids, retain_visible_to_viewer};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -163,7 +163,7 @@ pub fn load_input(
         with_provenance(conn, foreign_conversation_ids(conn, &ids, SHARED_VIEWER)?)?;
     let hidden = match viewer.filter(|v| !v.trim().is_empty()) {
         Some(viewer) => {
-            let scope = lattice_knowledge::workspace_scope(Some(workspace_id), Some(viewer));
+            let scope = lattice_graph_store::workspace_scope(Some(workspace_id), Some(viewer));
             let kept: HashSet<String> =
                 retain_visible_to_viewer(conn, ids.clone(), scope.as_ref(), String::clone)?
                     .into_iter()

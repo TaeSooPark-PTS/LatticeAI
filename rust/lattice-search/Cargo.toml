@@ -10,6 +10,9 @@ publish.workspace = true
 eval = []
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-text = { workspace = true }
 lattice-egress = { workspace = true }
 lattice-base = { workspace = true }
 lattice-knowledge = { workspace = true }

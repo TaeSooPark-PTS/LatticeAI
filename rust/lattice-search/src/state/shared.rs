@@ -11,7 +11,7 @@ use lattice_base::store::CoreError;
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 
 use crate::state::graph_native;
 use crate::state::wsos;
@@ -232,7 +232,7 @@ impl BrainState {
     ) -> Option<BTreeSet<String>> {
         let viewer = self.graph_viewer(user);
         match workspace_id.filter(|id| !id.is_empty()) {
-            Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+            Some(id) => lattice_graph_store::workspace_scope(Some(id), viewer.as_deref()),
             None => viewer.and_then(|v| self.allowed_workspaces(&v)),
         }
     }
@@ -249,7 +249,7 @@ impl BrainState {
         if allowed.is_empty() && identity.is_none() {
             return None;
         }
-        Some(lattice_knowledge::with_viewer(
+        Some(lattice_graph_store::with_viewer(
             allowed,
             self.graph_viewer(user).as_deref(),
         ))
@@ -327,7 +327,7 @@ pub fn now_utc_secs() -> f64 {
 }
 
 fn local_iso(utc_secs: i64) -> Option<String> {
-    lattice_knowledge::graph_write::clock::local_iso_for(utc_secs)
+    lattice_graph_store::graph_write::clock::local_iso_for(utc_secs)
 }
 
 pub fn lang_of(headers: &HeaderMap) -> &'static str {

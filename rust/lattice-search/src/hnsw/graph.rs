@@ -411,6 +411,13 @@ impl NativeHnswGraph {
         }
     }
 
+    /// Whether the graph holds this item with exactly this text.
+    pub fn holds(&self, item_id: &str, text_hash: &str) -> bool {
+        self.by_id
+            .get(item_id)
+            .is_some_and(|&slot| *self.meta[slot].text_hash == *text_hash)
+    }
+
     pub fn remove_missing(&mut self, present_ids: &HashSet<String>) -> bool {
         let stale_ids: Vec<Arc<str>> = self
             .by_id

@@ -241,6 +241,7 @@ impl ModelRuntime {
             "current": current,
             "compat_profiles": compat_profiles(&loaded),
             "vision": vision,
+            "recoveries": self.recoveries(),
             "registry": {
                 "version": "5.2.0",
                 "verified_count": verified.len(),

@@ -275,7 +275,7 @@ async fn an_embedder_this_process_cannot_reproduce_leaves_the_vector_as_backlog(
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -384,7 +384,7 @@ async fn with_a_graph_but_no_worker_the_turn_still_lands() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -439,7 +439,7 @@ async fn extract_failure_is_best_effort_the_turn_still_lands() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -507,7 +507,7 @@ async fn agreeing_embedder_supplies_chunk_vectors() {
     let auth = auth_for(data.path());
     let db = data.path().join("knowledge_graph.sqlite");
     let store = Arc::new(lattice_base::store::Store::open(&db).expect("store"));
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )

@@ -124,7 +124,39 @@ fn no_calculation_with_mismatched_units_passes() {
             "5 km + 3 kg = 8 km",
             "10,000원 + 5달러 = 10,005원",
             "60 km/h × 2 h = 120 km/h",
-            "시급 10,000원 × 8시간 = 80,000원",
+            "2 m × 3 m = 6 m",
+            "2 A × 3 = 6 C",
+            "5 m × 3 s = 15 s",
+            "2시간 + 3 = 5시간",
+            "10,000원 × 8시간 = 80,000달러",
+        ],
+    );
+}
+
+#[test]
+fn a_price_or_rate_written_without_its_per_is_not_called_a_mismatch() {
+    for claim in [
+        "시급 10,000원 × 8시간 = 80,000원",
+        "시급 10,000원 × 8시간 × 5일 = 400,000원",
+        "시급 10,000원 × 8시간 × 3명 = 240,000원",
+        "시급 10,000원 × 30분 = 5,000원",
+        "시급 10,000원 × 8시간 + 5,000원 = 85,000원",
+        "80,000원 ÷ 8시간 = 10,000원",
+        "80,000원 ÷ 10,000원 = 8시간",
+        "3,000원 × 5 kg = 15,000원",
+        "하루 30 km × 5일 = 150 km",
+        "300 km ÷ 3시간 = 100 km",
+    ] {
+        let found = audit(claim);
+        assert_eq!(found.len(), 1, "{claim}");
+        assert_eq!(found[0].verdict, Verdict::Undecided, "{claim}: {found:?}");
+        assert_eq!(found[0].reason, Some(Reason::ImpliedRate), "{claim}");
+    }
+    assert_all(
+        Verdict::Verified,
+        &[
+            "10,000원/시간 × 8시간 = 80,000원",
+            "3개 × 1,000원 = 3,000원",
         ],
     );
 }

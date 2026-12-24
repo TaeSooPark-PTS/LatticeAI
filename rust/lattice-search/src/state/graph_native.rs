@@ -1,8 +1,8 @@
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::types::{
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{
     CurateNoiseRequest, CurateRequest, ImportRequest, IngestEventRequest, RebuildRequest,
 };
-use lattice_knowledge::graph_write::GraphWriter;
 use serde_json::{json, Map, Value};
 
 pub fn is_writer_op(op: &str) -> bool {

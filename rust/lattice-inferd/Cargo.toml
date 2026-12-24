@@ -1,0 +1,26 @@
+[package]
+description = "Local speech: voice activity, interruption, recognition and synthesis"
+name = "lattice-inferd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+lattice-harness-api = { workspace = true }
+lattice-ipc-proto = { workspace = true }
+lattice-store-api = { workspace = true }
+lattice-sys = { workspace = true }
+ort = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+lattice-control-core = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

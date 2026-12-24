@@ -299,9 +299,11 @@ async fn stream_run(
     let orchestrator = Orchestrator::new(plan.deps, plan.config).within(exec.clone());
     let request = plan.request;
     let run_cancel = cancel.clone();
-    let mut handle = lattice_base::resource::tasks::spawn("harness.run", async move {
-        orchestrator.run(request, run_cancel).await
-    });
+    let mut handle = lattice_base::resource::tasks::spawn(
+        "harness.run",
+        lattice_base::resource::WorkClass::Interactive,
+        async move { orchestrator.run(request, run_cancel).await },
+    );
     let mut collected: Vec<TrajectoryRecord> = Vec::new();
     let mut watch = tokio::time::interval(Duration::from_millis(200));
     let stopped = || runtime.kill_switch().engaged();
@@ -431,6 +433,7 @@ pub async fn run(
     let (frame_tx, frame_rx) = mpsc::channel::<String>(256);
     lattice_base::resource::tasks::spawn(
         "harness.run",
+        lattice_base::resource::WorkClass::Interactive,
         stream_run(Arc::clone(&runtime), plan, record_rx, frame_tx),
     );
     Response::builder()

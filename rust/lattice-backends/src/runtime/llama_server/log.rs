@@ -103,15 +103,19 @@ impl EngineLog {
         R: AsyncRead + Unpin + Send + 'static,
     {
         let sink = Arc::clone(&self.sink);
-        lattice_base::resource::tasks::spawn("engine.llama_log", async move {
-            let mut buffer = vec![0u8; 16 * 1024];
-            while let Ok(read) = reader.read(&mut buffer).await {
-                if read == 0 {
-                    break;
+        lattice_base::resource::tasks::spawn_service(
+            "engine.llama_log",
+            lattice_base::resource::WorkClass::Background,
+            async move {
+                let mut buffer = vec![0u8; 16 * 1024];
+                while let Ok(read) = reader.read(&mut buffer).await {
+                    if read == 0 {
+                        break;
+                    }
+                    sink.lock().await.push(&buffer[..read]).await;
                 }
-                sink.lock().await.push(&buffer[..read]).await;
-            }
-        })
+            },
+        )
     }
 
     pub async fn tail(&self) -> String {

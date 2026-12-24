@@ -9,8 +9,8 @@ use lattice_auth::{AuthConfig, AuthState, Clock};
 use lattice_base::pyjson::OrderedMap;
 use lattice_chat::cloud::{CloudProvider, OpenAiCompatibleAdapter};
 use lattice_chat::{router, ChatConfig, ChatState, ChatWorker};
-use lattice_knowledge::graph_write::types::{ChunkPiece, IngestContentRequest};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, IngestContentRequest};
 use serde_json::{json, Map, Value};
 
 type Captured = Arc<Mutex<Vec<Value>>>;

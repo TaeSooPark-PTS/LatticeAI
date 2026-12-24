@@ -161,14 +161,14 @@ fn visible_references(
     }
     nodes.sort_unstable();
     nodes.dedup();
-    let allowed = lattice_knowledge::workspace_scope(
+    let allowed = lattice_graph_store::workspace_scope(
         record.spec.workspace_id.as_deref(),
         Some(&viewer.email),
     );
     let Ok(conn) = lattice_base::store::open_read_only(&state.graph_db) else {
         return Vec::new();
     };
-    lattice_knowledge::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)
+    lattice_graph_store::filter_scoped_nodes(&conn, nodes, allowed.as_ref(), false, String::clone)
         .unwrap_or_default()
 }
 

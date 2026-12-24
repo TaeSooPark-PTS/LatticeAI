@@ -42,7 +42,8 @@
         "ort::session"
       ],
       "allowed_prefixes": [
-        "rust/lattice-rag/src/"
+        "rust/lattice-rag/src/",
+        "rust/lattice-inferd/src/"
       ],
       "warn_only_prefixes": []
     },

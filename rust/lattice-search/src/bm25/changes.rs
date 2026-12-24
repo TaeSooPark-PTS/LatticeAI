@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use rusqlite::Connection;
 
 const CHANGE_EVENTS: [(&str, &str); 4] = [
@@ -73,7 +73,7 @@ pub(super) fn head(conn: &Connection) -> Result<(String, i64), CoreError> {
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     if conn.table_exists(None, "graph_outbox")? {
-        if let Some(id) = lattice_knowledge::graph_write::read_lineage(conn)? {
+        if let Some(id) = lattice_graph_store::graph_write::read_lineage(conn)? {
             lineage.push_str(&format!("{id:?}"))
         }
     }

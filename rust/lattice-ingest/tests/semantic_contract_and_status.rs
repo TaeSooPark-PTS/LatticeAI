@@ -15,11 +15,11 @@ use lattice_egress::text_models::{
     TextReranker,
 };
 use lattice_egress::worker::WorkerSeamClient;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_ingest::browser_api::{self, BrowserState};
 use lattice_ingest::local_files_api::{self, LocalFilesState};
 use lattice_ingest::{NoteIngestor, NoteSubmission};
-use lattice_knowledge::graph_write::GraphWriter;
-use lattice_knowledge::IngestStatus;
+use lattice_store_api::graph::IngestStatus;
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -466,6 +466,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Title\n\nBody paragraph for watched note ingestion.".into(),
         source: Some("file://watched.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
     };
     let receipt = ingestor
         .ingest_note(&note, Some("owner@lattice.test"), Some("personal"))
@@ -482,6 +483,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Offline\n\nBody saved without worker seam.".into(),
         source: Some("file://offline.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
     };
     let offline_receipt = offline_ingestor
         .ingest_note(&offline_note, Some("owner@lattice.test"), Some("personal"))

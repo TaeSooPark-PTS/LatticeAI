@@ -69,6 +69,43 @@ pub(super) fn save(
     fs::write(path.with_extension("index"), meta).map_err(err)
 }
 
+/// Whether an index file is the one its description was written for.
+fn described(path: &Path) -> Result<Vec<u8>, SnapshotError> {
+    let mut meta = fs::read(path.with_extension("index")).map_err(err)?;
+    let hash = meta.split_off(meta.len().saturating_sub(32));
+    let digest = Sha256::new()
+        .chain_update(fs::read(path).map_err(err)?)
+        .chain_update(&meta)
+        .finalize();
+    if digest.as_slice() != hash {
+        return Err(err("ANN metadata mismatch"));
+    }
+    Ok(meta)
+}
+
+/// How many index files lie beside the store, and which of them cannot be read.
+pub(super) fn unreadable(db: &Path) -> (usize, Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(db.with_file_name("ann")) else {
+        return (0, Vec::new());
+    };
+    let files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "v2"))
+        .collect();
+    let checked = files.len();
+    let damaged = files
+        .into_iter()
+        .filter(|path| {
+            described(path)
+                .and_then(|json| serde_json::from_slice::<Index>(&json).map_err(err))
+                .is_err()
+                || snapshot_v2::read_v2_file(path).is_err()
+        })
+        .collect();
+    (checked, damaged)
+}
+
 pub(super) fn load(
     db: &Path,
     model: &str,
@@ -80,16 +117,7 @@ pub(super) fn load(
     }
     let lock = fs::File::open(path.with_extension("lock")).map_err(err)?;
     lock.lock_shared().map_err(err)?;
-    let meta = fs::read(path.with_extension("index")).map_err(err)?;
-    let (json, hash) = meta.split_at(meta.len().saturating_sub(32));
-    let digest = Sha256::new()
-        .chain_update(fs::read(&path).map_err(err)?)
-        .chain_update(json)
-        .finalize();
-    if digest.as_slice() != hash {
-        return Err(err("ANN metadata mismatch"));
-    }
-    let index: Index = serde_json::from_slice(json).map_err(err)?;
+    let index: Index = serde_json::from_slice(&described(&path)?).map_err(err)?;
     let data = snapshot_v2::read_v2_file(&path)?;
     let count = index.nodes.len();
     if data.arena.dim() != dim

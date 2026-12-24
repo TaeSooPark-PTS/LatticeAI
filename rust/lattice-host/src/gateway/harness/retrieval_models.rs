@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use lattice_base::resource::EcoScheduler;
 use lattice_base::runtime::lock;
 use lattice_egress::embed_http::Protocol;
 use lattice_egress::text_models::{
@@ -20,8 +21,11 @@ use lattice_rag::{
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use super::idle::{sweep_while_resident, Shelf};
+
 pub const EMBEDDING_BACKEND_ENV: &str = "LATTICEAI_HARNESS_EMBEDDING";
 pub const ONNX_PROVIDER_ENV: &str = "LATTICEAI_ONNX_PROVIDER";
+const SWEEP_PERIOD: Duration = Duration::from_secs(30);
 const NOT_LOADED_YET: &str = "retrieval models have not been loaded yet";
 
 pub type EnvReader = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -131,6 +135,44 @@ impl LoadedModels {
         }
     }
 
+    /// This set without the local models that nothing holds any more, or nothing when there are
+    /// none. A model that failed to open keeps its reason, and remote ones take no memory.
+    fn without_idle_models(&self) -> Option<Self> {
+        fn idle<T: ?Sized>(status: &BackendStatus, model: Option<&Arc<T>>) -> bool {
+            status.backend == "onnx"
+                && status.state == "ready"
+                && model.is_some_and(|model| Arc::strong_count(model) == 1)
+        }
+        let embed = idle(&self.embedding, self.embedder.as_ref());
+        let rank = idle(&self.rerank, self.reranker.as_ref())
+            && idle(&self.rerank, self.text_reranker.as_ref());
+        let vision = idle(&self.vision, self.vision_encoder.as_ref());
+        if !embed && !rank && !vision {
+            return None;
+        }
+        let mut kept = self.clone();
+        if embed {
+            kept.embedder = None;
+            kept.embedding = cold("onnx", kept.embedding.model.take());
+        }
+        if rank {
+            kept.reranker = None;
+            kept.text_reranker = None;
+            kept.rerank = cold("onnx", kept.rerank.model.take());
+        }
+        if vision {
+            kept.vision_encoder = None;
+            kept.vision = cold("onnx", kept.vision.model.take());
+        }
+        Some(kept)
+    }
+
+    fn holds_models(&self) -> bool {
+        [&self.embedding, &self.rerank, &self.vision]
+            .into_iter()
+            .any(|status| status.backend == "onnx" && status.state == "ready")
+    }
+
     pub fn text_embedder(&self) -> Option<Arc<dyn TextEmbedder>> {
         self.embedder.as_ref().map(|embedder| {
             Arc::new(IndexedTextEmbedder::new(Arc::clone(embedder))) as Arc<dyn TextEmbedder>
@@ -167,6 +209,8 @@ pub struct RetrievalModels {
     loading: tokio::sync::Mutex<()>,
     generation: std::sync::atomic::AtomicU64,
     enabled: std::sync::atomic::AtomicBool,
+    last_used: Mutex<Instant>,
+    sweeping: Mutex<bool>,
 }
 
 fn process_env() -> EnvReader {
@@ -182,6 +226,8 @@ impl RetrievalModels {
             loading: Default::default(),
             generation: Default::default(),
             enabled: std::sync::atomic::AtomicBool::new(true),
+            last_used: Mutex::new(Instant::now()),
+            sweeping: Mutex::new(false),
         }
     }
 
@@ -289,6 +335,7 @@ impl RetrievalModels {
         vision: bool,
     ) -> Arc<LoadedModels> {
         let _guard = self.loading.lock().await;
+        *lock(&self.last_used) = Instant::now();
         let generation = self.generation.load(std::sync::atomic::Ordering::SeqCst);
         if !self.is_enabled() {
             return Arc::new(LoadedModels::unloaded());
@@ -325,7 +372,34 @@ impl RetrievalModels {
             return Arc::new(LoadedModels::unloaded());
         }
         *cache = Some(Arc::clone(&loaded));
+        drop(cache);
+        *lock(&self.last_used) = Instant::now();
+        if loaded.holds_models() {
+            sweep_while_resident("host.retrieval_idle", self, SWEEP_PERIOD);
+        }
         loaded
+    }
+
+    /// Puts away the local models that have rested for `allowed` and that no caller still holds.
+    fn put_away(&self, allowed: Duration) -> bool {
+        let Ok(_loading) = self.loading.try_lock() else {
+            return false;
+        };
+        if lock(&self.last_used).elapsed() < allowed {
+            return false;
+        }
+        let mut cache = lock(&self.cache);
+        let kept = cache
+            .as_ref()
+            .filter(|models| Arc::strong_count(models) == 1)
+            .and_then(|models| models.without_idle_models());
+        match kept {
+            Some(kept) => {
+                *cache = Some(Arc::new(kept));
+                true
+            }
+            None => false,
+        }
     }
 
     fn var(&self, name: &str) -> Option<String> {
@@ -473,6 +547,17 @@ impl RetrievalModels {
     }
 }
 
+impl Shelf for RetrievalModels {
+    fn sweeping(&self) -> &Mutex<bool> {
+        &self.sweeping
+    }
+
+    fn sweep_idle(&self) -> bool {
+        self.put_away(EcoScheduler::process().profile().onnx_idle);
+        self.loaded().holds_models()
+    }
+}
+
 struct RetrievalModelSource {
     models: Arc<RetrievalModels>,
 }
@@ -552,4 +637,36 @@ fn a_cold_status_tells_missing_models_from_installed_ones_without_loading() {
         Some(("onnx-vision:tiny-vision:3".to_string(), 3))
     );
     assert!(models.resident().is_none());
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn a_rested_model_is_put_away_once_nobody_holds_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let models = Arc::new(RetrievalModels::new(dir.path()));
+    let embedder: Arc<dyn IndexedEmbedder> = Arc::new(lattice_rag::embed::HashEmbedder::new(8));
+    let mut resident = LoadedModels::unloaded();
+    resident.embedder = Some(Arc::clone(&embedder));
+    resident.embedding = BackendStatus::ready("onnx", "tiny-text".into(), None);
+    *lock(&models.cache) = Some(Arc::new(resident));
+
+    assert!(!models.put_away(Duration::from_secs(3600)));
+    assert!(!models.put_away(Duration::ZERO), "a caller still holds it");
+    drop(embedder);
+    assert!(models.put_away(Duration::ZERO));
+    let rested = models.loaded();
+    assert!(rested.embedder.is_none());
+    assert_eq!(rested.embedding.state, "unloaded");
+    assert_eq!(rested.embedding.model.as_deref(), Some("tiny-text"));
+    assert!(!models.put_away(Duration::ZERO));
+}
+
+#[cfg(test)]
+#[test]
+fn a_remote_model_is_never_put_away() {
+    let mut remote = LoadedModels::unloaded();
+    remote.embedder = Some(Arc::new(lattice_rag::embed::HashEmbedder::new(8)));
+    remote.embedding = BackendStatus::ready("http", "far-text".into(), None);
+    assert!(remote.without_idle_models().is_none());
+    assert!(!remote.holds_models());
 }

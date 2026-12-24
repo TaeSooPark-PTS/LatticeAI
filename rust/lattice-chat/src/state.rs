@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use lattice_auth::{AuthState, WorkspaceResolver};
 use lattice_egress::text_models::TextModels;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 use serde_json::Value;
 
 use crate::cloud::keyref::CloudKeyStore;

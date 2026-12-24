@@ -2,12 +2,15 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use lattice_base::resource::{
-    ConsumerClass, LedgerSnapshot, MemoryConsumer, MemoryLedger, PressureLevel,
+    grid_wait, ConsumerClass, EcoScheduler, LedgerSnapshot, MemoryConsumer, MemoryLedger,
+    PressureLevel,
 };
 use lattice_base::store::Store;
 use tokio::task::JoinHandle;
 
-pub const RECONCILE_INTERVAL: Duration = Duration::from_secs(5);
+pub const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
+/// How often the memory is read while it is short.
+pub const PRESSED_INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct SqliteStoreConsumer {
     store: Arc<Store>,
@@ -87,15 +90,18 @@ impl MemoryMonitor {
             .is_some_and(|handle| !handle.is_finished())
     }
 
-    pub fn start(self: &Arc<Self>, interval: Duration) {
+    /// Reads the memory every `calm`, and every [`PRESSED_INTERVAL`] while it is short. A notice
+    /// from the system is answered at once.
+    pub fn start(self: &Arc<Self>, calm: Duration) {
         let mut task = lock(&self.task);
         if task.as_ref().is_some_and(|handle| !handle.is_finished()) {
             return;
         }
         let weak = Arc::downgrade(self);
-        *task = Some(lattice_base::resource::tasks::spawn(
+        *task = Some(lattice_base::resource::tasks::spawn_service(
             "harness.memory_monitor",
-            run(weak, interval),
+            lattice_base::resource::WorkClass::Background,
+            run(weak, calm),
         ));
     }
 
@@ -112,21 +118,29 @@ impl Drop for MemoryMonitor {
     }
 }
 
-async fn run(monitor: Weak<MemoryMonitor>, interval: Duration) {
-    let mut ticks = tokio::time::interval(interval);
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+async fn run(monitor: Weak<MemoryMonitor>, calm: Duration) {
+    let eco = EcoScheduler::process();
+    let mut notices = eco.memory_notices();
     loop {
-        ticks.tick().await;
         let Some(strong) = monitor.upgrade() else {
             return;
         };
-        if tokio::task::spawn_blocking(move || {
-            strong.tick();
-        })
-        .await
-        .is_err()
-        {
+        let Ok(level) = tokio::task::spawn_blocking(move || strong.tick().pressure).await else {
             return;
+        };
+        eco.observe_pressure(level);
+        let rest = if level >= PressureLevel::L1Caution {
+            calm.min(PRESSED_INTERVAL)
+        } else {
+            calm
+        };
+        tokio::select! {
+            () = grid_wait(rest) => {}
+            changed = notices.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
         }
     }
 }
@@ -155,10 +169,7 @@ mod tests {
         let consumer = SqliteStoreConsumer::new(Arc::clone(&store));
         assert_eq!(consumer.class(), ConsumerClass::SqliteCache);
         assert_eq!(consumer.resident_bytes(), store.sqlite_cache_budget_bytes());
-        assert_eq!(
-            consumer.resident_bytes(),
-            2 * 16 * 1024 * 1024 + 32 * 1024 * 1024
-        );
+        assert_eq!(consumer.resident_bytes(), 3 * 16 * 1024 * 1024);
         assert_eq!(consumer.reclaim(1 << 20, PressureLevel::L0Normal), 0);
         assert_eq!(consumer.reclaim(0, PressureLevel::L2Warning), 0);
         let _ = consumer.reclaim(1 << 20, PressureLevel::L1Caution);

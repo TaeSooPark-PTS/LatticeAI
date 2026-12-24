@@ -17,6 +17,8 @@ name = "lattice-host"
 path = "src/main.rs"
 
 [dependencies]
+lattice-graph-store = { workspace = true }
+lattice-store-api = { workspace = true }
 lattice-egress = { workspace = true }
 lattice-render = { workspace = true }
 sha2 = { workspace = true }

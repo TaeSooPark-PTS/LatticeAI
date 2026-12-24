@@ -95,6 +95,7 @@ pub fn rag_cases() -> Result<Vec<Case>, String> {
                 model_id: model.model_id().to_string(),
                 vector: model.embed(&q.query),
                 is_hash_fallback: true,
+                fresh: Vec::new(),
             }),
             ..GraphRagOptions::default()
         };

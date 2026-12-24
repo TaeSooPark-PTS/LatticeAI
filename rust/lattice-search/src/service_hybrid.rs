@@ -6,6 +6,7 @@ use lattice_base::store::CoreError;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 
+use crate::channels;
 use crate::expansion::{
     expansion_enabled, one_hop, rrf_enabled, rrf_scores, EXPANSION_SCORE_FACTOR, EXPANSION_SEEDS,
 };
@@ -17,8 +18,6 @@ use crate::shape::{truthy, DEFAULT_EXPANSION_CAP};
 
 pub const DEFAULT_HYBRID_WEIGHTS: [(&str, f64); 3] =
     [("keyword", 0.35), ("vector", 0.40), ("graph", 0.25)];
-
-const CHANNELS: [&str; 3] = ["keyword", "vector", "graph"];
 
 #[derive(Debug, Clone)]
 pub struct ServiceHybridOptions {
@@ -126,7 +125,7 @@ fn expand_matches(conn: &Connection, matches: &mut Vec<Value>) -> Result<Option<
     Ok(Some(report.as_json(DEFAULT_EXPANSION_CAP)))
 }
 
-fn node_row_to_item(node: &lattice_knowledge::read::NodeRow) -> Map<String, Value> {
+fn node_row_to_item(node: &lattice_graph_store::read::NodeRow) -> Map<String, Value> {
     let mut item = Map::new();
     item.insert("id".into(), Value::String(node.id.clone()));
     item.insert("node_id".into(), Value::String(node.id.clone()));
@@ -203,74 +202,67 @@ pub fn service_hybrid_search(
     };
 
     let scope = &options.scope;
-    let vector_payload = if let Some(ovr) = options.query_embedding.as_ref() {
-        crate::service::vector_search_aligned_service(
-            conn,
-            crate::vector::VectorQueryInput::Precomputed {
-                model_id: &ovr.model_id,
-                vector: &ovr.vector,
-                is_hash_fallback: ovr.is_hash_fallback,
-            },
-            &search_query,
-            options.vector_limit,
-            0.0,
-            scope,
-            options.include_historical,
-        )?
-    } else if let Some(reason) = options.semantic_degraded.as_ref() {
-        serde_json::json!({
-            "query": search_query,
-            "mode": "vector",
-            "provider_status": "degraded",
-            "degraded_reason": reason,
-            "matches": [],
-        })
-    } else {
-        vector_search(
-            conn,
-            model,
-            &search_query,
-            options.vector_limit,
-            0.0,
-            scope,
-            options.include_historical,
-        )?
-    };
-    let channels: Vec<(&str, Value)> = vec![
-        (
-            "keyword",
-            keyword_search_ranked(
+    let vector_channel = |conn: &Connection| {
+        if let Some(ovr) = options.query_embedding.as_ref() {
+            crate::service::vector_search_aligned_service(
                 conn,
+                ovr.input(),
                 &search_query,
-                options.keyword_limit,
+                options.vector_limit,
+                0.0,
                 scope,
-                options.keyword_ranking,
-            )?,
-        ),
-        ("vector", vector_payload),
-        (
-            "graph",
-            graph_search(
+                options.include_historical,
+            )
+        } else if let Some(reason) = options.semantic_degraded.as_ref() {
+            Ok(serde_json::json!({
+                "query": search_query,
+                "mode": "vector",
+                "provider_status": "degraded",
+                "degraded_reason": reason,
+                "matches": [],
+            }))
+        } else {
+            vector_search(
                 conn,
+                model,
                 &search_query,
-                &GraphSearchOptions {
-                    limit: options.graph_limit,
-                    expand_depth: 1,
-                    scope: scope.clone(),
-                    keyword_ranking: options.keyword_ranking,
-                },
-            )?,
-        ),
-    ];
+                options.vector_limit,
+                0.0,
+                scope,
+                options.include_historical,
+            )
+        }
+    };
+    let keyword_channel = |conn: &Connection| {
+        keyword_search_ranked(
+            conn,
+            &search_query,
+            options.keyword_limit,
+            scope,
+            options.keyword_ranking,
+        )
+    };
+    let graph_channel = |conn: &Connection| {
+        graph_search(
+            conn,
+            &search_query,
+            &GraphSearchOptions {
+                limit: options.graph_limit,
+                expand_depth: 1,
+                scope: scope.clone(),
+                keyword_ranking: options.keyword_ranking,
+            },
+        )
+    };
+    let found = channels::run(conn, &keyword_channel, &vector_channel, &graph_channel)?;
 
     let mut order: Vec<Fused> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
-    for source in CHANNELS {
-        let payload = channels
-            .iter()
-            .find(|(name, _)| *name == source)
-            .map(|(_, payload)| payload)
-            .expect("every channel was pushed above");
+    for (source, payload) in [
+        ("keyword", &found.keyword),
+        ("vector", &found.vector),
+        ("graph", &found.graph),
+    ] {
         let source_weight = weights_value(&weights, source);
         let empty: Vec<Value> = Vec::new();
         for (rank, result) in payload["matches"]
@@ -348,7 +340,7 @@ pub fn service_hybrid_search(
                 let mut merge_channel =
                     |channel: &str,
                      weight: f64,
-                     entries: Vec<(&lattice_knowledge::NodeRow, f64)>| {
+                     entries: Vec<(&lattice_graph_store::NodeRow, f64)>| {
                         let max_raw = entries.first().map(|(_, s)| *s).unwrap_or(1.0).max(1e-6);
                         for (rank, (node, raw_score)) in entries.into_iter().enumerate() {
                             let key = node.id.clone();
@@ -477,7 +469,11 @@ pub fn service_hybrid_search(
     }
 
     let mut channel_report = Map::new();
-    for (name, payload) in channels {
+    for (name, payload) in [
+        ("keyword", &found.keyword),
+        ("vector", &found.vector),
+        ("graph", &found.graph),
+    ] {
         let mut echo = payload.as_object().cloned().unwrap_or_default();
         echo.remove("matches");
         channel_report.insert(name.to_string(), Value::Object(echo));
@@ -568,7 +564,6 @@ mod tests {
             defaults.insert(channel.into(), Value::from(weight));
         }
         assert_eq!(fact, defaults);
-        assert_eq!(CHANNELS, ["keyword", "vector", "graph"]);
     }
 
     #[test]

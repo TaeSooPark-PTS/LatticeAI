@@ -9,6 +9,7 @@ mod catalog;
 mod compare;
 mod dimension;
 mod eval;
+mod guard;
 mod lexer;
 mod ratio;
 mod totals;
@@ -22,6 +23,8 @@ use crate::numeric::{Decimal, Rounding, MAX_SCALE};
 use catalog::Unit;
 use eval::Quantity;
 use ratio::Ratio;
+
+pub use guard::{check_answer, AnswerChecker, CheckSummary};
 
 /// Result of checking one claim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +64,8 @@ pub enum Reason {
     AbsoluteTemperature,
     /// The claim sets an exchange rate, price or pack size, which arithmetic cannot check.
     DeclaredRate,
+    /// The units fit only if a price or rate is read as "per" something the text leaves out.
+    ImpliedRate,
     /// The difference may come from rounding, but it is too large to accept.
     Rounding,
     UnknownUnit(String),

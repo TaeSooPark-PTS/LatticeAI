@@ -24,6 +24,36 @@
       ]
     },
     {
+      "package": "lattice-inferd",
+      "reason": "speech never leaves the computer, so its process cannot open a connection",
+      "forbid": [
+        "h2",
+        "hyper*",
+        "lattice-backends",
+        "lattice-base",
+        "lattice-egress",
+        "lattice-graph-store",
+        "lattice-knowledge",
+        "libsqlite3-sys",
+        "native-tls",
+        "openssl*",
+        "reqwest",
+        "rusqlite",
+        "tokio-tungstenite",
+        "tungstenite"
+      ]
+    },
+    {
+      "package": "lattice-store-api",
+      "reason": "the graph contract must stay usable without the storage engine",
+      "forbid": [
+        "lattice-*",
+        "libsqlite3-sys",
+        "rusqlite",
+        "tokio"
+      ]
+    },
+    {
       "package": "lattice-host",
       "reason": "heavy engines belong in worker processes, not in the host",
       "forbid": [
@@ -59,11 +89,11 @@
         "lattice-auth",
         "lattice-base",
         "lattice-chat",
+        "lattice-graph-store",
         "lattice-harness",
         "lattice-host",
         "lattice-ingest",
         "lattice-ingest-pipeline",
-        "lattice-knowledge",
         "lattice-platform",
         "lattice-platform-agent",
         "lattice-rag",

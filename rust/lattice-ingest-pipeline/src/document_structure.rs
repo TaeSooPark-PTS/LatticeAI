@@ -1,14 +1,18 @@
+use std::collections::BTreeSet;
+
 use lattice_base::runtime::sha256_text;
 use lattice_base::store::CoreError;
-use lattice_knowledge::graph_write::types::{ChunkPiece, EdgeSpec, StructureChild};
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::{ChunkPiece, EdgeSpec, NodeSpec, StructureChild};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::doc_ir::{table_chunks, DocIR};
 use crate::document_structure_parsers::{
     build_semantic_table_chunks, build_table_chunks_from_json_rows, extract_heading_topics,
     extract_markdown_images, extract_markdown_tables, split_pdf_pages,
 };
+use crate::parse::TableIssue;
 use crate::sections;
 
 pub const MAX_ROWS_PER_TABLE_CHUNK: usize = 12;
@@ -43,6 +47,43 @@ pub struct DocumentStructurePlan {
     pub headings: Vec<String>,
     pub table_chunks: Vec<ChunkPiece>,
     pub multimodal_observations: Vec<OcrVisionObservation>,
+}
+
+impl DocumentStructurePlan {
+    /// Replaces the rows read cell by cell with the parsed tables, which know their merged cells.
+    ///
+    /// Tables written as Markdown in the text stay. A table that could not be represented is
+    /// listed under `table_issues` and gets no chunks of its own.
+    pub fn adopt_tables(&mut self, blocks: &[DocIR], issues: &[TableIssue]) {
+        let replaced: BTreeSet<u64> = self.table_chunks.iter().filter_map(table_index).collect();
+        self.table_chunks
+            .retain(|chunk| table_index(chunk).is_none());
+        let adopted = table_chunks(blocks.iter().filter_map(DocIR::as_table));
+        let adopted_count = adopted
+            .iter()
+            .filter_map(table_index)
+            .collect::<BTreeSet<_>>()
+            .len();
+        self.table_chunks.extend(adopted);
+        let known = self
+            .structure
+            .get("table_count")
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as usize;
+        let total = known.saturating_sub(replaced.len()) + adopted_count;
+        if total > 0 {
+            self.structure.insert("table_count".into(), json!(total));
+        } else {
+            self.structure.remove("table_count");
+        }
+        if !issues.is_empty() {
+            self.structure.insert("table_issues".into(), json!(issues));
+        }
+    }
+}
+
+fn table_index(chunk: &ChunkPiece) -> Option<u64> {
+    chunk.fields.get("table_index").and_then(Value::as_u64)
 }
 
 pub fn extract_document_structure(
@@ -407,31 +448,29 @@ pub fn persist_structure_and_multimodal_overlay(
     plan: &DocumentStructurePlan,
     scope: sections::OverlayScope<'_>,
 ) -> Result<usize, CoreError> {
-    let mut written_nodes = 0usize;
+    let mut nodes: Vec<NodeSpec> = Vec::new();
+    let mut edges: Vec<EdgeSpec> = Vec::new();
     let workspace_id = scope.workspace_id;
 
     let section_overlay = sections::build_overlay(chunks, chunk_ids, document_id, scope);
     if !section_overlay.is_empty() {
-        written_nodes += section_overlay.nodes.len();
-        writer.upsert_nodes(&section_overlay.nodes)?;
-        writer.upsert_edges(&section_overlay.edges)?;
+        nodes.extend(section_overlay.nodes);
+        edges.extend(section_overlay.edges);
     } else if !plan.headings.is_empty() {
-        let mut sec_nodes = Vec::new();
-        let mut sec_edges = Vec::new();
         for (idx, heading) in plan.headings.iter().enumerate() {
             let sid = sections::section_id(document_id, heading, workspace_id);
             let mut meta = Map::new();
             meta.insert("source_node".into(), json!(document_id));
             meta.insert("heading_path".into(), json!(heading));
             meta.insert("order".into(), json!(idx));
-            sec_nodes.push(scope.node(
+            nodes.push(scope.node(
                 sid.clone(),
                 "Section",
                 heading.clone(),
                 heading.clone(),
                 meta,
             ));
-            sec_edges.push(EdgeSpec {
+            edges.push(EdgeSpec {
                 from_node: sid,
                 to_node: document_id.to_string(),
                 edge_type: "part_of".into(),
@@ -440,14 +479,9 @@ pub fn persist_structure_and_multimodal_overlay(
                 legacy_label: None,
             });
         }
-        written_nodes += sec_nodes.len();
-        writer.upsert_nodes(&sec_nodes)?;
-        writer.upsert_edges(&sec_edges)?;
     }
 
     if !plan.multimodal_observations.is_empty() {
-        let mut mm_nodes = Vec::new();
-        let mut mm_edges = Vec::new();
         let id_scope = workspace_id
             .filter(|w| !w.is_empty())
             .unwrap_or("legacy-global");
@@ -480,14 +514,14 @@ pub fn persist_structure_and_multimodal_overlay(
             if let Some(cap) = &obs.caption {
                 meta.insert("caption".into(), json!(cap));
             }
-            mm_nodes.push(scope.node(
+            nodes.push(scope.node(
                 node_id.clone(),
                 "ImageText",
                 title,
                 obs.extracted_text.clone(),
                 meta,
             ));
-            mm_edges.push(EdgeSpec {
+            edges.push(EdgeSpec {
                 from_node: node_id,
                 to_node: document_id.to_string(),
                 edge_type: "part_of".into(),
@@ -496,20 +530,19 @@ pub fn persist_structure_and_multimodal_overlay(
                 legacy_label: None,
             });
         }
-        written_nodes += mm_nodes.len();
-        if !mm_nodes.is_empty() {
-            writer.upsert_nodes(&mm_nodes)?;
-            writer.upsert_edges(&mm_edges)?;
-        }
     }
 
-    Ok(written_nodes)
+    let written = nodes.len();
+    if written > 0 {
+        sections::commit_overlay(writer, nodes, edges)?;
+    }
+    Ok(written)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lattice_knowledge::graph_write::types::IngestFileRequest;
+    use lattice_store_api::graph::IngestFileRequest;
 
     struct StubLocalOcr;
 

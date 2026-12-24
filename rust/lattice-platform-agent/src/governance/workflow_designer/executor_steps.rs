@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use lattice_base::store::tables::GRAPH_DB;
-use lattice_knowledge::graph_write::types::IngestEventRequest;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
+use lattice_store_api::graph::IngestEventRequest;
 use serde_json::{json, Map, Value};
 
 use super::super::store::WorkflowStore;

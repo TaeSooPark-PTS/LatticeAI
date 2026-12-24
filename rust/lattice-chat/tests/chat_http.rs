@@ -143,7 +143,7 @@ impl SeamLog {
 
 fn native_document_id(document: &[u8]) -> String {
     use lattice_base::runtime::sha256_bytes;
-    use lattice_knowledge::graph_write::pyaux::scoped_hash_id;
+    use lattice_graph_store::graph_write::pyaux::scoped_hash_id;
     scoped_hash_id("file", &sha256_bytes(document), Some("personal"))
 }
 
@@ -361,7 +361,7 @@ impl Install {
             ..ChatConfig::default()
         };
         let store = Arc::new(lattice_base::store::Store::open(&graph_db).expect("store"));
-        let graph = lattice_knowledge::graph_write::GraphWriter::open(
+        let graph = lattice_graph_store::graph_write::GraphWriter::open(
             store,
             data.path().join("knowledge_graph_blobs"),
         )
@@ -633,7 +633,7 @@ async fn with_model_stream_passthrough_records_then_dones() {
         lattice_base::store::Store::open(&data.path().join("knowledge_graph.sqlite"))
             .expect("store"),
     );
-    let graph = lattice_knowledge::graph_write::GraphWriter::open(
+    let graph = lattice_graph_store::graph_write::GraphWriter::open(
         store,
         data.path().join("knowledge_graph_blobs"),
     )
@@ -814,7 +814,7 @@ async fn a_model_turn_reranks_its_knowledge_through_the_native_reranker() {
     )
     .await;
     let mut conn = Connection::open(&install.graph_db).expect("db");
-    lattice_knowledge::register_graph_writer_functions(&mut conn).expect("writer functions");
+    lattice_graph_store::register_graph_writer_functions(&mut conn).expect("writer functions");
     for (id, title, summary) in [
         (
             "phx-1",

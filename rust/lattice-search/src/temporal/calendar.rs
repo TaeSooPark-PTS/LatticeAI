@@ -1,5 +1,5 @@
 use lattice_base::pytext::days_from_civil;
-use lattice_knowledge::graph_write::clock::{civil_from_days, iso_seconds_for};
+use lattice_graph_store::graph_write::clock::{civil_from_days, iso_seconds_for};
 
 pub const DAY_SECS: f64 = 86_400.0;
 

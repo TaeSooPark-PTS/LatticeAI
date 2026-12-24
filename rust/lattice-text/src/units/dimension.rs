@@ -103,6 +103,53 @@ impl Dimension {
         result
     }
 
+    /// Whether this is a span of time, to any power.
+    fn is_time(&self) -> bool {
+        const SECOND: usize = 2;
+        self.named.is_empty()
+            && self.base[SECOND] != 0
+            && self
+                .base
+                .iter()
+                .enumerate()
+                .all(|(index, exponent)| index == SECOND || *exponent == 0)
+    }
+
+    fn shares_a_base(&self, other: &Self) -> bool {
+        self.base
+            .iter()
+            .zip(other.base)
+            .any(|(left, right)| *left != 0 && right != 0)
+            || self
+                .named
+                .iter()
+                .any(|(name, _)| other.named.iter().any(|(known, _)| known == name))
+    }
+
+    /// Whether `self`, the product of `factors`, is `stated` with a "per" left out of the text.
+    ///
+    /// `10,000원 × 8시간 = 80,000원` means won per hour, and `100 km ÷ 50 km = 2시간` divides by
+    /// kilometres per hour. Only prices, counts and rates over time are written this way.
+    pub fn leaves_out_a_rate(&self, factors: &[Self], stated: &Self) -> bool {
+        if factors.len() < 2 || stated.is_dimensionless() {
+            return false;
+        }
+        if self.is_dimensionless() {
+            return stated.is_time();
+        }
+        let stated = stated.without_counters();
+        let Some(extra) = self.without_counters().combine(&stated, -1) else {
+            return false;
+        };
+        !extra.is_dimensionless()
+            && !stated.is_dimensionless()
+            && !extra.shares_a_base(&stated)
+            && (stated.is_countable() || extra.is_time())
+            && factors
+                .iter()
+                .any(|factor| factor.without_counters() == stated)
+    }
+
     /// Whether two results may be compared.
     ///
     /// A counter may be left out on one side, as in `3개 × 1,000원 = 3,000원`. Two different

@@ -7,7 +7,7 @@ use lattice_auth::{AuthState, Identity};
 use lattice_base::store::{RuntimeConfig, Store};
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
-use lattice_knowledge::graph_write::GraphWriter;
+use lattice_graph_store::graph_write::GraphWriter;
 
 use lattice_search::service::Scope;
 
@@ -133,12 +133,14 @@ impl RetrievalApiState {
     }
 
     pub(crate) fn collection_scope(&self, identity: &Identity) -> Scope {
-        let allowed_workspaces = lattice_knowledge::viewer_scope::normalize_viewer(&identity.email)
-            .and_then(|viewer| {
-                self.scopes.as_ref().map(|resolver| {
-                    lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
-                })
-            });
+        let allowed_workspaces = lattice_graph_store::viewer_scope::normalize_viewer(
+            &identity.email,
+        )
+        .and_then(|viewer| {
+            self.scopes.as_ref().map(|resolver| {
+                lattice_graph_store::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+            })
+        });
         Scope {
             allowed_workspaces,
             include_legacy_global: false,
@@ -148,7 +150,7 @@ impl RetrievalApiState {
     pub fn allowed_workspaces(&self, identity: &Identity) -> Option<BTreeSet<String>> {
         let viewer = self.auth.graph_viewer(&identity.email)?;
         self.scopes.as_ref().map(|resolver| {
-            lattice_knowledge::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
+            lattice_graph_store::with_viewer(resolver.allowed_scopes(&viewer), Some(&viewer))
         })
     }
 
@@ -167,7 +169,7 @@ impl RetrievalApiState {
         let (identity, mut scope) = self.guard(headers)?;
         let workspace = lattice_auth::requested_workspace(headers, query, requested)?;
         if let Some(id) = workspace.as_deref() {
-            if lattice_knowledge::viewer_scope::is_viewer_entry(id)
+            if lattice_graph_store::viewer_scope::is_viewer_entry(id)
                 || scope
                     .allowed_workspaces
                     .as_ref()
@@ -177,9 +179,9 @@ impl RetrievalApiState {
                     axum::http::StatusCode::FORBIDDEN,
                 ));
             }
-            scope.allowed_workspaces = lattice_knowledge::workspace_scope(
+            scope.allowed_workspaces = lattice_graph_store::workspace_scope(
                 Some(id),
-                lattice_knowledge::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
+                lattice_graph_store::viewer_scope::scope_viewer(scope.allowed_workspaces.as_ref()),
             );
         }
         Ok((identity, scope, workspace))

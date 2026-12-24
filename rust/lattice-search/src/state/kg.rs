@@ -39,7 +39,7 @@ pub const GRAPH_VISIBLE_TYPES: [&str; 24] = [
 ];
 
 fn scope_sql(allowed: Option<&BTreeSet<String>>) -> Option<(String, Vec<String>)> {
-    lattice_knowledge::workspace_membership_sql(allowed, false)
+    lattice_graph_store::workspace_membership_sql(allowed, false)
 }
 
 fn count_by(conn: &Connection, sql: &str, params: &[&str]) -> Result<OrderedMap, CoreError> {
@@ -67,7 +67,7 @@ pub fn stats(
     db_path: &str,
     allowed: Option<&BTreeSet<String>>,
 ) -> Result<OrderedMap, CoreError> {
-    let (nt, et) = lattice_knowledge::read::read_tables(conn);
+    let (nt, et) = lattice_graph_store::read::read_tables(conn);
     let scope = scope_sql(allowed);
     let (node_counts, edge_counts, local_sources, local_file_status) = match &scope {
         None => (
@@ -207,13 +207,13 @@ pub fn graph_slice(
     allowed: Option<&BTreeSet<String>>,
 ) -> Result<GraphSlice, CoreError> {
     let limit = limit.clamp(1, 2000);
-    let (nt, et) = lattice_knowledge::read::read_tables(conn);
+    let (nt, et) = lattice_graph_store::read::read_tables(conn);
     let visible = GRAPH_VISIBLE_TYPES
         .iter()
         .map(|kind| format!("'{kind}'"))
         .collect::<Vec<_>>()
         .join(",");
-    let predicate = lattice_knowledge::workspace_membership_sql(allowed, false);
+    let predicate = lattice_graph_store::workspace_membership_sql(allowed, false);
     let (scope_clause, scope_params) = match &predicate {
         Some((clause, params)) => (
             format!(" AND id IN (SELECT id FROM nodes_v2 WHERE {clause})"),
@@ -237,12 +237,15 @@ pub fn graph_slice(
         let mut rows = stmt.query(rusqlite::params_from_iter(node_params.iter()))?;
         while let Some(row) = rows.next()? {
             let mut node = OrderedMap::new();
-            node.insert("id", lattice_knowledge::sql_json(row.get_ref("id")?));
-            node.insert("type", lattice_knowledge::sql_json(row.get_ref("type")?));
-            node.insert("title", lattice_knowledge::sql_json(row.get_ref("title")?));
+            node.insert("id", lattice_graph_store::sql_json(row.get_ref("id")?));
+            node.insert("type", lattice_graph_store::sql_json(row.get_ref("type")?));
+            node.insert(
+                "title",
+                lattice_graph_store::sql_json(row.get_ref("title")?),
+            );
             node.insert(
                 "summary",
-                lattice_knowledge::sql_json(row.get_ref("summary")?),
+                lattice_graph_store::sql_json(row.get_ref("summary")?),
             );
             node.insert(
                 "metadata",
@@ -252,7 +255,7 @@ pub fn graph_slice(
             );
             node.insert(
                 "updated_at",
-                lattice_knowledge::sql_json(row.get_ref("updated_at")?),
+                lattice_graph_store::sql_json(row.get_ref("updated_at")?),
             );
             nodes.push(serde_json::to_value(&node).unwrap_or(Value::Null));
         }
@@ -273,16 +276,16 @@ pub fn graph_slice(
         let mut rows = stmt.query(rusqlite::params_from_iter(edge_params.iter()))?;
         while let Some(row) = rows.next()? {
             let mut edge = OrderedMap::new();
-            edge.insert("id", lattice_knowledge::sql_json(row.get_ref("id")?));
+            edge.insert("id", lattice_graph_store::sql_json(row.get_ref("id")?));
             edge.insert(
                 "from",
-                lattice_knowledge::sql_json(row.get_ref("from_node")?),
+                lattice_graph_store::sql_json(row.get_ref("from_node")?),
             );
-            edge.insert("to", lattice_knowledge::sql_json(row.get_ref("to_node")?));
-            edge.insert("type", lattice_knowledge::sql_json(row.get_ref("type")?));
+            edge.insert("to", lattice_graph_store::sql_json(row.get_ref("to_node")?));
+            edge.insert("type", lattice_graph_store::sql_json(row.get_ref("type")?));
             edge.insert(
                 "weight",
-                lattice_knowledge::sql_json(row.get_ref("weight")?),
+                lattice_graph_store::sql_json(row.get_ref("weight")?),
             );
             edge.insert(
                 "metadata",
@@ -294,7 +297,7 @@ pub fn graph_slice(
         }
     }
     if allowed.is_some() {
-        nodes = lattice_knowledge::filter_scoped_nodes(conn, nodes, allowed, false, |node| {
+        nodes = lattice_graph_store::filter_scoped_nodes(conn, nodes, allowed, false, |node| {
             node.get("id")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
@@ -367,7 +370,7 @@ pub(crate) fn source_items(conn: &Connection) -> Result<Vec<SourceItem>, CoreErr
             let mut carried = Map::new();
             carried.insert(
                 "node_type".to_string(),
-                lattice_knowledge::sql_json(row.get_ref("type")?),
+                lattice_graph_store::sql_json(row.get_ref("type")?),
             );
             for (key, value) in metadata {
                 carried.insert(key, value);
@@ -393,7 +396,7 @@ pub(crate) fn source_items(conn: &Connection) -> Result<Vec<SourceItem>, CoreErr
                 safe_loads(row.get::<_, Option<String>>("metadata_json")?.as_deref());
             let raw: Option<String> = row.get("text")?;
             let text = clean_text(
-                &lattice_knowledge::graph_write::chunk_parents::chunk_index_text(
+                &lattice_graph_store::graph_write::chunk_parents::chunk_index_text(
                     raw.as_deref().unwrap_or_default(),
                     &metadata,
                 ),
@@ -403,7 +406,7 @@ pub(crate) fn source_items(conn: &Connection) -> Result<Vec<SourceItem>, CoreErr
             }
             metadata.insert(
                 "parent_source_node".to_string(),
-                lattice_knowledge::sql_json(row.get_ref("parent_source_node")?),
+                lattice_graph_store::sql_json(row.get_ref("parent_source_node")?),
             );
             let id: String = row.get("id")?;
             items.push(SourceItem {
@@ -423,7 +426,7 @@ mod kg_vector_status;
 pub use kg_vector_status::{index_status, vector_freshness_breakdown, vector_freshness_summary};
 
 pub fn get_node(conn: &Connection, node_id: &str) -> Result<Option<Value>, CoreError> {
-    let (nt, _) = lattice_knowledge::read::read_tables(conn);
+    let (nt, _) = lattice_graph_store::read::read_tables(conn);
     let sql = format!(
         "SELECT id, type, title, summary, metadata_json, created_at, updated_at FROM {nt} WHERE id=?"
     );
@@ -433,12 +436,15 @@ pub fn get_node(conn: &Connection, node_id: &str) -> Result<Option<Value>, CoreE
         return Ok(None);
     };
     let mut node = OrderedMap::new();
-    node.insert("id", lattice_knowledge::sql_json(row.get_ref("id")?));
-    node.insert("type", lattice_knowledge::sql_json(row.get_ref("type")?));
-    node.insert("title", lattice_knowledge::sql_json(row.get_ref("title")?));
+    node.insert("id", lattice_graph_store::sql_json(row.get_ref("id")?));
+    node.insert("type", lattice_graph_store::sql_json(row.get_ref("type")?));
+    node.insert(
+        "title",
+        lattice_graph_store::sql_json(row.get_ref("title")?),
+    );
     node.insert(
         "summary",
-        lattice_knowledge::sql_json(row.get_ref("summary")?),
+        lattice_graph_store::sql_json(row.get_ref("summary")?),
     );
     node.insert(
         "metadata",
@@ -448,11 +454,11 @@ pub fn get_node(conn: &Connection, node_id: &str) -> Result<Option<Value>, CoreE
     );
     node.insert(
         "created_at",
-        lattice_knowledge::sql_json(row.get_ref("created_at")?),
+        lattice_graph_store::sql_json(row.get_ref("created_at")?),
     );
     node.insert(
         "updated_at",
-        lattice_knowledge::sql_json(row.get_ref("updated_at")?),
+        lattice_graph_store::sql_json(row.get_ref("updated_at")?),
     );
     Ok(Some(serde_json::to_value(&node).unwrap_or(Value::Null)))
 }
@@ -465,7 +471,7 @@ mod tests {
     fn graph_slice_applies_workspace_scope_before_limit() {
         let mut conn = Connection::open_in_memory().expect("db");
         let txn = conn.transaction().expect("txn");
-        lattice_knowledge::graph_write::schema::bootstrap(&txn, "2026-01-01T00:00:00")
+        lattice_graph_store::graph_write::schema::bootstrap(&txn, "2026-01-01T00:00:00")
             .expect("schema");
         txn.commit().expect("commit");
         for i in 0..5 {

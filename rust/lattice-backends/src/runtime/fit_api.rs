@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use lattice_harness_api::actionable::{ActionCode, ActionableError};
-use lattice_model_manifest::ModelManifest;
+use lattice_model_manifest::{ModelManifest, SwaCells};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -13,7 +13,7 @@ use super::fit_planner::{
 use super::hf;
 use super::hf_gguf::{installed_llamacpp_dir, GgufSelection};
 use super::servers::llama_mmproj::{MmprojCompatCache, MultimodalStatus};
-use super::servers::{llama_bundle, EngineFacts, LaunchEngine};
+use super::servers::{drafting_pays, llama_bundle, EngineFacts, LaunchEngine};
 use super::{ModelRuntime, RuntimeError, SharedEnv};
 
 const LLAMACPP: &str = "llamacpp";
@@ -163,13 +163,16 @@ fn fit_response(
     let field = |key: &str| entry.as_ref().and_then(|entry| entry.get(key)).cloned();
     let (ctx, kv_k, kv_v) = (plan.context_tokens, plan.kv_k, plan.kv_v);
     let slots = u64::from(plan.slots);
+    let swa = SwaCells::Window {
+        ubatch: plan.n_ubatch,
+    };
     let kv_bytes = artifact
         .arch
-        .kv_bytes(ctx, kv_k, kv_v, false)
+        .kv_bytes(ctx, kv_k, kv_v, swa)
         .saturating_add(artifact.arch.recurrent_state_bytes())
         .saturating_mul(slots);
     let drafter_bytes = match plan.speculative {
-        SpeculativeChoice::DFlash2 => request.companions.drafter_bytes(ctx, kv_k, kv_v),
+        SpeculativeChoice::DFlash2 => request.companions.drafter_bytes(ctx, kv_k, kv_v, swa),
         _ => 0,
     };
     let mut multimodal_json = json!(multimodal);
@@ -241,7 +244,8 @@ fn run_fit(job: FitJob) -> Result<Value, RuntimeError> {
     let outcome = match job.target.engine {
         FitEngine::LlamaCpp => {
             let engine = LaunchEngine {
-                supports_dflash2: job.facts.as_ref().is_some_and(|f| f.supports_dflash2),
+                supports_dflash2: drafting_pays()
+                    && job.facts.as_ref().is_some_and(|f| f.supports_dflash2),
                 build: job.facts.as_ref().map_or("", |f| f.build.as_str()),
                 mmproj_cache: job.cache.as_ref(),
             };
@@ -326,9 +330,13 @@ impl ModelRuntime {
             facts,
             cache: self.servers().mmproj_cache(),
         };
-        lattice_base::resource::tasks::spawn_cpu("runtime.models_fit", move || run_fit(job))
-            .await
-            .map_err(|error| RuntimeError::new(500, error.to_string()))?
+        lattice_base::resource::tasks::spawn_cpu(
+            "runtime.models_fit",
+            lattice_base::resource::WorkClass::Interactive,
+            move || run_fit(job),
+        )
+        .await
+        .map_err(|error| RuntimeError::new(500, error.to_string()))?
     }
 }
 

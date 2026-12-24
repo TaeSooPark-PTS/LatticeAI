@@ -6,6 +6,17 @@ use super::{ClaimKind, Finding, Reason, Verdict};
 
 type Cell = (usize, usize);
 
+const TOTAL_LABELS: &[&str] = &[
+    "합계",
+    "총계",
+    "계",
+    "합",
+    "총합",
+    "총합계",
+    "total",
+    "sum",
+    "grand total",
+];
 const NOT_ADDITIVE: &[&str] = &[
     "평균", "단가", "율", "률", "연도", "순위", "average", "avg", "mean", "rate", "price", "year",
     "rank",
@@ -155,22 +166,7 @@ fn check_table(text: &str, rows: &[Vec<Cell>], findings: &mut Vec<Finding>) {
         row.first()
             .is_some_and(|cell| names.contains(&label(text, *cell).as_str()))
     };
-    let total_at = body.iter().position(|row| {
-        named(
-            row,
-            &[
-                "합계",
-                "총계",
-                "계",
-                "합",
-                "총합",
-                "총합계",
-                "total",
-                "sum",
-                "grand total",
-            ],
-        )
-    });
+    let total_at = body.iter().position(|row| named(row, TOTAL_LABELS));
     let Some(total_at) = total_at.filter(|at| *at >= 2 && is_separator) else {
         return;
     };
@@ -216,6 +212,14 @@ fn check_table(text: &str, rows: &[Vec<Cell>], findings: &mut Vec<Finding>) {
         };
         findings.push(outcome.finding(ClaimKind::Total, text, *cell, 0, Some(&stated)));
     }
+}
+
+/// Whether `line` is the row of a table that states its totals.
+pub fn is_total_row(line: &str) -> bool {
+    cells(line, 0).is_some_and(|row| {
+        row.first()
+            .is_some_and(|cell| TOTAL_LABELS.contains(&label(line, *cell).as_str()))
+    })
 }
 
 /// Checks the total row of every Markdown table in `text`.

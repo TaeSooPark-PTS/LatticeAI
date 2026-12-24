@@ -1,40 +1,7 @@
-use std::collections::BTreeMap;
+use lattice_store_api::task_spec::{CaseResult, SpecBody, TrialCase, TrialReport};
 
-use serde::{Deserialize, Serialize};
-
-use super::adjudicate::{adjudicate, Adjudication, ProposedField};
+use super::adjudicate::adjudicate;
 use super::draft::flag_embedded_instructions;
-use super::SpecBody;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrialCase {
-    pub example_id: String,
-    pub source: String,
-    pub proposed: Vec<ProposedField>,
-    pub expected: BTreeMap<String, String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CaseResult {
-    pub example_id: String,
-    pub passed: bool,
-    pub mismatches: Vec<String>,
-    pub adjudication: Adjudication,
-    #[serde(default)]
-    pub injection_flags: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrialReport {
-    pub cases: Vec<CaseResult>,
-    pub passed: bool,
-}
-
-impl TrialReport {
-    pub fn passed_count(&self) -> usize {
-        self.cases.iter().filter(|case| case.passed).count()
-    }
-}
 
 pub fn run_trial(body: &SpecBody, cases: &[TrialCase]) -> TrialReport {
     let results: Vec<CaseResult> = cases
