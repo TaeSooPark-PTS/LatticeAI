@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lopdf::{content::Content, Dictionary, Document, Encoding, Object, ObjectId};
 
+use super::tables::pdf::PageGeometry;
+
 pub const MAX_FORM_DEPTH: usize = 8;
 
 #[derive(Default)]
@@ -135,6 +137,7 @@ pub struct Walker<'a> {
     moved: bool,
     new_object: bool,
     scan: PageScan,
+    geometry: Option<PageGeometry>,
 }
 
 impl<'a> Walker<'a> {
@@ -148,7 +151,16 @@ impl<'a> Walker<'a> {
             moved: true,
             new_object: false,
             scan: PageScan::default(),
+            geometry: None,
         }
+    }
+
+    pub(super) fn record_geometry(&mut self, geometry: PageGeometry) {
+        self.geometry = Some(geometry);
+    }
+
+    pub(super) fn take_geometry(&mut self) -> Option<PageGeometry> {
+        self.geometry.take()
     }
 
     pub fn remaining(&self) -> usize {
@@ -278,8 +290,15 @@ impl<'a> Walker<'a> {
         };
         self.moved = true;
         self.new_object = true;
+        let saved = self
+            .geometry
+            .as_mut()
+            .map(|geometry| geometry.enter_form(&stream.dict));
         if self.walk(&bytes, &inner, depth + 1).is_err() {
             self.scan.broken_forms += 1;
+        }
+        if let (Some(geometry), Some(saved)) = (self.geometry.as_mut(), saved) {
+            geometry.leave_form(saved);
         }
         self.moved = true;
     }
@@ -295,6 +314,9 @@ impl<'a> Walker<'a> {
         for operation in &content.operations {
             let operands = &operation.operands;
             let operator = operation.operator.as_str();
+            if let Some(geometry) = self.geometry.as_mut() {
+                geometry.operation(operator, operands);
+            }
             match operator {
                 "BT" => {
                     self.position.x = 0.0;
@@ -354,6 +376,9 @@ impl<'a> Walker<'a> {
                 operands
             };
             self.decode(text_operands, active, &mut text);
+            if let Some(geometry) = self.geometry.as_mut() {
+                geometry.show(&text, text_operands);
+            }
             self.place(text);
         }
         Ok(())
