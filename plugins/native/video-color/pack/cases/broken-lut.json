@@ -1,0 +1,14 @@
+{
+  "action": "inspect_lut",
+  "input": {},
+  "files": [
+    {
+      "slot": "lut",
+      "path": "broken.cube",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

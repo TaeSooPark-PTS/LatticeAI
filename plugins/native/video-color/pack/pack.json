@@ -1,0 +1,1079 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "video-color",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Color grading",
+    "ko": "영상 색보정"
+  },
+  "description": {
+    "en": "Grades pictures and video, applies 3D LUTs, converts between camera, ACES and display color spaces, and shows waveform, parade and vectorscope.",
+    "ko": "사진과 영상의 색을 보정하고, 3D LUT를 입히고, 카메라·ACES·디스플레이 색 공간을 변환하고, 웨이브폼·퍼레이드·벡터스코프를 보여 줍니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 4096,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {
+    "native": {
+      "gpu": true
+    }
+  },
+  "actions": [
+    {
+      "name": "inspect_lut",
+      "title": {
+        "en": "Inspect a LUT",
+        "ko": "LUT 살펴보기"
+      },
+      "description": {
+        "en": "Reads a .cube file and reports its size, domain and effect on gray.",
+        "ko": ".cube 파일을 읽어 크기, 입력 범위, 회색에 주는 효과를 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "1d",
+              "3d"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "domain_min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "domain_max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "output_min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "output_max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "black": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "middle": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "white": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "kind",
+          "size",
+          "domain_min",
+          "domain_max",
+          "output_min",
+          "output_max",
+          "black",
+          "middle",
+          "white"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "lut",
+          "media_types": [
+            "text/*",
+            "application/*"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "grade",
+      "title": {
+        "en": "Grade",
+        "ko": "색보정"
+      },
+      "description": {
+        "en": "Grades a PNG picture or a Y4M video. Exposure, white balance, contrast, the ASC CDL in ACEScct, then the LUT, then the tone curve.",
+        "ko": "PNG 사진이나 Y4M 영상의 색을 보정합니다. 노출, 화이트 밸런스, 대비, ACEScct의 ASC CDL, LUT, 톤 곡선 순서로 적용합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "grade": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "exposure": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10,
+                "default": 0
+              },
+              "temperature": {
+                "type": "number",
+                "minimum": 2000,
+                "maximum": 25000,
+                "default": 6504
+              },
+              "tint": {
+                "type": "number",
+                "minimum": -2,
+                "maximum": 2,
+                "default": 0
+              },
+              "contrast": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "slope": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "offset": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "power": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "saturation": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "lut": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "output": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "tone_map": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "aces_fit"
+                ],
+                "default": "none",
+                "description": "aces_fit is a curve close to the ACES 1.0 output for Rec.709, not the reference transform."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "picture",
+          "media_types": [
+            "image/png",
+            "video/x-yuv4mpeg"
+          ],
+          "required": true
+        },
+        {
+          "slot": "lut",
+          "media_types": [
+            "text/*",
+            "application/*"
+          ],
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "bake",
+      "title": {
+        "en": "Bake a LUT",
+        "ko": "LUT 만들기"
+      },
+      "description": {
+        "en": "Writes a grade as a 3D LUT for other programs.",
+        "ko": "색보정을 다른 프로그램에서 쓸 수 있는 3D LUT로 저장합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "grade": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "exposure": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10,
+                "default": 0
+              },
+              "temperature": {
+                "type": "number",
+                "minimum": 2000,
+                "maximum": 25000,
+                "default": 6504
+              },
+              "tint": {
+                "type": "number",
+                "minimum": -2,
+                "maximum": 2,
+                "default": 0
+              },
+              "contrast": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "slope": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "offset": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "power": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "saturation": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "lut": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "output": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "tone_map": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "aces_fit"
+                ],
+                "default": "none",
+                "description": "aces_fit is a curve close to the ACES 1.0 output for Rec.709, not the reference transform."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 129,
+            "default": 33
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "lut",
+          "media_types": [
+            "text/*",
+            "application/*"
+          ],
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "scopes",
+      "title": {
+        "en": "Show scopes",
+        "ko": "스코프 보기"
+      },
+      "description": {
+        "en": "Draws waveform, RGB parade and vectorscope of one frame and reports levels and clipping.",
+        "ko": "한 프레임의 웨이브폼, RGB 퍼레이드, 벡터스코프를 그리고 레벨과 잘린 부분을 알려 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "type": "string",
+            "enum": [
+              "srgb",
+              "rec709",
+              "rec2020",
+              "display_p3",
+              "linear_rec709",
+              "aces2065",
+              "acescg",
+              "acescc",
+              "acescct",
+              "slog3",
+              "logc3",
+              "vlog"
+            ],
+            "default": "rec709"
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "luma": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "percentiles": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "clipped_low": {
+                "type": "number"
+              },
+              "clipped_high": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "min",
+              "max",
+              "mean",
+              "percentiles",
+              "clipped_low",
+              "clipped_high"
+            ],
+            "additionalProperties": false
+          },
+          "red": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "percentiles": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "clipped_low": {
+                "type": "number"
+              },
+              "clipped_high": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "min",
+              "max",
+              "mean",
+              "percentiles",
+              "clipped_low",
+              "clipped_high"
+            ],
+            "additionalProperties": false
+          },
+          "green": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "percentiles": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "clipped_low": {
+                "type": "number"
+              },
+              "clipped_high": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "min",
+              "max",
+              "mean",
+              "percentiles",
+              "clipped_low",
+              "clipped_high"
+            ],
+            "additionalProperties": false
+          },
+          "blue": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "percentiles": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "clipped_low": {
+                "type": "number"
+              },
+              "clipped_high": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "min",
+              "max",
+              "mean",
+              "percentiles",
+              "clipped_low",
+              "clipped_high"
+            ],
+            "additionalProperties": false
+          },
+          "mean_saturation": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "luma",
+          "red",
+          "green",
+          "blue",
+          "mean_saturation"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "picture",
+          "media_types": [
+            "image/png",
+            "video/x-yuv4mpeg"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "preview",
+      "title": {
+        "en": "Preview",
+        "ko": "미리 보기"
+      },
+      "description": {
+        "en": "Grades one frame quickly on the graphics processor, in submissions of at most 5 ms with pauses between them, or on the processor when there is none.",
+        "ko": "한 프레임을 그래픽 프로세서에서 빠르게 보정해 보여 줍니다. 한 번에 5 ms 이하로 나누고 사이사이 쉬며, 그래픽 프로세서가 없으면 일반 프로세서로 처리합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "grade": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "output": {
+                "type": "string",
+                "enum": [
+                  "srgb",
+                  "rec709",
+                  "rec2020",
+                  "display_p3",
+                  "linear_rec709",
+                  "aces2065",
+                  "acescg",
+                  "acescc",
+                  "acescct",
+                  "slog3",
+                  "logc3",
+                  "vlog"
+                ],
+                "default": "rec709"
+              },
+              "exposure": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10,
+                "default": 0
+              },
+              "temperature": {
+                "type": "number",
+                "minimum": 2000,
+                "maximum": 25000,
+                "default": 6504
+              },
+              "tint": {
+                "type": "number",
+                "minimum": -2,
+                "maximum": 2,
+                "default": 0
+              },
+              "contrast": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "slope": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "offset": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "power": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 8
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "saturation": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4,
+                "default": 1
+              },
+              "lut": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "output": {
+                    "type": "string",
+                    "enum": [
+                      "srgb",
+                      "rec709",
+                      "rec2020",
+                      "display_p3",
+                      "linear_rec709",
+                      "aces2065",
+                      "acescg",
+                      "acescc",
+                      "acescct",
+                      "slog3",
+                      "logc3",
+                      "vlog"
+                    ]
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "tone_map": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "aces_fit"
+                ],
+                "default": "none",
+                "description": "aces_fit is a curve close to the ACES 1.0 output for Rec.709, not the reference transform."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "max_width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192,
+            "default": 1280
+          },
+          "duty_percent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "default": 5
+          },
+          "processor": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "gpu",
+              "cpu"
+            ],
+            "default": "auto"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "processor": {
+            "type": "string",
+            "enum": [
+              "gpu",
+              "cpu"
+            ]
+          },
+          "gpu": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "submissions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "longest_submission_ms": {
+                "type": "number"
+              },
+              "total_ms": {
+                "type": "number"
+              },
+              "measured_by_gpu": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "submissions",
+              "longest_submission_ms",
+              "total_ms",
+              "measured_by_gpu"
+            ],
+            "additionalProperties": false
+          },
+          "fallback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "processor"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "picture",
+          "media_types": [
+            "image/png",
+            "video/x-yuv4mpeg"
+          ],
+          "required": true
+        },
+        {
+          "slot": "lut",
+          "media_types": [
+            "text/*",
+            "application/*"
+          ],
+          "required": false
+        }
+      ]
+    }
+  ]
+}

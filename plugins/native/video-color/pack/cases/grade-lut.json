@@ -1,0 +1,28 @@
+{
+  "action": "grade",
+  "input": {},
+  "files": [
+    {
+      "slot": "picture",
+      "path": "scene.png",
+      "media_type": "image/png"
+    },
+    {
+      "slot": "lut",
+      "path": "warm.cube",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "frames": 1,
+        "height": 32,
+        "width": 48
+      },
+      "files": {
+        "graded.png": "grade-lut.graded.png"
+      }
+    }
+  }
+}

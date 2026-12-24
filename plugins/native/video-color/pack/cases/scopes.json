@@ -1,0 +1,73 @@
+{
+  "action": "scopes",
+  "input": {},
+  "files": [
+    {
+      "slot": "picture",
+      "path": "scene.png",
+      "media_type": "image/png"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "blue": {
+          "clipped_high": 2.409,
+          "clipped_low": 2.799,
+          "max": 1.0,
+          "mean": 0.495,
+          "min": 0.0,
+          "percentiles": [
+            0.0,
+            0.494,
+            1.0
+          ]
+        },
+        "green": {
+          "clipped_high": 3.125,
+          "clipped_low": 3.125,
+          "max": 1.0,
+          "mean": 0.5,
+          "min": 0.0,
+          "percentiles": [
+            0.0,
+            0.518,
+            1.0
+          ]
+        },
+        "height": 32,
+        "luma": {
+          "clipped_high": 0.0,
+          "clipped_low": 0.0,
+          "max": 0.944,
+          "mean": 0.5,
+          "min": 0.036,
+          "percentiles": [
+            0.103,
+            0.49,
+            0.932
+          ]
+        },
+        "mean_saturation": 0.528,
+        "red": {
+          "clipped_high": 2.083,
+          "clipped_low": 2.083,
+          "max": 1.0,
+          "mean": 0.5,
+          "min": 0.0,
+          "percentiles": [
+            0.0,
+            0.51,
+            1.0
+          ]
+        },
+        "width": 48
+      },
+      "files": {
+        "waveform.png": "scopes.waveform.png",
+        "parade.png": "scopes.parade.png",
+        "vectorscope.png": "scopes.vectorscope.png"
+      }
+    }
+  }
+}

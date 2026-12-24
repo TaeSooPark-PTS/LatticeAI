@@ -1,0 +1,68 @@
+{
+  "action": "scopes",
+  "input": {
+    "frame": 1
+  },
+  "files": [
+    {
+      "slot": "picture",
+      "path": "clip.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "output": {
+      "blue": {
+        "clipped_high": 0.0,
+        "clipped_low": 0.0,
+        "max": 0.87,
+        "mean": 0.475,
+        "min": 0.069,
+        "percentiles": [
+          0.083,
+          0.477,
+          0.858
+        ]
+      },
+      "green": {
+        "clipped_high": 0.0,
+        "clipped_low": 0.0,
+        "max": 0.807,
+        "mean": 0.483,
+        "min": 0.161,
+        "percentiles": [
+          0.177,
+          0.476,
+          0.796
+        ]
+      },
+      "height": 16,
+      "luma": {
+        "clipped_high": 0.0,
+        "clipped_low": 0.0,
+        "max": 0.793,
+        "mean": 0.481,
+        "min": 0.155,
+        "percentiles": [
+          0.162,
+          0.484,
+          0.787
+        ]
+      },
+      "mean_saturation": 0.069,
+      "red": {
+        "clipped_high": 0.0,
+        "clipped_low": 0.0,
+        "max": 0.753,
+        "mean": 0.476,
+        "min": 0.111,
+        "percentiles": [
+          0.123,
+          0.513,
+          0.744
+        ]
+      },
+      "width": 32
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "action": "bake",
+  "input": {
+    "size": 17,
+    "title": "S-Log3 to Rec.709",
+    "grade": {
+      "input": "slog3",
+      "tone_map": "aces_fit"
+    }
+  },
+  "files": [],
+  "expect": {
+    "output": {
+      "size": 17
+    }
+  }
+}
