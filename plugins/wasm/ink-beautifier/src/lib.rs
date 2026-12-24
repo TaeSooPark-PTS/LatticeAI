@@ -85,3 +85,23 @@ mod tests {
         ));
     }
 }
+
+pub fn smooth(points: &[Point]) -> Option<Shape> {
+    let mut filtered = points.to_vec();
+    for (i, w) in points.windows(3).enumerate() {
+        let mid = std::array::from_fn(|j| 0.5 * (w[0][j] + w[2][j]));
+        if dist(mid, w[1]) < dist(w[0], w[2]) * 0.25 {
+            filtered[i + 1] = std::array::from_fn(|j| 0.5 * (mid[j] + w[1][j]));
+        }
+    }
+    normalize(&filtered)
+}
+#[test]
+fn latency() {
+    let points: Vec<_> = (0..1000)
+        .map(|x| [x as f64, (x % 2) as f64 * 0.1])
+        .collect();
+    let start = std::time::Instant::now();
+    assert!(matches!(smooth(&points), Some(Shape::Line(..))));
+    assert!(start.elapsed() < std::time::Duration::from_millis(8));
+}
