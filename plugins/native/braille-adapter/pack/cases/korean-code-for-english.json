@@ -1,0 +1,18 @@
+{
+  "action": "translate",
+  "input": {
+    "text": "USB",
+    "code": "korean"
+  },
+  "expect": {
+    "output": {
+      "lines": [
+        {
+          "braille": "⠴⠠⠠⠥⠎⠃⠲",
+          "from": 0
+        }
+      ],
+      "unknown": []
+    }
+  }
+}

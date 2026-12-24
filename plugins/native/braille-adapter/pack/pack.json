@@ -1,0 +1,224 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "braille-adapter",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Braille display",
+    "ko": "점자 디스플레이"
+  },
+  "description": {
+    "en": "Turns Korean and English text into braille and shows it on a HID braille display that you name. The keys of the display move through the text. Opens only the display that you approve.",
+    "ko": "한국어와 영어 글을 점자로 바꾸어 직접 지정한 HID 점자 디스플레이에 보여 줍니다. 디스플레이의 키로 글을 넘길 수 있습니다. 승인한 장치만 엽니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 128,
+    "timeout_ms": 3600000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "native": {
+      "devices": [
+        "usb"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "name": "translate",
+      "title": {
+        "en": "Turn text into braille",
+        "ko": "점자로 바꾸기"
+      },
+      "description": {
+        "en": "Gives the braille of a text in lines, without a display.",
+        "ko": "디스플레이 없이 글의 점자를 줄 단위로 돌려줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50000,
+            "description": "Text to read. / 읽을 글"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "korean",
+              "english"
+            ],
+            "default": "auto",
+            "description": "Braille code: Korean with abbreviations, or uncontracted Unified English. / 점자 종류: 약자를 쓰는 한국 점자 또는 영어 통일 점자(UEB) 1급"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 200,
+            "default": 32,
+            "description": "Cells in a line. / 한 줄의 칸 수"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "braille": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "braille",
+                "from"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Characters without a sign, shown as full cells. / 점자가 없어 온점으로 표시한 글자"
+          }
+        },
+        "required": [
+          "lines",
+          "unknown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read",
+      "title": {
+        "en": "Read on a display",
+        "ko": "디스플레이로 읽기"
+      },
+      "description": {
+        "en": "Opens the display after your confirmation, shows the text, and follows the keys of the display until the end of the text or of the time.",
+        "ko": "확인을 받은 뒤 디스플레이를 열어 글을 보여 주고, 글이나 시간이 끝날 때까지 디스플레이의 키를 따라 움직입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Name of the device in the system, such as /dev/hidraw2 or DevSrvsID:4295012345. / 시스템의 장치 이름"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50000,
+            "description": "Text to read. / 읽을 글"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "korean",
+              "english"
+            ],
+            "default": "auto",
+            "description": "Braille code: Korean with abbreviations, or uncontracted Unified English. / 점자 종류: 약자를 쓰는 한국 점자 또는 영어 통일 점자(UEB) 1급"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Character to begin with. / 시작할 글자 위치"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3500,
+            "default": 600,
+            "description": "Longest time. / 최대 시간(초)"
+          }
+        },
+        "required": [
+          "device",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "cells": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Characters without a sign, shown as full cells. / 점자가 없어 온점으로 표시한 글자"
+          },
+          "slowest_ms": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "cells",
+          "rows",
+          "position",
+          "finished",
+          "unknown",
+          "slowest_ms"
+        ],
+        "additionalProperties": false
+      },
+      "effects": [
+        "device.open"
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "kind": "device.open",
+      "grade": "a4",
+      "title": {
+        "en": "Open a braille display",
+        "ko": "점자 디스플레이 열기"
+      }
+    }
+  ]
+}
