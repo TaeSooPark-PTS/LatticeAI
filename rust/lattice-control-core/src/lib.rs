@@ -18,6 +18,7 @@ pub mod delta;
 pub mod digest;
 pub mod frame;
 pub mod grab;
+pub mod guardrail;
 pub mod held;
 pub mod kill_switch;
 pub mod layout;
@@ -40,6 +41,9 @@ pub use action::{
 };
 pub use actor::{LeaseActor, LeaseSnapshot, StopHandle};
 pub use clock::BootMs;
+pub use guardrail::{
+    ActionEffect, AppGuardrailPack, ElementKey, GuardrailPacks, PackVerifier, SignedPack,
+};
 pub use kill_switch::{AtomicKillSwitch, DEFAULT_KILL_CHORD};
 pub use layout::{
     BoundEvent, DisplayLayout, DisplaySnapshot, LayoutBound, LayoutEpoch, LayoutSignal,
