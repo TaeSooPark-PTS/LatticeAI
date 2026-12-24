@@ -13,6 +13,7 @@ pub mod parse;
 #[cfg(test)]
 mod quality;
 pub mod sections;
+pub mod sheet_audit;
 pub mod strategy;
 pub mod watch;
 

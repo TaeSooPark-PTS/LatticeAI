@@ -1,3 +1,4 @@
+mod archive;
 mod docx;
 mod html;
 pub mod hwp;
@@ -9,6 +10,7 @@ mod pdf_grid;
 pub mod pdf_walk;
 mod pptx;
 mod tables;
+mod workbook;
 mod xlsx;
 
 use serde_json::{json, Map, Value};
@@ -16,6 +18,7 @@ use serde_json::{json, Map, Value};
 use crate::doc_ir::DocIR;
 use tables::TableSink;
 pub use tables::{TableIssue, TableIssueReason};
+pub use workbook::read_workbook;
 
 const CONTENT_CHARS: usize = 50_000;
 pub const FULL_CONTENT_CHARS: usize = 4_000_000;
