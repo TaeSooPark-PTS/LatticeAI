@@ -167,6 +167,32 @@ or program, not against the Rust code, so it also proves that the build works.
 A case can also have `documents`, `nodes`, `edges`, `http`, `model` and `records`, which are what the
 application would answer. The clock and the seed are fixed, so results do not change.
 
+## Signing and installing
+
+`cargo pack build <id>` writes `dist/<id>-<version>/`. That folder becomes a signed bundle in the
+other workspace:
+
+```sh
+cd ../rust
+cargo run -p lattice-plugin-api --example bundle -- key ~/keys/packs.key
+cargo run -p lattice-plugin-api --example bundle -- pack ~/keys/packs.key ../plugins/dist/<id>-<version> <id>.bundle
+cargo run -p lattice-plugin-api --example bundle -- verify <public key> <id>.bundle
+```
+
+The first command makes a private key. It stays out of every repository.
+
+A bundle starts with a signed statement: what it is, and the size and SHA-256 of every file. The
+application checks the signature before it reads any file, and each file while it writes it. File
+names in a bundle use ASCII only. A bundle can also carry a proof that its statement is in a public
+log. `rust/lattice-plugin-api/src/bundle.rs` describes the format.
+
+`lattice-pluginhostd` in `rust/lattice-plugin-host` runs installed WASM packs. Its tests use a built
+copy of the rogue pack. After a change to that pack, or to the contract, make the copy again:
+
+```sh
+cargo run -p lattice-pack-tool --example rogue_fixture
+```
+
 ## Rules for the code
 
 - No `//` or `/* */` comments except `// SAFETY:` and a single `// WHY:`. Use `///` and `//!`.

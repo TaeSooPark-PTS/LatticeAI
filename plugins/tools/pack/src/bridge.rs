@@ -15,7 +15,8 @@ use protocol::types::{
     TrustLabel,
 };
 use serde_json::Value;
-use wasmtime::component::{HasSelf, Linker, Resource, ResourceTable};
+use wasmtime::component::types::ComponentItem;
+use wasmtime::component::{Component, HasSelf, Linker, Resource, ResourceTable};
 use wasmtime::{Config, Engine, ResourceLimiter, Store, UpdateDeadline};
 
 use crate::bindings::lattice::plugin::{host as handles, types as wit};
@@ -64,10 +65,34 @@ pub fn base_config() -> Config {
 }
 
 /// Links the interfaces of `plugin.wit`, and nothing else.
-pub fn linker(engine: &Engine) -> wasmtime::Result<Linker<Invocation>> {
+fn linker(engine: &Engine) -> wasmtime::Result<Linker<Invocation>> {
     let mut linker = Linker::new(engine);
     Plugin::add_to_linker::<_, HasSelf<Invocation>>(&mut linker, |state| state)?;
     Ok(linker)
+}
+
+/// Everything that a component may import, and what it must export.
+const IMPORTS: [&str; 2] = ["lattice:plugin/types@3.0.0", "lattice:plugin/host@3.0.0"];
+const EXPORT: &str = "lattice:plugin/pack@3.0.0";
+
+/// Makes a component ready to run any number of times, and refuses one that wants anything
+/// beyond `plugin.wit`.
+pub fn prepare(component: &Component) -> wasmtime::Result<PluginPre<Invocation>> {
+    let engine = component.engine();
+    let shape = component.component_type();
+    for (name, item) in shape.imports(engine) {
+        if !IMPORTS.contains(&name) || !matches!(item.ty, ComponentItem::ComponentInstance(_)) {
+            return Err(wasmtime::Error::msg(format!(
+                "the component imports `{name}`"
+            )));
+        }
+    }
+    if !shape.exports(engine).any(|(name, _)| name == EXPORT) {
+        return Err(wasmtime::Error::msg(format!(
+            "the component does not export `{EXPORT}`"
+        )));
+    }
+    PluginPre::new(linker(engine)?.instantiate_pre(component)?)
 }
 
 /// State of one invocation.

@@ -15,16 +15,12 @@ use protocol::types::{
 };
 use protocol::wire::{dispatch, read_frame, write_frame, Call, Hello, Message, Notice};
 use serde_json::Value;
-use wasmtime::component::types::ComponentItem;
 use wasmtime::component::Component;
 use wasmtime::Engine;
 
 use crate::bindings::PluginPre;
-use crate::bridge::{base_config, invoke, linker, Invocation, SharedHost, EPOCH_TICK};
+use crate::bridge::{base_config, invoke, prepare, Invocation, SharedHost, EPOCH_TICK};
 use crate::Result;
-
-const IMPORTS: [&str; 2] = ["lattice:plugin/types@3.0.0", "lattice:plugin/host@3.0.0"];
-const EXPORT: &str = "lattice:plugin/pack@3.0.0";
 
 /// A compiled component, ready to run any number of times.
 pub struct WasmPack {
@@ -37,22 +33,7 @@ impl WasmPack {
         let text = |error: wasmtime::Error| format!("{error:#}");
         let engine = Engine::new(&base_config()).map_err(text)?;
         let component = Component::new(&engine, bytes).map_err(text)?;
-        let shape = component.component_type();
-        for (name, item) in shape.imports(&engine) {
-            if !IMPORTS.contains(&name) {
-                return Err(format!("the component imports `{name}`"));
-            }
-            if !matches!(item.ty, ComponentItem::ComponentInstance(_)) {
-                return Err(format!("the import `{name}` is not an interface"));
-            }
-        }
-        if !shape.exports(&engine).any(|(name, _)| name == EXPORT) {
-            return Err(format!("the component does not export `{EXPORT}`"));
-        }
-        let prepared = linker(&engine)
-            .and_then(|linker| linker.instantiate_pre(&component))
-            .and_then(PluginPre::new)
-            .map_err(text)?;
+        let prepared = prepare(&component).map_err(text)?;
         Ok(Self { prepared })
     }
 

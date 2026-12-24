@@ -57,6 +57,7 @@ fn a_rogue_pack_is_stopped_and_the_host_stays_usable() -> Checked {
     assert!(started.elapsed() < Duration::from_secs(3));
     assert_eq!(code("grow")?, Some(ErrorCode::LimitExceeded));
     assert_eq!(code("crash")?, Some(ErrorCode::Internal));
+    assert_eq!(code("peek")?, Some(ErrorCode::Internal));
     assert_eq!(code("recurse")?, Some(ErrorCode::Internal));
     assert_eq!(code("behave")?, None);
     Ok(())

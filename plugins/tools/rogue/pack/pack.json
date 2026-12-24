@@ -136,6 +136,33 @@
       }
     },
     {
+      "name": "peek",
+      "title": {
+        "en": "peek",
+        "ko": "peek"
+      },
+      "description": {
+        "en": "Breaks a rule on purpose.",
+        "ko": "일부러 규칙을 어깁니다."
+      },
+      "input": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "recurse",
       "title": {
         "en": "recurse",

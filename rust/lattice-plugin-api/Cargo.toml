@@ -1,0 +1,21 @@
+[package]
+description = "Contract with packs, signed bundles, the pack registry and the plugin host client"
+name = "lattice-plugin-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+ed25519-dalek = { version = "3", features = ["zeroize"] }
+hmac = "=0.13.0"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

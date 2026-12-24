@@ -1,0 +1,28 @@
+[package]
+description = "Separate process that runs WASM packs"
+name = "lattice-plugin-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lattice-pluginhostd"
+path = "src/main.rs"
+
+[dependencies]
+protocol = { package = "lattice-plugin-api", path = "../lattice-plugin-api" }
+hmac = "=0.13.0"
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+wasmtime = { version = "=51.0.2", default-features = false, features = ["component-model", "cranelift", "pooling-allocator", "runtime", "std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+wat = "1"
+
+[lints]
+workspace = true

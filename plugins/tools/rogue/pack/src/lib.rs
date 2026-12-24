@@ -44,6 +44,12 @@ impl Pack for Rogue {
                 let empty: Vec<u8> = Vec::new();
                 Ok(Outcome::json(json!({"ok": empty[black_box(3)] == 0})))
             }
+            "peek" => {
+                let outside = black_box(usize::MAX - 1) as *const u8;
+                // SAFETY: broken on purpose; the address lies past the end of the memory, and the engine must stop the read.
+                let byte = unsafe { outside.read_volatile() };
+                Ok(Outcome::json(json!({"ok": byte == 0})))
+            }
             "recurse" => Ok(Outcome::json(json!({"ok": depth(0) == 0}))),
             "ask_undeclared" => host
                 .http_fetch(&HttpRequest {
