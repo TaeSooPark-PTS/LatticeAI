@@ -1,0 +1,114 @@
+{
+  "action": "pivot",
+  "input": {
+    "table": "sales",
+    "rows": [
+      {
+        "column": "region"
+      }
+    ],
+    "columns": [
+      {
+        "column": "day",
+        "period": "year"
+      }
+    ],
+    "values": [
+      {
+        "function": "sum",
+        "column": "amount"
+      }
+    ],
+    "filters": [
+      {
+        "column": "region",
+        "op": "is_not_null"
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "sales.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "output": {
+      "row_fields": [
+        "region"
+      ],
+      "column_fields": [
+        "day"
+      ],
+      "values": [
+        "sum(amount)"
+      ],
+      "column_keys": [
+        [
+          "2025-01-01"
+        ],
+        [
+          "2026-01-01"
+        ]
+      ],
+      "rows": [
+        {
+          "key": [
+            "부산"
+          ],
+          "cells": [
+            [
+              80.0
+            ],
+            [
+              null
+            ]
+          ],
+          "total": [
+            80.0
+          ]
+        },
+        {
+          "key": [
+            "서울"
+          ],
+          "cells": [
+            [
+              30.0
+            ],
+            [
+              50.0
+            ]
+          ],
+          "total": [
+            80.0
+          ]
+        }
+      ],
+      "column_totals": [
+        [
+          110.0
+        ],
+        [
+          50.0
+        ]
+      ],
+      "grand_total": [
+        160.0
+      ],
+      "total_rows": 2,
+      "truncated": false,
+      "sql": "SELECT \"region\", date_trunc('year', \"day\")::DATE, sum(\"amount\") AS \"sum(amount)\" FROM \"sales\" WHERE \"region\" IS NOT NULL GROUP BY ALL ORDER BY ALL",
+      "params": [],
+      "sources": [
+        {
+          "table": "sales",
+          "file": "sales.arrow",
+          "sha256": "1d1d3eab47badd9b3067344bc8d182c77a9b6fa11cdda1708bf757959ea08faf",
+          "rows": 8
+        }
+      ]
+    }
+  }
+}

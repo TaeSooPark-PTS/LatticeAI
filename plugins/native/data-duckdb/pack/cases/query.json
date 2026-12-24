@@ -1,0 +1,52 @@
+{
+  "action": "query",
+  "input": {
+    "sql": "SELECT region, sum(amount) AS total FROM sales WHERE amount > $least GROUP BY region ORDER BY total DESC, region",
+    "params": {
+      "least": 10
+    }
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "sales.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "name": "region",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "total",
+          "type": "float64",
+          "nullable": true
+        }
+      ],
+      "rows": [
+        [
+          "부산",
+          80.0
+        ],
+        [
+          "서울",
+          60.0
+        ]
+      ],
+      "truncated": false,
+      "total_rows": 2,
+      "sources": [
+        {
+          "table": "sales",
+          "file": "sales.arrow",
+          "sha256": "1d1d3eab47badd9b3067344bc8d182c77a9b6fa11cdda1708bf757959ea08faf",
+          "rows": 8
+        }
+      ]
+    }
+  }
+}

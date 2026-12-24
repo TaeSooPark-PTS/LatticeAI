@@ -1,0 +1,9 @@
+{
+  "action": "query",
+  "input": {
+    "sql": "SELECT 1"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

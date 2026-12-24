@@ -1,0 +1,16 @@
+{
+  "action": "query",
+  "input": {
+    "sql": "COPY sales TO 'stolen.csv'"
+  },
+  "files": [
+    {
+      "slot": "tables",
+      "path": "sales.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "error": "denied"
+  }
+}
