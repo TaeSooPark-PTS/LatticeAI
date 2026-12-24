@@ -514,7 +514,9 @@ impl DesktopBackend {
                     .timeout(Duration::from_secs(3))
                     .send()
                     .await;
-                if let Ok(response) = response.and_then(reqwest::Response::error_for_status) {
+                let served =
+                    response.and_then(|response| response.error_for_status().map_err(Into::into));
+                if let Ok(response) = served {
                     if response
                         .json::<serde_json::Value>()
                         .await

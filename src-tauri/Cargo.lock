@@ -2832,11 +2832,11 @@ dependencies = [
  "getrandom 0.4.3",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
  "lattice-harness-api",
  "lattice-render",
  "lattice-text",
  "libc",
- "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -2895,6 +2895,7 @@ dependencies = [
  "getrandom 0.4.3",
  "image",
  "lattice-base",
+ "lattice-egress",
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-knowledge",
@@ -2902,7 +2903,6 @@ dependencies = [
  "lattice-sys",
  "lattice-text",
  "pdfium-render",
- "reqwest",
  "serde",
  "serde_json",
  "sha1 0.11.0",
@@ -2918,13 +2918,10 @@ dependencies = [
 name = "lattice-base"
 version = "16.0.0"
 dependencies = [
- "bytes",
+ "blake2",
  "fancy-regex 0.20.2",
- "futures-core",
- "futures-util",
  "lattice-harness-api",
  "lattice-sys",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2944,13 +2941,15 @@ dependencies = [
  "lattice-agent",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
  "lattice-text",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2980,13 +2979,14 @@ dependencies = [
 name = "lattice-computer"
 version = "16.0.0"
 dependencies = [
- "block2",
- "core-foundation",
- "core-foundation-sys",
+ "base64 0.23.1",
  "flate2",
+ "lattice-control-core",
+ "lattice-desktop-macos",
  "lattice-harness-api",
+ "lattice-ipc-proto",
+ "lattice-sys",
  "libc",
- "objc2",
  "serde",
  "serde_json",
  "sha2",
@@ -2994,10 +2994,64 @@ dependencies = [
 ]
 
 [[package]]
-name = "lattice-harness"
+name = "lattice-control-core"
+version = "16.0.0"
+dependencies = [
+ "lattice-harness-api",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "lattice-desktop-macos"
+version = "16.0.0"
+dependencies = [
+ "block2",
+ "core-foundation",
+ "core-foundation-sys",
+ "lattice-control-core",
+ "lattice-harness-api",
+ "lattice-sys",
+ "libc",
+ "objc2",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-egress"
+version = "16.0.0"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "futures-util",
+ "lattice-base",
+ "lattice-harness-api",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "lattice-graph-store"
 version = "16.0.0"
 dependencies = [
  "lattice-base",
+ "lattice-store-api",
+ "lattice-text",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lattice-harness"
+version = "16.0.0"
+dependencies = [
+ "lattice-auth",
+ "lattice-base",
+ "lattice-control-core",
  "lattice-harness-api",
  "rusqlite",
  "serde",
@@ -3031,6 +3085,9 @@ dependencies = [
  "lattice-base",
  "lattice-chat",
  "lattice-computer",
+ "lattice-control-core",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ingest",
@@ -3045,9 +3102,9 @@ dependencies = [
  "lattice-retrieval",
  "lattice-sandbox",
  "lattice-search",
+ "lattice-store-api",
  "lattice-sys",
  "libc",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3067,10 +3124,12 @@ dependencies = [
  "axum",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-ingest-pipeline",
  "lattice-knowledge",
+ "lattice-store-api",
  "lopdf",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3088,7 +3147,9 @@ dependencies = [
  "html5ever",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-graph-store",
  "lattice-knowledge",
+ "lattice-store-api",
  "lopdf",
  "notify",
  "quick-xml",
@@ -3119,7 +3180,6 @@ dependencies = [
 name = "lattice-ipc-proto"
 version = "16.0.0"
 dependencies = [
- "lattice-base",
  "lattice-harness-api",
  "libc",
  "serde",
@@ -3133,17 +3193,13 @@ dependencies = [
 name = "lattice-knowledge"
 version = "16.0.0"
 dependencies = [
- "blake2",
- "bytes",
  "fancy-regex 0.20.2",
- "futures-core",
  "icu_normalizer",
  "lattice-base",
- "reqwest",
- "rusqlite",
+ "lattice-store-api",
+ "lattice-text",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -3167,13 +3223,15 @@ dependencies = [
  "getrandom 0.4.3",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
  "lattice-ipc",
  "lattice-knowledge",
  "lattice-render",
+ "lattice-store-api",
  "lattice-sys",
  "libc",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3197,13 +3255,15 @@ dependencies = [
  "lattice-auth",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
  "lattice-knowledge",
  "lattice-platform",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
  "lattice-text",
- "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3221,8 +3281,9 @@ dependencies = [
  "image",
  "lattice-base",
  "lattice-code-grammar",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-harness-api",
- "lattice-knowledge",
  "lattice-search",
  "ort",
  "rusqlite",
@@ -3254,9 +3315,13 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-knowledge",
  "lattice-render",
  "lattice-search",
+ "lattice-store-api",
+ "lattice-text",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3291,12 +3356,24 @@ dependencies = [
  "fancy-regex 0.20.2",
  "lattice-auth",
  "lattice-base",
+ "lattice-egress",
+ "lattice-graph-store",
  "lattice-knowledge",
+ "lattice-store-api",
+ "lattice-text",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
+]
+
+[[package]]
+name = "lattice-store-api"
+version = "16.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
