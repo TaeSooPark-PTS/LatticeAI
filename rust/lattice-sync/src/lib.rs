@@ -89,7 +89,7 @@ mod tests {
             peer,
             challenge: [0; 32],
         };
-        let s = k.sign(&p().challenge);
+        let s = Signer::sign(&k, &p().challenge);
         let mut peers = Peers::default();
         assert!(peers.pair(&p(), &s, "000001").is_err());
         peers.pair(&p(), &s, "000000").unwrap();
@@ -102,3 +102,4 @@ pub mod m151;
 pub mod m152;
 pub mod m153;
 pub mod m154;
+pub mod m158;
