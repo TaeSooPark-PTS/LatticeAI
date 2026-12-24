@@ -124,7 +124,10 @@
         {
           "slot": "document",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
           ],
           "required": true
         }
@@ -174,14 +177,20 @@
         {
           "slot": "before",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
           ],
           "required": true
         },
         {
           "slot": "after",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
           ],
           "required": true
         }
@@ -231,14 +240,20 @@
         {
           "slot": "before",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
           ],
           "required": true
         },
         {
           "slot": "after",
           "media_types": [
-            "application/octet-stream"
+            "application/octet-stream",
+            "text/plain",
+            "application/gzip",
+            "application/x-protobuf"
           ],
           "required": true
         }

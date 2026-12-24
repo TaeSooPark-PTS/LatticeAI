@@ -147,3 +147,59 @@ fn aggregate() {
     .unwrap();
     assert_eq!(r[0], ("x".into(), 6, "head".into()));
 }
+pub fn flame(before: &Profile, after: &Profile) -> Option<String> {
+    #[derive(Default)]
+    struct Node<'a> {
+        weight: u128,
+        delta: i128,
+        children: BTreeMap<&'a str, Node<'a>>,
+    }
+    let mut root = Node::default();
+    let mut depth = 0;
+    for stack in before
+        .keys()
+        .chain(after.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let a = before.get(stack).copied().unwrap_or_default();
+        let b = after.get(stack).copied().unwrap_or_default();
+        let weight = a.unsigned_abs().max(b.unsigned_abs());
+        root.weight = root.weight.checked_add(weight)?;
+        let mut node = &mut root;
+        for (i, name) in stack.split(';').enumerate() {
+            if i >= 128 {
+                return None;
+            }
+            depth = depth.max(i + 1);
+            node = node.children.entry(name).or_default();
+            node.weight += weight;
+            node.delta = node.delta.checked_add(b.checked_sub(a)?)?;
+        }
+    }
+    let height = depth * 24;
+    let mut svg =
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{height}">"#);
+    let mut queue = vec![(&root, 0., height)];
+    let unit = 960. / root.weight.max(1) as f64;
+    while let Some((node, mut x, y)) = queue.pop() {
+        for (name, child) in &node.children {
+            let w = child.weight as f64 * unit;
+            let y = y - 24;
+            let color = match child.delta.cmp(&0) {
+                std::cmp::Ordering::Greater => "salmon",
+                std::cmp::Ordering::Less => "lightblue",
+                _ => "silver",
+            };
+            let label = name
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let delta = child.delta;
+            svg.push_str(&format!(r#"<svg x="{x}" y="{y}" width="{w}" height="24"><title>{label} {delta:+}</title><rect width="100%" height="23" fill="{color}"/><text x="3" y="16">{label} {delta:+}</text></svg>"#));
+            queue.push((child, x, y));
+            x += w;
+        }
+    }
+    svg.push_str("</svg>");
+    Some(svg)
+}

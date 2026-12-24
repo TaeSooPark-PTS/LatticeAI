@@ -82,21 +82,7 @@ impl Pack for FlamegraphDiff {
             out.output["warnings"] = json!(warnings)
         }
         if request.action == "svg" {
-            let mut svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{}">"#,
-                rows.len() * 24 + 8
-            );
-            let max = rows.iter().map(|v| v.1.unsigned_abs()).max().unwrap_or(1);
-            for (i, (name, n, _)) in rows.iter().enumerate() {
-                let label = name
-                    .replace('&', "&amp;")
-                    .replace('<', "&lt;")
-                    .replace('>', "&gt;");
-                let color = if *n > 0 { "salmon" } else { "lightgreen" };
-                let w = n.unsigned_abs() as f64 / max as f64 * 940.;
-                svg.push_str(&format!(r#"<g transform="translate(4 {})"><rect width="{w}" height="22" fill="{color}"/><text y="16">{label} {n:+}</text></g>"#,i*24));
-            }
-            svg.push_str("</svg>");
+            let svg = lib::flame(&before, &after).ok_or_else(invalid)?;
             out = out.with_file("diff.svg", "image/svg+xml", svg.into_bytes())
         }
         Ok(out)
