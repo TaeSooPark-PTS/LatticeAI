@@ -327,6 +327,23 @@ lattice-host search --port 14825 --mode keyword Aurora
 
 `.latticebrain` 아카이브는 이 장부들의 행 수를 매니페스트 `ledgers`에 기록한다.
 
+## 결정 장부
+
+- `decision_records`: 결정마다 한 행. 선택지, 고른 것, 이유, 가정, 기대 결과, 확인할 날,
+  고정한 근거를 담는다(`lattice-graph-store::decision_store`, 규칙은
+  `lattice-knowledge::decision`).
+- `decision_outcomes`: 보고한 실제 결과. 마지막 결과가 유효하고 이전 결과도 남는다.
+
+두 테이블의 행은 SQLite 트리거가 수정과 삭제를 거부하며, 행마다 해시가 있어 읽을 때
+확인한다. 아카이브 복원은 앱의 트리거와 내용이 똑같은 것만 받아들인다. 고정한 근거에는 제목과
+발췌, 전체 글의 해시, 유효 시간, 기록한 시각, 그래프 리비전이 들어 있고 상세 화면이 이를
+현재 상태와 비교한다.
+
+결정은 근거로 이어지는 `REFERENCES` 엣지를 가진 `Decision` 노드이기도 하다. 노드에
+`local_only` 표시가 있어 공유, 연결된 기기, 클라우드 답변에서 빠지고, 적어 둔 확률은 노드에
+넣지 않는다. 결과를 적거나 결정을 바꾸는 것은 본인만 할 수 있다. 본인이 공유하면 작업 공간
+구성원이 읽을 수 있지만, 볼 권한이 없는 근거의 글은 빠진다.
+
 ### v4 컬럼 (T3b/T3c)
 
 - `nodes_v2.workspace_id` — `NULL` = legacy-global (스코프 도입 이전 데이터).

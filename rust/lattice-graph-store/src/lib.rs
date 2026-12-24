@@ -4,6 +4,7 @@ pub mod bm25_stats;
 pub mod cag;
 pub mod cloud_budget;
 pub mod correction_signals;
+pub mod decision_store;
 pub mod embedding_registry;
 #[path = "entity_resolution.rs"]
 pub mod entity_resolution;

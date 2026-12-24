@@ -258,6 +258,529 @@
         "title": "ConsolidateRequest",
         "type": "object"
       },
+      "DecisionBody": {
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "chosen": {
+            "type": "integer"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/DecisionExpectation"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "review_on": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "options",
+          "chosen",
+          "reason",
+          "assumptions",
+          "expected",
+          "review_on"
+        ],
+        "title": "DecisionBody",
+        "type": "object"
+      },
+      "DecisionComparison": {
+        "properties": {
+          "actual_value": {
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "measured",
+              "reported"
+            ],
+            "type": "string"
+          },
+          "came_true": {
+            "type": "boolean"
+          },
+          "difference": {
+            "type": "string"
+          },
+          "difference_percent": {
+            "type": "string"
+          },
+          "wrong_assumptions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "came_true",
+          "basis",
+          "wrong_assumptions"
+        ],
+        "title": "DecisionComparison",
+        "type": "object"
+      },
+      "DecisionCreateRequest": {
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "chosen": {
+            "type": "integer"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionEvidenceAsk"
+            },
+            "type": "array"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "probability": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_on": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionTargetInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "options",
+          "chosen",
+          "expected",
+          "probability",
+          "review_on"
+        ],
+        "title": "DecisionCreateRequest",
+        "type": "object"
+      },
+      "DecisionEvidence": {
+        "properties": {
+          "content_hash": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "graph_revision": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "node_type": {
+            "type": "string"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "pinned_at": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "title",
+          "excerpt",
+          "quote",
+          "content_hash",
+          "valid_from",
+          "valid_until",
+          "recorded_at",
+          "pinned_at",
+          "graph_revision",
+          "outdated",
+          "hidden"
+        ],
+        "title": "DecisionEvidence",
+        "type": "object"
+      },
+      "DecisionEvidenceAsk": {
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "quote": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id"
+        ],
+        "title": "DecisionEvidenceAsk",
+        "type": "object"
+      },
+      "DecisionExpectation": {
+        "properties": {
+          "probability": {
+            "type": "integer"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/DecisionTarget"
+          }
+        },
+        "required": [
+          "statement",
+          "probability"
+        ],
+        "title": "DecisionExpectation",
+        "type": "object"
+      },
+      "DecisionList": {
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionRecord"
+            },
+            "type": "array"
+          },
+          "due": {
+            "type": "integer"
+          },
+          "today": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "today",
+          "due",
+          "decisions"
+        ],
+        "title": "DecisionList",
+        "type": "object"
+      },
+      "DecisionOutcome": {
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/DecisionComparison"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "intact": {
+            "type": "boolean"
+          },
+          "report": {
+            "$ref": "#/components/schemas/DecisionOutcomeRequest"
+          },
+          "sequence": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequence",
+          "report",
+          "comparison",
+          "created_at",
+          "intact"
+        ],
+        "title": "DecisionOutcome",
+        "type": "object"
+      },
+      "DecisionOutcomeRequest": {
+        "properties": {
+          "actual": {
+            "type": "string"
+          },
+          "happened": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "wrong_assumptions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "title": "DecisionOutcomeRequest",
+        "type": "object"
+      },
+      "DecisionRecord": {
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/DecisionBody"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionEvidence"
+            },
+            "type": "array"
+          },
+          "evidence_now": {
+            "items": {
+              "enum": [
+                "same",
+                "changed",
+                "superseded",
+                "missing"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "intact": {
+            "type": "boolean"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOutcome"
+            },
+            "type": "array"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_on": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "due",
+              "reviewed",
+              "replaced"
+            ],
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "workspace_id",
+          "owner",
+          "mine",
+          "shared",
+          "status",
+          "review_on",
+          "body",
+          "evidence",
+          "replaces",
+          "replaced_by",
+          "node_id",
+          "created_at",
+          "intact",
+          "outcomes",
+          "comparison"
+        ],
+        "title": "DecisionRecord",
+        "type": "object"
+      },
+      "DecisionTarget": {
+        "properties": {
+          "comparator": {
+            "enum": [
+              "at_most",
+              "at_least",
+              "equal"
+            ],
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "amount",
+              "day"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "comparator",
+          "text"
+        ],
+        "title": "DecisionTarget",
+        "type": "object"
+      },
+      "DecisionTargetInput": {
+        "properties": {
+          "comparator": {
+            "enum": [
+              "at_most",
+              "at_least",
+              "equal"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "comparator",
+          "text"
+        ],
+        "title": "DecisionTargetInput",
+        "type": "object"
+      },
       "EvidenceActionsRequest": {
         "description": "Citations from one answer (the ids the grounding badge reported).",
         "properties": {
@@ -699,7 +1222,7 @@
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 67,
+  "operation_count": 71,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -767,9 +1290,13 @@
     "POST /api/brain/whatif/compute",
     "GET /api/brain/whatif/scenarios",
     "POST /api/brain/whatif/scenarios",
-    "GET /api/brain/whatif/scenarios/{scenario_id}"
+    "GET /api/brain/whatif/scenarios/{scenario_id}",
+    "GET /api/brain/decisions",
+    "POST /api/brain/decisions",
+    "GET /api/brain/decisions/{decision_id}",
+    "POST /api/brain/decisions/{decision_id}/outcomes"
   ],
-  "path_count": 63,
+  "path_count": 66,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -833,7 +1360,10 @@
     "/api/brain/task-specs/{spec_id}/trial",
     "/api/brain/whatif/compute",
     "/api/brain/whatif/scenarios",
-    "/api/brain/whatif/scenarios/{scenario_id}"
+    "/api/brain/whatif/scenarios/{scenario_id}",
+    "/api/brain/decisions",
+    "/api/brain/decisions/{decision_id}",
+    "/api/brain/decisions/{decision_id}/outcomes"
   ],
   "paths": {
     "/api/brain/clusters": {
@@ -1203,6 +1733,152 @@
           }
         },
         "summary": "Brain Update Correction Status"
+      }
+    },
+    "/api/brain/decisions": {
+      "get": {
+        "description": "List the decisions the caller may read.",
+        "operationId": "api_brain_decisions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the decisions the caller may read"
+      },
+      "post": {
+        "description": "Record a decision with its evidence as it is now.",
+        "operationId": "api_brain_decisions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record a decision with its evidence as it is now"
+      }
+    },
+    "/api/brain/decisions/{decision_id}": {
+      "get": {
+        "description": "Read a decision and how its evidence looks today.",
+        "operationId": "api_brain_decisions_decision_id_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "decision_id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read a decision and how its evidence looks today"
+      }
+    },
+    "/api/brain/decisions/{decision_id}/outcomes": {
+      "post": {
+        "description": "Add the real result of a decision and compare it.",
+        "operationId": "api_brain_decisions_decision_id_outcomes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "title": "decision_id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionOutcomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add the real result of a decision and compare it"
       }
     },
     "/api/brain/duplicates": {
@@ -2919,7 +3595,7 @@
       }
     }
   },
-  "schema_count": 29,
+  "schema_count": 41,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",

@@ -351,6 +351,26 @@ fact:
 `.latticebrain` archives record row counts for these ledgers in the manifest
 `ledgers` map.
 
+## Decision Ledger
+
+- `decision_records`: one row per decision with its options, choice, reason,
+  assumptions, expected result, review day and pinned evidence
+  (`lattice-graph-store::decision_store`, rules in `lattice-knowledge::decision`).
+- `decision_outcomes`: the reported results. The last one counts, and earlier
+  ones stay.
+
+SQLite triggers refuse to change or delete a row of either table, and each row
+carries a hash that is checked when it is read. An archive restore accepts only
+triggers whose text matches those of the app. Pinned evidence holds
+the title and an excerpt, a hash of the whole text, the valid time, the time it
+was recorded and the graph revision. The detail view compares that with today.
+
+A decision is also a `Decision` node with `REFERENCES` edges to its evidence.
+The node is flagged `local_only`, so shares, paired devices and cloud answers
+leave it out, and it never holds the stated probability. Only the owner adds a
+result or replaces a decision. Members of the workspace read it when the owner
+shares it, without the text of evidence that they may not see.
+
 ### v4 Columns (T3b/T3c)
 
 - `nodes_v2.workspace_id` — `NULL` means legacy-global (data predating

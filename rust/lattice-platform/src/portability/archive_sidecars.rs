@@ -19,7 +19,7 @@ pub(super) const SIDECARS: [(&str, &str); 2] = [
     ("sidecars/harness_memory.sqlite", HARNESS_MEMORY_DB),
 ];
 
-pub(super) const LEDGER_TABLES: [&str; 11] = [
+pub(super) const LEDGER_TABLES: [&str; 13] = [
     "canvas_boards",
     "meeting_records",
     "meeting_segments",
@@ -30,6 +30,8 @@ pub(super) const LEDGER_TABLES: [&str; 11] = [
     "task_spec_revisions",
     "task_spec_events",
     "whatif_scenarios",
+    "decision_records",
+    "decision_outcomes",
     "durable_workflow_runs",
 ];
 

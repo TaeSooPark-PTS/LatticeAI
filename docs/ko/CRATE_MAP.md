@@ -204,11 +204,11 @@ flowchart TB
 - **수정 시 검증**: `cargo test -p lattice-egress -p lattice-backends -p lattice-chat`와 `cargo xtask harness-boundary`.
 
 #### `lattice-knowledge`
-- **역할**: 저장을 뺀 그래프의 의미를 맡습니다. 개념·관계 추출, 소유자 전용 버전 업무 명세와 정확한 십진수 검사, 가정 분석, 아카이브 한도와 패키지 교체를 담당합니다. 읽기와 쓰기는 `lattice-graph-store`를 거칩니다.
+- **역할**: 저장을 뺀 그래프의 의미를 맡습니다. 개념·관계 추출, 소유자 전용 버전 업무 명세와 정확한 십진수 검사, 결정과 실제 결과의 비교, 가정 분석, 아카이브 한도와 패키지 교체를 담당합니다. 읽기와 쓰기는 `lattice-graph-store`를 거칩니다.
 - **직접 의존**: `lattice-base`, `lattice-store-api`, `lattice-text` (dev-dep: `lattice-egress`).
 - **직접 참조자 (9개)**: `lattice-backends`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
 - **전이 파급 반경 (11개 크레이트)**: 직접 참조자와 `lattice-bench`, `lattice-rag`.
-- **영향 표면**: 수집 중 추출, `/api/brain/task-specs/*`, `/api/brain/whatif/*`, 아카이브 가져오기 한도.
+- **영향 표면**: 수집 중 추출, `/api/brain/task-specs/*`, `/api/brain/decisions/*`, `/api/brain/whatif/*`, 아카이브 가져오기 한도.
 - **수정 시 검증**: `cargo test -p lattice-knowledge -p lattice-platform -p lattice-retrieval -p lattice-host` (이식성 아카이브 복원 테스트 필수 확인).
 
 #### `lattice-graph-store`

@@ -1,5 +1,6 @@
 pub mod communities;
 pub mod consistency;
+pub mod decisions;
 use lattice_search::state::desk;
 pub mod digest;
 pub mod extensions;

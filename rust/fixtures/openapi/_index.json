@@ -56,10 +56,10 @@
     {
       "family": "memory_brain",
       "file": "memory_brain.json",
-      "operations": 67,
-      "paths": 63,
-      "schemas": 29,
-      "sha256": "265b36b4405c54f9c277845b71abcdf73e0dc6461d720769774e0310ca0dabab"
+      "operations": 71,
+      "paths": 66,
+      "schemas": 41,
+      "sha256": "788b80afac2d71fb16f7c3f11f04ca77618b193e1b0db4f0ec473b6708cf3662"
     },
     {
       "family": "models_fit",
@@ -169,8 +169,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 18,
-    "operations": 608,
-    "paths": 546,
-    "schemas": 317
+    "operations": 612,
+    "paths": 549,
+    "schemas": 329
   }
 }
