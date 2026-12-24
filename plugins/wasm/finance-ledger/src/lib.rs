@@ -64,22 +64,54 @@ mod tests {
 }
 
 pub fn from_table(evidence: &str, rows: &[(&str, &str)], payment: &str) -> Option<Entry> {
+    from_currency(
+        evidence,
+        rows,
+        payment,
+        if rows
+            .iter()
+            .any(|(k, _)| matches!(k.trim(), "합계" | "총액"))
+        {
+            "KRW"
+        } else {
+            "USD"
+        },
+    )
+}
+pub fn from_currency(
+    evidence: &str,
+    rows: &[(&str, &str)],
+    payment: &str,
+    currency: &str,
+) -> Option<Entry> {
+    let digits = match currency {
+        "KRW" | "JPY" | "VND" | "CLP" => 0,
+        "KWD" | "BHD" | "OMR" | "JOD" | "TND" => 3,
+        "USD" | "EUR" | "GBP" | "CNY" | "CAD" | "CHF" | "AUD" | "INR" => 2,
+        _ => return None,
+    };
     let mut items = vec![];
     let mut total = None;
     for &(label, amount) in rows {
-        let (units, fraction) = amount.split_once('.')?;
-        if fraction.len() != 2
-            || !fraction.bytes().all(|b| b.is_ascii_digit())
-            || !units.bytes().all(|b| b.is_ascii_digit())
+        let amount = amount.trim();
+        let (units, frac) = amount.split_once('.').unwrap_or((amount, ""));
+        let mut groups = units.split(',');
+        let first = groups.next()?;
+        if first.is_empty()
+            || (units.contains(',') && first.len() > 3)
+            || groups.any(|g| g.len() != 3)
+            || frac.len() > digits
+            || amount.ends_with('.')
         {
             return None;
         }
-        let cents = units
-            .parse::<i64>()
-            .ok()?
-            .checked_mul(100)?
-            .checked_add(fraction.parse().ok()?)?;
-        if label.eq_ignore_ascii_case("total") {
+        let raw = format!("{}{frac:0<digits$}", units.replace(',', ""));
+        if !raw.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let cents = raw.parse::<i64>().ok()?;
+        if label.trim().eq_ignore_ascii_case("total") || matches!(label.trim(), "합계" | "총액")
+        {
             if total.replace(cents).is_some() {
                 return None;
             }
@@ -99,4 +131,15 @@ fn receipt_rows() {
     .unwrap();
     assert_eq!(e.lines[2].signed_cents, -109);
     assert!(from_table("doc", &[("food", "1.02"), ("total", "1.03")], "cash").is_none());
+}
+#[test]
+fn won() {
+    for total in ["합계", "총액"] {
+        let rows = [("food", "12,000"), (total, "12000")];
+        assert_eq!(
+            from_currency("r", &rows, "cash", "KRW").unwrap().lines[0].signed_cents,
+            12000
+        );
+    }
+    assert!(from_currency("r", &[("a", "12,00"), ("total", "1200")], "x", "KRW").is_none());
 }

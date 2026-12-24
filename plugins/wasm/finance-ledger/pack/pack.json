@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "finance-ledger",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "finance-ledger",
+    "ko": "finance-ledger"
+  },
+  "description": {
+    "en": "Balance (finance-ledger)",
+    "ko": "통화별 영수증 분개"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "balance",
+      "title": {
+        "en": "Balance (finance-ledger)",
+        "ko": "통화별 영수증 분개"
+      },
+      "description": {
+        "en": "Balance (finance-ledger)",
+        "ko": "통화별 영수증 분개"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "string"
+          },
+          "payment": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "account, amount",
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "evidence",
+          "payment",
+          "currency",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
