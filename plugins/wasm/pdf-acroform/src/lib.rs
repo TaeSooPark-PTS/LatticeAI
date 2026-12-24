@@ -70,3 +70,4 @@ mod tests {
         );
     }
 }
+pub mod binary;

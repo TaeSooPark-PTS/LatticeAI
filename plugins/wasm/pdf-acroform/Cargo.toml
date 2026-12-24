@@ -5,3 +5,4 @@ edition="2021"
 publish=false
 [workspace]
 [dependencies]
+lopdf={version="0.47",default-features=false}
