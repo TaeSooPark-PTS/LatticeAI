@@ -45,6 +45,9 @@
         "properties": {
           "result": {
             "type": "array"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [

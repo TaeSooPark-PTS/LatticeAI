@@ -10,6 +10,7 @@ use serde_json::json;
 impl Pack for ContractDiff {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        let mut warnings = Vec::new();
         if request.action == "clauses" {
             let bad = || PackError::invalid("invalid contract");
             let bytes = lattice_pack_sdk::read_all(
@@ -17,8 +18,11 @@ impl Pack for ContractDiff {
                 request.blob("document").ok_or_else(bad)?,
                 16000000,
             )?;
-            let clauses =
-                lib::clauses(std::str::from_utf8(&bytes).map_err(|_| bad())?).ok_or_else(bad)?;
+            let clauses = lib::parse(
+                std::str::from_utf8(&bytes).map_err(|_| bad())?,
+                &mut warnings,
+            )
+            .ok_or_else(bad)?;
             let empty = Default::default();
             let obligations=lib::compare(&empty,&clauses).into_iter().map(|d|json!({"clause":d.clause,"obligations":d.obligations,"reminder":match d.deadline{lib::Deadline::Undecided=>"Undecided",lib::Deadline::ProposeReminder(s)=>s}})).collect::<Vec<_>>();
             let mut out =
@@ -31,6 +35,9 @@ impl Pack for ContractDiff {
                         payload: row,
                     })
                 }
+            }
+            if !warnings.is_empty() {
+                out.output["warnings"] = json!(warnings);
             }
             return Ok(out);
         }
@@ -45,9 +52,13 @@ impl Pack for ContractDiff {
         let draft =
             lattice_pack_sdk::read_all(host, request.blob("draft").ok_or_else(invalid)?, 16000000)?;
         let draft = std::str::from_utf8(&draft).map_err(|_| invalid())?;
-        let a = lib::clauses(base).ok_or_else(invalid)?;
-        let b = lib::clauses(draft).ok_or_else(invalid)?;
+        let a = lib::parse(base, &mut warnings).ok_or_else(invalid)?;
+        let b = lib::parse(draft, &mut warnings).ok_or_else(invalid)?;
         let changes=lib::compare(&a,&b).iter().map(|d|json!({"clause":d.clause,"before":d.before,"after":d.after,"obligations":d.obligations,"notice":lib::NOTICE,"deadline":match d.deadline{lib::Deadline::Undecided=>"Undecided",lib::Deadline::ProposeReminder(s)=>s}})).collect::<Vec<_>>();
-        Outcome::of(&json!({"result":changes}))
+        let mut out = json!({"result":changes});
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
+        }
+        Ok(Outcome::json(out))
     }
 }

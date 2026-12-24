@@ -136,11 +136,16 @@ fn valid_date(s: &str) -> bool {
     y > 0 && d > 0 && d <= max && parts.next().is_none()
 }
 pub fn clauses(input: &str) -> Option<BTreeMap<String, &str>> {
+    parse(input, &mut vec![])
+}
+pub fn parse<'a>(input: &'a str, warnings: &mut Vec<String>) -> Option<BTreeMap<String, &'a str>> {
     let header = regex::Regex::new(
-        r"(?im)^[ \t]*((?:(?:Article|Section)[ \t]+[0-9]+(?:\.[0-9]+)*)|(?:제[ \t]*[0-9]+[ \t]*[조항호])+(?:의[0-9]+)?|[0-9]+(?:\.[0-9]+)*(?:\.|[ \t])|[①-⑳])\.?[ \t]*",
+        r"(?im)^[ \t]*((?:(?:Article|Section)[ \t]+[0-9]+(?:\.[0-9]+)*)|(?:제[ \t]*[0-9]+[ \t]*[조항호])+(?:의[0-9]+)?\b|[0-9]+(?:\.[0-9]+)*\.|[0-9]+(?:\.[0-9]+)+\b|[①-⑳])\.?[ \t]*",
     )
     .ok()?;
     let mut parent = String::new();
+    let mut paragraph = String::new();
+    let mut counts = BTreeMap::new();
     let mut starts = header.captures_iter(input).peekable();
     let mut out = BTreeMap::new();
     while let Some(h) = starts.next() {
@@ -155,19 +160,42 @@ pub fn clauses(input: &str) -> Option<BTreeMap<String, &str>> {
         let body = input[m.end()..end].trim();
         let key = h.get(1)?.as_str().trim().trim_end_matches('.');
         let key = if key.starts_with('제') && key.contains('조') {
+            paragraph.clear();
             parent = key.split_whitespace().collect();
             parent.clone()
         } else if !parent.is_empty() {
-            format!("{parent} {}", h.get(1)?.as_str().trim())
+            let marker = h.get(1)?.as_str().trim();
+            if marker.starts_with(|c| ('①'..='⑳').contains(&c)) || marker.ends_with('항') {
+                paragraph = format!("{parent} {marker}");
+                paragraph.clone()
+            } else {
+                format!(
+                    "{} {marker}",
+                    if paragraph.is_empty() {
+                        &parent
+                    } else {
+                        &paragraph
+                    }
+                )
+            }
         } else {
             key.to_owned()
         };
-        if body.is_empty() && key == parent {
+        if body.is_empty() && (key == parent || key == paragraph) {
             continue;
         }
-        if body.is_empty() || out.insert(key, body).is_some() {
+        if body.is_empty() {
             return None;
         }
+        let count = counts.entry(key.clone()).or_insert(0);
+        *count += 1;
+        let unique = if *count > 1 {
+            warnings.push(format!("duplicate: {key}"));
+            format!("{key} #{count}")
+        } else {
+            key
+        };
+        out.insert(unique, body);
     }
     (!out.is_empty()).then_some(out)
 }
