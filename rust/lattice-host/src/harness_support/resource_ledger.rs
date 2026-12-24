@@ -155,10 +155,7 @@ mod tests {
         let consumer = SqliteStoreConsumer::new(Arc::clone(&store));
         assert_eq!(consumer.class(), ConsumerClass::SqliteCache);
         assert_eq!(consumer.resident_bytes(), store.sqlite_cache_budget_bytes());
-        assert_eq!(
-            consumer.resident_bytes(),
-            2 * 16 * 1024 * 1024 + 32 * 1024 * 1024
-        );
+        assert_eq!(consumer.resident_bytes(), 3 * 16 * 1024 * 1024);
         assert_eq!(consumer.reclaim(1 << 20, PressureLevel::L0Normal), 0);
         assert_eq!(consumer.reclaim(0, PressureLevel::L2Warning), 0);
         let _ = consumer.reclaim(1 << 20, PressureLevel::L1Caution);

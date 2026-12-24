@@ -301,9 +301,7 @@ fn sqlite_roles_enforce_ledger_durability_and_pool_memory_shrink() {
         Access::Write,
         SqliteTuneOptions {
             role: SqliteRole::DerivedIndex,
-            small_ram: true,
             allow_mmap: false,
-            soft_heap_limit_bytes: Some(32 * 1024 * 1024),
         },
     )
     .expect("derived");
@@ -314,7 +312,7 @@ fn sqlite_roles_enforce_ledger_durability_and_pool_memory_shrink() {
     let temp_store: i64 = derived
         .query_row("PRAGMA temp_store", [], |row| row.get(0))
         .expect("temp_store");
-    assert_eq!(temp_store, 1);
+    assert_eq!(temp_store, 2, "nothing temporary may reach the disk");
 
     let pool = Pool::open(&path, Access::Read, 2).expect("pool");
     assert_eq!(pool.shrink_idle_memory(), 2);
@@ -327,13 +325,44 @@ fn sqlite_roles_enforce_ledger_durability_and_pool_memory_shrink() {
     let writer_cache: i64 = store
         .with_write_conn(|conn| Ok(conn.query_row("PRAGMA cache_size", [], |row| row.get(0))?))
         .expect("writer cache");
-    assert_eq!(writer_cache, -(32 * 1024));
+    assert_eq!(writer_cache, -(16 * 1024));
     assert_eq!(store.shrink_idle_memory(), 3);
-    assert_eq!(
-        store.sqlite_cache_budget_bytes(),
-        2 * 16 * 1024 * 1024 + 32 * 1024 * 1024
-    );
+    assert_eq!(store.sqlite_cache_budget_bytes(), 3 * 16 * 1024 * 1024);
     assert_eq!(pool.cache_budget_bytes(), 2 * 16 * 1024 * 1024);
+}
+
+#[test]
+fn every_writer_is_durable_bounded_and_fires_nested_triggers() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Store::open(&dir.path().join("graph.sqlite")).expect("store");
+    let pragma = |name: &'static str| {
+        store
+            .with_write_conn(|conn| {
+                Ok(conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))?)
+            })
+            .expect(name)
+    };
+    assert_eq!(pragma("foreign_keys"), 1);
+    assert_eq!(pragma("recursive_triggers"), 1);
+    assert_eq!(pragma("checkpoint_fullfsync"), 1);
+    assert_eq!(pragma("temp_store"), 2);
+    assert_eq!(
+        pragma("journal_size_limit"),
+        i64::try_from(JOURNAL_SIZE_LIMIT).unwrap()
+    );
+    assert_eq!(
+        pragma("soft_heap_limit"),
+        i64::try_from(PROCESS_HEAP_LIMIT).unwrap()
+    );
+    assert_eq!(store.sqlite_cache_budget_bytes(), 80 * 1024 * 1024);
+}
+
+#[test]
+fn a_sqlite_library_that_can_lose_log_pages_is_refused() {
+    assert!(require_sqlite_version(rusqlite::version_number()).is_ok());
+    assert!(require_sqlite_version(MIN_SQLITE_VERSION).is_ok());
+    let refused = require_sqlite_version(MIN_SQLITE_VERSION - 1).unwrap_err();
+    assert!(refused.to_string().contains("too old"));
 }
 
 #[test]
