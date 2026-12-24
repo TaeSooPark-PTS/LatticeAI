@@ -5,6 +5,7 @@ pub mod brain_api;
 pub mod chronicle_api;
 pub mod collections_api;
 pub mod command_center_api;
+pub mod document_parts_api;
 pub mod evidence_api;
 pub mod garden_api;
 pub mod knowledge_graph_api;

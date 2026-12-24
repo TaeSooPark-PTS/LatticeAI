@@ -3,6 +3,7 @@ use lattice_egress::text_models::{TextModels, TextPurpose};
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_ingest_pipeline::doc_ir::{table_chunks, DocIR, Table};
 use lattice_ingest_pipeline::parse::{self, ParseError, ParsedDocument};
+use lattice_ingest_pipeline::parts::DocumentParts;
 use lattice_store_api::graph::{ChunkPiece, SuppliedVector};
 use serde_json::{json, Map, Value};
 
@@ -79,6 +80,21 @@ pub(crate) struct FileText {
     /// Counts that are kept with the document.
     pub fields: Map<String, Value>,
     pub table_chunks: Vec<ChunkPiece>,
+    pub parts: DocumentParts,
+}
+
+/// Reads the parts of a document away from the request threads.
+pub(crate) async fn document_parts(
+    filename: &str,
+    bytes: &[u8],
+    text: &str,
+    blocks: &[DocIR],
+) -> DocumentParts {
+    let (filename, bytes) = (filename.to_owned(), bytes.to_vec());
+    let (text, blocks) = (text.to_owned(), blocks.to_vec());
+    tokio::task::spawn_blocking(move || DocumentParts::read(&filename, &bytes, &text, &blocks))
+        .await
+        .unwrap_or_default()
 }
 
 pub(crate) async fn file_text(
@@ -87,8 +103,11 @@ pub(crate) async fn file_text(
     bytes: &[u8],
 ) -> Result<FileText, String> {
     if !needs_parse(filename, bytes) {
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        let parts = document_parts(filename, bytes, &text, &[]).await;
         return Ok(FileText {
-            text: String::from_utf8_lossy(bytes).into_owned(),
+            text,
+            parts,
             ..FileText::default()
         });
     }
@@ -114,10 +133,16 @@ pub(crate) async fn file_text(
     if !document.table_issues.is_empty() {
         parsed.insert("table_issues".into(), json!(document.table_issues));
     }
+    let table_chunks = table_chunks(tables);
+    let parts = document_parts(filename, bytes, &text, &document.blocks).await;
+    if let Some(audit) = &parts.sheet_audit {
+        parsed.insert("sheet_audit".into(), audit.clone());
+    }
     Ok(FileText {
         text,
         fields: parsed,
-        table_chunks: table_chunks(tables),
+        table_chunks,
+        parts,
     })
 }
 

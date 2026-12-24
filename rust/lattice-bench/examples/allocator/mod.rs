@@ -97,6 +97,7 @@ fn workload(documents: usize, cycle: u64) -> BenchResult<Value> {
             modified_at: Some("2026-12-04T00:00:00Z".into()),
             metadata: Default::default(),
             table_chunks: Vec::new(),
+            parts: Default::default(),
         };
         let receipt =
             sync_document_incremental(&writer, &request, &contract, |texts: &[String]| {

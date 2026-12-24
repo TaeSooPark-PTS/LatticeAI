@@ -1554,14 +1554,14 @@
   "greedy_path_params": {
     "GET /knowledge-graph/neighbors/{node_id}": "node_id"
   },
-  "operation_count": 67,
+  "operation_count": 70,
   "operation_order": [
     "POST /api/browser/ingest-current-tab",
     "POST /api/browser/read-url",
     "GET /api/collections",
     "POST /api/collections",
-    "DELETE /api/collections/{id}",
     "PATCH /api/collections/{id}",
+    "DELETE /api/collections/{id}",
     "POST /api/collections/{id}/run",
     "POST /api/collections/{id}/seen",
     "GET /api/embeddings/status",
@@ -1581,9 +1581,9 @@
     "GET /api/ingestion/jobs/{job_id}",
     "POST /api/ingestion/jobs/{job_id}/resume",
     "POST /api/ingestion/obsidian",
-    "DELETE /api/ingestion/watch",
     "GET /api/ingestion/watch",
     "POST /api/ingestion/watch",
+    "DELETE /api/ingestion/watch",
     "GET /api/local-agent/status",
     "POST /api/search/global",
     "POST /api/search/graph",
@@ -1594,10 +1594,13 @@
     "POST /api/search/keyword",
     "GET /api/search/vector",
     "POST /api/search/vector",
+    "GET /knowledge-graph/clauses",
     "GET /knowledge-graph/context",
     "POST /knowledge-graph/curate",
     "POST /knowledge-graph/curate/noise",
+    "GET /knowledge-graph/document-parts",
     "GET /knowledge-graph/documents",
+    "GET /knowledge-graph/formulas",
     "GET /knowledge-graph/graph",
     "POST /knowledge-graph/ingest",
     "POST /knowledge-graph/local/audit",
@@ -1624,7 +1627,7 @@
     "POST /local/write",
     "POST /upload/document"
   ],
-  "path_count": 56,
+  "path_count": 59,
   "path_order": [
     "/api/browser/ingest-current-tab",
     "/api/browser/read-url",
@@ -1654,10 +1657,13 @@
     "/api/search/image-query",
     "/api/search/keyword",
     "/api/search/vector",
+    "/knowledge-graph/clauses",
     "/knowledge-graph/context",
     "/knowledge-graph/curate",
     "/knowledge-graph/curate/noise",
+    "/knowledge-graph/document-parts",
     "/knowledge-graph/documents",
+    "/knowledge-graph/formulas",
     "/knowledge-graph/graph",
     "/knowledge-graph/ingest",
     "/knowledge-graph/local/audit",
@@ -3598,6 +3604,51 @@
         "summary": "Vector Search"
       }
     },
+    "/knowledge-graph/clauses": {
+      "get": {
+        "operationId": "knowledge_graph_clauses_knowledge_graph_clauses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "citation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "law",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Graph Clauses"
+      }
+    },
     "/knowledge-graph/context": {
       "get": {
         "operationId": "knowledge_graph_context_knowledge_graph_context_get",
@@ -3698,6 +3749,42 @@
         "summary": "Knowledge Graph Curate Noise"
       }
     },
+    "/knowledge-graph/document-parts": {
+      "get": {
+        "operationId": "knowledge_graph_document_parts_knowledge_graph_document_parts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Graph Document Parts"
+      }
+    },
     "/knowledge-graph/documents": {
       "get": {
         "description": "Ingested documents (uploads + indexed local docs) with index state.\n\nBacks the Files view so uploaded content is visible end-to-end:\nupload \u2192 Files \u2192 Knowledge Graph \u2192 Hybrid Search \u2192 Chat.",
@@ -3735,6 +3822,42 @@
           }
         },
         "summary": "Knowledge Graph Documents"
+      }
+    },
+    "/knowledge-graph/formulas": {
+      "get": {
+        "operationId": "knowledge_graph_formulas_knowledge_graph_formulas_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Knowledge Graph Formulas"
       }
     },
     "/knowledge-graph/graph": {

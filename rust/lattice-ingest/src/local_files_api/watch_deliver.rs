@@ -61,6 +61,7 @@ pub(super) async fn deliver(
         NoteSubmission::from_watched_file(root, relative_path, &parsed.text, Some(watch_id));
     note.metadata.extend(parsed.fields);
     note.table_chunks = parsed.table_chunks;
+    note.parts = parsed.parts;
     lattice_ingest_pipeline::fingerprint::attach(&mut note.metadata, size, mtime, &sha);
     if stored.is_some()
         && try_incremental_sync_async(ingestor, &note, &uri, None, owner, workspace_id).await
@@ -98,6 +99,7 @@ pub(super) async fn deliver_moved_file(
     let mut note = NoteSubmission::from_watched_file(root, relative, &parsed.text, None);
     note.metadata.extend(parsed.fields);
     note.table_chunks = parsed.table_chunks;
+    note.parts = parsed.parts;
     note.metadata
         .insert("moved_from_uri".to_string(), serde_json::json!(from_uri));
     let meta = std::fs::metadata(&target).map_err(|e| e.to_string())?;
@@ -141,6 +143,7 @@ async fn try_incremental_sync_async(
         modified_at: None,
         metadata: note.metadata.clone(),
         table_chunks: note.table_chunks.clone(),
+        parts: note.parts.clone(),
     };
     let graph = ingestor.graph().clone();
     let plan_contract = contract.clone();

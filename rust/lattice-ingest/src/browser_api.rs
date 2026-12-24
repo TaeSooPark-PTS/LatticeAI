@@ -158,6 +158,7 @@ async fn read_url(
                 source: Some(url.clone()),
                 metadata,
                 table_chunks: Vec::new(),
+                parts: Default::default(),
             };
             let ingestor = match state.seam.as_ref() {
                 Some(seam) => crate::worker::NoteIngestor::new(graph).with_seam(seam.clone()),

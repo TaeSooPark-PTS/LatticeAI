@@ -67,6 +67,7 @@ fn without_a_watch_id_the_key_is_absent_rather_than_null() {
         source: None,
         metadata: Map::new(),
         table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     assert_eq!(bare.content_request(None, None).source_uri, None);
     assert_eq!(bare.enrichment_text(), "c", "no title, no leading newline");
@@ -394,6 +395,7 @@ async fn re_ingesting_a_note_supersedes_it_but_calendar_events_stay_independent(
             source: Some(uri.into()),
             metadata,
             table_chunks: Vec::new(),
+            parts: Default::default(),
         };
         let receipt = ingestor.ingest_note(&note, None, None).await.expect("note");
         ids.push(receipt.node_id);

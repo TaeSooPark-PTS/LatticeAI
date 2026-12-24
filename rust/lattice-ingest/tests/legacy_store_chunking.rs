@@ -43,6 +43,7 @@ fn request(text: &str, at: &str) -> IncrementalSyncRequest {
         modified_at: Some(at.into()),
         metadata: Map::new(),
         table_chunks: Vec::new(),
+        parts: Default::default(),
     }
 }
 

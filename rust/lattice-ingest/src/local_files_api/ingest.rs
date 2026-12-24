@@ -615,6 +615,7 @@ pub(super) async fn upload_document(
             }
         }
     }
+    let parts = super::enrich::document_parts(&filename, &bytes, &text, &tables.0).await;
     let mut structure_plan =
         lattice_ingest_pipeline::document_structure::extract_document_structure(
             &filename,
@@ -626,8 +627,14 @@ pub(super) async fn upload_document(
     if !tables.0.is_empty() || !tables.1.is_empty() {
         structure_plan.adopt_tables(&tables.0, &tables.1);
     }
+    if let Some(audit) = &parts.sheet_audit {
+        structure_plan
+            .structure
+            .insert("sheet_audit".into(), audit.clone());
+    }
     let mut receipt = serde_json::Map::new();
     for key in [
+        "sheet_audit",
         "truncated",
         "char_limit",
         "extraction",
@@ -695,7 +702,7 @@ pub(super) async fn upload_document(
     let request = lattice_store_api::graph::IngestFileRequest {
         path: tmp.clone(),
         source_uri: Some(lattice_graph_store::graph_write::identity::upload_source_uri(&filename)),
-        original_filename: Some(filename),
+        original_filename: Some(filename.clone()),
         owner,
         workspace_id,
         visibility: upload_visibility,
@@ -711,7 +718,7 @@ pub(super) async fn upload_document(
         embedding,
         ..Default::default()
     };
-    let (outcome, reindex_required, active_contract, overlay_warning) =
+    let (outcome, reindex_required, active_contract, overlay_warning, stored_parts) =
         match tokio::task::spawn_blocking(move || {
             let prior_contract = graph.current_index_contract().ok().flatten();
             let reindex = prior_contract
@@ -741,12 +748,34 @@ pub(super) async fn upload_document(
                         Some(err.to_string())
                     }
                 };
+            let stored_parts = lattice_ingest_pipeline::parts::store(
+                &graph,
+                &outcome.node_id,
+                &filename,
+                &text,
+                &parts,
+                lattice_ingest_pipeline::sections::OverlayScope::new(
+                    overlay_owner.as_deref(),
+                    overlay_workspace.as_deref(),
+                )
+                .with_visibility(overlay_visibility.as_deref()),
+            )
+            .map_err(|error| {
+                tracing::warn!("document parts were not stored for {}: {error}", outcome.node_id);
+                error.to_string()
+            });
             let active = graph
                 .current_index_contract()
                 .ok()
                 .flatten()
                 .or(incoming_contract);
-            Ok::<_, lattice_base::store::CoreError>((outcome, reindex, active, overlay_warning))
+            Ok::<_, lattice_base::store::CoreError>((
+                outcome,
+                reindex,
+                active,
+                overlay_warning,
+                stored_parts,
+            ))
         })
         .await
         {
@@ -773,6 +802,16 @@ pub(super) async fn upload_document(
     if let Some(object) = payload.as_object_mut() {
         telemetry.apply_to_json(object);
         object.extend(receipt);
+        match stored_parts {
+            Ok(stored) => {
+                if let Some(counts) = stored.as_json() {
+                    object.insert("document_parts".into(), counts);
+                }
+            }
+            Err(error) => {
+                object.insert("document_parts_warning".into(), json!(error));
+            }
+        }
         if let Some(warning) = overlay_warning {
             object.insert("structure_overlay_warning".into(), json!(warning));
         }

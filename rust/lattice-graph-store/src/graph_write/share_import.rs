@@ -46,6 +46,8 @@ pub const SHAREABLE_NODE_TYPES: &[&str] = &[
     "FORMULA",
     "LEGAL_CLAUSE",
     "COURT_CASE",
+    "FOOTNOTE",
+    "BIBLIOGRAPHY_ENTRY",
 ];
 
 pub const UNSHAREABLE_NODE_LABELS: &[&str] = &[

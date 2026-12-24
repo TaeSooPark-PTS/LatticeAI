@@ -358,7 +358,11 @@ fn build_context_sections(
         }
     };
     push("관련 문서/파일", "📄", pick(&DOC_TYPES));
-    push("관련 결정사항/작업", "✅", pick(&["Decision", "Task", "ActionItem"]));
+    push(
+        "관련 결정사항/작업",
+        "✅",
+        pick(&["Decision", "Task", "ActionItem"]),
+    );
     push("관련 대화", "💬", pick(&["Chat"]));
     let mut concepts = pick(&["Concept", "Feature"]);
     concepts.extend(

@@ -467,6 +467,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         source: Some("file://watched.md".into()),
         metadata: Default::default(),
         table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     let receipt = ingestor
         .ingest_note(&note, Some("owner@lattice.test"), Some("personal"))
@@ -484,6 +485,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         source: Some("file://offline.md".into()),
         metadata: Default::default(),
         table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     let offline_receipt = offline_ingestor
         .ingest_note(&offline_note, Some("owner@lattice.test"), Some("personal"))

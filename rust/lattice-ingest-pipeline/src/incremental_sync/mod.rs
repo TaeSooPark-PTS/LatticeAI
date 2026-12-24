@@ -9,6 +9,8 @@ use lattice_graph_store::graph_write::GraphWriter;
 use lattice_store_api::graph::ChunkPiece;
 use serde_json::{Map, Value};
 
+use crate::parts::DocumentParts;
+
 #[derive(Debug, Clone)]
 pub struct IncrementalSyncRequest {
     pub title: String,
@@ -21,6 +23,7 @@ pub struct IncrementalSyncRequest {
     pub metadata: Map<String, Value>,
     /// Chunks of the tables parsed from the file, next to those cut from its text.
     pub table_chunks: Vec<ChunkPiece>,
+    pub parts: DocumentParts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

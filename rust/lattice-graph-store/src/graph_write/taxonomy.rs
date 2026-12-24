@@ -1,4 +1,4 @@
-pub const NODE_TYPES: [&str; 47] = [
+pub const NODE_TYPES: [&str; 49] = [
     "CONVERSATION",
     "MESSAGE",
     "FILE",
@@ -46,6 +46,8 @@ pub const NODE_TYPES: [&str; 47] = [
     "FORMULA",
     "LEGAL_CLAUSE",
     "COURT_CASE",
+    "FOOTNOTE",
+    "BIBLIOGRAPHY_ENTRY",
 ];
 
 pub const EDGE_TYPES: [&str; 39] = [
@@ -164,6 +166,8 @@ const LEGACY_NODE_MAP: &[(&str, &str)] = &[
     ("formula", "FORMULA"),
     ("legalclause", "LEGAL_CLAUSE"),
     ("courtcase", "COURT_CASE"),
+    ("footnote", "FOOTNOTE"),
+    ("bibliographyentry", "BIBLIOGRAPHY_ENTRY"),
 ];
 
 const LEGACY_EDGE_MAP: &[(&str, &str)] = &[

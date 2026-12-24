@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 lattice-graph-store = { workspace = true }
 lattice-store-api = { workspace = true }
+lattice-ingest-pipeline = { workspace = true }
 lattice-text = { workspace = true }
 lattice-egress = { workspace = true }
 lattice-render = { workspace = true }

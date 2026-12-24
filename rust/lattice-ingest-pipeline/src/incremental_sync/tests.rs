@@ -38,6 +38,7 @@ fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_pa
             modified_at: Some("2026-11-19T01:00:00Z".into()),
             metadata: Map::new(),
             table_chunks: Vec::new(),
+            parts: Default::default(),
         },
         &contract,
         &mut counting_embed,
@@ -61,6 +62,7 @@ fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_pa
             modified_at: Some("2026-11-19T01:05:00Z".into()),
             metadata: Map::new(),
             table_chunks: Vec::new(),
+            parts: Default::default(),
         },
         &contract,
         &mut counting_embed,
@@ -87,6 +89,7 @@ fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_pa
             modified_at: Some("2026-11-19T02:00:00Z".into()),
             metadata: Map::new(),
             table_chunks: Vec::new(),
+            parts: Default::default(),
         },
         &contract,
         &mut counting_embed,
@@ -124,6 +127,7 @@ fn incremental_sync_reuses_unchanged_chunks_handles_moves_and_retires_deleted_pa
             modified_at: Some("2026-11-19T03:00:00Z".into()),
             metadata: Map::new(),
             table_chunks: Vec::new(),
+            parts: Default::default(),
         },
         &contract,
         &mut counting_embed,
@@ -170,6 +174,7 @@ mod ownership_tests {
                     modified_at: None,
                     metadata: Map::new(),
                     table_chunks: Vec::new(),
+                    parts: Default::default(),
                 },
                 &contract,
                 |texts| Ok(texts.iter().map(|_| vec![0.5; 384]).collect()),
@@ -230,6 +235,7 @@ fn a_corrected_korean_cell_survives_interruption_move_and_replay() {
         modified_at: None,
         metadata: Map::new(),
         table_chunks: Vec::new(),
+        parts: Default::default(),
     };
     let writer = open();
     let first = sync_document_incremental(&writer, &request, &contract, embed).expect("initial");

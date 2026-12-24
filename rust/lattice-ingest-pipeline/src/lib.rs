@@ -12,6 +12,7 @@ pub mod korean_structure;
 pub mod math;
 pub mod pages;
 pub mod parse;
+pub mod parts;
 #[cfg(test)]
 mod quality;
 pub mod sections;

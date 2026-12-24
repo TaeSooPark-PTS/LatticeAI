@@ -452,6 +452,7 @@ async fn ingest_one_folder_file(
         text,
         fields: mut metadata,
         table_chunks,
+        parts,
     } = enrich::file_text(seam, &filename, &bytes).await?;
     if text.trim().is_empty() {
         return Err("no readable text".into());
@@ -470,6 +471,7 @@ async fn ingest_one_folder_file(
         source: Some(uri),
         metadata,
         table_chunks,
+        parts,
     };
     let receipt = ingestor
         .ingest_note(&note, owner, workspace_id)

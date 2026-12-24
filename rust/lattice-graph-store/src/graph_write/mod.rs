@@ -15,6 +15,7 @@ pub mod spatial_schema;
 pub mod taxonomy;
 pub mod upgrade;
 
+mod clauses;
 mod curation;
 mod documents;
 mod ingest;
@@ -36,6 +37,7 @@ use rusqlite::{Transaction, TransactionBehavior};
 
 use crate::node_terms;
 
+pub use clauses::ClauseRevision;
 pub use clock::{Clock, FrozenClock, SystemClock};
 pub use outbox::{
     capture_fence, migrate_ladder, prune_expired_outbox, prune_outbox, read_epoch, read_lineage,

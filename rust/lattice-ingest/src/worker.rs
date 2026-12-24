@@ -4,6 +4,7 @@ use lattice_base::inference::embedding_contract::EmbeddingIndexContract;
 use lattice_egress::text_models::TextModels;
 use lattice_egress::worker::WorkerSeamClient;
 use lattice_graph_store::graph_write::GraphWriter;
+use lattice_ingest_pipeline::parts::DocumentParts;
 use lattice_store_api::graph::IngestStatus;
 use lattice_store_api::graph::{ChunkPiece, IngestContentRequest, IngestionRecord, SuppliedVector};
 use lattice_store_api::mutation::{GraphWritePort, MutationBatch};
@@ -52,6 +53,7 @@ pub struct NoteSubmission {
     pub metadata: Map<String, Value>,
     /// Chunks of the tables parsed from the file, next to those cut from its text.
     pub table_chunks: Vec<ChunkPiece>,
+    pub parts: DocumentParts,
 }
 
 impl NoteSubmission {
@@ -80,6 +82,7 @@ impl NoteSubmission {
             source: Some(path.display().to_string()),
             metadata,
             table_chunks: Vec::new(),
+            parts: DocumentParts::default(),
         }
     }
 
@@ -244,6 +247,7 @@ impl NoteIngestor {
 
         let graph = self.graph.clone();
         let title = note.title.clone();
+        let parts = note.parts.clone();
         let source_uri = note.source.clone();
         let mut metadata = request.metadata.clone();
         let owner = request.owner.clone();
@@ -274,6 +278,23 @@ impl NoteIngestor {
                     .commit(&MutationBatch::overlay(overlay.nodes, overlay.edges))
                     .map_or(0, |_| sections)
             };
+            if let Err(error) = lattice_ingest_pipeline::parts::store(
+                &graph,
+                &outcome.node_id,
+                &title,
+                &request.text,
+                &parts,
+                lattice_ingest_pipeline::sections::OverlayScope::new(
+                    request.owner.as_deref(),
+                    request.workspace_id.as_deref(),
+                )
+                .with_visibility(request.visibility.as_deref()),
+            ) {
+                tracing::warn!(
+                    "document parts were not stored for {}: {error}",
+                    outcome.node_id
+                );
+            }
             let supplied = supplied_for_note(
                 &outcome.node_id,
                 request.embedding.as_ref(),

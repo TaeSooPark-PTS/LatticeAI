@@ -1,11 +1,13 @@
 import * as React from "react";
 import "@/i18n/workspace";
+import "@/i18n/documentParts";
 import type { ApiResult } from "@/api/base";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { DOCUMENT_FETCH_LIMIT } from "@/features/capture/captureDomain";
+import { PartsSearch } from "@/features/capture/PartsSearch";
 import { t } from "@/i18n";
 import { asArray } from "@/lib/utils";
 import { useAppStore } from "@/store/appStore";
@@ -13,6 +15,8 @@ import { useAppStore } from "@/store/appStore";
 const SourceChunkModal = React.lazy(() =>
   import("@/features/brain/AnswerProof").then((module) => ({ default: module.SourceChunkModal })),
 );
+
+const DocumentPartsModal = React.lazy(() => import("@/features/capture/DocumentPartsModal"));
 
 const PAGE_SIZE = 12;
 
@@ -23,6 +27,7 @@ export function DocumentLibrary({ result, onRetry }: { result?: ApiResult<unknow
   const [filter, setFilter] = React.useState("");
   const [visible, setVisible] = React.useState(PAGE_SIZE);
   const [opened, setOpened] = React.useState<{ id: string; name: string } | null>(null);
+  const [parts, setParts] = React.useState<{ id: string; name: string } | null>(null);
   const data = result?.data as { documents?: unknown } | undefined;
   const documents = asArray<Record<string, unknown>>(data?.documents).map((item) => ({
     id: String(item.id || ""),
@@ -71,6 +76,16 @@ export function DocumentLibrary({ result, onRetry }: { result?: ApiResult<unknow
                   <Button
                     size="sm"
                     variant="outline"
+                    aria-label={t(language, "parts.open", { name: item.name })}
+                    onClick={() => setParts({ id: item.id, name: item.name })}
+                  >
+                    {t(language, "parts.button")}
+                  </Button>
+                ) : null}
+                {item.id ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
                     aria-label={t(language, "capture.library.open", { name: item.name })}
                     onClick={() => setOpened({ id: item.id, name: item.name })}
                   >
@@ -92,6 +107,7 @@ export function DocumentLibrary({ result, onRetry }: { result?: ApiResult<unknow
           <p className="text-xs text-muted-foreground">{t(language, "capture.library.capped", { count: DOCUMENT_FETCH_LIMIT })}</p>
         ) : null}
         <p className="text-sm text-muted-foreground">{t(language, "capture.files.completed")}</p>
+        <PartsSearch />
       </>
     );
   };
@@ -105,6 +121,11 @@ export function DocumentLibrary({ result, onRetry }: { result?: ApiResult<unknow
       {opened ? (
         <React.Suspense fallback={<p role="status" className="px-6 pb-4 text-sm text-muted-foreground">{t(language, "ui.loading")}</p>}>
           <SourceChunkModal language={language} nodeId={opened.id} fallbackTitle={opened.name} onClose={() => setOpened(null)} />
+        </React.Suspense>
+      ) : null}
+      {parts ? (
+        <React.Suspense fallback={<p role="status" className="px-6 pb-4 text-sm text-muted-foreground">{t(language, "ui.loading")}</p>}>
+          <DocumentPartsModal language={language} id={parts.id} name={parts.name} onClose={() => setParts(null)} />
         </React.Suspense>
       ) : null}
     </Card>

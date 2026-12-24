@@ -135,6 +135,16 @@ pub fn commit_incremental_sync(
         sections::commit_overlay(writer, overlay.nodes, overlay.edges)?;
     }
 
+    crate::parts::store(
+        writer,
+        &outcome.node_id,
+        &req.title,
+        &req.text,
+        &req.parts,
+        sections::OverlayScope::new(req.owner.as_deref(), req.workspace_id.as_deref())
+            .with_visibility(ingest_req.visibility.as_deref()),
+    )?;
+
     let mut supplied_pairs: Vec<(String, SuppliedVector)> = Vec::new();
     if let Some(dv) = &doc_embedding {
         supplied_pairs.push((outcome.node_id.clone(), dv.clone()));
