@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { asArray } from "@/lib/utils";
 import { t, type Language } from "@/i18n";
+import { RuleSuggestions, type SuggestedRule } from "./RuleSuggestions";
 
 type FieldKind = "person" | "date" | "amount" | "text";
 
@@ -18,6 +19,15 @@ type DraftField = {
   unknown_value: string;
 };
 
+type SavedExample = { id: string; source_text?: string | null; expected?: Record<string, string> };
+
+type TrialCase = {
+  example_id: string;
+  source: string;
+  proposed: Array<{ name: string; value: string; evidence: string | null }>;
+  expected: Record<string, string>;
+};
+
 type SpecDetail = {
   spec?: { spec_id: string; title: string; latest_revision: number; active_revision?: number | null };
   latest?: {
@@ -25,6 +35,8 @@ type SpecDetail = {
     body?: {
       fields?: Array<{ name: string; kind: FieldKind; unknown_value: string }>;
       rules?: Array<{ id: string; field?: string | null; text: string }>;
+      suggestions?: SuggestedRule[];
+      examples?: SavedExample[];
     };
   };
 };
@@ -175,6 +187,7 @@ export function TaskSpecStudio({
   const payload = (detail.data?.data || {}) as SpecDetail;
   const specFields = asArray<{ name: string; kind: FieldKind; unknown_value: string }>(payload.latest?.body?.fields);
   const rules = asArray<{ id: string; field?: string | null; text: string }>(payload.latest?.body?.rules);
+  const examples = asArray<SavedExample>(payload.latest?.body?.examples).filter((example) => example.source_text);
   const latestRevision = payload.latest?.revision ?? payload.spec?.latest_revision ?? 1;
 
   const [lastCorrection, setLastCorrection] = React.useState<string>("");
@@ -186,9 +199,30 @@ export function TaskSpecStudio({
   const [trialValue, setTrialValue] = React.useState("");
   const [trialEvidence, setTrialEvidence] = React.useState("");
   const [trialExpected, setTrialExpected] = React.useState("");
+  const [kept, setKept] = React.useState<TrialCase[]>([]);
   const [feedback, setFeedback] = React.useState<{ ok: boolean; text: string } | null>(null);
 
   const activeField = selectedField || specFields[0]?.name || "";
+
+  const typedCase = (): TrialCase => ({
+    example_id: `ui-trial-${kept.length + 1}`,
+    source: trialSource.trim(),
+    proposed: [{ name: activeField, value: trialValue.trim(), evidence: trialEvidence.trim() || null }],
+    expected: { [activeField]: trialExpected.trim() || trialValue.trim() },
+  });
+  const keepCase = () => {
+    setKept([...kept, typedCase()]);
+    setTrialSource("");
+    setTrialValue("");
+    setTrialEvidence("");
+    setTrialExpected("");
+  };
+  const loadExample = (example: SavedExample) => {
+    const [field, expected] = Object.entries(example.expected ?? {})[0] ?? [activeField, ""];
+    setSelectedField(field);
+    setTrialSource(String(example.source_text));
+    setTrialExpected(expected);
+  };
 
   const correct = useMutation({
     mutationFn: () =>
@@ -222,20 +256,7 @@ export function TaskSpecStudio({
     mutationFn: () =>
       latticeApi.trialTaskSpec(specId, {
         revision: latestRevision,
-        cases: [
-          {
-            example_id: "ui-trial-1",
-            source: trialSource.trim(),
-            proposed: [
-              {
-                name: activeField,
-                value: trialValue.trim(),
-                evidence: trialEvidence.trim() || null,
-              },
-            ],
-            expected: { [activeField]: trialExpected.trim() || trialValue.trim() },
-          },
-        ],
+        cases: trialSource.trim() ? [...kept, typedCase()] : kept,
       }),
     onSuccess: async (result) => {
       await qc.invalidateQueries({ queryKey: ["taskSpecDetail", specId] });
@@ -293,6 +314,8 @@ export function TaskSpecStudio({
         )}
       </div>
 
+      <RuleSuggestions specId={specId} suggestions={asArray<SuggestedRule>(payload.latest?.body?.suggestions)} language={language} />
+
       {specFields.length > 0 ? (
         <>
           <div className="space-y-2 border-t border-border pt-2">
@@ -348,6 +371,13 @@ export function TaskSpecStudio({
 
           <div className="space-y-2 border-t border-border pt-2">
             <p className="text-xs font-semibold">{t(language, "act.taught.trialHeading")}</p>
+            <p className="text-xs text-muted-foreground">{t(language, "act.taught.trialAll")}</p>
+            {examples.map((example) => (
+              <Button key={example.id} size="sm" variant="ghost" type="button" onClick={() => loadExample(example)}>
+                {t(language, "act.taught.loadExample", { id: example.id })}
+              </Button>
+            ))}
+            {kept.length ? <p className="text-xs" data-testid="task-spec-kept-cases">{t(language, "act.taught.keptCases", { count: kept.length })}</p> : null}
             <Textarea
               data-testid="task-spec-trial-source"
               value={trialSource}
@@ -381,11 +411,14 @@ export function TaskSpecStudio({
                 variant="outline"
                 type="button"
                 data-testid="task-spec-trial-submit"
-                disabled={!trialSource.trim() || runTrial.isPending}
+                disabled={(!trialSource.trim() && kept.length === 0) || runTrial.isPending}
                 onClick={() => runTrial.mutate()}
               >
                 <Play className="mr-1 h-3.5 w-3.5" />
                 {t(language, "act.taught.runTrial")}
+              </Button>
+              <Button size="sm" variant="outline" type="button" disabled={!trialSource.trim()} onClick={keepCase}>
+                {t(language, "act.taught.keepCase")}
               </Button>
               <Button
                 size="sm"

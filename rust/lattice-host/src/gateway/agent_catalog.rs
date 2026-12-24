@@ -165,14 +165,20 @@ impl ToolCatalog for PlatformCatalog {
             .ok()
             .flatten();
             match found {
-                Some(skill) => ToolOutcome::Result(json!({
-                    "kind": "skill",
-                    "name": skill.name,
-                    "description": skill.description,
-                    "text": skill.body,
-                    "note": "A skill is guidance, not an executable. Follow these instructions \
-                             with the run's own tools.",
-                })),
+                Some(skill) => {
+                    let mut result = json!({
+                        "kind": "skill",
+                        "name": skill.name,
+                        "description": skill.description,
+                        "text": skill.body,
+                        "note": "A skill is guidance, not an executable. Follow these instructions \
+                                 with the run's own tools.",
+                    });
+                    if let Some(origin) = skill.task_spec {
+                        result["task_spec"] = origin;
+                    }
+                    ToolOutcome::Result(result)
+                }
                 None => ToolOutcome::Error(format!(
                     "Skill '{skill_name}' is not installed on this machine."
                 )),

@@ -390,7 +390,10 @@ export const latticeApi = {
   activateTaskSpec: (specId: string, revision?: number) =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/activate`, revision == null ? {} : { revision }, {}),
   rollbackTaskSpec: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/rollback`, {}, {}),
-  adjudicateTaskSpec: (specId: string, body: { source: string; proposed: Array<Record<string, unknown>> }) =>
+  suggestTaskRules: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions`, {}, {}),
+  decideTaskRule: (specId: string, ruleId: string, decision: "adopt" | "dismiss") =>
+    post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions/${encodeURIComponent(ruleId)}/${decision}`, {}, {}),
+  adjudicateTaskSpec: (specId: string, body: { source: string; proposed: Array<Record<string, unknown>>; revision?: number; first?: Record<string, unknown> }) =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/adjudicate`, body, {}),
   computeWhatIf: (body: { models: Array<Record<string, unknown>>; quantities?: string[] }) =>
     post("/api/brain/whatif/compute", body, { withheld: false, breakpoints: [], rankings: [] }),

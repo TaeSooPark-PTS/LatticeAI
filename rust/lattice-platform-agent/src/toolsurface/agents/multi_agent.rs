@@ -82,7 +82,8 @@ fn requested_mode(parsed: &Value) -> Result<RequestedMode, Response> {
     Ok(mode)
 }
 
-async fn live_context(
+/// The loaded model bound to one run, or nothing when no model is ready.
+pub(crate) async fn live_context(
     parent: Option<&lattice_harness_api::exec::ExecContext>,
     state: &AgentsState,
     identity: &Identity,

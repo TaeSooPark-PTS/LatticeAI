@@ -17,7 +17,7 @@ use lattice_platform::workspaceos::{
 };
 use lattice_platform::{network, network_boundary, portability, voice};
 use lattice_platform_agent::governance::{
-    automation, change_proposals, hooks, review_queue, workflow_designer,
+    automation, change_proposals, hooks, review_queue, taught_tasks, workflow_designer,
 };
 use lattice_platform_agent::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
@@ -119,6 +119,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         ("platform::security_dashboard", security_dashboard::MOUNTED),
         ("platform::setup", setup::MOUNTED),
+        ("platform::taught_tasks", taught_tasks::MOUNTED),
         ("platform::tools", tools::MOUNTED),
         ("platform::voice", voice::MOUNTED),
         ("platform::workflow_designer", workflow_designer::MOUNTED),
@@ -324,6 +325,11 @@ fn platform_router_with_files(
             })
         }));
 
+    let agents_state = agents::AgentsState::new(auth(), &data_dir)
+        .with_worker(state.seam.clone())
+        .with_workspace_resolver(Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>)
+        .with_agent_loop(state.workspace.clone(), state.loop_config.clone());
+
     Router::new()
         .merge(workspace::router(workspace_state))
         .merge(invitations::router(
@@ -367,12 +373,15 @@ fn platform_router_with_files(
         .merge(agent_registry::router(
             agent_registry::AgentRegistryState::new(auth(), &data_dir),
         ))
-        .merge(agents::router(
-            agents::AgentsState::new(auth(), &data_dir)
-                .with_worker(state.seam.clone())
-                .with_workspace_resolver(Arc::clone(&state.resolver) as Arc<dyn WorkspaceResolver>)
-                .with_agent_loop(state.workspace.clone(), state.loop_config.clone()),
-        ))
+        .merge(taught_tasks::router(taught_tasks::TaughtTasksState::new(
+            lattice_search::state::BrainState::new(
+                auth(),
+                state.config.clone(),
+                Arc::clone(&state.store),
+            ),
+            agents_state.clone(),
+        )))
+        .merge(agents::router(agents_state))
         .merge(portability::router(portability_state))
         .merge(network::router(network_state))
         .merge(network_boundary::router(boundary))

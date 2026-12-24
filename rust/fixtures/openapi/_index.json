@@ -14,6 +14,14 @@
       "sha256": "3a9241fecc260ca2972fe97f1f451394edc71e2f3594e42785fbe87b8ced1170"
     },
     {
+      "family": "agent_learning",
+      "file": "agent_learning.json",
+      "operations": 3,
+      "paths": 3,
+      "schemas": 2,
+      "sha256": "35ca1c8bb84fd86d9429f6b2682d3eb7dfbea536447f860eb7b327dc43743ead"
+    },
+    {
       "family": "auth",
       "file": "auth.json",
       "operations": 9,
@@ -59,7 +67,7 @@
       "operations": 67,
       "paths": 63,
       "schemas": 29,
-      "sha256": "265b36b4405c54f9c277845b71abcdf73e0dc6461d720769774e0310ca0dabab"
+      "sha256": "6b4a098d8b39c9a13083a633329068c3c999bcc8a2c5bc8549bc0dd4105ee808"
     },
     {
       "family": "models_fit",
@@ -168,9 +176,9 @@
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "totals": {
-    "families": 18,
-    "operations": 610,
-    "paths": 548,
-    "schemas": 319
+    "families": 19,
+    "operations": 613,
+    "paths": 551,
+    "schemas": 321
   }
 }

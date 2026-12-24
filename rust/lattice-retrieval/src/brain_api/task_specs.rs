@@ -11,9 +11,12 @@ use lattice_graph_store::task_spec_store::{
     pinned_revision, record_trial, require_owner, revise_spec, rollback, CreateSpec,
 };
 use lattice_knowledge::task_spec::{
-    adjudicate, draft_rule_from_correction, merge_retry, run_trial, skill, FieldCorrection,
+    adjudicate, check_correction, check_rules, draft_rule_from_correction, merge_retry, run_trial,
+    skill, FieldCorrection,
 };
-use lattice_store_api::task_spec::{Adjudication, ProposedField, SpecBody, TaskSpec, TrialCase};
+use lattice_store_api::task_spec::{
+    Adjudication, ProposedField, SpecBody, SpecRevision, SpecState, TaskSpec, TrialCase,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -121,7 +124,12 @@ async fn create_task_spec(State(state): State<BrainState>, req: Request) -> Resp
             .to_string(),
         body: spec_body,
     };
-    match with_conn(&state, move |conn| create_spec(conn, &request)).await {
+    let result = with_conn(&state, move |conn| {
+        check_rules(&request.body)?;
+        create_spec(conn, &request)
+    })
+    .await;
+    match result {
         Ok(spec) => ok_json(&spec),
         Err(refusal) => refusal,
     }
@@ -172,6 +180,8 @@ async fn revise_task_spec(
     };
     let result = with_conn(&state, move |conn| {
         let spec = load_spec_in(conn, &ws, &spec_id)?;
+        require_owner(&spec, &email)?;
+        check_rules(&spec_body)?;
         revise_spec(conn, &spec, &email, &spec_body)
     })
     .await;
@@ -201,6 +211,7 @@ async fn correct_task_spec(
     let result = with_conn(&state, move |conn| {
         let spec = load_spec_in(conn, &ws, &spec_id)?;
         require_owner(&spec, &email)?;
+        check_correction(&correction)?;
         let base = revision_of(&body, spec.latest_revision);
         let mut next = load_revision(conn, &spec.spec_id, base)?
             .ok_or_else(|| CoreError::InvalidRequest(format!("revision {base} not found")))?
@@ -216,6 +227,7 @@ async fn correct_task_spec(
         if !next.rules.iter().any(|existing| existing.id == rule.id) {
             next.rules.push(rule.clone());
         }
+        check_rules(&next)?;
         let ledger = record_knowledge_correction(
             conn,
             &RecordCorrectionRequest {
@@ -290,6 +302,10 @@ async fn activate_task_spec(
     let result = with_conn(&state, move |conn| {
         let spec = load_spec_in(conn, &ws, &spec_id)?;
         let number = revision_of(&body, spec.latest_revision);
+        require_owner(&spec, &email)?;
+        if let Some(revision) = load_revision(conn, &spec.spec_id, number)? {
+            check_rules(&revision.body)?;
+        }
         let spec = activate(conn, &spec, number, &email)?;
         let projection = project_skill(&projector, &spec, conn);
         Ok(json!({"spec": spec, "skill": projection}))
@@ -324,6 +340,22 @@ async fn rollback_task_spec(
     }
 }
 
+/// The revision a run works with: the one it started with, or the active one for a new run.
+fn run_revision(
+    conn: &rusqlite::Connection,
+    spec: &TaskSpec,
+    pinned: Option<u32>,
+) -> Result<SpecRevision, CoreError> {
+    let Some(number) = pinned else {
+        return pinned_revision(conn, spec);
+    };
+    load_revision(conn, &spec.spec_id, number)?
+        .filter(|revision| matches!(revision.state, SpecState::Active | SpecState::Retired))
+        .ok_or_else(|| {
+            CoreError::InvalidRequest(format!("revision {number} was never active in this task"))
+        })
+}
+
 async fn adjudicate_task_spec(
     State(state): State<BrainState>,
     Path(spec_id): Path<String>,
@@ -356,9 +388,19 @@ async fn adjudicate_task_spec(
         },
         None => None,
     };
+    let pinned: Option<u32> = match field(&body, "revision") {
+        Ok(pinned) => pinned,
+        Err(refusal) => return refusal,
+    };
+    if first.is_some() && pinned.is_none() {
+        return detail_response(
+            400,
+            "`revision` is required with `first`: a retry stays on the revision it started with",
+        );
+    }
     let result = with_conn(&state, move |conn| {
         let spec = load_spec_in(conn, &ws, &spec_id)?;
-        let revision = pinned_revision(conn, &spec)?;
+        let revision = run_revision(conn, &spec, pinned)?;
         let judged = match &first {
             Some(first) => merge_retry(&revision.body, &source, first, &proposed),
             None => adjudicate(&revision.body, &source, &proposed),

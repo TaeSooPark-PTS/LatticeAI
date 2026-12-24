@@ -145,6 +145,8 @@ const MESSAGES: &[(&str, &str, &str)] = &[
     ("sso.not_configured", "SSO가 설정되지 않았습니다.", "Single sign-on is not set up."),
     ("sso.provider_verification_failed", "SSO 공급자 검증에 실패했습니다.", "The sign-on provider could not be verified."),
     ("sso.token_verification_failed", "SSO 토큰 검증에 실패했습니다.", "The sign-on token could not be verified."),
+    ("taught.suggestion_unavailable", "모델이 규칙을 제안하지 못했습니다. 모델 상태를 확인한 뒤 다시 시도하세요.", "The model could not propose rules. Check the model and try again."),
+    ("taught.suggestion_unreadable", "모델의 답을 규칙으로 읽을 수 없어 아무것도 저장하지 않았습니다.", "The model's answer could not be read as rules, so nothing was saved."),
     ("tools.directory_not_found", "디렉터리를 찾을 수 없습니다.", "That directory was not found."),
     ("tools.path_outside_workspace", "경로가 작업 공간 밖입니다.", "That path is outside the workspace."),
     ("tools.pdf_render_failed", "PDF를 그리지 못했습니다: {reason}", "The PDF could not be rendered: {reason}"),

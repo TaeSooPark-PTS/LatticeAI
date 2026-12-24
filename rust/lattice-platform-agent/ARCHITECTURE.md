@@ -8,6 +8,8 @@ In the 39-crate workspace this L4 crate exposes agent operations to the host. It
 
 `governance` owns automation, hooks, the workflow designer, change proposals and review handlers. Inject the shared `lattice_platform::review_queue::GovernanceState`. Keep membership, the review ledger and the workspace writer in L3. Stage existing-file changes with their base SHA and return HTTP 409 if the base changed before approval. Use `lattice_auth` for authentication, proposals and audit events.
 
+`taught_tasks` asks the loaded model for rules of a taught task. `lattice_knowledge::task_spec::suggest` screens the answer, and the owner alone adopts a proposal. `lattice_knowledge::task_spec::guard` refuses instructions taken from documents when a revision is saved and again when it is activated.
+
 ## Tools
 
 `toolsurface` owns MCP, HTTP tools, plugins, marketplace, agents, the agent registry and computer use. Classify HTTP tools in `tools::governance_for`. Route agent MCP requests through `toolsurface::mcp::dispatch_for_agent` to apply the same governance as `POST /mcp`. The kernel retains native tool policy and execution. Use the agent's sandbox Workspace for filesystem writes and the host actuator for pointer actions.

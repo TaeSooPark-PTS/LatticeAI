@@ -8,6 +8,8 @@
 
 `governance`는 자동화, 훅, 워크플로 설계기, 변경 제안과 검토 핸들러를 담당합니다. 공유 `lattice_platform::review_queue::GovernanceState`를 주입합니다. 구성원 정보, 검토 원장과 작업 공간 기록기는 L3에 둡니다. 기존 파일 변경에는 기준 SHA를 기록하고 승인 전에 기준이 바뀌면 HTTP 409를 반환합니다. 인증, 제안과 감사 이벤트는 `lattice_auth`를 사용합니다.
 
+`taught_tasks`는 불러온 모델에게 가르친 업무의 규칙을 묻습니다. 답은 `lattice_knowledge::task_spec::suggest`가 걸러내고, 제안을 채택하는 것은 소유자만 할 수 있습니다. `lattice_knowledge::task_spec::guard`는 판을 저장할 때와 활성화할 때 두 번, 문서에서 온 지시문을 거절합니다.
+
 ## 도구
 
 `toolsurface`는 MCP, HTTP 도구, 플러그인, 마켓플레이스, 에이전트, 에이전트 레지스트리와 컴퓨터 제어를 담당합니다. HTTP 도구는 `tools::governance_for`에서 분류합니다. 에이전트의 MCP 요청은 `toolsurface::mcp::dispatch_for_agent`를 거쳐 `POST /mcp`와 같은 거버넌스를 적용합니다. 네이티브 도구 정책과 실행은 커널이 담당합니다. 파일 쓰기는 에이전트 샌드박스 Workspace를, 포인터 동작은 호스트 액추에이터를 사용합니다.

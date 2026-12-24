@@ -108,6 +108,14 @@
       "en": "The model download failed.",
       "ko": "모델 내려받기에 실패했습니다."
     },
+    "taught.suggestion_unavailable": {
+      "en": "The model could not propose rules. Check the model and try again.",
+      "ko": "모델이 규칙을 제안하지 못했습니다. 모델 상태를 확인한 뒤 다시 시도하세요."
+    },
+    "taught.suggestion_unreadable": {
+      "en": "The model's answer could not be read as rules, so nothing was saved.",
+      "ko": "모델의 답을 규칙으로 읽을 수 없어 아무것도 저장하지 않았습니다."
+    },
     "tools.path_outside_workspace": {
       "en": "That path is outside the workspace.",
       "ko": "경로가 작업 공간 밖입니다."
