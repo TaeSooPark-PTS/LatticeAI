@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
+use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{resolve_hybrid_policy, strip_cloud_prefix, EscalationReason, NetworkMode};
@@ -177,6 +178,7 @@ pub(crate) async fn document_response(
                 }
                 None => {}
             }
+            full = publisher.published().to_string();
             if let Some(error) = error.as_ref() {
                 let mut payload = OrderedMap::new();
                 payload.insert("error", json!(error));
@@ -222,6 +224,9 @@ pub(crate) async fn document_response(
             trailer.insert("text", json!(""));
             trailer.insert("trace_id", record.get("id").cloned().unwrap_or(Value::Null));
             trailer.insert("trace", record);
+            if !publisher.calculations().is_empty() {
+                trailer.insert("calculations", json!(publisher.calculations()));
+            }
             publisher
                 .send(&serde_json::to_value(trailer).unwrap_or(Value::Null))
                 .await;
@@ -267,6 +272,8 @@ pub(crate) async fn document_response(
         .await;
         return revoked_response(reason);
     }
+    let calculations;
+    (result, calculations) = check_answer(&result);
     if !footnote.is_empty() {
         result.push_str(&footnote);
     }
@@ -293,6 +300,9 @@ pub(crate) async fn document_response(
     body.insert("trace", record);
     if let Some(quality) = prepared.context_quality() {
         body.insert("context_quality", quality.clone());
+    }
+    if !calculations.is_empty() {
+        body.insert("calculations", json!(calculations));
     }
     json_body(
         StatusCode::OK,
@@ -604,6 +614,9 @@ pub(crate) async fn hybrid_response(
         done.insert("token_estimate", json!(minimal.token_estimate));
         done.insert("token_budget", budget_for(&key).snapshot());
         done.insert("reason", json!(reason.as_str()));
+        if !publisher.calculations().is_empty() {
+            done.insert("calculations", json!(publisher.calculations()));
+        }
         publisher
             .send(&serde_json::to_value(done).unwrap_or(Value::Null))
             .await;
@@ -759,6 +772,7 @@ async fn hybrid_json(
         persist_entry(state, "assistant", &revoked_answer(""), meta).await;
         return revoked_response(reason);
     }
+    let (answer, calculations) = check_answer(&answer);
     let ingest = finish_hybrid_turn(
         state,
         req,
@@ -785,6 +799,9 @@ async fn hybrid_json(
     body.insert("kg_expansion", ingest);
     body.insert("token_estimate", json!(minimal.token_estimate));
     body.insert("token_budget", budget_for(key).snapshot());
+    if !calculations.is_empty() {
+        body.insert("calculations", json!(calculations));
+    }
     json_body(
         StatusCode::OK,
         &serde_json::to_value(body).unwrap_or(Value::Null),

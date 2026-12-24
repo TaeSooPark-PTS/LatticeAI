@@ -326,6 +326,7 @@ mod scope_tests {
                 content: text.into(),
                 source: Some(uri.clone()),
                 metadata: Map::new(),
+                table_chunks: Vec::new(),
             };
             let receipt = ingestor
                 .ingest_note(&note, Some(owner), workspace)

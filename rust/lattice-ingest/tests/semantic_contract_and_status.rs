@@ -466,6 +466,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Title\n\nBody paragraph for watched note ingestion.".into(),
         source: Some("file://watched.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
     };
     let receipt = ingestor
         .ingest_note(&note, Some("owner@lattice.test"), Some("personal"))
@@ -482,6 +483,7 @@ async fn browser_tab_and_note_ingestor_preserve_semantic_vectors_and_status() {
         content: "# Offline\n\nBody saved without worker seam.".into(),
         source: Some("file://offline.md".into()),
         metadata: Default::default(),
+        table_chunks: Vec::new(),
     };
     let offline_receipt = offline_ingestor
         .ingest_note(&offline_note, Some("owner@lattice.test"), Some("personal"))

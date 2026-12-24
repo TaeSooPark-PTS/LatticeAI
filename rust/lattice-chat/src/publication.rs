@@ -19,7 +19,7 @@ const PRUNE_ABOVE: usize = 1024;
 /// How generated text reaches a reader, from least to most restrictive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum PublicationMode {
-    /// Every token is published as it arrives.
+    /// Tokens are published as they arrive. Sentences with numbers are published whole.
     #[default]
     TokenStreaming,
     /// Whole sentences are checked, then published.

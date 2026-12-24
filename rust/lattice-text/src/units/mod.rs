@@ -9,6 +9,7 @@ mod catalog;
 mod compare;
 mod dimension;
 mod eval;
+mod guard;
 mod lexer;
 mod ratio;
 mod totals;
@@ -22,6 +23,8 @@ use crate::numeric::{Decimal, Rounding, MAX_SCALE};
 use catalog::Unit;
 use eval::Quantity;
 use ratio::Ratio;
+
+pub use guard::{check_answer, AnswerChecker, CheckSummary};
 
 /// Result of checking one claim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

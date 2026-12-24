@@ -96,6 +96,7 @@ fn workload(documents: usize, cycle: u64) -> BenchResult<Value> {
             owner: Some("bench".into()),
             modified_at: Some("2026-12-04T00:00:00Z".into()),
             metadata: Default::default(),
+            table_chunks: Vec::new(),
         };
         let receipt =
             sync_document_incremental(&writer, &request, &contract, |texts: &[String]| {

@@ -42,6 +42,7 @@ fn request(text: &str, at: &str) -> IncrementalSyncRequest {
         owner: Some("owner@local".into()),
         modified_at: Some(at.into()),
         metadata: Map::new(),
+        table_chunks: Vec::new(),
     }
 }
 

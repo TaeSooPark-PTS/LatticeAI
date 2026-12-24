@@ -130,9 +130,9 @@ pub fn commit_incremental_sync(
         sections::OverlayScope::new(req.owner.as_deref(), req.workspace_id.as_deref())
             .with_visibility(ingest_req.visibility.as_deref()),
     );
-    if !overlay.is_empty() {
-        writer.upsert_nodes(&overlay.nodes)?;
-        writer.upsert_edges(&overlay.edges)?;
+    let linked = !overlay.is_empty();
+    if linked {
+        sections::commit_overlay(writer, overlay.nodes, overlay.edges)?;
     }
 
     let mut supplied_pairs: Vec<(String, SuppliedVector)> = Vec::new();
@@ -170,7 +170,7 @@ pub fn commit_incremental_sync(
         captured_at: outcome.captured_at.clone(),
         modified_at: req.modified_at.clone(),
         embedded: true,
-        linked: !overlay.is_empty(),
+        linked,
         duplicate: outcome.duplicate,
         agent_used: None,
         chunk_count: outcome.chunk_count as i64,

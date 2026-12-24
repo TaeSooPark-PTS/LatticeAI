@@ -118,6 +118,7 @@ pub(super) async fn ingest_obsidian_native(
             content: note.content.clone(),
             source: Some(note.abs_path.clone()),
             metadata,
+            table_chunks: Vec::new(),
         };
         match ingestor.ingest_note(&submission, owner, workspace_id).await {
             Ok(receipt) => {
@@ -241,6 +242,7 @@ pub(super) async fn ingest_interop_native(
             content: item.content.clone(),
             source: Some(item.origin.clone()),
             metadata,
+            table_chunks: Vec::new(),
         };
         match ingestor.ingest_note(&submission, owner, workspace_id).await {
             Ok(receipt) => {

@@ -44,12 +44,14 @@ impl std::fmt::Display for NoteIngestError {
 
 impl std::error::Error for NoteIngestError {}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct NoteSubmission {
     pub title: String,
     pub content: String,
     pub source: Option<String>,
     pub metadata: Map<String, Value>,
+    /// Chunks of the tables parsed from the file, next to those cut from its text.
+    pub table_chunks: Vec<ChunkPiece>,
 }
 
 impl NoteSubmission {
@@ -77,6 +79,7 @@ impl NoteSubmission {
             content: content.to_string(),
             source: Some(path.display().to_string()),
             metadata,
+            table_chunks: Vec::new(),
         }
     }
 
@@ -210,12 +213,13 @@ impl NoteIngestor {
         }
         let enrichment = note.enrichment_text();
         let mime = enrich::mime_hint(&note.title).unwrap_or_default();
-        let chunk_set = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
+        let mut chunk_set = lattice_ingest_pipeline::chunk_pieces::chunk_set_for(
             &note.content,
             &note.title,
             &mime,
             &note.title,
         );
+        chunk_set.children.extend(note.table_chunks.iter().cloned());
         let parents = chunk_set.parents.clone();
         let mut embed_texts = Vec::with_capacity(chunk_set.children.len() + 1);
         embed_texts.push(enrichment.clone());

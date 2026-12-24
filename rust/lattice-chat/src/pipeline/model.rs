@@ -6,6 +6,7 @@ use axum::response::Response;
 use lattice_base::chat_layout::HistoryMessage;
 use lattice_base::embeddings::LocalEmbeddingModel;
 use lattice_base::pyjson::OrderedMap;
+use lattice_text::units::check_answer;
 use serde_json::{json, Value};
 
 use crate::boundary::{request_network_mode, strip_cloud_prefix, NetworkMode};
@@ -486,6 +487,7 @@ pub(crate) async fn run_model_turn(
         .await;
         return revoked_response(reason);
     }
+    let (answer, calculations) = check_answer(&answer);
     let mut persisted = answer.clone();
     if let Some(error) = stream_error.as_ref() {
         persisted = if persisted.is_empty() {
@@ -514,6 +516,9 @@ pub(crate) async fn run_model_turn(
     body.insert("trace", record);
     body.insert("context_quality", context_quality);
     body.insert("grounding", grounding);
+    if !calculations.is_empty() {
+        body.insert("calculations", json!(calculations));
+    }
     json_body(
         StatusCode::OK,
         &serde_json::to_value(body).unwrap_or(Value::Null),
@@ -701,6 +706,9 @@ pub(crate) fn stream_model_turn(
         trailer.insert("grounding", grounding);
         if publisher.withheld() > 0 {
             trailer.insert("withheld_claims", json!(publisher.withheld()));
+        }
+        if !publisher.calculations().is_empty() {
+            trailer.insert("calculations", json!(publisher.calculations()));
         }
         if let Some(error) = stream_error {
             trailer.insert("error", json!(error));

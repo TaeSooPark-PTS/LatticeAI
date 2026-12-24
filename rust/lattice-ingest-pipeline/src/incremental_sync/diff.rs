@@ -210,6 +210,7 @@ pub fn plan_incremental_sync(
     let chunk_set = chunk_set_for(&req.text, &req.title, "", &req.title);
     let parents = chunk_set.parents;
     let mut chunks: Vec<ChunkPiece> = chunk_set.children;
+    chunks.extend(req.table_chunks.iter().cloned());
     let index_texts = embedding_inputs(&chunks);
     let new_hashes: Vec<String> = index_texts
         .iter()

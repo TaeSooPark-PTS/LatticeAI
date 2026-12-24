@@ -1,5 +1,8 @@
 use lattice_base::runtime::sha256_text;
+use lattice_base::store::CoreError;
+use lattice_graph_store::graph_write::GraphWriter;
 use lattice_store_api::graph::{ChunkPiece, EdgeSpec, NodeSpec};
+use lattice_store_api::mutation::{GraphWritePort, MutationBatch, StoreError};
 use serde_json::{json, Map, Value};
 
 pub const SECTION_PARENT_EDGE: &str = "part_of";
@@ -103,6 +106,21 @@ fn heading_of(piece: &ChunkPiece) -> Option<&str> {
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|path| !path.is_empty())
+}
+
+/// Writes structure nodes and their edges in one transaction.
+pub fn commit_overlay(
+    writer: &GraphWriter,
+    nodes: Vec<NodeSpec>,
+    edges: Vec<EdgeSpec>,
+) -> Result<(), CoreError> {
+    writer
+        .commit(&MutationBatch::overlay(nodes, edges))
+        .map(|_| ())
+        .map_err(|error| match error {
+            StoreError::Rejected(detail) => CoreError::InvalidRequest(detail),
+            StoreError::Unavailable(detail) => CoreError::Runtime(detail),
+        })
 }
 
 pub fn build_overlay(
