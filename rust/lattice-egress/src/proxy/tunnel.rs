@@ -10,12 +10,15 @@ use tokio::io::{split, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use super::inspect::Source;
 use super::open::GuardedStream;
-use super::{Admitted, EgressAction, EgressEvent, OutboundProxy, Passage, Route, Subject};
+use super::{Admitted, Carried, EgressAction, EgressEvent, OutboundProxy, Passage, Route, Subject};
 use crate::client::Error;
 use crate::dial;
 use crate::egressd::Renewer;
 use crate::fault::{Fault, FaultKind};
+use crate::http_client::{HttpClientSpec, HttpPurpose};
 use crate::permit::EgressScope;
+use lattice_base::resource::tasks;
+use lattice_base::resource::WorkClass;
 
 /// What one permit lets a program send.
 const BLOCK: u64 = 1024 * 1024;
@@ -168,4 +171,36 @@ impl Meter {
         self.left -= bytes;
         Ok(())
     }
+}
+
+/// The near end of a stream through a relay. It ends when permits are withdrawn.
+pub type RelayStream = tokio::io::DuplexStream;
+
+const RELAY_BUFFER: usize = 64 * 1024;
+
+/// Opens a stream to a relay that the owner configured, on this proxy or the installed one.
+///
+/// The caller encrypts what it writes for the device behind the relay.
+pub async fn open_relay(
+    relay: &reqwest::Url,
+    proxy: Option<Arc<OutboundProxy>>,
+) -> Result<RelayStream, Error> {
+    let client = HttpClientSpec::new(HttpPurpose::DeviceRelay)
+        .bypass_proxy()
+        .build()
+        .map_err(|error| Fault::new(FaultKind::Request, error.to_string()))?
+        .for_origin(relay.as_str());
+    let client = match proxy {
+        Some(proxy) => client.through(proxy),
+        None => client,
+    };
+    let tunnel = client
+        .open_tunnel(relay.clone(), Carried::default())
+        .await?;
+    let (near, far) = tokio::io::duplex(RELAY_BUFFER);
+    tasks::spawn("device-relay-stream", WorkClass::Interactive, async move {
+        // WHY: the caller learns of the end from its half of the stream.
+        let _ = tunnel.carry(far).await;
+    });
+    Ok(near)
 }

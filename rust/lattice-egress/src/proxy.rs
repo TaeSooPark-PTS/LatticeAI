@@ -7,6 +7,7 @@
 //! to this process or to `lattice-egressd`. A proxy that uses the daemon never
 //! opens a connection of its own.
 
+mod datagram;
 mod inspect;
 mod journal;
 mod open;
@@ -36,12 +37,14 @@ use crate::policy::{self, EgressDenied, Hosts, Refusal, Rule};
 use inspect::{inspect, Source};
 use open::{guarded, Held, Registry};
 
+pub use datagram::PairedSocket;
 pub use journal::{
     ChainJournal, ChainLink, EgressAction, EgressEvent, EgressJournal, JournalError,
 };
 pub use open::Disclosure;
 pub use socket::{EgressSocket, SocketMessage};
 pub(crate) use tunnel::EgressTunnel;
+pub use tunnel::{open_relay, RelayStream};
 
 /// Content above this size is searched on a thread that may block.
 const SEARCHED_IN_PLACE: usize = 64 * 1024;

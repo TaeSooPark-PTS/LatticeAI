@@ -27,7 +27,7 @@ pub struct Disclosure {
     pub bytes: u64,
 }
 
-trait Cut: Send + Sync {
+pub(super) trait Cut: Send + Sync {
     fn cut(&self);
 }
 
@@ -84,7 +84,7 @@ pub(super) struct Held {
 
 impl Held {
     /// Puts a stream under the registry, or cuts it if it was already closed.
-    fn guard(&self, stream: Arc<dyn Cut>) {
+    pub(super) fn guard(&self, stream: Arc<dyn Cut>) {
         let mut entries = lock(&self.registry.entries);
         if let Some(entry) = entries.1.get_mut(&self.id) {
             entry.stream = Some(stream);
