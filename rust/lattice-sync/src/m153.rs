@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Edit {
     pub document: Id,
+    #[serde(with = "clock")]
     pub clock: BTreeMap<Id, u64>,
     pub value: Vec<u8>,
 }
@@ -41,17 +42,13 @@ impl Replica {
         let doc = op.document;
         let mut heads = self.0.get(&doc).cloned().unwrap_or_default();
         for h in &heads {
-            if h.covers(&op) {
-                return if op.covers(h) && op != *h {
-                    Err(Error::Conflict)
-                } else {
-                    Ok(())
-                };
+            if h.covers(&op) && (!op.covers(h) || op == *h) {
+                return Ok(());
             }
         }
-        heads.retain(|h| !op.covers(h));
+        heads.retain(|h| !op.covers(h) || h.covers(&op));
         heads.push(op);
-        heads.sort_by(|a, b| a.clock.cmp(&b.clock));
+        heads.sort_by(|a, b| a.clock.cmp(&b.clock).then_with(|| a.value.cmp(&b.value)));
         w.commit_heads_and_review(doc, &heads, heads.len() > 1)?;
         self.0.insert(doc, heads);
         Ok(())
@@ -84,5 +81,138 @@ mod tests {
         assert!(w.0);
         assert_eq!(a.0, b.0);
         assert_eq!(a.0[&[0; 32]].len(), 2);
+    }
+}
+
+mod clock {
+    use super::*;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    pub fn serialize<S: Serializer>(
+        c: &BTreeMap<Id, u64>,
+        s: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        c.iter().collect::<Vec<_>>().serialize(s)
+    }
+    pub fn deserialize<'a, D: Deserializer<'a>>(
+        d: D,
+    ) -> std::result::Result<BTreeMap<Id, u64>, D::Error> {
+        let entries = Vec::<(Id, u64)>::deserialize(d)?;
+        let n = entries.len();
+        let c: BTreeMap<_, _> = entries.into_iter().collect();
+        if c.len() != n {
+            return Err(serde::de::Error::custom("duplicate actor"));
+        }
+        Ok(c)
+    }
+}
+
+#[derive(Default)]
+pub struct OperationLog {
+    replica: Replica,
+    entries: BTreeMap<Id, Envelope>,
+}
+impl OperationLog {
+    pub fn heads(&self, doc: &Id) -> &[Edit] {
+        self.replica.0.get(doc).map_or(&[], Vec::as_slice)
+    }
+    pub fn entries(&self) -> impl Iterator<Item = &Envelope> {
+        self.entries.values()
+    }
+    pub fn restore(
+        bytes: &[u8],
+        workspace: Id,
+        key: &Id,
+        w: &mut impl GraphWriter,
+    ) -> Result<Self> {
+        let mut log = Self::default();
+        for record in serde_json::Deserializer::from_slice(bytes).into_iter::<Envelope>() {
+            log.ingest(
+                record.map_err(|_| Error::Invalid)?,
+                workspace,
+                key,
+                &mut std::io::sink(),
+                w,
+            )?;
+        }
+        Ok(log)
+    }
+    pub fn ingest(
+        &mut self,
+        e: Envelope,
+        workspace: Id,
+        key: &Id,
+        journal: &mut impl std::io::Write,
+        w: &mut impl GraphWriter,
+    ) -> Result<()> {
+        let raw = open(key, &workspace, &e)?;
+        let op: Edit = serde_json::from_slice(&raw).map_err(|_| Error::Invalid)?;
+        if op.clock.is_empty() || op.clock.values().any(|v| *v == 0) {
+            return Err(Error::Invalid);
+        }
+        let id = Id::from(Sha256::digest(
+            serde_json::to_vec(&op).map_err(|_| Error::Invalid)?,
+        ));
+        if self.entries.contains_key(&id) {
+            return Ok(());
+        }
+        let mut record = serde_json::to_vec(&e).map_err(|_| Error::Invalid)?;
+        record.push(b'\n');
+        journal
+            .write_all(&record)
+            .and_then(|()| journal.flush())
+            .map_err(|_| Error::Invalid)?;
+        self.replica.merge(op, w)?;
+        self.entries.insert(id, e);
+        Ok(())
+    }
+}
+#[test]
+fn encrypted_replay() {
+    struct Writer;
+    impl GraphWriter for Writer {
+        fn commit_heads_and_review(&mut self, _: Id, h: &[Edit], r: bool) -> Result<()> {
+            assert_eq!(r, h.len() > 1);
+            Ok(())
+        }
+    }
+    let key = [5; 32];
+    let doc = [6; 32];
+    let ops = [(1, 1), (2, 1), (1, 2)];
+    let mut expected = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let mut log = OperationLog::default();
+        let mut disk = Vec::new();
+        for i in order.into_iter().chain([0]) {
+            let (actor, t) = ops[i];
+            let op = Edit {
+                document: doc,
+                clock: BTreeMap::from([([actor; 32], t)]),
+                value: b"private".to_vec(),
+            };
+            log.ingest(
+                op.encrypt(doc, &key).unwrap(),
+                doc,
+                &key,
+                &mut disk,
+                &mut Writer,
+            )
+            .unwrap();
+        }
+        assert_eq!(log.entries().count(), 3);
+        assert!(!disk.windows(7).any(|s| s == b"private"));
+        assert!(OperationLog::restore(&disk, key, &key, &mut Writer).is_err());
+        let copy = OperationLog::restore(&disk, doc, &key, &mut Writer).unwrap();
+        assert_eq!(copy.heads(&doc).len(), 2);
+        assert_eq!(
+            copy.heads(&doc),
+            expected.get_or_insert_with(|| log.heads(&doc).to_vec())
+        );
     }
 }

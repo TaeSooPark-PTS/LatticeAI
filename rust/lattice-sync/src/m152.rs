@@ -3,6 +3,7 @@ use chacha20poly1305::{
     aead::{Aead, OsRng, Payload},
     AeadCore, KeyInit, XChaCha20Poly1305 as Cipher,
 };
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Envelope {
     pub nonce: [u8; 24],
     pub body: Vec<u8>,
