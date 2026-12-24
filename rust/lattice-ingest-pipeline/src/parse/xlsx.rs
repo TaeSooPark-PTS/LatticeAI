@@ -81,7 +81,7 @@ pub(super) fn read(
     Ok(count)
 }
 
-fn shared_strings(xml: &[u8]) -> Result<Vec<String>, ParseError> {
+pub(super) fn shared_strings(xml: &[u8]) -> Result<Vec<String>, ParseError> {
     let mut strings = Vec::new();
     let mut text_depth = None;
     let mut in_run = false;

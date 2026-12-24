@@ -126,7 +126,7 @@ fn span_attribute(tag: &quick_xml::events::BytesStart<'_>, name: &str) -> Option
         .and_then(|attribute| attribute.value.trim().parse().ok())
 }
 
-fn section_order(name: &str) -> Option<u32> {
+pub(super) fn section_order(name: &str) -> Option<u32> {
     let lower = name.to_ascii_lowercase();
     let rest = lower.strip_prefix("contents/section")?;
     let digits = rest.strip_suffix(".xml")?;
