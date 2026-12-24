@@ -8,6 +8,7 @@ export type GraphViewMode = "3d" | "2d";
 
 type AppState = {
   theme: Theme;
+  paletteRevision: number;
   mode: WorkspaceMode;
   workspaceId: string | null;
   apiBase: string | null;
@@ -91,6 +92,7 @@ function readGraphViewMode(): GraphViewMode {
 
 export const useAppStore = create<AppState>((set) => ({
   theme: readTheme(),
+  paletteRevision: 0,
   mode: readMode(),
   workspaceId: readWorkspaceId(),
   apiBase: null,

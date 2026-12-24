@@ -28,6 +28,10 @@
   box-shadow: var(--elev-3);
 }
 
+[data-layout="mirrored"] .spatial-inspector {
+  inset-inline: var(--lt-space-3) auto;
+}
+
 .spatial-inspector header {
   display: flex;
   align-items: center;

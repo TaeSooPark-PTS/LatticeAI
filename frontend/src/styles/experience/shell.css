@@ -374,6 +374,10 @@ summary {
   font-size: var(--lt-type-small);
 }
 
+[data-layout="focus"] .brain-shell-page {
+  --experience-content: 52rem;
+}
+
 .spatial-quality select {
   background: hsl(var(--surface-raised));
   border: 1px solid hsl(var(--border));
@@ -469,6 +473,19 @@ summary {
     border-radius: var(--lt-radius-pill);
     background: currentColor;
     box-shadow: 0 0 12px hsl(var(--primary) / 0.6);
+  }
+
+  [data-layout="mirrored"] .brain-shell-page {
+    padding-inline: 0 var(--rail);
+  }
+
+  [data-layout="mirrored"] .brain-topbar {
+    margin-inline-start: 0;
+  }
+
+  [data-layout="mirrored"] .spatial-rail {
+    inset: var(--lt-header-height) 0 0 auto;
+    border-inline: 1px solid hsl(var(--border)) 0;
   }
 
   [data-rail-collapsed="true"] .spatial-rail span,

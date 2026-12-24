@@ -2,7 +2,7 @@ import { SpatialSettingsPanel } from "@/features/system/SpatialSettingsPanel";
 import * as React from "react";
 import "@/i18n/workspace";
 import { ShieldCheck } from "lucide-react";
-import { Tabs } from "@/components/primitives";
+import { LoadingPanel, Tabs } from "@/components/primitives";
 import { t } from "@/i18n";
 import { useAppStore } from "@/store/appStore";
 import { navigateHash } from "@/features/brain/navigation";
@@ -10,6 +10,8 @@ import { AccountPanel, WorkspacePanel } from "@/features/system/SystemAccountPan
 import { ActivityPanel, AdminPanel, NetworkPanel, SnapshotsPanel } from "@/features/system/SystemOperationsPanels";
 import { SettingsPanel } from "@/features/system/SettingsPanel";
 import { EngineTogglesCard } from "@/features/harness/EngineTogglesCard";
+
+const ThemeStudio = React.lazy(() => import("@/features/theme/ThemeStudio"));
 
 type SystemTab = "account" | "workspaces" | "snapshots" | "activity" | "network" | "settings" | "admin";
 
@@ -86,6 +88,9 @@ export function SystemPage({ initialTab }: { initialTab?: string }) {
       {tab === "settings" ? (
         <div className="space-y-4">
           <SpatialSettingsPanel language={language} />
+          <React.Suspense fallback={<LoadingPanel title={t(language, "system.panel.appearance")} />}>
+            <ThemeStudio language={language} />
+          </React.Suspense>
           <EngineTogglesCard />
           <SettingsPanel />
         </div>

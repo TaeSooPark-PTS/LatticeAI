@@ -12,6 +12,27 @@
   font-weight: 600;
 }
 
+.theme-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lt-space-2) var(--lt-space-4);
+}
+
+.theme-choices legend {
+  margin-bottom: var(--lt-space-2);
+  font-weight: 600;
+}
+
+.theme-studio label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lt-space-2);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: var(--lt-type-small);
+}
+
 .system-tab-groups {
   padding: var(--lt-space-3);
   background: hsl(var(--surface));

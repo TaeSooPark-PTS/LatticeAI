@@ -14,6 +14,7 @@ type Props = ObjectProps & { quality: Quality; onFailure: (failed: boolean) => v
 
 export default function ObjectViewport({ asset, label, active = false, quality, onFailure }: Props) {
   const theme = useAppStore((state) => state.theme);
+  const paletteRevision = useAppStore((state) => state.paletteRevision);
   const language = useAppStore((state) => state.language);
   const host = useRef<HTMLDivElement>(null);
   const angle = useRef(0);
@@ -77,7 +78,7 @@ export default function ObjectViewport({ asset, label, active = false, quality, 
     const palette = scenePalette();
     current.current?.studio.theme(palette, theme === "dark");
     current.current?.object.theme(palette, active);
-  }, [theme, active]);
+  }, [theme, paletteRevision, active]);
 
   return (
     <div
