@@ -6,9 +6,14 @@
 //! that purpose ([`policy::Rule`]) before a connection opens.
 
 mod client;
+pub mod credentials;
+pub mod dial;
+pub mod egressd;
 pub mod embed_http;
+pub mod fault;
 pub mod http_client;
 pub mod llm_http;
+pub mod permit;
 pub mod policy;
 pub mod text_models;
 pub mod worker;

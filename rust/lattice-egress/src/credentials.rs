@@ -1,0 +1,180 @@
+//! Secrets that are put into a request at the last step before it leaves.
+//!
+//! A caller names a credential and never holds its value. The vault gives a
+//! value only to a request for the origin that the credential belongs to, and
+//! has no way to read a value back.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Mutex;
+
+use lattice_base::runtime::lock;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION};
+use reqwest::Url;
+use serde::{Deserialize, Serialize};
+
+use crate::fault::{Fault, FaultKind};
+use crate::http_client::HttpPurpose;
+use crate::policy::{self, Hosts, Reach, Rule};
+
+/// A header value that belongs to one origin.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Credential {
+    name: String,
+    origin: String,
+    header: String,
+    prefix: String,
+    secret: String,
+}
+
+/// Why a credential cannot be kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialError {
+    /// The address has no host, or its host needs https.
+    Origin,
+    /// The header name or value holds characters that HTTP does not allow.
+    Header,
+    Empty,
+}
+
+impl fmt::Display for CredentialError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Origin => "a credential needs an https origin",
+            Self::Header => "the credential does not fit in a header",
+            Self::Empty => "the credential is empty",
+        })
+    }
+}
+
+impl std::error::Error for CredentialError {}
+
+impl Credential {
+    /// A secret that `url`'s origin expects as `Authorization: Bearer`.
+    pub fn bearer(name: &str, url: &str, secret: &str) -> Result<Self, CredentialError> {
+        Self::header(name, url, AUTHORIZATION.as_str(), "Bearer ", secret)
+    }
+
+    /// A secret that `url`'s origin expects in `header`, after `prefix`.
+    pub fn header(
+        name: &str,
+        url: &str,
+        header: &str,
+        prefix: &str,
+        secret: &str,
+    ) -> Result<Self, CredentialError> {
+        let url = Url::parse(url).map_err(|_| CredentialError::Origin)?;
+        let guarded = url.scheme() == "https" || Reach::of_url(&url) != Reach::Internet;
+        if url.host_str().is_none() || !guarded {
+            return Err(CredentialError::Origin);
+        }
+        if secret.trim().is_empty() {
+            return Err(CredentialError::Empty);
+        }
+        let credential = Self {
+            name: name.to_owned(),
+            origin: policy::origin(&url),
+            header: header.to_ascii_lowercase(),
+            prefix: prefix.to_owned(),
+            secret: secret.to_owned(),
+        };
+        credential.entry().ok_or(CredentialError::Header)?;
+        Ok(credential)
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn entry(&self) -> Option<(HeaderName, HeaderValue)> {
+        let name = self.header.parse().ok()?;
+        let mut value = HeaderValue::from_str(&format!("{}{}", self.prefix, self.secret)).ok()?;
+        value.set_sensitive(true);
+        Some((name, value))
+    }
+}
+
+impl fmt::Debug for Credential {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Credential")
+            .field("name", &self.name)
+            .field("origin", &self.origin)
+            .field("header", &self.header)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Kept {
+    credential: Credential,
+    version: u64,
+}
+
+/// The credentials of the user, by name.
+#[derive(Debug, Default)]
+pub struct Vault {
+    kept: Mutex<(u64, BTreeMap<String, Kept>)>,
+}
+
+impl Vault {
+    /// Keeps a credential in place of an earlier one of the same name.
+    pub fn put(&self, credential: Credential) {
+        let mut kept = lock(&self.kept);
+        kept.0 += 1;
+        let version = kept.0;
+        kept.1.insert(
+            credential.name.clone(),
+            Kept {
+                credential,
+                version,
+            },
+        );
+    }
+
+    /// Forgets a credential and reports whether there was one.
+    pub fn remove(&self, name: &str) -> bool {
+        lock(&self.kept).1.remove(name).is_some()
+    }
+
+    /// Adds the named credential to a request, or refuses the request.
+    pub(crate) fn inject(
+        &self,
+        name: &str,
+        purpose: HttpPurpose,
+        url: &Url,
+        headers: &mut HeaderMap,
+    ) -> Result<(), Fault> {
+        let kept = lock(&self.kept);
+        let missing = || {
+            Fault::new(
+                FaultKind::Credential,
+                "there is no such credential for this address",
+            )
+        };
+        let credential = kept
+            .1
+            .get(name)
+            .map(|entry| &entry.credential)
+            .filter(|credential| credential.origin == policy::origin(url))
+            .ok_or_else(missing)?;
+        let (header, value) = credential.entry().ok_or_else(missing)?;
+        // WHY: a redirect to another host drops Authorization but keeps other headers.
+        if Rule::of(purpose).hosts == Hosts::Any && header != AUTHORIZATION {
+            return Err(missing());
+        }
+        headers.insert(header, value);
+        Ok(())
+    }
+
+    /// The named credential with a number that grows with every change.
+    pub(crate) fn versioned(&self, name: &str) -> Option<(u64, Credential)> {
+        lock(&self.kept)
+            .1
+            .get(name)
+            .map(|kept| (kept.version, kept.credential.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

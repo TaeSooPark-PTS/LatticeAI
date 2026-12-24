@@ -4,7 +4,7 @@ use axum::response::Redirect;
 use axum::routing::get;
 use axum::Router;
 
-use super::{HttpClientError, HttpClientSpec, HttpPurpose, ProxyRoute, Redirects};
+use super::{turns_inward, HttpClientError, HttpClientSpec, HttpPurpose, ProxyRoute, Redirects};
 
 async fn serve() -> String {
     let app = Router::new()
@@ -116,4 +116,24 @@ async fn the_total_deadline_bounds_a_slow_response() {
         .await
         .expect_err("deadline");
     assert!(error.is_timeout());
+}
+
+#[test]
+fn a_public_host_cannot_redirect_into_this_network() {
+    let url = |raw: &str| reqwest::Url::parse(raw).expect("address");
+    let public = url("https://example.com/page");
+    for inward in [
+        "http://127.0.0.1:8080/admin",
+        "http://localhost/",
+        "http://192.168.0.1/",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[::1]/",
+    ] {
+        assert!(turns_inward(&public, &url(inward)), "{inward}");
+    }
+    assert!(!turns_inward(&public, &url("https://cdn.example.net/")));
+    assert!(!turns_inward(
+        &url("http://127.0.0.1/"),
+        &url("http://127.0.0.1/x")
+    ));
 }
