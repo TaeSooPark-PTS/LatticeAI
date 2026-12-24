@@ -3,6 +3,8 @@ pub struct Device {
     pub subscriptions: std::collections::BTreeMap<String, u8>,
     pub registers: std::collections::BTreeMap<u16, u16>,
     connected: bool,
+    client: Option<Vec<u8>>,
+    inflight: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     pending: Vec<u8>,
     pub uart: Vec<u8>,
     pub published: Vec<Vec<u8>>,
@@ -104,7 +106,7 @@ impl Device {
                 match (kind, body) {
                     (130, [a, b, h, l, rest @ ..]) if (*a != 0 || *b != 0) && self.connected => {
                         let size = usize::from(u16::from_be_bytes([*h, *l]));
-                        if size == 0 || rest.len() != size + 1 || rest[size] > 1 {
+                        if size == 0 || rest.len() != size + 1 || rest[size] > 2 {
                             return Err(Malformed);
                         }
                         self.subscriptions.insert(
@@ -115,19 +117,41 @@ impl Device {
                         );
                         Ok(vec![144, 3, *a, *b, rest[size]])
                     }
-                    (50 | 58, [h, l, rest @ ..]) if self.connected => {
+                    (98, [a, b]) if self.connected && [*a, *b] != [0, 0] => {
+                        if let Some(payload) = self.inflight.remove(&[*a, *b]) {
+                            self.published.push(payload)
+                        }
+                        Ok(vec![112, 2, *a, *b])
+                    }
+                    (50 | 58 | 52 | 60, [h, l, rest @ ..]) if self.connected => {
                         let size = usize::from(u16::from_be_bytes([*h, *l]));
                         if size == 0 || rest.len() < size + 2 || rest[size..size + 2] == [0, 0] {
                             return Err(Malformed);
                         }
+                        if kind & 6 == 4 {
+                            let id = [rest[size], rest[size + 1]];
+                            if self.inflight.get(&id).is_some_and(|old| old != body) {
+                                return Err(Malformed);
+                            }
+                            self.inflight.insert(id, body.to_vec());
+                            return Ok(vec![80, 2, id[0], id[1]]);
+                        }
                         self.published.push(body.to_vec());
                         Ok(vec![64, 2, rest[size], rest[size + 1]])
                     }
-                    (16, [0, 4, 77, 81, 84, 84, 4, 2, _, _, 0, n, id @ ..])
-                        if usize::from(*n) == id.len() =>
+                    (16, [0, 4, 77, 81, 84, 84, 4, flags @ (0 | 2), _, _, 0, n, id @ ..])
+                        if !self.connected
+                            && usize::from(*n) == id.len()
+                            && (*flags == 2 || !id.is_empty()) =>
                     {
+                        let resume = *flags == 0 && self.client.as_deref() == Some(id);
+                        if !resume {
+                            self.inflight.clear();
+                            self.subscriptions.clear()
+                        }
+                        self.client = (*flags == 0).then(|| id.to_vec());
                         self.connected = true;
-                        Ok(vec![32, 2, 0, 0])
+                        Ok(vec![32, 2, u8::from(resume), 0])
                     }
                     _ if !self.connected => Err(Disconnected),
                     (224, []) => {
@@ -207,4 +231,34 @@ fn fragments() {
     )
     .unwrap();
     assert_eq!(d.registers[&2], 2);
+}
+#[test]
+fn exactly_once_after_disconnect() {
+    let mut device = Device::default();
+    let connect = vec![16, 13, 0, 4, 77, 81, 84, 84, 4, 0, 0, 0, 0, 1, 65];
+    for packet in [
+        connect.clone(),
+        vec![130, 6, 0, 1, 0, 1, 97, 2],
+        vec![52, 6, 0, 1, 97, 0, 3, 89],
+        vec![60, 6, 0, 1, 97, 0, 3, 89],
+    ] {
+        device
+            .exchange(Protocol::Mqtt, packet, Fault::None)
+            .unwrap();
+    }
+    assert!(device.published.is_empty());
+    assert_eq!(
+        device.exchange(Protocol::Mqtt, vec![], Fault::Disconnect),
+        Err(Error::Disconnected)
+    );
+    device
+        .exchange(Protocol::Mqtt, connect, Fault::None)
+        .unwrap();
+    assert_eq!(device.subscriptions.get("a"), Some(&2));
+    for _ in 0..2 {
+        device
+            .exchange(Protocol::Mqtt, vec![98, 2, 0, 3], Fault::None)
+            .unwrap();
+    }
+    assert_eq!(device.published, [vec![0, 1, 97, 0, 3, 89]]);
 }
