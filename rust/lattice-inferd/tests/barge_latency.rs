@@ -28,7 +28,12 @@ fn level(frame: &[f32]) -> f32 {
 
 /// The frames where speech starts after a quarter of a second of quiet.
 fn onsets(speech: &[f32]) -> Vec<usize> {
-    let levels: Vec<f32> = speech.chunks_exact(SPEECH_FRAME).map(level).collect();
+    let levels: Vec<f32> = speech
+        .as_chunks::<SPEECH_FRAME>()
+        .0
+        .iter()
+        .map(|frame| level(frame))
+        .collect();
     let mut sorted = levels.clone();
     sorted.sort_by(f32::total_cmp);
     let peak = sorted[sorted.len() * 95 / 100];
@@ -76,7 +81,7 @@ fn trial(model: &[u8], config: BargeConfig, microphone: &[i16], starts: usize) -
     let mut out = vec![0_i16; frame_samples(RATE)];
     let begun = Instant::now();
     let mut silent_from = None;
-    for (tick, frame) in microphone.chunks_exact(SPEECH_FRAME).enumerate() {
+    for (tick, frame) in microphone.as_chunks::<SPEECH_FRAME>().0.iter().enumerate() {
         while writer.push(0, 1, &answer).is_ok() {}
         let due = TICK * (tick as u32 + 1);
         std::thread::sleep(due.saturating_sub(begun.elapsed()));
@@ -159,7 +164,7 @@ fn room_sounds_do_not_interrupt() {
             || Ok(Box::new(SileroDetector::open(&model)?)),
         )
         .expect("listener");
-        for frame in sound.chunks_exact(SPEECH_FRAME) {
+        for frame in sound.as_chunks::<SPEECH_FRAME>().0 {
             let frame: Vec<i16> = frame
                 .iter()
                 .map(|sample| (sample * 32_767.0) as i16)

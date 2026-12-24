@@ -80,9 +80,9 @@ impl Picture {
         let mut rgba = vec![0; row * part.height as usize];
         for (y, line) in (part.y..).zip(rgba.chunks_exact_mut(row.max(PIXEL))) {
             let start = self.at(part.x, y);
-            let from = self.bytes[start..start + row].chunks_exact(PIXEL);
-            for (to, from) in line.chunks_exact_mut(PIXEL).zip(from) {
-                to.copy_from_slice(&[from[2], from[1], from[0], 255]);
+            let from = self.bytes[start..start + row].as_chunks::<PIXEL>().0;
+            for (to, from) in line.as_chunks_mut::<PIXEL>().0.iter_mut().zip(from) {
+                *to = [from[2], from[1], from[0], 255];
             }
         }
         Frame::new(part.width, part.height, rgba)

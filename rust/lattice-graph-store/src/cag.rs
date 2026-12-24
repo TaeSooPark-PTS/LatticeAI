@@ -224,8 +224,10 @@ impl CagStore {
                 model_id: row.get(3)?,
                 vector: row
                     .get::<_, Vec<u8>>(4)?
-                    .chunks_exact(4)
-                    .map(|raw| f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|raw| f32::from_le_bytes(*raw))
                     .collect(),
                 kept_at_ms: row.get(5)?,
             })

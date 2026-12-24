@@ -186,7 +186,9 @@ pub fn unpack(text: &str) -> HarnessResult<Vec<i16>> {
         return Err(HarnessError::invalid("sound ends in half a sample"));
     }
     Ok(bytes
-        .chunks_exact(2)
-        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
         .collect())
 }

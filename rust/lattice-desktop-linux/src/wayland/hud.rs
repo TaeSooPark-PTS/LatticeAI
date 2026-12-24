@@ -368,8 +368,10 @@ mod tests {
         assert_eq!(resting.len(), (EDGE * EDGE * 4) as usize);
         let pixels = |bytes: &[u8]| -> Vec<u32> {
             bytes
-                .chunks_exact(4)
-                .map(|pixel| u32::from_ne_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|pixel| u32::from_ne_bytes(*pixel))
                 .collect()
         };
         for (before, after) in pixels(&resting).into_iter().zip(pixels(&acting)) {

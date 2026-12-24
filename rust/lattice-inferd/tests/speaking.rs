@@ -101,10 +101,16 @@ fn what_is_read_aloud_can_be_understood_again() {
 fn speech_share(sound: &[f32]) -> f32 {
     let model = model("silero-vad-6.3-16k", SpeechModelKind::VoiceActivity);
     let mut detector = SileroDetector::open(&model.read(VAD_FILE).expect("file")).expect("vad");
-    let windows = sound.chunks_exact(SILERO_WINDOW);
+    let windows = sound.as_chunks::<SILERO_WINDOW>().0;
     let count = windows.len();
     let speech = windows
-        .filter(|window| detector.probability(window).expect("probability") > 0.5)
+        .iter()
+        .filter(|window| {
+            detector
+                .probability(window.as_slice())
+                .expect("probability")
+                > 0.5
+        })
         .count();
     println!("{speech} of {count} windows are speech");
     speech as f32 / count as f32

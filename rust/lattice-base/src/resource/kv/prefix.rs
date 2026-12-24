@@ -16,8 +16,8 @@ impl Node {
     fn insert(&mut self, holder: usize, tokens: &[u32]) {
         self.holders.insert(holder);
         let mut node = self;
-        for block in tokens.chunks_exact(BLOCK_TOKENS) {
-            node = node.children.entry(block.into()).or_default();
+        for block in tokens.as_chunks::<BLOCK_TOKENS>().0 {
+            node = node.children.entry(block.as_slice().into()).or_default();
             node.holders.insert(holder);
         }
     }
@@ -25,16 +25,16 @@ impl Node {
     fn remove(&mut self, holder: usize, tokens: &[u32]) {
         self.holders.remove(&holder);
         let mut node = self;
-        for block in tokens.chunks_exact(BLOCK_TOKENS) {
-            let Some(child) = node.children.get_mut(block) else {
+        for block in tokens.as_chunks::<BLOCK_TOKENS>().0 {
+            let Some(child) = node.children.get_mut(block.as_slice()) else {
                 return;
             };
             child.holders.remove(&holder);
             if child.holders.is_empty() {
-                node.children.remove(block);
+                node.children.remove(block.as_slice());
                 return;
             }
-            let Some(child) = node.children.get_mut(block) else {
+            let Some(child) = node.children.get_mut(block.as_slice()) else {
                 return;
             };
             node = child;
@@ -85,8 +85,8 @@ impl<K: Eq + Hash> PrefixTree<K> {
             return shared;
         };
         shared.extend(node.holders.iter().map(|holder| (*holder, 0)));
-        for (at, block) in prompt.chunks_exact(BLOCK_TOKENS).enumerate() {
-            let Some(child) = node.children.get(block) else {
+        for (at, block) in prompt.as_chunks::<BLOCK_TOKENS>().0.iter().enumerate() {
+            let Some(child) = node.children.get(block.as_slice()) else {
                 break;
             };
             node = child;

@@ -96,7 +96,7 @@ impl FrameSource for SharedPicture {
         }
         let mut frame = picture.frame(plan.native)?;
         if colors == Colors::Rgb {
-            for pixel in frame.rgba.chunks_exact_mut(4) {
+            for pixel in frame.rgba.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }
         }

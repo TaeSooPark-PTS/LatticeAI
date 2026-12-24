@@ -49,17 +49,20 @@ pub struct Supertonic {
 
 fn floats(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
     bytes
-        .chunks_exact(4)
-        .map(|cell| f32::from_le_bytes([cell[0], cell[1], cell[2], cell[3]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|cell| f32::from_le_bytes(*cell))
 }
 
 fn read_style(bytes: &[u8], voice: usize) -> HarnessResult<Style> {
     let broken = || HarnessError::invalid("the voice file is broken or has no such voice");
     let (header, body) = bytes.split_at_checked(HEADER).ok_or_else(broken)?;
     let sizes: Vec<usize> = header
-        .chunks_exact(8)
-        .filter_map(|cell| cell.try_into().ok())
-        .filter_map(|cell| usize::try_from(i64::from_le_bytes(cell)).ok())
+        .as_chunks()
+        .0
+        .iter()
+        .filter_map(|cell| usize::try_from(i64::from_le_bytes(*cell)).ok())
         .filter(|size| (1..=4_096).contains(size))
         .collect();
     let [voices, rows, width, same, duration_rows, duration_width] = sizes.as_slice() else {
@@ -103,8 +106,10 @@ impl Supertonic {
     pub fn open(model: &InstalledModel, voice: usize) -> HarnessResult<Self> {
         let index = model
             .read(INDEX_FILE)?
-            .chunks_exact(4)
-            .map(|cell| i32::from_le_bytes([cell[0], cell[1], cell[2], cell[3]]))
+            .as_chunks()
+            .0
+            .iter()
+            .map(|cell| i32::from_le_bytes(*cell))
             .collect();
         Ok(Self {
             style: read_style(&model.read(STYLE_FILE)?, voice)?,
