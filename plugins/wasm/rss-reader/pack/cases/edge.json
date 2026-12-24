@@ -1,0 +1,35 @@
+{
+  "action": "digest",
+  "input": {
+    "interests": [
+      "x"
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "title": "x",
+          "excerpt": "",
+          "topics": [
+            "x"
+          ],
+          "sources": [],
+          "trust": "web"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "feed",
+      "path": "feed.txt",
+      "media_type": "text/xml"
+    },
+    {
+      "slot": "feed",
+      "path": "invalid.txt",
+      "media_type": "text/xml"
+    }
+  ]
+}

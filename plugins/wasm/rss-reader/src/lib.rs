@@ -27,7 +27,9 @@ fn plain(input: &str) -> String {
 pub fn digest(feeds: &[&str], interests: &[&str]) -> Option<Digest> {
     let mut out = Digest::new();
     for xml in feeds {
-        let doc = roxmltree::Document::parse(xml).ok()?;
+        let Ok(doc) = roxmltree::Document::parse(xml) else {
+            continue;
+        };
         for item in doc
             .descendants()
             .filter(|n| n.has_tag_name("item") || n.has_tag_name("entry"))
@@ -36,7 +38,10 @@ pub fn digest(feeds: &[&str], interests: &[&str]) -> Option<Digest> {
                 item.children()
                     .find(|n| n.is_element() && names.contains(&n.tag_name().name()))
             };
-            let title = plain(field(&["title"])?.text()?);
+            let Some(title) = field(&["title"]).and_then(|n| n.text()) else {
+                continue;
+            };
+            let title = plain(title);
             let excerpt = plain(
                 field(&["summary", "description", "content"])
                     .and_then(|n| n.text())
@@ -124,4 +129,16 @@ fn similar() {
     let d=clustered(&["<rss><item><title>new local tool release</title></item><item><title>new local tool release today</title></item></rss>"],&["today"]).unwrap();
     assert_eq!(d.len(), 1);
     assert!(d.values().next().unwrap().topics.contains("today"));
+}
+#[test]
+fn isolated() {
+    assert_eq!(
+        digest(
+            &["<", "<feed><entry/><entry><title>ok</title></entry></feed>"],
+            &[]
+        )
+        .unwrap()
+        .len(),
+        1
+    );
 }
