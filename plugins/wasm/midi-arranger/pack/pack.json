@@ -1,0 +1,74 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "midi-arranger",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "midi-arranger",
+    "ko": "midi-arranger"
+  },
+  "description": {
+    "en": "Progression (midi-arranger)",
+    "ko": "화성 진행 MIDI 생성"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "progression",
+      "title": {
+        "en": "Progression (midi-arranger)",
+        "ko": "화성 진행 MIDI 생성"
+      },
+      "description": {
+        "en": "Progression (midi-arranger)",
+        "ko": "화성 진행 MIDI 생성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "tonic": {
+            "type": "integer"
+          },
+          "degrees": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "broken": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tonic",
+          "degrees",
+          "broken"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

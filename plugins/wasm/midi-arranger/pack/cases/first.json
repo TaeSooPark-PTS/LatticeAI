@@ -1,0 +1,15 @@
+{
+  "action": "progression",
+  "input": {
+    "tonic": 60,
+    "degrees": [
+      1
+    ],
+    "broken": false
+  },
+  "expect": {
+    "output": {
+      "result": 1
+    }
+  }
+}

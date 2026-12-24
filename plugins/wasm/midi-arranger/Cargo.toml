@@ -3,6 +3,5 @@ name="midi-arranger"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
 midly={version="0.5",default-features=false,features=["std"]}
