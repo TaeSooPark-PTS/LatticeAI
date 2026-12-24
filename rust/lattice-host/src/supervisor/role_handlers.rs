@@ -139,7 +139,7 @@ impl IpcHandler for RagMemoryRoleHandler {
                 }
                 "rag.retrieve" => {
                     let query: RetrievalQuery = whole(&envelope.payload)?;
-                    let models = self.retrieval.current().await;
+                    let models = self.retrieval.text().await;
                     let graph: Arc<dyn CodeGraph> = self.code_graph.clone();
                     let retriever = models.retriever(&self.data_dir, Some(graph));
                     encode(&retriever.retrieve(query).await?)
@@ -314,7 +314,7 @@ impl ComputerRoleHandler {
         kill_switch: AtomicKillSwitch,
     ) -> Self {
         Self {
-            captures_dir: data_dir.join("captures"),
+            captures_dir: data_dir.to_path_buf(),
             policy,
             kill_switch,
             platform: OnceLock::new(),
@@ -322,12 +322,22 @@ impl ComputerRoleHandler {
     }
 
     fn platform(&self) -> &ComputerUse {
-        self.platform
-            .get_or_init(|| lattice_computer::platform(&self.captures_dir))
+        self.platform.get_or_init(|| {
+            lattice_computer::platform_with_switch(&self.captures_dir, self.kill_switch.clone())
+        })
     }
 
     async fn step(&self, envelope: &IpcEnvelope) -> HarnessResult<Value> {
         let step: ComputerStep = field(&envelope.payload, "step")?;
+        if matches!(
+            step.post,
+            lattice_harness_api::computer::PostCondition::Unchecked
+        ) {
+            return Err(HarnessError::denied(
+                "computer.step",
+                "a verifiable postcondition is required",
+            ));
+        }
         let platform = self.platform();
         let kill_switch: Arc<dyn KillSwitch> = Arc::new(self.kill_switch.clone());
         let driver = ComputerUseDriver::new(
@@ -335,9 +345,17 @@ impl ComputerRoleHandler {
             Arc::clone(&platform.injector),
             Arc::clone(&self.policy),
             kill_switch,
-            Arc::new(TrajectoryRecorder::new(run_of(envelope), None)),
+            Arc::new(TrajectoryRecorder::new(
+                run_of(envelope),
+                Some(Arc::new(
+                    lattice_harness::memory::JsonlTrajectorySink::start(
+                        lattice_harness::memory::TrajectorySinkConfig::new(&self.captures_dir),
+                    )?,
+                )),
+            )),
             autonomy_of(&envelope.payload),
         )
+        .with_window_owner(lattice_computer::window_owner)
         .with_capturer(Arc::clone(&platform.capturer));
         encode(&driver.execute_step(step).await)
     }

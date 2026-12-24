@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use lattice_agent::tools::{CallScope, HookSink};
@@ -13,20 +13,6 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const DETAIL_CHARS: usize = 500;
 
 const OUTPUT_CHARS: usize = 4000;
-
-const ALLOWED_ENV: [&str; 11] = [
-    "PATH",
-    "HOME",
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "TMPDIR",
-    "TMP",
-    "TEMP",
-    "SYSTEMROOT",
-    "WINDIR",
-    "PATHEXT",
-];
 
 #[derive(Clone)]
 pub struct NativeHookSink {
@@ -225,7 +211,12 @@ fn run_one(
     if command.is_empty() {
         return Outcome::advisory();
     }
-    run_command(&command, kind, hook_id, context_json, timeout)
+    let mut outcome = run_command(&command, kind, hook_id, context_json, timeout);
+    if kind.starts_with("pre_") && outcome.status == "error" {
+        outcome.blocked = true;
+        outcome.status = "blocked";
+    }
+    outcome
 }
 
 fn run_command(
@@ -249,16 +240,21 @@ fn run_command(
     };
     let is_gate = kind.starts_with("pre_");
 
-    let mut child = match Command::new(program)
-        .args(arguments)
-        .env_clear()
-        .envs(
-            std::env::vars().filter(|(key, _)| ALLOWED_ENV.contains(&key.to_uppercase().as_str())),
-        )
-        .env("LATTICE_HOOK_KIND", kind)
-        .env("LATTICE_HOOK_EVENT", hook_event(context_json, kind))
-        .env("LATTICE_HOOK_ID", hook_id)
-        .env("LATTICE_HOOK_CONTEXT", context_json)
+    let env = [
+        ("LATTICE_HOOK_KIND".into(), kind.to_owned()),
+        ("LATTICE_HOOK_EVENT".into(), hook_event(context_json, kind)),
+        ("LATTICE_HOOK_ID".into(), hook_id.to_owned()),
+        ("LATTICE_HOOK_CONTEXT".into(), context_json.to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    let mut launch = match crate::isolated::prepare(program, arguments, &env) {
+        Ok(launch) => launch,
+        Err(error) => return Outcome::error(error.to_string()),
+    };
+    let timeout = timeout.min(COMMAND_TIMEOUT);
+    let mut child = match launch
+        .command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -286,8 +282,18 @@ fn run_command(
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Err(error) => return Outcome::error(error.to_string()),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Outcome::error(error.to_string());
+            }
             Ok(None) => {
+                #[cfg(target_os = "macos")]
+                if crate::isolated::over_memory_limit(child.id()) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Outcome::error("Hook exceeded the memory limit".into());
+                }
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -338,10 +344,10 @@ fn run_command(
     }
 }
 
-fn drain<R: Read + Send + 'static>(mut pipe: R) -> Option<std::thread::JoinHandle<String>> {
+fn drain<R: Read + Send + 'static>(pipe: R) -> Option<std::thread::JoinHandle<String>> {
     lattice_base::resource::tasks::spawn_thread("hooks.drain", move || {
         let mut buffer = Vec::new();
-        let _ = pipe.read_to_end(&mut buffer);
+        let _ = pipe.take(16 * 1024).read_to_end(&mut buffer);
         String::from_utf8_lossy(&buffer).into_owned()
     })
     .ok()
@@ -506,7 +512,7 @@ mod tests {
     async fn a_successful_command_hook_keeps_its_output_and_lets_the_write_through() {
         let wired = wire();
         register(&wired, "Logger", "pre_tool", "/bin/sh -c 'echo seen'");
-        register(&wired, "After", "post_tool", "/bin/sh -c 'cat >/dev/null'");
+        register(&wired, "After", "post_tool", "/bin/cat");
         assert!(matches!(
             write(&wired, "note.md", "hello").await,
             ToolOutcome::Result(_)
@@ -555,7 +561,7 @@ mod tests {
     #[tokio::test]
     async fn a_hook_that_hangs_fails_closed_for_a_gate() {
         let wired = wire();
-        register(&wired, "Slow", "pre_tool", "/bin/sh -c 'sleep 30'");
+        register(&wired, "Slow", "pre_tool", "/bin/sleep 30");
         assert_eq!(
             write(&wired, "slow.md", "hello").await,
             ToolOutcome::Error("timed out after 0s".into()),
@@ -573,7 +579,7 @@ mod tests {
         let script = wired._dir.path().join("probe.sh");
         std::fs::write(
             &script,
-            "#!/bin/sh\ncat\necho \"env=${LATTICEAI_SECRET_TOKEN:-absent}\"\n\
+            "#!/bin/sh\nIFS= read -r payload; echo \"$payload\"\necho \"env=${LATTICEAI_SECRET_TOKEN:-absent}\"\n\
 echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n",
         )
         .expect("script");
@@ -622,33 +628,21 @@ echo \"kind=$LATTICE_HOOK_KIND event=$LATTICE_HOOK_EVENT id=$LATTICE_HOOK_ID\"\n
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_missing_or_unparseable_command_is_an_error_rather_than_a_block() {
-        let wired = wire();
-        register(&wired, "Quoted", "pre_tool", "/bin/sh -c 'unterminated");
-        register(&wired, "Absent", "pre_tool", "/nonexistent/hook-binary");
-        assert!(
-            matches!(
+    async fn pre_tool_commands_fail_closed_on_invalid_or_missing_executables() {
+        for command in [
+            "/bin/sh -c 'unterminated",
+            "/nonexistent/hook-binary",
+            "npx -y pkg",
+        ] {
+            let wired = wire();
+            register(&wired, "Invalid", "pre_tool", command);
+            assert!(matches!(
                 write(&wired, "note.md", "hello").await,
-                ToolOutcome::Result(_)
-            ),
-            "a broken hook never blocks the write"
-        );
-        let runs = runs(&wired);
-        let quoted = runs
-            .iter()
-            .find(|run| run["hook_id"] == json!("user:quoted"))
-            .expect("quoted");
-        assert_eq!(quoted["status"], json!("error"));
-        assert_eq!(
-            quoted["detail"],
-            json!("invalid command: No closing quotation")
-        );
-        let absent = runs
-            .iter()
-            .find(|run| run["hook_id"] == json!("user:absent"))
-            .expect("absent");
-        assert_eq!(absent["status"], json!("error"));
-        assert_eq!(absent["blocked"], json!(false));
+                ToolOutcome::Error(_)
+            ));
+            assert!(!wired.workspace.root().join("note.md").exists());
+            assert_eq!(runs(&wired)[0]["blocked"], true);
+        }
     }
 
     #[tokio::test]

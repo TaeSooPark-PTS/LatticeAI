@@ -55,22 +55,28 @@ impl PreparedRestore {
                     .map_err(|_| format!("Archive snapshot is missing a valid {table} table."))?;
             }
             let mut schema_stmt = conn
-                .prepare("SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')")
+                .prepare("SELECT type, name, COALESCE(sql, '') FROM sqlite_master WHERE type IN ('trigger', 'view')")
                 .map_err(|err| err.to_string())?;
-            let unexpected: Vec<String> = schema_stmt
+            let objects = schema_stmt
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
                 })
-                .map_err(|err| err.to_string())?
-                .filter_map(Result::ok)
-                .filter(|(kind, name)| {
+                .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+                .map_err(|err| err.to_string())?;
+            let unexpected: Vec<String> = objects
+                .into_iter()
+                .filter(|(kind, name, sql)| {
                     !matches!(
                         (kind.as_str(), name.as_str()),
                         ("view", "kgv2_nodes" | "kgv2_edges")
                             | ("trigger", "node_fts_ai" | "node_fts_au" | "node_fts_ad")
-                    )
+                    ) && !(kind == "trigger" && lattice_knowledge::is_touch_trigger(name, sql))
                 })
-                .map(|(kind, name)| format!("{kind}:{name}"))
+                .map(|(kind, name, _)| format!("{kind}:{name}"))
                 .collect();
             if !unexpected.is_empty() {
                 return Err(format!(
@@ -163,6 +169,8 @@ impl PreparedRestore {
             check_size(size, MAX_ENTRY_BYTES).map_err(|err| err.to_string())?;
             let mut conn =
                 lattice_base::store::open_read_write(&stage_db).map_err(|err| err.to_string())?;
+            lattice_knowledge::register_graph_writer_functions(&mut conn)
+                .map_err(|err| err.to_string())?;
             let data = self.json.as_ref().ok_or("Archive graph data is missing.")?;
             merge = restore_tables_transactionally(&mut conn, data, replace)
                 .map_err(|err| format!("Transactional archive restore failed: {err}"))?;

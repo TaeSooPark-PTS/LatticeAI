@@ -162,6 +162,7 @@ pub fn execute_integrity_repair(
 
     let mut executed_actions = Vec::new();
     let mut rows_repaired = 0usize;
+    crate::graph_write::seal::register_graph_writer_functions(conn)?;
     let tx = conn.transaction()?;
 
     for action in &plan.actions {
@@ -502,6 +503,9 @@ pub fn execute_integrity_repair(
         executed_actions.push(action.action_id.clone());
     }
 
+    if rows_repaired > 0 {
+        crate::graph_write::seal::touch_graph(&tx, "graph_repair", ws_scope, true)?;
+    }
     tx.commit()?;
     let post = check_graph_integrity_scoped(conn, ws_scope)?;
 

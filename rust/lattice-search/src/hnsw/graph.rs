@@ -431,7 +431,7 @@ impl NativeHnswGraph {
 
     pub fn wants_rebuild(&self) -> bool {
         let total = self.meta.len();
-        total >= 16 && (self.deleted_slots as f64 / total as f64) > TOMBSTONE_REBUILD_RATIO
+        total > 0 && (self.deleted_slots as f64 / total as f64) > TOMBSTONE_REBUILD_RATIO
     }
 
     pub fn compacted(&self) -> Self {

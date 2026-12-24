@@ -344,6 +344,17 @@ async fn plugins_fixtures_replay() {
         };
         let answer = install.issue(method, path, session, body).await;
         let expected = case["status"].as_u64().unwrap() as u16;
+        if path == "/plugins/execute" && expected == 200 {
+            assert_eq!(answer.status, 501);
+            let reply: Value = serde_json::from_str(&answer.body).unwrap();
+            assert_eq!(reply["code"], "unsupported");
+            assert_eq!(reply["error"]["retryable"], false);
+            assert!(reply["error"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("Plugin execution"));
+            continue;
+        }
         if answer.status != expected {
             failed.push(format!(
                 "{} {} expected {} got {} {}",

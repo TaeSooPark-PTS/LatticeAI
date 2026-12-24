@@ -245,8 +245,11 @@ impl GraphWriter {
             metadata,
         } = *row;
         txn.prepare_cached(
-            "INSERT OR REPLACE INTO chunks(id, source_node, text, metadata_json, created_at) \
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO chunks(id, source_node, text, metadata_json, created_at) \
+             VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT(id) DO UPDATE SET source_node = excluded.source_node, \
+               text = excluded.text, metadata_json = excluded.metadata_json, \
+               created_at = excluded.created_at",
         )?
         .execute(rusqlite::params![
             chunk_id,

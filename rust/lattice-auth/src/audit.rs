@@ -64,7 +64,7 @@ fn writer_lock(path: &Path) -> Arc<Mutex<()>> {
     Arc::clone(writers.entry(path.to_path_buf()).or_default())
 }
 
-fn event_nonce() -> String {
+pub(crate) fn event_nonce() -> String {
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -828,6 +828,6 @@ fn value_as_string(value: &Value) -> String {
     }
 }
 
-fn now_iso() -> String {
+pub(crate) fn now_iso() -> String {
     format!("{}+00:00", lattice_base::pytime::now_iso())
 }

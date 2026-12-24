@@ -112,7 +112,7 @@ fn the_rust_write_engine_reproduces_the_python_store_row_for_row() {
                 continue;
             }
             let actual = store
-                .with_read_conn(|conn| dump_store(conn, Blobs::Hex, &substitutions))
+                .with_read_conn(|conn| dump_as_v4(conn, Blobs::Hex, &substitutions))
                 .expect("dump the store");
             assert_eq!(
                 &actual, &checkpoint["dump"],
@@ -128,6 +128,26 @@ fn the_rust_write_engine_reproduces_the_python_store_row_for_row() {
     );
 }
 
+fn dump_as_v4(
+    conn: &rusqlite::Connection,
+    blobs: Blobs,
+    substitutions: &[(String, String)],
+) -> Result<Value, lattice_base::store::CoreError> {
+    let mut dump = dump_store(conn, blobs, substitutions)?;
+    assert_eq!(dump["user_version"], json!(5));
+    dump["user_version"] = json!(4);
+    let stamp = dump["kg_meta"]
+        .as_array_mut()
+        .and_then(|rows| {
+            rows.iter_mut()
+                .find(|row| row["key"] == json!("db_format_version"))
+        })
+        .expect("the format stamp");
+    assert_eq!(stamp["value"], json!("5"));
+    stamp["value"] = json!("4");
+    Ok(dump)
+}
+
 fn assert_snapshot(
     store: &Arc<Store>,
     substitutions: &[(String, String)],
@@ -136,7 +156,7 @@ fn assert_snapshot(
     op: &str,
 ) {
     let dump = store
-        .with_read_conn(|conn| dump_store(conn, Blobs::Digest, substitutions))
+        .with_read_conn(|conn| dump_as_v4(conn, Blobs::Digest, substitutions))
         .expect("dump the store");
     let actual = digest_dump(&dump);
     let expected_tables = expected["tables"].as_object().expect("expected tables");

@@ -1,3 +1,4 @@
+pub mod changes;
 pub(crate) use fusion::title_alias;
 pub mod compact_postings;
 mod fusion;

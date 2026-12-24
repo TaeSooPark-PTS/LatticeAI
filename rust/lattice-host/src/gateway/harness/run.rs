@@ -401,7 +401,7 @@ pub async fn run(
             "no harness model lane is configured (agent LLM endpoint or cloud provider)",
         );
     };
-    runtime.retrieval_models().current().await;
+    runtime.retrieval_models().text().await;
     let (record_tx, record_rx) = mpsc::channel(256);
     let sink: Arc<dyn TrajectorySink> = Arc::new(ChannelSink { sender: record_tx });
     let workspace_id = match lattice_auth::resolve_workspace_scope(

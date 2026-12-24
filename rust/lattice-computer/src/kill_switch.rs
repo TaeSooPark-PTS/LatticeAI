@@ -11,7 +11,7 @@ pub const DEFAULT_KILL_CHORD: &str = "control+option+command+escape";
 #[derive(Debug, Default)]
 struct State {
     engaged: AtomicBool,
-    engagements: AtomicU64,
+    abort_epoch: AtomicU64,
     reason: Mutex<Option<String>>,
 }
 
@@ -34,9 +34,12 @@ impl AtomicKillSwitch {
     }
 
     pub fn engagements(&self) -> u64 {
-        self.state.engagements.load(Ordering::SeqCst)
+        self.state.abort_epoch.load(Ordering::SeqCst)
     }
 
+    pub fn aborted(&self, epoch: u64) -> bool {
+        self.engaged() || self.engagements() != epoch
+    }
     pub fn default_chord() -> HarnessResult<KeyChord> {
         KeyChord::parse(DEFAULT_KILL_CHORD)
     }
@@ -56,6 +59,8 @@ impl KillSwitch for AtomicKillSwitch {
     }
 
     fn engage(&self, reason: &str) {
+        self.state.engaged.store(true, Ordering::SeqCst);
+        self.state.abort_epoch.fetch_add(1, Ordering::SeqCst);
         {
             let mut slot = self
                 .state
@@ -66,8 +71,6 @@ impl KillSwitch for AtomicKillSwitch {
                 slot.replace(reason.to_string());
             }
         }
-        self.state.engagements.fetch_add(1, Ordering::SeqCst);
-        self.state.engaged.store(true, Ordering::SeqCst);
     }
 
     fn reset(&self) {
@@ -146,4 +149,14 @@ mod tests {
         let app = KeyChord::parse("command+shift+l").expect("app shortcut");
         assert_ne!(chord, app);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn reset_does_not_revive_inflight_input() {
+    let switch = AtomicKillSwitch::new();
+    let epoch = switch.engagements();
+    switch.engage("stop");
+    switch.reset();
+    assert!(switch.aborted(epoch));
 }

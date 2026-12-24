@@ -1,19 +1,19 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use lattice_agent::tools::pointer::{self, PointerActuator};
-use lattice_agent::tools::{desktop, native_readonly};
 use lattice_auth::AuthState;
 use lattice_base::pyjson::OrderedMap;
+use lattice_harness_api::actionable::{ActionCode, ActionableError};
 use serde_json::{json, Value};
 
-use lattice_auth::http_reply::{detail, json_ok, missing_fields, parse_json_object};
+use lattice_auth::http_reply::{json_ok, missing_fields, parse_json_object};
 
 pub const MOUNTED: &[(&str, &str)] = &[
     ("GET", "/tools/chrome_status"),
@@ -83,14 +83,6 @@ fn wrapped(state: &ComputerUseState, result: Value) -> OrderedMap {
     map
 }
 
-fn chrome_result() -> Value {
-    json!({
-        "status": "requires_desktop_bridge",
-        "available_in_codex": true,
-        "note": "Chrome and Mac UI control require the Codex desktop Computer Use/Chrome bridge, not a headless FastAPI worker.",
-    })
-}
-
 fn pointer_status(state: &ComputerUseState) -> Value {
     match &state.pointer {
         Some(actuator) => actuator.status(),
@@ -105,7 +97,7 @@ async fn chrome_status(State(state): State<ComputerUseState>, headers: HeaderMap
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    json_ok(wrapped(&state, chrome_result()))
+    super::unsupported("Chrome automation")
 }
 
 async fn computer_use_status(
@@ -140,22 +132,12 @@ async fn cu_open_app(
     if let Err(refusal) = state.auth.require_user(&headers) {
         return refusal;
     }
-    let object = if body.is_empty() {
-        serde_json::Map::new()
-    } else {
-        match parse_json_object(&body) {
-            Ok(v) => v,
-            Err(refusal) => return refusal,
+    if !body.is_empty() {
+        if let Err(r) = parse_json_object(&body) {
+            return r;
         }
-    };
-    let app = object
-        .get("app")
-        .and_then(Value::as_str)
-        .unwrap_or("Google Chrome");
-    if state.pointer.is_none() {
-        return json_ok(wrapped(&state, json!({"action": "open_app", "app": app})));
     }
-    dispatch(&state, "computer_open_app", json!({"app": app})).await
+    super::unsupported("Desktop application launching")
 }
 
 async fn cu_open_url(
@@ -166,13 +148,7 @@ async fn cu_open_url(
     if let Err(refusal) = require_after_validation(&state, &headers, &body, &["url"]) {
         return refusal;
     }
-    let object = parse_json_object(&body).unwrap_or_default();
-    let url = object.get("url").and_then(Value::as_str).unwrap_or("");
-    let app = object
-        .get("app")
-        .and_then(Value::as_str)
-        .unwrap_or("Google Chrome");
-    dispatch(&state, "computer_open_url", json!({"url": url, "app": app})).await
+    super::unsupported("Browser URL launching")
 }
 
 async fn cu_click(
@@ -307,36 +283,7 @@ async fn cu_agent(
     if !object.contains_key("task") {
         return missing_fields(&object, &["task"]);
     }
-    let task = object.get("task").and_then(Value::as_str).unwrap_or("");
-    let task_lower = task.to_lowercase();
-    let chrome = task_lower.contains("chrome") || task_lower.contains("크롬");
-    let open = ["open", "열", "켜", "실행", "띄"]
-        .iter()
-        .any(|w| task_lower.contains(w));
-    if chrome && open {
-        let frame = sse_named("start", &json!({"task": task, "max_steps": 1}));
-        let action = sse_named(
-            "action",
-            &json!({"step": 1, "action": "computer_open_app", "args": {"app": "Google Chrome"}}),
-        );
-        let result = json!({"action": "open_app", "app": "Google Chrome"});
-        let result_frame = sse_named(
-            "result",
-            &json!({"step": 1, "action": "computer_open_app", "result": result}),
-        );
-        let final_frame = sse_named(
-            "final",
-            &json!({
-                "message": "Google Chrome을 열었습니다.",
-                "steps": [{"step": 1, "action": "computer_open_app", "result": result}],
-            }),
-        );
-        return sse_response(format!("{frame}{action}{result_frame}{final_frame}"));
-    }
-    if !state.model_loaded {
-        return sse_response(sse_named("error", &json!({"error": "No model loaded."})));
-    }
-    sse_response(sse_named("error", &json!({"error": "No model loaded."})))
+    super::unsupported("Computer and browser automation")
 }
 
 fn require_after_validation(
@@ -357,52 +304,40 @@ fn require_after_validation(
     state.auth.require_user(headers).map(|_| ())
 }
 
-async fn native(
-    state: &ComputerUseState,
-    tool: &str,
-    args: &serde_json::Map<String, Value>,
-) -> Result<Value, String> {
-    let outcome = match tool {
-        "computer_screenshot" => native_readonly::computer_screenshot().await,
-        "computer_open_app" => desktop::computer_open_app(args).await,
-        "computer_open_url" => desktop::computer_open_url(args).await,
-        _ if native_readonly::bridge_configured() => {
-            native_readonly::bridge_act(native_readonly::pointer_payload(tool, args)).await
-        }
-        _ => pointer::pointer_tool(state.pointer.as_ref(), tool, args).await,
-    };
-    outcome.map_err(|error| error.message)
+fn unavailable() -> Response {
+    use axum::response::IntoResponse;
+    let mut error = ActionableError::new(ActionCode::BackendOffline);
+    error.action_target = None;
+    error.message = "Desktop control is unavailable.".into();
+    error.remediation_steps = vec!["Check the native actuator and desktop permissions.".into()];
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        axum::Json(json!({"status":"error","error":error})),
+    )
+        .into_response()
 }
 
 async fn dispatch(state: &ComputerUseState, tool: &str, args: Value) -> Response {
-    let args = args.as_object().cloned().unwrap_or_default();
-    if state.pointer.is_some() {
-        return match native(state, tool, &args).await {
-            Ok(result) if tool == "computer_screenshot" => json_ok(result),
-            Ok(result) => json_ok(wrapped(state, result)),
-            Err(error) => detail(StatusCode::BAD_REQUEST, &error),
-        };
+    let Some(pointer) = state
+        .pointer
+        .as_ref()
+        .filter(|p| p.status()["available"] == true)
+    else {
+        return unavailable();
+    };
+    let outcome = if tool == "computer_screenshot" {
+        pointer.screenshot().await
+    } else {
+        pointer::pointer_tool(
+            state.pointer.as_ref(),
+            tool,
+            &args.as_object().cloned().unwrap_or_default(),
+        )
+        .await
+    };
+    match outcome {
+        Ok(result) if tool == "computer_screenshot" => json_ok(result),
+        Ok(result) => json_ok(wrapped(state, result)),
+        Err(_) => unavailable(),
     }
-    if tool == "computer_screenshot" {
-        return detail(StatusCode::BAD_REQUEST, pointer::NO_POINTER_CONTROL);
-    }
-    json_ok(wrapped(
-        state,
-        json!({"action": tool, "args": Value::Object(args)}),
-    ))
-}
-
-fn sse_named(event: &str, data: &Value) -> String {
-    let payload = serde_json::to_string(data).unwrap_or_else(|_| "{}".into());
-    format!("event: {event}\ndata: {payload}\n\n")
-}
-
-fn sse_response(body: String) -> Response {
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")
-        .header(header::CACHE_CONTROL, "no-cache")
-        .header("x-accel-buffering", "no")
-        .body(Body::from(body))
-        .unwrap_or_else(|_| Response::new(Body::empty()))
 }

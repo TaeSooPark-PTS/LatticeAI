@@ -17,6 +17,7 @@ use crate::graph::{
 use crate::helpers::{assess_answer_grounding, detect_language, language_hint};
 use crate::history::json_body;
 use crate::intents::{persist_entry, HistoryMeta};
+use crate::publication::ContextDeps;
 use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
 use crate::stream::frame_channel;
@@ -24,6 +25,10 @@ use crate::worker::{ChatLayout, ChatWorker, FrameReader, LlmFrame};
 
 use super::abstain::{abstention_response, local_only_evidence_message};
 use super::answers::{document_response, hybrid_response, persist_answer, CloudRetrieval};
+use super::publish::{
+    revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
+    TurnAccess, TurnBarrier,
+};
 use super::retrieval::{prior_user_messages, retrieve_gated, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
 
@@ -32,6 +37,7 @@ pub(crate) async fn run_model_turn(
     state: ChatState,
     req: ChatRequest,
     edges: &mut Vec<Value>,
+    access: TurnAccess,
     model_id: String,
     effective_email: Option<String>,
     workspace_id: Option<String>,
@@ -78,6 +84,16 @@ pub(crate) async fn run_model_turn(
     let viewer = effective_email
         .as_deref()
         .and_then(|email| state.auth.graph_viewer(email));
+    let allowed = match workspace_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
+        None => viewer.as_deref().map(|v| {
+            lattice_knowledge::with_viewer(
+                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
+                Some(v),
+            )
+        }),
+    };
+    let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
     let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);
     let mut context_request = lattice_search::ContextRequest {
@@ -114,6 +130,7 @@ pub(crate) async fn run_model_turn(
                     .unwrap_or_default();
             }
         }
+        deps.track_all(&found.payload);
         diversity = found.diversity;
         context_request.knowledge_limit = found
             .payload
@@ -167,6 +184,9 @@ pub(crate) async fn run_model_turn(
             now_secs(),
         )
     };
+    if let Some(retrieval) = prepared.retrieval.as_ref() {
+        deps.track_all(retrieval);
+    }
     prompt_context = prepared.context.clone();
     if let Some(image) = req.image_data.as_deref() {
         let screenshot = documents::screenshot_context(image);
@@ -201,15 +221,6 @@ pub(crate) async fn run_model_turn(
         }
     }
 
-    let allowed = match workspace_id.as_deref().filter(|id| !id.is_empty()) {
-        Some(id) => lattice_knowledge::workspace_scope(Some(id), viewer.as_deref()),
-        None => viewer.as_deref().map(|v| {
-            lattice_knowledge::with_viewer(
-                BTreeSet::from([lattice_knowledge::DEFAULT_WORKSPACE_ID.to_string()]),
-                Some(v),
-            )
-        }),
-    };
     let conn = state.read_conn();
     let mut trace_seed = build_graph_trace(
         conn.as_ref(),
@@ -218,6 +229,9 @@ pub(crate) async fn run_model_turn(
         TRACE_LIMIT,
         allowed.as_ref(),
     );
+    for key in ["graph_nodes", "source_files"] {
+        deps.track_all(&trace_seed[key]);
+    }
     if let Some(trace) = context_trace {
         if let Some(object) = trace_seed.as_object_mut() {
             object.insert("context_assembly".into(), trace);
@@ -279,19 +293,35 @@ pub(crate) async fn run_model_turn(
         .await;
     }
 
-    if let Some(response) = document_response(
-        &state,
-        &req,
-        &prepared,
-        &model_id,
-        effective_email.as_deref(),
-        workspace_id.as_deref(),
-        &meta,
-        &trace_seed,
-    )
-    .await
-    {
-        return response;
+    let mut barrier = match TurnBarrier::new(&state, access.clone(), deps) {
+        Ok(barrier) => barrier,
+        Err(reason) => {
+            persist_answer(
+                &state,
+                &req,
+                &revoked_answer(""),
+                &revoked_trace(reason),
+                effective_email.as_deref(),
+                workspace_id.as_deref(),
+                &meta,
+            )
+            .await;
+            return revoked_response(reason);
+        }
+    };
+    if prepared.is_document && state.config.enable_graph() {
+        return document_response(
+            &state,
+            &req,
+            &prepared,
+            barrier,
+            &model_id,
+            effective_email.as_deref(),
+            workspace_id.as_deref(),
+            &meta,
+            &trace_seed,
+        )
+        .await;
     }
 
     let mode = request_network_mode(
@@ -323,6 +353,7 @@ pub(crate) async fn run_model_turn(
                         &req,
                         mode,
                         provider,
+                        &access,
                         reason,
                         effective_email.as_deref(),
                         workspace_id.as_deref(),
@@ -399,9 +430,26 @@ pub(crate) async fn run_model_turn(
     };
 
     if req.stream {
+        let evidence = if grounding_required {
+            NumericEvidence::required(
+                [req.message.as_str(), stream_context.as_str()]
+                    .into_iter()
+                    .chain(
+                        history
+                            .iter()
+                            .flatten()
+                            .map(|message| message.content.as_str()),
+                    ),
+            )
+        } else {
+            NumericEvidence::default()
+        };
         return stream_model_turn(
             state,
             req,
+            barrier,
+            mode == NetworkMode::LocalOnly,
+            evidence,
             model_id,
             stream_context,
             trace_seed,
@@ -432,6 +480,19 @@ pub(crate) async fn run_model_turn(
         layout,
     )
     .await;
+    if let Err(reason) = barrier.check() {
+        persist_answer(
+            &state,
+            &req,
+            &revoked_answer(""),
+            &revoked_trace(reason),
+            effective_email.as_deref(),
+            workspace_id.as_deref(),
+            &meta,
+        )
+        .await;
+        return revoked_response(reason);
+    }
     let mut persisted = answer.clone();
     if let Some(error) = stream_error.as_ref() {
         persisted = if persisted.is_empty() {
@@ -470,6 +531,9 @@ pub(crate) async fn run_model_turn(
 pub(crate) fn stream_model_turn(
     state: ChatState,
     req: ChatRequest,
+    mut barrier: TurnBarrier,
+    local_only: bool,
+    evidence: NumericEvidence,
     model_id: String,
     context: String,
     mut trace_seed: Value,
@@ -483,7 +547,14 @@ pub(crate) fn stream_model_turn(
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
     lattice_base::resource::tasks::spawn("chat.model_turn", async move {
-        let mut full = String::new();
+        let mode = barrier.mode(local_only);
+        let mut publisher = Publisher::new(&sink, &mut barrier, mode, evidence, |text| {
+            let mut payload = OrderedMap::new();
+            payload.insert("chunk", json!(text));
+            payload.insert("model", json!(model_id));
+            serde_json::to_value(payload).unwrap_or(Value::Null)
+        });
+        let mut stopped = None;
         let mut stream_error = None;
         if let Some(worker) = state
             .worker_for(effective_email.as_deref(), workspace_id.as_deref())
@@ -509,7 +580,7 @@ pub(crate) fn stream_model_turn(
             match upstream {
                 Ok(mut upstream) => {
                     let mut reader = FrameReader::new();
-                    loop {
+                    'model: loop {
                         let chunk = tokio::select! {
                             biased;
                             _ = sink.closed() => return,
@@ -526,20 +597,16 @@ pub(crate) fn stream_model_turn(
                         for frame in reader.push(&chunk) {
                             match frame {
                                 LlmFrame::Text(text) => {
-                                    full.push_str(&text);
-                                    let mut payload = OrderedMap::new();
-                                    payload.insert("chunk", json!(text));
-                                    payload.insert("model", json!(model_id));
-                                    if !sink
-                                        .send(data_frame(
-                                            &serde_json::to_value(payload).unwrap_or(Value::Null),
-                                        ))
-                                        .await
-                                    {
-                                        return;
+                                    if let Err(reason) = publisher.push(&text).await {
+                                        stopped = Some(reason);
+                                        break 'model;
                                     }
                                 }
                                 LlmFrame::Error(error) => {
+                                    if let Err(reason) = publisher.finish().await {
+                                        stopped = Some(reason);
+                                        break 'model;
+                                    }
                                     stream_error = Some(error.clone());
                                     let mut payload = OrderedMap::new();
                                     payload.insert("error", json!(error));
@@ -554,16 +621,13 @@ pub(crate) fn stream_model_turn(
                             }
                         }
                     }
-                    if let Some(LlmFrame::Text(text)) = reader.finish() {
-                        full.push_str(&text);
-                        let mut payload = OrderedMap::new();
-                        payload.insert("chunk", json!(text));
-                        payload.insert("model", json!(model_id));
-                        let _ = sink
-                            .send(data_frame(
-                                &serde_json::to_value(payload).unwrap_or(Value::Null),
-                            ))
-                            .await;
+                    if stopped.is_none() {
+                        if let Some(LlmFrame::Text(text)) = reader.finish() {
+                            stopped = publisher.push(&text).await.err();
+                        }
+                    }
+                    if stopped.is_none() {
+                        stopped = publisher.finish().await.err();
                     }
                 }
                 Err(error) => {
@@ -582,6 +646,35 @@ pub(crate) fn stream_model_turn(
             stream_error = Some("no worker".into());
         }
 
+        if stopped.is_none() {
+            stopped = publisher.confirm().await.err();
+        }
+        let meta = HistoryMeta {
+            email: hist_email.as_deref(),
+            nickname: hist_nick.as_deref(),
+            source: req.source.as_deref().or(Some("web")),
+            conversation_id: req.conversation_id.as_deref(),
+            workspace_id: workspace_id.as_deref(),
+        };
+        match stopped {
+            Some(Stopped::Disconnected) => return,
+            Some(Stopped::Revoked(reason)) => {
+                persist_answer(
+                    &state,
+                    &req,
+                    &revoked_answer(publisher.published()),
+                    &revoked_trace(reason),
+                    effective_email.as_deref(),
+                    workspace_id.as_deref(),
+                    &meta,
+                )
+                .await;
+                let _ = sink.send(DONE).await;
+                return;
+            }
+            None => {}
+        }
+        let full = publisher.published().to_string();
         let mut persisted = full.clone();
         if let Some(error) = stream_error.as_ref() {
             persisted = if persisted.is_empty() {
@@ -594,13 +687,6 @@ pub(crate) fn stream_model_turn(
         if let Some(object) = trace_seed.as_object_mut() {
             object.insert("grounding".into(), grounding.clone());
         }
-        let meta = HistoryMeta {
-            email: hist_email.as_deref(),
-            nickname: hist_nick.as_deref(),
-            source: req.source.as_deref().or(Some("web")),
-            conversation_id: req.conversation_id.as_deref(),
-            workspace_id: workspace_id.as_deref(),
-        };
         let record = persist_answer(
             &state,
             &req,
@@ -620,13 +706,14 @@ pub(crate) fn stream_model_turn(
         }
         trailer.insert("context_quality", context_quality);
         trailer.insert("grounding", grounding);
+        if publisher.withheld() > 0 {
+            trailer.insert("withheld_claims", json!(publisher.withheld()));
+        }
         if let Some(error) = stream_error {
             trailer.insert("error", json!(error));
         }
-        let _ = sink
-            .send(data_frame(
-                &serde_json::to_value(trailer).unwrap_or(Value::Null),
-            ))
+        publisher
+            .send(&serde_json::to_value(trailer).unwrap_or(Value::Null))
             .await;
         let _ = sink.send(DONE).await;
     });

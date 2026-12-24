@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use lattice_harness_api::computer::{
     CaptureRequest, ComputerStep, ComputerStepReport, InputEvent, InputInjector, InspectRequest,
-    KillSwitch, PostCondition, ScreenCapturer, UiInspector, UiSnapshot,
+    KillSwitch, LogicalPoint, PostCondition, ScreenCapturer, UiInspector, UiSnapshot,
 };
 use lattice_harness_api::eval::TrajectoryEvent;
 use lattice_harness_api::ids::HandleId;
@@ -15,11 +15,13 @@ use serde_json::Value;
 
 use crate::runtime::TrajectoryRecorder;
 
-const INSPECT_ELEMENTS: usize = 200;
+const INSPECT_ELEMENTS: usize = 64;
 const INSPECT_DEPTH: u32 = 12;
 const POST_CAPTURE_EDGE_PX: u32 = 512;
 
+type WindowOwner = dyn Fn(LogicalPoint) -> Option<String> + Send + Sync;
 pub struct ComputerUseDriver {
+    owner: Arc<WindowOwner>,
     inspector: Arc<dyn UiInspector>,
     injector: Arc<dyn InputInjector>,
     capturer: Option<Arc<dyn ScreenCapturer>>,
@@ -60,6 +62,7 @@ impl ComputerUseDriver {
         autonomy: AutonomyMode,
     ) -> Self {
         Self {
+            owner: Arc::new(|_| None),
             inspector,
             injector,
             capturer: None,
@@ -67,10 +70,27 @@ impl ComputerUseDriver {
             kill_switch,
             recorder,
             autonomy,
-            poll_interval_ms: 100,
+            poll_interval_ms: 32,
         }
     }
 
+    pub fn with_window_owner(
+        mut self,
+        owner: impl Fn(LogicalPoint) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.owner = Arc::new(owner);
+        self
+    }
+    fn owns_target(&self, app: &str, event: &InputEvent) -> bool {
+        let owns = |point| (self.owner)(point).as_deref() == Some(app);
+        match event {
+            InputEvent::Click { at, .. }
+            | InputEvent::Scroll { at, .. }
+            | InputEvent::Move { to: at } => owns(*at),
+            InputEvent::Drag { from, to } => owns(*from) && owns(*to),
+            InputEvent::Type { .. } | InputEvent::Key { .. } | InputEvent::AxAction { .. } => true,
+        }
+    }
     pub fn with_capturer(mut self, capturer: Arc<dyn ScreenCapturer>) -> Self {
         self.capturer = Some(capturer);
         self
@@ -94,20 +114,28 @@ impl ComputerUseDriver {
                 };
                 let secure = match focused {
                     Some(element) => element.secure,
-                    None => snapshot
-                        .elements
-                        .iter()
-                        .any(|element| element.focused && element.secure),
+                    None => true,
                 };
                 secure.then_some(SensitiveSurface::SecureTextField)
             }
             InputEvent::AxAction { element_id, .. } => snapshot
                 .elements
                 .iter()
-                .find(|element| &element.id == element_id)
-                .filter(|element| element.secure)
-                .map(|_| SensitiveSurface::SecureTextField),
-            _ => None,
+                .find(|e| &e.id == element_id)
+                .is_none_or(|e| e.secure)
+                .then_some(SensitiveSurface::SecureTextField),
+            InputEvent::Click { at, .. }
+            | InputEvent::Scroll { at, .. }
+            | InputEvent::Move { to: at } => snapshot
+                .elements
+                .iter()
+                .any(|e| e.secure && e.frame.contains(*at))
+                .then_some(SensitiveSurface::SecureTextField),
+            InputEvent::Drag { from, to } => snapshot
+                .elements
+                .iter()
+                .any(|e| e.secure && (e.frame.contains(*from) || e.frame.contains(*to)))
+                .then_some(SensitiveSurface::SecureTextField),
         }
     }
 
@@ -131,7 +159,7 @@ impl ComputerUseDriver {
 
     async fn post_holds(&self, post: &PostCondition, baseline: Option<&HandleId>) -> bool {
         match post {
-            PostCondition::Unchecked => true,
+            PostCondition::Unchecked => false,
             PostCondition::ScreenChanged { region } => {
                 let (Some(capturer), Some(previous)) = (&self.capturer, baseline) else {
                     return false;
@@ -148,7 +176,23 @@ impl ComputerUseDriver {
                 matches!(captured, Ok(result) if !result.unchanged)
             }
             other => {
-                let Ok(snapshot) = self.inspector.inspect(inspect_request()).await else {
+                let mut request = inspect_request();
+                match other {
+                    PostCondition::ElementExists { role, .. } => request.roles.push(role.clone()),
+                    PostCondition::ElementValue { element_id, equals } => {
+                        return self
+                            .inspector
+                            .focused_element()
+                            .await
+                            .ok()
+                            .flatten()
+                            .is_some_and(|e| {
+                                !e.secure && e.id == *element_id && e.value.as_ref() == Some(equals)
+                            })
+                    }
+                    _ => request.max_elements = 1,
+                }
+                let Ok(snapshot) = self.inspector.inspect(request).await else {
                     return false;
                 };
                 match other {
@@ -157,12 +201,7 @@ impl ComputerUseDriver {
                             &element.role == role && element.label.contains(label.as_str())
                         })
                     }
-                    PostCondition::ElementValue { element_id, equals } => {
-                        snapshot.elements.iter().any(|element| {
-                            &element.id == element_id
-                                && element.value.as_deref() == Some(equals.as_str())
-                        })
-                    }
+                    PostCondition::ElementValue { .. } => false,
                     PostCondition::WindowTitleContains { text } => {
                         snapshot.window_title.contains(text.as_str())
                     }
@@ -181,16 +220,28 @@ impl ComputerUseDriver {
         baseline: Option<&HandleId>,
         timeout_ms: u64,
     ) -> bool {
-        let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
-        loop {
-            if self.post_holds(post, baseline).await {
-                return true;
-            }
-            if Instant::now() >= deadline || self.kill_switch.engaged() {
-                return false;
-            }
-            tokio::time::sleep(Duration::from_millis(self.poll_interval_ms)).await;
+        if matches!(post, PostCondition::Unchecked) {
+            return false;
         }
+        tokio::time::timeout(Duration::from_millis(timeout_ms.clamp(1, 2000)), async {
+            for delay in [0, self.poll_interval_ms, 64, 128, 256] {
+                if delay > 0 {
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                }
+                if self.kill_switch.engaged() {
+                    return false;
+                }
+                if self.post_holds(post, baseline).await {
+                    return true;
+                }
+                if !matches!(post, PostCondition::ScreenChanged { .. }) {
+                    break;
+                }
+            }
+            false
+        })
+        .await
+        .unwrap_or(false)
     }
 
     async fn run_step(&self, step: &ComputerStep, started: Instant) -> ComputerStepReport {
@@ -204,6 +255,14 @@ impl ComputerUseDriver {
             }
         };
         let app = snapshot.app_bundle_id.clone();
+        if snapshot.truncated || app.trim().is_empty() {
+            return blocked(
+                step,
+                started,
+                &app,
+                "denied: incomplete AX inspection".into(),
+            );
+        }
         let target = self.sensitive_target(&step.event, &snapshot).await;
         let request = ActionRequest {
             actor: ProcessRole::ComputerUseAgent,
@@ -238,8 +297,24 @@ impl ComputerUseDriver {
             }
         }
         let baseline = self.baseline(&step.post).await;
+        if matches!(step.post, PostCondition::ScreenChanged { .. }) && baseline.is_none() {
+            return blocked(
+                step,
+                started,
+                &app,
+                "verification baseline unavailable".into(),
+            );
+        }
         if self.kill_switch.engaged() {
             return blocked(step, started, &app, "kill switch engaged".to_string());
+        }
+        if !self.owns_target(&app, &step.event) {
+            return blocked(
+                step,
+                started,
+                &app,
+                "denied: unknown or mismatched topmost window owner".into(),
+            );
         }
         if let Err(error) = self
             .injector

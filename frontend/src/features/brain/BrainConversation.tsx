@@ -176,7 +176,7 @@ export function BrainConversation({
   );
 
   const feedbackNotice = memoryFeedback ? (
-    <div className="brain-save-feedback" role="status">
+    <div className="brain-save-feedback" role="status" aria-live="polite">
       <DatabaseZap className="h-3.5 w-3.5" aria-hidden="true" />
       <span>{memoryFeedback}</span>
       {feedbackRecallable ? <small>{t(language, "brain.saved.detail")}</small> : null}
@@ -233,7 +233,7 @@ export function BrainConversation({
                 onExploreBrain={onExploreBrain}
               />
 
-              <div ref={streamRef} className="brain-stream">
+              <div ref={streamRef} className="brain-stream" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions text">
                 {messages.map((message, index) => {
                   const messageId = `brain-msg-${index}`;
                   const proof = message.role === "assistant" ? message.proof : undefined;
@@ -533,7 +533,7 @@ function AgentStateNote({ language, state }: { language: Language; state: string
   return (
     <p
       className={`brain-agent-state-note ${state === "FAILED" ? "is-failed" : "is-review"}`}
-      role="alert"
+      role="alert" aria-live="assertive"
       data-testid="agent-state-note"
     >
       {t(language, key)}

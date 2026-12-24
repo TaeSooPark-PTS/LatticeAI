@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::location::ExecutionLocation;
 use lattice_harness_api::security::{
     ActionKind, ActionRequest, AutonomyMode, Capability, NetworkPolicy, PolicyDecision,
     PolicyEngine, PrivilegeManifest, ProcessRole, RiskLevel, TccPermission,
@@ -261,12 +262,35 @@ fn approve(rule: &str, reason: impl Into<String>) -> PolicyDecision {
 pub struct DefaultPolicyEngine {
     config: PolicyConfig,
     manifests: BTreeMap<ProcessRole, PrivilegeManifest>,
+    model_locations: BTreeMap<String, ExecutionLocation>,
 }
 
 impl DefaultPolicyEngine {
     pub fn new(config: PolicyConfig) -> Self {
         let manifests = default_manifests(&config);
-        Self { config, manifests }
+        Self {
+            config,
+            manifests,
+            model_locations: BTreeMap::new(),
+        }
+    }
+
+    /// Declares where a model executes. A declaration always overrides its identifier.
+    #[must_use]
+    pub fn with_model_location(
+        mut self,
+        model: impl Into<String>,
+        location: ExecutionLocation,
+    ) -> Self {
+        self.model_locations.insert(model.into(), location);
+        self
+    }
+
+    pub fn model_location(&self, model: &str) -> ExecutionLocation {
+        self.model_locations
+            .get(model)
+            .copied()
+            .unwrap_or_else(|| ExecutionLocation::from_model_id(model))
     }
 
     pub fn config(&self) -> &PolicyConfig {
@@ -536,7 +560,7 @@ impl PolicyEngine for DefaultPolicyEngine {
             ActionKind::LocalInference { model, modality } => {
                 if !manifest.allows(Capability::ModelInference) {
                     deny("capability", "actor may not run model inference")
-                } else if !model.starts_with("onnx") {
+                } else if !self.model_location(model).is_local() {
                     deny(
                         "local_inference",
                         format!(
@@ -639,6 +663,32 @@ mod tests {
             ask(ProcessRole::Orchestrator, AutonomyMode::Bypass, remote).label(),
             "deny"
         );
+    }
+
+    #[test]
+    fn a_spoofed_or_redeclared_model_is_not_local() {
+        let request = |model: &str| {
+            ActionRequest::new(
+                ProcessRole::Orchestrator,
+                AutonomyMode::Bypass,
+                ActionKind::LocalInference {
+                    model: model.into(),
+                    modality: lattice_harness_api::modality::Modality::ImageCaption,
+                },
+            )
+        };
+        for model in ["onnx-cloud-evil", "onnx-cloud-evil:vit", "onnx://evil/vit"] {
+            assert_eq!(
+                engine().evaluate(&request(model)).label(),
+                "deny",
+                "{model}"
+            );
+        }
+        let declared = engine()
+            .with_model_location("onnx:mesh", ExecutionLocation::LanMesh)
+            .with_model_location("house-model", ExecutionLocation::LocalOnly);
+        assert_eq!(declared.evaluate(&request("onnx:mesh")).label(), "deny");
+        assert!(declared.evaluate(&request("house-model")).is_allowed());
     }
 
     #[test]

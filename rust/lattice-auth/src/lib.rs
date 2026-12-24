@@ -2,6 +2,8 @@
 
 pub mod atomic;
 pub mod audit;
+pub mod audit_chain;
+pub mod audit_sink;
 pub mod audit_sqlite;
 pub mod body;
 pub mod clock;
@@ -27,8 +29,11 @@ pub mod scope;
 pub mod sessions;
 pub mod setcookie;
 pub mod state;
+pub mod trust;
 pub mod users;
 
+pub use audit_chain::{AuditChainBreak, AuditChainReport};
+pub use audit_sink::{AuditReceipt, AuditRisk, AuditSinkError, QueuedAuditSink};
 pub use clock::Clock;
 pub use config::{AuthConfig, SsoSettings};
 pub use cookies::SESSION_COOKIE_NAME;
@@ -41,6 +46,7 @@ pub use enterprise::{
     ScimPolicyError, ScimProvisionResult, ScimUserProvision, TenantError, TENANT_HEADER,
 };
 pub use extract::{AdminUser, ClientIp, CurrentUser, RequestedWorkspace};
+pub use governance::location::ExecutionLocation;
 pub use install_token::{InstallToken, LocalTokenPolicy};
 pub use middleware::csrf_guard;
 pub use password::{hash_password, stored_is_hashed, verify_password, PasswordError};
@@ -53,4 +59,5 @@ pub use scope::{
 };
 pub use sessions::SessionStore;
 pub use state::{peer_of, AuthState, Identity, InviteGate, PeerAddr};
+pub use trust::TrustLabel;
 pub use users::{normalize_email, stable_user_id, UserStore, Users};

@@ -53,7 +53,15 @@ extern "C" fn on_event(
     }
     if kind == ffi::EVENT_KEY_DOWN && !event.is_null() {
         // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
-        let code = unsafe { ffi::CGEventGetIntegerValueField(event, ffi::FIELD_KEYBOARD_KEYCODE) };
+        let (code, marker) = unsafe {
+            (
+                ffi::CGEventGetIntegerValueField(event, ffi::FIELD_KEYBOARD_KEYCODE),
+                ffi::CGEventGetIntegerValueField(event, ffi::SOURCE_USER_DATA),
+            )
+        };
+        if marker == ffi::SYNTHETIC_MARKER {
+            return event;
+        }
         // SAFETY: `event` was checked non-null and is borrowed for the duration of the callback.
         let flags = unsafe { ffi::CGEventGetFlags(event) };
         context.switch.on_key(&context.chord, code as u16, flags);

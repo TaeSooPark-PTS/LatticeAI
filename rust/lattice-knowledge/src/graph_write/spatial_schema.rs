@@ -1,4 +1,4 @@
-use lattice_base::{runtime::sha256_bytes, store::CoreError};
+use lattice_base::store::CoreError;
 use rusqlite::{Connection, Transaction};
 
 pub fn ensure_spatial_schema(tx: &Transaction<'_>) -> Result<(), CoreError> {
@@ -31,53 +31,18 @@ pub fn ensure_spatial_schema(tx: &Transaction<'_>) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn append_rows(conn: &Connection, sql: &str, buf: &mut Vec<u8>) {
-    let Ok(mut stmt) = conn.prepare(sql) else {
-        return;
-    };
-    let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
-        return;
-    };
-    for line in rows.flatten() {
-        buf.extend_from_slice(line.as_bytes());
-        buf.push(b'\n');
-    }
-}
-
+/// Reads an opaque revision that changes with every graph commit, in constant time.
+///
+/// It is derived from the store lineage and the last `graph_outbox` sequence, so a restored
+/// store never repeats a revision it handed out before. Compare revisions for equality only.
 pub fn graph_revision(conn: &Connection) -> i64 {
-    let mut buf = Vec::new();
-    let stored = conn
-        .query_row(
-            "SELECT value FROM kg_meta WHERE key='graph_revision'",
-            [],
-            |r| r.get::<_, String>(0),
-        )
-        .unwrap_or_default();
-    buf.extend_from_slice(stored.as_bytes());
-    buf.push(b'|');
-    append_rows(
-        conn,
-        "SELECT id||'|'||title||'|'||COALESCE(summary,'')||'|'||updated_at FROM nodes ORDER BY id",
-        &mut buf,
-    );
-    buf.push(b'|');
-    append_rows(
-        conn,
-        "SELECT id||'|'||from_node||'|'||to_node||'|'||type||'|'||weight FROM edges ORDER BY id",
-        &mut buf,
-    );
-    buf.push(b'|');
-    append_rows(
-        conn,
-        "SELECT id||'|'||label||'|'||COALESCE(summary,'')||'|'||COALESCE(superseded_by,'')||'|'||updated_at FROM nodes_v2 ORDER BY id",
-        &mut buf,
-    );
-    buf.push(b'|');
-    append_rows(
-        conn,
-        "SELECT id||'|'||source||'|'||target||'|'||type||'|'||weight||'|'||COALESCE(superseded_by,'') FROM edges_v2 ORDER BY id",
-        &mut buf,
-    );
-    let hex = sha256_bytes(&buf);
-    u64::from_str_radix(&hex[..15], 16).unwrap_or_default() as i64
+    match super::outbox::read_epoch(conn) {
+        Ok(Some(epoch)) => {
+            let [a, b, c, d, e, f, g, h, ..] = epoch.lineage;
+            let base = i64::from_be_bytes([a, b, c, d, e, f, g, h]);
+            let seq = i64::try_from(epoch.seq).unwrap_or(i64::MAX);
+            base.wrapping_add(seq) & i64::MAX
+        }
+        _ => 0,
+    }
 }

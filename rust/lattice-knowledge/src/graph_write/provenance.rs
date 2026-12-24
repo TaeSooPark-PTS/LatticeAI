@@ -73,12 +73,15 @@ impl GraphWriter {
             record.pipeline,
         );
         let prov_id = format!("prov:{}", &sha256_text(&basis)[..24]);
-        self.store.with_write_txn(|txn| {
-            txn.prepare_cached("INSERT OR REPLACE INTO ingestion_provenance( \
+        self.write_txn(|txn| {
+            txn.prepare_cached("INSERT INTO ingestion_provenance( \
                    id, node_id, source_type, source_uri, content_hash, title, pipeline, \
                    owner, workspace_id, captured_at, modified_at, embedded, linked, \
                    duplicate, agent_used, chunk_count, permissions_json, metadata_json, created_at) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?.execute(rusqlite::params![
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(id) DO UPDATE SET node_id = excluded.node_id, source_type = excluded.source_type, source_uri = excluded.source_uri, content_hash = excluded.content_hash, title = excluded.title, pipeline = excluded.pipeline, \
+           owner = excluded.owner, workspace_id = excluded.workspace_id, captured_at = excluded.captured_at, modified_at = excluded.modified_at, embedded = excluded.embedded, linked = excluded.linked, \
+           duplicate = excluded.duplicate, agent_used = excluded.agent_used, chunk_count = excluded.chunk_count, permissions_json = excluded.permissions_json, metadata_json = excluded.metadata_json, created_at = excluded.created_at")?.execute(rusqlite::params![
                     prov_id,
                     record.node_id,
                     record.source_type,
@@ -118,7 +121,7 @@ impl GraphWriter {
         }
         let uri = source_uri.to_string();
         let patch = patch.clone();
-        self.store.with_write_txn(move |txn| {
+        self.write_txn(move |txn| {
             let row: Option<(String, Option<String>)> = txn
                 .query_row(
                     "SELECT id, metadata_json FROM ingestion_provenance \
@@ -184,8 +187,9 @@ impl GraphWriter {
         }
 
         let now = self.clock.now_iso();
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             if request.mode == "replace" {
+                super::outbox::regenerate_lineage(txn)?;
                 super::chunk_parents::clear_chunk_parents(txn)?;
                 for table in [
                     "local_file_index",
@@ -274,10 +278,18 @@ impl GraphWriter {
                     continue;
                 };
                 txn.execute(
-                    "INSERT OR REPLACE INTO knowledge_sources( \
+                    "INSERT INTO knowledge_sources( \
                        id, root_path, os_type, drive_id, label, status, include_ocr, \
                        watch_enabled, consent_json, created_at, updated_at, last_scanned_at) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                     ON CONFLICT(id) DO UPDATE SET root_path = CASE WHEN EXISTS( \
+                         SELECT 1 FROM knowledge_sources AS other \
+                         WHERE other.root_path = excluded.root_path AND other.id <> excluded.id) \
+                       THEN knowledge_sources.root_path ELSE excluded.root_path END, \
+                       os_type = excluded.os_type, drive_id = excluded.drive_id, label = excluded.label, status = excluded.status, include_ocr = excluded.include_ocr, \
+                       watch_enabled = excluded.watch_enabled, consent_json = excluded.consent_json, created_at = excluded.created_at, updated_at = excluded.updated_at, last_scanned_at = excluded.last_scanned_at \
+                     ON CONFLICT(root_path) DO UPDATE SET os_type = excluded.os_type, drive_id = excluded.drive_id, label = excluded.label, status = excluded.status, \
+                       include_ocr = excluded.include_ocr, watch_enabled = excluded.watch_enabled, consent_json = excluded.consent_json, created_at = excluded.created_at, updated_at = excluded.updated_at, last_scanned_at = excluded.last_scanned_at",
                     rusqlite::params![
                         text_of(source, "id"),
                         text_of(source, "root_path"),
@@ -387,11 +399,14 @@ pub(super) fn insert_provenance_row(
     now: &str,
 ) -> Result<(), CoreError> {
     txn.execute(
-        "INSERT OR REPLACE INTO ingestion_provenance( \
+        "INSERT INTO ingestion_provenance( \
            id, node_id, source_type, source_uri, content_hash, title, pipeline, \
            owner, workspace_id, captured_at, modified_at, embedded, linked, \
            duplicate, agent_used, chunk_count, permissions_json, metadata_json, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(id) DO UPDATE SET node_id = excluded.node_id, source_type = excluded.source_type, source_uri = excluded.source_uri, content_hash = excluded.content_hash, title = excluded.title, pipeline = excluded.pipeline, \
+           owner = excluded.owner, workspace_id = excluded.workspace_id, captured_at = excluded.captured_at, modified_at = excluded.modified_at, embedded = excluded.embedded, linked = excluded.linked, \
+           duplicate = excluded.duplicate, agent_used = excluded.agent_used, chunk_count = excluded.chunk_count, permissions_json = excluded.permissions_json, metadata_json = excluded.metadata_json, created_at = excluded.created_at",
         rusqlite::params![
             text_of(record, "id"),
             text_of(record, "node_id"),

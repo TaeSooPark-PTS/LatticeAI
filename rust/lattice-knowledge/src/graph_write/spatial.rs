@@ -116,7 +116,7 @@ impl GraphWriter {
         patch: bool,
     ) -> Result<Value, CoreError> {
         let now = self.clock.now_iso();
-        self.store.with_write_txn(|tx| {
+        self.write_txn(|tx| {
             let sql = format!("{BOOKMARK} AND id=?3");
             let load = || {
                 tx.query_row(&sql, params![p.owner, p.workspace, id], bookmark)
@@ -172,7 +172,7 @@ impl GraphWriter {
     pub fn soft_delete_spatial_bookmark(&self, p: &Partition, id: &str) -> Result<bool, CoreError> {
         let sql = "UPDATE spatial_bookmarks SET deleted_at=?4,updated_at=?4
             WHERE owner=?1 AND workspace=?2 AND id=?3 AND deleted_at IS NULL";
-        self.store.with_write_txn(|tx| {
+        self.write_txn(|tx| {
             Ok(tx.execute(sql, params![p.owner, p.workspace, id, self.clock.now_iso()])? == 1)
         })
     }
@@ -192,7 +192,7 @@ impl GraphWriter {
         } else {
             "queued"
         };
-        self.store.with_write_txn(|tx| {
+        self.write_txn(|tx| {
             let count = tx.execute(
                 RECORD,
                 params![
@@ -293,7 +293,7 @@ impl GraphWriter {
             finished_at=CASE WHEN ?4 IN ('queued','running') THEN NULL ELSE ?11 END
             WHERE owner=?1 AND workspace=?2 AND id=?3 AND status IN ({allowed})"
         );
-        self.store.with_write_txn(|tx| {
+        self.write_txn(|tx| {
             let count = tx.execute(
                 &sql,
                 params![
@@ -318,13 +318,14 @@ impl GraphWriter {
         let sql = "UPDATE spatial_export_jobs SET status='failed',approval_token_hash=NULL,
             finished_at=?,error_json='{\"code\":\"interrupted\"}'
             WHERE status IN ('running','queued','waiting_approval')";
-        self.store
-            .with_write_txn(|tx| Ok(tx.execute(sql, [self.clock.now_iso()])?))
+        self.write_txn(|tx| Ok(tx.execute(sql, [self.clock.now_iso()])?))
     }
 
     pub fn restore_spatial_exports(conn: &mut Connection, dir: &Path) -> Result<(), CoreError> {
         let tx = conn.transaction()?;
+        super::outbox::regenerate_lineage(&tx)?;
         if !tx.table_exists(None, "spatial_export_jobs")? {
+            tx.commit()?;
             return Ok(());
         }
         let mut q =

@@ -20,6 +20,12 @@ pub fn block_reason_for_tool(
             "BLOCKED: destructive action '{name}' not permitted in agent mode."
         ));
     }
+    if crate::kernel::mode::requires_launch_approval(name) && !approved_by_human {
+        return Some(format!(
+            "BLOCKED: action '{name}' requires explicit approval (mode={}).",
+            mode.as_str()
+        ));
+    }
     if approved_by_human || governor_allows_additive {
         return None;
     }
@@ -50,6 +56,10 @@ pub fn non_auto_plan_steps(
     for step in steps {
         let name = step.action.as_str();
         if name.is_empty() {
+            continue;
+        }
+        if crate::kernel::mode::requires_launch_approval(name) {
+            non_auto.push(name.to_string());
             continue;
         }
         if mode == PermissionMode::Strict && governed_tools.iter().any(|tool| tool == name) {
@@ -363,5 +373,29 @@ mod tests {
             &["run_command".to_string()],
             true
         ));
+    }
+
+    #[test]
+    fn bypass_cannot_authorize_desktop_launch() {
+        for name in ["computer_open_app", "computer_open_url"] {
+            let policy = ToolPolicy {
+                auto_approve: true,
+                ..Default::default()
+            };
+            assert!(block_reason_for_tool(
+                PermissionMode::Bypass,
+                name,
+                &policy,
+                &Map::new(),
+                false,
+                true
+            )
+            .is_some());
+            assert!(crate::kernel::mode::plan_requires_approval(
+                PermissionMode::Bypass,
+                &[name.into()],
+                false
+            ));
+        }
     }
 }

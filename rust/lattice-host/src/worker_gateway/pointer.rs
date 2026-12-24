@@ -22,6 +22,9 @@ pub struct NativePointer {
     policy: Arc<dyn PolicyEngine>,
     kill_switch: AtomicKillSwitch,
     platform: OnceLock<ComputerUse>,
+    frames: OnceLock<Arc<lattice_computer::RegionCapturer>>,
+    hotkey: std::sync::Mutex<Option<lattice_computer::HotkeyGuard>>,
+    audit: OnceLock<Result<Arc<lattice_harness::memory::JsonlTrajectorySink>, String>>,
 }
 
 impl std::fmt::Debug for NativePointer {
@@ -45,11 +48,18 @@ impl NativePointer {
     }
 
     pub fn with_policy(data_dir: &Path, policy: Arc<dyn PolicyEngine>) -> Self {
+        let kill_switch = AtomicKillSwitch::new();
+        let hotkey = lattice_computer::register_kill_hotkey(&kill_switch, None)
+            .map_err(|e| tracing::warn!("kill hotkey unavailable: {e}"))
+            .ok();
         Self {
-            captures_dir: data_dir.join(CAPTURES_DIR),
+            hotkey: std::sync::Mutex::new(hotkey),
+            audit: OnceLock::new(),
+            captures_dir: data_dir.to_path_buf(),
             policy,
-            kill_switch: AtomicKillSwitch::new(),
+            kill_switch,
             platform: OnceLock::new(),
+            frames: OnceLock::new(),
         }
     }
 
@@ -62,9 +72,81 @@ impl NativePointer {
         &self.kill_switch
     }
 
+    async fn capture_window(&self) -> lattice_harness_api::HarnessResult<Value> {
+        use base64::Engine;
+        use lattice_harness_api::{
+            computer::{CaptureRequest, InspectRequest, ScreenCapturer},
+            security::{ActionKind, ActionRequest, PolicyDecision, ProcessRole},
+            HarnessError,
+        };
+        let epoch = self.kill_switch.engagements();
+        if self.kill_switch.aborted(epoch) {
+            return Err(HarnessError::denied("capture", "kill switch engaged"));
+        }
+        let snapshot = self
+            .platform()
+            .inspector
+            .inspect(InspectRequest {
+                app_bundle_id: None,
+                max_elements: 600,
+                max_depth: 24,
+                roles: vec![],
+            })
+            .await?;
+        let bundle = snapshot.app_bundle_id;
+        let decision = self.policy.evaluate(&ActionRequest {
+            actor: ProcessRole::ComputerUseAgent,
+            run_id: Some(RunId::new(POINTER_RUN_ID)),
+            autonomy: AutonomyMode::Strict,
+            kind: ActionKind::ScreenCapture {
+                app_bundle_id: bundle.clone(),
+                full_screen: false,
+            },
+            context: Value::Null,
+        });
+        if decision != PolicyDecision::Allow
+            || snapshot.truncated
+            || lattice_computer::capture::sensitive_app(&bundle)
+        {
+            return Err(HarnessError::denied(
+                "capture",
+                "incomplete inspection or policy refusal",
+            ));
+        }
+        let frames = self
+            .frames
+            .get()
+            .ok_or_else(|| HarnessError::unsupported("governed capture is unavailable"))?;
+        let result = frames
+            .capture(CaptureRequest {
+                app_bundle_id: Some(bundle),
+                region: None,
+                max_edge_px: 1440,
+                previous: None,
+                redact_secure: true,
+            })
+            .await?;
+        let handle = result
+            .handle
+            .ok_or_else(|| HarnessError::not_found("capture handle"))?;
+        let bytes = frames.png(&handle.id)?;
+        if self.kill_switch.aborted(epoch) {
+            return Err(HarnessError::denied("capture", "capture cancelled"));
+        }
+        Ok(
+            json!({"screenshot_b64":base64::engine::general_purpose::STANDARD.encode(&bytes),"bytes":bytes.len(),"format":"png","screen_width":result.pixel_width,"screen_height":result.pixel_height,"mode":"governed"}),
+        )
+    }
+
     fn platform(&self) -> &ComputerUse {
-        self.platform
-            .get_or_init(|| lattice_computer::platform(&self.captures_dir))
+        self.platform.get_or_init(|| {
+            let (platform, frames) = lattice_computer::platform_with_capture(
+                &self.captures_dir,
+                self.kill_switch.clone(),
+            );
+            let _ = self.frames.set(frames);
+            platform
+        })
     }
 }
 
@@ -80,12 +162,24 @@ fn unavailable_reason(engaged: bool, accessibility: TccState) -> Option<&'static
 }
 
 impl PointerActuator for NativePointer {
+    fn screenshot(
+        &self,
+    ) -> lattice_harness_api::BoxFuture<'_, Result<Value, lattice_agent::tools::sandbox::ToolError>>
+    {
+        Box::pin(async move {
+            self.capture_window().await.map_err(|e| {
+                lattice_agent::tools::sandbox::ToolError::tool(
+                    json!(lattice_harness_api::ActionableError::from_harness(&e)).to_string(),
+                )
+            })
+        })
+    }
     fn status(&self) -> Value {
         let report = lattice_computer::tcc_report();
         let reason = unavailable_reason(self.kill_switch.engaged(), report.accessibility);
         let mut status = json!({
             "available": reason.is_none(),
-            "mode": "native",
+            "mode":"native","hotkey_registered":self.hotkey.lock().is_ok_and(|g|g.is_some()),
             "tcc": report,
         });
         if let Some(reason) = reason {
@@ -98,25 +192,57 @@ impl PointerActuator for NativePointer {
         Box::pin(async move {
             let platform = self.platform();
             let kill_switch: Arc<dyn KillSwitch> = Arc::new(self.kill_switch.clone());
+            let audit = self
+                .audit
+                .get_or_init(|| {
+                    lattice_harness::memory::JsonlTrajectorySink::start(
+                        lattice_harness::memory::TrajectorySinkConfig::new(&self.captures_dir),
+                    )
+                    .map(Arc::new)
+                    .map_err(|e| e.to_string())
+                })
+                .clone()?;
             let driver = ComputerUseDriver::new(
                 Arc::clone(&platform.inspector),
                 Arc::clone(&platform.injector),
                 Arc::clone(&self.policy),
                 kill_switch,
-                Arc::new(TrajectoryRecorder::new(RunId::new(POINTER_RUN_ID), None)),
-                AutonomyMode::Trusted,
+                Arc::new(TrajectoryRecorder::new(
+                    RunId::new(POINTER_RUN_ID),
+                    Some(audit),
+                )),
+                AutonomyMode::Strict,
             )
+            .with_window_owner(lattice_computer::window_owner)
             .with_capturer(Arc::clone(&platform.capturer));
+            let point = match &event {
+                InputEvent::Click { at, .. } | InputEvent::Scroll { at, .. } => *at,
+                InputEvent::Drag { to, .. } | InputEvent::Move { to } => *to,
+                _ => platform
+                    .inspector
+                    .focused_element()
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .ok_or("no focused element")?
+                    .frame
+                    .center(),
+            };
+            let region = lattice_harness_api::computer::LogicalRect {
+                x: point.x - 64.,
+                y: point.y - 64.,
+                width: 128.,
+                height: 128.,
+            };
             let report = driver
                 .execute_step(ComputerStep {
                     index: 0,
                     intent: intent.to_string(),
                     event,
-                    post: PostCondition::Unchecked,
-                    timeout_ms: 1,
+                    post: PostCondition::ScreenChanged { region },
+                    timeout_ms: 750,
                 })
                 .await;
-            if report.executed {
+            if report.executed && report.post_satisfied {
                 Ok(())
             } else {
                 Err(report
@@ -194,15 +320,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_permitted_click_reaches_the_injector() {
+    async fn strict_click_requires_approval_before_injection() {
         let dir = tempfile::tempdir().expect("tempdir");
         let desktop = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", false)));
         let pointer = pointer(dir.path(), desktop.clone());
         pointer
             .actuate("computer_click", click())
             .await
-            .expect("clicked");
-        assert_eq!(desktop.injected(), vec![click()]);
+            .expect_err("approval required");
+        assert!(desktop.injected().is_empty());
     }
 
     #[tokio::test]
@@ -254,5 +380,38 @@ mod tests {
         let pointer = NativePointer::new(dir.path(), dir.path());
         assert_eq!(pointer.status()["mode"], "native");
         assert!(format!("{pointer:?}").contains("platform_ready: false"));
+    }
+
+    #[tokio::test]
+    async fn governed_screenshot_blocks_sensitive_apps_and_tracks_the_kill_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let desktop = Arc::new(ScriptedDesktop::new(snapshot("com.apple.Safari", false)));
+        let pointer = pointer(dir.path(), desktop.clone());
+        let screen = lattice_computer::stub::SyntheticScreen::new(
+            snapshot("com.apple.Safari", false).display,
+            [10, 20, 30, 255],
+        )
+        .with_window(
+            "com.apple.Safari",
+            LogicalRect {
+                x: 0.,
+                y: 0.,
+                width: 180.,
+                height: 100.,
+            },
+        );
+        assert!(pointer
+            .frames
+            .set(Arc::new(
+                RegionCapturer::new(Arc::new(screen), dir.path()).with_inspector(desktop.clone())
+            ))
+            .is_ok());
+        assert_eq!(pointer.screenshot().await.unwrap()["mode"], "governed");
+        desktop.set_snapshot(snapshot("org.keepassxc.keepassxc", false));
+        assert!(pointer.screenshot().await.is_err());
+        desktop.set_snapshot(snapshot("com.apple.Safari", false));
+        pointer.kill_switch().engage("stop");
+        assert!(pointer.screenshot().await.is_err());
+        assert!(!dir.path().join("captures").exists());
     }
 }

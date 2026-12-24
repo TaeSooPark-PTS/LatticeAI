@@ -18,18 +18,20 @@ pub(crate) async fn drain_once(
     }
     let semantic_upgrade = !matches!(Embedder::from_env(), Some(Ok(Embedder::Hash(_))));
     let claimed = {
-        let db = db.clone();
+        let graph = graph.clone();
         tokio::task::spawn_blocking(move || {
             if semantic_upgrade {
-                let upgraded = enqueue_fallback_upgrade_jobs(&db, limit.saturating_mul(2).max(32));
+                let upgraded = graph
+                    .write_txn(|txn| Ok(enqueue_on(txn, limit.saturating_mul(2).max(32))))
+                    .map_err(|e| e.to_string())?;
                 if upgraded > 0 {
                     tracing::info!("enqueued {upgraded} semantic upgrade job(s)");
                 }
             }
-            claim_pending(&db, limit)
+            claim_on_writer(&graph, limit)
         })
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())??
     };
     if claimed.is_empty() {
         return Ok(crate::jobs::tick::DrainOutcome::default());
@@ -44,9 +46,9 @@ pub(crate) async fn drain_once(
     let supplied = match embed_texts_batched(&models, &items).await {
         Ok(supplied) => supplied,
         Err(error) => {
-            let db = db.clone();
+            let graph = graph.clone();
             let claimed = claimed.clone();
-            match tokio::task::spawn_blocking(move || release_claim(&db, &claimed)).await {
+            match tokio::task::spawn_blocking(move || release_claim(&graph, &claimed)).await {
                 Ok(Ok(())) => {}
                 Ok(Err(rel_err)) => {
                     tracing::warn!("failed to release vector job claim: {rel_err}");
@@ -112,34 +114,21 @@ async fn embed_texts_batched(
     Ok(supplied)
 }
 
-fn release_claim(db: &std::path::Path, ids: &[String]) -> Result<(), String> {
-    let conn = rusqlite::Connection::open(db)
-        .map_err(|err| format!("open {} for release_claim: {err}", db.display()))?;
-    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
-    let mut errors = Vec::new();
-    for node_id in ids {
-        if let Err(err) = conn.execute(
-            "UPDATE vector_jobs SET status='pending' WHERE node_id=?1 AND status='running'",
-            [node_id],
-        ) {
-            errors.push(format!("{node_id}: {err}"));
-        }
-    }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("; "))
-    }
+fn release_claim(graph: &GraphWriter, ids: &[String]) -> Result<(), String> {
+    graph
+        .write_txn(|txn| {
+            for id in ids {
+                txn.execute(
+                    "UPDATE vector_jobs SET status='pending' WHERE node_id=?1 AND status='running'",
+                    [id],
+                )?;
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
 }
 
-pub fn enqueue_fallback_upgrade_jobs(db: &std::path::Path, batch_cap: usize) -> usize {
-    if batch_cap == 0 || !db.exists() {
-        return 0;
-    }
-    let Ok(conn) = rusqlite::Connection::open(db) else {
-        return 0;
-    };
-    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
+fn enqueue_on(conn: &rusqlite::Connection, batch_cap: usize) -> usize {
     let raw_contract: Option<String> = conn
         .query_row(
             "SELECT value FROM graph_meta WHERE key='embedding_index_contract'",
@@ -209,27 +198,47 @@ pub fn drain_queue(
     db: &std::path::Path,
     limit: usize,
 ) -> crate::jobs::tick::DrainOutcome {
-    drain_claimed(graph, db, &claim_pending(db, limit), &[])
+    match claim_on_writer(graph, limit) {
+        Ok(ids) => drain_claimed(graph, db, &ids, &[]),
+        Err(detail) => crate::jobs::tick::DrainOutcome {
+            detail: Some(detail),
+            ..Default::default()
+        },
+    }
 }
 
 pub fn claim_pending(db: &std::path::Path, limit: usize) -> Vec<String> {
-    let Ok(conn) = rusqlite::Connection::open(db) else {
+    if !db.is_file() || limit == 0 {
         return Vec::new();
-    };
-    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
-    claim_pending_on(&conn, limit).unwrap_or_default()
+    }
+    let writer = lattice_base::store::Store::open(db).and_then(|store| {
+        GraphWriter::open(
+            std::sync::Arc::new(store),
+            db.with_file_name("knowledge_graph_blobs"),
+        )
+    });
+    writer
+        .map_err(|e| e.to_string())
+        .and_then(|graph| claim_on_writer(&graph, limit))
+        .unwrap_or_default()
+}
+
+fn claim_on_writer(graph: &GraphWriter, limit: usize) -> Result<Vec<String>, String> {
+    graph
+        .write_txn(|txn| Ok(claim_pending_on(txn, limit)?))
+        .map_err(|e| e.to_string())
 }
 
 fn claim_pending_on(
-    conn: &rusqlite::Connection,
+    txn: &rusqlite::Transaction<'_>,
     limit: usize,
-) -> Result<Vec<String>, rusqlite::Error> {
+) -> rusqlite::Result<Vec<String>> {
     if limit == 0 {
         return Ok(Vec::new());
     }
-    recover_stale_running(conn);
+    recover_stale_running(txn);
     let now = SystemClock.now_iso();
-    let txn = conn.unchecked_transaction()?;
+
     let sql_ordered = "UPDATE vector_jobs SET status='running', updated_at=?1 \
          WHERE node_id IN (\
             SELECT node_id FROM vector_jobs WHERE status='pending' \
@@ -239,11 +248,11 @@ fn claim_pending_on(
          WHERE node_id IN (\
             SELECT node_id FROM vector_jobs WHERE status='pending' LIMIT ?2\
          ) RETURNING node_id";
-    let ids = match collect_returning(&txn, sql_ordered, &now, limit) {
+    let ids = match collect_returning(txn, sql_ordered, &now, limit) {
         Ok(ids) => ids,
-        Err(_) => collect_returning(&txn, sql_plain, &now, limit)?,
+        Err(_) => collect_returning(txn, sql_plain, &now, limit)?,
     };
-    txn.commit()?;
+
     Ok(ids)
 }
 
@@ -310,11 +319,10 @@ pub fn drain_claimed(
     supplied: &[(String, SuppliedVector)],
 ) -> crate::jobs::tick::DrainOutcome {
     let mut outcome = crate::jobs::tick::DrainOutcome::default();
-    let Ok(conn) = rusqlite::Connection::open(db) else {
-        outcome.detail = Some("vector_jobs unavailable".into());
+    if graph.store().path() != db {
+        outcome.detail = Some("graph database mismatch".into());
         return outcome;
-    };
-    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
+    }
     outcome.claimed = ids.len() as u64;
     for node_id in ids {
         let result = if supplied.is_empty() {
@@ -322,18 +330,21 @@ pub fn drain_claimed(
         } else {
             graph.write_vectors_with(node_id, supplied)
         };
-        if result.status == "indexed" || result.status == "noop" {
+        let status = if result.status == "indexed" || result.status == "noop" {
             outcome.indexed += 1;
-            let _ = conn.execute(
-                "UPDATE vector_jobs SET status='done' WHERE node_id=?1",
-                [node_id],
-            );
+            "done"
         } else {
             outcome.retried += 1;
-            let _ = conn.execute(
-                "UPDATE vector_jobs SET status='pending' WHERE node_id=?1",
-                [node_id],
-            );
+            "pending"
+        };
+        if let Err(e) = graph.write_txn(|txn| {
+            txn.execute(
+                "UPDATE vector_jobs SET status=?1 WHERE node_id=?2",
+                [status, node_id.as_str()],
+            )?;
+            Ok(())
+        }) {
+            outcome.detail = Some(e.to_string());
         }
     }
     outcome
@@ -343,7 +354,7 @@ pub fn embed_items_for_nodes(
     db: &std::path::Path,
     node_ids: &[String],
 ) -> Vec<(String, String, String)> {
-    let Ok(conn) = rusqlite::Connection::open(db) else {
+    let Ok(conn) = lattice_base::store::open_read_only(db) else {
         return Vec::new();
     };
     embed_items_on(&conn, node_ids)
@@ -482,7 +493,7 @@ mod tests {
              INSERT INTO vector_jobs VALUES ('n1', 'done', 0, NULL, '2026-11-17T00:00:00', '2026-11-17T00:00:00');",
         )
         .unwrap();
-        assert_eq!(enqueue_fallback_upgrade_jobs(&db, 16), 0);
+        assert_eq!(enqueue_on(&conn, 16), 0);
 
         let semantic =
             lattice_base::inference::embedding_contract::EmbeddingIndexContract::from_semantic(
@@ -495,10 +506,11 @@ mod tests {
             [serde_json::to_string(&semantic).unwrap()],
         )
         .unwrap();
-        drop(conn);
-
-        assert_eq!(enqueue_fallback_upgrade_jobs(&db, 16), 1);
-        assert_eq!(enqueue_fallback_upgrade_jobs(&db, 16), 0);
-        assert_eq!(claim_pending(&db, 10), vec!["n1".to_string()]);
+        assert_eq!(enqueue_on(&conn, 16), 1);
+        assert_eq!(enqueue_on(&conn, 16), 0);
+        assert_eq!(
+            claim_pending_on(&conn.unchecked_transaction().unwrap(), 10).unwrap(),
+            vec!["n1".to_string()]
+        );
     }
 }

@@ -363,11 +363,13 @@ fn platform_router_with_files(
             graph: Some(state.graph.clone()),
             seam: Some(state.seam.clone()),
         }))
-        .merge(computer_use::router(computer_use::ComputerUseState::new(
-            auth(),
-            Some(state.pointer.clone()),
-            state.agent_root.clone(),
-        )))
+        .merge(governed_computer_router(
+            computer_use::ComputerUseState::new(
+                auth(),
+                Some(state.pointer.clone()),
+                state.agent_root.clone(),
+            ),
+        ))
         .merge(models_catalog::router(
             models_catalog::ModelsCatalogState::new(auth(), &data_dir),
         ))
@@ -516,6 +518,56 @@ pub(crate) fn chat_inference(enabled: bool) -> Option<Arc<lattice_chat::inferenc
     })
 }
 
+pub(super) fn governed_computer_router(state: computer_use::ComputerUseState) -> Router {
+    let pointer = state.pointer.clone();
+    let configured = state.pointer.is_some();
+    let auth = state.auth.clone();
+    computer_use::router(state).route_layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let auth = auth.clone();
+            let pointer = pointer.clone();
+            async move {
+                use axum::response::IntoResponse;
+                let path = request.uri().path();
+                if path == "/cu/screenshot" {
+                    if let Err(response) = auth.require_user(request.headers()) {
+                        return response;
+                    }
+                    let result = match pointer {
+                        Some(p) => p.screenshot().await,
+                        None => lattice_agent::tools::native_readonly::computer_screenshot().await,
+                    };
+                    return match result {
+                        Ok(data) => axum::Json(data).into_response(),
+                        Err(error) => {
+                            let body = serde_json::from_str::<serde_json::Value>(&error.message)
+                                .unwrap_or_else(
+                                    |_| serde_json::json!({"detail":"Capture unavailable"}),
+                                );
+                            (axum::http::StatusCode::FORBIDDEN, axum::Json(body)).into_response()
+                        }
+                    };
+                }
+                if request.method() == axum::http::Method::POST
+                    && (!configured
+                        || matches!(path, "/cu/agent" | "/cu/open_url" | "/cu/open_app"))
+                {
+                    if let Err(response) = auth.require_user(request.headers()) {
+                        return response;
+                    }
+
+                    use lattice_harness_api::{ActionCode, ActionableError};
+                    let error = ActionableError::new(ActionCode::PolicyDenied).with_detail(
+                        "Desktop action requires an approved driver. No action was performed.",
+                    );
+                    return (axum::http::StatusCode::FORBIDDEN, axum::Json(error)).into_response();
+                }
+                next.run(request).await
+            }
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,5 +650,30 @@ mod tests {
         assert!(chat_inference(false).is_none());
         let inference = chat_inference(true).expect("installed");
         assert!(inference.events().is_empty());
+    }
+
+    #[tokio::test]
+    async fn unconfigured_pointer_and_chrome_never_report_success() {
+        use tower::ServiceExt;
+        let router = governed_computer_router(computer_use::ComputerUseState::new(
+            lattice_auth::AuthState::new(lattice_auth::AuthConfig::default()),
+            None,
+            Default::default(),
+        ));
+        for path in ["/cu/agent", "/cu/type", "/cu/open_app", "/cu/open_url"] {
+            let request = axum::http::Request::post(path)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    r#"{"task":"open Chrome","text":"private input","url":"https://example.com"}"#,
+                ))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+            let bytes = axum::body::to_bytes(response.into_body(), 16384)
+                .await
+                .unwrap();
+            assert!(serde_json::from_slice::<lattice_harness_api::ActionableError>(&bytes).is_ok());
+            assert!(!String::from_utf8_lossy(&bytes).contains("private input"));
+        }
     }
 }

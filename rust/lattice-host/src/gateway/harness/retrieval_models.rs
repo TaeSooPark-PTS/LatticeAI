@@ -97,6 +97,7 @@ impl BackendStatus {
     }
 }
 
+#[derive(Clone)]
 pub struct LoadedModels {
     pub embedder: Option<Arc<dyn IndexedEmbedder>>,
     pub reranker: Option<Arc<dyn Reranker>>,
@@ -157,6 +158,8 @@ pub struct RetrievalModels {
     data_dir: PathBuf,
     env: EnvReader,
     cache: Mutex<Option<Arc<LoadedModels>>>,
+    loading: tokio::sync::Mutex<()>,
+    generation: std::sync::atomic::AtomicU64,
     enabled: std::sync::atomic::AtomicBool,
 }
 
@@ -170,6 +173,8 @@ impl RetrievalModels {
             data_dir: data_dir.to_path_buf(),
             env: process_env(),
             cache: Mutex::new(None),
+            loading: Default::default(),
+            generation: Default::default(),
             enabled: std::sync::atomic::AtomicBool::new(true),
         }
     }
@@ -208,7 +213,10 @@ impl RetrievalModels {
     }
 
     pub fn invalidate(&self) {
-        *lock(&self.cache) = None;
+        let mut cache = lock(&self.cache);
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *cache = None;
     }
 
     pub fn loaded(&self) -> Arc<LoadedModels> {
@@ -218,14 +226,35 @@ impl RetrievalModels {
     }
 
     pub async fn current(self: &Arc<Self>) -> Arc<LoadedModels> {
+        self.demand(true, true, true).await
+    }
+    pub(crate) async fn text(self: &Arc<Self>) -> Arc<LoadedModels> {
+        self.demand(true, true, false).await
+    }
+    pub(super) async fn demand(
+        self: &Arc<Self>,
+        embed: bool,
+        rank: bool,
+        vision: bool,
+    ) -> Arc<LoadedModels> {
+        let _guard = self.loading.lock().await;
+        let generation = self.generation.load(std::sync::atomic::Ordering::SeqCst);
         if !self.is_enabled() {
             return Arc::new(LoadedModels::unloaded());
         }
-        if let Some(loaded) = lock(&self.cache).clone() {
-            return loaded;
+        let cached = self.loaded();
+        let embed = embed && cached.embedding.state == "unloaded";
+        let rank = rank && cached.rerank.state == "unloaded";
+        let vision = vision && cached.vision.state == "unloaded";
+        if !embed && !rank && !vision {
+            return cached;
         }
         let this = Arc::clone(self);
-        let loaded = match tokio::task::spawn_blocking(move || this.load()).await {
+        let loaded = match tokio::task::spawn_blocking(move || {
+            this.load_requested((*cached).clone(), embed, rank, vision)
+        })
+        .await
+        {
             Ok(loaded) => Arc::new(loaded),
             Err(error) => {
                 let failure = HarnessError::internal(format!("model load task: {error}"));
@@ -240,7 +269,11 @@ impl RetrievalModels {
                 });
             }
         };
-        *lock(&self.cache) = Some(Arc::clone(&loaded));
+        let mut cache = lock(&self.cache);
+        if generation != self.generation.load(std::sync::atomic::Ordering::SeqCst) {
+            return Arc::new(LoadedModels::unloaded());
+        }
+        *cache = Some(Arc::clone(&loaded));
         loaded
     }
 
@@ -249,29 +282,37 @@ impl RetrievalModels {
     }
 
     pub fn load(&self) -> LoadedModels {
+        self.load_requested(LoadedModels::unloaded(), true, true, true)
+    }
+    fn load_requested(
+        &self,
+        mut models: LoadedModels,
+        embed: bool,
+        rank: bool,
+        vision: bool,
+    ) -> LoadedModels {
         let preference = provider_preference(self.var(ONNX_PROVIDER_ENV).as_deref());
-        let (embedder, embedding) =
-            match EmbeddingBackend::parse(self.var(EMBEDDING_BACKEND_ENV).as_deref()) {
-                EmbeddingBackend::Native => self.native_embedder(preference),
-                EmbeddingBackend::Http => self.http_embedder(),
-                EmbeddingBackend::Off => (None, BackendStatus::new("none", "disabled")),
-            };
-        let (native, rerank) = self.native_reranker(preference);
-        let reranker = native
-            .clone()
-            .map(|native| Arc::new(native) as Arc<dyn Reranker>);
-        let text_reranker =
-            native.map(|native| Arc::new(NativeTextReranker::new(native)) as Arc<dyn TextReranker>);
-        let (vision_encoder, vision) = self.native_vision(preference);
-        LoadedModels {
-            embedder,
-            reranker,
-            text_reranker,
-            vision_encoder,
-            embedding,
-            rerank,
-            vision,
+        if embed {
+            (models.embedder, models.embedding) =
+                match EmbeddingBackend::parse(self.var(EMBEDDING_BACKEND_ENV).as_deref()) {
+                    EmbeddingBackend::Native => self.native_embedder(preference),
+                    EmbeddingBackend::Http => self.http_embedder(),
+                    EmbeddingBackend::Off => (None, BackendStatus::new("none", "disabled")),
+                };
         }
+        if rank {
+            let (native, rerank) = self.native_reranker(preference);
+            models.reranker = native
+                .clone()
+                .map(|native| Arc::new(native) as Arc<dyn Reranker>);
+            models.text_reranker = native
+                .map(|native| Arc::new(NativeTextReranker::new(native)) as Arc<dyn TextReranker>);
+            models.rerank = rerank;
+        }
+        if vision {
+            (models.vision_encoder, models.vision) = self.native_vision(preference);
+        }
+        models
     }
 
     fn native_vision(
@@ -387,11 +428,17 @@ struct RetrievalModelSource {
 
 impl TextModelSource for RetrievalModelSource {
     fn embedder(&self) -> ModelFuture<'_, Option<Arc<dyn TextEmbedder>>> {
-        Box::pin(async move { self.models.current().await.text_embedder() })
+        Box::pin(async move { self.models.demand(true, false, false).await.text_embedder() })
     }
 
     fn reranker(&self) -> ModelFuture<'_, Option<Arc<dyn TextReranker>>> {
-        Box::pin(async move { self.models.current().await.text_reranker.clone() })
+        Box::pin(async move {
+            self.models
+                .demand(false, true, false)
+                .await
+                .text_reranker
+                .clone()
+        })
     }
 }
 
@@ -399,4 +446,17 @@ pub fn text_models(models: &Arc<RetrievalModels>) -> TextModels {
     TextModels::from_source(Arc::new(RetrievalModelSource {
         models: Arc::clone(models),
     }))
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn constructing_text_sources_leaves_models_cold() {
+    let dir = tempfile::tempdir().unwrap();
+    let models = Arc::new(RetrievalModels::new(dir.path()));
+    let _source = text_models(&models);
+    tokio::task::yield_now().await;
+    assert!(models.resident().is_none());
+    let loaded = models.demand(true, false, false).await;
+    assert_eq!(loaded.vision.state, "unloaded");
+    assert_eq!(loaded.rerank.state, "unloaded");
 }

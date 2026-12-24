@@ -37,30 +37,73 @@ pub struct ComputerUse {
     pub kill_switch: AtomicKillSwitch,
 }
 
-#[cfg(target_os = "macos")]
+pub fn platform_with_switch(
+    data_dir: impl AsRef<Path>,
+    kill_switch: AtomicKillSwitch,
+) -> ComputerUse {
+    platform_with_capture(data_dir, kill_switch).0
+}
+
 pub fn platform(data_dir: impl AsRef<Path>) -> ComputerUse {
+    platform_with_switch(data_dir, AtomicKillSwitch::new())
+}
+#[cfg(target_os = "macos")]
+pub fn platform_with_capture(
+    data_dir: impl AsRef<Path>,
+    kill_switch: AtomicKillSwitch,
+) -> (ComputerUse, Arc<RegionCapturer>) {
     let inspector = ax::AxInspector::new();
-    let injector = cg_input::CgInputInjector::new(inspector.cache());
+    let injector =
+        cg_input::CgInputInjector::new(inspector.cache()).with_switch(kill_switch.clone());
     let inspector: Arc<dyn UiInspector> = Arc::new(inspector);
     let capturer = RegionCapturer::new(Arc::new(sck::ScreenCaptureKitSource), data_dir)
         .with_inspector(inspector.clone());
-    ComputerUse {
-        inspector,
-        capturer: Arc::new(capturer),
-        injector: Arc::new(injector),
-        kill_switch: AtomicKillSwitch::new(),
-    }
+    let capturer = Arc::new(capturer);
+    (
+        ComputerUse {
+            inspector,
+            capturer: capturer.clone(),
+            injector: Arc::new(injector),
+            kill_switch,
+        },
+        capturer,
+    )
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn platform(data_dir: impl AsRef<Path>) -> ComputerUse {
+pub fn platform_with_capture(
+    data_dir: impl AsRef<Path>,
+    kill_switch: AtomicKillSwitch,
+) -> (ComputerUse, Arc<RegionCapturer>) {
     let inspector: Arc<dyn UiInspector> = Arc::new(stub::UnsupportedInspector);
     let capturer = RegionCapturer::new(Arc::new(stub::UnsupportedFrameSource), data_dir)
         .with_inspector(inspector.clone());
-    ComputerUse {
-        inspector,
-        capturer: Arc::new(capturer),
-        injector: Arc::new(stub::UnsupportedInjector),
-        kill_switch: AtomicKillSwitch::new(),
+    let capturer = Arc::new(capturer);
+    (
+        ComputerUse {
+            inspector,
+            capturer: capturer.clone(),
+            injector: Arc::new(stub::UnsupportedInjector),
+            kill_switch,
+        },
+        capturer,
+    )
+}
+
+pub fn window_owner(point: lattice_harness_api::computer::LogicalPoint) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let window = desktop::on_screen_windows()
+            .ok()?
+            .into_iter()
+            .find(|w| w.bounds.contains(point))?;
+        let app = desktop::app_identity(window.pid);
+        (!capture::sensitive_app(&app.bundle_id) && !capture::sensitive_app(&app.name))
+            .then_some(app.bundle_id)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = point;
+        None
     }
 }

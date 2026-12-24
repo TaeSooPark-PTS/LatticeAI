@@ -545,3 +545,50 @@ fn multi_hop_reasoning_paths_and_contradiction_synthesis_surface_2hop_bridges() 
         .iter()
         .any(|c| c["relation"] == "CONTRADICTS" && c["target_id"] == "conflict-note"));
 }
+
+#[test]
+fn journal_handles_same_timestamp_updates_and_deletions() {
+    let conn = setup_test_graph();
+    changes::install_on(&conn).unwrap();
+    conn.execute_batch("INSERT INTO nodes(id,type,title,summary) VALUES('a','note','first',''),('b','note','second',''),('c','note','third','')").unwrap();
+    let mut index = Bm25SidecarIndex::new();
+    index.sync_from_conn(&conn, &Scope::default(), 100).unwrap();
+    let before = index.cache_stats().tokenized_nodes;
+    conn.execute_batch(
+        "UPDATE nodes SET title='replacement' WHERE id='a';DELETE FROM nodes WHERE id='b';",
+    )
+    .unwrap();
+    index.sync_from_conn(&conn, &Scope::default(), 100).unwrap();
+    assert_eq!(index.cache_stats().tokenized_nodes, before + 1);
+    assert_eq!(
+        index.get_doc("a").unwrap().node.title.as_deref(),
+        Some("replacement")
+    );
+    assert!(index.get_doc("b").is_none());
+}
+
+#[test]
+fn capped_journal_promotes_and_refills_at_the_priority_boundary() {
+    let conn = setup_test_graph();
+    changes::install_on(&conn).unwrap();
+    for i in 0..101 {
+        conn.execute(
+            "INSERT INTO nodes(id,type,title,summary) VALUES(?,'Note','sample','')",
+            [format!("n{i:03}")],
+        )
+        .unwrap();
+    }
+    let mut index = Bm25SidecarIndex::new();
+    let scope = Scope::default();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n100").is_none());
+    conn.execute_batch("UPDATE nodes SET type='Decision' WHERE id='n100'")
+        .unwrap();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n100").is_some() && index.get_doc("n099").is_none());
+    conn.execute_batch("DELETE FROM nodes WHERE id='n100'")
+        .unwrap();
+    index.sync_from_conn(&conn, &scope, 100).unwrap();
+    assert!(index.get_doc("n099").is_some());
+    assert_eq!(index.doc_count(), 100);
+}

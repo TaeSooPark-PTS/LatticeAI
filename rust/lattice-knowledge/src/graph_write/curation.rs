@@ -149,9 +149,7 @@ impl GraphWriter {
                     })
                 })
                 .collect();
-            let merged = self
-                .store
-                .with_write_txn(|txn| self.merge_pending_promotions(txn, &proposed))?;
+            let merged = self.write_txn(|txn| self.merge_pending_promotions(txn, &proposed))?;
             return Ok(json!({
                 "status": "pending_review",
                 "documents_scanned": scan.documents.len(),
@@ -162,7 +160,7 @@ impl GraphWriter {
                 "skipped_total": overlay.skipped.len(),
             }));
         }
-        let promoted = self.store.with_write_txn(|txn| {
+        let promoted = self.write_txn(|txn| {
             let mut promoted = Vec::new();
             for promotion in &overlay.promotions {
                 promoted.push(self.write_promotion(txn, promotion, Some(&valid_ids))?);
@@ -254,12 +252,11 @@ impl GraphWriter {
     }
 
     pub fn pending_promotions(&self) -> Result<Vec<Value>, CoreError> {
-        self.store
-            .with_write_txn(|txn| self.read_pending_promotions(txn))
+        self.write_txn(|txn| self.read_pending_promotions(txn))
     }
 
     pub fn apply_promotions(&self, ids: Option<&[String]>) -> Result<Value, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut applied = Vec::new();
             let mut remaining = Vec::new();
             for promotion in self.read_pending_promotions(txn)? {
@@ -291,7 +288,7 @@ impl GraphWriter {
     }
 
     pub fn reject_promotions(&self, ids: Option<&[String]>) -> Result<Value, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut rejected: Vec<String> = Vec::new();
             let mut remaining = Vec::new();
             for promotion in self.read_pending_promotions(txn)? {
@@ -391,7 +388,7 @@ impl GraphWriter {
 
     pub fn curate_noise(&self, request: &CurateNoiseRequest) -> Result<Value, CoreError> {
         let max_removals = request.max_removals.max(0) as usize;
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let content_placeholders = vec!["?"; CONTENT_TYPES.len()].join(",");
             let content_params: Vec<&dyn ToSql> = CONTENT_TYPES
                 .iter()
@@ -514,6 +511,7 @@ impl GraphWriter {
                         "DELETE FROM edges WHERE type=?",
                         rusqlite::params![original],
                     )?;
+                    super::seal::touch_graph(txn, "edges", None, false)?;
                 }
                 txn.execute(
                     "INSERT OR REPLACE INTO graph_meta(key, value) VALUES (?, ?)",
@@ -573,7 +571,7 @@ impl GraphWriter {
         old_node_id: &str,
         new_node_id: &str,
     ) -> Result<Value, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             for node_id in [old_node_id, new_node_id] {
                 let exists: Option<i64> = txn
                     .query_row(

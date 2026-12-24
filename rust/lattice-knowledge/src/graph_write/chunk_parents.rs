@@ -134,7 +134,12 @@ pub fn import_chunk_parents(conn: &Connection, rows: &[Value]) -> Result<usize, 
     if rows.is_empty() {
         return Ok(0);
     }
+    super::seal::with_writer_functions(conn, |conn| import_rows(conn, rows))
+}
+
+fn import_rows(conn: &Connection, rows: &[Value]) -> Result<usize, CoreError> {
     conn.execute_batch(CHUNK_PARENTS_SQL)?;
+    super::seal::install_touch_triggers(conn)?;
     let mut written = 0usize;
     for row in rows {
         let field = |key: &str| row.get(key).and_then(Value::as_str).unwrap_or("");
@@ -142,10 +147,13 @@ pub fn import_chunk_parents(conn: &Connection, rows: &[Value]) -> Result<usize, 
             .filter(|raw| serde_json::from_str::<Value>(raw).is_ok())
             .unwrap_or("{}");
         written += conn.execute(
-            "INSERT OR REPLACE INTO chunk_parents(\
+            "INSERT INTO chunk_parents(\
                id, source_node, parent_index, text, metadata_json, created_at\
              ) SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
-             WHERE ?1 <> '' AND EXISTS(SELECT 1 FROM nodes WHERE id = ?2)",
+             WHERE ?1 <> '' AND EXISTS(SELECT 1 FROM nodes WHERE id = ?2) \
+             ON CONFLICT(id) DO UPDATE SET source_node = excluded.source_node, \
+               parent_index = excluded.parent_index, text = excluded.text, \
+               metadata_json = excluded.metadata_json, created_at = excluded.created_at",
             rusqlite::params![
                 field("id"),
                 field("source_node"),
@@ -161,7 +169,9 @@ pub fn import_chunk_parents(conn: &Connection, rows: &[Value]) -> Result<usize, 
 
 pub fn clear_chunk_parents(conn: &Connection) -> Result<(), CoreError> {
     if chunk_parents_exist(conn) {
-        conn.execute("DELETE FROM chunk_parents", [])?;
+        super::seal::with_writer_functions(conn, |conn| {
+            Ok(conn.execute("DELETE FROM chunk_parents", [])?)
+        })?;
     }
     Ok(())
 }
@@ -176,15 +186,19 @@ pub(crate) fn write_chunk_parents(
         return Ok(Vec::new());
     }
     txn.execute_batch(CHUNK_PARENTS_SQL)?;
+    super::seal::install_touch_triggers(txn)?;
     let mut ids = Vec::with_capacity(parents.len());
     for (index, parent) in parents.iter().enumerate() {
         let id = parent_id_for(source_node, index, &parent.text);
         let mut metadata = parent.fields.clone();
         metadata.insert("source_node".into(), json!(source_node));
         txn.execute(
-            "INSERT OR REPLACE INTO chunk_parents(\
+            "INSERT INTO chunk_parents(\
                id, source_node, parent_index, text, metadata_json, created_at\
-             ) VALUES (?, ?, ?, ?, ?, ?)",
+             ) VALUES (?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(id) DO UPDATE SET source_node = excluded.source_node, \
+               parent_index = excluded.parent_index, text = excluded.text, \
+               metadata_json = excluded.metadata_json, created_at = excluded.created_at",
             rusqlite::params![
                 id,
                 source_node,

@@ -138,6 +138,7 @@ fn rollback_entity_merge_inner(
     let migrated: Vec<MigratedEdgeSnapshot> =
         serde_json::from_str(&migrated_json).unwrap_or_default();
     let now = utc_now_iso();
+    crate::graph_write::seal::register_graph_writer_functions(conn)?;
     let tx = conn.transaction()?;
 
     for snap in &migrated {
@@ -161,15 +162,24 @@ fn rollback_entity_merge_inner(
             (&duplicate_id, &canonical_id)
         };
         tx.execute(
-            "INSERT OR REPLACE INTO entity_do_not_merge(node_a, node_b, workspace_id, reason, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![a, b, workspace_id, format!("rolled back merge {merge_id}"), now],
+            "INSERT INTO entity_do_not_merge(node_a, node_b, workspace_id, reason, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(node_a, node_b) DO UPDATE SET workspace_id = excluded.workspace_id,
+                 reason = excluded.reason, created_at = excluded.created_at",
+            params![
+                a,
+                b,
+                workspace_id,
+                format!("rolled back merge {merge_id}"),
+                now
+            ],
         )?;
     }
     tx.execute(
         "UPDATE entity_merge_audit SET rolled_back_at = ?2 WHERE merge_id = ?1",
         params![merge_id, now],
     )?;
+    crate::graph_write::seal::touch_graph(&tx, "edges", Some(&workspace_id), false)?;
     tx.commit()?;
 
     Ok(EntityMergeAuditRecord {

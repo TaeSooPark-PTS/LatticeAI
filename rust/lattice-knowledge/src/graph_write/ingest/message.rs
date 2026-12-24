@@ -43,7 +43,7 @@ impl GraphWriter {
         metadata.insert("user_nickname".into(), json!(request.user_nickname));
         metadata.insert("chars".into(), json!(content.chars().count()));
 
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let cleaned = clean_text(&content);
             let chat_title = {
                 let head = truncate_chars(&cleaned, 80);

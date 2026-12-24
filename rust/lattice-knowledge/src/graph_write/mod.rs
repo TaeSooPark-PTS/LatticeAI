@@ -5,8 +5,10 @@ pub mod dump;
 pub mod frontmatter;
 pub mod identity;
 pub mod lifecycle;
+pub mod outbox;
 pub mod pyaux;
 pub mod schema;
+pub mod seal;
 pub mod share_import;
 pub mod spatial;
 pub mod spatial_schema;
@@ -29,13 +31,23 @@ use std::sync::Arc;
 
 use crate::embeddings::LocalEmbeddingModel;
 use lattice_base::store::{CoreError, Store};
+use rusqlite::{Transaction, TransactionBehavior};
 
 pub use clock::{Clock, FrozenClock, SystemClock};
 pub use lifecycle::{
     read_lifecycle_from_metadata, KnowledgeLifecycleMetadata, KnowledgeLifecycleState,
     KnowledgeLifecycleUpdate, LifecycleHistoryEntry,
 };
+pub use outbox::{
+    migrate_ladder, prune_outbox, read_epoch, read_lineage, read_outbox, regenerate_lineage,
+    GraphEpoch, GraphOutboxEntry, GraphTouch, MigrationReport, ReadFence,
+};
 pub use revision::{RevisionOutcome, RevisionReplace};
+pub use seal::{
+    inspect_seal, install_touch_triggers, is_touch_trigger, register_graph_writer_functions,
+    register_shared_writer_functions, remove_touch_guards, touch_graph, SealReport, TRACKED_TABLES,
+};
+pub use spatial_schema::graph_revision;
 pub use types::IngestStatus;
 
 #[derive(Debug, Clone)]
@@ -153,13 +165,36 @@ impl GraphWriter {
 
     pub fn bootstrap(&self) -> Result<(), CoreError> {
         let now = self.clock.now_iso();
-        self.store
-            .with_write_txn(|txn| schema::bootstrap(txn, &now))
+        self.store.with_write_conn(|conn| {
+            register_graph_writer_functions(conn)?;
+            let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            schema::bootstrap(&txn, &now)?;
+            Ok(txn.commit()?)
+        })
+    }
+
+    /// Runs `work` in an immediate transaction on a sealed writer connection.
+    ///
+    /// Prefer this to `store().with_write_txn`: the pool opens unregistered connections after
+    /// maintenance, and this registers them and migrates a store that was restored underneath.
+    pub fn write_txn<T, F>(&self, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(&Transaction<'_>) -> Result<T, CoreError>,
+    {
+        self.store.with_write_conn(|conn| {
+            let fresh = register_graph_writer_functions(conn)?;
+            let txn = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if fresh && !inspect_seal(&txn)?.is_sealed() {
+                schema::bootstrap(&txn, &self.clock.now_iso())?;
+            }
+            let value = work(&txn)?;
+            txn.commit()?;
+            Ok(value)
+        })
     }
 
     pub fn ensure_bm25_sidecar_schema(&self) -> Result<(), CoreError> {
-        self.store
-            .with_write_txn(|txn| crate::bm25_stats::ensure_bm25_node_stats_schema(txn))
+        self.write_txn(|txn| crate::bm25_stats::ensure_bm25_node_stats_schema(txn))
     }
 
     pub(crate) fn should_persist_bm25_sidecar(&self, txn: &rusqlite::Transaction<'_>) -> bool {

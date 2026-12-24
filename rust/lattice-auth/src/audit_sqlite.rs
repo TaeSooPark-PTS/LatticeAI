@@ -4,8 +4,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use lattice_base::store::schema_v15::apply_v15_migrations;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
+
+use crate::audit_chain::{
+    append_row, ensure_audit_chain, verify_chain, AuditChainReport, AuditRow,
+};
 
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -35,10 +39,13 @@ impl AuditStore {
             .map_err(|e| format!("set audit busy_timeout: {e}"))?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|e| format!("enable audit WAL: {e}"))?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(|e| format!("enable audit durability: {e}"))?;
         let tx = conn
-            .transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("begin audit migration: {e}"))?;
         apply_v15_migrations(&tx).map_err(|e| format!("migrate audit store: {e}"))?;
+        ensure_audit_chain(&tx).map_err(|e| format!("migrate audit chain: {e}"))?;
         tx.commit()
             .map_err(|e| format!("commit audit migration: {e}"))?;
         Ok(Self {
@@ -69,24 +76,26 @@ impl AuditStore {
         }
         let detail_json = serde_json::to_string(&Value::Object(event.clone()))
             .map_err(|e| format!("serialize audit event: {e}"))?;
+        let row = AuditRow {
+            event_id: event_id.to_string(),
+            workspace_id: text(event, &["workspace_id"], "personal").to_string(),
+            actor_id: text(event, &["user_email", "actor"], "system").to_string(),
+            action: text(event, &["event_type"], "event").to_string(),
+            target: text(event, &["target_email", "scope", "conversation_id"], "").to_string(),
+            outcome: text(event, &["outcome", "sensitivity"], "ok").to_string(),
+            detail_json,
+            created_at: text(event, &["timestamp"], "").to_string(),
+        };
         self.with_conn(|conn| {
-            conn.execute(
-                "INSERT OR REPLACE INTO audit_events
-                 (event_id, workspace_id, actor_id, action, target, outcome, detail_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    event_id,
-                    text(event, &["workspace_id"], "personal"),
-                    text(event, &["user_email", "actor"], "system"),
-                    text(event, &["event_type"], "event"),
-                    text(event, &["target_email", "scope", "conversation_id"], ""),
-                    text(event, &["outcome", "sensitivity"], "ok"),
-                    detail_json,
-                    text(event, &["timestamp"], ""),
-                ],
-            )
-            .map(|_| ())
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            append_row(&tx, &row)?;
+            tx.commit()
         })
+    }
+
+    /// Recomputes the hash chain over every stored event.
+    pub fn verify_audit_chain(&self) -> Result<AuditChainReport, String> {
+        self.with_conn(verify_chain)
     }
 
     pub fn recent(&self, limit: usize, workspace: Option<&str>) -> Result<Vec<Value>, String> {
@@ -142,6 +151,11 @@ pub fn query_recent_events(
         return Ok(Vec::new());
     }
     store_for(data_dir)?.recent(limit, workspace)
+}
+
+/// Recomputes the audit hash chain stored under `data_dir`.
+pub fn verify_audit_chain(data_dir: &Path) -> Result<AuditChainReport, String> {
+    store_for(data_dir)?.verify_audit_chain()
 }
 
 #[cfg(test)]

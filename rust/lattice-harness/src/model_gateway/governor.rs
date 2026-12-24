@@ -1,5 +1,9 @@
+use std::sync::atomic::AtomicU64;
+
 use super::*;
 use lattice_harness_api::model::{ContentPart, ModelLocality};
+
+static POLICY_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug)]
 pub struct InferenceGovernor {
@@ -43,6 +47,21 @@ fn prompt_tokens(request: &GenerationRequest) -> u64 {
 }
 
 impl InferenceGovernor {
+    /// Current policy epoch, part of every scoped prompt-cache key.
+    pub fn policy_epoch() -> u64 {
+        POLICY_EPOCH.load(Ordering::SeqCst)
+    }
+
+    /// Makes every prompt cached so far unreachable. Call after a policy or access change.
+    pub fn advance_policy_epoch() -> u64 {
+        POLICY_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// The backend cache key for a prompt, unique to its workspace, principal, session and epoch.
+    pub fn scoped_cache_key(ctx: &ExecContext, cache_key: &str) -> String {
+        scoped_key(ctx, cache_key, Self::policy_epoch())
+    }
+
     pub(crate) async fn generate(
         &self,
         ctx: &ExecContext,
@@ -129,20 +148,25 @@ pub(super) struct GovernedBackend<'a> {
     pub governor: &'a InferenceGovernor,
 }
 
+fn scoped_key(ctx: &ExecContext, cache_key: &str, policy_epoch: u64) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for field in [
+        ctx.principal().subject.as_str(),
+        ctx.workspace().workspace_id.as_str(),
+        ctx.ids().session_id.as_str(),
+        cache_key,
+    ] {
+        hash.update((field.len() as u64).to_le_bytes());
+        hash.update(field.as_bytes());
+    }
+    hash.update(policy_epoch.to_le_bytes());
+    lattice_base::runtime::hex_lower(&hash.finalize())
+}
+
 impl GovernedBackend<'_> {
     fn scope(&self, request: &mut GenerationRequest) {
-        use sha2::{Digest, Sha256};
-        let mut hash = Sha256::new();
-        for field in [
-            &self.ctx.principal().subject,
-            &self.ctx.workspace().workspace_id,
-            &self.ctx.ids().session_id,
-            &request.cache_key,
-        ] {
-            hash.update((field.len() as u64).to_le_bytes());
-            hash.update(field.as_bytes());
-        }
-        request.cache_key = lattice_base::runtime::hex_lower(&hash.finalize());
+        request.cache_key = InferenceGovernor::scoped_cache_key(self.ctx, &request.cache_key);
     }
 }
 impl ModelBackend for GovernedBackend<'_> {
@@ -173,12 +197,130 @@ impl ModelBackend for GovernedBackend<'_> {
         prefix: Vec<ChatMessage>,
         cache_key: String,
     ) -> BoxFuture<'_, HarnessResult<PrewarmReport>> {
-        self.inner.prewarm(prefix, cache_key)
+        Box::pin(async move {
+            self.ctx.check()?;
+            let key = InferenceGovernor::scoped_cache_key(self.ctx, &cache_key);
+            self.inner.prewarm(prefix, key).await
+        })
     }
     fn health(&self) -> BoxFuture<'_, HarnessResult<BackendHealth>> {
         self.inner.health()
     }
     fn unload(&self) -> BoxFuture<'_, HarnessResult<()>> {
         self.inner.unload()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    use lattice_harness_api::exec::{Principal, Priority, RunScope, WorkspaceScope};
+    use lattice_harness_api::model::{ModelTier, Role, StopReason, TokenUsage};
+
+    #[derive(Default)]
+    struct KeyLog {
+        generated: Mutex<Vec<String>>,
+        prewarmed: Mutex<Vec<String>>,
+    }
+
+    impl ModelBackend for KeyLog {
+        fn profile(&self) -> ModelCapabilityProfile {
+            crate::mock::mock_profile("key-log", ModelTier::Slm)
+        }
+        fn generate<'a>(
+            &'a self,
+            request: GenerationRequest,
+            _sink: Option<Arc<dyn TokenSink>>,
+        ) -> BoxFuture<'a, HarnessResult<GenerationResponse>> {
+            self.generated.lock().unwrap().push(request.cache_key);
+            Box::pin(async move {
+                Ok(GenerationResponse {
+                    model: request.model,
+                    text: "ok".into(),
+                    tool_calls: Vec::new(),
+                    stop_reason: StopReason::EndTurn,
+                    usage: TokenUsage::default(),
+                    latency_ms: 1,
+                })
+            })
+        }
+        fn prewarm(
+            &self,
+            _prefix: Vec<ChatMessage>,
+            cache_key: String,
+        ) -> BoxFuture<'_, HarnessResult<PrewarmReport>> {
+            self.prewarmed.lock().unwrap().push(cache_key);
+            Box::pin(async { Ok(PrewarmReport::default()) })
+        }
+        fn health(&self) -> BoxFuture<'_, HarnessResult<BackendHealth>> {
+            Box::pin(async { Ok(BackendHealth::default()) })
+        }
+        fn unload(&self) -> BoxFuture<'_, HarnessResult<()>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    fn context(subject: &str, workspace: &str) -> ExecContext {
+        let principal = Principal {
+            subject: subject.into(),
+            ..Principal::local_owner()
+        };
+        let workspace = WorkspaceScope {
+            workspace_id: workspace.into(),
+            root: None,
+        };
+        let scope = RunScope::new("run", "test", principal, workspace).with_session("session");
+        ExecContext::detached(scope, Priority::Interactive)
+    }
+
+    async fn keys(ctx: &ExecContext) -> (String, String) {
+        let log = KeyLog::default();
+        let governor = InferenceGovernor::default();
+        let backend = GovernedBackend {
+            ctx,
+            inner: &log,
+            governor: &governor,
+        };
+        backend.prewarm(Vec::new(), "prefix".into()).await.unwrap();
+        let mut request =
+            GenerationRequest::new("key-log".into(), vec![ChatMessage::text(Role::User, "hi")]);
+        request.cache_key = "prefix".into();
+        backend.generate(request, None).await.unwrap();
+        let prewarmed = log.prewarmed.lock().unwrap().remove(0);
+        let generated = log.generated.lock().unwrap().remove(0);
+        (prewarmed, generated)
+    }
+
+    #[tokio::test]
+    async fn prewarm_and_generate_share_a_key_that_no_other_scope_can_reach() {
+        let (prewarmed, generated) = keys(&context("alice", "ws-1")).await;
+        assert_eq!(prewarmed, generated);
+        assert_ne!(prewarmed, "prefix");
+        assert_ne!(keys(&context("alice", "ws-2")).await.0, prewarmed);
+        assert_ne!(keys(&context("bob", "ws-1")).await.0, prewarmed);
+        assert_ne!(keys(&context("alicews", "-1")).await.0, prewarmed);
+    }
+
+    #[test]
+    fn a_policy_change_retires_every_cached_prompt() {
+        let ctx = context("alice", "ws-1");
+        assert_ne!(scoped_key(&ctx, "prefix", 1), scoped_key(&ctx, "prefix", 2));
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_run_does_not_prewarm() {
+        let ctx = context("alice", "ws-1");
+        ctx.cancel();
+        let log = KeyLog::default();
+        let governor = InferenceGovernor::default();
+        let backend = GovernedBackend {
+            ctx: &ctx,
+            inner: &log,
+            governor: &governor,
+        };
+        assert!(backend.prewarm(Vec::new(), "prefix".into()).await.is_err());
+        assert!(log.prewarmed.lock().unwrap().is_empty());
     }
 }

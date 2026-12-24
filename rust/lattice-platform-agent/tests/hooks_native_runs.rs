@@ -213,5 +213,37 @@ async fn a_command_hook_run_by_hand_executes_natively_and_is_recorded() {
         .find(|run| run["hook_id"] == json!("user:manual-check"))
         .expect("the command hook ran");
     assert_eq!(manual["status"], json!("ok"), "{fired}");
+    #[cfg(unix)]
+    {
+        let script = format!(
+            r#"import os, socket
+assert "CARGO_MANIFEST_DIR" not in os.environ
+assert "AWS_SECRET_ACCESS_KEY" not in os.environ
+assert os.getcwd()==os.environ["HOME"]
+try:
+    open("{}","w")
+except OSError:
+    pass
+else:
+    raise AssertionError("outside write allowed")
+try:
+    socket.create_connection(("127.0.0.1",{}),timeout=1)
+except OSError:
+    pass
+else:
+    raise AssertionError("network allowed")
+print("isolated" + "x"*6000)"#,
+            tmp.path().join("outside").display(),
+            origin.rsplit(':').next().unwrap()
+        );
+        let (status,body)=post("/api/hooks/register",json!({"name":"Isolation","kind":"post_run","command":format!("python3 -c '{script}'")})).await;
+        assert_eq!(status, 200, "{body}");
+        let (_, run) = post("/api/hooks/run", json!({"hook_id":"user:isolation"})).await;
+        assert_eq!(run["status"], "ok", "{run}");
+        let output = run["output"].as_str().unwrap();
+        assert!(output.starts_with("isolated"));
+        assert_eq!(output.len(), 4000);
+        assert!(!tmp.path().join("outside").exists());
+    }
     server.abort();
 }

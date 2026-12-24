@@ -15,6 +15,7 @@ use serde_json::{json, Map, Value};
 use crate::contracts::ChatRequest;
 use crate::helpers::{file_action_target, format_network_status};
 use crate::history::{clear_all, clear_conversation, history_scope, json_body};
+use crate::publication::PublicationGate;
 use crate::sse::{single_text_stream, stream_response};
 use crate::state::ChatState;
 
@@ -171,6 +172,13 @@ pub async fn clear(
             let _ = tokio::task::spawn_blocking(move || graph.ingest_event(&request)).await;
         }
     }
+    let cleared = match req.conversation_id.as_deref() {
+        Some(id) if command != "/clear_all" => {
+            PublicationGate::conversation_scope(effective_email, id)
+        }
+        _ => PublicationGate::user_scope(effective_email),
+    };
+    state.publication.revoke(&cleared);
     let identity_email = effective_email.unwrap_or("");
     let scope = history_scope(state, identity_email);
     let result = match state.write_conn() {

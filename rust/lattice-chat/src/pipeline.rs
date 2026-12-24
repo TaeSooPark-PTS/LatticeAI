@@ -28,10 +28,12 @@ mod abstain;
 mod answers;
 pub(crate) mod model;
 mod pieces;
+mod publish;
 mod retrieval;
 mod spatial;
 
 use model::run_model_turn;
+use publish::TurnAccess;
 
 pub async fn chat(
     State(state): State<ChatState>,
@@ -114,6 +116,16 @@ async fn respond(
         return current_url(&state, &req, &meta).await;
     }
 
+    let access = match TurnAccess::begin(
+        &state,
+        &identity.email,
+        effective_email.as_deref(),
+        workspace.as_deref(),
+        conversation.as_deref(),
+    ) {
+        Ok(access) => access,
+        Err(reason) => return publish::revoked_response(reason),
+    };
     let selected = match request_model(&state, req.model.as_deref(), lang).await {
         Ok(model) => model,
         Err(model) => {
@@ -158,6 +170,7 @@ async fn respond(
             state,
             req,
             edges,
+            access,
             String::new(),
             effective_email,
             workspace,
@@ -174,6 +187,7 @@ async fn respond(
         state,
         req,
         edges,
+        access,
         model_id,
         effective_email,
         workspace,

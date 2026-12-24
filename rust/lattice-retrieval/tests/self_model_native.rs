@@ -309,25 +309,37 @@ async fn deleting_a_fact_removes_the_row_and_refuses_anything_else() {
 #[tokio::test]
 async fn resolving_a_contradiction_writes_the_validity_window() {
     let install = Install::start().await;
-    let conn = graph(&install);
-    for (id, title) in [
-        ("mem:older", "알파 퓨전 유지"),
-        ("mem:newer", "알파 퓨전 제거"),
-    ] {
-        conn.execute(
+    let store =
+        lattice_base::store::Store::open(&install.data_dir().join("knowledge_graph.sqlite"))
+            .unwrap();
+    let writer = lattice_knowledge::graph_write::GraphWriter::open(
+        std::sync::Arc::new(store),
+        install.data_dir().join("knowledge_graph_blobs"),
+    )
+    .unwrap();
+    writer
+        .write_txn(|conn| {
+            for (id, title) in [
+                ("mem:older", "알파 퓨전 유지"),
+                ("mem:newer", "알파 퓨전 제거"),
+            ] {
+                conn.execute(
             "INSERT OR REPLACE INTO nodes(id, type, title, summary, metadata_json, raw_json, \
              created_at, updated_at) VALUES (?, 'Memory', ?, '', '{}', '{}', ?, ?)",
             rusqlite::params![id, title, "2026-08-14T12:00:00", "2026-08-14T12:00:00"],
         )
         .expect("seed node");
-        conn.execute(
+                conn.execute(
             "INSERT OR REPLACE INTO nodes_v2(id, type, legacy_type, label, summary, attrs, \
              workspace_id, visibility, created_at, updated_at, importance_score) \
              VALUES (?, 'MEMORY', 'Memory', ?, '', '{}', 'personal', 'private', ?, ?, 0.0)",
             rusqlite::params![id, title, "2026-08-14T12:00:00", "2026-08-14T12:00:00"],
         )
         .expect("seed v2 node");
-    }
+            }
+            Ok(())
+        })
+        .unwrap();
     let item_id = seed_contradiction(&install, "mem:older", "mem:newer");
 
     let (status, resolved) = post(

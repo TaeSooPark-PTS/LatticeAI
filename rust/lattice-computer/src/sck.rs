@@ -325,9 +325,10 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "captures the live screen; needs the Screen Recording TCC grant"]
-    async fn live_region_capture_is_stored_under_captures() {
+    async fn live_region_capture_is_memory_only() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let capturer = RegionCapturer::new(Arc::new(ScreenCaptureKitSource), dir.path());
+        let capturer = RegionCapturer::new(Arc::new(ScreenCaptureKitSource), dir.path())
+            .with_inspector(Arc::new(crate::ax::AxInspector::new()));
         let result = capturer
             .capture(CaptureRequest {
                 region: Some(LogicalRect {
@@ -344,9 +345,7 @@ mod tests {
             .await
             .expect("capture");
         let handle = result.handle.expect("handle");
-        assert!(handle
-            .path
-            .starts_with(&*dir.path().join("captures").to_string_lossy()));
+        assert!(handle.path.starts_with("memory://"));
         assert!(result.pixel_width <= 256);
     }
 }

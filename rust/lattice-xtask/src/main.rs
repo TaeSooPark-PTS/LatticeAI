@@ -1,7 +1,9 @@
 mod boundary;
 mod layers;
 mod move_proof;
+mod pins;
 mod reexports;
+mod storage;
 
 use std::env;
 use std::fs;
@@ -317,8 +319,10 @@ fn dispatch(args: &[String]) -> Result<(), String> {
             let strict = args.iter().skip(1).any(|arg| arg == "--strict");
             boundary::run(&root, strict)
         }
+        Some("storage-boundaries") => storage::run(&root),
+        Some("pin-check") => pins::run(&root),
         _ => Err(
-            "usage: cargo xtask <check|bump-version|release-check|move-proof|layers|harness-boundary>".into(),
+            "usage: cargo xtask <check|bump-version|release-check|move-proof|layers|harness-boundary|storage-boundaries|pin-check>".into(),
         ),
     }
 }

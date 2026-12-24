@@ -220,6 +220,7 @@ async fn no_native_tool_reaches_the_worker_and_every_one_of_them_runs() {
         *server.worker.completions.lock().expect("lock") = script(tool, &args).into();
         let mut ctx = AgentRunContext::new();
         ctx.state = AgentState::Executing;
+        ctx.approved_by_human = matches!(tool, "computer_open_app" | "computer_open_url");
         let req = request();
         runtime.execute(&mut ctx, &req).await.expect("execute");
 

@@ -80,6 +80,7 @@ fn driver(
         Arc::new(TrajectoryRecorder::new(RunId::new("computer-test"), None)),
         AutonomyMode::Trusted,
     )
+    .with_window_owner(|_| Some("com.apple.Safari".into()))
     .with_poll_interval_ms(1)
 }
 
@@ -269,8 +270,27 @@ async fn screen_changed_post_conditions_use_the_roi_diff() {
         ))
         .await;
     assert!(still.executed && !still.post_satisfied, "{still:?}");
-    let stored: Vec<_> = std::fs::read_dir(data.path().join("captures"))
-        .expect("captures dir")
-        .collect();
-    assert!(!stored.is_empty());
+    assert!(!data.path().join("captures").exists());
+}
+#[tokio::test]
+async fn occluding_owner_denies_click() {
+    let desktop = Arc::new(ScriptedDesktop::new(snapshot(vec![])));
+    let driver = driver(
+        desktop.clone(),
+        desktop.clone(),
+        AtomicKillSwitch::new(),
+        "/tmp",
+    )
+    .with_window_owner(|_| Some("com.apple.SecurityAgent".into()));
+    let report = driver
+        .execute_step(step(
+            InputEvent::Click {
+                at: LogicalPoint { x: 30., y: 30. },
+                button: MouseButton::Left,
+                count: 1,
+            },
+            PostCondition::Unchecked,
+        ))
+        .await;
+    assert!(!report.executed && !report.post_satisfied && desktop.injected().is_empty());
 }

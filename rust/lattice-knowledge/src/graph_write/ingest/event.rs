@@ -37,7 +37,7 @@ impl GraphWriter {
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "default".into());
         let conv_id = scoped_slug_id("conversation", &conv_key, workspace);
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             self.upsert_node(
                 txn,
                 &NodeSpec {

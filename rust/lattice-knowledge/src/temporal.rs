@@ -271,6 +271,35 @@ pub fn stamp_temporal_fact(
     recorded_at: &str,
     supersedes_node_id: Option<&str>,
 ) -> Result<(), CoreError> {
+    let fact = TemporalFact {
+        node_id,
+        subject,
+        valid_from,
+        valid_until,
+        recorded_at,
+        supersedes_node_id,
+    };
+    crate::graph_write::seal::with_writer_functions(txn, |conn| stamp_fact_rows(conn, &fact))
+}
+
+struct TemporalFact<'a> {
+    node_id: &'a str,
+    subject: &'a str,
+    valid_from: &'a str,
+    valid_until: Option<&'a str>,
+    recorded_at: &'a str,
+    supersedes_node_id: Option<&'a str>,
+}
+
+fn stamp_fact_rows(txn: &Connection, fact: &TemporalFact<'_>) -> Result<(), CoreError> {
+    let TemporalFact {
+        node_id,
+        subject,
+        valid_from,
+        valid_until,
+        recorded_at,
+        supersedes_node_id,
+    } = *fact;
     let raw_meta: String = txn
         .query_row(
             "SELECT metadata_json FROM nodes WHERE id = ?1",

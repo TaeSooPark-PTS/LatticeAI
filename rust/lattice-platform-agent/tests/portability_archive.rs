@@ -151,7 +151,9 @@ impl TestNode {
         )
         .expect("write blob");
 
-        let conn = lattice_base::store::open_read_write(&self.db_path).expect("rw db");
+        let mut conn = lattice_base::store::open_read_write(&self.db_path).expect("rw db");
+        lattice_knowledge::register_graph_writer_functions(&mut conn)
+            .expect("graph writer functions");
         conn.execute(
             "INSERT INTO nodes (id, type, title, summary, metadata_json, raw_json, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -347,7 +349,9 @@ async fn archive_create_inspect_verify_restore_roundtrip_equivalence() {
     assert_eq!(verified["integrity_check"], json!("ok"));
 
     {
-        let conn = lattice_base::store::open_read_write(&node.db_path).unwrap();
+        let mut conn = lattice_base::store::open_read_write(&node.db_path).unwrap();
+        lattice_knowledge::register_graph_writer_functions(&mut conn)
+            .expect("graph writer functions");
         for tbl in [
             "vector_embeddings",
             "chunks",

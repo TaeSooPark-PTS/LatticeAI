@@ -581,6 +581,9 @@ pub fn apply_entity_consolidation(
         }
     }
 
+    if summary.duplicate_nodes_linked > 0 {
+        crate::graph_write::seal::touch_graph(txn, "edges", workspace_id, false)?;
+    }
     Ok(summary)
 }
 
@@ -641,6 +644,9 @@ pub fn rollback_entity_consolidation(
         reverted += 1;
     }
 
+    if reverted > 0 {
+        crate::graph_write::seal::touch_graph(txn, "edges", workspace_id, false)?;
+    }
     Ok(reverted)
 }
 

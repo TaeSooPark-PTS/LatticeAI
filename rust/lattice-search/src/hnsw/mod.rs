@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+mod external;
 
 use cache::{GraphCache, GraphKey};
 
@@ -29,9 +29,6 @@ pub use snapshot::{
 };
 
 const MAX_CACHED_GRAPHS: usize = 32;
-const SNAPSHOT_MIN_INTERVAL: Duration = Duration::from_secs(2);
-const SNAPSHOT_WORKSPACE: &str = "default";
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HnswCacheStats {
     pub cache_hits: u64,
@@ -109,8 +106,8 @@ struct CachedGraph {
     watermark: Option<Watermark>,
     tail_rowid: i64,
     restored_watermark: Option<String>,
-    saved_watermark: Option<String>,
-    last_saved: Option<Instant>,
+    dirty: usize,
+    last_query: std::time::Instant,
     graph: NativeHnswGraph,
 }
 
@@ -153,7 +150,7 @@ fn open_cached(path: &Path, model_id: &str, dim: usize) -> Result<CachedGraph, S
     let mut graph = NativeHnswGraph::new(dim);
     let mut restored_watermark = None;
     if snapshots_enabled() {
-        match load_snapshot(&monitor, model_id, dim) {
+        match external::load(path, model_id, dim) {
             Ok(Some(stored)) => {
                 bump(&SNAPSHOT_LOADS);
                 restored_watermark = Some(stored.watermark);
@@ -168,41 +165,54 @@ fn open_cached(path: &Path, model_id: &str, dim: usize) -> Result<CachedGraph, S
         version: None,
         watermark: None,
         tail_rowid: 0,
-        saved_watermark: restored_watermark.clone(),
+        dirty: 0,
+        last_query: std::time::Instant::now(),
         restored_watermark,
-        last_saved: None,
+
         graph,
     })
 }
 
-fn persist(path: &Path, model_id: &str, cached: &mut CachedGraph, token: String) {
-    if !snapshots_enabled() || cached.saved_watermark.as_deref() == Some(token.as_str()) {
+fn persist(path: &Path, model: &str, cached: &mut CachedGraph, token: &str) {
+    if !snapshots_enabled() || cached.dirty == 0 {
         return;
     }
-    if cached
-        .last_saved
-        .is_some_and(|at| at.elapsed() < SNAPSHOT_MIN_INTERVAL)
-    {
-        return;
-    }
-    let outcome = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .and_then(|conn| {
-        conn.busy_timeout(Duration::from_millis(200))?;
-        Ok(conn)
-    })
-    .map_err(SnapshotError::from)
-    .and_then(|conn| save_snapshot(&conn, SNAPSHOT_WORKSPACE, model_id, &token, &cached.graph));
-    cached.last_saved = Some(Instant::now());
-    match outcome {
-        Ok(true) => {
-            bump(&SNAPSHOT_SAVES);
-            cached.saved_watermark = Some(token);
+    match external::save(path, model, &cached.graph, token) {
+        Ok(()) => {
+            cached.dirty = 0;
+            bump(&SNAPSHOT_SAVES)
         }
-        Ok(false) => {}
         Err(_) => bump(&SNAPSHOT_FAILURES),
+    }
+}
+
+pub fn compact_idle() {
+    for (_, entry) in cache().entries() {
+        let Ok(mut guard) = entry.graph.try_lock() else {
+            continue;
+        };
+        if let Some(cached) = guard.as_mut() {
+            if cached.last_query.elapsed().as_secs() >= 60 && cached.graph.wants_rebuild() {
+                cached.graph = cached.graph.compacted();
+                entry
+                    .bytes
+                    .store(cached.graph.heap_bytes(), Ordering::Relaxed);
+                cached.dirty = cached.dirty.max(1);
+            }
+        }
+    }
+}
+pub fn flush_dirty() {
+    for ((path, model, _), entry) in cache().entries() {
+        if let Some(cached) = entry.lock().as_mut() {
+            if let Some(mark) = cached.watermark.as_ref().map(watermark_token) {
+                if cached.graph.wants_rebuild() {
+                    cached.graph = cached.graph.compacted();
+                    cached.dirty = cached.dirty.max(1);
+                }
+                persist(&path, &model, cached, &mark);
+            }
+        }
     }
 }
 
@@ -237,6 +247,8 @@ fn refresh(
         Refresh::Restored
     } else {
         cached.version = None;
+        let slots = cached.graph.slot_count();
+        let live = cached.graph.active_len();
         let previous = cached.watermark.take();
         let appended = match previous {
             Some((_, since, _)) if since <= watermark.1 => {
@@ -258,7 +270,15 @@ fn refresh(
                 .map_err(|e| e.to_string())?;
         }
         drop(read);
-        persist(path, model_id, cached, token);
+        let inserted = cached.graph.slot_count().saturating_sub(slots);
+        cached.dirty = cached.dirty.saturating_add(
+            inserted
+                .max(live.saturating_sub(cached.graph.active_len()))
+                .max(1),
+        );
+        if cached.dirty >= 512.max(cached.graph.active_len().div_ceil(50)) {
+            persist(path, model_id, cached, &token);
+        }
         if appended {
             Refresh::Appended
         } else {
@@ -301,6 +321,7 @@ pub fn query_native_hnsw(
     let Some(cached) = slot.as_mut() else {
         return Err("native HNSW cache entry vanished".into());
     };
+    cached.last_query = std::time::Instant::now();
     if refresh(&key.0, model_id, dim, cached)? != Refresh::Unchanged {
         checkout
             .entry
@@ -402,9 +423,7 @@ pub fn sync_graph_with_conn(
             graph.upsert(id, hash, &vector);
         }
     }
-    if graph.remove_missing(&present) {
-        *graph = graph.compacted();
-    }
+    graph.remove_missing(&present);
     Ok(())
 }
 

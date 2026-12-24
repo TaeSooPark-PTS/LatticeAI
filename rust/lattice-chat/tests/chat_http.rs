@@ -674,8 +674,10 @@ async fn with_model_stream_passthrough_records_then_dones() {
         .unwrap_or("")
         .starts_with("text/event-stream"));
     let body = response.text().await.expect("body");
-    assert!(body.contains("\"chunk\":\"Hel\""), "{body}");
-    assert!(body.contains("\"chunk\":\"lo\""), "{body}");
+    assert!(
+        body.contains("\"chunk\":\"Hello\""),
+        "a workspace turn publishes whole claims: {body}"
+    );
     assert!(
         body.trim_end().ends_with("data: [DONE]"),
         "stream must end with the sentinel: {body}"
@@ -807,7 +809,8 @@ async fn a_model_turn_reranks_its_knowledge_through_the_native_reranker() {
         vec!["data: {\"text\":\"ok\"}\n\n".to_string()],
     )
     .await;
-    let conn = Connection::open(&install.graph_db).expect("db");
+    let mut conn = Connection::open(&install.graph_db).expect("db");
+    lattice_knowledge::register_graph_writer_functions(&mut conn).expect("writer functions");
     for (id, title, summary) in [
         (
             "phx-1",

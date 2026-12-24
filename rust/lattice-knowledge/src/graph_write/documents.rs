@@ -148,7 +148,7 @@ impl GraphWriter {
         local_only: bool,
         reason: Option<&str>,
     ) -> Result<Value, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let stored: Option<Option<String>> = txn
                 .query_row(
                     "SELECT metadata_json FROM nodes WHERE id=?",
@@ -217,7 +217,7 @@ impl GraphWriter {
         if node_id.is_empty() {
             return Ok(json!({"status": "skipped", "removed_nodes": 0}));
         }
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let exists: Option<i64> = txn
                 .query_row(
                     "SELECT 1 FROM nodes WHERE id=?",
@@ -246,7 +246,7 @@ impl GraphWriter {
         if node_id.is_empty() {
             return Ok(false);
         }
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let (removed, _) = delete_node_subgraph(txn, &node_id, true)?;
             Ok(removed)
         })
@@ -276,7 +276,7 @@ impl GraphWriter {
             .map(|(column, _)| format!("{column}=?"))
             .collect::<Vec<_>>()
             .join(", ");
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut params: Vec<&dyn rusqlite::ToSql> = fields
                 .iter()
                 .map(|(_, value)| value as &dyn ToSql)
@@ -312,7 +312,7 @@ impl GraphWriter {
         if source_id.is_empty() {
             return Err(CoreError::InvalidRequest("source_id required".into()));
         }
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let exists: Option<String> = txn
                 .query_row(
                     "SELECT id FROM knowledge_sources WHERE id=?",
@@ -338,7 +338,7 @@ impl GraphWriter {
         if source_id.is_empty() {
             return Err(CoreError::InvalidRequest("source_id required".into()));
         }
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let source: Option<(String, String)> = txn
                 .query_row(
                     "SELECT id, root_path FROM knowledge_sources WHERE id=?",
@@ -576,7 +576,7 @@ impl GraphWriter {
         nodes: &[super::types::NodeSpec],
         edges: &[super::types::EdgeSpec],
     ) -> Result<usize, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             for node in nodes {
                 self.upsert_node(txn, node)?;
             }
@@ -596,7 +596,7 @@ impl GraphWriter {
         nodes: &[super::types::NodeSpec],
         supplied: &[(String, super::types::SuppliedVector)],
     ) -> Result<Vec<String>, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut ids = Vec::with_capacity(nodes.len());
             for node in nodes {
                 let offered = supplied
@@ -610,7 +610,7 @@ impl GraphWriter {
     }
 
     pub fn upsert_edges(&self, edges: &[super::types::EdgeSpec]) -> Result<Vec<String>, CoreError> {
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut ids = Vec::with_capacity(edges.len());
             for edge in edges {
                 ids.push(self.upsert_edge(txn, edge)?);

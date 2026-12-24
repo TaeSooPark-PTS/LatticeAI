@@ -41,6 +41,19 @@ export function AgentApprovalCard({
   const [editOpen, setEditOpen] = React.useState(false);
   const [editText, setEditText] = React.useState("");
   const [editInvalid, setEditInvalid] = React.useState(false);
+  const editorId = React.useId();
+  const editButton = React.useRef<HTMLButtonElement>(null);
+  const editor = React.useRef<HTMLTextAreaElement>(null);
+  const restoreEditorFocus = React.useRef(false);
+  React.useEffect(() => {
+    if (editOpen) {
+      restoreEditorFocus.current = true;
+      editor.current?.focus();
+    } else if (restoreEditorFocus.current) {
+      editButton.current?.focus();
+      restoreEditorFocus.current = false;
+    }
+  }, [editOpen]);
   const primaryRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
@@ -119,6 +132,7 @@ export function AgentApprovalCard({
     return (
       <div
         className={`brain-approval-note is-${approval.status}`}
+        aria-live={approval.status === "approved" ? "polite" : "assertive"}
         role={approval.status === "approved" ? "status" : "alert"}
         data-testid="agent-approval-note"
       >
@@ -142,6 +156,13 @@ export function AgentApprovalCard({
     <section
       className={`brain-approval-card ${urgent ? "is-urgent" : ""}`}
       aria-label={t(language, "brain.approval.aria")}
+      aria-busy={busy}
+      onKeyDown={(event) => {
+        if (editOpen && !busy && event.key === "Escape" && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          setEditOpen(false);
+        }
+      }}
       data-testid="agent-approval-card"
     >
       <header className="brain-approval-head">
@@ -183,9 +204,12 @@ export function AgentApprovalCard({
       ) : null}
       {editOpen ? (
         <div className="brain-approval-editor">
-          <label htmlFor="brain-approval-plan-editor">{t(language, "brain.approval.edit.label")}</label>
+          <label htmlFor={editorId}>{t(language, "brain.approval.edit.label")}</label>
           <textarea
-            id="brain-approval-plan-editor"
+            id={editorId}
+            ref={editor}
+            aria-invalid={editInvalid}
+            aria-describedby={editInvalid ? editorId + "-error" : undefined}
             data-testid="approval-edit-textarea"
             value={editText}
             rows={8}
@@ -193,7 +217,7 @@ export function AgentApprovalCard({
             onChange={(event) => setEditText(event.target.value)}
           />
           {editInvalid ? (
-            <small className="brain-approval-edit-error" role="alert">
+            <small id={editorId + "-error"} className="brain-approval-edit-error" role="alert" aria-live="assertive">
               {t(language, "brain.approval.edit.invalid")}
             </small>
           ) : null}
@@ -224,7 +248,7 @@ export function AgentApprovalCard({
           >
             {busy ? t(language, "brain.approval.running") : t(language, "brain.approval.approve")}
           </button>
-          <button type="button" data-testid="approval-edit" disabled={busy} onClick={openEditor}>
+          <button type="button" ref={editButton} data-testid="approval-edit" disabled={busy} onClick={openEditor}>
             <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
             {t(language, "brain.approval.edit")}
           </button>

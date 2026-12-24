@@ -2,7 +2,7 @@ use rusqlite::Transaction;
 
 use lattice_base::store::CoreError;
 
-pub const KG_DB_FORMAT_VERSION: i64 = 4;
+pub const KG_DB_FORMAT_VERSION: i64 = 5;
 pub const KG_DB_FORMAT_KEY: &str = "db_format_version";
 pub const V2_WRITE_MASTER_KEY: &str = "v2_write_mastered_at";
 pub const PROJECTION_VERSION: i64 = 4;
@@ -366,7 +366,8 @@ const CONVERSATION_SCHEMA_SQL: &str = "
 ";
 
 pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
-    guard_db_format(txn)?;
+    let stored_format = guard_db_format(txn)?;
+    super::seal::register_shared_writer_functions(txn)?;
     txn.execute_batch(LEGACY_SCHEMA_SQL)?;
     txn.execute_batch(super::identity::SAME_DOCUMENT_INDEX_SQL)?;
     txn.execute(
@@ -378,6 +379,7 @@ pub fn bootstrap(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
     init_fts(txn)?;
     ensure_conversation_schema(txn)?;
     lattice_base::store::schema_v15::apply_v15_migrations(txn)?;
+    super::outbox::migrate_ladder(txn, stored_format)?;
     Ok(())
 }
 
@@ -406,7 +408,7 @@ pub fn ensure_conversation_schema(txn: &Transaction<'_>) -> Result<(), CoreError
     Ok(())
 }
 
-fn guard_db_format(txn: &Transaction<'_>) -> Result<(), CoreError> {
+fn guard_db_format(txn: &Transaction<'_>) -> Result<i64, CoreError> {
     let db_format: i64 = txn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if db_format > KG_DB_FORMAT_VERSION {
         return Err(CoreError::InvalidRequest(format!(
@@ -414,7 +416,7 @@ fn guard_db_format(txn: &Transaction<'_>) -> Result<(), CoreError> {
              ({KG_DB_FORMAT_VERSION}); restore a pre-upgrade backup or upgrade Lattice AI."
         )));
     }
-    Ok(())
+    Ok(db_format)
 }
 
 fn init_v2_schema(txn: &Transaction<'_>, now: &str) -> Result<(), CoreError> {
@@ -521,10 +523,10 @@ fn rebuild_edges_identity(txn: &Transaction<'_>) -> Result<(), CoreError> {
     txn.execute_batch("ALTER TABLE edges_v2 RENAME TO edges_v2_old")?;
     let start = V2_SCHEMA_SQL
         .find("CREATE TABLE IF NOT EXISTS edges_v2")
-        .expect("the edges_v2 DDL is in V2_SCHEMA_SQL");
+        .ok_or_else(|| CoreError::Runtime("the edges_v2 DDL is missing".into()))?;
     let end = V2_SCHEMA_SQL[start..]
         .find(");")
-        .expect("the edges_v2 DDL is terminated")
+        .ok_or_else(|| CoreError::Runtime("the edges_v2 DDL is unterminated".into()))?
         + start
         + 2;
     txn.execute_batch(V2_SCHEMA_SQL[start..end].trim_end_matches(';'))?;

@@ -15,6 +15,7 @@ pub mod graph_write;
 pub mod intern;
 pub mod learning_loop;
 pub mod numeric;
+pub mod package_swap;
 pub mod read;
 pub mod scenario;
 pub mod scenario_store;
@@ -26,8 +27,11 @@ pub mod viewer_scope;
 
 pub use embeddings::{FallbackTextEmbedder, LocalEmbeddingModel, DEFAULT_FALLBACK_DIM};
 pub use graph_write::{
-    read_lifecycle_from_metadata, IngestStatus, KnowledgeLifecycleMetadata,
-    KnowledgeLifecycleState, KnowledgeLifecycleUpdate, LifecycleHistoryEntry,
+    graph_revision, inspect_seal, is_touch_trigger, prune_outbox, read_epoch,
+    read_lifecycle_from_metadata, read_lineage, read_outbox, regenerate_lineage,
+    register_graph_writer_functions, remove_touch_guards, GraphEpoch, GraphOutboxEntry, GraphTouch,
+    IngestStatus, KnowledgeLifecycleMetadata, KnowledgeLifecycleState, KnowledgeLifecycleUpdate,
+    LifecycleHistoryEntry, ReadFence, SealReport,
 };
 pub use read::{
     column_json, filter_scoped_nodes, scoped_workspace_visible, sql_json, workspace_is_default,

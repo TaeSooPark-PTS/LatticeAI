@@ -1,3 +1,4 @@
+#[cfg(test)]
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -10,6 +11,11 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[cfg(not(test))]
+pub fn bridge_url() -> Result<Option<String>, ToolError> {
+    Ok(None)
+}
+#[cfg(test)]
 pub fn bridge_url() -> Result<Option<String>, ToolError> {
     let raw = match std::env::var("LATTICEAI_COMPUTER_BRIDGE_URL") {
         Ok(val) => val,

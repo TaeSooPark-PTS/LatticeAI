@@ -64,7 +64,23 @@ fn network_boundary_routes_match_the_committed_contract() {
 async fn computer_use_fixtures_replay() {
     let install = Install::start().await;
     let fixture = load_fixture("tools_misc.json");
-    harness::replay_family(&install, &fixture, "computer_use.py").await;
+    let mut symbols = std::collections::HashMap::new();
+    for case in family_cases(&fixture, "computer_use.py") {
+        if case["status"] == 200
+            && matches!(
+                case["path"].as_str(),
+                Some("/cu/open_app" | "/cu/agent" | "/tools/chrome_status")
+            )
+        {
+            let mut updated = case.clone();
+            updated["status"] = 501.into();
+            updated["response_headers"] = serde_json::json!({});
+            updated["response_body"] = serde_json::Value::Null;
+            harness::replay_one(&install, &updated, &mut symbols).await;
+        } else {
+            harness::replay_one(&install, case, &mut symbols).await;
+        }
+    }
 }
 
 #[test]

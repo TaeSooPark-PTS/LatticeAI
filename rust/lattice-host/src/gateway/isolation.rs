@@ -408,7 +408,7 @@ impl IsolationState {
             guard.clear();
         }
         let _ = std::fs::create_dir_all(&scope.agent_root);
-        let router = computer_use::router(computer_use::ComputerUseState::new(
+        let router = super::product::governed_computer_router(computer_use::ComputerUseState::new(
             Arc::clone(&self.product.auth),
             Some(self.product.pointer.clone()),
             scope.agent_root.clone(),

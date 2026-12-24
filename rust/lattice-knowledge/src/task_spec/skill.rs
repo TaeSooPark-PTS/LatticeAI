@@ -91,16 +91,8 @@ fn examples_md(revision: &SpecRevision) -> String {
 }
 
 fn risk_json(revision: &SpecRevision) -> Value {
-    json!({
-        "risk": "read",
-        "destructive": false,
-        "shell": false,
-        "network": false,
-        "auto_approve": true,
-        "sandbox": "workspace",
-        "rollback": "revision",
-        "allowed_tools": revision.body.allowed_tools,
-    })
+    let tools = &revision.body.allowed_tools;
+    super::skill_risk::SkillRisk::for_tools(tools).to_json(tools)
 }
 
 pub fn render_package(spec: &TaskSpec, revision: &SpecRevision) -> Vec<(&'static str, String)> {
@@ -127,23 +119,12 @@ pub fn write_package(
     spec: &TaskSpec,
     revision: &SpecRevision,
 ) -> Result<PathBuf, CoreError> {
-    let target = root.join(&spec.skill_name);
-    let staging = root.join(format!(".{}.staging", spec.skill_name));
-    if staging.exists() {
-        std::fs::remove_dir_all(&staging).map_err(io)?;
-    }
-    std::fs::create_dir_all(&staging).map_err(io)?;
-    for (name, body) in render_package(spec, revision) {
-        std::fs::write(staging.join(name), body).map_err(io)?;
-    }
-    if target.exists() {
-        std::fs::remove_dir_all(&target).map_err(io)?;
-    }
-    std::fs::rename(&staging, &target).map_err(io)?;
-    Ok(target)
+    let files = render_package(spec, revision);
+    Ok(crate::package_swap::swap_package(root, &spec.skill_name, &files)?.path)
 }
 
 pub fn remove_package(root: &Path, spec: &TaskSpec) -> Result<bool, CoreError> {
+    crate::package_swap::recover_package(root, &spec.skill_name)?;
     let target = root.join(&spec.skill_name);
     if !target.exists() {
         return Ok(false);

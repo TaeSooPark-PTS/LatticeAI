@@ -311,7 +311,7 @@ async fn run_epistemic_consolidation(
             let now_apply = now.clone();
             tokio::task::spawn_blocking(move || {
                 let alias_book = lattice_knowledge::entity_resolution::EntityAliasBook::default();
-                graph.store().with_write_txn(|txn| {
+                graph.write_txn(|txn| {
                     lattice_knowledge::entity_resolution::apply_entity_consolidation(
                         txn,
                         ws_apply.as_deref(),

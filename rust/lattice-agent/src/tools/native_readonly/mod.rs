@@ -50,7 +50,7 @@ pub fn is_readonly(tool: &str) -> bool {
 pub fn runs_natively(tool: &str) -> bool {
     match tool {
         "computer_status" => bridge_configured(),
-        "computer_screenshot" => bridge_configured() || cfg!(target_os = "macos"),
+        "computer_screenshot" => true,
         other => is_readonly(other),
     }
 }

@@ -227,6 +227,16 @@ describe("AgentApprovalCard", () => {
     expect(resume).not.toHaveBeenCalled();
   });
 
+  it("returns focus on Escape without approving the edit", async () => {
+    const resolved = vi.fn();
+    render(<AgentApprovalCard language="en" approval={pendingApproval({ plan: null, expiresAt: "" })} onResolved={resolved} />);
+    await userEvent.click(screen.getByTestId("approval-edit"));
+    expect(screen.getByTestId("approval-edit-textarea")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("approval-edit")).toHaveFocus();
+    expect(resolved).not.toHaveBeenCalled();
+  });
+
   it("lets the user leave the editor without running anything", async () => {
     const resume = mockResume({ ok: true, status: 200, data: { status: "ok" } });
     render(

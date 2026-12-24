@@ -23,6 +23,18 @@ pub struct VectorArena {
 }
 
 impl VectorArena {
+    pub(super) fn row(&self, i: usize) -> Vec<f32> {
+        let range = i * self.dim..(i + 1) * self.dim;
+        match &self.storage {
+            VectorStorage::F32(v) => v[range].to_vec(),
+            VectorStorage::F16(v) => v[range].iter().copied().map(f16_bits_to_f32).collect(),
+            VectorStorage::I8(v) => v[range]
+                .iter()
+                .map(|&x| f32::from(x) * self.scales[i])
+                .collect(),
+        }
+    }
+
     pub fn from_f32_rows(dim: usize, rows: &[Vec<f32>], precision: VectorPrecision) -> Self {
         let count = rows.len();
         let total = count.saturating_mul(dim);

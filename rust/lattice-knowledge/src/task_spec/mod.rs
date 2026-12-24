@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod adjudicate;
 pub mod draft;
 pub mod skill;
+pub mod skill_risk;
 pub mod store;
 pub mod trial;
 

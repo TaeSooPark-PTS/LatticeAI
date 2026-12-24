@@ -458,9 +458,7 @@ impl GraphWriter {
         if node_id.is_empty() {
             return Err(CoreError::InvalidRequest("node_id required".to_string()));
         }
-        let updated = self
-            .store
-            .with_write_txn(|txn| update_lifecycle_in_txn(self, txn, &node_id, update))?;
+        let updated = self.write_txn(|txn| update_lifecycle_in_txn(self, txn, &node_id, update))?;
         updated.ok_or_else(|| CoreError::InvalidRequest(format!("node not found: {node_id}")))
     }
 

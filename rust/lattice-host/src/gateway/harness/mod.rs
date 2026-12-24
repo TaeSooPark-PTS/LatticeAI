@@ -276,7 +276,7 @@ impl HarnessRuntime {
     }
 
     pub async fn modalities(&self) -> Vec<ModalityStatus> {
-        let loaded = self.retrieval.current().await;
+        let loaded = self.retrieval.loaded();
         let mut bm25 = ModalityStatus::new(Modality::Bm25, ModalityState::Ready);
         bm25.model_id = Some("bm25".into());
         let text_model = loaded

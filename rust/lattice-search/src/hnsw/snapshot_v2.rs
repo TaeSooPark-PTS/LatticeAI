@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -140,40 +140,37 @@ pub fn write_v2_file(
     header[48..56].copy_from_slice(&csr_offset.to_le_bytes());
     header[56..64].copy_from_slice(&csr_len.to_le_bytes());
 
-    let tmp = path.with_extension("v2.tmp");
-    let file =
-        File::create(&tmp).map_err(|e| SnapshotError(format!("create {}: {e}", tmp.display())))?;
-    let mut writer = BufWriter::with_capacity(64 * 1024, file);
-    let mut hasher = Sha256::new();
-
-    let mut emit = |slice: &[u8]| -> Result<(), SnapshotError> {
-        writer
-            .write_all(slice)
-            .map_err(|e| SnapshotError(format!("write failed: {e}")))?;
-        hasher.update(slice);
-        Ok(())
-    };
-
-    emit(&header)?;
-    emit(&vec_buf)?;
-    let pad_len = csr_offset.saturating_sub(vectors_offset.saturating_add(vectors_len)) as usize;
-    if pad_len > 0 {
-        let zeros = vec![0u8; pad_len];
-        emit(&zeros)?;
-    }
-    emit(&csr_buf)?;
-    let digest = hasher.finalize();
-    writer
-        .write_all(&digest)
-        .map_err(|e| SnapshotError(format!("checksum write: {e}")))?;
-    writer
-        .flush()
-        .map_err(|e| SnapshotError(format!("flush: {e}")))?;
-    drop(writer);
-    fs::rename(&tmp, path).map_err(|e| SnapshotError(format!("rename {}: {e}", path.display())))?;
+    let mut body = header;
+    body.extend(vec_buf);
+    body.resize(csr_offset as usize, 0);
+    body.extend(csr_buf);
+    let digest = Sha256::digest(&body);
+    body.extend_from_slice(&digest);
+    patch_pages(path, &body).map_err(|e| SnapshotError(e.to_string()))?;
     Ok(csr_offset
         .saturating_add(csr_len)
         .saturating_add(digest.len() as u64))
+}
+
+fn patch_pages(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = File::options()
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .create(true)
+        .open(path)?;
+    file.lock()?;
+    let mut old = [0; PAGE_ALIGN_BYTES];
+    for (page, chunk) in bytes.chunks(PAGE_ALIGN_BYTES).enumerate() {
+        let pos = SeekFrom::Start((page * PAGE_ALIGN_BYTES) as u64);
+        file.seek(pos)?;
+        if file.read(&mut old)? != chunk.len() || &old[..chunk.len()] != chunk {
+            file.seek(pos)?;
+            file.write_all(chunk)?;
+        }
+    }
+    file.set_len(bytes.len() as u64)?;
+    file.sync_data()
 }
 
 pub fn read_v2_file(path: &Path) -> Result<SnapshotV2Data, SnapshotError> {

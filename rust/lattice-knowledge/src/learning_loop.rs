@@ -345,6 +345,19 @@ fn apply_confirmed_correction_and_selective_reindex(
     correction_id: &str,
     now: &str,
 ) -> Result<bool, CoreError> {
+    crate::graph_write::seal::with_writer_functions(tx, |conn| {
+        apply_correction_rows(conn, kind, target_id, after, correction_id, now)
+    })
+}
+
+fn apply_correction_rows(
+    tx: &Connection,
+    kind: CorrectionTargetKind,
+    target_id: &str,
+    after: &Value,
+    correction_id: &str,
+    now: &str,
+) -> Result<bool, CoreError> {
     match kind {
         CorrectionTargetKind::Fact | CorrectionTargetKind::EntityLink => {
             let existing: Option<(String, String, String)> = tx

@@ -127,7 +127,7 @@ pub fn decode_image(raw: &str) -> Result<Vec<u8>, HarnessError> {
 }
 
 async fn vision(runtime: &HarnessRuntime) -> Result<Arc<dyn VisionEncoder>, Box<Response>> {
-    let loaded = runtime.retrieval_models().current().await;
+    let loaded = runtime.retrieval_models().demand(false, false, true).await;
     loaded
         .vision_encoder
         .clone()
@@ -139,7 +139,7 @@ pub async fn status(State(runtime): State<Arc<HarnessRuntime>>, headers: HeaderM
         Ok(identity) => identity,
         Err(response) => return response,
     };
-    let loaded = runtime.retrieval_models().current().await;
+    let loaded = runtime.retrieval_models().loaded();
     let index = match index_or_refuse(&runtime) {
         Ok(index) => index,
         Err(response) => return *response,

@@ -241,7 +241,7 @@ impl GraphWriter {
             .unwrap_or_else(|| self.embedder.contract());
         let effective_model_id = effective_contract.model_id.clone();
 
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             let mut indexed = 0usize;
             let mut skipped = 0usize;
             for entry in &prepared {
@@ -437,7 +437,7 @@ impl GraphWriter {
             to_embed.push(item.clone());
         }
         let prepared = self.embed_items_outside_txn(&to_embed, &[]);
-        let outcome = self.store.with_write_txn(|txn| {
+        let outcome = self.write_txn(|txn| {
             let mut opening = Map::new();
             opening.insert("include_nodes".into(), json!(request.include_nodes));
             opening.insert("include_chunks".into(), json!(request.include_chunks));
@@ -522,7 +522,7 @@ impl GraphWriter {
                 let duration_ms = self.elapsed_ms(started);
                 let mut metadata = Map::new();
                 metadata.insert("duration_ms".into(), json!(duration_ms));
-                let _ = self.store.with_write_txn(|txn| {
+                let _ = self.write_txn(|txn| {
                     txn.execute(
                         "INSERT INTO vector_index_operations( \
                            id, operation, status, requested_at, started_at, completed_at, \

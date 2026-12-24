@@ -458,3 +458,80 @@ async fn agent_health_is_ready_when_a_model_is_loaded() {
     handle.abort();
     app.abort();
 }
+
+#[tokio::test]
+async fn computer_refuses_unexecuted_actions_without_echoing_input() {
+    let install = support::Install::start();
+    let state = ComputerUseState::new(install.auth.clone(), None, install.data_dir().to_owned());
+    let (origin, app) = serve(computer_use::router(state)).await;
+    for (path, body, status) in [
+        ("/cu/type", json!({"text":"private-value"}), 503),
+        (
+            "/cu/agent",
+            json!({"task":"open Chrome private-value"}),
+            501,
+        ),
+        ("/cu/open_app", json!({"app":"private-value"}), 501),
+        (
+            "/cu/open_url",
+            json!({"url":"https://private-value.test"}),
+            501,
+        ),
+    ] {
+        let answer=support::issue(&origin,"POST",path,&json!({}),&json!({"cookie":"session:owner","origin":"http://127.0.0.1:4825","content-type":"application/json"}),&body,&install).await;
+        assert_eq!(answer.status, status, "{}", answer.body);
+        assert!(!answer.body.contains("private-value"));
+        let response: Value = serde_json::from_str(&answer.body).unwrap();
+        assert_eq!(response["status"], "error");
+        assert!(response["error"]["remediation_steps"].is_array());
+    }
+    app.abort();
+}
+
+#[test]
+fn runtime_plugins_and_native_only_desktop_dispatch() {
+    let install = support::Install::start();
+    let plugins = lattice_platform_agent::toolsurface::plugins::PluginsState::new(
+        install.auth.clone(),
+        install.data_dir(),
+    );
+    assert_eq!(plugins.plugins_dir, install.data_dir().join("plugins"));
+    let source = include_str!("../src/toolsurface/computer_use.rs");
+    for bypass in [
+        "LATTICEAI_COMPUTER_BRIDGE_URL",
+        "bridge_act",
+        "bridge_configured",
+    ] {
+        assert!(!source.contains(bypass));
+    }
+}
+
+#[derive(Debug)]
+struct UnavailablePointer;
+
+impl lattice_agent::tools::pointer::PointerActuator for UnavailablePointer {
+    fn status(&self) -> Value {
+        json!({"available":false})
+    }
+    fn actuate<'a>(
+        &'a self,
+        _: &'a str,
+        _: lattice_harness_api::computer::InputEvent,
+    ) -> lattice_agent::tools::pointer::PointerFuture<'a> {
+        panic!("unavailable actuator must not receive events")
+    }
+}
+
+#[tokio::test]
+async fn unavailable_actuator_rejects_motion_before_dispatch() {
+    let install = support::Install::start();
+    let state = ComputerUseState::new(
+        install.auth.clone(),
+        Some(Arc::new(UnavailablePointer)),
+        install.data_dir().to_owned(),
+    );
+    let (origin, app) = serve(computer_use::router(state)).await;
+    let answer=support::issue(&origin,"POST","/cu/move",&json!({}),&json!({"cookie":"session:owner","origin":"http://127.0.0.1:4825","content-type":"application/json"}),&json!({"x":12,"y":34}),&install).await;
+    assert_eq!(answer.status, 503, "{}", answer.body);
+    app.abort();
+}

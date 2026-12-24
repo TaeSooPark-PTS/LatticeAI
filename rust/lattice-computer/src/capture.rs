@@ -1,6 +1,6 @@
+use lattice_harness_api::computer::UiSnapshot;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -17,7 +17,8 @@ use crate::coords::{self, PixelRect};
 use crate::png;
 use crate::roi_diff::{self, DiffConfig, Frame};
 
-const HISTORY: usize = 32;
+const HISTORY: usize = 2;
+const LIMIT: usize = 64 * 1024 * 1024;
 const REDACT_ELEMENTS: usize = 600;
 const REDACT_DEPTH: u32 = 24;
 const BLACK: [u8; 4] = [0, 0, 0, 255];
@@ -38,6 +39,39 @@ pub trait FrameSource: Send + Sync + 'static {
     fn grab(&self, plan: &GrabPlan) -> HarnessResult<Frame>;
 }
 
+pub fn sensitive_app(name: &str) -> bool {
+    let key = name.to_ascii_lowercase().replace([' ', '-', '_'], "");
+    key.is_empty()
+        || key.starts_with("pid:")
+        || [
+            "1password",
+            "agilebits",
+            "bitwarden",
+            "keepass",
+            "lastpass",
+            "dashlane",
+            "password",
+            "keychain",
+            "securityagent",
+            "authorizationhost",
+            "loginwindow",
+            "authenticator",
+            "credential",
+            "consent.exe",
+            "logonui",
+            "windowssecurity",
+            "polkit",
+            "gnomekeyring",
+            "kwallet",
+            "bank",
+            "systempreferences",
+            "systemsettings",
+            "pinentry",
+            "protonpass",
+        ]
+        .iter()
+        .any(|term| key.contains(term))
+}
 pub fn estimate_vision_tokens(width: u32, height: u32) -> u32 {
     let pixels = u64::from(width) * u64::from(height);
     pixels.div_ceil(750).min(u64::from(u32::MAX)) as u32
@@ -96,10 +130,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex
 }
 
-fn storage(detail: String) -> HarnessError {
-    HarnessError::Storage { detail }
-}
-
 #[derive(Debug, Clone)]
 pub struct CaptureStore {
     dir: PathBuf,
@@ -120,17 +150,9 @@ impl CaptureStore {
         let bytes = png::encode(frame)?;
         let sha256 = sha256_hex(&bytes);
         let id = format!("capture-{}", &sha256[..24]);
-        fs::create_dir_all(&self.dir)
-            .map_err(|error| storage(format!("create {}: {error}", self.dir.display())))?;
-        let path = self.dir.join(format!("{id}.png"));
-        let staging = self.dir.join(format!(".{id}.png.partial"));
-        fs::write(&staging, &bytes)
-            .map_err(|error| storage(format!("write {}: {error}", staging.display())))?;
-        fs::rename(&staging, &path)
-            .map_err(|error| storage(format!("rename {}: {error}", path.display())))?;
         Ok(OutputHandle {
-            id: HandleId::new(id),
-            path: path.to_string_lossy().into_owned(),
+            id: HandleId::new(id.clone()),
+            path: format!("memory://{id}"),
             bytes: bytes.len() as u64,
             sha256,
             media_type: "image/png".to_string(),
@@ -141,7 +163,7 @@ impl CaptureStore {
 struct Stored {
     id: HandleId,
     region: LogicalRect,
-    frame: Frame,
+    frame: Arc<Frame>,
 }
 
 pub struct RegionCapturer {
@@ -149,7 +171,8 @@ pub struct RegionCapturer {
     inspector: Option<Arc<dyn UiInspector>>,
     store: CaptureStore,
     diff: DiffConfig,
-    history: Mutex<VecDeque<Stored>>,
+    history: Arc<Mutex<VecDeque<Stored>>>,
+    pending: Arc<tokio::sync::Semaphore>,
 }
 
 fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -165,7 +188,8 @@ impl RegionCapturer {
             inspector: None,
             store: CaptureStore::new(data_dir),
             diff: DiffConfig::default(),
-            history: Mutex::new(VecDeque::new()),
+            pending: Arc::new(tokio::sync::Semaphore::new(1)),
+            history: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
 
@@ -178,11 +202,11 @@ impl RegionCapturer {
         &self.store
     }
 
-    async fn secure_frames(&self, request: &CaptureRequest) -> HarnessResult<Vec<LogicalRect>> {
+    async fn bracket(&self, request: &CaptureRequest) -> HarnessResult<UiSnapshot> {
         let inspector = self.inspector.as_ref().ok_or_else(|| {
             HarnessError::unsupported("secure-element redaction without a UI inspector")
         })?;
-        let snapshot = inspector
+        let mut snapshot = inspector
             .inspect(InspectRequest {
                 app_bundle_id: request.app_bundle_id.clone(),
                 max_elements: REDACT_ELEMENTS,
@@ -190,33 +214,77 @@ impl RegionCapturer {
                 roles: Vec::new(),
             })
             .await?;
-        Ok(snapshot
-            .elements
-            .into_iter()
-            .filter(|element| element.secure)
-            .map(|element| element.frame)
-            .collect())
+        if snapshot.truncated
+            || sensitive_app(&snapshot.app_bundle_id)
+            || sensitive_app(&snapshot.app_name)
+            || request
+                .app_bundle_id
+                .as_ref()
+                .is_some_and(|id| id != &snapshot.app_bundle_id)
+        {
+            return Err(HarnessError::denied(
+                "capture",
+                "truncated AX tree, mismatched or sensitive application",
+            ));
+        }
+        snapshot.captured_ms = 0;
+        Ok(snapshot)
     }
 
-    async fn grab(&self, request: &CaptureRequest) -> HarnessResult<(GrabPlan, Frame)> {
+    pub fn png(&self, id: &HandleId) -> HarnessResult<Vec<u8>> {
+        let (_, frame) = self.baseline(id)?;
+        png::encode(&frame)
+    }
+
+    async fn grab(
+        &self,
+        permit: Arc<tokio::sync::OwnedSemaphorePermit>,
+        request: &CaptureRequest,
+        inspected_app: String,
+    ) -> HarnessResult<(GrabPlan, Frame)> {
+        let history = self.history.clone();
         let source = self.source.clone();
         let request = request.clone();
         tokio::task::spawn_blocking(move || {
+            let _permit = permit;
             let displays = source.displays()?;
             let app_region = match (&request.region, &request.app_bundle_id) {
                 (None, Some(bundle)) => Some(source.app_region(bundle)?),
                 _ => None,
             };
-            let plan = plan_capture(&displays, &request, app_region)?;
+            let mut plan = plan_capture(&displays, &request, app_region)?;
+            plan.app_bundle_id = Some(inspected_app);
+            if u64::from(plan.width) * u64::from(plan.height) > (LIMIT / 4) as u64 {
+                return Err(HarnessError::invalid("capture exceeds RAM budget"));
+            }
+            let bytes = plan.width as usize * plan.height as usize * 4;
+            {
+                let mut ring = guard(&history);
+                while ring.iter().map(|s| s.frame.rgba.capacity()).sum::<usize>() > LIMIT - bytes {
+                    let Some(i) = ring
+                        .iter()
+                        .rposition(|s| Some(&s.id) != request.previous.as_ref())
+                    else {
+                        return Err(HarnessError::invalid(
+                            "baseline and pending capture exceed RAM budget",
+                        ));
+                    };
+                    ring.remove(i);
+                }
+            }
             let frame = source.grab(&plan)?;
-            let frame = frame.resized(plan.width, plan.height);
+            let frame = if (frame.width, frame.height) == (plan.width, plan.height) {
+                frame
+            } else {
+                frame.resized(plan.width, plan.height)
+            };
             Ok((plan, frame))
         })
         .await
         .map_err(|error| HarnessError::internal(format!("capture task failed: {error}")))?
     }
 
-    fn baseline(&self, previous: &HandleId) -> HarnessResult<(LogicalRect, Frame)> {
+    fn baseline(&self, previous: &HandleId) -> HarnessResult<(LogicalRect, Arc<Frame>)> {
         guard(&self.history)
             .iter()
             .find(|stored| &stored.id == previous)
@@ -227,18 +295,56 @@ impl RegionCapturer {
     fn remember(&self, id: HandleId, region: LogicalRect, frame: Frame) {
         let mut history = guard(&self.history);
         history.retain(|stored| stored.id != id);
-        history.push_front(Stored { id, region, frame });
+        history.push_front(Stored {
+            id,
+            region,
+            frame: Arc::new(frame),
+        });
+        while history
+            .iter()
+            .map(|s| s.frame.rgba.capacity())
+            .sum::<usize>()
+            > LIMIT
+        {
+            history.pop_back();
+        }
         history.truncate(HISTORY);
     }
 
     async fn run(&self, request: CaptureRequest) -> HarnessResult<CaptureResult> {
-        let secure = if request.redact_secure {
-            self.secure_frames(&request).await?
-        } else {
-            Vec::new()
-        };
-        let (plan, mut frame) = self.grab(&request).await?;
-        for rect in secure {
+        let permit = Arc::new(
+            self.pending
+                .clone()
+                .try_acquire_owned()
+                .map_err(|_| HarnessError::denied("capture", "capture already pending"))?,
+        );
+        let before = self.bracket(&request).await?;
+        let (plan, mut frame) = self
+            .grab(permit.clone(), &request, before.app_bundle_id.clone())
+            .await?;
+        if self.bracket(&request).await? != before || frame.rgba.capacity() > LIMIT {
+            return Err(HarnessError::denied(
+                "capture",
+                "AX context changed or frame exceeded RAM budget",
+            ));
+        }
+        for rect in before
+            .elements
+            .iter()
+            .filter(|e| e.secure || e.role == "AXSecureTextField")
+            .map(|e| e.frame)
+        {
+            if ![rect.x, rect.y, rect.width, rect.height]
+                .iter()
+                .all(|v| v.is_finite())
+                || rect.width <= 0.
+                || rect.height <= 0.
+            {
+                return Err(HarnessError::denied(
+                    "capture",
+                    "unresolved secure field bounds",
+                ));
+            }
             if let Some(pixels) = coords::frame_rect(plan.region, frame.width, frame.height, rect) {
                 frame.fill(pixels, BLACK);
             }
@@ -267,12 +373,12 @@ impl RegionCapturer {
             }
         }
         let store = self.store.clone();
-        let (handle, frame) =
-            tokio::task::spawn_blocking(move || store.store(&frame).map(|handle| (handle, frame)))
-                .await
-                .map_err(|error| {
-                    HarnessError::internal(format!("capture store task failed: {error}"))
-                })??;
+        let (handle, frame) = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            store.store(&frame).map(|handle| (handle, frame))
+        })
+        .await
+        .map_err(|error| HarnessError::internal(format!("capture store task failed: {error}")))??;
         let (width, height) = (frame.width, frame.height);
         self.remember(handle.id.clone(), plan.region, frame);
         Ok(CaptureResult {

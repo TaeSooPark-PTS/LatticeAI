@@ -10,6 +10,7 @@ use crate::cloud::keyref::CloudKeyStore;
 use crate::cloud::{CloudProvider, CloudStatus, EgressAudit, ReviewSink};
 use crate::documents::DocumentSessions;
 use crate::inference::{ChatCaller, ChatInference};
+use crate::publication::{PublicationGate, PublicationMode};
 use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 use lattice_harness_api::exec::ExecContext;
@@ -118,6 +119,10 @@ pub struct ChatState {
     pub coverage: Arc<GatewayCoverage>,
     pub request: Option<ExecContext>,
     pub cloud_keys: CloudKeyStore,
+    /// Revoke a scope here to stop every answer being written from it.
+    pub publication: Arc<PublicationGate>,
+    /// The least restrictive publication mode any turn may use.
+    pub publication_floor: PublicationMode,
 }
 
 impl std::fmt::Debug for ChatState {
@@ -167,7 +172,19 @@ impl ChatState {
             coverage: Arc::default(),
             request: None,
             cloud_keys,
+            publication: Arc::default(),
+            publication_floor: PublicationMode::default(),
         }
+    }
+
+    pub fn with_publication(mut self, gate: Arc<PublicationGate>) -> Self {
+        self.publication = gate;
+        self
+    }
+
+    pub fn with_publication_floor(mut self, floor: PublicationMode) -> Self {
+        self.publication_floor = floor;
+        self
     }
 
     pub fn within_request(mut self, request: Option<ExecContext>) -> Self {

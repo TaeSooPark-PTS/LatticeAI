@@ -47,6 +47,12 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl GraphCache {
+    pub(super) fn entries(&self) -> Vec<(GraphKey, Arc<Entry>)> {
+        lock(&self.slots)
+            .iter()
+            .map(|(key, slot)| (key.clone(), slot.entry.clone()))
+            .collect()
+    }
     pub(crate) fn new(capacity: usize) -> Self {
         Self {
             slots: Mutex::new(HashMap::new()),

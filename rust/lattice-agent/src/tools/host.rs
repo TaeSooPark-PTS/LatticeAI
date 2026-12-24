@@ -169,6 +169,11 @@ impl NativeTools {
 
     async fn run(&self, call: NativeCall<'_>) -> Result<Value, ToolError> {
         authorize::check_role(call.tool, call.policy, &self.config.role)?;
+        if matches!(call.tool, "computer_open_app" | "computer_open_url")
+            && (call.policy.auto_approve || call.policy.risk() == "read")
+        {
+            return Err(ToolError::tool("Desktop launch requires explicit approval"));
+        }
         if let Some(hooks) = &self.hooks {
             let keys: Vec<String> = call.args.keys().cloned().collect();
             if let Err(reason) = pre_tool(hooks, call.tool, keys, call.scope).await {
@@ -221,6 +226,10 @@ impl NativeTools {
             "run_command" => shell::run_command(&self.workspace, call.args).await,
             "build_project" => shell::build_project(&self.workspace, call.args).await,
             "deploy_project" => shell::deploy_project(&self.workspace, call.args).await,
+            "computer_screenshot" => match &self.pointer {
+                Some(pointer) => pointer.screenshot().await,
+                None => native_readonly::computer_screenshot().await,
+            },
             "computer_open_app" => desktop::computer_open_app(call.args).await,
             "computer_open_url" => desktop::computer_open_url(call.args).await,
             "computer_ui_inspect" => desktop::computer_ui_inspect(call.args).await,
@@ -230,19 +239,7 @@ impl NativeTools {
                 Ok(pointer::pointer_status(self.pointer.as_ref()))
             }
             pointer if crate::kernel::policy::in_set(&pointer::POINTER_TOOLS, pointer) => {
-                if native_readonly::bridge_configured() {
-                    match pointer {
-                        "computer_type" => super::args::required(call.args, "text").map(|_| ())?,
-                        "computer_key" => super::args::required(call.args, "key").map(|_| ())?,
-                        _ => (),
-                    }
-                    native_readonly::bridge_act(native_readonly::pointer_payload(
-                        pointer, call.args,
-                    ))
-                    .await
-                } else {
-                    pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args).await
-                }
+                pointer::pointer_tool(self.pointer.as_ref(), pointer, call.args).await
             }
             reader if native_readonly::is_readonly(reader) => self.read_only(call).await,
             creator if render::is_creator(creator) => {
@@ -266,7 +263,7 @@ impl NativeTools {
     }
 
     fn pointer_status_is_native(&self) -> bool {
-        self.pointer.is_some() && !native_readonly::bridge_configured()
+        self.pointer.is_some()
     }
 
     async fn blocking<F>(&self, args: &Map<String, Value>, tool: F) -> Result<Value, ToolError>
@@ -349,7 +346,9 @@ where
 
 impl ToolHost for NativeTools {
     fn handles(&self, tool: &str) -> bool {
-        if tool == "computer_status" && self.pointer_status_is_native() {
+        if tool == "computer_screenshot"
+            || (tool == "computer_status" && self.pointer_status_is_native())
+        {
             return true;
         }
         if native_readonly::is_readonly(tool) {
@@ -680,6 +679,22 @@ mod tests {
         assert_eq!(WEB_AND_INSPECT_TOOLS.to_vec(), sorted);
         for tool in WEB_AND_INSPECT_TOOLS {
             assert!(is_native(tool), "{tool} must be dispatched natively");
+        }
+    }
+
+    #[tokio::test]
+    async fn launch_requires_explicit_approval_policy() {
+        let (_dir, tools) = host();
+        for name in ["computer_open_app", "computer_open_url"] {
+            let policy = ToolPolicy {
+                auto_approve: true,
+                ..Default::default()
+            };
+            let error = tools
+                .run(call(name, &Map::new(), &policy, &CallScope::default()))
+                .await
+                .unwrap_err();
+            assert!(error.message.contains("approval"));
         }
     }
 }

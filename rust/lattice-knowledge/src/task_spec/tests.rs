@@ -361,6 +361,18 @@ fn an_active_revision_projects_to_a_declarative_skill_package() {
         serde_json::from_str(&std::fs::read_to_string(path.join("schema.json")).expect("schema"))
             .expect("json");
     assert_eq!(schema["task_spec"]["revision"], serde_json::json!(1));
+    let risk: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path.join("risk.json")).expect("risk"))
+            .expect("json");
+    assert_eq!(risk["auto_approve"], serde_json::json!(true));
+    let mut risky = revision.clone();
+    risky.body.allowed_tools.push("run_command".into());
+    skill::write_package(dir.path(), &spec, &risky).expect("rewrite");
+    let risk: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path.join("risk.json")).expect("risk"))
+            .expect("json");
+    assert_eq!(risk["auto_approve"], serde_json::json!(false));
+    assert_eq!(risk["max_action_tier"], serde_json::json!("A4"));
     assert!(skill::write_package(dir.path(), &spec, &revision).is_ok());
     assert!(skill::remove_package(dir.path(), &spec).expect("remove"));
     assert!(!skill::remove_package(dir.path(), &spec).expect("again"));

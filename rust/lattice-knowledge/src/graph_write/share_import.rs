@@ -212,7 +212,7 @@ impl GraphWriter {
             skipped_unsafe: 0,
         };
         let now = self.clock.now_iso();
-        self.store.with_write_txn(|txn| {
+        self.write_txn(|txn| {
             self.share_nodes(txn, request, &mut tally)?;
             self.share_parents(txn, request, &mut tally)?;
             self.share_chunks(txn, request, &mut tally)?;

@@ -45,7 +45,8 @@ const DUMP_ORDER: [(&str, &str); 14] = [
     ("ingestion_provenance", "id"),
 ];
 
-const SKIPPED: [&str; 7] = [
+const SKIPPED: [&str; 8] = [
+    "graph_outbox",
     "spatial_bookmarks",
     "spatial_export_jobs",
     "kgv2_nodes",
@@ -94,7 +95,7 @@ pub fn dump_store(
             continue;
         }
         let predicate = if table == "kg_meta" {
-            " WHERE key != 'graph_revision'"
+            " WHERE key NOT IN ('graph_revision', 'lineage')"
         } else {
             ""
         };

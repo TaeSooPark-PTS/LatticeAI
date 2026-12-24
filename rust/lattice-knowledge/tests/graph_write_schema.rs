@@ -30,12 +30,17 @@ fn spatial_object(name: &str) -> bool {
     )
 }
 
+fn seal_object(name: &str) -> bool {
+    name == "graph_outbox" || name.starts_with("lattice_touch_")
+}
+
 fn without_additive_objects(schema: &Value) -> Value {
     let mut trimmed = schema.clone();
     if let Some(objects) = trimmed["objects"].as_array_mut() {
         objects.retain(|object| {
             let name = object["name"].as_str().unwrap_or("");
             !spatial_object(name)
+                && !seal_object(name)
                 && !is_same_document_index(name)
                 && !lattice_base::store::schema_v15::is_v15_object(name)
         });
@@ -123,6 +128,7 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
     for object in actual_objects {
         let name = object["name"].as_str().expect("a name");
         if spatial_object(name)
+            || seal_object(name)
             || is_platform_conversation_object(name)
             || is_same_document_index(name)
             || lattice_base::store::schema_v15::is_v15_object(name)
@@ -136,10 +142,8 @@ fn a_fresh_rust_install_creates_the_schema_python_emits() {
             "the fresh Rust store created `{name}`, which Python does not"
         );
     }
-    assert_eq!(
-        actual["user_version"], expected["user_version"],
-        "the db format stamp diverged"
-    );
+    assert_eq!(expected["user_version"], serde_json::json!(4));
+    assert_eq!(actual["user_version"], serde_json::json!(5));
 }
 
 #[test]
@@ -201,7 +205,9 @@ fn opening_a_python_built_brain_migrates_nothing() {
         .iter_mut()
         .find(|(table, _)| table == "kg_meta")
         .unwrap()
-        .1 += 1;
+        .1 += 2;
+    assert_eq!(before.0["user_version"], serde_json::json!(4));
+    before.0["user_version"] = serde_json::json!(5);
 
     assert_eq!(
         without_additive_objects(&after.0),

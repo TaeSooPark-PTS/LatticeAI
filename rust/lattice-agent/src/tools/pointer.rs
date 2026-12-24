@@ -26,6 +26,9 @@ pub type PointerFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + S
 
 pub trait PointerActuator: std::fmt::Debug + Send + Sync {
     fn status(&self) -> Value;
+    fn screenshot(&self) -> lattice_harness_api::BoxFuture<'_, Result<Value, ToolError>> {
+        Box::pin(crate::tools::native_readonly::computer_screenshot())
+    }
     fn actuate<'a>(&'a self, intent: &'a str, event: InputEvent) -> PointerFuture<'a>;
 }
 

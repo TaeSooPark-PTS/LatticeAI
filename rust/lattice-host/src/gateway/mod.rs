@@ -565,6 +565,16 @@ where
             tracing::warn!("harness role server did not start: {failure}");
         }
     }
+    let maintenance = tokio::spawn(async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            if let Err(error) =
+                tokio::task::spawn_blocking(lattice_search::hnsw::compact_idle).await
+            {
+                tracing::warn!("ANN compaction failed: {error}")
+            }
+        }
+    });
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
@@ -574,6 +584,10 @@ where
     .map_err(|err| GatewayError::Serve(err.to_string()));
     if let Some(runtime) = roles {
         runtime.stop_roles().await;
+    }
+    maintenance.abort();
+    if let Err(error) = tokio::task::spawn_blocking(lattice_search::hnsw::flush_dirty).await {
+        tracing::warn!("ANN shutdown flush failed: {error}")
     }
     served
 }

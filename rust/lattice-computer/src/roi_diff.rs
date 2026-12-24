@@ -112,7 +112,7 @@ pub struct DiffConfig {
 impl Default for DiffConfig {
     fn default() -> Self {
         Self {
-            tile_px: 16,
+            tile_px: 32,
             channel_delta: 24,
             changed_fraction: 0.002,
         }
@@ -161,7 +161,7 @@ pub fn diff(previous: &Frame, current: &Frame, config: DiffConfig) -> DiffReport
     let tile = config.tile_px.max(1);
     let tiles_x = current.width.div_ceil(tile);
     let tiles_y = current.height.div_ceil(tile);
-    let mut tile_hits = vec![false; tiles_x as usize * tiles_y as usize];
+    let mut tile_hits = vec![0u64; tiles_x as usize * tiles_y as usize];
     let mut changed_pixels = 0u64;
     for (index, (left, right)) in previous
         .rgba
@@ -175,14 +175,21 @@ pub fn diff(previous: &Frame, current: &Frame, config: DiffConfig) -> DiffReport
             changed_pixels += 1;
             let x = index as u32 % current.width;
             let y = index as u32 / current.width;
-            tile_hits[((y / tile) * tiles_x + x / tile) as usize] = true;
+            tile_hits[((y / tile) * tiles_x + x / tile) as usize] += (0..3)
+                .map(|c| u64::from(left[c].abs_diff(right[c])))
+                .sum::<u64>();
         }
     }
     let mut changed_tiles = Vec::new();
     for tile_y in 0..tiles_y {
         let mut run: Option<(u32, u32)> = None;
         for tile_x in 0..=tiles_x {
-            let hit = tile_x < tiles_x && tile_hits[(tile_y * tiles_x + tile_x) as usize];
+            let hit = tile_x < tiles_x && {
+                let area = (current.width - tile_x * tile).min(tile) as f64
+                    * (current.height - tile_y * tile).min(tile) as f64;
+                let sum = tile_hits[(tile_y * tiles_x + tile_x) as usize];
+                sum > 0 && sum as f64 >= area * 765.0 * config.changed_fraction
+            };
             run = match (run, hit) {
                 (None, true) => Some((tile_x, tile_x)),
                 (Some((start, _)), true) => Some((start, tile_x)),
@@ -201,16 +208,12 @@ pub fn diff(previous: &Frame, current: &Frame, config: DiffConfig) -> DiffReport
             };
         }
     }
-    let fraction = if total_pixels == 0 {
-        1.0
-    } else {
-        changed_pixels as f64 / total_pixels as f64
-    };
+    let unchanged = changed_tiles.is_empty();
     DiffReport {
         changed_pixels,
         total_pixels,
         changed_tiles,
-        unchanged: changed_pixels == 0 || fraction < config.changed_fraction,
+        unchanged,
     }
 }
 
@@ -264,10 +267,10 @@ mod tests {
         assert_eq!(
             report.changed_tiles,
             vec![PixelRect {
-                x: 16,
+                x: 0,
                 y: 0,
-                width: 32,
-                height: 16
+                width: 64,
+                height: 32
             }]
         );
     }
@@ -313,5 +316,21 @@ mod tests {
         assert_eq!(small.pixel(1, 0), [0, 0, 0, 255]);
         assert!(!diff(&frame, &small, DiffConfig::default()).unchanged);
         assert!(Frame::new(2, 2, vec![0; 15]).is_err());
+    }
+    #[test]
+    fn dialog_on_4k() {
+        let a = Frame::solid(3840, 2160, GREY);
+        let mut b = a.clone();
+        b.fill(
+            PixelRect {
+                x: 13,
+                y: 17,
+                width: 128,
+                height: 128,
+            },
+            [0; 4],
+        );
+        let d = diff(&a, &b, DiffConfig::default());
+        assert!(d.fraction() < 0.002 && !d.unchanged);
     }
 }

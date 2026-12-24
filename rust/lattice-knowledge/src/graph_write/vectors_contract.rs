@@ -59,8 +59,7 @@ impl GraphWriter {
         &self,
         contract: &EmbeddingIndexContract,
     ) -> Result<bool, CoreError> {
-        self.store
-            .with_write_txn(|txn| Self::record_index_contract_in_txn(txn, contract))
+        self.write_txn(|txn| Self::record_index_contract_in_txn(txn, contract))
     }
 
     pub(crate) fn has_conflicting_vectors(

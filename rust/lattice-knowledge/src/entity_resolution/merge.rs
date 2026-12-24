@@ -56,6 +56,7 @@ pub fn execute_audited_entity_merge(
             "{workspace_id}|{canonical_id}|{duplicate_id}|{now}"
         ))[..20]
     );
+    crate::graph_write::seal::register_graph_writer_functions(conn)?;
     let tx = conn.transaction()?;
 
     let mut migrated = Vec::new();
@@ -152,6 +153,7 @@ pub fn execute_audited_entity_merge(
             now
         ],
     )?;
+    crate::graph_write::seal::touch_graph(&tx, "edges", Some(workspace_id), false)?;
     tx.commit()?;
 
     Ok(EntityMergeAuditRecord {

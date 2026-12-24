@@ -157,6 +157,8 @@ impl OneDoorState {
                 }
             }));
 
+        lattice_search::bm25::changes::install(&graph)
+            .map_err(|e| GatewayError::State(e.to_string()))?;
         graph
             .reset_interrupted_spatial_exports()
             .map_err(|e| GatewayError::State(e.to_string()))?;
@@ -201,12 +203,6 @@ impl OneDoorState {
         let loop_config = loop_config.with_completion(
             super::agent_inference::RuntimeCompletion::shared(&native_runtime.models),
         );
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            let preload = Arc::clone(&retrieval_models);
-            handle.spawn(async move {
-                preload.current().await;
-            });
-        }
 
         Ok(Self {
             static_dir: resolve_static_root(config.static_dir()),

@@ -76,42 +76,37 @@ fn build_semantic_fixture(
     let writer = GraphWriter::open(Arc::clone(&store), dir.join("blobs")).unwrap();
 
     let contract = EmbeddingIndexContract::from_semantic("huggingface", model_id, dim);
-    let conn = rusqlite::Connection::open(config.graph_db_path()).unwrap();
+    writer.write_txn(|conn|{
     conn.execute(
         "INSERT OR REPLACE INTO graph_meta(key, value) VALUES ('embedding_index_contract', ?1)",
         [serde_json::to_string(&contract).unwrap()],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
          VALUES ('sem-1', 'Document', 'Satellite Attitude Report', 'Gyroscope drift mitigation notes', '{}', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes_v2(id, type, legacy_type, label, summary, attrs, workspace_id, created_at, updated_at) \
          VALUES ('sem-1', 'Document', 'Document', 'Satellite Attitude Report', 'Gyroscope drift mitigation notes', '{}', 'personal', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes(id, type, title, summary, metadata_json, raw_json, created_at, updated_at) \
          VALUES ('lex-1', 'Note', 'Orbital Telemetry Log', 'Routine orbital telemetry checklist', '{}', '{}', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
         "INSERT INTO nodes_v2(id, type, legacy_type, label, summary, attrs, workspace_id, created_at, updated_at) \
          VALUES ('lex-1', 'Note', 'Note', 'Orbital Telemetry Log', 'Routine orbital telemetry checklist', '{}', 'personal', '2026-08-01T00:00:00', '2026-08-01T00:00:00')",
         [],
-    )
-    .unwrap();
+    )?;
     conn.execute(
-        "INSERT INTO vector_embeddings(item_id, item_type, source_node, embedding, embedding_dim, embedding_model, text_hash, metadata_json, indexed_at) 
+        "INSERT INTO vector_embeddings(item_id, item_type, source_node, embedding, embedding_dim, embedding_model, text_hash, metadata_json, indexed_at)
          VALUES ('sem-1', 'node', 'sem-1', ?1, ?2, ?3, 'h1', '{}', '2026-08-01T00:00:00')",
         rusqlite::params![vec_bytes, dim as i64, model_id],
-    )
-    .unwrap();
+    )?;
+Ok(())}).unwrap();
     (auth, store, config, writer)
 }
 

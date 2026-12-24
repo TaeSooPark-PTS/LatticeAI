@@ -118,7 +118,7 @@ impl GraphWriter {
 
         let mut chunk_ids: Vec<String> = Vec::new();
         let mut hook_result = 0usize;
-        let (source_node_id, duplicate) = self.store.with_write_txn(|txn| {
+        let (source_node_id, duplicate) = self.write_txn(|txn| {
             let duplicate = self.node_exists(txn, &content_id)?;
             if foreign_owner(txn, &content_id, request.owner.as_deref())?.is_some() {
                 return Ok((None, true));

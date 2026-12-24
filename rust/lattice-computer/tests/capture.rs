@@ -77,10 +77,10 @@ fn region() -> LogicalRect {
 }
 
 #[tokio::test]
-async fn captures_are_downsized_stored_under_captures_and_diffed() {
+async fn captures_are_downsized_retained_in_memory_and_diffed() {
     let data = tempfile::tempdir().expect("tempdir");
     let screen = Arc::new(SyntheticScreen::new(display(), GREY));
-    let capturer = RegionCapturer::new(screen.clone(), data.path());
+    let capturer = RegionCapturer::new(screen.clone(), data.path()).with_inspector(inspector());
     let first = capturer
         .capture(request(Some(region()), None))
         .await
@@ -90,8 +90,8 @@ async fn captures_are_downsized_stored_under_captures_and_diffed() {
     assert_eq!(first.estimated_vision_tokens, (300 * 188u32).div_ceil(750));
     let handle = first.handle.expect("handle");
     let captures = data.path().join("captures");
-    assert!(std::path::Path::new(&handle.path).starts_with(&captures));
-    let bytes = std::fs::read(&handle.path).expect("stored png");
+    assert!(handle.path.starts_with("memory://"));
+    let bytes = capturer.png(&handle.id).expect("stored png");
     assert_eq!(bytes.len() as u64, handle.bytes);
     assert_eq!(handle.media_type, "image/png");
 
@@ -102,7 +102,7 @@ async fn captures_are_downsized_stored_under_captures_and_diffed() {
     assert!(same.unchanged);
     assert!(same.handle.is_none());
     assert_eq!(same.estimated_vision_tokens, 0);
-    assert_eq!(std::fs::read_dir(&captures).expect("dir").count(), 1);
+    assert!(!captures.exists());
 
     screen.paint(
         LogicalRect {
@@ -180,7 +180,7 @@ async fn app_captures_use_the_window_region_and_never_the_whole_display() {
     };
     let screen =
         Arc::new(SyntheticScreen::new(display(), GREY).with_window("com.example.app", window));
-    let capturer = RegionCapturer::new(screen, data.path());
+    let capturer = RegionCapturer::new(screen, data.path()).with_inspector(inspector());
     let mut app = request(None, None);
     app.app_bundle_id = Some("com.example.app".to_string());
     let result = capturer.capture(app.clone()).await.expect("app capture");
@@ -190,4 +190,96 @@ async fn app_captures_use_the_window_region_and_never_the_whole_display() {
     let whole = capturer.capture(request(None, None)).await.expect("whole");
     assert_eq!(whole.region, display().logical);
     assert_eq!(whole.pixel_width, 300);
+}
+
+#[tokio::test]
+async fn truncated_and_sensitive_snapshots_fail_even_without_redaction_flag() {
+    let data = tempfile::tempdir().unwrap();
+    let desktop = inspector();
+    let capturer =
+        RegionCapturer::new(Arc::new(SyntheticScreen::new(display(), GREY)), data.path())
+            .with_inspector(desktop.clone());
+    for (bundle, truncated) in [
+        ("com.example.app", true),
+        ("org.keepassxc.KeePassXC", false),
+    ] {
+        desktop.set_snapshot(UiSnapshot {
+            app_bundle_id: bundle.into(),
+            app_name: "App".into(),
+            window_title: "window".into(),
+            elements: Vec::new(),
+            display: display(),
+            captured_ms: 1,
+            truncated,
+        });
+        assert!(capturer
+            .capture(request(Some(region()), None))
+            .await
+            .is_err());
+    }
+}
+
+#[tokio::test]
+async fn only_the_two_latest_handles_remain_readable() {
+    let data = tempfile::tempdir().unwrap();
+    let screen = Arc::new(SyntheticScreen::new(display(), GREY));
+    let capturer = RegionCapturer::new(screen.clone(), data.path()).with_inspector(inspector());
+    let mut ids = Vec::new();
+    for color in [20, 80, 130] {
+        screen.paint(region(), [color, 0, 0, 255]);
+        ids.push(
+            capturer
+                .capture(request(Some(region()), None))
+                .await
+                .unwrap()
+                .handle
+                .unwrap()
+                .id,
+        );
+    }
+    assert!(capturer.png(&ids[0]).is_err());
+    assert!(capturer.png(&ids[1]).is_ok() && capturer.png(&ids[2]).is_ok());
+}
+
+struct SwitchingScreen(Arc<ScriptedDesktop>);
+impl lattice_computer::FrameSource for SwitchingScreen {
+    fn displays(&self) -> lattice_harness_api::HarnessResult<Vec<DisplayInfo>> {
+        Ok(vec![display()])
+    }
+    fn app_region(&self, _: &str) -> lattice_harness_api::HarnessResult<LogicalRect> {
+        Ok(region())
+    }
+    fn grab(
+        &self,
+        plan: &lattice_computer::GrabPlan,
+    ) -> lattice_harness_api::HarnessResult<lattice_computer::roi_diff::Frame> {
+        self.0.set_snapshot(UiSnapshot {
+            app_bundle_id: "com.example.app".into(),
+            app_name: "Example".into(),
+            window_title: "Switched".into(),
+            elements: Vec::new(),
+            display: display(),
+            captured_ms: 2,
+            truncated: false,
+        });
+        Ok(lattice_computer::roi_diff::Frame::solid(
+            plan.width,
+            plan.height,
+            GREY,
+        ))
+    }
+}
+
+#[tokio::test]
+async fn window_change_during_grab_discards_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let desktop = inspector();
+    let capturer = RegionCapturer::new(Arc::new(SwitchingScreen(desktop.clone())), dir.path())
+        .with_inspector(desktop);
+    let err = capturer
+        .capture(request(Some(region()), None))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("AX context changed"));
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
 }

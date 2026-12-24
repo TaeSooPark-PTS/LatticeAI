@@ -106,6 +106,7 @@ pub fn ensure_entity_resolution_tables(conn: &Connection) -> Result<(), CoreErro
             PRIMARY KEY (node_a, node_b)
         );",
     )?;
+    crate::graph_write::seal::install_touch_triggers(conn)?;
     Ok(())
 }
 
