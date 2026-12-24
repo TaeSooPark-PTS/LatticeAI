@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use lattice_harness_api::{HarnessError, HarnessResult};
 
 use super::wire::HeardModel;
-use crate::asr::{Moonshine, Recognizer};
+use crate::asr::{Moonshine, Recognizer, Whisper, WEIGHTS_FILE};
 use crate::models::{plain_name, InstalledModel, SpeechModelKind, KNOWN, VAD_FILE};
 use crate::tts::{Supertonic, Synthesizer};
 use crate::vad::{SileroDetector, SpeechDetector};
@@ -13,7 +13,9 @@ pub trait SpeechEngines: Send + Sync {
     fn models(&self) -> Vec<HeardModel>;
     /// One detector for each lane, from one reading of the model.
     fn detectors(&self, model: &str, count: usize) -> HarnessResult<Vec<Box<dyn SpeechDetector>>>;
-    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>>;
+    /// `language` names the spoken language when it is known.
+    fn recognizer(&self, model: &str, language: Option<&str>)
+        -> HarnessResult<Box<dyn Recognizer>>;
     fn synthesizer(&self, model: &str, voice: usize) -> HarnessResult<Box<dyn Synthesizer>>;
 }
 
@@ -68,8 +70,15 @@ impl SpeechEngines for InstalledEngines {
             .collect()
     }
 
-    fn recognizer(&self, model: &str) -> HarnessResult<Box<dyn Recognizer>> {
+    fn recognizer(
+        &self,
+        model: &str,
+        language: Option<&str>,
+    ) -> HarnessResult<Box<dyn Recognizer>> {
         let model = self.open(model, SpeechModelKind::Recognition)?;
+        if model.has(WEIGHTS_FILE) {
+            return Ok(Box::new(Whisper::open(&model, language)?));
+        }
         Ok(Box::new(Moonshine::open(&model)?))
     }
 
@@ -88,10 +97,14 @@ mod tests {
         let root = tempfile::tempdir().expect("folder");
         let engines = InstalledEngines::new(root.path().to_path_buf());
         for name in ["../secret", "", "/etc", "a/b"] {
-            let error = engines.recognizer(name).err().expect("refused").to_string();
+            let error = engines
+                .recognizer(name, None)
+                .err()
+                .expect("refused")
+                .to_string();
             assert!(error.contains("not the name"), "{error}");
         }
-        assert!(engines.recognizer("moonshine-tiny-en").is_err());
+        assert!(engines.recognizer("moonshine-tiny-en", None).is_err());
         let models = engines.models();
         assert_eq!(models.len(), KNOWN.len());
         assert!(models.iter().all(|model| !model.installed));

@@ -8,7 +8,7 @@ use lattice_harness_api::{HarnessError, HarnessResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::asr::{DECODER_FILE, ENCODER_FILE, VOCABULARY_FILE};
+use crate::asr::{DECODER_FILE, ENCODER_FILE, VOCABULARY_FILE, WEIGHTS_FILE};
 use crate::tts::{
     DURATION_FILE, INDEX_FILE, LANGUAGES, SPEECH_FILE, STEPS_FILE, STYLE_FILE, TEXT_FILE,
 };
@@ -50,7 +50,10 @@ pub enum Origin {
         sha256: &'static str,
     },
     /// A Hugging Face repository. The pins name its files.
-    HuggingFace { repo: &'static str },
+    HuggingFace {
+        repo: &'static str,
+        revision: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +83,13 @@ pub struct KnownModel {
 
 pub const VAD_FILE: &str = "vad.onnx";
 
-pub const KNOWN: &[KnownModel] = &[SILERO, MOONSHINE_TINY_EN, SUPERTONIC_3];
+pub const KNOWN: &[KnownModel] = &[
+    SILERO,
+    WHISPER_BASE,
+    WHISPER_SMALL,
+    MOONSHINE_TINY_EN,
+    SUPERTONIC_3,
+];
 
 const SILERO: KnownModel = KnownModel {
     name: "silero-vad-6.3-16k",
@@ -100,6 +109,43 @@ const SILERO: KnownModel = KnownModel {
         sha256: "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b",
         size: 1_250_932,
     }],
+};
+
+const WHISPER_SOURCE: &str = "https://github.com/ggml-org/whisper.cpp";
+const WHISPER_ORIGIN: Origin = Origin::HuggingFace {
+    repo: "ggerganov/whisper.cpp",
+    revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
+};
+/// The languages of the application that these models understand. They know many more.
+const WHISPER_LANGUAGES: &[&str] = &["ko", "en", "ja", "zh", "de", "fr", "es"];
+
+const WHISPER_BASE: KnownModel = KnownModel {
+    name: "whisper-base",
+    title: "Whisper Base (Korean, English and others)",
+    kind: SpeechModelKind::Recognition,
+    license: "MIT",
+    source: WHISPER_SOURCE,
+    languages: WHISPER_LANGUAGES,
+    notice: None,
+    origin: WHISPER_ORIGIN,
+    pins: &[Pin {
+        path: WEIGHTS_FILE,
+        member: "ggml-base.bin",
+        sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+        size: 147_951_465,
+    }],
+};
+
+const WHISPER_SMALL: KnownModel = KnownModel {
+    name: "whisper-small",
+    title: "Whisper Small (more exact, slower)",
+    pins: &[Pin {
+        path: WEIGHTS_FILE,
+        member: "ggml-small.bin",
+        sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        size: 487_601_967,
+    }],
+    ..WHISPER_BASE
 };
 
 const MOONSHINE_TINY_EN: KnownModel = KnownModel {
@@ -149,6 +195,7 @@ const SUPERTONIC_3: KnownModel = KnownModel {
     ),
     origin: Origin::HuggingFace {
         repo: "csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+        revision: "main",
     },
     pins: &[
         Pin {
@@ -289,6 +336,10 @@ impl InstalledModel {
 
     pub fn name(&self) -> &str {
         &self.manifest.name
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.manifest.files.iter().any(|file| file.path == name)
     }
 
     /// Reads one file. Its bytes are refused when the checksum differs.

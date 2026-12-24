@@ -3,11 +3,13 @@
 mod moonshine;
 mod stream;
 mod vocabulary;
+mod whisper;
 
 use lattice_harness_api::HarnessResult;
 
 pub use moonshine::{Moonshine, DECODER_FILE, ENCODER_FILE, VOCABULARY_FILE};
 pub use stream::{StreamConfig, StreamingRecognizer, TranscriptEvent};
+pub use whisper::{Whisper, WEIGHTS_FILE};
 
 /// The input lengths that recognition runs at. Shorter sound is padded with silence, so that
 /// the memory of a few shapes is reused instead of growing with every new length.
