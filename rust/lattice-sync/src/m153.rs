@@ -226,3 +226,118 @@ fn encrypted_replay() {
         );
     }
 }
+
+pub struct DiskGraph(pub std::path::PathBuf);
+type Heads = Vec<(Id, Vec<Edit>, bool)>;
+impl GraphWriter for DiskGraph {
+    fn commit_heads_and_review(&mut self, doc: Id, heads: &[Edit], review: bool) -> Result<()> {
+        disk::update(&self.0, |rows: &mut Heads| {
+            rows.retain(|r| r.0 != doc);
+            rows.push((doc, heads.to_vec(), review));
+            Ok(())
+        })
+    }
+}
+impl DiskGraph {
+    pub fn reviews(&self) -> Result<Vec<Id>> {
+        let rows: Heads = disk::load(&self.0)?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(doc, _, flag)| flag.then_some(doc))
+            .collect())
+    }
+}
+pub fn workspace_key() -> Id {
+    use chacha20poly1305::{aead::OsRng, KeyInit, XChaCha20Poly1305};
+    XChaCha20Poly1305::generate_key(&mut OsRng).into()
+}
+pub struct DiskLog(pub std::path::PathBuf);
+impl DiskLog {
+    pub fn sync(
+        &self,
+        workspace: Id,
+        key: &Id,
+        incoming: Vec<Envelope>,
+        writer: &mut impl GraphWriter,
+    ) -> Result<OperationLog> {
+        disk::update(&self.0, |records: &mut Vec<Envelope>| {
+            let mut log = OperationLog::default();
+            for entry in std::mem::take(records).into_iter().chain(incoming) {
+                log.ingest(entry, workspace, key, &mut std::io::sink(), &mut Sink)?;
+            }
+            for entry in log.entries() {
+                records.push(Envelope {
+                    nonce: entry.nonce,
+                    body: entry.body.clone(),
+                })
+            }
+            Ok(log)
+        })
+        .and_then(|log: OperationLog| {
+            for (doc, heads) in &log.replica.0 {
+                writer.commit_heads_and_review(*doc, heads, heads.len() > 1)?
+            }
+            Ok(log)
+        })
+    }
+    pub fn rotate(&self, workspace: Id, old: &Id, new: &Id) -> Result<()> {
+        if old == new {
+            return Err(Error::Invalid);
+        }
+        disk::update(&self.0, |records: &mut Vec<Envelope>| {
+            for e in records {
+                *e = seal(new, &workspace, &open(old, &workspace, e)?)?
+            }
+            Ok(())
+        })
+    }
+}
+struct Sink;
+impl GraphWriter for Sink {
+    fn commit_heads_and_review(&mut self, _: Id, _: &[Edit], _: bool) -> Result<()> {
+        Ok(())
+    }
+}
+#[test]
+fn reconnect() {
+    let dir = tempfile::tempdir().unwrap();
+    let doc = [9; 32];
+    let key = workspace_key();
+    let mut graph = DiskGraph(dir.path().join("graph"));
+    for i in 0..8 {
+        let log = DiskLog(dir.path().join(i.to_string()));
+        let mut ops = vec![];
+        for n in 1..=8 {
+            for actor in 1..=2 {
+                ops.push(Edit {
+                    document: doc,
+                    clock: BTreeMap::from([([actor; 32], n)]),
+                    value: vec![actor],
+                })
+            }
+        }
+        ops.sort_by_cached_key(|_| workspace_key());
+        for chunk in ops.chunks(4) {
+            log.sync(
+                doc,
+                &key,
+                chunk
+                    .iter()
+                    .map(|e| e.encrypt(doc, &key).unwrap())
+                    .collect(),
+                &mut graph,
+            )
+            .unwrap();
+        }
+        let new = workspace_key();
+        log.rotate(doc, &key, &new).unwrap();
+        assert!(log.sync(doc, &key, vec![], &mut graph).is_err());
+        let state = log.sync(doc, &new, vec![], &mut graph).unwrap();
+        assert_eq!(state.heads(&doc).len(), 2);
+        assert!(state
+            .heads(&doc)
+            .iter()
+            .all(|e| e.clock.values().all(|n| *n == 8)));
+        assert_eq!(graph.reviews().unwrap(), [doc])
+    }
+}
