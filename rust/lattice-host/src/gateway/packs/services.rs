@@ -425,7 +425,7 @@ impl Services for AppServices {
     }
 
     fn propose(&self, caller: &Caller, pack: &str, result: &Finished) -> PackResult<()> {
-        for item in effects::items(result)? {
+        for item in effects::items(result, &self.governance.agent_root)? {
             create_review_item(
                 &self.governance,
                 &item.title,

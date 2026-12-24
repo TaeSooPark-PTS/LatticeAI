@@ -1,16 +1,20 @@
 //! What packs suggest: how it waits for the owner, and what happens once they approve it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use lattice_agent::tools::native_readonly::DOCUMENT_MAX_READ_BYTES;
+use lattice_agent::tools::safe_io::safe_read_bytes;
 use lattice_agent::tools::sandbox::Workspace;
 use lattice_auth::governance::proposals::MAX_STAGED_BYTES;
+use lattice_base::runtime::sha256_bytes;
 use lattice_base::store::{CoreError, Store};
 use lattice_graph_store::graph_write::canvas::BoardSave;
 use lattice_graph_store::graph_write::spatial::Partition;
+use lattice_ingest_pipeline::parse::{change_workbook, ChangedWorkbook, SheetChange};
 use lattice_packs::runs::{Finished, SavedFile};
 use lattice_platform::review_queue::ReviewEffects;
 use lattice_plugin_api::types::{EffectRequest, PackError, PackResult, Proposal, ProposalTarget};
@@ -26,6 +30,7 @@ use super::services::{visible, AppServices};
 const SOURCE: &str = "pack";
 const PROPOSAL: &str = "pack_proposal";
 const EFFECT: &str = "pack_effect";
+const CELLS: &str = "cell-patch";
 /// Where the board format of the canvas is defined for the screen.
 const BOARD_SCHEMA: &str = "lattice.canvas.v1";
 /// Packs place nodes for a drawing with small boxes. Cards of the canvas are larger.
@@ -44,11 +49,11 @@ pub struct Item {
 }
 
 /// The entries for everything that a finished run suggests.
-pub fn items(result: &Finished) -> PackResult<Vec<Item>> {
+pub fn items(result: &Finished, folder: &Path) -> PackResult<Vec<Item>> {
     let proposals = result
         .proposals
         .iter()
-        .map(|proposal| proposed(proposal, &result.files));
+        .map(|proposal| proposed(proposal, &result.files, folder));
     let effects = result.effects.iter().map(asked);
     proposals.chain(effects).collect()
 }
@@ -63,8 +68,17 @@ fn asked(effect: &EffectRequest) -> PackResult<Item> {
     })
 }
 
-fn proposed(proposal: &Proposal, files: &[SavedFile]) -> PackResult<Item> {
+fn proposed(proposal: &Proposal, files: &[SavedFile], folder: &Path) -> PackResult<Item> {
     let mut payload = serde_json::to_value(proposal)?;
+    if let ProposalTarget::Document { document_id, .. } = &proposal.target {
+        if proposal.format == CELLS {
+            let (known, changed) =
+                changed_sheet(folder, document_id, &proposal.patch).map_err(PackError::invalid)?;
+            payload["path"] = json!(document_id);
+            payload["base_sha256"] = json!(sha256_bytes(&known));
+            payload["diff"] = changed.diff.into_iter().take(MOST_DIFF_LINES).collect();
+        }
+    }
     if let ProposalTarget::NewFile(path) = &proposal.target {
         let bytes = content(proposal, files)?;
         match String::from_utf8(bytes) {
@@ -138,6 +152,28 @@ fn told(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// A workbook of the agent folder as it is, and with the cells that a pack drafted.
+fn changed_sheet(
+    folder: &Path,
+    path: &str,
+    patch: &Value,
+) -> Result<(Vec<u8>, ChangedWorkbook), String> {
+    let workspace = Workspace::new(folder).map_err(told)?;
+    let place = workspace.resolve(path).map_err(|error| error.message)?;
+    if !place.is_file() {
+        return Err(format!("there is no workbook `{path}` in the agent folder"));
+    }
+    let known = safe_read_bytes(&workspace, &place, DOCUMENT_MAX_READ_BYTES)
+        .map_err(|error| error.message)?;
+    let changes: Vec<SheetChange> = match patch {
+        Value::Array(_) => serde_json::from_value(patch.clone()),
+        one => serde_json::from_value(one.clone()).map(|one| vec![one]),
+    }
+    .map_err(told)?;
+    let changed = change_workbook(path, &known, &changes).map_err(told)?;
+    Ok((known, changed))
+}
+
 fn short_id(item: &Value) -> String {
     let id = item["id"].as_str().unwrap_or_default();
     lattice_base::runtime::sha256_bytes(id.as_bytes())
@@ -174,6 +210,21 @@ impl PackEffects {
         let mut half = tempfile::NamedTempFile::new_in(folder).map_err(told)?;
         std::io::Write::write_all(&mut half, &bytes).map_err(told)?;
         half.persist_noclobber(&place).map_err(told)?;
+        Ok(json!({"path": path}))
+    }
+
+    /// Writes the reviewed cells into the workbook that was reviewed.
+    fn write_cells(&self, payload: &Value) -> Result<Value, String> {
+        let path = payload["path"].as_str().unwrap_or_default();
+        let (known, changed) = changed_sheet(&self.folder, path, &payload["patch"])?;
+        if payload["base_sha256"] != sha256_bytes(&known) {
+            return Err(format!("`{path}` changed after this was suggested"));
+        }
+        let place = Workspace::new(&self.folder)
+            .map_err(told)?
+            .resolve(path)
+            .map_err(|error| error.message)?;
+        lattice_auth::atomic::replace_bytes(&place, &changed.bytes).map_err(told)?;
         Ok(json!({"path": path}))
     }
 
@@ -341,6 +392,7 @@ impl ReviewEffects for PackEffects {
             "graph-mutation" if payload["patch"]["positions"].is_object() => {
                 self.draw(item, user, workspace)
             }
+            CELLS => self.write_cells(payload),
             other => Err(format!("this version cannot apply `{other}`")),
         }
     }

@@ -7,7 +7,6 @@
 mod edit;
 mod model;
 mod scan;
-mod write;
 
 #[cfg(test)]
 mod tests;

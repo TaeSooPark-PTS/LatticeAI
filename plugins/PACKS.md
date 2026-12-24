@@ -169,6 +169,7 @@ The app carries out these after approval. It tells the owner about any other kin
 | --- | --- |
 | Proposal for `NewFile`, patch `{"file": "<name of a result file>"}` | Writes the file inside the agent folder, never over another |
 | Proposal for `Graph`, format `graph-mutation`, patch `{"positions": {"<node>": [x, y]}}` | Adds a canvas board with the nodes at those places |
+| Proposal for `Document`, format `cell-patch`, with the path of an `.xlsx` workbook in the agent folder | Writes the formulas, column names, colours and input rules into the workbook that was reviewed, as long as it did not change since |
 | Effect `reminder.draft` with `clause`, `reminder` and `obligations` | Adds something to do, with its day when one can be read |
 
 Every call starts with an empty memory. What has to last goes in the store.

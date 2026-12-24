@@ -3,10 +3,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use lattice_base::runtime::{sha256_bytes, sha256_text};
 use serde::{Deserialize, Serialize};
 
+use super::super::rewrite;
 use super::super::ParseError;
 use super::model::BlockPlace;
 use super::scan::{Paragraph, Unit, UnitKind, OBJECT};
-use super::{write, HwpxDocument};
+use super::HwpxDocument;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -629,7 +630,7 @@ impl HwpxDocument {
                 .iter()
                 .map(|(index, xml)| (self.parts[*index].name.as_str(), xml.as_slice()))
                 .collect();
-            write::package(&self.bytes, &parts)?
+            rewrite::package(&self.bytes, &parts)?
         };
         self.check(&plan, &bytes)?;
         let mut notes = Vec::new();

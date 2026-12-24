@@ -1,5 +1,8 @@
+mod edit;
 mod ods;
 mod xlsx;
+
+pub use edit::{change_workbook, ChangedWorkbook, SheetChange, SheetChangeKind, SheetEditError};
 
 use super::{archive::Archive, ParseError, INPUT_LIMIT};
 use crate::sheet_audit::{SheetCell, Workbook};

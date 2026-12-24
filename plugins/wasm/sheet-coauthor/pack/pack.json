@@ -44,7 +44,8 @@
             "type": "integer"
           },
           "document": {
-            "type": "string"
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
           },
           "cells": {
             "type": "object"
@@ -105,7 +106,8 @@
             "type": "integer"
           },
           "document": {
-            "type": "string"
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
           },
           "cells": {
             "type": "object"
@@ -153,7 +155,8 @@
             "type": "integer"
           },
           "document": {
-            "type": "string"
+            "type": "string",
+            "description": "Path of an .xlsx workbook inside the agent folder. The change then waits in the review queue. 에이전트 폴더 안 엑셀 파일의 경로이며, 변경은 검토 대기열에서 승인을 기다립니다."
           },
           "kind": {
             "type": "string"

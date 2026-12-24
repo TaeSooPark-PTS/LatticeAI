@@ -8,9 +8,11 @@ use axum::Router;
 use lattice_host::gateway::onedoor::OneDoorState;
 use lattice_host::gateway::packs::AppServices;
 use lattice_host::gateway::product::product_router;
+use lattice_ingest_pipeline::parse::read_workbook;
 use lattice_packs::runs::{Finished, SavedFile};
 use lattice_packs::services::{Caller, Services};
 use lattice_plugin_api::types::{EffectRequest, Proposal, ProposalTarget, TrustLabel};
+use lattice_render::{render_xlsx, Cell};
 use lattice_retrieval::search_api::RetrievalApiState;
 use lattice_store_api::graph::{EdgeSpec, NodeSpec};
 use lattice_store_api::mutation::{GraphWritePort, MutationBatch};
@@ -159,6 +161,52 @@ async fn a_file_that_is_no_text_is_written_byte_for_byte_inside_the_folder() {
         .await;
     assert_ne!(desk.approve(&items[0]).await.0, StatusCode::OK);
     assert!(!desk.folder.path().join("outside.bin").exists());
+}
+
+#[tokio::test]
+async fn drafted_cells_reach_the_workbook_only_after_approval() {
+    let desk = Desk::new();
+    let place = desk.state.agent_root.join("가계부.xlsx");
+    let rows = [
+        vec![Cell::Text("항목".into()), Cell::Text("금액".into())],
+        vec![Cell::Text("식비".into()), Cell::Number(12000.0)],
+    ];
+    let before = render_xlsx("가계부", &rows).unwrap();
+    std::fs::write(&place, &before).unwrap();
+    let draft = |value: &str| Proposal {
+        target: ProposalTarget::Document {
+            document_id: "가계부.xlsx".into(),
+            base_revision: "1".into(),
+        },
+        format: "cell-patch".into(),
+        patch: json!({"target": "B3", "value": value, "change": "Formula", "revision": 1}),
+        summary: "시트 변경".into(),
+        evidence: Vec::new(),
+    };
+    let items = desk
+        .suggest(vec![draft("=SUM(B2:B2)"), draft("=B2*2")], Vec::new(), b"")
+        .await;
+    assert_eq!(items.len(), 2);
+    assert_eq!(std::fs::read(&place).unwrap(), before);
+    let sum = items
+        .iter()
+        .find(|item| item["payload"]["patch"]["value"] == "=SUM(B2:B2)")
+        .unwrap();
+    assert_eq!(
+        sum["payload"]["diff"],
+        json!(["@@ 가계부!B3 @@", "+=SUM(B2:B2)"])
+    );
+    assert_eq!(desk.approve(sum).await.0, StatusCode::OK);
+    let after = std::fs::read(&place).unwrap();
+    let book = read_workbook("a.xlsx", &after).unwrap().unwrap();
+    let formula = book.sheets[0].cells[&(2, 1)].formula.clone();
+    assert_eq!(formula.as_deref(), Some("SUM(B2:B2)"));
+
+    let late = items.iter().find(|item| item["id"] != sum["id"]).unwrap();
+    let (status, answer) = desk.approve(late).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(answer["detail"].as_str().unwrap().contains("changed after"));
+    assert_eq!(std::fs::read(&place).unwrap(), after);
 }
 
 #[tokio::test]
