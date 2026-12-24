@@ -138,7 +138,7 @@ impl Egressd {
                         .as_bytes()
                         .map_or(Content::Stream, |bytes| Content::Sized(bytes.len() as u64)),
                 };
-                let Ticket { id, answer, parts, window } = session.ticket()?;
+                let Ticket { id, mut answer, parts, window } = session.ticket()?;
                 let guard = Incoming {
                     id,
                     parts,
@@ -163,9 +163,10 @@ impl Egressd {
                 };
                 let answer = tokio::select! {
                     biased;
-                    answer = answer => answer
+                    answer = &mut answer => answer
                         .unwrap_or_else(|_| Err(unavailable("lattice-egressd has ended")))?,
-                    failed = uploaded => failed?,
+                    // WHY: a refusal ends the upload too, and says why where the upload cannot.
+                    failed = uploaded => answer.try_recv().unwrap_or(failed)?,
                 };
                 Ok(Exchange { queue, answer, body: guard, window })
             } => answered,
