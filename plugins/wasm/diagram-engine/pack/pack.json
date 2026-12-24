@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "diagram-engine",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "diagram-engine",
+    "ko": "diagram-engine"
+  },
+  "description": {
+    "en": "Layout (diagram-engine)",
+    "ko": "Mermaid 노드 배치"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "layout",
+      "title": {
+        "en": "Layout (diagram-engine)",
+        "ko": "Mermaid 노드 배치"
+      },
+      "description": {
+        "en": "Layout (diagram-engine)",
+        "ko": "Mermaid 노드 배치"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
