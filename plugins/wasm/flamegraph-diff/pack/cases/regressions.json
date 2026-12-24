@@ -1,0 +1,29 @@
+{
+  "action": "regressions",
+  "input": {
+    "commit": "abc"
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          "main",
+          1,
+          "abc"
+        ]
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "before.txt",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "after",
+      "path": "after.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}
