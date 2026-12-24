@@ -246,6 +246,7 @@ async fn isolated_loop_router_enforces_per_user_roots_and_shared_workspace_acl()
             code: Default::default(),
             completion: None,
             interruptions: Default::default(),
+            procedures: None,
         },
         Some(authorizer),
     );

@@ -16,10 +16,10 @@
     {
       "family": "agent_learning",
       "file": "agent_learning.json",
-      "operations": 3,
-      "paths": 3,
-      "schemas": 2,
-      "sha256": "35ca1c8bb84fd86d9429f6b2682d3eb7dfbea536447f860eb7b327dc43743ead"
+      "operations": 6,
+      "paths": 6,
+      "schemas": 3,
+      "sha256": "ea097735c2863df1e9db8aaf7977f28dc8dd94a58ceedcab40db888816d93f95"
     },
     {
       "family": "auth",
@@ -177,8 +177,8 @@
   "spec_version": "15.2.1",
   "totals": {
     "families": 19,
-    "operations": 613,
-    "paths": 551,
-    "schemas": 321
+    "operations": 616,
+    "paths": 554,
+    "schemas": 322
   }
 }

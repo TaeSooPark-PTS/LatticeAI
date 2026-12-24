@@ -197,7 +197,13 @@ impl OneDoorState {
                 let _ = store.purge_workspace(workspace_id);
             }));
         let resolver = Arc::new(workspace_state.resolver());
-        let loop_config = loop_config.with_proposals(Arc::new(governance.clone()));
+        let loop_config = loop_config
+            .with_proposals(Arc::new(governance.clone()))
+            .with_procedures(Arc::new(
+                lattice_platform_agent::governance::learned_procedures::ProcedureLedger::new(
+                    governance.clone(),
+                ),
+            ));
         let shared_writer = Arc::new(SharedStateWriter(Arc::clone(&workspace_state.store)));
         lattice_auth::governance::proposals::install_document_writer(shared_writer.clone());
         let hooks = HooksStore::open(&data_dir);

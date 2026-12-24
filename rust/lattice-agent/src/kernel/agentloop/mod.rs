@@ -4,6 +4,7 @@ pub mod gates;
 pub mod guided;
 #[cfg(test)]
 pub(crate) mod harness;
+pub mod learned;
 pub mod planning;
 pub mod recovery;
 pub mod synthesis;
@@ -122,6 +123,7 @@ pub struct LoopDeps {
     pub native: Arc<dyn ToolHost>,
     pub external: Option<Arc<dyn crate::tools::ToolCatalog>>,
     pub probe: Option<crate::kernel::probe::ProbeConfig>,
+    pub procedures: Option<Arc<dyn crate::kernel::procedure::ProcedureBook>>,
     pub proposals: Arc<dyn ProposalStore>,
     pub workspace: Workspace,
     pub policies: PolicyTable,
@@ -193,6 +195,7 @@ impl LoopDeps {
             native,
             external: None,
             probe: None,
+            procedures: None,
             proposals: Arc::new(JsonProposalStore::from_env()),
             workspace,
             policies: PolicyTable::default(),

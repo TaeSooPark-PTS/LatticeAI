@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AutomationSuggestions } from "@/features/act/AutomationSuggestions";
 import { BrainEventTriggerForm } from "@/features/act/BrainEventTriggerForm";
 import { InstalledAutomations } from "@/features/act/InstalledAutomations";
+import { LearnedProcedures } from "@/features/act/LearnedProcedures";
 import { TaughtTasks } from "@/features/act/TaughtTasks";
 import { StepInspectorDrawer } from "@/features/act/StepInspectorDrawer";
 import { downloadJson, firstString } from "@/features/act/actHelpers";
@@ -179,6 +180,7 @@ export function WorkflowsPanel() {
       <AutomationSuggestions language={language} />
       <InstalledAutomations language={language} />
       <TaughtTasks language={language} />
+      <LearnedProcedures language={language} />
       <LazyPanel language={language} resetKey="whatif-simulator">
         <WhatIfPanel language={language} />
       </LazyPanel>

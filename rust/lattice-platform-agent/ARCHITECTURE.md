@@ -15,3 +15,5 @@ In the 39-crate workspace this L4 crate exposes agent operations to the host. It
 `toolsurface` owns MCP, HTTP tools, plugins, marketplace, agents, the agent registry and computer use. Classify HTTP tools in `tools::governance_for`. Route agent MCP requests through `toolsurface::mcp::dispatch_for_agent` to apply the same governance as `POST /mcp`. The kernel retains native tool policy and execution. Use the agent's sandbox Workspace for filesystem writes and the host actuator for pointer actions.
 
 Declare each route family in `MOUNTED`, provide its router and register it in the host's product gateway. Check duplicate mounts in host tests. Keep page redirects in the L3 shell. The authenticated plugin SDK stays with plugins. Existing HTTP paths and stored reviews need no migration.
+
+`governance::learned_procedures` keeps finished runs per person and workspace in the durable workflow database (`learned_runs`, `learned_procedures`), files a draft once in that person's review queue and activates it only when they approve it, its identifier still matches its content and its trials pass. The backup of that database covers both tables.

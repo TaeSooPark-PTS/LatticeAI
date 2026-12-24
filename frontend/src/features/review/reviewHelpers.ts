@@ -27,6 +27,7 @@ export const reviewSourceFilters: Array<{ id: ReviewSourceFilter; labelKey: stri
   { id: "kg_change_digest", labelKey: "review.filter.source.kg_change_digest" },
   { id: "chat_followup", labelKey: "review.filter.source.chat_followup" },
   { id: "agent_followup", labelKey: "review.filter.source.agent_followup" },
+  { id: "skill_distillation", labelKey: "review.filter.source.skill_distillation" },
   { id: "change_proposal", labelKey: "review.filter.source.change_proposal" },
 ];
 
@@ -57,6 +58,7 @@ const REVIEW_SOURCE_LABEL_KEYS: Record<string, string> = {
   chat_followup: "review.source.chat_followup",
   agent_followup: "review.source.agent_followup",
   device_sync: "review.source.device_sync",
+  skill_distillation: "review.source.skill_distillation",
   change_proposal: "review.source.change_proposal",
 };
 

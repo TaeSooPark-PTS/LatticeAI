@@ -284,6 +284,7 @@ async fn null_owner_legacy_runs_expired_tokens_admin_resume_and_retry_limit_hold
             code: Default::default(),
             completion: None,
             interruptions: Default::default(),
+            procedures: None,
         },
         lattice_auth::AuthConfig {
             require_auth: false,

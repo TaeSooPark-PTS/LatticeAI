@@ -94,6 +94,7 @@ pub fn agent_loop_config(
         code: Default::default(),
         completion: None,
         interruptions: Default::default(),
+        procedures: None,
     }
     .with_proposals(proposals)
 }

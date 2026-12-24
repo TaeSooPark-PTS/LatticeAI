@@ -183,11 +183,11 @@ export type CloudContextPreview = {
 export type ReviewItem = components["schemas"]["ReviewItem"];
 type ReviewItemList = components["schemas"]["ReviewItemList"];
 export type ReviewStatusFilter = "pending" | "snoozed" | "approved" | "dismissed" | "all";
-export type ReviewSourceFilter = "workflow_run" | "trigger" | "kg_change_digest" | "chat_followup" | "agent_followup" | "change_proposal" | "all";
+export type ReviewSourceFilter = "workflow_run" | "trigger" | "kg_change_digest" | "chat_followup" | "agent_followup" | "change_proposal" | "skill_distillation" | "all";
 export type CreateReviewItemBody = {
   title: string;
   summary?: string;
-  source?: Exclude<ReviewSourceFilter, "all">;
+  source?: Exclude<ReviewSourceFilter, "all" | "skill_distillation">;
   kind?: string;
   payload?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
@@ -393,6 +393,9 @@ export const latticeApi = {
   suggestTaskRules: (specId: string) => post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions`, {}, {}),
   decideTaskRule: (specId: string, ruleId: string, decision: "adopt" | "dismiss") =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/suggestions/${encodeURIComponent(ruleId)}/${decision}`, {}, {}),
+  learnedProcedures: () => get("/api/agent/procedures", { procedures: [] }),
+  switchProcedure: (procedureId: string, action: "pause" | "resume") =>
+    post(`/api/agent/procedures/${encodeURIComponent(procedureId)}/${action}`, {}, {}),
   adjudicateTaskSpec: (specId: string, body: { source: string; proposed: Array<Record<string, unknown>>; revision?: number; first?: Record<string, unknown> }) =>
     post(`/api/brain/task-specs/${encodeURIComponent(specId)}/adjudicate`, body, {}),
   computeWhatIf: (body: { models: Array<Record<string, unknown>>; quantities?: string[] }) =>

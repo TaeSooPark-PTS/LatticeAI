@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 
 use crate::kernel::agentloop::{RunRequest, Runtime};
 use crate::kernel::plan::normalize_plan;
+use crate::kernel::procedure::ProcedureBook;
 use crate::kernel::runs::{
     approval_deadline, approval_expired_payload, token_matches, token_urlsafe, AgentRunStore,
     PausedRun,
@@ -42,6 +43,8 @@ pub struct LoopConfig {
     pub completion: Option<Arc<dyn CompletionTransport>>,
     /// Stops the runs of a person who interrupts them.
     pub interruptions: Interruptions,
+    /// What earlier runs taught, and where finished runs are kept for learning.
+    pub procedures: Option<Arc<dyn ProcedureBook>>,
 }
 
 impl LoopConfig {
@@ -58,7 +61,13 @@ impl LoopConfig {
             code: Arc::default(),
             completion: None,
             interruptions: Interruptions::default(),
+            procedures: None,
         }
+    }
+
+    pub fn with_procedures(mut self, book: Arc<dyn ProcedureBook>) -> Self {
+        self.procedures = Some(book);
+        self
     }
 
     pub fn with_completion(mut self, completion: Arc<dyn CompletionTransport>) -> Self {
@@ -284,6 +293,7 @@ impl LoopState {
                 pointer: self.config.pointer.clone(),
                 formats: self.config.formats.clone(),
                 code: Arc::clone(&self.config.code),
+                procedures: self.config.procedures.clone(),
             },
         );
         if let Some(store) = &self.config.proposals {
@@ -377,7 +387,10 @@ async fn drive(
     let outcome = runtime.run_to_completion(&mut ctx, request).await;
     set_dropped_steps(&mut ctx, stream.as_ref());
     match outcome {
-        Ok(()) => Outcome::Finished(ctx, runtime.audit, workspace),
+        Ok(()) => {
+            runtime.remember_run(&ctx, request).await;
+            Outcome::Finished(ctx, runtime.audit, workspace)
+        }
         Err(error) => Outcome::Unreachable(error.0, ctx.trace.summary()),
     }
 }
@@ -652,14 +665,17 @@ async fn resume(
     }
     runtime.approve(&mut ctx, &request, true);
     match runtime.run_to_completion(&mut ctx, &request).await {
-        Ok(()) => Json(finish_payload(
-            &ctx,
-            &stored_request,
-            &workspace,
-            &file_create_actions,
-            &runtime.audit,
-        ))
-        .into_response(),
+        Ok(()) => {
+            runtime.remember_run(&ctx, &request).await;
+            Json(finish_payload(
+                &ctx,
+                &stored_request,
+                &workspace,
+                &file_create_actions,
+                &runtime.audit,
+            ))
+            .into_response()
+        }
         Err(error) => refuse(StatusCode::BAD_GATEWAY, json!(error.0)),
     }
 }

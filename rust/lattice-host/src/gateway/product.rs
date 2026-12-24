@@ -17,7 +17,8 @@ use lattice_platform::workspaceos::{
 };
 use lattice_platform::{network, network_boundary, portability, voice};
 use lattice_platform_agent::governance::{
-    automation, change_proposals, hooks, review_queue, taught_tasks, workflow_designer,
+    automation, change_proposals, hooks, learned_procedures, review_queue, taught_tasks,
+    workflow_designer,
 };
 use lattice_platform_agent::toolsurface::{
     agent_registry, agents, computer_use, marketplace, mcp, plugins, tools,
@@ -119,6 +120,7 @@ pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str
         ),
         ("platform::security_dashboard", security_dashboard::MOUNTED),
         ("platform::setup", setup::MOUNTED),
+        ("platform::learned_procedures", learned_procedures::MOUNTED),
         ("platform::taught_tasks", taught_tasks::MOUNTED),
         ("platform::tools", tools::MOUNTED),
         ("platform::voice", voice::MOUNTED),
@@ -373,6 +375,7 @@ fn platform_router_with_files(
         .merge(agent_registry::router(
             agent_registry::AgentRegistryState::new(auth(), &data_dir),
         ))
+        .merge(learned_procedures::router(state.governance.clone()))
         .merge(taught_tasks::router(taught_tasks::TaughtTasksState::new(
             lattice_search::state::BrainState::new(
                 auth(),

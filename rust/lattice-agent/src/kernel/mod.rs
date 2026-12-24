@@ -11,6 +11,7 @@ pub mod permission;
 pub mod plan;
 pub mod policy;
 pub mod probe;
+pub mod procedure;
 pub mod profile;
 pub mod proposals;
 pub mod runs;

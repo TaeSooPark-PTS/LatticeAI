@@ -72,6 +72,18 @@
       "en": "File not found.",
       "ko": "파일을 찾을 수 없습니다."
     },
+    "learned.not_found": {
+      "en": "That learned procedure was not found.",
+      "ko": "배운 작업 순서를 찾을 수 없습니다."
+    },
+    "learned.not_usable": {
+      "en": "This procedure cannot be used right now. Refresh the list and try again.",
+      "ko": "이 작업 순서는 지금 쓸 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요."
+    },
+    "learned.review_summary": {
+      "en": "This task finished the same way {runs} times. Once approved, these steps run without asking the model.",
+      "ko": "같은 순서로 {runs}번 끝낸 작업입니다. 승인하면 다음부터 이 단계는 모델에게 묻지 않고 실행합니다."
+    },
     "models.download_consent_required": {
       "en": "Model downloads require explicit consent (allow_download=true).",
       "ko": "모델 내려받기는 사용자가 직접 동의해야 시작됩니다."

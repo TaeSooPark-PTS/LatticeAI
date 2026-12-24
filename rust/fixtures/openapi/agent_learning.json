@@ -90,23 +90,88 @@
           "refused",
           "withheld_examples"
         ]
+      },
+      "LearnedProcedure": {
+        "type": "object",
+        "properties": {
+          "procedure_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "action",
+                "args"
+              ]
+            }
+          },
+          "uses": {
+            "type": "integer"
+          },
+          "stops": {
+            "type": "integer"
+          },
+          "saved_llm_calls": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "procedure_id",
+          "title",
+          "status",
+          "usable",
+          "steps",
+          "uses",
+          "stops",
+          "saved_llm_calls"
+        ]
       }
     }
   },
   "family": "agent_learning",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": [],
-  "operation_count": 3,
+  "operation_count": 6,
   "operation_order": [
     "POST /api/brain/task-specs/{spec_id}/suggestions",
     "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
-    "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss"
+    "POST /api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
+    "GET /api/agent/procedures",
+    "POST /api/agent/procedures/{procedure_id}/pause",
+    "POST /api/agent/procedures/{procedure_id}/resume"
   ],
-  "path_count": 3,
+  "path_count": 6,
   "path_order": [
     "/api/brain/task-specs/{spec_id}/suggestions",
     "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/adopt",
-    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss"
+    "/api/brain/task-specs/{spec_id}/suggestions/{rule_id}/dismiss",
+    "/api/agent/procedures",
+    "/api/agent/procedures/{procedure_id}/pause",
+    "/api/agent/procedures/{procedure_id}/resume"
   ],
   "paths": {
     "/api/brain/task-specs/{spec_id}/suggestions": {
@@ -441,12 +506,226 @@
           }
         ]
       }
+    },
+    "/api/agent/procedures": {
+      "get": {
+        "operationId": "agent_procedures_get",
+        "summary": "Procedures learned from your repeated runs",
+        "description": "Only approved procedures are listed. Drafts wait in the review queue.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "procedures": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LearnedProcedure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "procedures"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/procedures/{procedure_id}/pause": {
+      "post": {
+        "operationId": "agent_procedure_pause_post",
+        "summary": "Stop using a learned procedure",
+        "description": "Stop using a learned procedure",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnedProcedure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The procedure is in another state or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "procedure_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/agent/procedures/{procedure_id}/resume": {
+      "post": {
+        "operationId": "agent_procedure_resume_post",
+        "summary": "Use a paused procedure again",
+        "description": "Use a paused procedure again",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnedProcedure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The procedure is in another state or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "procedure_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
-  "schema_count": 2,
+  "schema_count": 3,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
-  "summary": "What agents learn: rules a model proposes for a taught task.",
+  "summary": "What agents learn: rules a model proposes for a taught task and procedures distilled from repeated runs.",
   "target": "lattice-platform-agent",
   "wp": "16.1.0"
 }

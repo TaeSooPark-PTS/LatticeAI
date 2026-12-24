@@ -45,6 +45,14 @@ impl Runtime {
         ctx: &mut AgentRunContext,
         req: &RunRequest,
     ) -> Result<(), WorkerError> {
+        if let Some(verdict) = self.procedure_verdict(ctx, req).await {
+            let coverage = requirement_coverage(
+                &req.message,
+                &ctx.transcript,
+                &self.deps.file_create_actions,
+            );
+            return self.settle_verdict(ctx, req, Some(verdict), &coverage);
+        }
         let model_id = ctx.reviewing_model.clone().or(req.reviewing_model.clone());
         let guided_verdict = if self.profile(model_id.as_deref()).decomposed {
             self.guided_verdict(ctx, req, model_id.as_deref()).await?
