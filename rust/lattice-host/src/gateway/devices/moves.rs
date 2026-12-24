@@ -75,9 +75,8 @@ impl Devices {
     fn stored(&self, file: Id) -> Option<PathBuf> {
         let name = hex_id(file);
         let folder = self.parts.blobs.join(&name[..2]);
-        let entries = std::fs::read_dir(folder).ok()?;
+        let mut entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
         entries
-            .flatten()
             .find(|entry| entry.file_name().to_string_lossy().starts_with(&name))
             .map(|entry| entry.path())
             .or_else(|| self.files().find(file))

@@ -203,54 +203,60 @@ impl Devices {
         Ok(())
     }
 
-    /// The workspaces that all these items belong to, or nothing when one has to stay here.
-    async fn homes(&self, items: Vec<String>) -> Option<Vec<String>> {
+    /// The workspace of each item, or nothing for one that has to stay here.
+    async fn homes(&self, items: Vec<String>) -> Option<Vec<Option<String>>> {
         let graph = self.parts.graph.clone();
         tokio::task::spawn_blocking(move || {
             graph.store().with_read_conn(|conn| {
                 let homes = items.iter().map(|id| shareable_in(conn, id));
-                homes.collect::<std::result::Result<Option<Vec<String>>, _>>()
+                homes.collect::<std::result::Result<Vec<Option<String>>, _>>()
             })
         })
         .await
         .ok()?
-        .ok()?
+        .ok()
     }
 
-    /// Lets the fastest device that may see all of `items` embed them. Nothing when the work
-    /// has to stay here, is better done here, or did not come back whole.
-    async fn embed_elsewhere(
-        &self,
-        embedder: &dyn TextEmbedder,
-        items: Vec<String>,
-        texts: &[String],
-    ) -> Option<Vec<Vec<f64>>> {
-        if !self.settings().ask_others || texts.len() > MOST_TEXTS || items.len() != texts.len() {
+    /// The fastest device that is worth asking, with the places of the items it may see.
+    async fn helper(&self, items: Vec<String>, texts: usize) -> Option<(Id, Vec<usize>)> {
+        if !self.settings().ask_others || texts > MOST_TEXTS || items.len() != texts {
             return None;
         }
         let ledger = self.existing_ledger().ok()??;
         let homes = self.homes(items).await?;
         let spaces = ledger.spaces().ok()?;
-        let peers = self.peers();
-        let may_see = |device: &Id| {
-            homes.iter().all(|home| {
+        let visible = |device: Id| -> Vec<usize> {
+            let sees = |home: &String| {
                 let mut shared = spaces.iter().filter(|space| space.workspace == *home);
-                shared.any(|space| space.members.contains(device))
-            })
+                shared.any(|space| space.members.contains(&device))
+            };
+            let places = homes.iter().enumerate();
+            places
+                .filter(|(_, home)| home.as_ref().is_some_and(sees))
+                .map(|(at, _)| at)
+                .collect()
         };
-        let chosen = {
-            let measured = held(&self.work.measured);
-            let trusted = peers.trusted();
-            trusted
-                .map(|device| (plan(&measured, device, may_see(&device)), device))
-                .filter(|(plan, _)| plan.worthwhile())
-                .min_by_key(|(plan, _)| plan.remote_p95)
-                .map(|(_, device)| device)
-        };
-        let device = chosen?;
+        let peers = self.peers();
+        let measured = held(&self.work.measured);
+        peers
+            .trusted()
+            .map(|device| (device, visible(device)))
+            .map(|(device, seen)| (plan(&measured, device, !seen.is_empty()), device, seen))
+            .filter(|(plan, _, _)| plan.worthwhile())
+            .min_by_key(|(plan, _, _)| plan.remote_p95)
+            .map(|(_, device, seen)| (device, seen))
+    }
+
+    /// Lets `device` embed some texts. Nothing when the work did not come back whole.
+    async fn embed_elsewhere(
+        &self,
+        embedder: &dyn TextEmbedder,
+        device: Id,
+        texts: Vec<String>,
+    ) -> Option<Vec<Vec<f64>>> {
         let link = self.connect(device).await.ok();
         let done = match &link {
-            Some(link) => self.delegate(link, embedder, texts.to_vec()).await.ok(),
+            Some(link) => self.delegate(link, embedder, texts).await.ok(),
             None => None,
         };
         if let Some(link) = link {
@@ -341,19 +347,49 @@ impl TextEmbedder for Shared {
         purpose: TextPurpose,
     ) -> ModelFuture<'_, std::result::Result<Vec<Vec<f64>>, TextModelError>> {
         Box::pin(async move {
-            if purpose == TextPurpose::Passage {
-                let elsewhere = self
-                    .devices
-                    .embed_elsewhere(self.here.as_ref(), items, &texts);
-                if let Some(vectors) = elsewhere.await {
-                    return Ok(vectors);
+            let helper = match purpose {
+                TextPurpose::Passage => self.devices.helper(items, texts.len()).await,
+                TextPurpose::Query => None,
+            };
+            let Some((device, places)) = helper else {
+                return self.embed_here(texts, purpose).await;
+            };
+            let shown: Vec<String> = places.iter().map(|at| texts[*at].clone()).collect();
+            let elsewhere = self.devices.embed_elsewhere(&*self.here, device, shown);
+            let Some(done) = elsewhere.await else {
+                return self.embed_here(texts, purpose).await;
+            };
+            let mut vectors: Vec<Option<Vec<f64>>> = vec![None; texts.len()];
+            for (at, vector) in places.into_iter().zip(done) {
+                vectors[at] = Some(vector);
+            }
+            let kept: Vec<usize> = (0..texts.len())
+                .filter(|at| vectors[*at].is_none())
+                .collect();
+            if !kept.is_empty() {
+                let own = kept.iter().map(|at| texts[*at].clone()).collect();
+                for (at, vector) in kept.into_iter().zip(self.embed_here(own, purpose).await?) {
+                    vectors[at] = Some(vector);
                 }
             }
-            let (count, started) = (texts.len(), Instant::now());
-            let vectors = self.here.embed(texts, purpose).await?;
-            self.devices.work.record_local(started.elapsed(), count);
-            Ok(vectors)
+            Ok(vectors.into_iter().map(Option::unwrap_or_default).collect())
         })
+    }
+}
+
+impl Shared {
+    async fn embed_here(
+        &self,
+        texts: Vec<String>,
+        purpose: TextPurpose,
+    ) -> std::result::Result<Vec<Vec<f64>>, TextModelError> {
+        let (count, started) = (texts.len(), Instant::now());
+        let vectors = self.here.embed(texts, purpose).await?;
+        if vectors.len() != count {
+            return Err(TextModelError::failed("a vector is missing", false));
+        }
+        self.devices.work.record_local(started.elapsed(), count);
+        Ok(vectors)
     }
 }
 

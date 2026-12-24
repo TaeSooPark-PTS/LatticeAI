@@ -435,7 +435,10 @@ fn knowledge_router_with_files(
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
-            .with_text_models(state.text_models.clone()),
+            .with_text_models(super::devices::with_devices(
+                &state.text_models,
+                &state.devices,
+            )),
     );
 
     let review = Arc::new(super::sinks::PlatformReview::new(Arc::new(

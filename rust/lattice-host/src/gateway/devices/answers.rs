@@ -62,13 +62,17 @@ impl Answers {
     }
 }
 
+/// The address of a relay as an owner types it.
+pub(super) fn relay_url(text: &str) -> Result<lattice_egress::Url> {
+    let url = lattice_egress::Url::parse(text).map_err(|_| Error::Invalid)?;
+    let is_plain = url.scheme() == "https" && url.host_str().is_some() && url.username().is_empty();
+    is_plain.then_some(url).ok_or(Error::Invalid)
+}
+
 impl RelayRoom {
     /// The room as devices use it, or an error when the owner typed something else.
     pub fn parsed(&self) -> Result<(lattice_egress::Url, Room)> {
-        let url = lattice_egress::Url::parse(&self.url).map_err(|_| Error::Invalid)?;
-        if url.scheme() != "https" || url.host_str().is_none() {
-            return Err(Error::Invalid);
-        }
+        let url = relay_url(&self.url)?;
         let room = Room {
             session: parse_id(&self.session)?,
             token: parse_id(&self.token)?,

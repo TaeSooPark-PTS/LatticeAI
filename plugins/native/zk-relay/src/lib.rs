@@ -54,7 +54,23 @@ pub struct Room {
     waiting: Option<(usize, TcpStream)>,
     consumed: bool,
 }
+/// Whether the other end of a waiting connection went away.
+fn has_left(socket: &TcpStream) -> bool {
+    if socket.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let left = match socket.peek(&mut [0]) {
+        Ok(seen) => seen == 0,
+        Err(error) => error.kind() != io::ErrorKind::WouldBlock,
+    };
+    socket.set_nonblocking(false).is_err() || left
+}
 impl Room {
+    /// Lets the same two devices meet once more after their last connection ended.
+    pub fn reopen(&mut self) {
+        self.waiting = None;
+        self.consumed = false;
+    }
     pub fn new(session: Id, peers: [Id; 2], tokens: [Id; 2]) -> Option<Self> {
         (peers[0] != peers[1] && tokens[0] != tokens[1]).then_some(Self {
             session,
@@ -99,6 +115,7 @@ impl Room {
             .iter()
             .position(|p| *p == header[32..64])
             .ok_or_else(denied)?;
+        self.waiting.take_if(|(_, socket)| has_left(socket));
         if self.consumed
             || self.session != header[..32]
             || self.peers[1 - i] != header[64..96]

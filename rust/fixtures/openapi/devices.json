@@ -803,24 +803,32 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "session": {
-                    "type": "string"
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ],
+                    "type": "object"
                   },
-                  "token": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "invite": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "invite"
+                    ],
+                    "type": "object"
                   }
-                },
-                "required": [
-                  "session",
-                  "token",
-                  "url"
-                ],
-                "type": "object"
+                ]
               }
             }
           },
@@ -831,7 +839,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeviceSettings"
+                  "additionalProperties": false,
+                  "properties": {
+                    "config": {
+                      "additionalProperties": true,
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "invite": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "config",
+                    "invite"
+                  ],
+                  "type": "object"
                 }
               }
             },

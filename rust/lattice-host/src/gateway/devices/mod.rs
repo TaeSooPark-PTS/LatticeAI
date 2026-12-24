@@ -420,7 +420,7 @@ async fn forget_relay(state: &DevicesState, admin: Admin, device: String) -> Api
     if !state.devices.settings().relays.contains_key(&device) {
         return Ok(done());
     }
-    settle_settings(state, admin, "removed a relay", move |mut settings| {
+    let _ = settle_settings(state, admin, "removed a relay", move |mut settings| {
         settings.relays.remove(&device);
         Ok(settings)
     })
@@ -428,20 +428,43 @@ async fn forget_relay(state: &DevicesState, admin: Admin, device: String) -> Api
     Ok(done())
 }
 
+/// The address of a relay, for a new room, or the invitation of the other device.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum RelayChoice {
+    New { url: String },
+    Invited { invite: String },
+}
+
 async fn set_relay(
     State(state): State<DevicesState>,
     admin: Admin,
     Path(device): Path<String>,
-    Json(room): Json<RelayRoom>,
+    Json(choice): Json<RelayChoice>,
 ) -> Api<Json<Value>> {
     let id = parse_id(&device)?;
     state.devices.peers().authorize(id)?;
+    let (room, answer) = match choice {
+        RelayChoice::New { url } => {
+            let url = url.trim().to_owned();
+            let port = answers::relay_url(&url)?.port_or_known_default();
+            let own = blocking(&state, |_, ledger| Ok(ledger.device())).await?;
+            let new = RelayRoom::fresh(&url, port.unwrap_or(443), own, id)?;
+            let answer = json!({"invite": new.invite, "config": new.config});
+            (new.own, answer)
+        }
+        RelayChoice::Invited { invite } => {
+            let room = RelayRoom::from_invite(&invite).ok_or(Error::Invalid)?;
+            (room, json!({"invite": null, "config": null}))
+        }
+    };
     room.parsed()?;
-    settle_settings(&state, admin, "set a relay", move |mut settings| {
+    let _ = settle_settings(&state, admin, "set a relay", move |mut settings| {
         settings.relays.insert(hex_id(id), room);
         Ok(settings)
     })
-    .await
+    .await?;
+    Ok(Json(answer))
 }
 
 async fn drop_relay(

@@ -5,6 +5,8 @@ use std::io::Write;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
+use base64::Engine as _;
 use lattice_harness_api::security::{ProcessRole, SecretRef, SecretValue};
 use lattice_ipc::KeychainSecretStore;
 use lattice_sync::identity::DeviceKey;
@@ -23,6 +25,50 @@ pub struct RelayRoom {
     pub url: String,
     pub session: String,
     pub token: String,
+}
+
+const INVITE: &str = "latticerelay1:";
+/// How long a relay lets the two devices meet again before its operator starts it anew.
+const RELAY_LIFE_SECONDS: u32 = 366 * 24 * 60 * 60;
+
+/// A fresh room for two devices: what this one keeps, what the other one enters, and the file
+/// that the relay program reads.
+pub struct NewRoom {
+    pub own: RelayRoom,
+    pub invite: String,
+    pub config: serde_json::Value,
+}
+
+impl RelayRoom {
+    /// Makes a room at `url` for `own` and `peer`. The caller checks the address.
+    pub fn fresh(url: &str, port: u16, own: Id, peer: Id) -> lattice_sync::Result<NewRoom> {
+        let (session, near, far) = (random()?, random()?, random()?);
+        let room = |token| Self {
+            url: url.to_owned(),
+            session: hex_id(session),
+            token: hex_id(token),
+        };
+        let invite = serde_json::to_vec(&room(far)).map_err(|_| lattice_sync::Error::Invalid)?;
+        Ok(NewRoom {
+            own: room(near),
+            invite: format!("{INVITE}{}", BASE64.encode(invite)),
+            config: serde_json::json!({
+                "listen": format!("0.0.0.0:{port}"),
+                "session": session,
+                "peers": [own, peer],
+                "tokens": [near, far],
+                "timeout_seconds": 300,
+                "max_connections": 64,
+                "stay_open_seconds": RELAY_LIFE_SECONDS,
+            }),
+        })
+    }
+
+    /// The room that another device wrote as an invitation.
+    pub fn from_invite(text: &str) -> Option<Self> {
+        let packed = text.trim().strip_prefix(INVITE)?;
+        serde_json::from_slice(&BASE64.decode(packed).ok()?).ok()
+    }
 }
 
 /// Everything is off until an administrator turns it on.
@@ -213,6 +259,18 @@ mod tests {
         assert_eq!(settings.name, "Desk");
         std::fs::write(dir.path().join(SETTINGS_FILE), "{").unwrap();
         assert!(!Settings::load(dir.path()).enabled);
+    }
+
+    #[test]
+    fn a_relay_room_has_its_own_secret_for_each_device() {
+        let new = RelayRoom::fresh("https://relay.example:8443", 8443, [1; 32], [2; 32]).unwrap();
+        let far = RelayRoom::from_invite(&format!(" {} ", new.invite)).unwrap();
+        assert_eq!((&far.url, &far.session), (&new.own.url, &new.own.session));
+        assert_ne!(far.token, new.own.token);
+        let written: [Id; 2] = serde_json::from_value(new.config["tokens"].clone()).unwrap();
+        assert_eq!(written.map(hex_id), [new.own.token, far.token]);
+        assert_eq!(new.config["listen"], "0.0.0.0:8443");
+        assert_eq!(RelayRoom::from_invite("latticerelay1:x"), None);
     }
 
     #[test]
