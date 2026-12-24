@@ -231,7 +231,16 @@
                   "usb"
                 ]
               },
-              "description": "Each opening needs the effect device.open with grade a4."
+              "description": "Each opening needs the effect device.open with grade a4. The field port or device of the input has the full name."
+            },
+            "apps": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "blender"
+                ]
+              },
+              "description": "Programs that are open on this computer and that the pack may join."
             },
             "loopback": {
               "type": "boolean",
