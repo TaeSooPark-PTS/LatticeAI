@@ -1,0 +1,1576 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "data-quality",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Data quality",
+    "ko": "데이터 품질"
+  },
+  "description": {
+    "en": "Finds missing, repeated, odd and broken values in tables, checks rules and references between tables, and tells what changed since the last file.",
+    "ko": "표에서 빠지거나 겹치거나 이상하거나 깨진 값을 찾고, 규칙과 표 사이의 참조를 검사하고, 지난 파일과 달라진 점을 알려 줍니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 512,
+    "timeout_ms": 600000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 256
+    }
+  },
+  "actions": [
+    {
+      "name": "profile",
+      "title": {
+        "en": "Profile a table",
+        "ko": "표 살펴보기"
+      },
+      "description": {
+        "en": "Describes every column with missing values, distribution, uniqueness and outliers, and lists what looks wrong.",
+        "ko": "열마다 결측, 분포, 유일성, 이상치를 보여 주고 이상해 보이는 점을 정리합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 2000,
+            "description": "All columns when left out."
+          },
+          "bars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Most bars of a histogram."
+          },
+          "top": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50,
+            "default": 10,
+            "description": "How many of the most frequent values are shown."
+          },
+          "save_as": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Also keeps the profile under this name, to compare later files with it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repeated_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Rows that are the same as an earlier row in every column."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "enum": [
+                    "whole",
+                    "real",
+                    "time",
+                    "text",
+                    "flag",
+                    "other"
+                  ]
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "missing_share": {
+                  "type": "number"
+                },
+                "distinct": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "distinct_exact": {
+                  "type": "boolean"
+                },
+                "unique": {
+                  "type": "boolean",
+                  "description": "Every value is there once. Left out when it was not checked."
+                },
+                "numbers": {
+                  "type": "object",
+                  "properties": {
+                    "smallest": {},
+                    "largest": {},
+                    "mean": {},
+                    "median": {},
+                    "deviation": {},
+                    "skew": {},
+                    "quantiles": {
+                      "type": "object",
+                      "properties": {
+                        "p01": {},
+                        "p05": {},
+                        "p25": {},
+                        "p75": {},
+                        "p95": {},
+                        "p99": {}
+                      },
+                      "additionalProperties": false
+                    },
+                    "zeros": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "negatives": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "not_a_number": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "infinite": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "texts": {
+                  "type": "object",
+                  "properties": {
+                    "shortest": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "longest": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "average_length": {},
+                    "blank": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "placeholders": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "form": {
+                      "enum": [
+                        "number",
+                        "date",
+                        "email",
+                        "link"
+                      ]
+                    },
+                    "form_share": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "histogram": {
+                  "type": "object",
+                  "properties": {
+                    "edges": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "counts": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "below": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "above": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "edges",
+                    "counts",
+                    "below",
+                    "above"
+                  ],
+                  "additionalProperties": false
+                },
+                "top": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {},
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "share": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "count",
+                      "share"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "outliers": {
+                  "type": "object",
+                  "properties": {
+                    "below": {},
+                    "above": {},
+                    "rows": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "examples": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Counted from 1."
+                          },
+                          "value": {}
+                        },
+                        "required": [
+                          "row",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "below",
+                    "above",
+                    "rows",
+                    "examples"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable",
+                "kind",
+                "missing",
+                "missing_share"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "share": {
+                  "type": "number"
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "row": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Counted from 1."
+                      },
+                      "value": {}
+                    },
+                    "required": [
+                      "row",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string"
+                    },
+                    "ko": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "en",
+                    "ko"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "severity",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "suggested_rules": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Rules that this table meets, as input for the action check."
+          },
+          "saved": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "taken_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "file": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "name",
+              "taken_ms",
+              "file",
+              "rows",
+              "columns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "source",
+          "rows",
+          "columns",
+          "issues",
+          "suggested_rules"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "table",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "compare",
+      "title": {
+        "en": "Find what changed",
+        "ko": "달라진 점 찾기"
+      },
+      "description": {
+        "en": "Compares a table with an earlier file or a kept profile: columns, types, missing values, distributions and categories.",
+        "ko": "표를 이전 파일이나 저장해 둔 프로필과 비교해 열, 자료형, 결측, 분포, 범주의 변화를 찾습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "baseline": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "taken_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The newest one when left out."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "description": "A kept profile, in place of a file."
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "psi": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "default": 0.2,
+                "description": "Population stability index from which a distribution counts as changed."
+              },
+              "missing": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0.05,
+                "description": "Change of the share of missing values."
+              },
+              "rows": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "default": 0.5,
+                "description": "Change of the number of rows, as a share."
+              }
+            },
+            "additionalProperties": false
+          },
+          "save_as": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Also keeps the profile under this name, to compare later files with it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "taken_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "file",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          "after": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "file",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          "verdict": {
+            "enum": [
+              "breaking",
+              "changed",
+              "same"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "breaking",
+                    "warning",
+                    "info"
+                  ]
+                },
+                "before": {},
+                "after": {},
+                "psi": {
+                  "type": "number"
+                },
+                "ks": {
+                  "type": "number"
+                },
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string"
+                    },
+                    "ko": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "en",
+                    "ko"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "severity",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "was": {
+                  "type": "string",
+                  "description": "Name before, when the column seems to be renamed."
+                },
+                "psi": {
+                  "type": "number"
+                },
+                "ks": {
+                  "type": "number"
+                },
+                "missing_before": {
+                  "type": "number"
+                },
+                "missing_after": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "missing_before",
+                "missing_after"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "saved": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "taken_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "file": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "name",
+              "taken_ms",
+              "file",
+              "rows",
+              "columns"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "verdict",
+          "findings",
+          "columns"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "table",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": false
+        },
+        {
+          "slot": "baseline",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": false,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "check",
+      "title": {
+        "en": "Check rules",
+        "ko": "규칙 검사"
+      },
+      "description": {
+        "en": "Checks tables against rules, such as no missing values, ranges, patterns, unique keys and references between tables.",
+        "ko": "결측 금지, 범위, 형식, 고유 키, 표 사이 참조 같은 규칙으로 표를 검사합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 32,
+            "description": "Names for the tables in the order of the files. Without it they are called after their files."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "not_null"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "column"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Every row has a value."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "range"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "min": {},
+                    "max": {}
+                  },
+                  "required": [
+                    "kind",
+                    "column"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Values lie between min and max, both allowed."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "one_of"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {},
+                      "minItems": 1,
+                      "maxItems": 10000
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "column",
+                    "values"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Only these values occur."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "pattern"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "column",
+                    "pattern"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The whole text matches a regular expression."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "length"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "column"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Texts have so many characters."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "condition"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "condition": {
+                      "type": "object",
+                      "description": "A condition such as {\"column\":\"amount\",\"op\":\"gt\",\"value\":0}, or and, or, not of conditions."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "condition"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Every row meets a condition."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "compare"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "where": {
+                      "type": "object",
+                      "description": "Only rows that meet this condition are checked."
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    },
+                    "left": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "op": {
+                      "enum": [
+                        "eq",
+                        "ne",
+                        "lt",
+                        "le",
+                        "gt",
+                        "ge"
+                      ]
+                    },
+                    "right": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "left",
+                    "op",
+                    "right"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Two columns of a row are in this order."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "unique"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "columns"
+                  ],
+                  "additionalProperties": false,
+                  "description": "No two rows have the same values in these columns."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "references"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
+                    },
+                    "to_table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "to_columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
+                    },
+                    "max_share": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "default": 0,
+                      "description": "Share of the rows that may fail."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "columns",
+                    "to_table",
+                    "to_columns"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Every key is in another table."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "row_count"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The table has so many rows."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "fresh"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Name of the table. Needed when there are several."
+                    },
+                    "severity": {
+                      "enum": [
+                        "error",
+                        "warning"
+                      ],
+                      "default": "error"
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "max_age_hours": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "column",
+                    "max_age_hours"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The newest time is not older than this."
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "No rule of severity error failed."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rule": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Position of the rule in the input."
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "table": {
+                  "type": "string"
+                },
+                "severity": {
+                  "enum": [
+                    "error",
+                    "warning"
+                  ]
+                },
+                "passed": {
+                  "type": "boolean"
+                },
+                "checked": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Rows that the rule applied to."
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "share": {
+                  "type": "number"
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "row": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "values": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "row",
+                      "values"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string"
+                    },
+                    "ko": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "en",
+                    "ko"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "rule",
+                "kind",
+                "table",
+                "severity",
+                "passed",
+                "checked",
+                "failed",
+                "share",
+                "examples",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "table",
+                "file",
+                "sha256"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "passed",
+          "results",
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tables",
+          "media_types": [
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "snapshots",
+      "title": {
+        "en": "Kept profiles",
+        "ko": "저장된 프로필"
+      },
+      "description": {
+        "en": "Lists the kept profiles, newest first.",
+        "ko": "저장해 둔 프로필을 최신순으로 보여 줍니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "taken_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "file": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "columns": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "taken_ms",
+                "file",
+                "rows",
+                "columns"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "snapshots"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "forget",
+      "title": {
+        "en": "Delete kept profiles",
+        "ko": "저장된 프로필 삭제"
+      },
+      "description": {
+        "en": "Deletes one kept profile, or all of a name.",
+        "ko": "저장해 둔 프로필 하나 또는 같은 이름의 전부를 지웁니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "taken_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "All of the name when left out."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

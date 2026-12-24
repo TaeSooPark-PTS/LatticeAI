@@ -1,0 +1,93 @@
+{
+  "action": "compare",
+  "input": {},
+  "files": [
+    {
+      "slot": "table",
+      "path": "orders-2.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    },
+    {
+      "slot": "baseline",
+      "path": "orders-1.arrow",
+      "media_type": "application/vnd.apache.arrow.file"
+    }
+  ],
+  "expect": {
+    "output": {
+      "after": {
+        "file": "orders-2.arrow",
+        "rows": 12
+      },
+      "before": {
+        "file": "orders-1.arrow",
+        "rows": 12
+      },
+      "columns": [
+        {
+          "missing_after": 0.0,
+          "missing_before": 0.0,
+          "name": "order_id"
+        },
+        {
+          "missing_after": 0.0,
+          "missing_before": 0.0,
+          "name": "city",
+          "psi": 0.490783173973
+        },
+        {
+          "missing_after": 0.0833,
+          "missing_before": 0.0,
+          "name": "amount"
+        }
+      ],
+      "findings": [
+        {
+          "before": "string",
+          "column": "email",
+          "kind": "removed",
+          "message": {
+            "en": "The column is gone.",
+            "ko": "열이 없어졌습니다."
+          },
+          "severity": "breaking"
+        },
+        {
+          "after": "string",
+          "before": "float64",
+          "column": "amount",
+          "kind": "type_changed",
+          "message": {
+            "en": "The type went from float64 to string.",
+            "ko": "자료형이 float64에서 string으로 바뀌었습니다."
+          },
+          "severity": "breaking"
+        },
+        {
+          "after": [
+            "제주"
+          ],
+          "column": "city",
+          "kind": "new_values",
+          "message": {
+            "en": "Values that were not there before, such as \"제주\": 3 rows.",
+            "ko": "3개 행에 전에 없던 값이 있습니다: \"제주\"."
+          },
+          "severity": "warning"
+        },
+        {
+          "after": 0.0833,
+          "before": 0.0,
+          "column": "amount",
+          "kind": "missing",
+          "message": {
+            "en": "Missing values went from 0% to 8.3%.",
+            "ko": "빈 값이 0%에서 8.3%로 바뀌었습니다."
+          },
+          "severity": "warning"
+        }
+      ],
+      "verdict": "breaking"
+    }
+  }
+}

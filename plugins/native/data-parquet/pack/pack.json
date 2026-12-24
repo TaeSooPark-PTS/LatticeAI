@@ -1,0 +1,1038 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "data-parquet",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Parquet and Arrow files",
+    "ko": "Parquet과 Arrow 파일"
+  },
+  "description": {
+    "en": "Looks into large Parquet, Arrow, CSV and JSON files, reads only the parts that a question needs, and converts between them.",
+    "ko": "큰 Parquet, Arrow, CSV, JSON 파일을 들여다보고 필요한 부분만 읽어 답하며 서로 변환합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 600000,
+    "output_mib": 1024
+  },
+  "actions": [
+    {
+      "name": "inspect",
+      "title": {
+        "en": "Look into a file",
+        "ko": "파일 들여다보기"
+      },
+      "description": {
+        "en": "Shows the format, columns, types, row count and statistics of a file without reading all of a Parquet file.",
+        "ko": "파일의 형식, 열, 자료형, 행 수와 통계를 보여 줍니다. Parquet은 전체를 읽지 않습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl",
+                  "parquet"
+                ],
+                "description": "Found out from the content when left out."
+              },
+              "encoding": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Encoding of a text file, such as utf-8 or cp949. Found out when left out."
+              },
+              "delimiter": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "description": "Separator of a CSV file. Found out when left out."
+              },
+              "header": {
+                "type": "boolean",
+                "description": "Whether the first line of a CSV file names the columns. Found out when left out."
+              },
+              "null_values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "maxItems": 50,
+                "description": "Texts in a CSV file that mean a missing value, such as NA or -."
+              },
+              "types": {
+                "type": "object",
+                "description": "Types by column name in place of the ones found: bool, int8 to int64, uint8 to uint64, float32, float64, string, binary, date, time, timestamp(us), timestamp(ms,Asia/Seoul), decimal(18,2)."
+              },
+              "on_error": {
+                "enum": [
+                  "fail",
+                  "null"
+                ],
+                "default": "fail",
+                "description": "What to do with a value that is not of its type."
+              }
+            },
+            "additionalProperties": false,
+            "description": "How to read files that do not describe themselves."
+          },
+          "sample_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          },
+          "statistics": {
+            "type": "boolean",
+            "default": false,
+            "description": "Smallest and largest values, missing values and sizes of every column of a Parquet file."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "format": {
+            "enum": [
+              "arrow",
+              "arrow_stream",
+              "csv",
+              "jsonl",
+              "parquet"
+            ]
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Left out when only reading the whole file would tell."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                },
+                "statistics": {
+                  "type": "object",
+                  "properties": {
+                    "smallest": {},
+                    "largest": {},
+                    "nulls": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "compressed_bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uncompressed_bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "compressed_bytes",
+                    "uncompressed_bytes"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "text": {
+            "type": "object",
+            "properties": {
+              "encoding": {
+                "type": "string"
+              },
+              "delimiter": {
+                "type": "string"
+              },
+              "header": {
+                "type": "boolean"
+              },
+              "rows_read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "complete": {
+                "type": "boolean",
+                "description": "The types rest on all rows and not only on the first ones."
+              }
+            },
+            "required": [
+              "encoding",
+              "rows_read",
+              "complete"
+            ],
+            "additionalProperties": false
+          },
+          "parquet": {
+            "type": "object",
+            "properties": {
+              "row_groups": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "largest_row_group_rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "created_by": {
+                "type": "string"
+              },
+              "compression": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "page_index": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "row_groups",
+              "largest_row_group_rows",
+              "compression",
+              "page_index"
+            ],
+            "additionalProperties": false
+          },
+          "scan": {
+            "type": "object",
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes_read": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes that were asked for; the rest of the file was left alone."
+              },
+              "mapped": {
+                "type": "boolean",
+                "description": "The bytes were used where they are, without a copy."
+              },
+              "row_groups": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "row_groups_read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pages_read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_matched": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "values_lost": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Values that were not of their type and became missing."
+              },
+              "characters_lost": {
+                "type": "boolean",
+                "description": "Some characters could not be read in the encoding."
+              }
+            },
+            "required": [
+              "bytes",
+              "bytes_read",
+              "mapped",
+              "row_groups",
+              "row_groups_read",
+              "pages",
+              "pages_read",
+              "rows_matched"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "source",
+          "format",
+          "columns",
+          "scan"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/vnd.apache.parquet",
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream",
+            "text/csv",
+            "text/tab-separated-values",
+            "text/plain",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "query",
+      "title": {
+        "en": "Read and summarize",
+        "ko": "조회와 집계"
+      },
+      "description": {
+        "en": "Reads some columns of the rows that meet a condition, or groups them, and returns a page of rows or a file with all of them.",
+        "ko": "조건에 맞는 행의 일부 열을 읽거나 묶어 집계해 한 쪽을 돌려주거나 전체를 파일로 저장합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl",
+                  "parquet"
+                ],
+                "description": "Found out from the content when left out."
+              },
+              "encoding": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Encoding of a text file, such as utf-8 or cp949. Found out when left out."
+              },
+              "delimiter": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "description": "Separator of a CSV file. Found out when left out."
+              },
+              "header": {
+                "type": "boolean",
+                "description": "Whether the first line of a CSV file names the columns. Found out when left out."
+              },
+              "null_values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "maxItems": 50,
+                "description": "Texts in a CSV file that mean a missing value, such as NA or -."
+              },
+              "types": {
+                "type": "object",
+                "description": "Types by column name in place of the ones found: bool, int8 to int64, uint8 to uint64, float32, float64, string, binary, date, time, timestamp(us), timestamp(ms,Asia/Seoul), decimal(18,2)."
+              },
+              "on_error": {
+                "enum": [
+                  "fail",
+                  "null"
+                ],
+                "default": "fail",
+                "description": "What to do with a value that is not of its type."
+              }
+            },
+            "additionalProperties": false,
+            "description": "How to read files that do not describe themselves."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 5000,
+            "description": "All columns when left out."
+          },
+          "filter": {
+            "type": "object",
+            "description": "A condition such as {\"column\":\"amount\",\"op\":\"gt\",\"value\":100}, or {\"and\":[...]}, {\"or\":[...]}, {\"not\":{...}} of conditions. Operators: eq, ne, lt, le, gt, ge, in, not_in, contains, starts_with, ends_with, is_null, is_not_null."
+          },
+          "group_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 16
+          },
+          "aggregates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "function": {
+                  "enum": [
+                    "count",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max"
+                  ]
+                },
+                "column": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "function"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 64
+          },
+          "order_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "descending": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 16,
+            "description": "Columns to sort by; missing values come last."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "max_rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 200
+          },
+          "count_rows": {
+            "type": "boolean",
+            "default": false,
+            "description": "Reads on to count all matching rows even when the answer holds fewer."
+          },
+          "export": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl",
+                  "parquet"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "options": {
+                "type": "object",
+                "properties": {
+                  "delimiter": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1,
+                    "default": ","
+                  },
+                  "header": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "byte_order_mark": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Marks a CSV file as UTF-8, which Excel needs for Korean text."
+                  },
+                  "compression": {
+                    "enum": [
+                      "none",
+                      "snappy",
+                      "lz4",
+                      "zstd",
+                      "gzip"
+                    ],
+                    "description": "Parquet files use zstd when it is left out; Arrow files stay uncompressed so that they can be used in place."
+                  },
+                  "row_group_rows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000,
+                    "description": "Rows of one row group of a Parquet file."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "format"
+            ],
+            "additionalProperties": false,
+            "description": "Also writes all matching rows to a file."
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scan": {
+            "type": "object",
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bytes_read": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes that were asked for; the rest of the file was left alone."
+              },
+              "mapped": {
+                "type": "boolean",
+                "description": "The bytes were used where they are, without a copy."
+              },
+              "row_groups": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "row_groups_read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "pages_read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_matched": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "values_lost": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Values that were not of their type and became missing."
+              },
+              "characters_lost": {
+                "type": "boolean",
+                "description": "Some characters could not be read in the encoding."
+              }
+            },
+            "required": [
+              "bytes",
+              "bytes_read",
+              "mapped",
+              "row_groups",
+              "row_groups_read",
+              "pages",
+              "pages_read",
+              "rows_matched"
+            ],
+            "additionalProperties": false
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "truncated",
+          "scan",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/vnd.apache.parquet",
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream",
+            "text/csv",
+            "text/tab-separated-values",
+            "text/plain",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": false
+        }
+      ]
+    },
+    {
+      "name": "convert",
+      "title": {
+        "en": "Convert files",
+        "ko": "파일 변환"
+      },
+      "description": {
+        "en": "Turns one or more files into one Parquet, Arrow, CSV or JSON file. Columns are joined by their names.",
+        "ko": "하나 이상의 파일을 Parquet, Arrow, CSV, JSON 파일 하나로 바꿉니다. 열은 이름으로 맞춥니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "enum": [
+                  "arrow",
+                  "arrow_stream",
+                  "csv",
+                  "jsonl",
+                  "parquet"
+                ],
+                "description": "Found out from the content when left out."
+              },
+              "encoding": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Encoding of a text file, such as utf-8 or cp949. Found out when left out."
+              },
+              "delimiter": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "description": "Separator of a CSV file. Found out when left out."
+              },
+              "header": {
+                "type": "boolean",
+                "description": "Whether the first line of a CSV file names the columns. Found out when left out."
+              },
+              "null_values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "maxItems": 50,
+                "description": "Texts in a CSV file that mean a missing value, such as NA or -."
+              },
+              "types": {
+                "type": "object",
+                "description": "Types by column name in place of the ones found: bool, int8 to int64, uint8 to uint64, float32, float64, string, binary, date, time, timestamp(us), timestamp(ms,Asia/Seoul), decimal(18,2)."
+              },
+              "on_error": {
+                "enum": [
+                  "fail",
+                  "null"
+                ],
+                "default": "fail",
+                "description": "What to do with a value that is not of its type."
+              }
+            },
+            "additionalProperties": false,
+            "description": "How to read files that do not describe themselves."
+          },
+          "format": {
+            "enum": [
+              "arrow",
+              "arrow_stream",
+              "csv",
+              "jsonl",
+              "parquet"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "delimiter": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1,
+                "default": ","
+              },
+              "header": {
+                "type": "boolean",
+                "default": true
+              },
+              "byte_order_mark": {
+                "type": "boolean",
+                "default": false,
+                "description": "Marks a CSV file as UTF-8, which Excel needs for Korean text."
+              },
+              "compression": {
+                "enum": [
+                  "none",
+                  "snappy",
+                  "lz4",
+                  "zstd",
+                  "gzip"
+                ],
+                "description": "Parquet files use zstd when it is left out; Arrow files stay uncompressed so that they can be used in place."
+              },
+              "row_group_rows": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000,
+                "description": "Rows of one row group of a Parquet file."
+              }
+            },
+            "additionalProperties": false
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Name of the new file, without its ending."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "rename": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "column"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 5000,
+            "description": "All columns when left out."
+          },
+          "filter": {
+            "type": "object",
+            "description": "A condition such as {\"column\":\"amount\",\"op\":\"gt\",\"value\":100}, or {\"and\":[...]}, {\"or\":[...]}, {\"not\":{...}} of conditions. Operators: eq, ne, lt, le, gt, ge, in, not_in, contains, starts_with, ends_with, is_null, is_not_null."
+          },
+          "file_column": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Adds a column with the name of the file that a row came from."
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "enum": [
+              "arrow",
+              "arrow_stream",
+              "csv",
+              "jsonl",
+              "parquet"
+            ]
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "nullable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "nullable"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "format": {
+                  "enum": [
+                    "arrow",
+                    "arrow_stream",
+                    "csv",
+                    "jsonl",
+                    "parquet"
+                  ]
+                },
+                "missing_columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "scan": {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "bytes_read": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Bytes that were asked for; the rest of the file was left alone."
+                    },
+                    "mapped": {
+                      "type": "boolean",
+                      "description": "The bytes were used where they are, without a copy."
+                    },
+                    "row_groups": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "row_groups_read": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pages_read": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "rows_matched": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "values_lost": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Values that were not of their type and became missing."
+                    },
+                    "characters_lost": {
+                      "type": "boolean",
+                      "description": "Some characters could not be read in the encoding."
+                    }
+                  },
+                  "required": [
+                    "bytes",
+                    "bytes_read",
+                    "mapped",
+                    "row_groups",
+                    "row_groups_read",
+                    "pages",
+                    "pages_read",
+                    "rows_matched"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "file",
+                "sha256",
+                "format",
+                "scan"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "format",
+          "rows",
+          "bytes",
+          "columns",
+          "inputs"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "files",
+          "media_types": [
+            "application/vnd.apache.parquet",
+            "application/vnd.apache.arrow.file",
+            "application/vnd.apache.arrow.stream",
+            "text/csv",
+            "text/tab-separated-values",
+            "text/plain",
+            "application/json",
+            "application/x-ndjson",
+            "application/jsonl",
+            "application/octet-stream"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    }
+  ]
+}

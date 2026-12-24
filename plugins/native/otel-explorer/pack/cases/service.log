@@ -1,0 +1,10 @@
+2026-12-31 09:00:01,120 INFO app.web - started on port 8080 password=hunter2
+2026-12-31 09:00:02,340 WARN app.web - slow request 1200 ms for user 41
+2026-12-31 09:00:03,000 ERROR app.web - request 17 failed
+java.lang.IllegalStateException: order 17 has no items
+	at com.shop.Cart.total(Cart.java:42)
+	at com.shop.Checkout.run(Checkout.java:18)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-12-31 09:00:04,500 INFO app.web - slow request 900 ms for user 42
+{"time":"2026-12-31T09:00:05","level":"error","service":"payment","message":"charge failed","order":17,"token":"abc123"}
+{"time":"2026-12-31T09:00:06","level":"info","service":"payment","message":"charge done","order":18}

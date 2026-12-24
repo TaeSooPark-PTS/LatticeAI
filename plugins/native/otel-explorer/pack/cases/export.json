@@ -1,0 +1,43 @@
+{
+  "action": "export",
+  "input": {
+    "signals": [
+      "logs"
+    ],
+    "name": "clean"
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "service.log",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "bytes": 1332,
+        "items": 6,
+        "masked": [
+          {
+            "count": 2,
+            "kind": "named"
+          }
+        ],
+        "sources": [
+          {
+            "file": "service.log",
+            "format": "json_lines",
+            "logs": 6,
+            "metrics": 0,
+            "spans": 0,
+            "unreadable": 0
+          }
+        ]
+      },
+      "files": {
+        "clean.otlp.jsonl": "clean.otlp.jsonl"
+      }
+    }
+  }
+}

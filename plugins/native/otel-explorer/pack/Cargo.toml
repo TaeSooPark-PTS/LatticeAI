@@ -1,0 +1,22 @@
+[package]
+name = "otel-explorer-pack"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+encoding_rs = "0.8"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+httparse = { version = "1", default-features = false, features = ["std"] }
+lattice-pack-sdk = { workspace = true }
+regex = { version = "1", default-features = false, features = ["perf", "std", "unicode"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+data-parquet = { path = "../../data-parquet", default-features = false, features = ["testing"] }
+
+[lints]
+workspace = true
