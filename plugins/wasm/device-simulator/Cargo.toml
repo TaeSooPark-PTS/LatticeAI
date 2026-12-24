@@ -3,5 +3,4 @@ name="device-simulator"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
