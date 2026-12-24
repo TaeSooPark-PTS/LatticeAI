@@ -1,0 +1,16 @@
+{
+  "action": "preview",
+  "input": {
+    "start_ms": 4000
+  },
+  "files": [
+    {
+      "slot": "video",
+      "path": "meeting.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "error": "not_found"
+  }
+}

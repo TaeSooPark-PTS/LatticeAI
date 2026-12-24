@@ -4622,6 +4622,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "video-studio-pack"
+version = "1.0.0"
+dependencies = [
+ "audio-text-edit",
+ "base64",
+ "lattice-pack-sdk",
+ "pack-confine",
+ "png 0.18.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
