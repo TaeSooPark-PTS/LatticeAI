@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decisionsApi, type Decision } from "@/api/decisions";
+import { branchesApi, decisionsApi, type Decision } from "@/api/decisions";
 import { fail, ok, renderPage } from "@/test/renderPage";
 import { DecisionsPanel } from "./DecisionsPanel";
 
@@ -78,6 +78,7 @@ const field = (name: string | RegExp) => screen.getByLabelText(name);
 
 beforeEach(() => {
   vi.spyOn(decisionsApi, "list");
+  vi.spyOn(branchesApi, "list").mockResolvedValue(ok({ branches: [] }) as never);
   vi.spyOn(decisionsApi, "load").mockResolvedValue(ok({ ...decision(), evidence_now: ["changed"] }) as never);
   vi.spyOn(decisionsApi, "calibration").mockResolvedValue(ok(null) as never);
   vi.spyOn(decisionsApi, "record").mockResolvedValue(ok(decision()) as never);
@@ -137,7 +138,7 @@ describe("recording a decision", () => {
     show([], { api: { hybridSearch: ok({ matches: [] }) } });
     await userEvent.click(button("결정 남기기"));
     await userEvent.type(field("근거: 기억에서 찾기"), "없는 것");
-    await userEvent.click(button("찾기"));
+    await userEvent.click(button("근거: 찾기"));
     expect(await screen.findByText("찾은 자료가 없습니다.")).toBeTruthy();
     await userEvent.type(field("무엇을 정하나요?"), "가");
     await userEvent.type(field(/^선택지/), "나{Enter}다");

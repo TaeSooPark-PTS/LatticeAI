@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { jsonResponse, recordFetch, resetDispatcher } from "@/test/apiClientHarness";
-import { decisionsApi } from "./decisions";
+import { branchesApi, decisionsApi } from "./decisions";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,5 +25,19 @@ describe("decisionsApi", () => {
     ]);
     expect(calls[4]!.url.searchParams.get("scope")).toBe("team");
     expect(calls[3]!.body).toEqual({ happened: true });
+  });
+
+  it("asks the branch routes", async () => {
+    const calls = recordFetch(() => jsonResponse({}));
+    await branchesApi.list();
+    await branchesApi.load("branch:1");
+    await branchesApi.simulate({ branch: {} });
+    await branchesApi.save({ title: "만약", branch: {} });
+    expect(calls.map((call) => `${call.method} ${call.url.pathname}`)).toEqual([
+      "GET /api/brain/whatif/branches",
+      "GET /api/brain/whatif/branches/branch%3A1",
+      "POST /api/brain/whatif/branches/simulate",
+      "POST /api/brain/whatif/branches",
+    ]);
   });
 });

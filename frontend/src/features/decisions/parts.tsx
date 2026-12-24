@@ -74,7 +74,7 @@ export function KnowledgePicker({ label, value, onChange }: {
             if (query.trim()) find();
           }}
         />
-        <Button type="button" variant="outline" disabled={!query.trim() || search.isPending} onClick={find}>
+        <Button type="button" variant="outline" aria-label={`${label}: ${t(language, "decisions.pick.find")}`} disabled={!query.trim() || search.isPending} onClick={find}>
           <Search className="h-4 w-4" /> {t(language, "decisions.pick.find")}
         </Button>
       </div>

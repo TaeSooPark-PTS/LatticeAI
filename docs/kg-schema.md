@@ -345,6 +345,10 @@ fact:
   with target kind `task_spec`.
 - `whatif_scenarios`: saved what-if calculations with their inputs and
   computed receipts (`lattice-knowledge::scenario_store`).
+  Rows with `branch_json` are branches: changed values, formulas, a schedule
+  and nodes assumed wrong, with `parent_id` naming the branch they came from
+  (`lattice-knowledge::branch`). `lattice-graph-store::impact` follows what rests
+  on such a node. Both compute on a read-only connection.
 - `collection_runs`: per-owner collection run history with result-id hashes
   and watermarks (128 runs per owner).
 

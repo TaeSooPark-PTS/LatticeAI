@@ -364,7 +364,8 @@ pub fn parse_amount(text: &str) -> Option<(Decimal, String)> {
     Some((amount.value.round(6, Rounding::HalfEven)?, unit))
 }
 
-fn day_number(iso: &str) -> Option<i64> {
+/// Days since 1970-01-01 of a `YYYY-MM-DD` day.
+pub(crate) fn day_number(iso: &str) -> Option<i64> {
     let mut parts = iso.split('-');
     let year = parts.next()?.parse().ok()?;
     let month = parts.next()?.parse().ok()?;

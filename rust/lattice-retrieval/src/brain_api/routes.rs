@@ -56,6 +56,10 @@ pub const MOUNTED: &[(&str, &str)] = &[
     ("POST", "/api/brain/task-specs/:spec_id/rollback"),
     ("POST", "/api/brain/task-specs/:spec_id/trial"),
     ("GET", "/api/brain/vector-freshness"),
+    ("GET", "/api/brain/whatif/branches"),
+    ("POST", "/api/brain/whatif/branches"),
+    ("GET", "/api/brain/whatif/branches/:scenario_id"),
+    ("POST", "/api/brain/whatif/branches/simulate"),
     ("POST", "/api/brain/whatif/compute"),
     ("GET", "/api/brain/whatif/scenarios"),
     ("POST", "/api/brain/whatif/scenarios"),
@@ -66,6 +70,7 @@ pub fn router(state: BrainState) -> Router {
     let ext = super::extensions::router(state.clone())
         .merge(super::task_specs::router(state.clone()))
         .merge(super::whatif::router(state.clone()))
+        .merge(super::branches::router(state.clone()))
         .merge(super::decisions::router(state.clone()));
     Router::new()
         .route("/api/brain/health", get(brain_health))

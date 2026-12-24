@@ -73,7 +73,7 @@ impl Caller {
         })
     }
 
-    fn asker(&self) -> Asker<'_> {
+    pub(super) fn asker(&self) -> Asker<'_> {
         Asker {
             workspace: &self.workspace,
             person: &self.email,
@@ -81,9 +81,10 @@ impl Caller {
     }
 }
 
-fn refusal_of(error: &DecisionError, lang: &str) -> Response {
+/// Answers with the catalog message `<family>.<kind>` of an error that serializes with a `kind`.
+pub(super) fn refusal_of(family: &str, error: &impl serde::Serialize, lang: &str) -> Response {
     let value = serde_json::to_value(error).unwrap_or(Value::Null);
-    let id = format!("decision.{}", value["kind"].as_str().unwrap_or("unknown"));
+    let id = format!("{family}.{}", value["kind"].as_str().unwrap_or("unknown"));
     let args: Vec<(&str, &str)> = value
         .as_object()
         .into_iter()
@@ -93,13 +94,13 @@ fn refusal_of(error: &DecisionError, lang: &str) -> Response {
     message_response(422, &id, lang, &args)
 }
 
-fn refused(error: CoreError, lang: &str) -> Response {
+pub(super) fn refused(error: CoreError, lang: &str) -> Response {
     match error {
         CoreError::InvalidRequest(id) => {
-            let status = match id.as_str() {
-                "decision.not_found" => 404,
-                "decision.not_owner" => 403,
-                "decision.already_replaced" => 409,
+            let status = match id.split_once('.').map_or("", |(_, reason)| reason) {
+                "not_found" => 404,
+                "not_owner" => 403,
+                "already_replaced" => 409,
                 _ => 422,
             };
             message_response(status, &id, lang, &[])
@@ -278,7 +279,7 @@ async fn record(State(state): State<BrainState>, req: Request) -> Response {
     let today = today(&state);
     let body = match read_body(&input, &today) {
         Ok(body) => body,
-        Err(error) => return refusal_of(&error, caller.lang),
+        Err(error) => return refusal_of("decision", &error, caller.lang),
     };
     let lang = caller.lang;
     let work = move || {
@@ -373,7 +374,7 @@ async fn report(
     };
     match blocking(lang, work).await {
         Ok(Ok(view)) => ok_json(&view),
-        Ok(Err(error)) => refusal_of(&error, lang),
+        Ok(Err(error)) => refusal_of("decision", &error, lang),
         Err(refusal) => refusal,
     }
 }

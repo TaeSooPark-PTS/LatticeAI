@@ -322,6 +322,10 @@ lattice-host search --port 14825 --mode keyword Aurora
   `knowledge_corrections`에 대상 종류 `task_spec`으로 기록된다.
 - `whatif_scenarios`: 입력과 계산 영수증을 포함한 ‘만약에’ 계산
   (`lattice-knowledge::scenario_store`).
+  `branch_json`이 있는 행은 갈라진 시나리오로, 바꾼 값, 계산식, 일정, 틀렸다고 가정한
+  노드를 담고 `parent_id`로 어디서 갈라졌는지 남긴다(`lattice-knowledge::branch`).
+  `lattice-graph-store::impact`가 그 노드에 기대는 것을 따라간다. 둘 다 읽기 전용 연결에서
+  계산한다.
 - `collection_runs`: 결과 ID 해시와 기준 시점이 담긴 소유자별 컬렉션 실행 기록
   (소유자당 128건).
 

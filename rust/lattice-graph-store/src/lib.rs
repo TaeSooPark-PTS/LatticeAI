@@ -12,6 +12,7 @@ pub mod entity_resolution;
 pub mod entity_resolution_ext;
 pub mod graph_integrity;
 pub mod graph_write;
+pub mod impact;
 pub mod learning_loop;
 pub mod node_terms;
 pub mod read;

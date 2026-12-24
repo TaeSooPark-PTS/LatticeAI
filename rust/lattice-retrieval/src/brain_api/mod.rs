@@ -1,3 +1,4 @@
+mod branches;
 pub mod communities;
 pub mod consistency;
 pub mod decisions;

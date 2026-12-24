@@ -1309,6 +1309,128 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "WhatIfAffected": {
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "node_type": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "integer"
+          },
+          "through": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "title",
+          "steps",
+          "through",
+          "relation"
+        ],
+        "title": "WhatIfAffected",
+        "type": "object"
+      },
+      "WhatIfBranch": {
+        "properties": {
+          "assumed_false": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "formulas": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfFormula"
+            },
+            "type": "array"
+          },
+          "start": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfTask"
+            },
+            "type": "array"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfVariable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "title": "WhatIfBranch",
+        "type": "object"
+      },
+      "WhatIfBranchList": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfSavedBranch"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "branches"
+        ],
+        "title": "WhatIfBranchList",
+        "type": "object"
+      },
+      "WhatIfBranchRequest": {
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/WhatIfBranch"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch"
+        ],
+        "title": "WhatIfBranchRequest",
+        "type": "object"
+      },
+      "WhatIfBranchView": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/WhatIfOutcome"
+          },
+          "saved": {
+            "$ref": "#/components/schemas/WhatIfSavedBranch"
+          }
+        },
+        "required": [
+          "saved",
+          "outcome"
+        ],
+        "title": "WhatIfBranchView",
+        "type": "object"
+      },
       "WhatIfComputeRequest": {
         "properties": {
           "models": {
@@ -1331,6 +1453,156 @@
           "models"
         ],
         "title": "WhatIfComputeRequest",
+        "type": "object"
+      },
+      "WhatIfEffect": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "base",
+          "changed",
+          "difference",
+          "percent"
+        ],
+        "title": "WhatIfEffect",
+        "type": "object"
+      },
+      "WhatIfFormula": {
+        "properties": {
+          "expression": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "expression"
+        ],
+        "title": "WhatIfFormula",
+        "type": "object"
+      },
+      "WhatIfImpact": {
+        "properties": {
+          "affected": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfAffected"
+            },
+            "type": "array"
+          },
+          "assumed_false": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfAffected"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assumed_false",
+          "affected",
+          "truncated"
+        ],
+        "title": "WhatIfImpact",
+        "type": "object"
+      },
+      "WhatIfOutcome": {
+        "properties": {
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfEffect"
+            },
+            "type": "array"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/WhatIfImpact"
+          },
+          "schedule": {
+            "items": {
+              "$ref": "#/components/schemas/WhatIfShift"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "effects",
+          "schedule",
+          "impact"
+        ],
+        "title": "WhatIfOutcome",
+        "type": "object"
+      },
+      "WhatIfSavedBranch": {
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/WhatIfBranch"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenario_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "workspace_id",
+          "owner",
+          "title",
+          "parent_id",
+          "branch",
+          "created_at"
+        ],
+        "title": "WhatIfSavedBranch",
         "type": "object"
       },
       "WhatIfScenarioRequest": {
@@ -1361,13 +1633,86 @@
         ],
         "title": "WhatIfScenarioRequest",
         "type": "object"
+      },
+      "WhatIfShift": {
+        "properties": {
+          "base_end": {
+            "type": "string"
+          },
+          "base_start": {
+            "type": "string"
+          },
+          "changed_end": {
+            "type": "string"
+          },
+          "changed_start": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "base_start",
+          "base_end",
+          "changed_start",
+          "changed_end",
+          "days"
+        ],
+        "title": "WhatIfShift",
+        "type": "object"
+      },
+      "WhatIfTask": {
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "days": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "days"
+        ],
+        "title": "WhatIfTask",
+        "type": "object"
+      },
+      "WhatIfVariable": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "base"
+        ],
+        "title": "WhatIfVariable",
+        "type": "object"
       }
     }
   },
   "family": "memory_brain",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 72,
+  "operation_count": 76,
   "operation_order": [
     "GET /api/brain/clusters",
     "GET /api/brain/communities",
@@ -1440,9 +1785,13 @@
     "POST /api/brain/decisions",
     "GET /api/brain/decisions/{decision_id}",
     "POST /api/brain/decisions/{decision_id}/outcomes",
-    "GET /api/brain/calibration"
+    "GET /api/brain/calibration",
+    "GET /api/brain/whatif/branches",
+    "POST /api/brain/whatif/branches",
+    "POST /api/brain/whatif/branches/simulate",
+    "GET /api/brain/whatif/branches/{scenario_id}"
   ],
-  "path_count": 67,
+  "path_count": 70,
   "path_order": [
     "/api/brain/clusters",
     "/api/brain/communities",
@@ -1510,7 +1859,10 @@
     "/api/brain/decisions",
     "/api/brain/decisions/{decision_id}",
     "/api/brain/decisions/{decision_id}/outcomes",
-    "/api/brain/calibration"
+    "/api/brain/calibration",
+    "/api/brain/whatif/branches",
+    "/api/brain/whatif/branches/simulate",
+    "/api/brain/whatif/branches/{scenario_id}"
   ],
   "paths": {
     "/api/brain/calibration": {
@@ -2878,6 +3230,141 @@
         "summary": "Brain Vector Freshness"
       }
     },
+    "/api/brain/whatif/branches": {
+      "get": {
+        "description": "List the saved branches of the caller.",
+        "operationId": "api_brain_whatif_branches_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfBranchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the saved branches of the caller"
+      },
+      "post": {
+        "description": "Save a branch apart from the graph and compute it.",
+        "operationId": "api_brain_whatif_branches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfBranchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save a branch apart from the graph and compute it"
+      }
+    },
+    "/api/brain/whatif/branches/simulate": {
+      "post": {
+        "description": "Compute a branch without storing anything.",
+        "operationId": "api_brain_whatif_branches_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfBranchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compute a branch without storing anything"
+      }
+    },
+    "/api/brain/whatif/branches/{scenario_id}": {
+      "get": {
+        "description": "Read a saved branch and compute it again.",
+        "operationId": "api_brain_whatif_branches_scenario_id_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "scenario_id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfBranchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read a saved branch and compute it again"
+      }
+    },
     "/api/brain/whatif/compute": {
       "post": {
         "description": "Compute exact breakpoints and rankings for reviewed cost models; mismatched units are withheld.",
@@ -3785,7 +4272,7 @@
       }
     }
   },
-  "schema_count": 43,
+  "schema_count": 56,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Memory manager, brain intelligence, garden, chronicle, command center and evidence actions.",

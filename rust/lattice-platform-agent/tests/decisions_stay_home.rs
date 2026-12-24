@@ -6,6 +6,7 @@ use lattice_base::store::{RuntimeConfig, Store};
 use lattice_graph_store::decision_store::{list_decisions, Asker, DecisionRecord, NewDecision};
 use lattice_graph_store::graph_write::device_sync::{scan_shared, SharedPart};
 use lattice_graph_store::graph_write::GraphWriter;
+use lattice_graph_store::scenario_store::{list_branches, save_branch};
 use lattice_platform::portability::{self, PortabilityState};
 use lattice_store_api::graph::IngestContentRequest;
 use serde_json::{json, Value};
@@ -91,6 +92,12 @@ async fn a_backup_brings_decisions_back_with_their_guards() {
             Ok((json!({}), json!({"came_true": true})))
         })
         .expect("outcome");
+    let branch = json!({"variables": [{"name": "분량", "base": "300쪽", "changed": "450쪽"}]});
+    let saved = install
+        .graph
+        .store()
+        .with_write_conn(|conn| save_branch(conn, "personal", "me", "분량이 늘면", None, &branch))
+        .expect("branch");
     let secret = json!({"passphrase": "fixture password"});
     let archived = install
         .call("/api/knowledge-graph/archive", secret.clone())
@@ -99,6 +106,11 @@ async fn a_backup_brings_decisions_back_with_their_guards() {
     assert_eq!(archived["manifest"]["ledgers"]["decision_outcomes"], 1);
     let path = PathBuf::from(archived["path"].as_str().expect("path"));
     install.decide("나중 결정", false);
+    install
+        .graph
+        .store()
+        .with_write_conn(|conn| save_branch(conn, "personal", "me", "나중", None, &branch))
+        .expect("later branch");
     assert_eq!(install.decisions().len(), 2);
 
     let mut restore = secret;
@@ -107,6 +119,12 @@ async fn a_backup_brings_decisions_back_with_their_guards() {
     install
         .call("/api/knowledge-graph/archive/restore", restore)
         .await;
+    let branches = install
+        .graph
+        .store()
+        .with_write_conn(|conn| list_branches::<Value>(conn, "personal", "me"))
+        .expect("branches");
+    assert_eq!(branches, vec![saved]);
     let restored = install.decisions();
     assert_eq!(restored.len(), 1);
     assert!(restored[0].intact);
