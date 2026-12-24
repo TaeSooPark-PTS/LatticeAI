@@ -59,14 +59,14 @@ fn is_serial_port(name: &str) -> bool {
     name.len() <= 200 && (named || numbered)
 }
 
-/// Where the add-on of a program listens. It has to exist, or there is nothing to open.
+/// Where the add-on of a program listens. Without its folder the program was never joined.
 #[cfg(unix)]
 fn socket(app: LocalApp) -> Option<PathBuf> {
     let user = lattice_ipc_proto::current_uid();
     let path = match app {
         LocalApp::Blender => PathBuf::from(format!("/tmp/lattice-blender-{user}/live.sock")),
     };
-    path.exists().then_some(path)
+    path.parent()?.exists().then_some(path)
 }
 
 #[cfg(not(unix))]

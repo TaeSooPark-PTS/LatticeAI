@@ -80,9 +80,13 @@ fn program_folders(names: &[String]) -> Vec<PathBuf> {
             folders.push(folder.to_path_buf());
         }
         let home = real
-            .parent()
-            .filter(|folder| folder.ends_with("bin"))
-            .and_then(Path::parent)
+            .ancestors()
+            .find(|folder| folder.extension().is_some_and(|kind| kind == "app"))
+            .or_else(|| {
+                real.parent()
+                    .filter(|folder| folder.ends_with("bin"))
+                    .and_then(Path::parent)
+            })
             .or_else(|| real.parent());
         if let Some(home) = home.filter(|home| home.components().count() > 2) {
             folders.push(home.to_path_buf());
