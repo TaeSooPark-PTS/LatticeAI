@@ -484,6 +484,10 @@ fn knowledge_router_with_files(
     .with_egress(egress)
     .with_audit(audit)
     .with_coverage(Arc::clone(&state.chat_coverage));
+    let chat = match state.answers.clone() {
+        Some(answers) => chat.with_answers(answers),
+        None => chat,
+    };
     let chat = match chat_inference(crate::worker_gateway::settings::flag_from_env()) {
         Some(inference) => chat.with_inference(inference),
         None => chat,

@@ -299,6 +299,8 @@ pub mod state_files {
     pub const WORKSPACE_SNAPSHOTS: &str = "workspace_snapshots";
     pub const WORKSPACE_EXPORTS: &str = "workspace_exports";
     pub const KNOWLEDGE_GRAPH_BLOBS: &str = "knowledge_graph_blobs";
+    /// Derived data only: never backed up, exported or restored.
+    pub const ANSWER_CACHE: &str = "cag.sqlite";
     pub const DEVICE_IDENTITY: &str = "device_identity.key";
 
     pub const STATE_FILES: &[StateStore] = &[
@@ -396,6 +398,11 @@ pub mod state_files {
             name: KNOWLEDGE_GRAPH_BLOBS,
             owner: Owner::RustPlatform,
             written_by: "lattice-graph-store/src/graph_write/mod.rs",
+        },
+        StateStore {
+            name: ANSWER_CACHE,
+            owner: Owner::RustPlatform,
+            written_by: "lattice-graph-store/src/cag.rs",
         },
         StateStore {
             name: DEVICE_IDENTITY,

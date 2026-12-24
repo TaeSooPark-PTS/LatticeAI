@@ -108,6 +108,11 @@ fn text_frame(piece: String) -> bytes::Bytes {
 }
 
 impl ChatUpstream {
+    /// Whether this source says when an answer is complete. The others report a cut as an error.
+    pub fn marks_the_end(&self) -> bool {
+        matches!(self, Self::Worker(_))
+    }
+
     pub async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, WorkerSeamError> {
         match self {
             Self::Worker(worker) => worker.chunk().await,

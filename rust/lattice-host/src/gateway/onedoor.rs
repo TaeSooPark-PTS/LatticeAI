@@ -11,6 +11,7 @@ use lattice_platform_agent::governance::hooks::{HooksStore, NativeHookSink};
 use lattice_platform_agent::governance::workflow_designer::{
     BrainEventPayload, LocalGraphSink, WorkflowDesignerState,
 };
+use lattice_retrieval::answer_cache::AnswerCache;
 
 use super::agent_catalog::{self, PlatformCatalog};
 use lattice_platform::review_queue::GovernanceState;
@@ -29,6 +30,8 @@ pub struct OneDoorState {
     pub config: RuntimeConfig,
     pub store: Arc<Store>,
     pub graph: GraphWriter,
+    /// Answers that may be given again. `None` when they are switched off or cannot be kept.
+    pub answers: Option<Arc<AnswerCache>>,
     pub auth: Arc<AuthState>,
     pub seam: WorkerSeamClient,
     pub client: lattice_egress::Client,
@@ -50,6 +53,17 @@ pub struct OneDoorState {
     pub native_runtime: Arc<super::runtime_api::NativeRuntime>,
     pub chat_coverage: Arc<lattice_harness_api::coverage::GatewayCoverage>,
     pub workspace_writer: Arc<dyn lattice_search::state::wsos::StateWriter>,
+}
+
+fn open_answers(store: &Arc<Store>, data_dir: &Path) -> Option<Arc<AnswerCache>> {
+    let path = data_dir.join(lattice_base::store::tables::state_files::ANSWER_CACHE);
+    match AnswerCache::from_env(Arc::clone(store), &path)? {
+        Ok(answers) => Some(Arc::new(answers)),
+        Err(error) => {
+            tracing::warn!("earlier answers cannot be kept: {error}");
+            None
+        }
+    }
 }
 
 impl OneDoorState {
@@ -166,6 +180,7 @@ impl OneDoorState {
         graph
             .reset_interrupted_spatial_exports()
             .map_err(|e| GatewayError::State(e.to_string()))?;
+        let answers = open_answers(&store, &data_dir);
         let kv_data_dir = data_dir.clone();
         let workspace_state = workspace_state
             .with_deps(WorkspaceDeps {
@@ -215,6 +230,7 @@ impl OneDoorState {
             config,
             store,
             graph,
+            answers,
             auth,
             seam,
             client,

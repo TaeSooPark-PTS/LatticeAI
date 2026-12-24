@@ -9,6 +9,7 @@ use lattice_base::store::maintenance::Demand;
 use lattice_base::store::{CoreError, Store};
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_graph_store::node_terms;
+use lattice_retrieval::answer_cache::AnswerCache;
 use tokio::task::JoinHandle;
 
 const CHECK: Duration = Duration::from_secs(30);
@@ -42,7 +43,7 @@ pub(super) struct Upkeep {
 }
 
 impl Upkeep {
-    pub(super) fn start(graph: Option<GraphWriter>) -> Self {
+    pub(super) fn start(graph: Option<GraphWriter>, answers: Option<Arc<AnswerCache>>) -> Self {
         EcoScheduler::process().follow_system();
         let mut tasks = vec![spawn_service(
             "host.system_state",
@@ -59,7 +60,7 @@ impl Upkeep {
         tasks.push(spawn_service(
             "host.index_maintenance",
             WorkClass::Maintenance,
-            indexes(graph, SCHEDULE),
+            indexes(graph, answers, SCHEDULE),
         ));
         Self { tasks }
     }
@@ -125,7 +126,11 @@ fn maintenance_window() -> bool {
     EcoScheduler::process().maintenance_ok(TaskRegistry::process().quiet_for())
 }
 
-async fn indexes(graph: Option<GraphWriter>, schedule: Schedule) {
+async fn indexes(
+    graph: Option<GraphWriter>,
+    answers: Option<Arc<AnswerCache>>,
+    schedule: Schedule,
+) {
     let mut last = Instant::now();
     loop {
         grid_wait(schedule.check).await;
@@ -147,6 +152,18 @@ async fn indexes(graph: Option<GraphWriter>, schedule: Schedule) {
             index_words(graph).await;
             vacuum(graph.store()).await;
         }
+        if let Some(answers) = answers.clone() {
+            sweep(answers).await;
+        }
+    }
+}
+
+/// Deletes the earlier answers that a withdrawal or their age has ended.
+async fn sweep(answers: Arc<AnswerCache>) {
+    match tokio::task::spawn_blocking(move || answers.sweep()).await {
+        Err(error) => tracing::warn!("the sweep of earlier answers stopped: {error}"),
+        Ok(Err(error)) => tracing::warn!("earlier answers could not be deleted: {error}"),
+        Ok(Ok(_)) => {}
     }
 }
 
@@ -281,7 +298,7 @@ mod tests {
             quiet: often,
             latest: often,
         };
-        let upkeep = tokio::spawn(indexes(Some(graph.clone()), schedule));
+        let upkeep = tokio::spawn(indexes(Some(graph.clone()), None, schedule));
         for _ in 0..200 {
             tokio::time::sleep(often).await;
             if rows(&graph) == 1 {
@@ -306,7 +323,7 @@ mod tests {
                 .unwrap()
         };
         assert!(checkpoints_itself(&graph));
-        let upkeep = Upkeep::start(Some(graph.clone()));
+        let upkeep = Upkeep::start(Some(graph.clone()), None);
         for _ in 0..200 {
             if !checkpoints_itself(&graph) {
                 break;

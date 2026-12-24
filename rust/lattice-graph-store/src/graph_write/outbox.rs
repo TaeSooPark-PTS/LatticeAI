@@ -22,7 +22,7 @@ pub(crate) fn encode_effects(touches: &[GraphTouch]) -> Result<Vec<u8>, serde_js
     serde_json::to_vec(touches)
 }
 
-fn decode_lineage(raw: &str) -> Option<[u8; 16]> {
+pub(crate) fn decode_lineage(raw: &str) -> Option<[u8; 16]> {
     if raw.len() != 32 || !raw.is_ascii() {
         return None;
     }
@@ -70,7 +70,8 @@ pub fn regenerate_lineage(conn: &Connection) -> Result<Option<[u8; 16]>, CoreErr
 pub fn serve_lineage(conn: &Connection) -> Result<(), CoreError> {
     let lineage = read_lineage(conn);
     lattice_base::runtime::epoch::adopt_lineage(lineage.as_ref().ok().copied().flatten());
-    lineage.map(|_| ())
+    lineage?;
+    crate::withdrawals::retire_withdrawn(conn)
 }
 
 /// Reads the current lineage and last commit sequence without scanning graph rows.

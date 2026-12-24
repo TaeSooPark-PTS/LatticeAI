@@ -14,6 +14,7 @@ use crate::publication::{PublicationGate, PublicationMode};
 use crate::worker::ChatWorker;
 use lattice_harness_api::coverage::{CallPath, GatewayCoverage};
 use lattice_harness_api::exec::ExecContext;
+use lattice_store_api::answers::AnswerMemory;
 
 pub const DEFAULT_PUBLIC_MODEL: &str = "openai:gpt-4o-mini";
 pub const AUTO_READ_ENV: &str = "LATTICEAI_AUTO_READ_CHAT_PATHS";
@@ -105,6 +106,8 @@ pub struct ChatState {
     pub config: ChatConfig,
     pub worker: Option<ChatWorker>,
     pub text_models: TextModels,
+    /// Earlier answers that may be given again. Without it every question is answered anew.
+    pub answers: Option<Arc<dyn AnswerMemory>>,
     pub graph: Option<GraphWriter>,
     pub workspace: Option<Arc<dyn WorkspaceResolver>>,
     pub review: Option<Arc<dyn ReviewSink>>,
@@ -132,6 +135,7 @@ impl std::fmt::Debug for ChatState {
             .field("config", &self.config)
             .field("worker", &self.worker.as_ref().map(ChatWorker::origin))
             .field("text_models", &self.text_models)
+            .field("answers", &self.answers.is_some())
             .field("graph", &self.graph.is_some())
             .field("workspace", &self.workspace.is_some())
             .field("review", &self.review.is_some())
@@ -158,6 +162,7 @@ impl ChatState {
             config,
             worker: None,
             text_models: TextModels::none(),
+            answers: None,
             graph: None,
             workspace: None,
             review: None,
@@ -240,6 +245,18 @@ impl ChatState {
     pub fn with_text_models(mut self, models: TextModels) -> Self {
         self.text_models = models;
         self
+    }
+
+    pub fn with_answers(mut self, answers: Arc<dyn AnswerMemory>) -> Self {
+        self.answers = Some(answers);
+        self
+    }
+
+    /// Drops the answers that could be given again to a reader who clears their history.
+    pub fn forget_answers(&self, reader: Option<&str>) {
+        if let Some(answers) = self.answers.as_ref() {
+            answers.forget(reader);
+        }
     }
 
     pub fn with_graph(mut self, graph: GraphWriter) -> Self {

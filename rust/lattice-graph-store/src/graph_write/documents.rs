@@ -1,4 +1,4 @@
-use rusqlite::{ToSql, Transaction};
+use rusqlite::{OptionalExtension, ToSql, Transaction};
 use serde_json::{json, Value};
 
 use lattice_base::pytext::safe_loads;
@@ -198,6 +198,15 @@ impl GraphWriter {
                     node_id,
                 ],
             )?;
+            let workspace: Option<String> = txn
+                .query_row(
+                    "SELECT workspace_id FROM nodes_v2 WHERE id=?",
+                    rusqlite::params![node_id],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .flatten();
+            super::seal::touch_graph(txn, "nodes", workspace.as_deref(), true)?;
             if self.should_persist_bm25_sidecar(txn) {
                 crate::bm25_stats::sync_bm25_node_stats_by_id(txn, node_id)?;
             }

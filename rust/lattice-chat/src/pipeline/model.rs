@@ -31,6 +31,7 @@ use super::publish::{
     TurnAccess, TurnBarrier,
 };
 use super::retrieval::{prior_user_messages, retrieve_gated, CHAT_KNOWLEDGE_LIMIT, IMAGE_MARKER};
+use super::reuse::{self, Reader, Reuse};
 use super::{file_path_count, now_secs, recent_context, recent_messages};
 
 #[allow(clippy::too_many_arguments)]
@@ -45,6 +46,7 @@ pub(crate) async fn run_model_turn(
     hist_email: Option<String>,
     hist_nick: Option<String>,
 ) -> Response {
+    let fence = reuse::begin(&state);
     let language = detect_language(&req.message);
     let mut prompt_context = format!(
         "[LANGUAGE: {}]\n{}",
@@ -87,6 +89,7 @@ pub(crate) async fn run_model_turn(
     };
     let query_embed =
         super::retrieval::embed_query(&state, &effective_query, allowed.as_ref()).await;
+    let question_vector = reuse::meaning(&query_embed);
     let mut deps = ContextDeps::new(allowed.clone());
     let mut context_trace = None;
     let context_budget = lattice_search::context_budget::ContextBudget::from_env(req.max_tokens);
@@ -423,6 +426,22 @@ pub(crate) async fn run_model_turn(
         format!("{recent}\n{prompt_context}")
     };
 
+    let reuse = Reuse::new(
+        &state,
+        fence.filter(|_| grounding_required),
+        &req,
+        &Reader {
+            workspace: workspace_id.as_deref(),
+            email: effective_email.as_deref(),
+            allowed: allowed.as_ref(),
+        },
+        question_vector,
+        &reuse::Prompt {
+            model_id: &model_id,
+            context: &stream_context,
+            history: history.as_deref(),
+        },
+    );
     if req.stream {
         let evidence = if grounding_required {
             NumericEvidence::required(
@@ -453,6 +472,7 @@ pub(crate) async fn run_model_turn(
             hist_email,
             hist_nick,
             history,
+            reuse,
         );
     }
 
@@ -460,20 +480,29 @@ pub(crate) async fn run_model_turn(
         Some(history) => ChatLayout::TurnContext(history),
         None => ChatLayout::Legacy,
     };
-    let (answer, stream_error) = collect_completion(
-        state
-            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
-            .as_ref(),
-        Some(&model_id),
-        &req.message,
-        &stream_context,
-        req.max_tokens,
-        req.temperature,
-        req.image_data.as_deref(),
-        false,
-        layout,
-    )
-    .await;
+    let earlier = reuse.as_ref().and_then(Reuse::recall);
+    let completion = match earlier.as_ref() {
+        Some(earlier) => Completion {
+            text: earlier.text.clone(),
+            ..Completion::default()
+        },
+        None => {
+            collect_completion(
+                state
+                    .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+                    .as_ref(),
+                Some(&model_id),
+                &req.message,
+                &stream_context,
+                req.max_tokens,
+                req.temperature,
+                req.image_data.as_deref(),
+                false,
+                layout,
+            )
+            .await
+        }
+    };
     if let Err(reason) = barrier.check() {
         persist_answer(
             &state,
@@ -487,7 +516,11 @@ pub(crate) async fn run_model_turn(
         .await;
         return revoked_response(reason);
     }
-    let (answer, calculations) = check_answer(&answer);
+    if let Some(reuse) = reuse.as_ref().filter(|_| completion.may_be_kept()) {
+        reuse.keep(&completion.text);
+    }
+    let stream_error = completion.error;
+    let (answer, calculations) = check_answer(&completion.text);
     let mut persisted = answer.clone();
     if let Some(error) = stream_error.as_ref() {
         persisted = if persisted.is_empty() {
@@ -499,6 +532,9 @@ pub(crate) async fn run_model_turn(
     let grounding = assess_answer_grounding(&answer, Some(&trace_seed), Some(&context_quality));
     if let Some(object) = trace_seed.as_object_mut() {
         object.insert("grounding".into(), grounding.clone());
+        if let Some(earlier) = earlier.as_ref() {
+            object.insert("answer_cache".into(), reuse::notice(earlier));
+        }
     }
     let record = persist_answer(
         &state,
@@ -518,6 +554,9 @@ pub(crate) async fn run_model_turn(
     body.insert("grounding", grounding);
     if !calculations.is_empty() {
         body.insert("calculations", json!(calculations));
+    }
+    if let Some(earlier) = earlier.as_ref() {
+        body.insert("answer_cache", reuse::notice(earlier));
     }
     json_body(
         StatusCode::OK,
@@ -541,6 +580,7 @@ pub(crate) fn stream_model_turn(
     hist_email: Option<String>,
     hist_nick: Option<String>,
     history: Option<Vec<HistoryMessage>>,
+    reuse: Option<Reuse>,
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
@@ -557,7 +597,14 @@ pub(crate) fn stream_model_turn(
             });
             let mut stopped = None;
             let mut stream_error = None;
-            if let Some(worker) = state
+            let mut answer = Completion::default();
+            let earlier = reuse.as_ref().and_then(Reuse::recall);
+            if let Some(earlier) = earlier.as_ref() {
+                stopped = publisher.push(&earlier.text).await.err();
+                if stopped.is_none() {
+                    stopped = publisher.finish().await.err();
+                }
+            } else if let Some(worker) = state
                 .worker_for(effective_email.as_deref(), workspace_id.as_deref())
                 .as_ref()
             {
@@ -580,6 +627,7 @@ pub(crate) fn stream_model_turn(
                 };
                 match upstream {
                     Ok(mut upstream) => {
+                        answer.complete = !upstream.marks_the_end();
                         let mut reader = FrameReader::new();
                         'model: loop {
                             let chunk = tokio::select! {
@@ -598,6 +646,7 @@ pub(crate) fn stream_model_turn(
                             for frame in reader.push(&chunk) {
                                 match frame {
                                     LlmFrame::Text(text) => {
+                                        answer.text.push_str(&text);
                                         if let Err(reason) = publisher.push(&text).await {
                                             stopped = Some(reason);
                                             break 'model;
@@ -619,12 +668,13 @@ pub(crate) fn stream_model_turn(
                                             ))
                                             .await;
                                     }
-                                    LlmFrame::Done => {}
+                                    LlmFrame::Done => answer.complete = true,
                                 }
                             }
                         }
                         if stopped.is_none() {
                             if let Some(LlmFrame::Text(text)) = reader.finish() {
+                                answer.text.push_str(&text);
                                 stopped = publisher.push(&text).await.err();
                             }
                         }
@@ -676,6 +726,13 @@ pub(crate) fn stream_model_turn(
                 }
                 None => {}
             }
+            answer.error.clone_from(&stream_error);
+            if let Some(reuse) = reuse
+                .as_ref()
+                .filter(|_| answer.may_be_kept() && publisher.withheld() == 0)
+            {
+                reuse.keep(&answer.text);
+            }
             let full = publisher.published().to_string();
             let mut persisted = full.clone();
             if let Some(error) = stream_error.as_ref() {
@@ -689,6 +746,9 @@ pub(crate) fn stream_model_turn(
                 assess_answer_grounding(&full, Some(&trace_seed), Some(&context_quality));
             if let Some(object) = trace_seed.as_object_mut() {
                 object.insert("grounding".into(), grounding.clone());
+                if let Some(earlier) = earlier.as_ref() {
+                    object.insert("answer_cache".into(), reuse::notice(earlier));
+                }
             }
             let record = persist_answer(
                 &state,
@@ -715,6 +775,9 @@ pub(crate) fn stream_model_turn(
             if !publisher.calculations().is_empty() {
                 trailer.insert("calculations", json!(publisher.calculations()));
             }
+            if let Some(earlier) = earlier.as_ref() {
+                trailer.insert("answer_cache", reuse::notice(earlier));
+            }
             if let Some(error) = stream_error {
                 trailer.insert("error", json!(error));
             }
@@ -725,6 +788,29 @@ pub(crate) fn stream_model_turn(
         },
     );
     stream_response(Body::from_stream(stream), &[("X-Model", &header_model)])
+}
+
+/// What a model wrote for one question.
+#[derive(Debug, Default)]
+pub(crate) struct Completion {
+    pub(crate) text: String,
+    pub(crate) error: Option<String>,
+    /// Whether the model reached the end of its answer. `false` when that is not known.
+    pub(crate) complete: bool,
+}
+
+impl Completion {
+    fn failed(error: String) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::default()
+        }
+    }
+
+    /// An answer that was given again counts as not complete, so it is never kept twice.
+    fn may_be_kept(&self) -> bool {
+        self.complete && self.error.is_none()
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -738,9 +824,9 @@ pub(crate) async fn collect_completion(
     image_data: Option<&str>,
     document: bool,
     layout: ChatLayout<'_>,
-) -> (String, Option<String>) {
+) -> Completion {
     let Some(worker) = worker else {
-        return (String::new(), Some("no worker".into()));
+        return Completion::failed("no worker".into());
     };
     let upstream = if document {
         worker
@@ -761,30 +847,32 @@ pub(crate) async fn collect_completion(
     };
     let mut upstream = match upstream {
         Ok(upstream) => upstream,
-        Err(error) => return (String::new(), Some(error.to_string())),
+        Err(error) => return Completion::failed(error.to_string()),
     };
     let mut reader = FrameReader::new();
-    let mut full = String::new();
-    let mut error = None;
+    let mut full = Completion {
+        complete: !upstream.marks_the_end(),
+        ..Completion::default()
+    };
     loop {
         let chunk = match upstream.chunk().await {
             Ok(Some(chunk)) => chunk,
             Ok(None) => break,
             Err(detail) => {
-                error = Some(detail.to_string());
+                full.error = Some(detail.to_string());
                 break;
             }
         };
         for frame in reader.push(&chunk) {
             match frame {
-                LlmFrame::Text(text) => full.push_str(&text),
-                LlmFrame::Error(detail) => error = Some(detail),
-                LlmFrame::Done => {}
+                LlmFrame::Text(text) => full.text.push_str(&text),
+                LlmFrame::Error(detail) => full.error = Some(detail),
+                LlmFrame::Done => full.complete = true,
             }
         }
     }
     if let Some(LlmFrame::Text(text)) = reader.finish() {
-        full.push_str(&text);
+        full.text.push_str(&text);
     }
-    (full, error)
+    full
 }

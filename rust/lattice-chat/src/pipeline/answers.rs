@@ -63,7 +63,7 @@ use crate::sse::{data_frame, stream_response, DONE};
 use crate::state::ChatState;
 use crate::stream::frame_channel;
 
-use super::model::collect_completion;
+use super::model::{collect_completion, Completion};
 use super::publish::{
     revoked_answer, revoked_response, revoked_trace, NumericEvidence, Publisher, Stopped,
     TurnAccess, TurnBarrier,
@@ -127,7 +127,11 @@ pub(crate) async fn document_response(
                 } else {
                     req.temperature
                 };
-                let (mut full, error) = collect_completion(
+                let Completion {
+                    text: mut full,
+                    error,
+                    ..
+                } = collect_completion(
                     state
                         .worker_for(email.as_deref(), workspace.as_deref())
                         .as_ref(),
@@ -251,7 +255,9 @@ pub(crate) async fn document_response(
     } else {
         req.temperature
     };
-    let (mut result, _) = collect_completion(
+    let Completion {
+        text: mut result, ..
+    } = collect_completion(
         state.worker_for(effective_email, workspace_id).as_ref(),
         Some(model_id),
         &req.message,

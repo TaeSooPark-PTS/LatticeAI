@@ -1,0 +1,101 @@
+//! Carries withdrawals from the graph's commit log to everything cached from the graph.
+//!
+//! A withdrawal is a commit that removed a record or changed who may see one. Following the log
+//! costs two short reads while nothing changed, and it also sees the commits of other processes.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
+
+use lattice_base::runtime::{epoch, lock};
+use lattice_base::store::CoreError;
+use lattice_store_api::epoch::{GraphEpoch, GLOBAL_SCOPE};
+use rusqlite::Connection;
+
+use crate::graph_write::outbox::{read_epoch, read_outbox};
+use crate::DEFAULT_WORKSPACE_ID;
+
+/// A reader further behind than this drops everything instead of reading the log.
+const FOLLOWED_COMMITS: u64 = 10_000;
+
+/// The sequence each graph was followed up to in this process, by lineage.
+static FOLLOWED: Mutex<BTreeMap<[u8; 16], u64>> = Mutex::new(BTreeMap::new());
+
+/// What was withdrawn between two positions of the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Withdrawn {
+    /// The newest withdrawal of each workspace scope. Empty when there was none.
+    Scopes(BTreeMap<String, u64>),
+    /// The log does not reach back far enough, or it is another graph.
+    Everything,
+}
+
+/// Reads what was withdrawn after `from`, and the position that is now followed.
+///
+/// Returns `None` for a store that has no commit log yet.
+pub fn withdrawn_since(
+    conn: &Connection,
+    from: Option<GraphEpoch>,
+) -> Result<Option<(GraphEpoch, Withdrawn)>, CoreError> {
+    let Some(now) = read_epoch(conn)? else {
+        return Ok(None);
+    };
+    let everything = Ok(Some((now, Withdrawn::Everything)));
+    let Some(from) = from.filter(|from| from.lineage == now.lineage && from.seq <= now.seq) else {
+        return everything;
+    };
+    let behind = now.seq - from.seq;
+    if behind > FOLLOWED_COMMITS {
+        return everything;
+    }
+    let mut scopes = BTreeMap::new();
+    if behind > 0 {
+        let entries = read_outbox(conn, from.seq, usize::try_from(behind).unwrap_or(0))?;
+        if entries.first().map(|entry| entry.seq) != Some(from.seq + 1) {
+            return everything;
+        }
+        for entry in entries {
+            for touch in entry.effects {
+                if touch.visibility_changed {
+                    scopes.insert(touch.scope, entry.seq);
+                }
+            }
+        }
+    }
+    Ok(Some((now, Withdrawn::Scopes(scopes))))
+}
+
+/// Ends every cached prompt that a withdrawal since the last call concerns.
+///
+/// Call it after a commit and before reading the context of a turn. A graph that this process
+/// follows for the first time ends all of them, because its earlier commits were not seen.
+pub fn retire_withdrawn(conn: &Connection) -> Result<(), CoreError> {
+    let mut followed = lock(&FOLLOWED);
+    let Some(lineage) = crate::graph_write::read_lineage(conn)? else {
+        return Ok(());
+    };
+    let from = followed
+        .get(&lineage)
+        .map(|seq| GraphEpoch { lineage, seq: *seq });
+    let Some((now, withdrawn)) = withdrawn_since(conn, from)? else {
+        return Ok(());
+    };
+    match withdrawn {
+        Withdrawn::Everything => epoch::retire_every_workspace(),
+        Withdrawn::Scopes(scopes) => retire(&scopes.into_keys().collect()),
+    }
+    followed.insert(now.lineage, now.seq);
+    Ok(())
+}
+
+/// Prompts of a reader who named no workspace are kept under the default one, although that
+/// reader may see all of them, so a withdrawal anywhere also ends the prompts kept there.
+fn retire(scopes: &BTreeSet<String>) {
+    if scopes.contains(GLOBAL_SCOPE) {
+        epoch::retire_every_workspace();
+    } else if !scopes.is_empty() {
+        let default = DEFAULT_WORKSPACE_ID.to_string();
+        for scope in scopes.iter().chain([&default]) {
+            epoch::retire_workspace(scope);
+        }
+    }
+}

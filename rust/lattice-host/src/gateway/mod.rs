@@ -567,7 +567,11 @@ where
         }
     }
     let graph = state.product.as_ref().map(|product| product.graph.clone());
-    let upkeep = upkeep::Upkeep::start(graph);
+    let answers = state
+        .product
+        .as_ref()
+        .and_then(|product| product.answers.clone());
+    let upkeep = upkeep::Upkeep::start(graph, answers);
     let served = axum::serve(
         metrics::MeasuredListener(listener),
         build_router(state).into_make_service_with_connect_info::<metrics::Connection>(),
