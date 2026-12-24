@@ -1,0 +1,14 @@
+{
+  "action": "sync",
+  "input": {},
+  "files": [
+    {
+      "slot": "angles",
+      "path": "cam-a.mp4",
+      "media_type": "video/mp4"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

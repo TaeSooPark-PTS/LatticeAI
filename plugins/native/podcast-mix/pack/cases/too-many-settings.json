@@ -1,0 +1,19 @@
+{
+  "action": "mix",
+  "input": {
+    "tracks": [
+      {},
+      {}
+    ]
+  },
+  "files": [
+    {
+      "slot": "tracks",
+      "path": "host.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "action": "plan",
+  "input": {
+    "transcript": [
+      {
+        "start_ms": 200,
+        "end_ms": 2080,
+        "text": "오늘은 어 회의를 음 시작합니다",
+        "words": [
+          {
+            "start_ms": 200,
+            "end_ms": 520,
+            "text": "오늘은"
+          },
+          {
+            "start_ms": 610,
+            "end_ms": 790,
+            "text": "어"
+          },
+          {
+            "start_ms": 850,
+            "end_ms": 1210,
+            "text": "회의를"
+          },
+          {
+            "start_ms": 1330,
+            "end_ms": 1530,
+            "text": "음"
+          },
+          {
+            "start_ms": 1600,
+            "end_ms": 2080,
+            "text": "시작합니다"
+          }
+        ]
+      }
+    ],
+    "edits": []
+  },
+  "files": [
+    {
+      "slot": "audio",
+      "path": "talk.flac",
+      "media_type": "audio/flac"
+    }
+  ],
+  "expect": {
+    "output": {
+      "cuts_ms": [],
+      "duration_ms": 2330,
+      "edl": {
+        "clips": [
+          {
+            "end": 18640,
+            "start": 0
+          }
+        ],
+        "crossfade": 80,
+        "schema": "lattice.audio-edl.v1",
+        "source": {
+          "channels": 1,
+          "frames": 18640,
+          "name": "talk.flac",
+          "sample_rate": 8000,
+          "sha256": "b0fc35910a57106ecd9a59fb63f18080cbacc182aa6e6671e526f4321813160a"
+        }
+      },
+      "source_ms": 2330,
+      "transcript": [
+        {
+          "end_ms": 2080,
+          "start_ms": 200,
+          "text": "오늘은 어 회의를 음 시작합니다",
+          "words": [
+            {
+              "end_ms": 520,
+              "start_ms": 200,
+              "text": "오늘은"
+            },
+            {
+              "end_ms": 790,
+              "start_ms": 610,
+              "text": "어"
+            },
+            {
+              "end_ms": 1210,
+              "start_ms": 850,
+              "text": "회의를"
+            },
+            {
+              "end_ms": 1530,
+              "start_ms": 1330,
+              "text": "음"
+            },
+            {
+              "end_ms": 2080,
+              "start_ms": 1600,
+              "text": "시작합니다"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

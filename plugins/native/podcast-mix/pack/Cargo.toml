@@ -1,0 +1,17 @@
+[package]
+name = "podcast-mix-pack"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audio-text-edit = { path = "../../audio-text-edit" }
+lattice-pack-sdk = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

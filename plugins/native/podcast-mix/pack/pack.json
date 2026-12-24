@@ -1,0 +1,286 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "podcast-mix",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Podcast mix",
+    "ko": "팟캐스트 자동 믹싱"
+  },
+  "description": {
+    "en": "Mixes voices, music and effects: gate, compressor, ducking, and a result at -16 or -14 LUFS with a true-peak limit.",
+    "ko": "목소리, 음악, 효과음을 섞습니다. 잡음 게이트, 컴프레서, 더킹을 거쳐 -16이나 -14 LUFS로 맞추고 트루 피크를 제한합니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 2048,
+    "timeout_ms": 3600000,
+    "output_mib": 1024
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "mix",
+      "title": {
+        "en": "Mix a podcast",
+        "ko": "팟캐스트 믹싱"
+      },
+      "description": {
+        "en": "Mixes the tracks into one stereo WAV file at 48 kHz. Settings belong to the files in the same order; files without settings are voices.",
+        "ko": "트랙들을 48 kHz 스테레오 WAV 파일 하나로 섞습니다. 설정은 파일과 같은 순서로 적용되고, 설정이 없는 파일은 목소리로 다룹니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "voice",
+                    "music",
+                    "effects"
+                  ],
+                  "default": "voice"
+                },
+                "gain_db": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 24,
+                  "default": 0
+                },
+                "pan": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1,
+                  "default": 0
+                },
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 43200000,
+                  "default": 0
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "target_lufs": {
+            "type": "number",
+            "minimum": -36,
+            "maximum": -9,
+            "default": -16
+          },
+          "true_peak_db": {
+            "type": "number",
+            "minimum": -9,
+            "maximum": 0,
+            "default": -1
+          },
+          "music_db": {
+            "type": "number",
+            "minimum": -30,
+            "maximum": 6,
+            "default": -4
+          },
+          "duck_db": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 40,
+            "default": 12
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcm16",
+              "pcm24",
+              "float32"
+            ],
+            "default": "pcm24"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "lufs": {
+            "type": "number"
+          },
+          "error_lu": {
+            "type": "number"
+          },
+          "true_peak_db": {
+            "type": "number"
+          },
+          "loudness_range_lu": {
+            "type": "number"
+          },
+          "short_term_max_lufs": {
+            "type": "number"
+          },
+          "gain_db": {
+            "type": "number"
+          },
+          "limiter_db": {
+            "type": "number"
+          },
+          "passes": {
+            "type": "integer"
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "voice",
+                    "music",
+                    "effects"
+                  ]
+                },
+                "lufs": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "level_db": {
+                  "type": "number"
+                },
+                "gated_percent": {
+                  "type": "number"
+                },
+                "max_reduction_db": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "role",
+                "lufs",
+                "level_db",
+                "gated_percent",
+                "max_reduction_db"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lufs",
+          "error_lu",
+          "true_peak_db",
+          "loudness_range_lu",
+          "short_term_max_lufs",
+          "gain_db",
+          "limiter_db",
+          "passes",
+          "duration_ms",
+          "tracks",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "tracks",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true,
+          "many": true
+        }
+      ]
+    },
+    {
+      "name": "measure",
+      "title": {
+        "en": "Measure loudness",
+        "ko": "음량 재기"
+      },
+      "description": {
+        "en": "Measures a recording after ITU-R BS.1770-4: loudness, loudness range and true peak.",
+        "ko": "ITU-R BS.1770-4에 따라 녹음의 음량, 음량 범위, 트루 피크를 잽니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "lufs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "loudness_range_lu": {
+            "type": "number"
+          },
+          "momentary_max_lufs": {
+            "type": "number"
+          },
+          "short_term_max_lufs": {
+            "type": "number"
+          },
+          "true_peak_db": {
+            "type": "number"
+          },
+          "duration_ms": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lufs",
+          "loudness_range_lu",
+          "momentary_max_lufs",
+          "short_term_max_lufs",
+          "true_peak_db",
+          "duration_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "audio",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

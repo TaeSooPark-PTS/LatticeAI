@@ -1,0 +1,77 @@
+{
+  "action": "mix",
+  "input": {
+    "target_lufs": -14,
+    "tracks": [
+      {
+        "role": "voice",
+        "pan": -0.2
+      },
+      {
+        "role": "voice",
+        "pan": 0.2
+      },
+      {
+        "role": "music"
+      }
+    ],
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "tracks",
+      "path": "host.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "tracks",
+      "path": "guest.wav",
+      "media_type": "audio/wav"
+    },
+    {
+      "slot": "tracks",
+      "path": "music.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "output": {
+      "duration_ms": 6000,
+      "error_lu": -0.02,
+      "gain_db": 11.5,
+      "limiter_db": 2.53,
+      "loudness_range_lu": 1.55,
+      "lufs": -14.02,
+      "passes": 3,
+      "short_term_max_lufs": -12.91,
+      "tracks": [
+        {
+          "gated_percent": 66.57,
+          "level_db": -8.84,
+          "lufs": -13.66,
+          "max_reduction_db": 0.72,
+          "name": "host.wav",
+          "role": "voice"
+        },
+        {
+          "gated_percent": 71.02,
+          "level_db": 7.34,
+          "lufs": -29.92,
+          "max_reduction_db": 0.59,
+          "name": "guest.wav",
+          "role": "voice"
+        },
+        {
+          "gated_percent": 0.0,
+          "level_db": -12.53,
+          "lufs": -14.47,
+          "max_reduction_db": 12.0,
+          "name": "music.wav",
+          "role": "music"
+        }
+      ],
+      "true_peak_db": -1.02,
+      "warnings": []
+    }
+  }
+}

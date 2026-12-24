@@ -1,0 +1,21 @@
+{
+  "action": "sync",
+  "input": {
+    "method": "audio"
+  },
+  "files": [
+    {
+      "slot": "angles",
+      "path": "silent-a.mp4",
+      "media_type": "video/mp4"
+    },
+    {
+      "slot": "angles",
+      "path": "silent-b.mov",
+      "media_type": "video/quicktime"
+    }
+  ],
+  "expect": {
+    "error": "not_found"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "action": "sync",
+  "input": {
+    "frame_rate": "60"
+  },
+  "files": [
+    {
+      "slot": "angles",
+      "path": "recorder.flac",
+      "media_type": "audio/flac"
+    },
+    {
+      "slot": "angles",
+      "path": "recorder.m4a",
+      "media_type": "audio/mp4"
+    }
+  ],
+  "expect": {
+    "output": {
+      "angles": [
+        {
+          "method": "reference",
+          "name": "recorder.flac",
+          "offset_frames": 0,
+          "offset_ms": 0.0
+        },
+        {
+          "drift_ppm": 0.0,
+          "method": "audio",
+          "name": "recorder.m4a",
+          "offset_frames": 0,
+          "offset_ms": 0.0,
+          "strength": 292.0
+        }
+      ],
+      "frame_rate": "60",
+      "reference": 0,
+      "shots": [
+        {
+          "angle": 0,
+          "end_frame": 480,
+          "source_frame": 0,
+          "start_frame": 0
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "action": "mix",
+  "input": {},
+  "files": [
+    {
+      "slot": "tracks",
+      "path": "silence.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "action": "grade",
+  "input": {
+    "grade": {
+      "slope": [
+        1.05,
+        1,
+        0.95
+      ],
+      "offset": [
+        0,
+        0.01,
+        0
+      ],
+      "contrast": 1.2,
+      "temperature": 5600
+    }
+  },
+  "files": [
+    {
+      "slot": "picture",
+      "path": "clip.y4m",
+      "media_type": "video/x-yuv4mpeg"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "frames": 3,
+        "height": 16,
+        "width": 32
+      },
+      "files": {
+        "graded.y4m": "grade-video.graded.y4m"
+      }
+    }
+  }
+}
