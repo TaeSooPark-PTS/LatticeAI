@@ -103,7 +103,7 @@ pub(crate) async fn file_text(
     bytes: &[u8],
 ) -> Result<FileText, String> {
     if !needs_parse(filename, bytes) {
-        let text = String::from_utf8_lossy(bytes).into_owned();
+        let text = lattice_text::legacy::decode_text(bytes).text.into_owned();
         let parts = document_parts(filename, bytes, &text, &[]).await;
         return Ok(FileText {
             text,

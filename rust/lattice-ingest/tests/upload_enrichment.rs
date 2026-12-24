@@ -275,6 +275,39 @@ async fn a_utf8_markdown_upload_skips_the_parse_seam() {
 }
 
 #[tokio::test]
+async fn text_files_in_old_korean_encodings_are_stored_as_readable_text() {
+    const CP949: &[u8] = &[
+        0xC8, 0xB8, 0xC0, 0xC7, 0xB7, 0xCF, 0x20, 0xBF, 0xE4, 0xBE, 0xE0, 0x3A, 0x20, 0xB8, 0xC5,
+        0xC3, 0xE2, 0xC0, 0xBA, 0x20, 0xB9, 0xE9, 0xBE, 0xEF, 0x20, 0xBF, 0xF8, 0xC0, 0xD4, 0xB4,
+        0xCF, 0xB4, 0xD9, 0x2E, 0x0A,
+    ];
+    const JOHAB: &[u8] = &[
+        0xD2, 0x41, 0xB7, 0x81, 0x9D, 0xA2, 0x20, 0xB6, 0x61, 0xB4, 0xA2, 0x3A, 0x20, 0xA0, 0x81,
+        0xC2, 0x89, 0xB7, 0x65, 0x20, 0xA4, 0x82, 0xB4, 0xE2, 0x20, 0xB6, 0xA5, 0xB7, 0xB3, 0x93,
+        0xA1, 0x94, 0x61, 0x2E, 0x0A,
+    ];
+    let data = tempfile::tempdir().expect("data");
+    let log = SeamLog::default();
+    let (worker, models) = spawn_worker(WorkerSpec::default(), log.clone()).await;
+    let (origin, token, db) = boot(data.path(), &worker, models).await;
+    for (name, body) in [("cp949.txt", CP949), ("johab.txt", JOHAB)] {
+        let (status, payload) =
+            post_bytes(&origin, &token, body.to_vec(), name, "text/plain").await;
+        assert_eq!(status, 200, "{payload}");
+    }
+    assert!(!log.paths().iter().any(|path| path == "/worker/parse"));
+    let conn = rusqlite::Connection::open(&db).expect("db");
+    let readable: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM chunks WHERE text LIKE '%회의록 요약: 매출은 백억 원입니다.%'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("chunks");
+    assert_eq!(readable, 2);
+}
+
+#[tokio::test]
 async fn a_binary_pdf_goes_through_worker_parse_then_the_enrichment_chain() {
     let data = tempfile::tempdir().expect("data");
     let log = SeamLog::default();

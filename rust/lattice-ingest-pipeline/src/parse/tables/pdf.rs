@@ -1,58 +1,15 @@
-use lopdf::{Dictionary, Document, Object, ObjectId};
+use lopdf::{Document, Object, ObjectId};
 
+use super::super::pdf_cursor::{operand, Matrix, Placement};
 use super::super::pdf_grid::{self, Fragment, Line};
 use super::TableSink;
 
-const MAX_SAVED_STATES: usize = 1_024;
 const MAX_PAGE_LINES: usize = 20_000;
 const THIN: f32 = 3.0;
 /// A jump inside one text operator, in thousandths of the font size.
 const WIDE_JUMP: f32 = 1_000.0;
-
-/// An affine map `[a b c d e f]` as PDF writes it.
-#[derive(Debug, Clone, Copy)]
-pub struct Matrix([f32; 6]);
-
-impl Matrix {
-    const IDENTITY: Self = Self([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-
-    fn then(self, next: Self) -> Self {
-        let ([a, b, c, d, e, f], [g, h, i, j, k, l]) = (self.0, next.0);
-        Self([
-            a * g + b * i,
-            a * h + b * j,
-            c * g + d * i,
-            c * h + d * j,
-            e * g + f * i + k,
-            e * h + f * j + l,
-        ])
-    }
-
-    fn apply(self, x: f32, y: f32) -> (f32, f32) {
-        let [a, b, c, d, e, f] = self.0;
-        (a * x + c * y + e, b * x + d * y + f)
-    }
-
-    fn from_operands(operands: &[Object]) -> Option<Self> {
-        let mut values = [0.0; 6];
-        for (index, value) in values.iter_mut().enumerate() {
-            *value = operands
-                .get(index)?
-                .as_float()
-                .ok()
-                .filter(|value| value.is_finite())?;
-        }
-        Some(Self(values))
-    }
-}
-
-fn operand(operands: &[Object], index: usize) -> f32 {
-    operands
-        .get(index)
-        .and_then(|value| value.as_float().ok())
-        .filter(|value| value.is_finite())
-        .unwrap_or(0.0)
-}
+/// Largest distance at which a space still belongs to the text before it, in font sizes.
+const NEAR: f32 = 0.15;
 
 fn page_value<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'a Object> {
     let mut node = doc.get_dictionary(page).ok()?;
@@ -80,7 +37,7 @@ pub fn page_frame(doc: &Document, page: ObjectId) -> Matrix {
     };
     let (left, bottom) = (x0.min(x1), y0.min(y1));
     let (width, height) = ((x1 - x0).abs(), (y1 - y0).abs());
-    let shift = Matrix([1.0, 0.0, 0.0, 1.0, -left, -bottom]);
+    let shift = Matrix::shift(-left, -bottom);
     let rotate = page_value(doc, page, b"Rotate")
         .and_then(|value| value.as_i64().ok())
         .unwrap_or(0)
@@ -93,28 +50,9 @@ pub fn page_frame(doc: &Document, page: ObjectId) -> Matrix {
     }))
 }
 
-#[derive(Clone, Copy)]
-struct State {
-    ctm: Matrix,
-    font_size: f32,
-    leading: f32,
-}
-
-#[derive(Clone, Copy)]
-pub struct SavedForm {
-    state: State,
-    depth: usize,
-    dropped: usize,
-}
-
 /// Lines and text positions of one page, gathered while its operators are read once.
+#[derive(Default)]
 pub struct PageGeometry {
-    state: State,
-    saved: Vec<State>,
-    dropped: usize,
-    text: Matrix,
-    line: Matrix,
-    moved: bool,
     path: Vec<(f32, f32, f32, f32)>,
     boxes: Vec<(f32, f32, f32, f32)>,
     point: (f32, f32),
@@ -125,58 +63,10 @@ pub struct PageGeometry {
 }
 
 impl PageGeometry {
-    pub fn new(frame: Matrix) -> Self {
-        Self {
-            state: State {
-                ctm: frame,
-                font_size: 1.0,
-                leading: 0.0,
-            },
-            saved: Vec::new(),
-            dropped: 0,
-            text: Matrix::IDENTITY,
-            line: Matrix::IDENTITY,
-            moved: true,
-            path: Vec::new(),
-            boxes: Vec::new(),
-            point: (0.0, 0.0),
-            start: (0.0, 0.0),
-            lines: Vec::new(),
-            overflow: false,
-            fragments: Vec::new(),
-        }
-    }
-
-    pub fn enter_form(&mut self, form: &Dictionary) -> SavedForm {
-        let saved = SavedForm {
-            state: self.state,
-            depth: self.saved.len(),
-            dropped: self.dropped,
-        };
-        let matrix = form
-            .get(b"Matrix")
-            .ok()
-            .and_then(|value| value.as_array().ok())
-            .and_then(|values| Matrix::from_operands(values));
-        if let Some(matrix) = matrix {
-            self.state.ctm = matrix.then(self.state.ctm);
-        }
-        saved
-    }
-
-    pub fn leave_form(&mut self, saved: SavedForm) {
-        self.state = saved.state;
-        self.saved.truncate(saved.depth);
-        self.dropped = saved.dropped;
-        self.moved = true;
+    /// Forgets the unpainted path of a form that ended.
+    pub fn leave_form(&mut self) {
         self.path.clear();
         self.boxes.clear();
-    }
-
-    fn next_line(&mut self, x: f32, y: f32) {
-        self.line = Matrix([1.0, 0.0, 0.0, 1.0, x, y]).then(self.line);
-        self.text = self.line;
-        self.moved = true;
     }
 
     fn segment(&mut self, x: f32, y: f32) {
@@ -196,8 +86,7 @@ impl PageGeometry {
         }
     }
 
-    fn paint(&mut self, stroke: bool, fill: bool) {
-        let ctm = self.state.ctm;
+    fn paint(&mut self, ctm: Matrix, stroke: bool, fill: bool) {
         for (x0, y0, x1, y1) in std::mem::take(&mut self.path) {
             if stroke {
                 self.add_line(ctm.apply(x0, y0), ctm.apply(x1, y1));
@@ -221,38 +110,9 @@ impl PageGeometry {
         }
     }
 
-    pub fn operation(&mut self, operator: &str, operands: &[Object]) {
+    pub fn operation(&mut self, operator: &str, operands: &[Object], ctm: Matrix) {
         let at = |index| operand(operands, index);
         match operator {
-            "q" if self.saved.len() < MAX_SAVED_STATES => self.saved.push(self.state),
-            "q" => self.dropped += 1,
-            "Q" if self.dropped > 0 => self.dropped -= 1,
-            "Q" => self.state = self.saved.pop().unwrap_or(self.state),
-            "cm" => {
-                if let Some(matrix) = Matrix::from_operands(operands) {
-                    self.state.ctm = matrix.then(self.state.ctm);
-                }
-            }
-            "BT" => {
-                self.text = Matrix::IDENTITY;
-                self.line = Matrix::IDENTITY;
-                self.moved = true;
-            }
-            "Tf" => self.state.font_size = at(1),
-            "TL" => self.state.leading = at(0),
-            "Tm" => {
-                if let Some(matrix) = Matrix::from_operands(operands) {
-                    self.text = matrix;
-                    self.line = matrix;
-                    self.moved = true;
-                }
-            }
-            "Td" => self.next_line(at(0), at(1)),
-            "TD" => {
-                self.state.leading = -at(1);
-                self.next_line(at(0), at(1));
-            }
-            "T*" | "'" | "\"" => self.next_line(0.0, -self.state.leading),
             "m" => {
                 self.point = (at(0), at(1));
                 self.start = self.point;
@@ -265,45 +125,46 @@ impl PageGeometry {
                 self.boxes.push((at(0), at(1), at(2), at(3)));
             }
             "re" => self.overflow = true,
-            "S" => self.paint(true, false),
+            "S" => self.paint(ctm, true, false),
             "s" | "b" | "b*" => {
                 if self.point != self.start {
                     self.segment(self.start.0, self.start.1);
                 }
-                self.paint(true, operator != "s");
+                self.paint(ctm, true, operator != "s");
             }
-            "B" | "B*" => self.paint(true, true),
-            "f" | "F" | "f*" => self.paint(false, true),
-            "n" => self.paint(false, false),
+            "B" | "B*" => self.paint(ctm, true, true),
+            "f" | "F" | "f*" => self.paint(ctm, false, true),
+            "n" => self.paint(ctm, false, false),
             _ => {}
         }
     }
 
-    pub fn show(&mut self, text: &str, operands: &[Object]) {
+    /// Records text and, when the font's widths are known, how wide it is on the page.
+    pub fn show(&mut self, text: &str, operands: &[Object], at: &Placement, width: Option<f32>) {
         let jumps = operands
             .iter()
             .filter_map(|value| value.as_array().ok())
             .flatten()
             .any(|value| value.as_float().is_ok_and(|gap| gap < -WIDE_JUMP));
-        if !self.moved {
-            if let Some(previous) = self.fragments.last_mut() {
+        if let Some(previous) = self.fragments.last_mut() {
+            let follows = previous.end().is_some_and(|end| {
+                (at.x - end).abs() <= at.size * NEAR && (at.y - previous.y).abs() <= at.size * NEAR
+            });
+            if !at.moved || (follows && text.trim().is_empty()) {
                 previous.text.push_str(text);
                 previous.uncertain |= jumps;
+                previous.known_width = previous.known_width.zip(width).map(|(a, b)| a + b);
                 return;
             }
         }
-        self.moved = false;
-        let placed = self.text.then(self.state.ctm);
-        let (x, y) = placed.apply(0.0, 0.0);
-        let [_, _, c, d, ..] = placed.0;
-        let size = self.state.font_size.abs() * c.hypot(d);
-        if [x, y, size].iter().all(|value| value.is_finite()) {
+        if at.is_finite() {
             self.fragments.push(Fragment {
-                x,
-                y,
-                size,
+                x: at.x,
+                y: at.y,
+                size: at.size,
                 text: text.to_string(),
                 uncertain: jumps,
+                known_width: width,
             });
         }
     }

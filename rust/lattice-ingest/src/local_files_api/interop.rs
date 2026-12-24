@@ -1,3 +1,4 @@
+use lattice_text::legacy::readable_text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
@@ -16,6 +17,10 @@ use crate::worker::{NoteIngestor, NoteSubmission};
 const MAX_INTEROP_FILES: usize = 500;
 const MAX_GIT_COMMITS: usize = 100;
 const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
+fn read_note(path: &Path) -> Option<String> {
+    readable_text(&fs::read(path).ok()?)
+}
 
 pub(super) async fn ingest_obsidian_native(
     state: &Arc<LocalFilesState>,
@@ -43,7 +48,7 @@ pub(super) async fn ingest_obsidian_native(
         if meta.len() > MAX_FILE_BYTES {
             continue;
         }
-        let Ok(raw) = fs::read_to_string(file_path) else {
+        let Some(raw) = read_note(file_path) else {
             continue;
         };
         let trimmed = raw.trim();
@@ -398,10 +403,13 @@ fn load_notion_items(path: &Path) -> Result<Vec<InteropItem>, String> {
             if !(lower.ends_with(".md") || lower.ends_with(".csv")) {
                 continue;
             }
-            let mut body = String::new();
-            if entry.read_to_string(&mut body).is_err() || body.trim().is_empty() {
+            let mut bytes = Vec::new();
+            if entry.read_to_end(&mut bytes).is_err() {
                 continue;
             }
+            let Some(body) = readable_text(&bytes).filter(|body| !body.trim().is_empty()) else {
+                continue;
+            };
             let stem = Path::new(&name)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
@@ -434,7 +442,7 @@ fn load_notion_items(path: &Path) -> Result<Vec<InteropItem>, String> {
         if meta.len() > MAX_FILE_BYTES {
             continue;
         }
-        let Ok(body) = fs::read_to_string(&file_path) else {
+        let Some(body) = read_note(&file_path) else {
             continue;
         };
         if body.trim().is_empty() {
@@ -535,7 +543,7 @@ fn load_mail_items(path: &Path) -> Result<Vec<InteropItem>, String> {
         if meta.len() > MAX_FILE_BYTES {
             continue;
         }
-        let Ok(raw) = fs::read_to_string(&file_path) else {
+        let Some(raw) = read_note(&file_path) else {
             continue;
         };
         let ext = file_path

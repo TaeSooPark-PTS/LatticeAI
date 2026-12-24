@@ -1,4 +1,5 @@
 use axum::http::HeaderMap;
+use lattice_text::legacy::{decode_text, TextEncoding};
 
 const PARSEABLE_EXTS: &[&str] = &[
     ".pdf", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp", ".txt", ".md", ".csv", ".html", ".htm",
@@ -46,7 +47,7 @@ pub(crate) fn needs_parse(filename: &str, bytes: &[u8]) -> bool {
     if looks_like_pdf(bytes) || looks_like_zip(bytes) || looks_like_ole(bytes) {
         return true;
     }
-    std::str::from_utf8(bytes).is_err()
+    decode_text(bytes).encoding == TextEncoding::Unknown
 }
 
 pub(crate) fn mime_hint(filename: &str) -> Option<String> {

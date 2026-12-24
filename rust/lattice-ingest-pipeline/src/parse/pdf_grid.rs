@@ -58,11 +58,21 @@ pub struct Fragment {
     pub size: f32,
     pub text: String,
     pub uncertain: bool,
+    /// Width on the page, when the font gives its metrics.
+    pub known_width: Option<f32>,
 }
 
 impl Fragment {
-    /// Width estimated from character classes, because fonts may omit their metrics.
+    /// Where the text ends, when the font gives its metrics.
+    pub fn end(&self) -> Option<f32> {
+        self.known_width.map(|width| self.x + width)
+    }
+
+    /// Width from the font, or estimated from character classes when it omits its metrics.
     fn width(&self) -> f32 {
+        if let Some(width) = self.known_width {
+            return width;
+        }
         let ems: f32 = self
             .text
             .chars()
@@ -308,7 +318,10 @@ fn joined(line: &[Fragment]) -> String {
     let mut text = String::new();
     let mut end: Option<f32> = None;
     for fragment in line {
-        if end.is_some_and(|end| fragment.x - end > fragment.size * 0.2) {
+        if end.is_some_and(|end| fragment.x - end > fragment.size * 0.2)
+            && !text.ends_with(char::is_whitespace)
+            && !fragment.text.starts_with(char::is_whitespace)
+        {
             text.push(' ');
         }
         text.push_str(&fragment.text);

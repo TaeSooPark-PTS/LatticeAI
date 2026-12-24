@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use lopdf::{decode_text_string, dictionary, Dictionary, Document, Encoding, Object};
 
+use super::pdf_cursor::Spacing;
+use super::pdf_korean::KoreanCodes;
 use super::pdf_walk::is_broken_glyph;
 
 const REPLACEMENT: u16 = 0xFFFD;
@@ -92,33 +94,126 @@ fn from_unicode_map(
     Some(Encoding::UnicodeMapEncoding(map))
 }
 
-pub fn font_encoding<'a>(
+/// How the strings of a font become text.
+pub enum Decoder<'a> {
+    Library(Encoding<'a>),
+    Korean(KoreanCodes),
+    /// Glyph numbers that only the embedded font understands.
+    Unreadable,
+}
+
+impl Decoder<'_> {
+    pub fn decode(&self, bytes: &[u8]) -> Option<String> {
+        match self {
+            Self::Library(encoding) => Document::decode_text(encoding, bytes).ok(),
+            Self::Korean(codes) => codes.decode(bytes),
+            Self::Unreadable => None,
+        }
+    }
+}
+
+fn composite<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<&'a Dictionary> {
+    if font.get(b"Subtype").ok()?.as_name().ok()? != b"Type0" {
+        return None;
+    }
+    let descendant = resolved(doc, font, b"DescendantFonts")?
+        .as_array()
+        .ok()?
+        .first()?;
+    doc.dereference(descendant).ok()?.1.as_dict().ok()
+}
+
+fn korean_collection(doc: &Document, descendant: &Dictionary) -> bool {
+    let ordering = || {
+        let system = resolved(doc, descendant, b"CIDSystemInfo")?
+            .as_dict()
+            .ok()?;
+        resolved(doc, system, b"Ordering")?.as_str().ok()
+    };
+    ordering() == Some(b"Korea1")
+}
+
+fn encoding_name<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<&'a [u8]> {
+    resolved(doc, font, b"Encoding")?.as_name().ok()
+}
+
+fn is_identity(name: &[u8]) -> bool {
+    matches!(name, b"Identity-H" | b"Identity-V")
+}
+
+fn has_unicode_map(doc: &Document, font: &Dictionary) -> bool {
+    resolved(doc, font, b"ToUnicode").is_some_and(|map| map.as_stream().is_ok())
+}
+
+pub fn font_decoder<'a>(
     doc: &'a Document,
     font: &'a Dictionary,
     max_bytes: usize,
-) -> Option<Encoding<'a>> {
+) -> Option<Decoder<'a>> {
+    let name = encoding_name(doc, font);
+    if !has_unicode_map(doc, font) {
+        if let Some(codes) = name.and_then(KoreanCodes::named) {
+            return Some(Decoder::Korean(codes));
+        }
+        if let Some(descendant) = composite(doc, font).filter(|_| name.is_some_and(is_identity)) {
+            return Some(if korean_collection(doc, descendant) {
+                Decoder::Korean(KoreanCodes::CID)
+            } else {
+                Decoder::Unreadable
+            });
+        }
+    }
     let encoding = font.get_font_encoding_with_limit(doc, max_bytes).ok()?;
     if is_unresolved(doc, font, &encoding) {
         if let Some(mapped) = from_unicode_map(doc, font, max_bytes) {
-            return Some(mapped);
+            return Some(Decoder::Library(mapped));
+        }
+        if let Some(codes) = name.and_then(KoreanCodes::named) {
+            return Some(Decoder::Korean(codes));
         }
     }
-    Some(encoding)
+    Some(Decoder::Library(encoding))
 }
 
-/// Glyph widths of a one-byte font, as fractions of the font size.
+/// Glyph widths of a font, as fractions of the font size.
 #[derive(Debug, Clone)]
-pub struct Widths {
-    first: usize,
-    values: Vec<f32>,
+pub enum Widths {
+    OneByte {
+        first: usize,
+        values: Vec<f32>,
+        missing: f32,
+    },
+    Glyphs {
+        codes: KoreanCodes,
+        single: BTreeMap<u16, f32>,
+        ranges: Vec<(u16, u16, f32)>,
+        default: f32,
+    },
+}
+
+fn float(doc: &Document, value: &Object) -> Option<f32> {
+    doc.dereference(value)
+        .ok()?
+        .1
+        .as_float()
+        .ok()
+        .filter(|value| value.is_finite())
+}
+
+fn glyph_number(doc: &Document, value: &Object) -> Option<u16> {
+    u16::try_from(doc.dereference(value).ok()?.1.as_i64().ok()?).ok()
 }
 
 impl Widths {
-    /// Widths of a font that [`font_encoding`] had to read through `ToUnicode`.
-    ///
-    /// Other fonts keep the established spacing rules, so their text does not change.
-    pub fn of_remapped(doc: &Document, font: &Dictionary, encoding: &Encoding<'_>) -> Option<Self> {
-        differences(doc, font).filter(|_| matches!(encoding, Encoding::UnicodeMapEncoding(_)))?;
+    /// Reads the widths of a horizontal font, or `None` when the font does not state them.
+    pub fn of(doc: &Document, font: &Dictionary) -> Option<Self> {
+        match composite(doc, font) {
+            Some(descendant) => Self::of_glyphs(doc, encoding_name(doc, font)?, descendant),
+            None => Self::of_bytes(doc, font),
+        }
+    }
+
+    fn of_bytes(doc: &Document, font: &Dictionary) -> Option<Self> {
         let scale = resolved(doc, font, b"FontMatrix")
             .and_then(|matrix| matrix.as_array().ok()?.first()?.as_float().ok())
             .unwrap_or(0.001);
@@ -128,30 +223,111 @@ impl Widths {
             .ok()?
             .iter()
             .take(256)
-            .map(|value| {
-                let width = doc.dereference(value).ok()?.1.as_float().ok()?;
-                Some(width * scale)
-            })
+            .map(|value| Some(float(doc, value)? * scale))
             .collect::<Option<_>>()?;
-        Some(Self {
+        let missing = resolved(doc, font, b"FontDescriptor")
+            .and_then(|descriptor| resolved(doc, descriptor.as_dict().ok()?, b"MissingWidth"))
+            .and_then(|width| width.as_float().ok())
+            .unwrap_or(0.0);
+        Some(Self::OneByte {
             first: usize::try_from(first).ok()?,
             values,
+            missing: missing * scale,
         })
     }
 
-    /// How far the shown strings move the text position, as a fraction of the font size.
-    pub fn advance(&self, operands: &[Object]) -> f32 {
+    fn of_glyphs(doc: &Document, encoding: &[u8], font: &Dictionary) -> Option<Self> {
+        if encoding.ends_with(b"V") {
+            return None;
+        }
+        let codes = if is_identity(encoding) {
+            KoreanCodes::CID
+        } else {
+            KoreanCodes::named(encoding)?
+        };
+        let default =
+            resolved(doc, font, b"DW").map_or(Some(1000.0), |width| width.as_float().ok())?;
+        let (mut single, mut ranges) = (BTreeMap::new(), Vec::new());
+        let mut items = resolved(doc, font, b"W")
+            .and_then(|widths| widths.as_array().ok())
+            .into_iter()
+            .flatten();
+        while let (Some(first), Some(next)) = (items.next(), items.next()) {
+            let first = glyph_number(doc, first)?;
+            let next = doc.dereference(next).ok()?.1;
+            if let Ok(list) = next.as_array() {
+                for (glyph, width) in (first..=u16::MAX).zip(list) {
+                    single.insert(glyph, float(doc, width)? / 1000.0);
+                }
+            } else {
+                let last = glyph_number(doc, next)?;
+                ranges.push((first, last, float(doc, items.next()?)? / 1000.0));
+            }
+        }
+        ranges.sort_by_key(|range| range.0);
+        Some(Self::Glyphs {
+            codes,
+            single,
+            ranges,
+            default: default / 1000.0,
+        })
+    }
+
+    /// The width of every character of a string, and whether word spacing applies to it.
+    fn each(&self, bytes: &[u8]) -> Vec<(f32, bool)> {
+        match self {
+            Self::OneByte {
+                first,
+                values,
+                missing,
+            } => bytes
+                .iter()
+                .map(|byte| {
+                    let width = usize::from(*byte)
+                        .checked_sub(*first)
+                        .and_then(|index| values.get(index));
+                    (width.copied().unwrap_or(*missing), *byte == b' ')
+                })
+                .collect(),
+            Self::Glyphs {
+                codes,
+                single,
+                ranges,
+                default,
+            } => codes
+                .glyphs(bytes)
+                .into_iter()
+                .map(|glyph| {
+                    let width = glyph.and_then(|glyph| {
+                        single.get(&glyph).copied().or_else(|| {
+                            let after = ranges.partition_point(|range| range.0 <= glyph);
+                            let range = ranges.get(after.checked_sub(1)?)?;
+                            (glyph <= range.1).then_some(range.2)
+                        })
+                    });
+                    (width.unwrap_or(*default), false)
+                })
+                .collect(),
+        }
+    }
+
+    /// How far the shown strings move the text position.
+    pub fn advance(&self, operands: &[Object], spacing: &Spacing) -> f32 {
         operands
             .iter()
             .map(|operand| match operand {
-                Object::String(bytes, _) => bytes
-                    .iter()
-                    .filter_map(|byte| self.values.get(usize::from(*byte).checked_sub(self.first)?))
+                Object::String(bytes, _) => self
+                    .each(bytes)
+                    .into_iter()
+                    .map(|(width, space)| {
+                        let extra = if space { spacing.per_space } else { 0.0 };
+                        (width * spacing.font_size + spacing.per_char + extra) * spacing.stretch
+                    })
                     .sum(),
-                Object::Array(items) => self.advance(items),
-                Object::Integer(_) | Object::Real(_) => {
-                    operand.as_float().map_or(0.0, |gap| -gap / 1000.0)
-                }
+                Object::Array(items) => self.advance(items, spacing),
+                Object::Integer(_) | Object::Real(_) => operand.as_float().map_or(0.0, |gap| {
+                    -gap / 1000.0 * spacing.font_size * spacing.stretch
+                }),
                 _ => 0.0,
             })
             .sum()
@@ -176,8 +352,8 @@ enum Replacement {
 pub struct Spans(Vec<Replacement>);
 
 impl Spans {
-    /// Follows the span operators, and tells whether one opened that stands for a space.
-    pub fn operation(&mut self, operator: &str, operands: &[Object]) -> bool {
+    /// Follows the span operators.
+    pub fn operation(&mut self, operator: &str, operands: &[Object]) {
         match operator {
             "BMC" => self.0.push(Replacement::None),
             "BDC" => {
@@ -185,17 +361,14 @@ impl Spans {
                     .get(1)
                     .and_then(|properties| properties.as_dict().ok()?.get(b"ActualText").ok())
                     .and_then(|text| decode_text_string(text).ok());
-                let blank = text.as_deref().is_some_and(|text| text == " ");
                 self.0
                     .push(text.map_or(Replacement::None, Replacement::Ready));
-                return blank;
             }
             "EMC" => {
                 self.0.pop();
             }
             _ => {}
         }
-        false
     }
 
     /// The text to use instead of `shown`, or `None` to keep it.

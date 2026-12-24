@@ -492,8 +492,9 @@ fn read_file(path: &str) -> Result<Value, String> {
             "파일이 너무 큽니다 ({size} bytes). 최대 {MAX} bytes."
         ));
     }
-    let content =
-        std::fs::read_to_string(&target).map_err(|error| format!("파일 읽기 실패: {error}"))?;
+    let bytes = std::fs::read(&target).map_err(|error| format!("파일 읽기 실패: {error}"))?;
+    let content = lattice_text::legacy::readable_text(&bytes)
+        .ok_or("파일 읽기 실패: 알 수 없는 문자 인코딩입니다.")?;
     let mut payload = OrderedMap::new();
     payload.insert("path", json!(target.display().to_string()));
     payload.insert("size", json!(size));

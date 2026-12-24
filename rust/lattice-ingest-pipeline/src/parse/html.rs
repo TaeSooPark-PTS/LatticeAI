@@ -7,7 +7,12 @@ use super::TextOutput;
 
 pub(super) fn read(bytes: &[u8], output: &mut TextOutput) {
     let input = BufferQueue::default();
-    input.push_back(String::from_utf8_lossy(bytes).as_ref().into());
+    input.push_back(
+        lattice_text::legacy::decode_text(bytes)
+            .text
+            .as_ref()
+            .into(),
+    );
     let tokenizer = Tokenizer::new(
         Sink(RefCell::new(HtmlText::with_limit(output.limit))),
         Default::default(),

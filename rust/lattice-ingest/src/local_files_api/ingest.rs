@@ -576,7 +576,7 @@ pub(super) async fn upload_document(
             .map(super::enrich::parsed_text)
             .unwrap_or_default()
     } else {
-        std::str::from_utf8(&bytes).unwrap_or("").to_string()
+        lattice_text::legacy::readable_text(&bytes).unwrap_or_default()
     };
     let extract_text = if text.trim().is_empty() {
         String::new()

@@ -8,7 +8,7 @@ use crate::math::{Math, MathFormat, MathPlace, Piece};
 
 /// Reads the formulas of an HTML page. Their places count bytes of the page as UTF-8 text.
 pub(super) fn html(bytes: &[u8]) -> Vec<Math> {
-    extract_math(&String::from_utf8_lossy(bytes), Markup::Html)
+    extract_math(&lattice_text::legacy::decode_text(bytes).text, Markup::Html)
 }
 
 /// Reads the formulas of a Word document: its body, then headers, footers and notes by name.

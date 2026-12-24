@@ -191,10 +191,9 @@ pub(super) fn parse_with_tables(
             xobjects: &xobjects,
             parent: None,
         };
-        let mut walker = Walker::new(&doc, remaining, MAX_BYTES);
-        walker.use_page_widths(id, &encodings);
+        let mut walker = Walker::new(&doc, id, page_frame(&doc, id), remaining, MAX_BYTES);
         if sink.is_some() {
-            walker.record_geometry(PageGeometry::new(page_frame(&doc, id)));
+            walker.record_geometry(PageGeometry::default());
         }
         walker.walk(&content, &scope, 0).map_err(pdf_error)?;
         if let (Some(sink), Some(geometry)) = (sink.as_deref_mut(), walker.take_geometry()) {

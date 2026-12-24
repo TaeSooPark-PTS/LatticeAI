@@ -84,6 +84,7 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 pdf-writer = "0.15"
 ttf-parser = "0.25"
 flate2 = "=1.1.11"
+encoding_rs = "0.8"
 lopdf = { version = "0.47", default-features = false, features = ["rayon"] }
 tree-sitter-go = "0.25"
 tree-sitter-java = "0.23"

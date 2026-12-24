@@ -14,6 +14,7 @@ lattice-code-grammar = { workspace = true }
 lattice-knowledge = { workspace = true }
 flate2 = { workspace = true }
 html5ever = { workspace = true }
+lattice-text = { workspace = true }
 lopdf = { workspace = true }
 notify = { workspace = true }
 quick-xml = { workspace = true }
