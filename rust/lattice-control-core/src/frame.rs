@@ -37,7 +37,7 @@ impl Frame {
         let rgba = bytes
             .chunks_exact(stride)
             .take(height as usize)
-            .flat_map(|line| line[..row].chunks_exact(4))
+            .flat_map(|line| line[..row].as_chunks::<4>().0)
             .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
             .collect();
         Self::new(width, height, rgba)

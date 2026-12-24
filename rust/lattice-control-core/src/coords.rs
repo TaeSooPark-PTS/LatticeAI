@@ -1,7 +1,8 @@
 use lattice_harness_api::computer::{DisplayInfo, LogicalPoint, LogicalRect, PixelPoint};
 use lattice_harness_api::{HarnessError, HarnessResult};
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PixelRect {
     pub x: i64,
     pub y: i64,

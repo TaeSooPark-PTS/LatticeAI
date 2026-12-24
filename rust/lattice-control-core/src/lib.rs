@@ -20,6 +20,7 @@ pub mod frame;
 pub mod grab;
 pub mod held;
 pub mod kill_switch;
+pub mod layout;
 pub mod lease;
 pub mod panel;
 pub mod permissions;
@@ -40,6 +41,10 @@ pub use action::{
 pub use actor::{LeaseActor, LeaseSnapshot, StopHandle};
 pub use clock::BootMs;
 pub use kill_switch::{AtomicKillSwitch, DEFAULT_KILL_CHORD};
+pub use layout::{
+    BoundEvent, DisplayLayout, DisplaySnapshot, LayoutBound, LayoutEpoch, LayoutSignal,
+    LayoutTracker,
+};
 pub use lease::{ActionLease, LeaseBudget};
 pub use permissions::{TccReport, TccState};
 pub use permit::{dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState};
