@@ -15,6 +15,7 @@ import "@/i18n/packs";
 import { useAppStore } from "@/store/appStore";
 import { PackRunner } from "./PackRunner";
 import { PackScreen } from "./PackScreen";
+import { SignIns } from "./SignIns";
 
 type Act = (work: Promise<ApiResult<unknown>>) => Promise<boolean>;
 
@@ -125,7 +126,7 @@ function PackCard({ pack, act }: { pack: Pack; act: Act }) {
       {shown === "remove" && pack.installed ? <Removal pack={pack} act={act} onDone={() => setShown("")} /> : null}
       {shown === "run" && ready ? (
         <>
-          {named ? <Hosts pack={pack} act={act} /> : null}
+          {named ? <><Hosts pack={pack} act={act} /><SignIns pack={pack} /></> : null}
           {pack.ui ? <PackScreen pack={pack} /> : null}
           <PackRunner pack={pack} />
         </>

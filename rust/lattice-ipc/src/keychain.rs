@@ -97,6 +97,11 @@ impl KeychainSecretStore {
         self.authorize(requester, secret, "put")?;
         platform::put(secret, value)
     }
+
+    pub fn delete_blocking(&self, requester: ProcessRole, secret: &SecretRef) -> HarnessResult<()> {
+        self.authorize(requester, secret, "delete")?;
+        platform::delete(secret)
+    }
 }
 
 impl SecretStore for KeychainSecretStore {

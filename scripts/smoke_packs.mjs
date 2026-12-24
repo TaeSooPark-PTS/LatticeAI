@@ -13,6 +13,8 @@ const only = new Set(process.argv.slice(2));
 const needsApplication = ["documents", "nodes", "edges", "http", "records"];
 const fromTheRun = new Set(["mapped", "taken_ms"]);
 const aboutToday = new Set(["calendar-caldav/brief.json"]);
+const inTheApplication = new Map([["cloud-live/no-network.json", "denied"]]);
+const workbook = path.join(root, "rust", "fixtures", "native_parity", "parse", "sparse.xlsx");
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
 const place = mkdtempSync(path.join(os.tmpdir(), "lattice-packs-"));
@@ -34,10 +36,12 @@ const freePort = () => new Promise((done, failed) => {
 
 const port = await freePort();
 const home = path.join(place, "home");
+const agentFolder = path.join(place, "agent");
 mkdirSync(home);
+mkdirSync(agentFolder);
 const host = spawn(path.join(installed, asset.binaryName), ["serve", "--port", String(port)], {
   cwd: place, stdio: ["ignore", "ignore", "pipe"],
-  env: { PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off" },
+  env: { PATH: process.env.PATH, HOME: home, TMPDIR: os.tmpdir(), LATTICEAI_DATA_DIR: path.join(place, "data"), LATTICEAI_WORKER: "off", LATTICEAI_AGENT_ROOT: agentFolder },
 });
 let log = "";
 host.stderr.on("data", part => { log = (log + part).slice(-20000); });
@@ -67,6 +71,7 @@ function differs(expected, actual, at = "") {
 
 async function runCase(id, name, test, folder) {
   let result;
+  if (`${test.input?.document}`.endsWith(".xlsx")) cpSync(workbook, path.join(agentFolder, test.input.document));
   try {
     const files = [];
     for (const { slot, path: name, media_type } of test.files ?? []) {
@@ -86,7 +91,8 @@ async function runCase(id, name, test, folder) {
     result = { run: { status: "failed", error: { code: error.answer.code, message: error.answer.detail } } };
   }
   const { status, error, result: finished } = result.run;
-  if (test.expect.error) return error?.code === test.expect.error ? undefined : `expected ${test.expect.error}, got ${error?.code ?? status}`;
+  const refused = inTheApplication.get(`${id}/${name}`) ?? test.expect.error;
+  if (refused) return error?.code === refused ? undefined : `expected ${refused}, got ${error?.code ?? status}`;
   if (status !== "done") return `${error?.code}: ${error?.message}`;
   if (aboutToday.has(`${id}/${name}`)) return undefined;
   const { output, files: golden } = test.expect.files ?? { output: test.expect.output };

@@ -22,6 +22,7 @@ pub mod llm_http;
 pub mod permit;
 pub mod policy;
 pub mod proxy;
+pub mod stream;
 pub mod text_models;
 pub mod worker;
 

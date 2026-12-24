@@ -390,6 +390,10 @@ impl Packs {
         Ok(views.into_values().collect())
     }
 
+    pub fn is_installed(&self, id: &str) -> bool {
+        read(&self.store).registry().get(id).is_some()
+    }
+
     fn installed(&self, id: &str) -> PackResult<Installed> {
         let store = read(&self.store);
         let pack = store.registry().get(id).ok_or_else(|| missing(id))?;

@@ -28,6 +28,7 @@ use crate::http_client::Shape;
 use crate::permit::SessionClock;
 use crate::permit::{EgressPermit, EgressScope, PermitBook, PermitRefusal, PermitTerms};
 use crate::policy::{self, Outgoing, Rule};
+use crate::stream::{self, Duplex};
 
 /// How long the connections have to close before the confirmation is due.
 const CLOSE_LIMIT: Duration = Duration::from_millis(8);
@@ -245,7 +246,7 @@ impl Daemon {
             &scope,
             head_size.saturating_add(sized.unwrap_or(0)),
         )?;
-        if let Some(name) = &head.credential {
+        if let Some(name) = head.credential.as_ref().filter(|_| shape.speaks.is_none()) {
             let url = request.url().clone();
             self.vault
                 .inject(name, shape.purpose, &url, request.headers_mut())?;
@@ -255,7 +256,17 @@ impl Daemon {
             ..shape.clone()
         };
         if *request.method() == reqwest::Method::CONNECT {
-            let stream = connect(request.url(), CONNECT_LIMIT).await?;
+            let stream: Box<dyn Duplex> = match shape.speaks {
+                Some(protocol) => {
+                    let sign_in = head
+                        .credential
+                        .as_deref()
+                        .map(|name| self.vault.sign_in(name, request.url()))
+                        .transpose()?;
+                    stream::open(request.url(), protocol, sign_in).await?
+                }
+                None => Box::new(connect(request.url(), CONNECT_LIMIT).await?),
+            };
             self.say(&FromDaemon::Answer(Box::new(Answer {
                 id,
                 status: reqwest::StatusCode::SWITCHING_PROTOCOLS.as_u16(),

@@ -144,6 +144,13 @@ and one hour. A call that goes over is stopped.
 | `model` | Questions to the local chat model |
 | `native` | Devices, loopback, outside streams, child programs, GPU, shared inference |
 
+**Streams.** `streams` takes `web_socket`, `imap`, `smtp`, `mqtt` and `tls`. The owner names the hosts
+and stores sign-ins, and the pack passes the name of one as `credential`. An IMAP stream starts after
+the sign-in and an SMTP stream after the greeting and the sign-in. For MQTT send a `CONNECT` packet
+of version 3.1.1 without a user, and the sign-in is added to it. One write to a WebSocket is one
+message. The end of a stream is the error `unavailable`, and a read that returns nothing only means
+that nothing came in time.
+
 **Effects.** Anything that leaves the application or cannot be undone is an effect. The pack names
 its kinds, each action names which of them it may ask for, and the owner sees the request before it
 happens. Grade `a3` is for drafts and changes in the owner's own data. Grade `a4` is confirmed every

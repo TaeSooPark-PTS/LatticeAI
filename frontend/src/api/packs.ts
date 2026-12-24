@@ -56,6 +56,7 @@ export type Pack = {
   approvals: Record<string, string>;
   problem: string | null;
 };
+export type SignIn = { name: string; kind: "password" | "key"; user?: string; header?: string; addresses: string[] };
 export type PackError = { code: string; message: string; field?: string };
 export type PackFile = { name: string; media_type: string; size: number; sha256: string };
 export type PackResult = { output: unknown; files: PackFile[]; proposals: unknown[]; effects: unknown[] };
@@ -90,6 +91,9 @@ export const enablePack = (id: string, rights: string) => post(installedPath(id,
 export const disablePack = (id: string) => post(installedPath(id, "/disable"), {}, {});
 export const rollbackPack = (id: string) => post(installedPath(id, "/rollback"), {}, {}, SLOW_MS);
 export const setPackHosts = (id: string, hosts: string[]) => post(installedPath(id, "/hosts"), { hosts }, {});
+export const listSignIns = (id: string) => get(installedPath(id, "/sign-ins"), { sign_ins: [] as SignIn[], kept_in: "file" });
+export const keepSignIn = (id: string, signIn: SignIn & { secret: string }) => post(installedPath(id, "/sign-ins"), signIn, {});
+export const forgetSignIn = (id: string, name: string) => del(installedPath(id, `/sign-ins/${encodeURIComponent(name)}`), {});
 export const removePack = (id: string, records: boolean) => del(installedPath(id, `?records=${records}`), {});
 export const startPack = (id: string, order: RunOrder) => post(installedPath(id, "/runs"), order, { run: "" });
 export const getPackRun = (id: string) => get(runPath(id), { run: {} as PackRun, questions: [] as PackQuestion[] });

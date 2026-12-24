@@ -2584,12 +2584,15 @@ dependencies = [
  "lattice-harness-api",
  "lattice-ipc-proto",
  "lattice-sys",
+ "rcgen",
  "reqwest",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite 0.30.0",
 ]
 

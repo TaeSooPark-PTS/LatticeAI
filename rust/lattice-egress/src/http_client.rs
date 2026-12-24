@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{offline, Client};
 use crate::policy::{self, Reach};
+use crate::stream::StreamProtocol;
 
 pub(crate) const MAX_REDIRECTS: usize = 10;
 
@@ -24,12 +25,14 @@ pub enum HttpPurpose {
     Pack,
     /// Another device of the same owner, over QUIC on the local network.
     PairedDevice,
+    /// A stream of a pack that is not HTTP: mail, a broker or plain TLS.
+    PackStream,
     /// A relay that passes sealed frames between two paired devices.
     DeviceRelay,
 }
 
 impl HttpPurpose {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::ModelProvider,
         Self::LocalWorker,
         Self::LocalService,
@@ -39,6 +42,7 @@ impl HttpPurpose {
         Self::ModelDownload,
         Self::ChildProgram,
         Self::Pack,
+        Self::PackStream,
         Self::PairedDevice,
         Self::DeviceRelay,
     ];
@@ -54,6 +58,7 @@ impl HttpPurpose {
             Self::ModelDownload => "model download",
             Self::ChildProgram => "child program",
             Self::Pack => "pack",
+            Self::PackStream => "pack stream",
             Self::PairedDevice => "paired device",
             Self::DeviceRelay => "device relay",
         }
@@ -169,6 +174,7 @@ impl HttpClientSpec {
             user_agent: self.user_agent.map(str::to_owned),
             local_only: self.local_only || offline(),
             upgrades: false,
+            speaks: None,
             fixed_origin: false,
         }
     }
@@ -187,6 +193,8 @@ pub(crate) struct Shape {
     pub(crate) local_only: bool,
     /// Whether a connection may turn into a two-way stream, which needs HTTP/1.1.
     pub(crate) upgrades: bool,
+    /// What is spoken on a stream that is not HTTP.
+    pub(crate) speaks: Option<StreamProtocol>,
     /// Whether redirects must stay on the origin that a permit names.
     pub(crate) fixed_origin: bool,
 }

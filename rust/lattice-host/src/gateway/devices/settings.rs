@@ -150,7 +150,7 @@ impl Settings {
 }
 
 /// Replaces a file that only this user may read.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(folder)?;
     // WHY: tempfile creates files that only their owner can read, and persist keeps that.
@@ -159,6 +159,14 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())
+}
+
+/// Whether secrets of this program belong in the keychain of the system.
+pub(crate) fn keychain_wanted() -> bool {
+    // WHY: the keychain asks again for every rebuilt program, so debug builds use a file.
+    !cfg!(debug_assertions)
+        && std::env::var(KEY_STORE_ENV).map_or(true, |store| store != "file")
+        && KeychainSecretStore::available()
 }
 
 /// Where the secret key of this device is.
@@ -172,10 +180,7 @@ impl KeyStore {
     /// The keychain of the system when there is one, and a file for this user otherwise.
     pub fn of(data_dir: &Path) -> Self {
         let file = data_dir.join(KEY_FILE);
-        // WHY: the keychain asks again for every rebuilt program, so debug builds use a file.
-        let wanted = !cfg!(debug_assertions)
-            && std::env::var(KEY_STORE_ENV).map_or(true, |store| store != "file");
-        if wanted && KeychainSecretStore::available() && !file.exists() {
+        if keychain_wanted() && !file.exists() {
             Self::Keychain {
                 data_dir: data_dir.to_path_buf(),
             }

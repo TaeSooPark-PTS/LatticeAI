@@ -18,7 +18,7 @@ use crate::fault::{Fault, FaultKind};
 use crate::http_client::Shape;
 use crate::permit::{EgressPermit, PermitTerms};
 
-pub(super) const PROTOCOL: u32 = 1;
+pub(super) const PROTOCOL: u32 = 2;
 
 /// The most content that follows one frame.
 pub(super) const CHUNK_BYTES: usize = 64 * 1024;

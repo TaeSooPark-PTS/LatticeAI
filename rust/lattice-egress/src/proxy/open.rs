@@ -13,6 +13,7 @@ use reqwest::{Response, ResponseBuilderExt};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use crate::fault::Fault;
+use crate::stream::Duplex;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -227,19 +228,16 @@ pub(super) fn guarded(response: Response, held: Held) -> Result<Response, Fault>
     Ok(whole.into())
 }
 
-pub(super) trait TwoWay: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> TwoWay for T {}
-
 /// A two-way stream that ends when permits are withdrawn.
 pub(super) struct GuardedStream {
-    slot: Arc<Slot<Box<dyn TwoWay>>>,
+    slot: Arc<Slot<Box<dyn Duplex>>>,
     held: Held,
 }
 
 impl GuardedStream {
-    pub(super) fn new(stream: impl TwoWay + 'static, held: Held) -> Self {
-        let slot = Arc::new(Slot::new(Box::new(stream) as Box<dyn TwoWay>));
-        held.guard(Arc::<Slot<Box<dyn TwoWay>>>::clone(&slot));
+    pub(super) fn new(stream: impl Duplex + 'static, held: Held) -> Self {
+        let slot = Arc::new(Slot::new(Box::new(stream) as Box<dyn Duplex>));
+        held.guard(Arc::<Slot<Box<dyn Duplex>>>::clone(&slot));
         Self { slot, held }
     }
 
@@ -251,7 +249,7 @@ impl GuardedStream {
         &self,
         side: usize,
         context: &mut Context<'_>,
-        poll: impl FnOnce(Pin<&mut Box<dyn TwoWay>>, &mut Context<'_>) -> Poll<io::Result<R>>,
+        poll: impl FnOnce(Pin<&mut Box<dyn Duplex>>, &mut Context<'_>) -> Poll<io::Result<R>>,
     ) -> Poll<io::Result<R>> {
         self.slot
             .poll(side, context, |stream, context| {

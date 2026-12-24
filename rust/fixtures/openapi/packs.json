@@ -256,47 +256,52 @@
   "family": "packs",
   "generated_by": "scripts/gen_openapi_fragments.py",
   "greedy_path_params": {},
-  "operation_count": 19,
+  "operation_count": 22,
   "operation_order": [
     "GET /api/packs",
     "POST /api/packs/bundles",
+    "POST /api/packs/files",
     "POST /api/packs/install",
     "DELETE /api/packs/installed/{pack_id}",
-    "POST /api/packs/installed/{pack_id}/enable",
     "POST /api/packs/installed/{pack_id}/disable",
-    "POST /api/packs/installed/{pack_id}/rollback",
+    "POST /api/packs/installed/{pack_id}/enable",
     "POST /api/packs/installed/{pack_id}/hosts",
+    "POST /api/packs/installed/{pack_id}/rollback",
     "POST /api/packs/installed/{pack_id}/runs",
+    "GET /api/packs/installed/{pack_id}/sign-ins",
+    "POST /api/packs/installed/{pack_id}/sign-ins",
+    "DELETE /api/packs/installed/{pack_id}/sign-ins/{sign_in}",
     "GET /api/packs/keys",
     "POST /api/packs/keys",
     "DELETE /api/packs/keys/{public_key}",
-    "POST /api/packs/files",
+    "GET /api/packs/questions",
+    "POST /api/packs/questions/{question_id}",
     "GET /api/packs/runs",
     "GET /api/packs/runs/{run_id}",
     "DELETE /api/packs/runs/{run_id}",
-    "GET /api/packs/runs/{run_id}/files/{index}",
-    "GET /api/packs/questions",
-    "POST /api/packs/questions/{question_id}"
+    "GET /api/packs/runs/{run_id}/files/{index}"
   ],
-  "path_count": 17,
+  "path_count": 19,
   "path_order": [
     "/api/packs",
     "/api/packs/bundles",
+    "/api/packs/files",
     "/api/packs/install",
     "/api/packs/installed/{pack_id}",
-    "/api/packs/installed/{pack_id}/enable",
     "/api/packs/installed/{pack_id}/disable",
-    "/api/packs/installed/{pack_id}/rollback",
+    "/api/packs/installed/{pack_id}/enable",
     "/api/packs/installed/{pack_id}/hosts",
+    "/api/packs/installed/{pack_id}/rollback",
     "/api/packs/installed/{pack_id}/runs",
+    "/api/packs/installed/{pack_id}/sign-ins",
+    "/api/packs/installed/{pack_id}/sign-ins/{sign_in}",
     "/api/packs/keys",
     "/api/packs/keys/{public_key}",
-    "/api/packs/files",
+    "/api/packs/questions",
+    "/api/packs/questions/{question_id}",
     "/api/packs/runs",
     "/api/packs/runs/{run_id}",
-    "/api/packs/runs/{run_id}/files/{index}",
-    "/api/packs/questions",
-    "/api/packs/questions/{question_id}"
+    "/api/packs/runs/{run_id}/files/{index}"
   ],
   "paths": {
     "/api/packs": {
@@ -790,6 +795,192 @@
         "summary": "Start an action"
       }
     },
+    "/api/packs/installed/{pack_id}/sign-ins": {
+      "get": {
+        "operationId": "get_api_packs_installed_pack_id_sign_ins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sign_ins": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "password",
+                              "key"
+                            ],
+                            "type": "string"
+                          },
+                          "user": {
+                            "type": "string"
+                          },
+                          "header": {
+                            "type": "string"
+                          },
+                          "addresses": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "kind",
+                          "addresses"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "kept_in": {
+                      "enum": [
+                        "keychain",
+                        "file"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sign_ins",
+                    "kept_in"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List the sign-ins kept for a pack, without their secrets"
+          }
+        },
+        "summary": "List the sign-ins kept for a pack, without their secrets"
+      },
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_sign_ins",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "password",
+                      "key"
+                    ],
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  },
+                  "header": {
+                    "type": "string"
+                  },
+                  "addresses": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "secret": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "addresses",
+                  "secret"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Keep a password or key for a pack"
+          }
+        },
+        "summary": "Keep a password or key for a pack"
+      }
+    },
+    "/api/packs/installed/{pack_id}/sign-ins/{sign_in}": {
+      "delete": {
+        "operationId": "delete_api_packs_installed_pack_id_sign_ins_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sign_in",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forget a sign-in"
+          }
+        },
+        "summary": "Forget a sign-in"
+      }
+    },
     "/api/packs/keys": {
       "get": {
         "operationId": "get_api_packs_keys",
@@ -1166,7 +1357,7 @@
       }
     }
   },
-  "schema_count": 5,
+  "schema_count": 6,
   "source": "frontend/openapi.json",
   "spec_version": "15.2.1",
   "summary": "Signed packs: installation, consent, runs, results and trusted publishers.",

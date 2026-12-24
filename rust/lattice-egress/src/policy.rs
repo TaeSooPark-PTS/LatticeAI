@@ -110,7 +110,9 @@ impl Rule {
             },
             HttpPurpose::LocalBridge => sends(Hosts::Loopback, 8),
             HttpPurpose::ModelProvider | HttpPurpose::ChildProgram => sends(Hosts::Configured, 64),
-            HttpPurpose::McpServer | HttpPurpose::Pack => sends(Hosts::Configured, 16),
+            HttpPurpose::McpServer | HttpPurpose::Pack | HttpPurpose::PackStream => {
+                sends(Hosts::Configured, 16)
+            }
             HttpPurpose::PairedDevice => sends(Hosts::Nearby, 1),
             HttpPurpose::DeviceRelay => sends(Hosts::Configured, 1),
             HttpPurpose::WebFetch => Self {
@@ -229,7 +231,7 @@ pub fn check(
     let reads = matches!(*outgoing.method, Method::GET | Method::HEAD);
     let may_tunnel = matches!(
         outgoing.purpose,
-        HttpPurpose::ChildProgram | HttpPurpose::DeviceRelay
+        HttpPurpose::ChildProgram | HttpPurpose::DeviceRelay | HttpPurpose::PackStream
     );
     let tunnels = *outgoing.method == Method::CONNECT;
     if (!rule.writes && !reads) || (tunnels && !may_tunnel) {

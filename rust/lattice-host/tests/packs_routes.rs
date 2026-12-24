@@ -308,3 +308,50 @@ async fn a_screen_is_served_apart_from_the_application() {
     let (status, _) = screen(address, "rebound.example:4845", path).await;
     assert_eq!(status, 421);
 }
+
+#[tokio::test]
+async fn everyone_keeps_sign_ins_of_their_own_and_nobody_reads_a_secret() {
+    let desk = Desk::new();
+    let signer = Ed25519Signer::from_seed(&[9; 32]);
+    let folder = tempfile::tempdir().unwrap();
+    let path = "/api/packs/installed/quiet/sign-ins";
+    let new = json!({
+        "name": "work", "kind": "password", "user": "me", "secret": "open sesame",
+        "addresses": ["imap.example.com:993"],
+    });
+    let (status, _) = desk.call(1, Method::POST, path, new.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let public_key = Checksum(signer.public_key()).to_string();
+    let key = json!({"public_key": public_key, "publisher": "Friend"});
+    desk.call(0, Method::POST, "/api/packs/keys", key).await;
+    let content = bundle(folder.path(), &signer);
+    let (_, offer) = desk.send(0, "/api/packs/bundles", content).await;
+    let wanted = json!({"bundle": offer["bundle"]});
+    desk.call(0, Method::POST, "/api/packs/install", wanted)
+        .await;
+    let (status, _) = desk.call(1, Method::POST, path, new.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut short = new;
+    short["secret"] = json!("short");
+    let (status, answer) = desk.call(1, Method::POST, path, short).await;
+    assert_eq!(
+        (status, &answer["field"]),
+        (StatusCode::BAD_REQUEST, &json!("/secret"))
+    );
+    let (_, mine) = desk.call(1, Method::GET, path, json!({})).await;
+    assert_eq!(mine["sign_ins"][0]["name"], "work");
+    assert!(!mine.to_string().contains("sesame"));
+    let (_, theirs) = desk.call(0, Method::GET, path, json!({})).await;
+    assert_eq!(theirs["sign_ins"], json!([]));
+    let one = format!("{path}/work");
+    let (status, _) = desk.call(0, Method::DELETE, &one, json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let removal = Request::delete(&one)
+        .header("authorization", format!("Bearer {}", desk.tokens[1]))
+        .body(Body::empty())
+        .unwrap();
+    let removed = desk.router.clone().oneshot(removal).await.unwrap();
+    assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+    let (_, mine) = desk.call(1, Method::GET, path, json!({})).await;
+    assert_eq!(mine["sign_ins"], json!([]));
+}

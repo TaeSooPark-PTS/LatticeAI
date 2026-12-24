@@ -1,11 +1,15 @@
 #[path = "common/product_controls.rs"]
 mod product_controls;
+#[path = "common/pack_streams.rs"]
+mod streams;
 
 use std::sync::Arc;
 
 use axum::http::{Method, StatusCode};
 use axum::Router;
 use lattice_host::gateway::onedoor::OneDoorState;
+use lattice_host::gateway::packs::sign_ins::SignIns;
+use lattice_host::gateway::packs::streams::Streams;
 use lattice_host::gateway::packs::AppServices;
 use lattice_host::gateway::product::product_router;
 use lattice_ingest_pipeline::parse::read_workbook;
@@ -48,6 +52,8 @@ impl Desk {
             models: Arc::clone(&state.native_runtime.models),
             governance: state.governance.clone(),
             blobs: folder.path().into(),
+            sign_ins: Arc::new(SignIns::open(folder.path())),
+            streams: Streams::default(),
         };
         Self {
             token: tokens[0].clone(),

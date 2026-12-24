@@ -567,6 +567,9 @@ fn packs_state(
     state: &OneDoorState,
     retrieval: &Arc<lattice_retrieval::search_api::RetrievalApiState>,
 ) -> super::packs::PacksState {
+    let sign_ins = Arc::new(super::packs::sign_ins::SignIns::open(
+        &state.data_dir.join("packs"),
+    ));
     let services = super::packs::AppServices {
         runtime: tokio::runtime::Handle::try_current().ok(),
         store: Arc::clone(&state.store),
@@ -574,6 +577,8 @@ fn packs_state(
         models: Arc::clone(&state.native_runtime.models),
         governance: state.governance.clone(),
         blobs: state.data_dir.join(super::onedoor::BLOB_DIR),
+        sign_ins: Arc::clone(&sign_ins),
+        streams: super::packs::streams::Streams::default(),
     };
     services
         .governance
@@ -584,6 +589,7 @@ fn packs_state(
         &state.data_dir,
         Arc::new(services),
     )
+    .with_sign_ins(sign_ins)
 }
 
 pub fn product_router(state: &OneDoorState) -> Router {
