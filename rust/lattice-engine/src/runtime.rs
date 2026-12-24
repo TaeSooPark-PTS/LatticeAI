@@ -5,6 +5,8 @@ use crate::sys::LlamaModel;
 
 pub trait EngineRuntime {
     fn vocab_size(&self) -> usize;
+    /// Tokens the sliding-window layers look back over, zero when every layer keeps all of them.
+    fn swa_window(&self) -> u32;
     fn tokenize(
         &self,
         text: &str,
@@ -15,6 +17,8 @@ pub trait EngineRuntime {
     fn is_eog(&self, token: u32) -> bool;
     fn decode(&mut self, slot: i32, start_pos: usize, tokens: &[u32]) -> Result<Vec<f32>, String>;
     fn copy_slot(&mut self, src: i32, dst: i32) -> Result<(), String>;
+    /// Drops everything after the first `len` tokens, or fails with
+    /// [`REWIND_UNSUPPORTED`](lattice_ipc_proto::engine::REWIND_UNSUPPORTED) and changes nothing.
     fn truncate_slot(&mut self, slot: i32, len: usize) -> Result<(), String>;
     fn clear_slot(&mut self, slot: i32) -> Result<(), String>;
     fn save_slot(&mut self, path: &Path, slot: i32, tokens: &[u32]) -> Result<u64, String>;
@@ -30,6 +34,10 @@ pub enum NoRuntime {}
 
 impl EngineRuntime for NoRuntime {
     fn vocab_size(&self) -> usize {
+        match *self {}
+    }
+
+    fn swa_window(&self) -> u32 {
         match *self {}
     }
 
@@ -104,6 +112,10 @@ impl EngineRuntime for NativeRuntime<'_> {
         self.model.vocab_size()
     }
 
+    fn swa_window(&self) -> u32 {
+        self.model.swa_window()
+    }
+
     fn tokenize(
         &self,
         text: &str,
@@ -142,7 +154,7 @@ impl EngineRuntime for NativeRuntime<'_> {
     fn truncate_slot(&mut self, slot: i32, len: usize) -> Result<(), String> {
         if self
             .session
-            .rewind_sequence(slot, pos(len))
+            .rewind_sequence(slot, pos(len), self.model.swa_window())
             .map_err(|err| err.to_string())?
         {
             Ok(())

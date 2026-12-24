@@ -315,6 +315,14 @@ impl Emitter<'_> {
         }
     }
 
+    /// Turns off the copies of earlier prompts that the server would keep in memory by itself: they
+    /// count in no plan, and the server offers them to whoever asks next.
+    fn keep_no_spare_prompts(&mut self) {
+        if let Some(flag) = self.features.preferred(&["--cache-ram", "-cram"]) {
+            self.args.extend([flag.to_string(), "0".to_string()]);
+        }
+    }
+
     fn drop(&mut self, option: &str, reason: &str) {
         self.dropped.push(DroppedOption {
             option: option.to_string(),
@@ -501,6 +509,7 @@ pub fn compile(
     if let Some(slots) = plan.parallel {
         out.optional("parallel", &["--parallel", "-np"], Some(slots.to_string()));
     }
+    out.keep_no_spare_prompts();
     if let Some(speculative) = &plan.speculative {
         out.speculative(speculative)?;
     }

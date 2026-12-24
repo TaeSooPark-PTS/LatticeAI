@@ -46,6 +46,23 @@ impl<R: EngineRuntime> SlotState<R> {
             .ok_or_else(|| format!("sequence {seq_id} not bound to native slot"))
     }
 
+    /// Takes the runtime back so that the next decode can continue a sequence of `len` tokens.
+    ///
+    /// The last of them is dropped too, because its logits are needed again. Nothing changes
+    /// when the runtime can't go back.
+    fn go_back(&mut self, seq_id: u64, len: usize) -> Result<(), String> {
+        let slot = self.slot(seq_id)?;
+        let evaluated = self.evaluated_len.get(&seq_id).copied().unwrap_or(0);
+        if len > evaluated || (len == evaluated && self.fork_logits.contains_key(&seq_id)) {
+            return Ok(());
+        }
+        let keep = len.saturating_sub(1);
+        self.runtime.truncate_slot(slot, keep)?;
+        self.fork_logits.remove(&seq_id);
+        self.evaluated_len.insert(seq_id, keep);
+        Ok(())
+    }
+
     pub(crate) fn vocab(&mut self) -> Arc<VocabTable> {
         if let Some(vocab) = &self.vocab {
             return Arc::clone(vocab);
@@ -173,6 +190,7 @@ impl<R: EngineRuntime> EngineState<R> {
                 .map(|len| EngineReply::SeqUpdated { seq_id, len })
                 .map_err(|err| err.to_string()),
             EngineCommand::RewindSeq { seq_id, new_len } => self.rewind(seq_id, new_len),
+            EngineCommand::Prefill { seq_id } => self.prefill(seq_id),
             EngineCommand::SampleNext {
                 seq_id,
                 logits,
@@ -204,6 +222,10 @@ impl<R: EngineRuntime> EngineState<R> {
             total_tokens_resident: self.sequences.total_tokens(),
             kv_bytes: self.sequences.kv_bytes_used(),
             expert_cache_bytes: self.expert_cache_bytes,
+            swa_window: self
+                .native
+                .as_ref()
+                .map_or(0, |native| native.runtime.swa_window()),
         }
     }
 
@@ -243,6 +265,22 @@ impl<R: EngineRuntime> EngineState<R> {
             native.evaluated_len.insert(seq_id, 0);
         }
         Ok(EngineReply::SeqCreated { seq_id, len })
+    }
+
+    fn prefill(&mut self, seq_id: u64) -> Result<EngineReply, String> {
+        let len = self
+            .sequences
+            .tokens(seq_id)
+            .map_err(|err| err.to_string())?
+            .len();
+        let native = self.native_mut()?;
+        if len > native.evaluated_len.get(&seq_id).copied().unwrap_or(0) {
+            let (logits, _) = self.logits_for(seq_id)?;
+            self.native_mut()?
+                .fork_logits
+                .insert(seq_id, Arc::from(logits));
+        }
+        Ok(EngineReply::SeqUpdated { seq_id, len })
     }
 
     fn prefill_fresh(&mut self, seq_id: u64) -> Result<(), String> {
@@ -294,19 +332,20 @@ impl<R: EngineRuntime> EngineState<R> {
     }
 
     fn rewind(&mut self, seq_id: u64, new_len: usize) -> Result<EngineReply, String> {
+        let held = self
+            .sequences
+            .tokens(seq_id)
+            .map_err(|err| err.to_string())?
+            .len();
+        if new_len <= held {
+            if let Some(native) = self.native.as_mut() {
+                native.go_back(seq_id, new_len)?;
+            }
+        }
         let len = self
             .sequences
             .rewind(seq_id, new_len)
             .map_err(|err| err.to_string())?;
-        if let Some(native) = self.native.as_mut() {
-            if let Ok(slot) = native.slot(seq_id) {
-                native.fork_logits.remove(&seq_id);
-                native.runtime.truncate_slot(slot, len)?;
-                if let Some(eval) = native.evaluated_len.get_mut(&seq_id) {
-                    *eval = (*eval).min(len);
-                }
-            }
-        }
         Ok(EngineReply::SeqUpdated { seq_id, len })
     }
 

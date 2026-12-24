@@ -642,6 +642,7 @@ impl ModelRuntime {
                     &binary,
                     file,
                     self.engine_ledger.get().map(AsRef::as_ref),
+                    self.host().ram_gb,
                     self.env(),
                 )
                 .await

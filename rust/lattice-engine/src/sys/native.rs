@@ -98,6 +98,13 @@ impl LlamaModel {
         self.vocab_size
     }
 
+    /// Tokens the sliding-window layers look back over, zero when the model has none.
+    pub fn swa_window(&self) -> u32 {
+        // SAFETY: `self.ptr` is a live model owned by this value.
+        let window = unsafe { ffi::llama_model_n_swa(self.ptr.as_ptr()) };
+        u32::try_from(window).unwrap_or(0)
+    }
+
     pub fn tokenize(
         &self,
         text: &str,
@@ -228,6 +235,7 @@ impl LlamaModel {
         params.n_threads_batch = config.n_threads_batch.max(1);
         params.offload_kqv = config.offload_kqv;
         params.op_offload = config.op_offload;
+        params.swa_full = false;
         // SAFETY: `self.ptr` is a live model that outlives the returned context through the `'m` lifetime, and `params` is fully initialised.
         let ptr = unsafe { ffi::llama_init_from_model(self.ptr.as_ptr(), params) };
         let ctx = NonNull::new(ptr).ok_or(LlamaError::ContextInitFailed)?;
@@ -400,6 +408,20 @@ impl<'m> LlamaContext<'m> {
         }
         // SAFETY: `mem` is the non-null memory of the live context and `seq_id` is either -1 (all) or validated.
         Ok(unsafe { ffi::llama_memory_seq_rm(mem, seq_id, p0, p1) })
+    }
+
+    /// The smallest position every layer still holds for the sequence, or `None` when it is
+    /// empty.
+    pub fn seq_pos_min(&self, seq_id: i32) -> Result<Option<i32>, LlamaError> {
+        self.validate_seq_id(seq_id)?;
+        // SAFETY: `self.ptr` is a live context.
+        let mem = unsafe { ffi::llama_get_memory(self.ptr.as_ptr()) };
+        if mem.is_null() {
+            return Err(LlamaError::SequenceOpFailed("memory handle is null".into()));
+        }
+        // SAFETY: `mem` is the non-null memory of the live context and `seq_id` was validated against n_seq_max.
+        let pos = unsafe { ffi::llama_memory_seq_pos_min(mem, seq_id) };
+        Ok((pos >= 0).then_some(pos))
     }
 
     pub fn state_seq_save_file(

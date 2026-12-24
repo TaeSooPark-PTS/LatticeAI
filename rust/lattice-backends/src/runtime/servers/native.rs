@@ -1,19 +1,16 @@
-use lattice_harness_api::model_kv::{KvBackend, KvSequence};
-use lattice_harness_api::BoxFuture;
-
-use crate::runtime::{remote::ChatTurn, RuntimeError};
-use lattice_harness_api::model::{
-    Constraint, GenerationRequest, GenerationResponse, SamplingParams, StopReason, TokenUsage,
-};
-use lattice_ipc_proto::engine::{EngineConstraint, EngineStopReason};
+mod parity;
+mod pool;
+mod sequence;
 
 use super::*;
 use lattice_base::resource::{ConsumerClass, MemoryConsumer, MemoryLedger, PressureLevel};
 use lattice_harness_api::{HarnessError, HarnessResult};
 use lattice_ipc_proto::engine::{
-    EngineClient, EngineCommand as Cmd, EngineReply as Reply, ENGINE_MODEL_ENV, ENGINE_SOCKET_ENV,
-    ENGINE_TOKEN_ENV,
+    EngineClient, EngineCommand as Cmd, EngineReply as Reply, ENGINE_KV_TOKEN_BYTES_ENV,
+    ENGINE_MODEL_ENV, ENGINE_SOCKET_ENV, ENGINE_TOKEN_ENV,
 };
+use lattice_model_manifest::{inspect_artifact, KvDtype, SwaCells};
+use pool::{Held, Lease, Pool};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot};
@@ -47,6 +44,18 @@ struct Session {
     _dir: tempfile::TempDir,
     kv: Arc<Resident>,
     experts: Arc<Resident>,
+    swa_window: u32,
+}
+
+/// Tokens the engine evaluates at once, which a sliding window has to hold on top of itself.
+const UBATCH: u32 = 512;
+
+/// Bytes one token takes in the cache the engine sets up for this model.
+fn token_bytes(model: &Path, context: u32) -> Option<u64> {
+    let arch = inspect_artifact(model, "").ok()?.arch;
+    let window = SwaCells::Window { ubatch: UBATCH };
+    let bytes = arch.kv_bytes(context, KvDtype::F16, KvDtype::F16, window);
+    (bytes > 0).then(|| bytes.div_ceil(u64::from(context)))
 }
 
 fn ipc(error: impl ToString) -> HarnessError {
@@ -68,7 +77,11 @@ impl Session {
             .map_err(ipc)?;
         let socket = dir.path().join("engine.sock");
         let token = random_key().map_err(ipc)?;
-        let mut child = Command::new(binary)
+        let mut command = Command::new(binary);
+        if let Some(bytes) = token_bytes(model, limits.context) {
+            command.env(ENGINE_KV_TOKEN_BYTES_ENV, bytes.to_string());
+        }
+        let mut child = command
             .env(ENGINE_TOKEN_ENV, &token)
             .env(ENGINE_SOCKET_ENV, &socket)
             .env(ENGINE_MODEL_ENV, model)
@@ -124,6 +137,7 @@ impl Session {
             _dir: dir,
             kv: register(ConsumerClass::KvCache),
             experts: register(ConsumerClass::ExpertCache),
+            swa_window: 0,
         };
         session.refresh().await?;
         Ok(session)
@@ -133,6 +147,7 @@ impl Session {
         let Reply::Memory(report) = self.client.call(Cmd::MemoryReport).await? else {
             return Err(ipc("invalid engine memory report"));
         };
+        self.swa_window = report.swa_window;
         self.kv.1.store(report.kv_bytes, Ordering::Release);
         self.experts
             .1
@@ -170,8 +185,8 @@ type Request = (Cmd, Responder);
 
 enum Responder {
     Call(oneshot::Sender<Reply>),
-    Allocate(NativeEngine, oneshot::Sender<HarnessResult<Sequence>>),
-    Cleanup,
+    Allocate(Lease, oneshot::Sender<HarnessResult<(Held, usize)>>),
+    Cleanup(Arc<Pool>, usize),
 }
 
 impl Responder {
@@ -180,22 +195,19 @@ impl Responder {
             Self::Call(tx) => {
                 let _ = tx.send(reply);
             }
-            Self::Allocate(engine, tx) => {
+            Self::Allocate(lease, tx) => {
                 let result = match reply {
                     Reply::SeqCreated { seq_id, len } | Reply::StateRestored { seq_id, len } => {
-                        Ok(Sequence {
-                            engine,
-                            id: seq_id,
-                            prompt_len: len,
-                            cached: false,
-                        })
+                        Ok((lease.hold(seq_id), len))
                     }
                     Reply::Error { message } => Err(ipc(message)),
                     _ => Err(ipc("expected sequence")),
                 };
                 let _ = tx.send(result);
             }
-            Self::Cleanup => {}
+            Self::Cleanup(pool, slot) => {
+                pool.free(slot, matches!(reply, Reply::Deleted { .. }));
+            }
         }
     }
 }
@@ -225,6 +237,7 @@ pub struct NativeEngine {
     requests: mpsc::Sender<Request>,
     worker: tokio::task::AbortHandle,
     limits: Limits,
+    pool: Arc<Pool>,
 }
 impl PartialEq for NativeEngine {
     fn eq(&self, other: &Self) -> bool {
@@ -274,6 +287,7 @@ impl ServerManager {
         binary: &Path,
         model: &Path,
         ledger: Option<&MemoryLedger>,
+        ram_gb: f64,
         env: EnvLookup<'_>,
     ) -> HarnessResult<NativeEngine> {
         let limits = Limits::read(env);
@@ -286,6 +300,7 @@ impl ServerManager {
         )
         .await
         .map_err(|_| ipc("native engine readiness timeout"))??;
+        let pool = Pool::new(limits, model, session.swa_window, ram_gb);
         let (tx, rx) = mpsc::channel(32);
         let worker = lattice_base::resource::tasks::spawn_service(
             "engine.session",
@@ -296,183 +311,7 @@ impl ServerManager {
             requests: tx,
             worker: worker.abort_handle(),
             limits,
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests;
-
-struct Sequence {
-    engine: NativeEngine,
-    id: u64,
-    prompt_len: usize,
-    cached: bool,
-}
-
-impl Drop for Sequence {
-    fn drop(&mut self) {
-        let delete = (Cmd::DeleteSeq { seq_id: self.id }, Responder::Cleanup);
-        if let Err(mpsc::error::TrySendError::Full(cmd)) = self.engine.requests.try_send(delete) {
-            let tx = self.engine.requests.clone();
-            lattice_base::resource::tasks::spawn(
-                "engine.delete",
-                lattice_base::resource::WorkClass::Background,
-                async move {
-                    let _ = tx.send(cmd).await;
-                },
-            );
-        }
-    }
-}
-
-fn prompt(turn: &ChatTurn) -> String {
-    let mut text = String::new();
-    let mut push =
-        |role: &str, body: &str| text.push_str(&format!("<|im_start|>{role}\n{body}<|im_end|>\n"));
-    if turn.messages.is_empty() {
-        if !turn.system.is_empty() {
-            push("system", &turn.system);
-        }
-        push("user", &turn.message);
-    } else {
-        for msg in &turn.messages {
-            push(&msg.role, &msg.content);
-        }
-    }
-    text.push_str("<|im_start|>assistant\n");
-    text.push_str(turn.prefix.as_deref().unwrap_or_default());
-    text
-}
-
-impl NativeEngine {
-    async fn create(&self, text: String) -> HarnessResult<Sequence> {
-        let Reply::Tokenized { tokens } = self
-            .call(Cmd::Tokenize {
-                text,
-                add_special: true,
-                parse_special: true,
-            })
-            .await?
-        else {
-            return Err(ipc("expected tokens"));
-        };
-        self.sequence(Cmd::CreateSeq { tokens }).await
-    }
-    async fn sequence(&self, cmd: Cmd) -> HarnessResult<Sequence> {
-        let (tx, rx) = oneshot::channel();
-        self.requests
-            .send((cmd, Responder::Allocate(self.clone(), tx)))
-            .await
-            .map_err(|_| ipc("engine unavailable"))?;
-        rx.await.map_err(|_| ipc("engine disconnected"))?
-    }
-    pub(crate) async fn complete(&self, turn: ChatTurn) -> Result<String, RuntimeError> {
-        let mut request = GenerationRequest::new(
-            lattice_harness_api::ids::ModelId::new("lattice-engine"),
-            vec![],
-        );
-        request.sampling = turn.sampling.clone().unwrap_or_else(|| SamplingParams {
-            temperature: turn.temperature as f32,
-            ..Default::default()
-        });
-        request.sampling.max_tokens = turn.max_tokens;
-        request.sampling.stop = turn.stop.clone();
-        async { self.create(prompt(&turn)).await?.generate(request).await }
-            .await
-            .map(|resp| resp.text)
-            .map_err(crate::runtime::delegate::decode_error)
-    }
-    async fn prepare(&self, req: &GenerationRequest) -> HarnessResult<Sequence> {
-        if !req.tools.is_empty()
-            || req
-                .messages
-                .iter()
-                .flat_map(|m| &m.parts)
-                .any(|p| matches!(p, lattice_harness_api::model::ContentPart::Image { .. }))
-        {
-            return Err(HarnessError::invalid(
-                "native engine requires text messages",
-            ));
-        }
-        self.create(prompt(&crate::runtime::gateway_wire::chat_turn(req)))
-            .await
-    }
-    pub(crate) async fn generate(
-        &self,
-        req: GenerationRequest,
-    ) -> HarnessResult<GenerationResponse> {
-        self.prepare(&req).await?.generate(req).await
-    }
-}
-
-impl Sequence {
-    async fn generate(&self, req: GenerationRequest) -> HarnessResult<GenerationResponse> {
-        let start = Instant::now();
-        let constraint = match req.constraint {
-            Constraint::None => None,
-            Constraint::JsonSchema { schema } => Some(EngineConstraint::JsonSchema { schema }),
-            Constraint::Gbnf { grammar } => Some(EngineConstraint::Gbnf { grammar }),
-            Constraint::Regex { .. } => {
-                return Err(HarnessError::invalid("native regex constraint unsupported"))
-            }
-        };
-        let remaining = self
-            .engine
-            .context_window()
-            .saturating_sub(self.prompt_len as u32);
-        if remaining == 0 {
-            return Err(HarnessError::invalid(
-                "native prompt exceeds sequence context",
-            ));
-        }
-        let cmd = Cmd::Generate {
-            seq_id: self.id,
-            max_tokens: req.sampling.max_tokens.min(remaining),
-            stop: req.sampling.stop.clone(),
-            sampling: req.sampling,
-            constraint,
-        };
-        let reply =
-            tokio::time::timeout(Duration::from_millis(req.timeout_ms), self.engine.call(cmd))
-                .await
-                .map_err(|_| HarnessError::Timeout {
-                    operation: "lattice-engine".into(),
-                    millis: req.timeout_ms,
-                })??;
-        let Reply::Generated {
-            seq_id,
-            tokens,
-            text,
-            stop_reason,
-            ..
-        } = reply
-        else {
-            return Err(ipc("expected generated text"));
-        };
-        if seq_id != self.id {
-            return Err(ipc("wrong generation sequence"));
-        }
-        Ok(GenerationResponse {
-            model: req.model,
-            text,
-            tool_calls: vec![],
-            stop_reason: match stop_reason {
-                EngineStopReason::MaxTokens => StopReason::MaxTokens,
-                EngineStopReason::StopSequence => StopReason::StopSequence,
-                _ => StopReason::EndTurn,
-            },
-            usage: TokenUsage {
-                input: self.prompt_len as u64,
-                output: tokens.len() as u64,
-                cache_read: if self.cached {
-                    self.prompt_len as u64
-                } else {
-                    0
-                },
-                ..Default::default()
-            },
-            latency_ms: start.elapsed().as_millis() as u64,
+            pool: Arc::new(pool),
         })
     }
 }
@@ -498,79 +337,5 @@ impl ServerManager {
     }
 }
 
-impl KvBackend for NativeEngine {
-    fn supports_fork(&self) -> bool {
-        self.limits.slots > 1
-    }
-    fn create<'a>(
-        &'a self,
-        request: &'a GenerationRequest,
-    ) -> BoxFuture<'a, HarnessResult<Box<dyn KvSequence>>> {
-        Box::pin(async move { Ok(Box::new(self.prepare(request).await?) as Box<dyn KvSequence>) })
-    }
-    fn restore(&self, path: PathBuf) -> BoxFuture<'_, HarnessResult<Box<dyn KvSequence>>> {
-        Box::pin(async move {
-            Ok(
-                Box::new(self.sequence(Cmd::RestoreSeqState { path }).await?)
-                    as Box<dyn KvSequence>,
-            )
-        })
-    }
-}
-impl KvSequence for Sequence {
-    fn prompt_len(&self) -> usize {
-        self.prompt_len
-    }
-    fn fork(&self) -> BoxFuture<'_, HarnessResult<Box<dyn KvSequence>>> {
-        Box::pin(async move {
-            let mut fork = self
-                .engine
-                .sequence(Cmd::ForkSeq {
-                    source_seq: self.id,
-                })
-                .await?;
-            fork.cached = true;
-            Ok(Box::new(fork) as Box<dyn KvSequence>)
-        })
-    }
-    fn rewind(&mut self, new_len: usize) -> BoxFuture<'_, HarnessResult<()>> {
-        Box::pin(async move {
-            match self
-                .engine
-                .call(Cmd::RewindSeq {
-                    seq_id: self.id,
-                    new_len,
-                })
-                .await?
-            {
-                Reply::SeqUpdated { seq_id, len } if seq_id == self.id && len == new_len => {
-                    self.prompt_len = len;
-                    self.cached = true;
-                    Ok(())
-                }
-                _ => Err(ipc("unexpected rewind reply")),
-            }
-        })
-    }
-    fn save(&self, path: PathBuf) -> BoxFuture<'_, HarnessResult<String>> {
-        Box::pin(async move {
-            match self
-                .engine
-                .call(Cmd::SaveSeqState {
-                    seq_id: self.id,
-                    path,
-                })
-                .await?
-            {
-                Reply::StateSaved { sha256, .. } => Ok(sha256),
-                _ => Err(ipc("unexpected save reply")),
-            }
-        })
-    }
-    fn generate(
-        &mut self,
-        request: GenerationRequest,
-    ) -> BoxFuture<'_, HarnessResult<GenerationResponse>> {
-        Box::pin(Sequence::generate(self, request))
-    }
-}
+#[cfg(test)]
+mod tests;

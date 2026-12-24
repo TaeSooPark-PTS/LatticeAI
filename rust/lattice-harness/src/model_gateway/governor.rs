@@ -1,6 +1,6 @@
 use super::*;
 use lattice_auth::TrustLabel;
-use lattice_base::runtime::epoch::{self, CacheEpoch};
+use lattice_base::runtime::epoch::{self, ScopedKey};
 use lattice_harness_api::model::{ContentPart, ModelLocality};
 
 /// The least trusted text that may be put in a prompt cache ahead of the request that needs it.
@@ -59,9 +59,9 @@ impl InferenceGovernor {
     }
 
     /// The backend cache key for a prompt, unique to its workspace, principal, session,
-    /// policy epoch and graph lineage.
+    /// workspace epoch, policy epoch and graph lineage.
     pub fn scoped_cache_key(ctx: &ExecContext, cache_key: &str) -> String {
-        scoped_key(ctx, cache_key, &epoch::current())
+        scoped_key(ctx, cache_key).to_string()
     }
 
     /// Fills the backend's cache for a prefix under the key its generation will use.
@@ -172,21 +172,11 @@ pub(super) struct GovernedBackend<'a> {
     pub governor: &'a InferenceGovernor,
 }
 
-fn scoped_key(ctx: &ExecContext, cache_key: &str, epoch: &CacheEpoch) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
-    for field in [
-        ctx.principal().subject.as_str(),
-        ctx.workspace().workspace_id.as_str(),
-        ctx.ids().session_id.as_str(),
-        cache_key,
-    ] {
-        hash.update((field.len() as u64).to_le_bytes());
-        hash.update(field.as_bytes());
-    }
-    hash.update(epoch.policy.to_le_bytes());
-    hash.update(epoch.lineage);
-    lattice_base::runtime::hex_lower(&hash.finalize())
+fn scoped_key(ctx: &ExecContext, cache_key: &str) -> ScopedKey {
+    ScopedKey::new(
+        &ctx.workspace().workspace_id,
+        &[&ctx.principal().subject, &ctx.ids().session_id, cache_key],
+    )
 }
 
 impl GovernedBackend<'_> {
@@ -326,15 +316,6 @@ mod tests {
         assert_ne!(keys(&context("alice", "ws-2")).await.0, prewarmed);
         assert_ne!(keys(&context("bob", "ws-1")).await.0, prewarmed);
         assert_ne!(keys(&context("alicews", "-1")).await.0, prewarmed);
-    }
-
-    #[test]
-    fn a_policy_change_or_a_restored_graph_retires_every_cached_prompt() {
-        let ctx = context("alice", "ws-1");
-        let at = |policy, lineage| scoped_key(&ctx, "prefix", &CacheEpoch { policy, lineage });
-        assert_eq!(at(1, [1; 16]), at(1, [1; 16]));
-        assert_ne!(at(1, [1; 16]), at(2, [1; 16]));
-        assert_ne!(at(1, [1; 16]), at(1, [2; 16]));
     }
 
     #[tokio::test]

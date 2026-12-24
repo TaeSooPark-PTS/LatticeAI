@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lattice_base::chat_layout::{HistoryMessage, HistoryRole};
+use lattice_base::resource::kv::ServerSlots;
 use lattice_egress::llm_http::{Completion, LlmHttp, TransportError};
 use lattice_harness_api::ids::ModelId;
 use lattice_harness_api::model::{
@@ -12,7 +13,7 @@ use lattice_harness_api::model::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 use super::stream::StreamSignal;
-use super::{max_tokens_of, ChatRoute};
+use super::{max_tokens_of, on_slot, ChatRoute};
 
 pub(super) const BACKEND_LABEL: &str = "llm_http";
 
@@ -94,6 +95,7 @@ fn backend_error(error: TransportError) -> HarnessError {
 
 pub(super) struct LlmHttpBackend {
     transport: LlmHttp,
+    slots: Option<ServerSlots>,
     profile: ModelCapabilityProfile,
     wire: WireTurn,
     signal: Arc<StreamSignal>,
@@ -103,6 +105,7 @@ impl LlmHttpBackend {
     pub(super) fn new(route: ChatRoute, wire: WireTurn, signal: Arc<StreamSignal>) -> Self {
         Self {
             transport: route.transport,
+            slots: route.slots,
             profile: ModelCapabilityProfile {
                 model_id: ModelId::new(wire.model.clone()),
                 backend: route.engine,
@@ -147,14 +150,18 @@ impl LlmHttpBackend {
             temperature: self.wire.temperature(request.sampling.temperature),
             image_data: self.wire.image_data.as_deref(),
         };
+        let mut lease = match &self.slots {
+            Some(slots) => Some(slots.lease(&request.cache_key).await),
+            None => None,
+        };
+        let transport = on_slot(self.transport.clone(), lease.as_ref());
         let mut stop_reason = StopReason::EndTurn;
         let text = match sink {
             Some(sink) => {
-                let mut stream = self
-                    .transport
-                    .stream(completion)
-                    .await
-                    .map_err(backend_error)?;
+                let mut stream = transport.stream(completion).await.map_err(backend_error)?;
+                if let Some(lease) = &mut lease {
+                    lease.accepted();
+                }
                 self.signal.connect();
                 let mut text = String::new();
                 while let Some(piece) = stream.next_text().await.map_err(backend_error)? {
@@ -167,11 +174,13 @@ impl LlmHttpBackend {
                 text
             }
             None => {
-                let text = self
-                    .transport
+                let text = transport
                     .complete(completion)
                     .await
                     .map_err(backend_error)?;
+                if let Some(lease) = &mut lease {
+                    lease.accepted();
+                }
                 self.signal.connect();
                 text
             }

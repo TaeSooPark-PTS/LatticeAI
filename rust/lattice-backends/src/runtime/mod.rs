@@ -82,6 +82,15 @@ pub struct RuntimeConfig {
     pub user_keys: Option<UserKeys>,
 }
 
+/// Whose request it is. A cached prompt is only ever continued for the same person in the same
+/// workspace, so a request that doesn't say starts from nothing.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Asker {
+    pub workspace: String,
+    #[serde(default)]
+    pub person: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generation {
     pub model_id: Option<String>,
@@ -97,6 +106,7 @@ pub struct Generation {
     pub document: bool,
     pub sampling: Option<SamplingParams>,
     pub context_in_turn: bool,
+    pub asker: Option<Asker>,
 }
 
 impl Generation {
@@ -115,6 +125,7 @@ impl Generation {
             document: false,
             sampling: None,
             context_in_turn: false,
+            asker: None,
         }
     }
 
@@ -615,10 +626,11 @@ impl ModelRuntime {
                 LoadedModel::Remote {
                     model, endpoint, ..
                 } => {
-                    let text =
-                        remote::complete(&self.client, &endpoint, &model, &Self::turn(request))
-                            .await
-                            .map_err(|detail| RuntimeError::new(500, detail))?;
+                    let lease = self.slot(&endpoint, "").await;
+                    let turn = Self::turn(request);
+                    let text = remote::complete(&self.client, &endpoint, &model, &turn, lease)
+                        .await
+                        .map_err(|detail| RuntimeError::new(500, detail))?;
                     apply_stop_strings(&text, &stops)
                 }
                 LoadedModel::Mlx { model_id, .. } => {
@@ -702,7 +714,8 @@ impl ModelRuntime {
                         stop: Vec::new(),
                         ..Self::turn(request)
                     };
-                    remote::stream(&self.client, &endpoint, &model, &turn, &mut forward)
+                    let lease = self.slot(&endpoint, "").await;
+                    remote::stream(&self.client, &endpoint, &model, &turn, lease, &mut forward)
                         .await
                         .map_err(|detail| RuntimeError::new(500, detail))
                 }

@@ -408,3 +408,37 @@ fn engines_follow_the_configured_provider() {
     assert!(!format!("{route:?}").contains("sekrit"));
     assert!(format!("{:?}", inference()).contains("ChatInference"));
 }
+
+#[tokio::test]
+async fn chat_turns_name_the_slot_that_their_own_scope_filled() {
+    use lattice_base::resource::kv::{EngineIdentity, ServerSlots, SlotState};
+
+    let (base, seen) = recording_server(Reply::Sse(vec!["ok".into()])).await;
+    let slots = ServerSlots::new(EngineIdentity::new("m", "t", "c", "f16"), 2);
+    let gate = inference();
+    let completion = completions(&[])[0];
+    for who in ["ann@example.com", "ann@example.com", "bob@example.com"] {
+        let route = ChatRoute::local(transport(&base, Provider::OpenAi), "llamacpp")
+            .with_slots(Some(slots.clone()));
+        let caller = ChatCaller::new(Some(who), Some("chat-slots"));
+        let mut stream = gate
+            .open(route, completion, TaskClass::Chat, &caller)
+            .await
+            .unwrap();
+        while stream.next_text().await.unwrap().is_some() {}
+        while slots.count(SlotState::InFlight) > 0 {
+            tokio::task::yield_now().await;
+        }
+    }
+    let used: Vec<serde_json::Value> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, body)| serde_json::from_str(body).unwrap())
+        .collect();
+    assert_eq!(used[0]["cache_prompt"], false);
+    assert_eq!(used[1]["cache_prompt"], true);
+    assert_eq!(used[1]["id_slot"], used[0]["id_slot"]);
+    assert_eq!(used[2]["cache_prompt"], false);
+    assert_ne!(used[2]["id_slot"], used[0]["id_slot"]);
+}

@@ -460,6 +460,7 @@ fn knowledge_router_with_files(
             if let Some(base_url) = published.get(url_key) {
                 return Some(lattice_chat::LocalEndpoint {
                     provider: provider.to_string(),
+                    slots: published.slots(&base_url),
                     base_url,
                     api_key: published.get(key_var).unwrap_or_default(),
                     model: clean_model(prefix),

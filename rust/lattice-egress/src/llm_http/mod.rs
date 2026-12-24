@@ -111,6 +111,7 @@ pub struct LlmHttp {
     key: String,
     headers: Duration,
     idle: Duration,
+    slot: Option<(u32, bool)>,
 }
 
 impl LlmHttp {
@@ -127,12 +128,20 @@ impl LlmHttp {
             key: key.into(),
             headers: crate::worker::DEFAULT_TIMEOUT,
             idle: crate::worker::DEFAULT_TIMEOUT,
+            slot: None,
         })
     }
 
     pub fn with_deadlines(mut self, headers: Duration, idle: Duration) -> Self {
         self.headers = headers;
         self.idle = idle;
+        self
+    }
+
+    /// Names the slot of a local model server that is to answer, and whether the server may
+    /// continue the prompt that the slot already holds.
+    pub fn with_slot(mut self, id: u32, continues: bool) -> Self {
+        self.slot = Some((id, continues));
         self
     }
 
@@ -180,11 +189,15 @@ impl LlmHttp {
         if completion.model.trim().is_empty() {
             return Err(TransportError::Model);
         }
-        let (url, body) = match self.provider {
+        let (url, mut body) = match self.provider {
             Provider::OpenAi => openai::prepare(&self.endpoint, completion, streaming)?,
             Provider::Anthropic => anthropic::prepare(&self.endpoint, completion, streaming)?,
             Provider::Gemini => gemini::prepare(&self.endpoint, completion, streaming)?,
         };
+        if let (Provider::OpenAi, Some((id, continues))) = (self.provider, self.slot) {
+            body["id_slot"] = id.into();
+            body["cache_prompt"] = continues.into();
+        }
         let mut request = self
             .client
             .post(url)

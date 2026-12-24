@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use lattice_engine::ffi_backend::{NativeLlamaEngine, NativeLlamaSession};
 use lattice_engine::sidecar::{serve_stream, serve_stream_with_native};
 use lattice_engine::sys::{LlamaContextConfig, LlamaModelConfig};
+use lattice_ipc_proto::engine::ENGINE_KV_TOKEN_BYTES_ENV;
 
 #[tokio::main]
 async fn main() {
@@ -57,6 +58,10 @@ async fn main() {
             .and_then(|v| v.parse::<i32>().ok())
             .unwrap_or(0)
             == 0;
+        let bytes_per_token = env::var(ENGINE_KV_TOKEN_BYTES_ENV)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1024);
         match tokio::net::UnixListener::bind(&path) {
             Ok(listener) => {
                 use std::os::unix::fs::PermissionsExt;
@@ -80,7 +85,7 @@ async fn main() {
                             let _ = serve_stream_with_native(
                                 stream,
                                 token.clone(),
-                                1024,
+                                bytes_per_token,
                                 model,
                                 session,
                                 n_seq_max,
@@ -92,7 +97,7 @@ async fn main() {
                             continue;
                         }
                     }
-                    let _ = serve_stream(stream, token.clone(), 1024).await;
+                    let _ = serve_stream(stream, token.clone(), bytes_per_token).await;
                     if env::var_os("LATTICEAI_ENGINE_SINGLE_CLIENT").is_some() {
                         break;
                     }
