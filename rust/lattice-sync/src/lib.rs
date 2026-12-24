@@ -23,7 +23,7 @@ pub fn verify(peer: Id, msg: &[u8], sig: &Signature) -> Result<()> {
         .and_then(|k| k.verify_strict(msg, sig))
         .map_err(|_| Error::Invalid)
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Peers {
     trusted: BTreeSet<Id>,
     revoked: BTreeSet<Id>,
@@ -104,3 +104,71 @@ pub mod m153;
 pub mod m154;
 pub mod m158;
 pub mod transport;
+
+mod disk;
+pub fn qr(id: Id) -> String {
+    format!("lattice:pair:v1:{}", hex_id(id))
+}
+fn hex_id(id: Id) -> String {
+    use std::fmt::Write;
+    id.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+pub fn parse_qr(s: &str) -> Result<Id> {
+    let hex = s
+        .strip_prefix("lattice:pair:v1:")
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or(Error::Invalid)?;
+    let mut id = [0; 32];
+    for (i, b) in id.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).map_err(|_| Error::Invalid)?
+    }
+    VerifyingKey::from_bytes(&id).map_err(|_| Error::Invalid)?;
+    Ok(id)
+}
+impl Peers {
+    pub fn save(&self, path: &std::path::Path) -> Result<()> {
+        disk::save(path, self)
+    }
+    pub fn load(path: &std::path::Path) -> Result<Self> {
+        let peers: Self = disk::load(path)?;
+        if !peers.trusted.is_disjoint(&peers.revoked) {
+            return Err(Error::Invalid);
+        }
+        Ok(peers)
+    }
+}
+#[test]
+fn restore_trust() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("trust");
+    let id = ed25519_dalek::SigningKey::from_bytes(&[1; 32])
+        .verifying_key()
+        .to_bytes();
+    assert_eq!(parse_qr(&qr(id)), Ok(id));
+    let mut peers = Peers::default();
+    peers.trusted.insert(id);
+    peers.save(&p).unwrap();
+    let mut peers = Peers::load(&p).unwrap();
+    peers.authorize(id).unwrap();
+    peers.revoke(id);
+    peers.save(&p).unwrap();
+    assert!(Peers::load(&p).unwrap().revoked.contains(&id));
+}
+
+pub struct KeyHandle<F> {
+    pub id: Id,
+    pub signer: F,
+}
+impl<F: Fn(&[u8]) -> Result<Signature>> HardwareKey for KeyHandle<F> {
+    fn public(&self) -> Id {
+        self.id
+    }
+    fn sign(&self, message: &[u8]) -> Result<Signature> {
+        let sig = (self.signer)(message)?;
+        verify(self.id, message, &sig)?;
+        Ok(sig)
+    }
+}
