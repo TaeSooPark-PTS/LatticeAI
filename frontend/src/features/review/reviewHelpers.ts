@@ -56,6 +56,7 @@ const REVIEW_SOURCE_LABEL_KEYS: Record<string, string> = {
   kg_change_digest: "review.source.kg_change_digest",
   chat_followup: "review.source.chat_followup",
   agent_followup: "review.source.agent_followup",
+  device_sync: "review.source.device_sync",
   change_proposal: "review.source.change_proposal",
 };
 

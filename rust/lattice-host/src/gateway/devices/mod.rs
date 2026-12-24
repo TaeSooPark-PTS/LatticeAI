@@ -152,15 +152,14 @@ impl Failure {
 
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
-        let (status, code) = match error {
-            Error::Denied => (StatusCode::FORBIDDEN, "denied"),
-            Error::Invalid => (StatusCode::BAD_REQUEST, "invalid"),
-            Error::Conflict => (StatusCode::CONFLICT, "conflict"),
-            Error::Replay => (StatusCode::CONFLICT, "used"),
-            Error::Unreachable => (StatusCode::BAD_GATEWAY, "unreachable"),
-            Error::Storage => (StatusCode::INTERNAL_SERVER_ERROR, "storage"),
+        let status = match error {
+            Error::Denied => StatusCode::FORBIDDEN,
+            Error::Invalid => StatusCode::BAD_REQUEST,
+            Error::Conflict | Error::Replay => StatusCode::CONFLICT,
+            Error::Unreachable => StatusCode::BAD_GATEWAY,
+            Error::Storage => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        Self::new(status, code, service::told(error))
+        Self::new(status, service::code(error), service::told(error))
     }
 }
 

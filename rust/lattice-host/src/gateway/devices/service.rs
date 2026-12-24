@@ -64,7 +64,7 @@ pub struct LastRound {
     pub relayed: bool,
     pub sent: usize,
     pub received: usize,
-    pub error: Option<String>,
+    pub error: Option<&'static str>,
 }
 
 /// When a device is due again.
@@ -111,6 +111,18 @@ pub struct Devices {
 
 pub(super) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(|held| held.into_inner())
+}
+
+/// A short word for a failure that a screen can translate.
+pub fn code(error: Error) -> &'static str {
+    match error {
+        Error::Unreachable => "unreachable",
+        Error::Denied => "denied",
+        Error::Invalid => "invalid",
+        Error::Conflict => "conflict",
+        Error::Replay => "used",
+        Error::Storage => "storage",
+    }
 }
 
 /// What the owner reads when something did not work.
@@ -459,7 +471,7 @@ impl Devices {
             relayed,
             sent: report.sent,
             received: report.received,
-            error: done.err().map(told),
+            error: done.err().map(code),
         };
         held(&self.rounds).insert(id, last);
         self.rest(id, ok);
