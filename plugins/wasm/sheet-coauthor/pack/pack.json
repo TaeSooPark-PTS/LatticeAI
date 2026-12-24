@@ -45,6 +45,9 @@
           },
           "document": {
             "type": "string"
+          },
+          "cells": {
+            "type": "object"
           }
         },
         "required": [
@@ -103,6 +106,9 @@
           },
           "document": {
             "type": "string"
+          },
+          "cells": {
+            "type": "object"
           }
         },
         "required": [

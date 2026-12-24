@@ -2,7 +2,11 @@
   "action": "draft",
   "input": {
     "instruction": "C열에 합계 넣어줘",
-    "revision": 1
+    "revision": 1,
+    "cells": {
+      "C1": 1,
+      "C100": 2
+    }
   },
   "expect": {
     "output": {

@@ -1,0 +1,22 @@
+{
+  "action": "draft",
+  "input": {
+    "instruction": "C열에 합계 넣어줘",
+    "revision": 1,
+    "cells": {
+      "C8": 1,
+      "C208": 3,
+      "B300": 5,
+      "C400": ""
+    }
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "target": "C209",
+        "value": "=SUM(C8:C208)",
+        "revision": 1
+      }
+    }
+  }
+}

@@ -32,7 +32,7 @@ impl Pack for SheetCoauthor {
             let mut result = vec![];
             let mut warnings = vec![];
             for (index, s) in instructions.iter().enumerate() {
-                let line = expand(s);
+                let line = expand(s, &request.input["cells"]);
                 if let Some(p) = lib::propose(&line, revision, audit)
                     .filter(|p| seen.insert(p.target.to_ascii_uppercase()))
                 {
@@ -60,7 +60,7 @@ impl Pack for SheetCoauthor {
             revision,
         } = input(request)?;
         let invalid = || PackError::invalid("invalid sheet-coauthor input");
-        let instruction = expand(&instruction);
+        let instruction = expand(&instruction, &request.input["cells"]);
         let p = lib::propose(&instruction, revision, audit).ok_or_else(invalid)?;
         proposal(
             request,
@@ -70,13 +70,24 @@ impl Pack for SheetCoauthor {
     }
 }
 
-fn expand(s: &str) -> String {
+fn expand(s: &str, cells: &serde_json::Value) -> String {
     if let Some(col) = s
         .trim()
         .strip_suffix("열에 합계 넣어줘")
-        .filter(|c| c.len() == 1 && c.bytes().all(|b| b.is_ascii_uppercase()))
+        .filter(|c| (1..=3).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_uppercase()))
     {
-        return format!("수식 {col}101 =SUM({col}1:{col}100)");
+        let mut rows = cells
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, v)| !v.is_null() && v.as_str() != Some(""))
+            .filter_map(|(k, _)| k.strip_prefix(col)?.parse::<u32>().ok())
+            .filter(|r| (1..=1048576).contains(r));
+        if let Some(row) = rows.next() {
+            let (first, last) = rows.fold((row, row), |(a, b), n| (a.min(n), b.max(n)));
+            return format!("수식 {col}{} =SUM({col}{first}:{col}{last})", last + 1);
+        }
+        return String::new();
     }
     s.to_owned()
 }
