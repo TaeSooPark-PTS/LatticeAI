@@ -13,7 +13,7 @@
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 33 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. The unreleased 16.1.0 line moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
+The Rust workspace contains 39 crates across six enforced layers with explicit ownership ([`docs/CRATE_MAP.md`](CRATE_MAP.md)): `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `POST /models/fit`, DFlash-2, and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes. Every backend route and SSE event has a live Web Studio consumer, and every frontend request matches an OpenAPI-pinned backend contract. The unreleased 16.1.0 line moves the Brain store to `KG_DB_FORMAT_VERSION = 5` and takes a verified copy before upgrading a 16.0.0 store. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
 ## Quote comparison and access boundaries
 

@@ -20,7 +20,7 @@ from .files import FOLDER, Files, children
 from .world import ABSENT, ALWAYS, Held, Unavailable, World
 
 VERSION = "1"
-DYNAMIC = frozenset("globals eval exec vars locals dir".split())
+DYNAMIC = frozenset(["globals", "eval", "exec", "vars", "locals", "dir"])
 UNKNOWN = "?"
 CELL_NAME = re.compile(r"<cell ([0-9a-f]{16})>")
 
@@ -54,7 +54,9 @@ class Notebook:
         self.cells = [Cell(at, source) for at, source in enumerate(job["cells"])]
         study(self.cells)
         self.traces = job["traces"]
-        self.world = World(job["work"], job["blobs"], os.path.join(self.out, "blobs"), job["seed"])
+        self.world = World(
+            job["work"], job["blobs"], os.path.join(self.out, "blobs"), job["seed"]
+        )
         self.world.files = self.files = Files(job["work"])
         self.later = []
         later = set()
@@ -63,14 +65,20 @@ class Notebook:
             later |= cell.uses
         self.later.reverse()
         self.whole = bool(later & DYNAMIC)
-        self.world.state["<environment>"] = Held(self.environment["hash"], "environment")
+        self.world.state["<environment>"] = Held(
+            self.environment["hash"], "environment"
+        )
         self.world.note_hidden({}, {})
         for name, path in self.files.walk().items():
             if path is None:
                 self.world.state["file:" + name] = Held(FOLDER, "folder")
                 continue
             with open(path, "rb") as file:
-                found = hashlib.file_digest(file, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(file.read()).hexdigest()
+                found = (
+                    hashlib.file_digest(file, "sha256").hexdigest()
+                    if hasattr(hashlib, "file_digest")
+                    else hashlib.sha256(file.read()).hexdigest()
+                )
             self.files.known[name] = (self.files.mark(path), found)
             self.world.state["file:" + name] = Held(found, "file")
 
@@ -84,7 +92,9 @@ class Notebook:
         return held.seen() if held else ABSENT
 
     def differs(self, trace):
-        return [name for name, wanted in trace["reads"].items() if self.seen(name) != wanted]
+        return [
+            name for name, wanted in trace["reads"].items() if self.seen(name) != wanted
+        ]
 
     def find(self, cell):
         best = None
@@ -116,7 +126,11 @@ class Notebook:
     @staticmethod
     def writes(trace):
         return {
-            name: None if held is None else Held(held["hash"], held["kind"], held["blob"], held["mates"], held["module"])
+            name: None
+            if held is None
+            else Held(
+                held["hash"], held["kind"], held["blob"], held["mates"], held["module"]
+            )
             for name, held in trace["writes"].items()
         }
 
@@ -138,7 +152,9 @@ class Notebook:
                 only = waiting and len(waiting) == len(reasons)
                 if not only and named and reasons == [{"kind": "code", "name": None}]:
                     only = False
-                found.append({"status": "waits" if only else "stale", "reasons": reasons})
+                found.append(
+                    {"status": "waits" if only else "stale", "reasons": reasons}
+                )
                 last = self.traces.get(cell.key, ())
                 sets = set(cell.sets)
                 for trace in last:
@@ -159,16 +175,32 @@ class Notebook:
                     self.world.state[name] = held
 
     def put_files(self, writes):
-        for name, held in sorted(writes.items(), key=lambda item: (item[1] is None, item[0] if item[1] else item[0][::-1])):
+        for name, held in sorted(
+            writes.items(),
+            key=lambda item: (item[1] is None, item[0] if item[1] else item[0][::-1]),
+        ):
             if name.startswith("file:"):
-                data = None if held is None else b"" if held.kind == "folder" else self.world.load(held.blob)
+                data = (
+                    None
+                    if held is None
+                    else b""
+                    if held.kind == "folder"
+                    else self.world.load(held.blob)
+                )
                 self.files.put(name[5:], data)
 
     def compiled(self, cell, statements, show_last):
         flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
         last = None
-        if show_last and statements and isinstance(statements[-1], ast.Expr) and not cell.quiet:
-            last = compile(ast.Expression(statements[-1].value), cell.name, "eval", flags, True)
+        if (
+            show_last
+            and statements
+            and isinstance(statements[-1], ast.Expr)
+            and not cell.quiet
+        ):
+            last = compile(
+                ast.Expression(statements[-1].value), cell.name, "eval", flags, True
+            )
             statements = statements[:-1]
         return compile(ast.Module(statements, []), cell.name, "exec", flags, True), last
 
@@ -217,8 +249,14 @@ class Notebook:
             return error, outputs, spent, {}
         reads, writes, inputs = world.finish(cell.key)
         if cell.setup:
-            world.state["<modules>"] = writes["<modules>"] = Held(sha(always["<modules>"], inputs).hexdigest(), "modules")
-        foreign = any(getattr(module, "__file__", None) for name, module in list(sys.modules.items()) if name not in modules)
+            world.state["<modules>"] = writes["<modules>"] = Held(
+                sha(always["<modules>"], inputs).hexdigest(), "modules"
+            )
+        foreign = any(
+            getattr(module, "__file__", None)
+            for name, module in list(sys.modules.items())
+            if name not in modules
+        )
         read, listed, changes = files.end(world.state, foreign)
         for name in read:
             reads["file:" + name] = self.seen("file:" + name)
@@ -231,15 +269,24 @@ class Notebook:
                 writes[key] = None
             else:
                 found, data = change
-                held = Held(found, "file", world.keep(data)) if data is not None else Held(FOLDER, "folder")
+                held = (
+                    Held(found, "file", world.keep(data))
+                    if data is not None
+                    else Held(FOLDER, "folder")
+                )
                 world.state[key] = writes[key] = held
         world.note_hidden(reads, writes)
         for name, seen in always.items():
             reads.setdefault(name, seen)
-        news = sorted(name for name in set(sys.modules) - modules if self.importable(name))
+        news = sorted(
+            name for name in set(sys.modules) - modules if self.importable(name)
+        )
         trace = {
             "reads": dict(sorted(reads.items())),
-            "writes": {name: held.told() if held else None for name, held in sorted(writes.items())},
+            "writes": {
+                name: held.told() if held else None
+                for name, held in sorted(writes.items())
+            },
             "outputs": outputs,
             "modules": news,
             "ms": spent,
@@ -249,7 +296,11 @@ class Notebook:
     @staticmethod
     def importable(name):
         module = sys.modules.get(name)
-        return getattr(module, "__spec__", None) is not None and "." not in name and not name.startswith("_")
+        return (
+            getattr(module, "__spec__", None) is not None
+            and "." not in name
+            and not name.startswith("_")
+        )
 
     def bring_modules(self, trace):
         with self.world.watching(False), self.world.quiet():
@@ -305,9 +356,15 @@ class Notebook:
     @staticmethod
     def names_of(statement):
         if isinstance(statement, (ast.Import, ast.ImportFrom)):
-            return [alias.asname or alias.name.split(".")[0] for alias in statement.names]
+            return [
+                alias.asname or alias.name.split(".")[0] for alias in statement.names
+            ]
         if isinstance(statement, ast.Assign):
-            return [target.id for target in statement.targets if isinstance(target, ast.Name)]
+            return [
+                target.id
+                for target in statement.targets
+                if isinstance(target, ast.Name)
+            ]
         return [statement.name] if hasattr(statement, "name") else []
 
     def told(self, cell, status, reasons, trace, outputs, spent, error=None):
@@ -319,7 +376,9 @@ class Notebook:
         kinds = {}
         for name in reads:
             held = self.before.get(name)
-            kinds[name] = held.kind if held else "file" if name.startswith("file:") else "absent"
+            kinds[name] = (
+                held.kind if held else "file" if name.startswith("file:") else "absent"
+            )
         return {
             "index": cell.index,
             "key": cell.key,
@@ -328,11 +387,20 @@ class Notebook:
             "reads": [
                 {"name": short(name), "hash": seen, "kind": kinds[name]}
                 for name, seen in reads.items()
-                if seen != ABSENT and not name.startswith(("<", "folder:")) and name != "*"
+                if seen != ABSENT
+                and not name.startswith(("<", "folder:"))
+                and name != "*"
             ],
-            "chance": any(name in ("<random>", "<numpy.random>", "<urandom>") for name in reads),
+            "chance": any(
+                name in ("<random>", "<numpy.random>", "<urandom>") for name in reads
+            ),
             "writes": [
-                {"name": short(name), "hash": held["hash"] if held else ABSENT, "kind": held["kind"] if held else "gone", "blob": held["blob"] if held else None}
+                {
+                    "name": short(name),
+                    "hash": held["hash"] if held else ABSENT,
+                    "kind": held["kind"] if held else "gone",
+                    "blob": held["blob"] if held else None,
+                }
                 for name, held in writes.items()
                 if self.is_news(name, held)
             ],
@@ -351,17 +419,33 @@ class Notebook:
         return (before and before.hash) != (held and held["hash"])
 
     def numbered(self, found):
-        places = [cell.index + 1 for cell in self.cells if cell.key.startswith(found[1])]
+        places = [
+            cell.index + 1 for cell in self.cells if cell.key.startswith(found[1])
+        ]
         return f"<cell {places[0]}>" if places else "<cell>"
 
     def emit(self, record):
         for part in ("outputs", "error"):
-            record[part] = json.loads(CELL_NAME.sub(self.numbered, json.dumps(record[part])))
-        with open(os.path.join(self.out, "cells.jsonl"), "a", encoding="utf-8", errors="surrogatepass") as file:
+            record[part] = json.loads(
+                CELL_NAME.sub(self.numbered, json.dumps(record[part]))
+            )
+        with open(
+            os.path.join(self.out, "cells.jsonl"),
+            "a",
+            encoding="utf-8",
+            errors="surrogatepass",
+        ) as file:
             file.write(json.dumps(record) + "\n")
 
     def run(self):
-        first = next((at for at, item in enumerate(self.plan_only()) if item["status"] != "cached"), None)
+        first = next(
+            (
+                at
+                for at, item in enumerate(self.plan_only())
+                if item["status"] != "cached"
+            ),
+            None,
+        )
         self.screen = show.Screen(self.world.places)
         self.world.permanent = {
             "__name__": "__main__",
@@ -381,7 +465,11 @@ class Notebook:
                 if first is None:
                     self.world.apply(writes)
                     self.note_files(writes)
-                    self.emit(self.told(cell, "cached", [], trace, trace["outputs"], trace["ms"]))
+                    self.emit(
+                        self.told(
+                            cell, "cached", [], trace, trace["outputs"], trace["ms"]
+                        )
+                    )
                     continue
                 self.bring_modules(trace)
                 needed = self.needed(cell, writes)
@@ -390,7 +478,11 @@ class Notebook:
                         self.world.apply(writes)
                     self.note_files(writes)
                     self.put_files(writes)
-                    self.emit(self.told(cell, "cached", [], trace, trace["outputs"], trace["ms"]))
+                    self.emit(
+                        self.told(
+                            cell, "cached", [], trace, trace["outputs"], trace["ms"]
+                        )
+                    )
                     continue
                 reasons = [{"kind": "unsteady", "name": None}]
             self.starting(cell)
@@ -399,7 +491,9 @@ class Notebook:
                 error = {"name": name, "message": message, "line": None}
                 self.screen.begin()
                 self.screen.fail(name, message, [f"{name}: {message}"])
-                self.emit(self.told(cell, "failed", reasons, {}, self.screen.end(), 0, error))
+                self.emit(
+                    self.told(cell, "failed", reasons, {}, self.screen.end(), 0, error)
+                )
                 stopped = True
                 continue
             error, outputs, spent, fresh = self.execute(cell)
@@ -408,14 +502,19 @@ class Notebook:
                 stopped = True
                 continue
             if trace is not None and self.hashes(trace) == self.hashes(fresh):
-                self.emit(self.told(cell, "cached", [], fresh, trace["outputs"], trace["ms"]))
+                self.emit(
+                    self.told(cell, "cached", [], fresh, trace["outputs"], trace["ms"])
+                )
             else:
                 self.emit(self.told(cell, "ran", reasons, fresh, outputs, spent))
             gc.collect(0)
 
     @staticmethod
     def hashes(trace):
-        return {name: held["hash"] if held else None for name, held in trace["writes"].items()}
+        return {
+            name: held["hash"] if held else None
+            for name, held in trace["writes"].items()
+        }
 
     def starting(self, cell):
         with open(os.path.join(self.out, "now"), "w", encoding="utf-8") as file:
@@ -438,11 +537,21 @@ def main():
     sys.path[0] = job["work"]
     sys.dont_write_bytecode = True
     notebook = Notebook(job)
-    head = {"environment": notebook.environment, "times_tell": notebook.files.times_tell}
+    head = {
+        "environment": notebook.environment,
+        "times_tell": notebook.files.times_tell,
+    }
     if job["mode"] == "plan":
+        plan = notebook.plan()
         head["cells"] = [
-            {**item, "index": cell.index, "key": cell.key, "problem": cell.problem and list(cell.problem), "hints": cell.hints}
-            for cell, item in zip(notebook.cells, notebook.plan())
+            {
+                **plan[at],
+                "index": cell.index,
+                "key": cell.key,
+                "problem": cell.problem and list(cell.problem),
+                "hints": cell.hints,
+            }
+            for at, cell in enumerate(notebook.cells)
         ]
     with open(os.path.join(notebook.out, "head.json"), "w", encoding="utf-8") as file:
         json.dump(head, file)
@@ -452,6 +561,11 @@ def main():
         except Unavailable:
             open(os.path.join(notebook.out, "again"), "w").close()
         except BaseException:
-            with open(os.path.join(notebook.out, "broken"), "w", encoding="utf-8", errors="replace") as file:
+            with open(
+                os.path.join(notebook.out, "broken"),
+                "w",
+                encoding="utf-8",
+                errors="replace",
+            ) as file:
                 file.write(traceback.format_exc())
     os._exit(0)

@@ -4,27 +4,112 @@ import re
 import symtable
 
 HARMLESS = frozenset(
-    "IPython collections copy csv functools gc glob gzip io itertools json math os pathlib pickle"
-    " pprint random re shutil sqlite3 statistics tarfile tempfile textwrap time tqdm zipfile".split()
+    [
+        "IPython",
+        "collections",
+        "copy",
+        "csv",
+        "functools",
+        "gc",
+        "glob",
+        "gzip",
+        "io",
+        "itertools",
+        "json",
+        "math",
+        "os",
+        "pathlib",
+        "pickle",
+        "pprint",
+        "random",
+        "re",
+        "shutil",
+        "sqlite3",
+        "statistics",
+        "tarfile",
+        "tempfile",
+        "textwrap",
+        "time",
+        "tqdm",
+        "zipfile",
+    ]
 )
 LASTING = {
     "matplotlib.pyplot": frozenset(
-        "rc rcdefaults rc_context style set_cmap ion ioff switch_backend rcParams xkcd".split()
+        [
+            "rc",
+            "rcdefaults",
+            "rc_context",
+            "style",
+            "set_cmap",
+            "ion",
+            "ioff",
+            "switch_backend",
+            "rcParams",
+            "xkcd",
+        ]
     ),
-    "numpy": frozenset("seterr seterrcall set_printoptions setbufsize".split()),
+    "numpy": frozenset(["seterr", "seterrcall", "set_printoptions", "setbufsize"]),
 }
 SKIPPED = frozenset(
-    "matplotlib config load_ext reload_ext autoreload precision pylab_import_all xmode colors who whos".split()
+    [
+        "matplotlib",
+        "config",
+        "load_ext",
+        "reload_ext",
+        "autoreload",
+        "precision",
+        "pylab_import_all",
+        "xmode",
+        "colors",
+        "who",
+        "whos",
+    ]
 )
-SHOWN = {"html": "text/html", "markdown": "text/markdown", "latex": "text/latex", "svg": "image/svg+xml"}
+SHOWN = {
+    "html": "text/html",
+    "markdown": "text/markdown",
+    "latex": "text/latex",
+    "svg": "image/svg+xml",
+}
 CLOCK = frozenset(
-    "now today utcnow time time_ns perf_counter perf_counter_ns monotonic monotonic_ns uuid1"
-    " localtime gmtime ctime process_time".split()
+    [
+        "now",
+        "today",
+        "utcnow",
+        "time",
+        "time_ns",
+        "perf_counter",
+        "perf_counter_ns",
+        "monotonic",
+        "monotonic_ns",
+        "uuid1",
+        "localtime",
+        "gmtime",
+        "ctime",
+        "process_time",
+    ]
 )
-NETWORK = frozenset("requests urllib urllib3 httpx aiohttp socket http ftplib smtplib boto3 yfinance".split())
-PARALLEL = frozenset("threading multiprocessing concurrent joblib dask ray".split())
-GRAPHICS = frozenset("cupy tensorflow jax".split())
-COMPUTER = frozenset("platform psutil getpass".split())
+NETWORK = frozenset(
+    [
+        "requests",
+        "urllib",
+        "urllib3",
+        "httpx",
+        "aiohttp",
+        "socket",
+        "http",
+        "ftplib",
+        "smtplib",
+        "boto3",
+        "yfinance",
+    ]
+)
+PARALLEL = frozenset(
+    ["threading", "multiprocessing", "concurrent", "joblib", "dask", "ray"]
+)
+GRAPHICS = frozenset(["cupy", "tensorflow", "jax"])
+COMPUTER = frozenset(["platform", "psutil", "getpass"])
 SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
@@ -138,21 +223,34 @@ def lasting(node, modules):
 
 def assigned(node, modules):
     root, names = chain(node)
-    return bool(names or isinstance(node, ast.Subscript)) and root in modules and root != "os"
+    return (
+        bool(names or isinstance(node, ast.Subscript))
+        and root in modules
+        and root != "os"
+    )
 
 
 def changes_modules(nodes, modules, changers):
     for node in nodes:
         if isinstance(node, ast.Expr):
-            value = node.value.value if isinstance(node.value, ast.Await) else node.value
+            value = (
+                node.value.value if isinstance(node.value, ast.Await) else node.value
+            )
             if isinstance(value, ast.Call) and lasting(value.func, modules):
                 return True
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in changers:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in changers
+        ):
             return True
         targets = getattr(node, "targets", None) or [getattr(node, "target", None)]
-        if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
-            if any(target is not None and assigned(target, modules) for target in targets):
-                return True
+        if isinstance(
+            node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)
+        ) and any(
+            target is not None and assigned(target, modules) for target in targets
+        ):
+            return True
     return False
 
 
@@ -161,9 +259,11 @@ def bound(statement):
     for node in outer(statement):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             names.add(node.id)
-        elif isinstance(node, DEFINITIONS):
-            names.add(node.name)
-        elif isinstance(node, ast.ExceptHandler) and node.name:
+        elif (
+            isinstance(node, DEFINITIONS)
+            or isinstance(node, ast.ExceptHandler)
+            and node.name
+        ):
             names.add(node.name)
     names.update(imports_of(statement))
     return names
@@ -193,9 +293,14 @@ def globals_used(source):
         for symbol in table.get_symbols():
             if (top or symbol.is_global()) and symbol.is_referenced():
                 used.add(symbol.get_name())
-            if (top and (symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace())) or (
-                not top and symbol.is_declared_global() and symbol.is_assigned()
-            ):
+            if (
+                top
+                and (
+                    symbol.is_assigned()
+                    or symbol.is_imported()
+                    or symbol.is_namespace()
+                )
+            ) or (not top and symbol.is_declared_global() and symbol.is_assigned()):
                 set_here.add(symbol.get_name())
         for child in table.get_children():
             look(child, False)
@@ -209,7 +314,12 @@ def hints(tree, modules):
     for name, module in modules.items():
         del name
         top = module.split(".")[0]
-        for words, hint in ((NETWORK, "network"), (PARALLEL, "parallel"), (GRAPHICS, "graphics"), (COMPUTER, "computer")):
+        for words, hint in (
+            (NETWORK, "network"),
+            (PARALLEL, "parallel"),
+            (GRAPHICS, "graphics"),
+            (COMPUTER, "computer"),
+        ):
             if top in words:
                 found.add(hint)
     for node in ast.walk(tree):
@@ -225,9 +335,12 @@ def hints(tree, modules):
             elif isinstance(node.func, ast.Name):
                 if node.func.id in ("id", "hash"):
                     found.add("address")
-                elif modules.get(node.func.id, "").split(".")[0] in ("time", "datetime", "uuid"):
-                    if modules[node.func.id].rsplit(".", 1)[-1] in CLOCK:
-                        found.add("clock")
+                elif (
+                    modules.get(node.func.id, "").split(".")[0]
+                    in ("time", "datetime", "uuid")
+                    and modules[node.func.id].rsplit(".", 1)[-1] in CLOCK
+                ):
+                    found.add("clock")
         elif isinstance(node, ast.keyword) and node.arg == "n_jobs":
             found.add("parallel")
     return sorted(found)
@@ -253,7 +366,9 @@ class Cell:
                 self.problem = (type(error).__name__, str(error))
         self.quiet = source.rstrip().endswith(";")
         text = ast.dump(self.tree) if self.problem is None else source
-        self.key = hashlib.sha256(f"{self.quiet}|{text}".encode("utf-8", "surrogatepass")).hexdigest()
+        self.key = hashlib.sha256(
+            f"{self.quiet}|{text}".encode("utf-8", "surrogatepass")
+        ).hexdigest()
         self.modules = imports_of(self.tree)
         self.hints = []
         self.setup = False
@@ -267,7 +382,14 @@ class Cell:
         return f"<cell {self.key[:16]}>"
 
     def study(self, modules, changers):
-        self.hints = hints(self.tree, {name: modules[name] for name in self.uses | set(self.modules) if name in modules})
+        self.hints = hints(
+            self.tree,
+            {
+                name: modules[name]
+                for name in self.uses | set(self.modules)
+                if name in modules
+            },
+        )
         others = set()
         for statement in self.tree.body:
             lambda_only = (
@@ -278,7 +400,9 @@ class Cell:
             if changes_modules(outer(statement), modules, changers):
                 self.setup = True
                 self.echo.append(statement)
-            elif lambda_only or isinstance(statement, (ast.Import, ast.ImportFrom, *DEFINITIONS)):
+            elif lambda_only or isinstance(
+                statement, (ast.Import, ast.ImportFrom, *DEFINITIONS)
+            ):
                 self.echo.append(statement)
             else:
                 others |= bound(statement)
@@ -295,7 +419,9 @@ def study(cells):
         modules.update(cell.modules)
         for node in ast.walk(cell.tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                functions[node.name] = [part for child in node.body for part in ast.walk(child)]
+                functions[node.name] = [
+                    part for child in node.body for part in ast.walk(child)
+                ]
     changers = set()
     while True:
         more = {

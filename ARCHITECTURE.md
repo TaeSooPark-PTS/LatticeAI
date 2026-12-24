@@ -6,11 +6,11 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 Lattice AI runs a local Rust server, `lattice-host`. It serves Web Studio (including the Three.js PBR 3D Knowledge Explorer and Blender-authored `.glb` spatial assets) and handles requests from the desktop app, CLI, and extensions. A SQLite database stores the knowledge graph, spatial bookmarks and export ledgers, source metadata, and conversation state. The host runs local `llama.cpp` inference natively and can start a Python worker on loopback for optional Apple Silicon MLX compute.
 
-For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**33-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
+For every crate's layer, responsibility, direct/transitive blast radius, and verification commands, see the [**39-Crate Ownership & Change-Impact Map**](docs/CRATE_MAP.md).
 
 ## 16.0.0 implementation boundaries
 
-The Rust workspace contains 33 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
+The Rust workspace contains 39 crates across six enforced layers (`L0`–`L4` + `Dev`) with explicit ownership: `lattice-engine` owns native model execution, `lattice-backends` owns model lifecycle, `FitPlanner` (`POST /models/fit`), DFlash-2 speculative decoding (`--spec-type draft-dflash2`), and `MmprojCompatCache`, `lattice-harness` owns governed orchestration, `lattice-render::spatial::glb` owns zero-dependency binary glTF 2.0 export, `lattice-search::graph_layout` owns deterministic 3D spatial layouts and `snapshot_id` digests, `lattice-chat::pipeline::spatial` streams `event: retrieval_edges` SSE beams, and `lattice-host::gateway::spatial` serves all 12 `/api/spatial/*` routes including opt-in TOFU-pinned Blender 5.3.1 `.blend` exports inside `GovernedSandbox`. Model assets require explicit installation and SHA-256 verification. Queries never download models.
 
 The Brain store is at `KG_DB_FORMAT_VERSION = 5` (unreleased; 16.0.0 ships format 4). An older store is copied and the copy verified before it is upgraded, and it is not opened without that copy. `spatial_bookmarks` and `spatial_export_jobs` are strictly additive and trigger-free (using deterministic `graph_revision(conn)`), preserving `.latticebrain` archive restore compatibility. Stop the host and back up the complete data directory before upgrading; retain the previous installer and backup for rollback.
 
@@ -64,7 +64,7 @@ flowchart LR
 | Worker compute and engine adapters | [`latticeai/worker_app.py`](latticeai/worker_app.py) · [`lattice-backends`](rust/lattice-backends/src/runtime/) |
 | A client outside Web Studio | [Desktop shell](src-tauri/) · [VS Code](vscode-extension/) · [Browser capture](browser-extension/) |
 
-[33-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
+[39-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Rust workspace manifest](rust/Cargo.toml) · [Development guide](docs/DEVELOPMENT.md)
 
 ## Inference ownership and cancellation
 

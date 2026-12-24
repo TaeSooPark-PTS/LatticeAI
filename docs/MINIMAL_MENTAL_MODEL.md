@@ -6,7 +6,7 @@ Current release: **16.0.0 — Spatial Intelligence Studio**.
 
 ## 1. Native Rust Host, Engine, and Optional MLX Worker
 
-Start with `lattice-host` across the 33-crate Rust workspace. The Rust host serves the product API and Web Studio, applies request policy, owns workspace state, runs ONNX Runtime text/image embeddings and reranking, executes native Whisper transcription, and launches local GGUF models through `llama-server` or the opt-in native `lattice-engine` sidecar (`LATTICEAI_NATIVE_ENGINE=1`) via `lattice-backends`. On Apple Silicon, it calls the optional Python `latticeai.worker_app` sidecar over loopback only for MLX inference. The host can ingest documents and run full hybrid search with the Python worker disabled. [Architecture](../ARCHITECTURE.md)
+Start with `lattice-host` across the 39-crate Rust workspace. The Rust host serves the product API and Web Studio, applies request policy, owns workspace state, runs ONNX Runtime text/image embeddings and reranking, executes native Whisper transcription, and launches local GGUF models through `llama-server` or the opt-in native `lattice-engine` sidecar (`LATTICEAI_NATIVE_ENGINE=1`) via `lattice-backends`. On Apple Silicon, it calls the optional Python `latticeai.worker_app` sidecar over loopback only for MLX inference. The host can ingest documents and run full hybrid search with the Python worker disabled. [Architecture](../ARCHITECTURE.md)
 
 ## 2. Single-writer Knowledge Graph
 

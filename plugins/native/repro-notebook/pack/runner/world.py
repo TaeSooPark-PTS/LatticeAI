@@ -38,7 +38,13 @@ class Held:
         return sha(self.hash, *self.mates).hexdigest() if self.mates else self.hash
 
     def told(self):
-        return {"hash": self.hash, "kind": self.kind, "blob": self.blob, "mates": list(self.mates), "module": self.module}
+        return {
+            "hash": self.hash,
+            "kind": self.kind,
+            "blob": self.blob,
+            "mates": list(self.mates),
+            "module": self.module,
+        }
 
 
 class Lazy:
@@ -126,7 +132,10 @@ class Saver(pickle.Pickler):
         self.world = world
 
     def reducer_override(self, value):
-        if isinstance(value, (types.FunctionType, type)) and getattr(value, "__module__", None) == "__main__":
+        if (
+            isinstance(value, (types.FunctionType, type))
+            and getattr(value, "__module__", None) == "__main__"
+        ):
             name = value.__qualname__
             if self.world.current_value(name) is not value:
                 raise pickle.PicklingError(name)
@@ -167,7 +176,11 @@ class World:
         plain_seed = random.Random.seed
 
         def reproducible(chooser, a=None, version=2):
-            plain_seed(chooser, int.from_bytes(self.urandom(32), "big") if a is None else a, version)
+            plain_seed(
+                chooser,
+                int.from_bytes(self.urandom(32), "big") if a is None else a,
+                version,
+            )
 
         random.Random.seed = reproducible
         random.seed(seed)
@@ -199,7 +212,9 @@ class World:
     def keep(self, data):
         name = hashlib.sha256(data).hexdigest()
         path = os.path.join(self.saved, name)
-        if not os.path.exists(path) and not os.path.exists(os.path.join(self.blobs, name)):
+        if not os.path.exists(path) and not os.path.exists(
+            os.path.join(self.blobs, name)
+        ):
             with open(path, "wb") as file:
                 file.write(data)
         return name
@@ -226,21 +241,34 @@ class World:
             folder = "."
         random_state = random.getstate()
         found = {
-            "<random>": json.dumps([random_state[0], list(random_state[1]), random_state[2]]).encode(),
+            "<random>": json.dumps(
+                [random_state[0], list(random_state[1]), random_state[2]]
+            ).encode(),
             "<urandom>": str(self.position).encode(),
-            "<environ>": json.dumps([[name, self.places.mark(text)] for name, text in sorted(os.environ.items())]).encode(),
+            "<environ>": json.dumps(
+                [
+                    [name, self.places.mark(text)]
+                    for name, text in sorted(os.environ.items())
+                ]
+            ).encode(),
             "<folder>": folder.encode(),
             "<path>": json.dumps(list(map(self.places.mark, sys.path))).encode(),
         }
         numbers = sys.modules.get("numpy.random")
         if numbers is not None and hasattr(numbers, "get_state"):
             kind, keys, position, has, gauss = numbers.get_state()
-            found["<numpy.random>"] = json.dumps([kind, [int(key) for key in keys], position, has, gauss]).encode()
+            found["<numpy.random>"] = json.dumps(
+                [kind, [int(key) for key in keys], position, has, gauss]
+            ).encode()
         return found
 
     def restore_hidden(self, names=None):
         now = self.hidden()
-        if "<numpy.random>" in now and "<numpy.random>" not in self.state and now["<numpy.random>"] != self.first_numbers:
+        if (
+            "<numpy.random>" in now
+            and "<numpy.random>" not in self.state
+            and now["<numpy.random>"] != self.first_numbers
+        ):
             self.set_numbers(self.first_numbers)
         for name, held in list(self.state.items()):
             if not name.startswith("<") or (names is not None and name not in names):
@@ -260,7 +288,9 @@ class World:
                 if "numpy" in sys.modules:
                     self.set_numbers(data)
             elif name == "<environ>":
-                wanted = {key: self.places.real(value) for key, value in json.loads(text)}
+                wanted = {
+                    key: self.places.real(value) for key, value in json.loads(text)
+                }
                 for key in set(os.environ) - set(wanted):
                     del os.environ[key]
                 os.environ.update(wanted)
@@ -275,7 +305,11 @@ class World:
 
     def note_hidden(self, reads, writes):
         for name, data in self.hidden().items():
-            if name == "<numpy.random>" and name not in self.state and data == self.first_numbers:
+            if (
+                name == "<numpy.random>"
+                and name not in self.state
+                and data == self.first_numbers
+            ):
                 continue
             found = hashlib.sha256(data).hexdigest()
             old = self.state.get(name)
@@ -317,7 +351,10 @@ class World:
                 self.planted.discard(other)
             self.loading.pop()
             for other, value in group.items():
-                if self.values.get(other) is LAZY and self.state[other].blob == held.blob:
+                if (
+                    self.values.get(other) is LAZY
+                    and self.state[other].blob == held.blob
+                ):
                     self.values[other] = value
                     self.measure(other)
 
@@ -374,7 +411,11 @@ class World:
         self.read["*"] = self.all_names()
 
     def all_names(self):
-        return sha(*sorted(name for name in self.state if name[0] not in "<" and ":" not in name)).hexdigest()
+        return sha(
+            *sorted(
+                name for name in self.state if name[0] not in "<" and ":" not in name
+            )
+        ).hexdigest()
 
     def begin(self):
         dict.clear(self.space)
@@ -392,14 +433,22 @@ class World:
         present = {
             name: value
             for name, value in dict.items(space)
-            if name not in self.permanent and name != "__warningregistry__" and not (name in self.planted and value is getattr(builtins, name, None))
+            if name not in self.permanent
+            and name != "__warningregistry__"
+            and not (name in self.planted and value is getattr(builtins, name, None))
         }
-        gone = {name for name in self.dropped if name not in present and name in self.values}
+        gone = {
+            name for name in self.dropped if name not in present and name in self.values
+        }
         for name in gone:
             for table in (self.state, self.values, self.base, self.owned, self.arrays):
                 table.pop(name, None)
             writes[name] = None
-        changed = {name for name, value in present.items() if name not in reads or self.values.get(name, LAZY) is not value}
+        changed = {
+            name
+            for name, value in present.items()
+            if name not in reads or self.values.get(name, LAZY) is not value
+        }
         self.values.update(present)
         used = set(present) - changed
         touched = set()
@@ -407,7 +456,11 @@ class World:
             if name in reads:
                 touched |= self.owned.get(name, set())
         for name, owned in self.owned.items():
-            if name not in present and self.values.get(name) is not LAZY and not touched.isdisjoint(owned):
+            if (
+                name not in present
+                and self.values.get(name) is not LAZY
+                and not touched.isdisjoint(owned)
+            ):
                 used.add(name)
                 reads.setdefault(name, self.state[name].seen())
         again = {}
@@ -421,16 +474,22 @@ class World:
             if found is None or found != old:
                 changed.add(name)
             again[name] = found
-        inputs = sha(key, *(part for item in sorted(reads.items()) for part in item)).hexdigest()
+        inputs = sha(
+            key, *(part for item in sorted(reads.items()) for part in item)
+        ).hexdigest()
         for name in changed:
             found = again[name] if name in again else self.measure(name)
             value = self.values[name]
             kind, module = "value", None
             if isinstance(value, types.ModuleType):
                 kind, module = "module", value.__name__
-            elif getattr(value, "__module__", None) == "__main__" and isinstance(value, types.FunctionType):
+            elif getattr(value, "__module__", None) == "__main__" and isinstance(
+                value, types.FunctionType
+            ):
                 kind = "function"
-            elif getattr(value, "__module__", None) == "__main__" and isinstance(value, type):
+            elif getattr(value, "__module__", None) == "__main__" and isinstance(
+                value, type
+            ):
                 kind = "class"
             elif found is None:
                 kind = "opaque"
@@ -446,9 +505,15 @@ class World:
         for name, held in list(self.state.items()):
             if not held.mates or name in writes:
                 continue
-            mates = [mate for mate in held.mates if mate not in writes or (writes[mate] and name in writes[mate].mates)]
+            mates = [
+                mate
+                for mate in held.mates
+                if mate not in writes or (writes[mate] and name in writes[mate].mates)
+            ]
             if len(mates) < len(held.mates):
-                self.state[name] = Held(held.hash, held.kind, held.blob, mates, held.module)
+                self.state[name] = Held(
+                    held.hash, held.kind, held.blob, mates, held.module
+                )
 
     def groups(self, changed):
         owner = {}
@@ -471,7 +536,9 @@ class World:
         found = {}
         for name in parent:
             found.setdefault(root(name), []).append(name)
-        return [sorted(group) for group in found.values() if not changed.isdisjoint(group)]
+        return [
+            sorted(group) for group in found.values() if not changed.isdisjoint(group)
+        ]
 
     def save(self, group, writes):
         kinds = {self.state[name].kind for name in group}
@@ -481,7 +548,11 @@ class World:
             try:
                 Saver(target, self).dump({name: self.values[name] for name in group})
                 data = target.getvalue()
-                if len(data) <= LARGEST_VALUE and b"__main__" not in data and not self.places.named_in(data):
+                if (
+                    len(data) <= LARGEST_VALUE
+                    and b"__main__" not in data
+                    and not self.places.named_in(data)
+                ):
                     blob = self.keep(data)
             except RecursionError:
                 blob = None

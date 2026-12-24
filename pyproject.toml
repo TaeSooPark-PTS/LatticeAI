@@ -57,7 +57,7 @@ Changelog = "https://github.com/TaeSooPark-PTS/LatticeAI/blob/main/CHANGELOG.md"
 packages = ["latticeai"]
 
 [tool.ruff]
-extend-exclude = ["dist", "venv", "rust", "frontend", "static", "node_modules"]
+extend-exclude = ["dist", "venv", "rust", "frontend", "static", "node_modules", "plugins/native/repro-notebook/pack/cases"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "B", "I", "SIM", "RET", "C901"]

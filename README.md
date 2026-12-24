@@ -55,7 +55,7 @@ printf '# Release meeting\n\nThe Aurora launch is on May 12.\n' > "$sample_dir/m
 
 ## Documentation Hub
 
-[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [33-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v16.0.0.md) · [Contributing](CONTRIBUTING.md)
+[First 30 minutes for developers](docs/MINIMAL_MENTAL_MODEL.md) · [39-Crate Ownership & Impact Map](docs/CRATE_MAP.md) · [Development guide](docs/DEVELOPMENT.md) · [Full documentation](docs/README.md) · [Release notes](docs/releases/RELEASE_NOTES_v16.0.0.md) · [Contributing](CONTRIBUTING.md)
 
 The [multi-agent runner](docs/MULTI_AGENT_RUNTIME.md) executes live role completions when a local model is loaded. Without one, each role reports `unavailable` and the run stops instead of simulating a result; a mock run must be requested explicitly and can never be marked verified.
 

@@ -44,6 +44,10 @@ FONTS = (
 )
 
 
+def spool():
+    return tempfile.TemporaryFile()
+
+
 class Bytes(io.RawIOBase):
     def __init__(self, text):
         super().__init__()
@@ -91,7 +95,7 @@ class Screen:
         self.files = {}
         for name, number in (("stdout", 1), ("stderr", 2)):
             sys.stdout.flush()
-            file = tempfile.TemporaryFile()
+            file = spool()
             os.dup2(file.fileno(), number)
             self.files[name] = [file, 0]
             setattr(sys, name, Stream(self, name, number))
@@ -154,7 +158,9 @@ class Screen:
             found["image/png"] = picture(value)
         if "text/plain" not in found:
             text = repr(value)
-            if len(text) > 79 and isinstance(value, (list, tuple, dict, set, frozenset)):
+            if len(text) > 79 and isinstance(
+                value, (list, tuple, dict, set, frozenset)
+            ):
                 text = pprint.pformat(value, width=80, sort_dicts=False)
             found["text/plain"] = text
         return found
@@ -168,7 +174,9 @@ class Screen:
                 value = json.loads(json.dumps(value, default=str))
             else:
                 value = self.clean(value)
-            self.rich += len(value) if isinstance(value, str) else len(json.dumps(value))
+            self.rich += (
+                len(value) if isinstance(value, str) else len(json.dumps(value))
+            )
             if self.rich > MOST_RICH:
                 value = "[...]"
             done[kind] = value
@@ -178,7 +186,13 @@ class Screen:
         del more
         for value in values:
             data = value if raw and isinstance(value, dict) else self.bundle(value)
-            self.add({"output_type": "display_data", "data": self.settle(data), "metadata": {}})
+            self.add(
+                {
+                    "output_type": "display_data",
+                    "data": self.settle(data),
+                    "metadata": {},
+                }
+            )
 
     def clear(self, wait=False):
         if wait:
@@ -187,7 +201,13 @@ class Screen:
             self.outputs = []
 
     def result(self, value):
-        self.add({"output_type": "execute_result", "data": self.settle(self.bundle(value)), "metadata": {}})
+        self.add(
+            {
+                "output_type": "execute_result",
+                "data": self.settle(self.bundle(value)),
+                "metadata": {},
+            }
+        )
 
     def figures(self):
         plots = sys.modules.get("matplotlib.pyplot")
@@ -211,13 +231,22 @@ class Screen:
         for name, (file, start) in self.files.items():
             size = os.fstat(file.fileno()).st_size
             if size > start:
-                self.stream(name, os.pread(file.fileno(), min(size - start, MOST_TEXT), start).decode("utf-8", "replace"))
+                self.stream(
+                    name,
+                    os.pread(file.fileno(), min(size - start, MOST_TEXT), start).decode(
+                        "utf-8", "replace"
+                    ),
+                )
         done = []
         for output in self.outputs:
             if output["output_type"] == "stream":
                 text = "".join(output["parts"])
                 text = re.sub(r"[^\n]*\r(?!\n)", "", text)
-                output = {"output_type": "stream", "name": output["name"], "text": self.clean(text)}
+                output = {
+                    "output_type": "stream",
+                    "name": output["name"],
+                    "text": self.clean(text),
+                }
                 if not output["text"]:
                     continue
             done.append(output)
@@ -229,7 +258,9 @@ def saved(figure):
     target = io.BytesIO()
     with warnings.catch_warnings(record=True) as told:
         warnings.simplefilter("always")
-        figure.savefig(target, format="png", bbox_inches="tight", metadata={"Software": None})
+        figure.savefig(
+            target, format="png", bbox_inches="tight", metadata={"Software": None}
+        )
     return target.getvalue(), told
 
 
@@ -237,17 +268,26 @@ def letters_font(missing):
     manager = sys.modules["matplotlib.font_manager"]
     known = {font.name: font.fname for font in manager.fontManager.ttflist}
     for name in FONTS:
-        if name in known and missing <= set(manager.get_font(known[name]).get_charmap()):
+        if name in known and missing <= set(
+            manager.get_font(known[name]).get_charmap()
+        ):
             return name
     return None
 
 
 def picture(figure):
     data, told = saved(figure)
-    missing = {int(found[1]) for item in told for found in re.finditer(r"Glyph (\d+)", str(item.message))}
+    missing = {
+        int(found[1])
+        for item in told
+        for found in re.finditer(r"Glyph (\d+)", str(item.message))
+    }
     font = letters_font(missing) if missing else None
     if font:
-        texts = [(text, text.get_fontfamily()) for text in figure.findobj(sys.modules["matplotlib.text"].Text)]
+        texts = [
+            (text, text.get_fontfamily())
+            for text in figure.findobj(sys.modules["matplotlib.text"].Text)
+        ]
         for text, family in texts:
             text.set_fontfamily([*family, font])
         log = logging.getLogger("matplotlib.font_manager")
@@ -262,7 +302,9 @@ def picture(figure):
         found = re.match(r"Glyph (\d+)", str(item.message))
         line = f"{item.category.__name__}: {item.message}"
         if found:
-            line = "UserWarning: no font has these letters: " + "".join(map(chr, sorted(missing)))
+            line = "UserWarning: no font has these letters: " + "".join(
+                map(chr, sorted(missing))
+            )
         if line not in lines:
             lines.append(line)
     if lines:
@@ -271,15 +313,24 @@ def picture(figure):
 
 
 def remember(cell):
-    linecache.cache[cell.name] = (len(cell.source), None, [line + "\n" for line in cell.source.split("\n")], cell.name)
+    linecache.cache[cell.name] = (
+        len(cell.source),
+        None,
+        [line + "\n" for line in cell.source.split("\n")],
+        cell.name,
+    )
 
 
 def failure(error):
     trail = error.__traceback__
-    while trail is not None and not trail.tb_frame.f_code.co_filename.startswith("<cell "):
+    while trail is not None and not trail.tb_frame.f_code.co_filename.startswith(
+        "<cell "
+    ):
         trail = trail.tb_next
     kind = type(error)
-    lines = traceback.format_exception(kind, error, trail if trail is not None else error.__traceback__)
+    lines = traceback.format_exception(
+        kind, error, trail if trail is not None else error.__traceback__
+    )
     line = None
     while trail is not None:
         if trail.tb_frame.f_code.co_filename.startswith("<cell "):

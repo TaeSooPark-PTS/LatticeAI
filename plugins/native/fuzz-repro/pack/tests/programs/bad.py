@@ -29,11 +29,14 @@ elif deed == "network":
 elif deed == "resolve":
     socket.getaddrinfo("example.com", 443)
 elif deed == "shadow":
-    print(open("/etc/shadow").read())
+    with open("/etc/shadow") as file:
+        print(file.read())
 elif deed.startswith("read "):
-    print(open(deed[5:]).read())
+    with open(deed[5:]) as file:
+        print(file.read())
 elif deed.startswith("write "):
-    open(deed[6:], "w").write("changed")
+    with open(deed[6:], "w") as file:
+        file.write("changed")
 elif deed.startswith("kill "):
     os.kill(int(deed[5:]), 9)
 elif deed == "luck":

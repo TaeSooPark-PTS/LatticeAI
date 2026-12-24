@@ -1,10 +1,10 @@
 [![English](https://img.shields.io/badge/English-Switch-475569?style=flat-square)](../CRATE_MAP.md) [![한국어](https://img.shields.io/badge/한국어-현재_언어-2563eb?style=flat-square)](CRATE_MAP.md)
 
-# Lattice AI 33개 크레이트 역할 및 변경 영향도 가이드
+# Lattice AI 39개 크레이트 역할 및 변경 영향도 가이드
 
 현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
-Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **33개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.0.0 기준 지도입니다.
+Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **39개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.0.0 기준 지도입니다.
 
 의존성 방향은 [`rust/lattice-xtask/layers.json`](../../rust/lattice-xtask/layers.json)과 `cargo xtask layers`로 강제됩니다(하위 계층은 상위 계층에 의존할 수 없으며, `lattice_harness_api::API_VERSION` 및 `lattice_harness_api as api`를 제외한 크레이트 간 `pub use lattice_*` 재내보내기가 금지됩니다). 런타임·샌드박스·HTTP·태스크 경계는 `cargo xtask harness-boundary`로 검증합니다.
 
@@ -12,9 +12,9 @@ Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아�
 
 ```mermaid
 flowchart TB
-    L0["L0 기반 및 공용 계약 (9개 크레이트)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest"]
+    L0["L0 기반 및 공용 계약 (10개 크레이트)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
     L1["L1 저장소 및 보안 정책 (5개 크레이트)<br/>auth · egress · knowledge · graph-store · control-core"]
-    L2["L2 핵심 엔진 및 기능 구현 (9개 크레이트)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine"]
+    L2["L2 핵심 엔진 및 기능 구현 (14개 크레이트)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine · sync · inferd<br/>desktop-windows · desktop-linux"]
     L3["L3 도메인 서비스 및 HTTP 표면 (6개 크레이트)<br/>platform · chat · computer<br/>ingest · rag · retrieval"]
     L4["L4 애플리케이션 호스트 및 에이전트 거버넌스 (2개 크레이트)<br/>platform-agent · host"]
     DEV["Dev 벤치마크 및 검증 도구 (2개 크레이트)<br/>bench · xtask"]
@@ -36,37 +36,43 @@ flowchart TB
   - `lattice-agent`, `lattice-backends`, `lattice-computer`, `lattice-sandbox` -> `lattice-harness` (하네스 통합·계약 테스트)
   - `lattice-graph-store` -> `lattice-knowledge`, `lattice-knowledge` -> `lattice-egress` (저장소·추출 일치 테스트)
   - `lattice-render` -> `lattice-ingest-pipeline` (문서 생성·파싱 왕복 테스트)
-- **독립 데스크톱 크레이트 (`src-tauri`)**: 33개 워크스페이스 외부의 Tauri v2 데스크톱 셸로 `lattice-host`를 실행하고 `static/app/` 정적 자산을 제공합니다. `rust-macos`, `tauri-linux-gtk` CI 잡에서 검증합니다.
+- **독립 데스크톱 크레이트 (`src-tauri`)**: 39개 워크스페이스 외부의 Tauri v2 데스크톱 셸로 `lattice-host`를 실행하고 `static/app/` 정적 자산을 제공합니다. `rust-macos`, `tauri-linux-gtk` CI 잡에서 검증합니다.
 
-## 33개 크레이트 전체 요약 및 변경 파급 반경(Blast Radius)
+## 39개 크레이트 전체 요약 및 변경 파급 반경(Blast Radius)
 
 파급 반경은 `dev-dependencies`를 제외하고 해당 크레이트에 직접 또는 전이적으로 의존하는 전체 워크스페이스 크레이트 수입니다.
 
 | 계층 | 크레이트 | 핵심 역할 | 직접 의존 | 직접 참조자 | 전이 파급 반경 | 주요 CI 잡 |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| L0 | `lattice-harness-api` | 공용 계약, `ExecContext`, `ActionableError`, 샌드박스·모델 트레이트 | 0 | 20 | **28개 크레이트** | `rust-core`, `rust-windows` |
-| L0 | `lattice-sys` | OS 하드웨어 프로브, 통합/GPU 메모리 압력, CPU·디스크·프로세스 텔레메트리 | 0 | 7 | **25개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
+| L0 | `lattice-harness-api` | 공용 계약, `ExecContext`, `ActionableError`, 샌드박스·모델 트레이트 | 0 | 23 | **31개 크레이트** | `rust-core`, `rust-windows` |
+| L0 | `lattice-sys` | OS 하드웨어 프로브, 통합/GPU 메모리 압력, CPU·디스크·프로세스 텔레메트리 | 0 | 10 | **27개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L0 | `lattice-base` | SQLite 저장소 런타임과 테이블 소유권, 메모리 원장, 압력 단계, 전력 스케줄러, 태스크 등록부 | 2 | 22 | **22개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-text` | 결정적 LLM 액션 파서, 쓰기 정화, 비신뢰 문서 격리 처리 | 1 | 10 | **15개 크레이트** | `rust-core`, `rust-windows` |
-| L0 | `lattice-store-api` | 그래프 저장소의 약속: 레코드, 타입이 있는 변경, 에폭, 답변 재사용 규칙(저장 엔진 없음) | 0 | 10 | **13개 크레이트** | `rust-core`, `rust-windows` |
-| L0 | `lattice-ipc-proto` | 로컬 역할 IPC 및 네이티브 엔진 사이드카 와이어 프로토콜 | 1 | 6 | **10개 크레이트** | `rust-runtime`, `rust-windows` |
+| L0 | `lattice-store-api` | 그래프 저장소의 약속: 레코드, 타입이 있는 변경, 에폭, 답변 재사용 규칙(저장 엔진 없음) | 0 | 11 | **14개 크레이트** | `rust-core`, `rust-windows` |
+| L0 | `lattice-ipc-proto` | 로컬 역할 IPC 및 네이티브 엔진 사이드카 와이어 프로토콜 | 1 | 8 | **17개 크레이트** | `rust-runtime`, `rust-windows` |
 | L0 | `lattice-code-grammar` | 수집·RAG·샌드박스 검사용 Tree-sitter AST 코드 파싱 | 1 | 4 | **7개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-render` | 순수 Rust 문서·3D 내보내기 (`spatial::glb`, PDF, DOCX, PPTX, XLSX) | 0 | 6 | **7개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-model-manifest` | GGUF·Safetensors 헤더 파서(`muse-glimmer`, `dflash`, `mmproj`), SHA-256 검증 | 1 | 1 | **3개 크레이트** | `rust-core`, `rust-fuzz`, `rust-windows` |
+| L0 | `lattice-plugin-api` | 팩 계약, 서명된 번들, 투명성 검사, 팩 레지스트리, 플러그인 호스트 클라이언트 | 0 | 1 | **1개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-auth` | 인증/인가, RBAC, CSRF, 설치 토큰, SQLite 감사 로그, 변경 제안 기반 | 2 | 11 | **13개 크레이트** | `rust-core`, `rust-windows` |
-| L1 | `lattice-egress` | 외부 연결을 여는 유일한 크레이트. 용도마다 고정 규칙 하나 | 2 | 11 | **11개 크레이트** | `rust-core`, `rust-windows` |
+| L1 | `lattice-egress` | 외부 연결을 여는 유일한 크레이트. 용도마다 고정 규칙 하나 | 4 | 11 | **11개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-knowledge` | 개념 추출, 업무 명세, 가정 분석, 아카이브 한도. 저장은 맡지 않음 | 3 | 9 | **11개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-graph-store` | 단일 라이터 `GraphWriter`, SQLite 그래프 스키마, 커밋 로그, 범위 제한 읽기, 이력, 복구, 답변 캐시 | 3 | 10 | **10개 크레이트** | `rust-core`, `rust-windows` |
-| L1 | `lattice-control-core` | 데스크톱 제어 루프의 판단: 리스, 허가, 프레임 차이, 긴급 중단(네트워크·DB·OS 호출 없음) | 1 | 4 | **5개 크레이트** | `rust-core`, `rust-windows` |
+| L1 | `lattice-control-core` | 데스크톱 제어 루프의 판단: 리스, 허가, 프레임 차이, 긴급 중단(네트워크·DB·OS 호출 없음) | 1 | 6 | **7개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-search` | BM25F, HNSW, 하이브리드·시간 검색, 3D `graph_layout`, 근거 검증, RAG 평가 | 7 | 6 | **6개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-ipc` | Unix 피어 자격 증명 소켓, Windows 프레임 채널, OS 키체인 비밀 저장소 | 4 | 3 | **5개 크레이트** | `rust-runtime`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-agent` | 단일 에이전트 루프, `LoopTrace`, 내구 DAG 저장소, 핸드오프 체크섬, 네이티브 도구 | 6 | 4 | **4개 크레이트** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-desktop-macos` | 제어 프로세스 뒤의 macOS 데스크톱: 캡처, 접근성, 입력, HUD. 다른 시스템에서는 비어 있음 | 3 | 1 | **3개 크레이트** | `rust-runtime`, `rust-macos`, `rust-windows` |
+| L2 | `lattice-desktop-windows` | 제어 프로세스가 쓰는 Windows 연결부: 접근성, 캡처, 입력. 다른 시스템에서는 공용 판단 코드만 빌드 | 2 | 0 | **0개 크레이트** | `rust-runtime`, `rust-windows` |
+| L2 | `lattice-desktop-linux` | 제어 프로세스가 쓰는 Linux 연결부: 접근성, 캡처, 입력. 다른 시스템에서는 공용 판단 코드만 빌드 | 3 | 0 | **0개 크레이트** | `rust-runtime`, `rust-windows` |
 | L2 | `lattice-ingest-pipeline` | 네이티브 문서 파서(400만 자, HWPX/HWP 5.0/PDF), 청킹, 폴더 감시 증분 동기화 | 5 | 2 | **3개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-backends` | 모델 카탈로그, `llama-server` 수명 주기, `fit_planner`, DFlash-2, `mmproj` 캐시, `/models/fit` | 8 | 2 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-harness` | `InferenceGateway`, `GovernedSandbox`, 메모리 검토 스테이징, 압축, 평가 게이트 | 4 | 2 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L2 | `lattice-sandbox` | OS 강제 격리 실행기(macOS Seatbelt, Linux bwrap+seccomp-bpf, Windows AppContainer) | 6 | 1 | **2개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L2 | `lattice-engine` | 독립 네이티브 추론 엔진 사이드카, 시퀀스, 샘플러, 전문가 캐시 | 3 | 0 | **0개 크레이트** | `rust-runtime`, `rust-windows` |
+| L2 | `lattice-plugin-host` | WASM 팩을 실행하며 자체 권한이 없는 별도 `lattice-pluginhostd` 프로세스 | 1 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
+| L2 | `lattice-inferd` | 로컬 음성: 음성 감지, 끼어들기, 인식, 합성. 네트워크 연결 없음 | 4 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
+| L2 | `lattice-sync` | 기기 간 직접 동기화: 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미, QUIC 작업 위임 | 0 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
 | L3 | `lattice-platform` | 에이전트 비의존 워크스페이스·관리·공유 라우트, 정적 UI MIME(`.glb`), `.latticebrain` 이식성 | 10 | 2 | **3개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-chat` | 대화 저장소, 근거 기반 채팅 파이프라인, SSE 스트리밍(`event: retrieval_edges`) | 12 | 2 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-computer` | 네이티브 화면 캡처, 접근성 트리, 입력 제어 및 긴급 중단(Kill Switch) | 5 | 1 | **2개 크레이트** | `rust-runtime`, `rust-macos`, `rust-windows` |
@@ -99,16 +105,16 @@ flowchart TB
 #### `lattice-harness-api`
 - **역할**: 외부 워크스페이스 의존성이 없는 최하위 계약 크레이트. `ExecContext`, `CancelHandle`, `ActionableError`/`ActionCode`, `ModelBackend`, `InferenceEvent`, `SandboxProfile`, `SandboxExecutor`, `SandboxIsolation`, `ComputerPort`, 메모리 검토 계약, `API_VERSION`을 정의합니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (20개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-macos`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
-- **전이 파급 반경 (28개 크레이트)**: 직접 참조자와 `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
+- **직접 참조자 (23개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-chat`, `lattice-computer`, `lattice-control-core`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-egress`, `lattice-engine`, `lattice-harness`, `lattice-host`, `lattice-inferd`, `lattice-ipc`, `lattice-ipc-proto`, `lattice-model-manifest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-sandbox`.
+- **전이 파급 반경 (31개 크레이트)**: 직접 참조자와 `lattice-code-grammar`, `lattice-graph-store`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-retrieval`, `lattice-search`, `lattice-text`.
 - **영향 표면**: 전체 Rust 내부 API, HTTP 오류 JSON 계약(`ActionableError`), 샌드박스 격리 계약, OpenAPI 오류 스키마, 프런트엔드 오류 처리기.
 - **수정 시 검증**: `cargo test --workspace`, `cargo xtask layers`.
 
 #### `lattice-sys`
 - **역할**: 플랫폼 네이티브 하드웨어 및 OS 텔레메트리(`facts`, `platform`, `bandwidth`, `storage`, `process`, `qos`, `fingerprint`). macOS 통합 메모리 압력, Metal GPU 워킹셋 상한, Windows/Linux RAM·CPU 상태를 측정합니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (7개)**: `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-computer`, `lattice-desktop-macos`, `lattice-host`, `lattice-platform`.
-- **전이 파급 반경 (25개 크레이트)**: 직접 참조자와 `lattice-agent`, `lattice-auth`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
+- **직접 참조자 (10개)**: `lattice-backends`, `lattice-base`, `lattice-bench`, `lattice-computer`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-egress`, `lattice-host`, `lattice-inferd`, `lattice-platform`.
+- **전이 파급 반경 (27개 크레이트)**: 직접 참조자와 `lattice-agent`, `lattice-auth`, `lattice-chat`, `lattice-code-grammar`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
 - **영향 표면**: `/models/fit` 실행 가능성 판정, `POST /models/load` 메모리 부족 거부(`fit.refused.memory_busy`), `/host/diagnostics/export`, 엔진 슬롯 예산.
 - **수정 시 검증**: `cargo test -p lattice-sys -p lattice-base -p lattice-backends` 및 `rust-macos`·`rust-windows` CI.
 
@@ -131,16 +137,16 @@ flowchart TB
 #### `lattice-store-api`
 - **역할**: SQL 없이 그래프 저장소의 계약만 담습니다. 그래프 레코드, 영수증이 나오는 변경 묶음(`mutation::GraphWritePort`), 그래프 에폭과 계보, 추출·수명 주기 타입, 작업 명세, 이전 답변을 다시 주는 규칙(`answers`)이 있습니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (10개)**: `lattice-chat`, `lattice-graph-store`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
-- **전이 파급 반경 (13개 크레이트)**: 직접 참조자와 `lattice-backends`, `lattice-bench`, `lattice-rag`.
+- **직접 참조자 (11개)**: `lattice-chat`, `lattice-graph-store`, `lattice-host`, `lattice-inferd`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-retrieval`, `lattice-search`.
+- **전이 파급 반경 (14개 크레이트)**: 직접 참조자와 `lattice-backends`, `lattice-bench`, `lattice-rag`.
 - **영향 표면**: 데이터베이스를 열지 않고 그래프 데이터를 다루는 모든 크레이트.
 - **수정 시 검증**: `cargo test -p lattice-store-api -p lattice-graph-store`와 `cargo xtask layers`.
 
 #### `lattice-ipc-proto`
 - **역할**: 로컬 역할 IPC 피어, 샌드박스 실행기, 네이티브 엔진 사이드카 간에 공유하는 프레임 메시지 스키마(`engine`)와 파일시스템 유틸리티(`fsutil`).
 - **직접 의존**: `lattice-harness-api`.
-- **직접 참조자 (6개)**: `lattice-backends`, `lattice-computer`, `lattice-engine`, `lattice-host`, `lattice-ipc`, `lattice-sandbox`.
-- **전이 파급 반경 (10개 크레이트)**: 직접 참조자와 `lattice-bench`, `lattice-chat`, `lattice-platform`, `lattice-platform-agent`.
+- **직접 참조자 (8개)**: `lattice-backends`, `lattice-computer`, `lattice-egress`, `lattice-engine`, `lattice-host`, `lattice-inferd`, `lattice-ipc`, `lattice-sandbox`.
+- **전이 파급 반경 (17개 크레이트)**: 직접 참조자와 `lattice-agent`, `lattice-bench`, `lattice-chat`, `lattice-ingest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`.
 - **영향 표면**: 역할 IPC 소켓/파이프 통신, 네이티브 엔진 사이드카 프로토콜, 키체인 비밀 전송.
 - **수정 시 검증**: `cargo test -p lattice-ipc-proto -p lattice-ipc -p lattice-engine -p lattice-backends`.
 
@@ -168,6 +174,14 @@ flowchart TB
 - **영향 표면**: `POST /models/fit` 메모리·KV 캐시 계산, GGUF/Safetensors 호환성 검증, `rust-fuzz` CI 잡.
 - **수정 시 검증**: `cargo test -p lattice-model-manifest -p lattice-backends`.
 
+#### `lattice-plugin-api`
+- **역할**: 팩을 실행하는 엔진 없이 애플리케이션이 팩을 다루는 데 필요한 것을 모았습니다. 팩 매니페스트와 전송 형식, 번들 서명과 투명성 검사, 팩 저장소와 레지스트리, `lattice-pluginhostd`를 시작하는 클라이언트가 있습니다. 계약 파일은 `plugins/protocol`의 사본이므로 그쪽을 먼저 고칩니다.
+- **직접 의존**: 없음.
+- **직접 참조자 (1개)**: `lattice-plugin-host`.
+- **전이 파급 반경 (1개 크레이트)**: 직접 참조자.
+- **영향 표면**: 팩과 스킬 설치, 플러그인 호스트 호출. 애플리케이션은 아직 호출하지 않습니다.
+- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+
 ---
 
 ### L1 계층 — 보안 정책 및 영구 지식 저장소
@@ -182,7 +196,7 @@ flowchart TB
 
 #### `lattice-egress`
 - **역할**: 모든 HTTP 클라이언트를 용도가 적힌 `HttpClientSpec`으로 만들고, 요청과 리다이렉트마다 연결 전에 그 용도의 규칙으로 판정합니다. 워커 클라이언트, LLM HTTP 클라이언트, 임베딩·재랭킹 클라이언트도 여기 있습니다.
-- **직접 의존**: `lattice-base`, `lattice-harness-api`.
+- **직접 의존**: `lattice-base`, `lattice-harness-api`, `lattice-ipc-proto`, `lattice-sys`.
 - **직접 참조자 (11개)**: `lattice-agent`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-host`, `lattice-ingest`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-search`.
 - **전이 파급 반경 (11개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 모델 제공자, MCP 서버, 카탈로그, 웹훅, Python 워커, 로컬 모델 서버. 제공자·MCP·워커는 인터넷 주소로 가는 평문 HTTP를 거부합니다.
@@ -207,8 +221,8 @@ flowchart TB
 #### `lattice-control-core`
 - **역할**: 데스크톱 제어 루프의 순수 로직입니다. 사람이 한 번 승인하는 작업 리스, 실시간 에폭과 다시 비교하는 일회용 허가, 프레임 차이, 입력 소유권, 동의와 긴급 중단 상태, 제어 프로세스의 메시지를 담습니다.
 - **직접 의존**: `lattice-harness-api`.
-- **직접 참조자 (4개)**: `lattice-computer`, `lattice-desktop-macos`, `lattice-harness`, `lattice-host`.
-- **전이 파급 반경 (5개 크레이트)**: 직접 참조자와 `lattice-bench`.
+- **직접 참조자 (6개)**: `lattice-computer`, `lattice-desktop-linux`, `lattice-desktop-macos`, `lattice-desktop-windows`, `lattice-harness`, `lattice-host`.
+- **전이 파급 반경 (7개 크레이트)**: 직접 참조자와 `lattice-bench`.
 - **영향 표면**: 컴퓨터 사용 승인, 분리된 제어 프로세스와 그 안전 보장.
 - **수정 시 검증**: `cargo test -p lattice-control-core -p lattice-computer`와 `cargo xtask layers`(클로저 규칙).
 
@@ -247,6 +261,22 @@ flowchart TB
 - **전이 파급 반경 (3개 크레이트)**: 직접 참조자와 `lattice-bench`, `lattice-host`.
 - **영향 표면**: macOS의 컴퓨터 사용 기능. 기기 동작은 실제 Mac에서 확인해야 합니다.
 - **수정 시 검증**: macOS에서 `cargo test -p lattice-desktop-macos -p lattice-computer`(`rust-macos`).
+
+#### `lattice-desktop-windows`
+- **역할**: 제어 프로세스가 쓰는 Windows 연결부입니다. 접근성, 화면 캡처, 입력이 있습니다. 좌표, 키, 역할, 경로, 신뢰 판단은 모든 시스템에서 빌드하고 테스트합니다.
+- **직접 의존**: `lattice-control-core`, `lattice-harness-api`.
+- **직접 참조자 (0개)**: 없음.
+- **전이 파급 반경 (0개 크레이트)**: 없음.
+- **영향 표면**: 제어 프로세스가 이 크레이트를 선택한 뒤의 Windows 컴퓨터 사용 기능. 기기 동작은 실제 Windows 컴퓨터에서 확인해야 합니다.
+- **수정 시 검증**: `cargo test -p lattice-desktop-windows -p lattice-control-core`.
+
+#### `lattice-desktop-linux`
+- **역할**: 제어 프로세스가 쓰는 Linux 연결부입니다. 접근성, 화면 캡처, 입력이 있습니다. 기능 확인, 좌표, 키, 배치, 픽셀 처리는 모든 시스템에서 빌드하고 테스트합니다.
+- **직접 의존**: `lattice-control-core`, `lattice-harness-api`, `lattice-sys`.
+- **직접 참조자 (0개)**: 없음.
+- **전이 파급 반경 (0개 크레이트)**: 없음.
+- **영향 표면**: 제어 프로세스가 이 크레이트를 선택한 뒤의 Linux 컴퓨터 사용 기능. 기기 동작은 실제 Linux 데스크톱에서 확인해야 합니다.
+- **수정 시 검증**: `cargo test -p lattice-desktop-linux -p lattice-control-core`.
 
 #### `lattice-ingest-pipeline`
 - **역할**: 최대 4,000,000자 순수 Rust 문서 파싱(`.hwpx`, `.hwp` 5.0 OLE2/CFB, PDF, DOCX, PPTX, XLSX, Markdown, 소스 코드), 페이지·표·OCR 출처를 보존하는 구조 기반 청킹, SHA-256 미변경 청크 재사용(`incremental_sync`), 폴더 감시 증분 동기화(`incremental_watch`).
@@ -287,6 +317,30 @@ flowchart TB
 - **전이 파급 반경 (0개 크레이트)**: 없음.
 - **영향 표면**: 네이티브 엔진 사이드카 실행 및 바이너리 빌드.
 - **수정 시 검증**: `cargo test -p lattice-engine`.
+
+#### `lattice-plugin-host`
+- **역할**: 표준 입출력으로 WASM 팩을 실행하는 별도 `lattice-pluginhostd` 프로세스입니다. 컴포넌트는 `plugin.wit`가 제공하는 것만 호출할 수 있고, 호출마다 애플리케이션이 허용 여부를 정합니다. `bridge`는 `plugins/tools/pack/src/bridge.rs`의 사본이므로 그쪽을 먼저 고칩니다.
+- **직접 의존**: `lattice-plugin-api`.
+- **직접 참조자 (0개)**: 없음.
+- **전이 파급 반경 (0개 크레이트)**: 없음.
+- **영향 표면**: 설치된 팩 실행. 애플리케이션은 아직 시작하지 않습니다.
+- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+
+#### `lattice-inferd`
+- **역할**: 이 컴퓨터에서 처리하는 음성 기능입니다. 음성 감지, 사람이 말하면 재생을 멈추는 끼어들기, 인식, 합성, 회의 기록과 여기에 쓰는 모델이 있습니다. 네트워크 연결은 열지 않습니다.
+- **직접 의존**: `lattice-harness-api`, `lattice-ipc-proto`, `lattice-store-api`, `lattice-sys` (dev-dep: `lattice-control-core`).
+- **직접 참조자 (0개)**: 없음.
+- **전이 파급 반경 (0개 크레이트)**: 없음.
+- **영향 표면**: 로컬 음성 입출력. 애플리케이션은 아직 호출하지 않습니다.
+- **수정 시 검증**: `cargo test -p lattice-inferd`.
+
+#### `lattice-sync`
+- **역할**: 본인의 기기끼리 워크스페이스를 직접 동기화하는 라이브러리입니다. 여섯 자리 숫자 비교 페어링, 암호화 봉투, 편집 복제본, 오프라인 꾸러미 내보내기와 가져오기, 컬렉션별 동기화 정책, 상호 인증 QUIC으로 신뢰한 기기에 작은 작업을 맡기는 기능이 있습니다. 신뢰할 기기 목록과 하드웨어 키는 호출하는 쪽이 제공합니다.
+- **직접 의존**: 없음.
+- **직접 참조자 (0개)**: 없음.
+- **전이 파급 반경 (0개 크레이트)**: 없음.
+- **영향 표면**: 기기 동기화. 애플리케이션은 아직 호출하지 않습니다.
+- **수정 시 검증**: `cargo test -p lattice-sync`.
 
 ---
 

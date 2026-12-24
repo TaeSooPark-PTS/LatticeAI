@@ -6,7 +6,7 @@
 
 ## 1. 네이티브 Rust 호스트, 엔진 및 선택적 MLX 워커
 
-33개 크레이트 Rust 워크스페이스의 진입점인 `lattice-host`부터 살펴보세요. Rust 호스트는 제품 API와 웹 스튜디오를 제공하고, 요청 정책을 적용하며, 작업 공간 상태를 소유합니다. 또한 ONNX Runtime 텍스트·이미지 임베딩 및 재랭킹과 네이티브 Whisper 음성 전사를 직접 실행하고, `lattice-backends`를 통해 `llama-server` 또는 opt-in 네이티브 `lattice-engine` 사이드카(`LATTICEAI_NATIVE_ENGINE=1`)로 로컬 GGUF 모델을 기동합니다. Apple Silicon에서는 MLX 추론에 한해 선택적 Python `latticeai.worker_app` 사이드카를 루프백으로 호출합니다. Python 워커가 꺼져 있어도 호스트는 문서 수집과 하이브리드 검색을 모두 실행할 수 있습니다. [아키텍처](ARCHITECTURE.md)
+39개 크레이트 Rust 워크스페이스의 진입점인 `lattice-host`부터 살펴보세요. Rust 호스트는 제품 API와 웹 스튜디오를 제공하고, 요청 정책을 적용하며, 작업 공간 상태를 소유합니다. 또한 ONNX Runtime 텍스트·이미지 임베딩 및 재랭킹과 네이티브 Whisper 음성 전사를 직접 실행하고, `lattice-backends`를 통해 `llama-server` 또는 opt-in 네이티브 `lattice-engine` 사이드카(`LATTICEAI_NATIVE_ENGINE=1`)로 로컬 GGUF 모델을 기동합니다. Apple Silicon에서는 MLX 추론에 한해 선택적 Python `latticeai.worker_app` 사이드카를 루프백으로 호출합니다. Python 워커가 꺼져 있어도 호스트는 문서 수집과 하이브리드 검색을 모두 실행할 수 있습니다. [아키텍처](ARCHITECTURE.md)
 
 ## 2. 단일 쓰기 지식 그래프
 

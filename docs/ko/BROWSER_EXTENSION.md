@@ -14,7 +14,7 @@
 
 ## 16.0.0 구현 경계
 
-Rust 워크스페이스는 6개 강제 계층의 33개 크레이트로 책임을 명시합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 브라우저 확장은 `127.0.0.1` 루프백 전용과 명시적 오리진 동의를 유지하며 `lattice-ingest`를 통해 3D 공간 지식 그래프로 페이지를 캡처합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 6개 강제 계층의 39개 크레이트로 책임을 명시합니다([`docs/ko/CRATE_MAP.md`](./CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2 투기 디코딩, `lattice-harness`는 정책 기반 실행 조정, `lattice-host::gateway::spatial`은 12개 `/api/spatial/*` 라우트를 담당합니다. 브라우저 확장은 `127.0.0.1` 루프백 전용과 명시적 오리진 동의를 유지하며 `lattice-ingest`를 통해 3D 공간 지식 그래프로 페이지를 캡처합니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 로컬 우선 보장
 

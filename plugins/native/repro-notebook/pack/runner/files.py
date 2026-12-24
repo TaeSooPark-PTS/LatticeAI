@@ -75,7 +75,12 @@ class Files:
             name = self.inside(given[0] if given[0] is not None else ".")
             if name is not None:
                 self.listed.add(name)
-        elif event in ("subprocess.Popen", "ctypes.dlopen", "os.posix_spawn", "os.fork"):
+        elif event in (
+            "subprocess.Popen",
+            "ctypes.dlopen",
+            "os.posix_spawn",
+            "os.fork",
+        ):
             self.native = True
 
     def take(self):
@@ -138,11 +143,14 @@ class Files:
         reads = set(self.touched)
         before = {name[5:] for name in state if name.startswith("file:")}
         for name, path in now.items():
-            if path is not None and self.stat(path).st_atime_ns != 0 and self.times_tell:
+            if (
+                path is not None
+                and self.stat(path).st_atime_ns != 0
+                and self.times_tell
+            ):
                 reads.add(name)
-        if self.native or foreign:
-            if not self.times_tell:
-                reads |= before
+        if (self.native or foreign) and not self.times_tell:
+            reads |= before
         changes = {}
         for name, path in now.items():
             if path is None:
@@ -161,7 +169,11 @@ class Files:
         for name in before - set(now):
             changes[name] = None
         reads |= set(changes)
-        reads = {name for name in reads if not any(part in IGNORED for part in name.split("/"))}
+        reads = {
+            name
+            for name in reads
+            if not any(part in IGNORED for part in name.split("/"))
+        }
         return reads, {name for name in self.listed}, changes
 
     def put(self, name, data):
@@ -194,4 +206,6 @@ def children(state, folder):
             rest = name[5 + len(base) :]
             if rest:
                 names.add(rest.split("/")[0])
-    return hashlib.sha256("\n".join(sorted(names)).encode("utf-8", "surrogatepass")).hexdigest()
+    return hashlib.sha256(
+        "\n".join(sorted(names)).encode("utf-8", "surrogatepass")
+    ).hexdigest()

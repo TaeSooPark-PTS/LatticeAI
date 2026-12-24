@@ -10,7 +10,7 @@
 
 | 워크플로우 | 파일 | 트리거 | 역할 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 16개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.12/3.13/3.14 Ubuntu + 3.11 macOS 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
+| CI | `.github/workflows/ci.yml` | `main` 대상 PR, 수동 실행, 매일(시각 검사만) | 검사 13개 및 체크아웃 증거: Frontend/i18n/문서/언어 분리/확장/Vitest 100%, Python 3.11/3.14 Ubuntu 매트릭스, 패키지 빌드·휠 스모크, Ubuntu 2분할 Rust `nextest`(`rust-core` + `rust-runtime`), Windows Rust `nextest`(`rust-windows`), macOS Tauri 테스트(`tauri-check`), 다이제스트 고정 Docker 스모크(`docker-smoke`), Playwright 시각 스모크(`visual`) |
 | Release | `.github/workflows/release.yml` | `main` 푸시, 버전 태그, 수동 실행 | 머지된 PR의 전체 CI 통과와 테스트 트리 일치를 확인, `[skip release]` 제외 및 버전·문서 검증 후 태깅, 아티팩트와 GitHub Release 게시, CD 연결 |
 | CD | `.github/workflows/publish.yml` | `workflow_call`, GitHub Release `published`, 수동 실행 | 정확한 태그 트리의 CI를 독립 검증, GitHub Release의 SHA-256 검증 산출물 재사용 및 멱등 배포 |
 | Sidecar E2E | `.github/workflows/e2e-sidecar.yml` | 태그, 관련 PR 경로, 야간 크론, 수동 실행 | 15초 APT 미러 페일오버가 적용된 실제 사이드카 Playwright E2E 검증 |
@@ -47,11 +47,12 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 
 ### 4. Ubuntu 2분할 병렬 Rust 워크스페이스 (`rust-core` & `rust-runtime`)
 두 잡 모두 `Swatinem/rust-cache`와 SHA 고정 `taiki-e/install-action`으로 설치한 **`cargo-nextest`**를 사용합니다:
-`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 33개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 32개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
+`rust-core`는 형식, Clippy, 계층 검사와 `node scripts/check_rust_ci.mjs`를 실행합니다. 이 스크립트는 두 작업의 실제 명령을 Cargo 메타데이터와 비교합니다. `rust-core`와 `rust-runtime`의 합집합에서 39개 패키지는 nextest를 한 번씩 실행하고, 문서 테스트 대상이 없는 `lattice-xtask`를 제외한 38개 패키지는 문서 테스트도 한 번씩 실행합니다. 같은 스크립트는 `macos-latest`에서 `lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`의 nextest를 실행하는 `rust-macos` 잡도 요구합니다. 따라서 실제 Seatbelt, 손쉬운 사용(Accessibility), sysctl, Unix 소켓 코드 경로가 Linux뿐 아니라 macOS에서도 실행됩니다.
 
-### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-macos`, `rust-windows`, `tauri-linux-gtk`, `docker-smoke`)
+### 5. 크로스플랫폼 Rust, 데스크톱 및 컨테이너 잡 (`rust-macos`, `rust-windows`, `plugin-packs`, `tauri-linux-gtk`, `docker-smoke`)
 - **`Rust (macOS platform crates, Python & Tauri)` (`rust-macos`)**: 단일 `macos-latest` 러너에서 하나의 Cargo 캐시를 공유하며 Python 3.11 MLX 워커 계약 테스트, 다섯 개의 macOS 플랫폼 크레이트(`lattice-sandbox`, `lattice-computer`, `lattice-desktop-macos`, `lattice-sys`, `lattice-ipc`) nextest, `cargo test --manifest-path src-tauri/Cargo.toml`을 순차 실행합니다.
 - **`Rust (Windows workspace tests)` (`rust-windows`)**: `windows-latest`에서 `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`으로 PDB I/O 오버헤드를 줄인 상태로 `cargo nextest run --workspace --no-fail-fast`와 `cargo test --doc --workspace`를 별도 `pwsh` 단계에서 실행합니다. 각 단계는 `$ErrorActionPreference = 'Stop'` 및 `$PSNativeCommandUseErrorActionPreference = $true`로 시작합니다.
+- **`Rust (plugin packs)` (`plugin-packs`)**: `plugins/`에서 형식 검사와 Clippy를 실행하고 팩 워크스페이스 전체를 테스트합니다. 이어서 `cargo pack check`가 모든 팩을 배포용으로 빌드하고 배포 사례를 다시 실행합니다.
 - **`Docker image build smoke` (`docker-smoke`)**: SHA256 다이제스트로 고정된 멀티스테이지 `Dockerfile`을 빌드하고, `lattice-host`의 링크 상태와 이미지에 Python 인터프리터가 없는지 확인한 뒤, 기본 컨테이너를 `-p 4825:4825`로 실행합니다. `/health`는 `access.require_auth: true`를 보고해야 하고, 익명 `GET /api/network-boundary`는 `401`을 반환해야 합니다.
 
 ### 6. Playwright 시각 검사 (`visual`)
@@ -79,7 +80,7 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 ## CI 통과 강제 및 자동 CD 안전장치 (`release.yml` → `publish.yml`)
 
 1. **실패 시 배포 완전 차단 (fail-closed):**
-   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 16개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
+   - `release.yml`과 `publish.yml` 모두 `scripts/verify_release_ci.mjs`로 최신 시도의 필수 검사 13개와 체크아웃 증거, 머지된 PR의 헤드, 이전 `main` 커밋을 기준으로 테스트한 트리와 릴리스 트리의 일치를 확인합니다.
    - 필수 검사가 없거나 성공하지 않았거나, PR이 이전 `main`을 포함하지 않거나, 트리가 다르면 배포를 중단합니다. 수동 릴리스는 정확한 `main` SHA의 전체 수동 CI 성공 기록으로도 검증할 수 있습니다.
 2. **CI 통과 시 자동 릴리스 & 조기 버전 범프 방지:**
    - `main` 푸시에서 전체 CI를 다시 돌리지 않고 `release.yml`이 바로 실행됩니다.
@@ -97,22 +98,19 @@ Ubuntu 2개 레그(`Test (Python <ver> on ubuntu-latest)`)로 실행하며, macO
 
 ## `main` 권장 브랜치 보호 규칙
 
-PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 16개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
+PR과 최신 베이스 반영(`strict: true`)을 필수로 설정합니다. 아래 검사 13개는 관리자에게도 적용합니다. Merge Queue를 켜기 전에 `merge_group` CI와 해당 결과의 릴리스 검증을 추가합니다.
 
 필수 통과 체크(차단):
 - `Frontend, extensions & docs`
 - `Test (Python 3.11 on ubuntu-latest)`
-- `Test (Python 3.12 on ubuntu-latest)`
-- `Test (Python 3.13 on ubuntu-latest)`
 - `Test (Python 3.14 on ubuntu-latest)`
-- `Test (Python 3.11 on macos-latest)`
 - `Build package`
 - `Rust (lint & core crates)`
 - `Rust (agent, platform, chat & host)`
-- `Rust (macOS platform crates)`
+- `Rust (macOS platform crates, Python & Tauri)`
+- `Rust (plugin packs)`
 - `Rust (model header fuzzing)`
 - `Rust (Windows workspace tests)`
-- `Desktop shell (Tauri check & tests)`
 - `Desktop shell (Linux GTK)`
 - `Docker image build smoke`
 - `Playwright visual smoke`

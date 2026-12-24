@@ -8,7 +8,7 @@
 
 ## 16.0.0 구현 경계
 
-Rust 워크스페이스는 책임을 명시한 33개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 옵트인 Blender 5.3.1 `.blend` 내보내기는 소유자의 SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, 그리고 `GovernedSandbox`(macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer) OS 강제 격리를 요구하며 네트워크·쓰기·하위 프로세스 위반 시 fail-closed로 즉시 실패합니다. 모델 자산은 명시적 설치와 SHA-256 검증이 필요하며 조회 중 다운로드하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
+Rust 워크스페이스는 책임을 명시한 39개 크레이트로 구성됩니다([`docs/ko/CRATE_MAP.md`](CRATE_MAP.md)). `lattice-engine`은 네이티브 모델 실행, `lattice-backends`는 모델 수명 주기·`POST /models/fit`·DFlash-2·`MmprojCompatCache`, `lattice-harness`는 정책 기반 실행 조정을 담당합니다. 옵트인 Blender 5.3.1 `.blend` 내보내기는 소유자의 SHA-256 TOFU 바이너리 고정, 상수 시간 승인 토큰, 그리고 `GovernedSandbox`(macOS Seatbelt, Linux bubblewrap + seccomp-bpf, Windows Job Object + AppContainer) OS 강제 격리를 요구하며 네트워크·쓰기·하위 프로세스 위반 시 fail-closed로 즉시 실패합니다. 모델 자산은 명시적 설치와 SHA-256 검증이 필요하며 조회 중 다운로드하지 않습니다. 업그레이드 전에 호스트를 종료하고 전체 데이터 디렉터리를 백업하며 롤백을 위해 이전 설치 파일과 백업을 보관하세요.
 
 ## 지원 버전
 

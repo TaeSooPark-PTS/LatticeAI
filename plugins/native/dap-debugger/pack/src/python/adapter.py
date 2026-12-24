@@ -73,10 +73,17 @@ def plain(value, depth=0):
             return "set()"
         return start + ", ".join(parts) + end
     if isinstance(value, BaseException):
-        return kind.__name__ + "(" + ", ".join(plain(a, depth + 1) for a in value.args) + ")"
+        return (
+            kind.__name__
+            + "("
+            + ", ".join(plain(a, depth + 1) for a in value.args)
+            + ")"
+        )
     if isinstance(value, type):
         return "<class " + value.__qualname__ + ">"
-    if isinstance(value, (types.FunctionType, types.MethodType, types.BuiltinFunctionType)):
+    if isinstance(
+        value, (types.FunctionType, types.MethodType, types.BuiltinFunctionType)
+    ):
         return "<function " + value.__qualname__ + ">"
     return "<" + kind.__qualname__ + " object>"
 
@@ -84,12 +91,20 @@ def plain(value, depth=0):
 def children(value):
     if isinstance(value, dict) and type(value).__iter__ is dict.__iter__:
         return [(k if type(k) is str else plain(k), v) for k, v in dict.items(value)]
-    if isinstance(value, (list, tuple)) and type(value).__iter__ in (list.__iter__, tuple.__iter__):
+    if isinstance(value, (list, tuple)) and type(value).__iter__ in (
+        list.__iter__,
+        tuple.__iter__,
+    ):
         names = getattr(type(value), "_fields", None)
         if isinstance(names, tuple) and len(names) == len(value):
-            return list(zip(names, tuple.__iter__(value)))
-        return [("[%d]" % i, item) for i, item in enumerate(type(value).__iter__(value))]
-    if isinstance(value, (types.ModuleType, type, types.FunctionType, types.MethodType)):
+            items = list(tuple.__iter__(value))
+            return [(name, items[i]) for i, name in enumerate(names)]
+        return [
+            ("[%d]" % i, item) for i, item in enumerate(type(value).__iter__(value))
+        ]
+    if isinstance(
+        value, (types.ModuleType, type, types.FunctionType, types.MethodType)
+    ):
         return []
     found = []
     try:
@@ -133,7 +148,9 @@ class Debugger:
 
     def path(self, name):
         if name not in self.names:
-            self.names[name] = os.path.realpath(name) if not name.startswith("<") else name
+            self.names[name] = (
+                os.path.realpath(name) if not name.startswith("<") else name
+            )
         return self.names[name]
 
     def number(self, ident):
@@ -149,19 +166,36 @@ class Debugger:
             if event == "call" and self.holds(rule, frame):
                 self.stop(frame, "function breakpoint")
                 return self.trace_line
-        if self.step or self.pausing or self.raised or self.stop_on_entry or name in self.breakpoints:
+        if (
+            self.step
+            or self.pausing
+            or self.raised
+            or self.stop_on_entry
+            or name in self.breakpoints
+        ):
             return self.trace_line
         return None
 
     def trace_line(self, frame, event, argument):
         if event == "exception" and self.raised:
             error = argument[1]
-            if error is not self.last_error and not isinstance(error, (StopIteration, GeneratorExit)):
+            if error is not self.last_error and not isinstance(
+                error, (StopIteration, GeneratorExit)
+            ):
                 self.last_error = error
-                self.stop(frame, "exception", argument[0].__name__ + ": " + self.message(error))
+                self.stop(
+                    frame,
+                    "exception",
+                    argument[0].__name__ + ": " + self.message(error),
+                )
             return self.trace_line
         if event != "line":
-            if event == "return" and self.step and self.step[0] == "next" and self.step[1] is frame:
+            if (
+                event == "return"
+                and self.step
+                and self.step[0] == "next"
+                and self.step[1] is frame
+            ):
                 self.step = ("next", frame.f_back)
             return self.trace_line
         name = self.path(frame.f_code.co_filename)
@@ -211,7 +245,11 @@ class Debugger:
                     walk = walk.f_back
             self.current = frames
             self.command = None
-            body = {"reason": reason, "threadId": self.number(threading.get_ident()), "allThreadsStopped": False}
+            body = {
+                "reason": reason,
+                "threadId": self.number(threading.get_ident()),
+                "allThreadsStopped": False,
+            }
             if text:
                 body["text"] = text
             self.wire.event("stopped", body)
@@ -243,6 +281,14 @@ class Debugger:
             "variablesReference": self.refer(parts) if parts else 0,
         }
 
+    def pause(self):
+        self.pausing = True
+        for frame in list(sys._current_frames().values()):
+            while frame is not None:
+                if self.path(frame.f_code.co_filename) != OWN_FILE:
+                    frame.f_trace = self.trace_line
+                frame = frame.f_back
+
     def answer(self, command, arguments):
         if command == "initialize":
             return {
@@ -266,29 +312,33 @@ class Debugger:
             for wanted in arguments.get("breakpoints", []):
                 line = min((n for n in lines if n >= wanted["line"]), default=None)
                 if line is None:
-                    answers.append({"verified": False, "message": "no code at or after this line"})
+                    answers.append(
+                        {"verified": False, "message": "no code at or after this line"}
+                    )
                     continue
                 rules[line] = dict(wanted)
                 answers.append({"verified": True, "line": line})
             self.breakpoints[name] = rules
             return {"breakpoints": answers}
         if command == "setFunctionBreakpoints":
-            self.functions = {rule["name"]: dict(rule) for rule in arguments["breakpoints"]}
+            self.functions = {
+                rule["name"]: dict(rule) for rule in arguments["breakpoints"]
+            }
             return {"breakpoints": [{"verified": True} for _ in self.functions]}
         if command == "setExceptionBreakpoints":
             self.raised = "raised" in arguments.get("filters", [])
             self.uncaught = "uncaught" in arguments.get("filters", [])
             return {}
         if command == "threads":
-            return {"threads": [{"id": self.number(t.ident), "name": t.name} for t in threading.enumerate()
-                                if t.ident and not getattr(t, "own", False)]}
+            return {
+                "threads": [
+                    {"id": self.number(t.ident), "name": t.name}
+                    for t in threading.enumerate()
+                    if t.ident and not getattr(t, "own", False)
+                ]
+            }
         if command == "pause":
-            self.pausing = True
-            for frame in list(sys._current_frames().values()):
-                while frame is not None:
-                    if self.path(frame.f_code.co_filename) != OWN_FILE:
-                        frame.f_trace = self.trace_line
-                    frame = frame.f_back
+            self.pause()
             return {}
         frames = self.current
         if frames is None:
@@ -299,26 +349,48 @@ class Debugger:
                 self.stopped.notify_all()
             return {"allThreadsContinued": True}
         if command == "stackTrace":
-            return {"totalFrames": len(frames), "stackFrames": [
-                {"id": i + 1, "name": getattr(f.f_code, "co_qualname", f.f_code.co_name),
-                 "line": line, "column": 0,
-                 "source": {"path": self.path(f.f_code.co_filename)}}
-                for i, (f, line) in enumerate(frames)
-            ]}
+            return {
+                "totalFrames": len(frames),
+                "stackFrames": [
+                    {
+                        "id": i + 1,
+                        "name": getattr(f.f_code, "co_qualname", f.f_code.co_name),
+                        "line": line,
+                        "column": 0,
+                        "source": {"path": self.path(f.f_code.co_filename)},
+                    }
+                    for i, (f, line) in enumerate(frames)
+                ],
+            }
         if command == "scopes":
             frame = frames[arguments["frameId"] - 1][0]
-            scopes = [{"name": "Locals", "presentationHint": "locals", "expensive": False,
-                       "variablesReference": self.refer(Names(frame, frame.f_locals))}]
+            scopes = [
+                {
+                    "name": "Locals",
+                    "presentationHint": "locals",
+                    "expensive": False,
+                    "variablesReference": self.refer(Names(frame, frame.f_locals)),
+                }
+            ]
             if frame.f_locals is not frame.f_globals:
-                scopes.append({"name": "Globals", "expensive": True,
-                               "variablesReference": self.refer(Names(None, frame.f_globals))})
+                scopes.append(
+                    {
+                        "name": "Globals",
+                        "expensive": True,
+                        "variablesReference": self.refer(Names(None, frame.f_globals)),
+                    }
+                )
             return {"scopes": scopes}
         if command == "variables":
             found = self.references[arguments["variablesReference"]]
             items = found.items() if isinstance(found, Names) else found
             start = arguments.get("start", 0)
             count = arguments.get("count") or MAX_CHILDREN
-            return {"variables": [self.describe(n, v) for n, v in items[start:start + count]]}
+            return {
+                "variables": [
+                    self.describe(n, v) for n, v in items[start : start + count]
+                ]
+            }
         if command == "setVariable":
             found = self.references[arguments["variablesReference"]]
             if not isinstance(found, Names):
@@ -334,7 +406,11 @@ class Debugger:
             if request is None:
                 os._exit(0)
             command = request.get("command", "")
-            reply = {"type": "response", "request_seq": request["seq"], "command": command}
+            reply = {
+                "type": "response",
+                "request_seq": request["seq"],
+                "command": command,
+            }
             if command in ("disconnect", "terminate"):
                 self.wire.send(dict(reply, success=True))
                 os._exit(0)
@@ -358,8 +434,11 @@ class Names:
 
     def items(self):
         hidden = (types.ModuleType, types.FunctionType, type)
-        return [(name, value) for name, value in list(self.values.items())
-                if not name.startswith("__") and not isinstance(value, hidden)]
+        return [
+            (name, value)
+            for name, value in list(self.values.items())
+            if not name.startswith("__") and not isinstance(value, hidden)
+        ]
 
     def change(self, name, value):
         if name not in self.values:
@@ -367,7 +446,10 @@ class Names:
         self.values[name] = value
         if self.frame is not None and sys.version_info < (3, 13):
             import ctypes
-            ctypes.pythonapi.PyFrame_LocalsToFast(ctypes.py_object(self.frame), ctypes.c_int(0))
+
+            ctypes.pythonapi.PyFrame_LocalsToFast(
+                ctypes.py_object(self.frame), ctypes.c_int(0)
+            )
 
 
 def executable_lines(name):
@@ -380,7 +462,9 @@ def executable_lines(name):
     while waiting:
         code = waiting.pop()
         lines.update(line for _, line in __import__("dis").findlinestarts(code) if line)
-        waiting.extend(item for item in code.co_consts if isinstance(item, types.CodeType))
+        waiting.extend(
+            item for item in code.co_consts if isinstance(item, types.CodeType)
+        )
     return lines
 
 
@@ -442,7 +526,11 @@ def main():
         finally:
             sys.settrace(None)
     except SystemExit as leaving:
-        code = leaving.code if isinstance(leaving.code, int) else int(leaving.code is not None)
+        code = (
+            leaving.code
+            if isinstance(leaving.code, int)
+            else int(leaving.code is not None)
+        )
     except BaseException as error:
         code = 1
         frames, trace = [], error.__traceback__
