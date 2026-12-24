@@ -144,3 +144,62 @@ fn incremental() {
         Err(Error::Replay)
     );
 }
+
+pub struct DiskStore(pub std::path::PathBuf);
+type Queue = Vec<(Id, Handoff, bool)>;
+impl DurableStore for DiskStore {
+    fn verify_and_accept_once(&mut self, mut transfer: Handoff) -> Result<()> {
+        transfer.blobs.sort_by_key(|v| v.0);
+        if transfer.checkpoint.is_empty()
+            || transfer.blobs.windows(2).any(|w| w[0].0 == w[1].0)
+            || transfer
+                .blobs
+                .iter()
+                .any(|(id, b)| Id::from(Sha256::digest(b)) != *id)
+        {
+            return Err(Error::Invalid);
+        }
+        let id = Id::from(Sha256::digest(&transfer.checkpoint));
+        disk::update(&self.0, |q: &mut Queue| {
+            if q.iter().any(|v| v.0 == id) {
+                return Err(Error::Replay);
+            }
+            q.push((id, transfer, false));
+            Ok(())
+        })
+    }
+}
+impl DiskStore {
+    pub fn resume_next(&self, execute: impl FnOnce(Id, &Handoff) -> Result<()>) -> Result<bool> {
+        disk::update(&self.0, |q: &mut Queue| {
+            let Some((id, h, done)) = q.iter_mut().find(|v| !v.2) else {
+                return Ok(false);
+            };
+            execute(*id, h)?;
+            *done = true;
+            Ok(true)
+        })
+    }
+}
+#[test]
+fn disk_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("queue");
+    let h = || Handoff {
+        checkpoint: vec![4],
+        blobs: vec![],
+    };
+    DiskStore(path.clone()).verify_and_accept_once(h()).unwrap();
+    assert_eq!(
+        DiskStore(path.clone()).verify_and_accept_once(h()),
+        Err(Error::Replay)
+    );
+    assert_eq!(
+        DiskStore(path.clone()).resume_next(|_, v| {
+            assert_eq!(v.checkpoint, [4]);
+            Ok(())
+        }),
+        Ok(true)
+    );
+    assert_eq!(DiskStore(path).resume_next(|_, _| panic!()), Ok(false))
+}
