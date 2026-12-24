@@ -172,48 +172,52 @@ async fn realtime_stream(
     let backlog = state.bus.recent(10, scope.as_ref());
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
 
-    lattice_base::resource::tasks::spawn("workspace.realtime", async move {
-        for event in backlog.into_iter().rev() {
-            if tx.send(Ok(Bytes::from(sse_format(&event)))).await.is_err() {
+    lattice_base::resource::tasks::spawn_service(
+        "workspace.realtime",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            for event in backlog.into_iter().rev() {
+                if tx.send(Ok(Bytes::from(sse_format(&event)))).await.is_err() {
+                    return;
+                }
+            }
+            let mut delivered = 0usize;
+            if max_live_events == Some(0) {
                 return;
             }
-        }
-        let mut delivered = 0usize;
-        if max_live_events == Some(0) {
-            return;
-        }
-        let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
-        heartbeat.tick().await;
-        loop {
-            tokio::select! {
-                _ = heartbeat.tick() => {
-                    if tx.send(Ok(Bytes::from_static(b": keepalive\n\n"))).await.is_err() {
-                        break;
+            let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+            heartbeat.tick().await;
+            loop {
+                tokio::select! {
+                    _ = heartbeat.tick() => {
+                        if tx.send(Ok(Bytes::from_static(b": keepalive\n\n"))).await.is_err() {
+                            break;
+                        }
                     }
-                }
-                recv = broadcast_rx.recv() => {
-                    match recv {
-                        Ok(event) => {
-                            if !event_matches_scope(&event, scope.as_ref()) {
-                                continue;
-                            }
-                            if tx.send(Ok(Bytes::from(sse_format(&event)))).await.is_err() {
-                                break;
-                            }
-                            delivered += 1;
-                            if let Some(cap) = max_live_events {
-                                if delivered >= cap {
+                    recv = broadcast_rx.recv() => {
+                        match recv {
+                            Ok(event) => {
+                                if !event_matches_scope(&event, scope.as_ref()) {
+                                    continue;
+                                }
+                                if tx.send(Ok(Bytes::from(sse_format(&event)))).await.is_err() {
                                     break;
                                 }
+                                delivered += 1;
+                                if let Some(cap) = max_live_events {
+                                    if delivered >= cap {
+                                        break;
+                                    }
+                                }
                             }
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(broadcast::error::RecvError::Closed) => break,
                         }
-                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                        Err(broadcast::error::RecvError::Closed) => break,
                     }
                 }
             }
-        }
-    });
+        },
+    );
 
     Response::builder()
         .status(StatusCode::OK)

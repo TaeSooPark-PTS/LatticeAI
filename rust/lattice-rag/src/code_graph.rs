@@ -295,9 +295,13 @@ impl TreeSitterCodeGraph {
             return Ok(found);
         }
         let owned = root.to_path_buf();
-        let built = lattice_base::resource::tasks::spawn_cpu("rag.code_graph", move || {
-            RepoIndex::build(&owned)
-        })
+        let built = lattice_base::resource::tasks::spawn_cpu(
+            "rag.code_graph",
+            lattice_base::resource::WorkClass::current_or(
+                lattice_base::resource::WorkClass::Background,
+            ),
+            move || RepoIndex::build(&owned),
+        )
         .await
         .map_err(|error| HarnessError::internal(format!("code index worker failed: {error}")))??;
         let built = Arc::new(built);
@@ -387,15 +391,20 @@ impl CodeGraph for TreeSitterCodeGraph {
                 .collect::<HarnessResult<Vec<String>>>()?;
             let mut next = (*current).clone();
             let worker_root = root.clone();
-            let (next, touched) =
-                lattice_base::resource::tasks::spawn_cpu("rag.code_graph", move || {
+            let (next, touched) = lattice_base::resource::tasks::spawn_cpu(
+                "rag.code_graph",
+                lattice_base::resource::WorkClass::current_or(
+                    lattice_base::resource::WorkClass::Background,
+                ),
+                move || {
                     let touched = next.refresh(&worker_root, &changed);
                     (next, touched)
-                })
-                .await
-                .map_err(|error| {
-                    HarnessError::internal(format!("code index worker failed: {error}"))
-                })?;
+                },
+            )
+            .await
+            .map_err(|error| {
+                HarnessError::internal(format!("code index worker failed: {error}"))
+            })?;
             self.store(root, Arc::new(next))?;
             Ok(touched)
         })

@@ -93,8 +93,9 @@ impl MemoryMonitor {
             return;
         }
         let weak = Arc::downgrade(self);
-        *task = Some(lattice_base::resource::tasks::spawn(
+        *task = Some(lattice_base::resource::tasks::spawn_service(
             "harness.memory_monitor",
+            lattice_base::resource::WorkClass::Background,
             run(weak, interval),
         ));
     }

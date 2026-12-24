@@ -89,9 +89,13 @@ impl TextReranker for NativeTextReranker {
             if documents.is_empty() {
                 return Ok(Vec::new());
             }
-            let scores = lattice_base::resource::tasks::spawn_cpu("onnx.rerank", move || {
-                inner.score_blocking(&query, &documents)
-            })
+            let scores = lattice_base::resource::tasks::spawn_cpu(
+                "onnx.rerank",
+                lattice_base::resource::WorkClass::current_or(
+                    lattice_base::resource::WorkClass::Interactive,
+                ),
+                move || inner.score_blocking(&query, &documents),
+            )
             .await
             .map_err(|error| TextModelError::failed(format!("onnx rerank task: {error}"), true))?
             .map_err(model_error)?;

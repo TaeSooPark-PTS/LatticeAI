@@ -289,19 +289,23 @@ impl Scheduler {
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        lattice_base::resource::tasks::spawn("jobs.scheduler", async move {
-            self.running.store(true, Ordering::SeqCst);
-            tokio::pin!(shutdown);
-            loop {
-                self.tick().await;
-                let delay = self.next_delay();
-                tokio::select! {
-                    _ = &mut shutdown => break,
-                    _ = tokio::time::sleep(delay) => {}
+        lattice_base::resource::tasks::spawn_service(
+            "jobs.scheduler",
+            lattice_base::resource::WorkClass::Background,
+            async move {
+                self.running.store(true, Ordering::SeqCst);
+                tokio::pin!(shutdown);
+                loop {
+                    self.tick().await;
+                    let delay = self.next_delay();
+                    tokio::select! {
+                        _ = &mut shutdown => break,
+                        _ = tokio::time::sleep(delay) => {}
+                    }
                 }
-            }
-            self.running.store(false, Ordering::SeqCst);
-        })
+                self.running.store(false, Ordering::SeqCst);
+            },
+        )
     }
 
     async fn autoresume(&self) -> Result<Vec<ResumeOutcome>, String> {

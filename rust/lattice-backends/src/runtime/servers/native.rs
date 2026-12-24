@@ -287,7 +287,11 @@ impl ServerManager {
         .await
         .map_err(|_| ipc("native engine readiness timeout"))??;
         let (tx, rx) = mpsc::channel(32);
-        let worker = lattice_base::resource::tasks::spawn("engine.session", session.run(rx));
+        let worker = lattice_base::resource::tasks::spawn_service(
+            "engine.session",
+            lattice_base::resource::WorkClass::Interactive,
+            session.run(rx),
+        );
         Ok(NativeEngine {
             requests: tx,
             worker: worker.abort_handle(),
@@ -311,9 +315,13 @@ impl Drop for Sequence {
         let delete = (Cmd::DeleteSeq { seq_id: self.id }, Responder::Cleanup);
         if let Err(mpsc::error::TrySendError::Full(cmd)) = self.engine.requests.try_send(delete) {
             let tx = self.engine.requests.clone();
-            lattice_base::resource::tasks::spawn("engine.delete", async move {
-                let _ = tx.send(cmd).await;
-            });
+            lattice_base::resource::tasks::spawn(
+                "engine.delete",
+                lattice_base::resource::WorkClass::Background,
+                async move {
+                    let _ = tx.send(cmd).await;
+                },
+            );
         }
     }
 }

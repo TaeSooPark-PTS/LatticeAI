@@ -131,9 +131,13 @@ pub(super) fn set_desired(
         ensure_poller(state);
         if changed {
             let state = Arc::clone(state);
-            lattice_base::resource::tasks::spawn("ingest.watch", async move {
-                scan_watches(&state).await;
-            });
+            lattice_base::resource::tasks::spawn_service(
+                "ingest.watch",
+                lattice_base::resource::WorkClass::Background,
+                async move {
+                    scan_watches(&state).await;
+                },
+            );
         }
     }
     Ok(json!({
@@ -395,87 +399,94 @@ pub(super) fn ensure_poller(state: &Arc<LocalFilesState>) -> bool {
     let state = Arc::clone(state);
     let interval = interval_from_env();
     let event_tick = std::time::Duration::from_secs(2).min(interval);
-    lattice_base::resource::tasks::spawn("ingest.watch", async move {
-        let engines: Arc<
-            Mutex<
-                HashMap<String, lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine>,
-            >,
-        > = Arc::new(Mutex::new(HashMap::new()));
-        let mut last_reconcile = std::time::Instant::now();
-        loop {
-            tokio::select! {
-                changed = stop_rx.changed() => {
-                    if changed.is_err() || *stop_rx.borrow() {
-                        return;
-                    }
-                }
-                () = tokio::time::sleep(event_tick) => {
-                    let data_dir = state.config.data_dir().to_path_buf();
-                    let engines_ref = Arc::clone(&engines);
-                    let batches: Vec<(String, lattice_ingest_pipeline::incremental_watch::WatchBatch)> =
-                        tokio::task::spawn_blocking(move || {
-                            let now_ms = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis() as u64)
-                                .unwrap_or(0);
-                            let Ok(mut guard) = engines_ref.lock() else {
-                                return Vec::new();
-                            };
-                            sync_os_watch_engines(&data_dir, &mut guard);
-                            let mut out = Vec::new();
-                            for (watch_id, engine) in guard.iter_mut() {
-                                let batch = engine.poll_batch(now_ms, false);
-                                if !batch.is_empty() {
-                                    out.push((watch_id.clone(), batch));
-                                }
-                            }
-                            out
-                        })
-                        .await
-                        .unwrap_or_default();
-                    if !batches.is_empty() {
-                        if let Some(graph) = state.graph().cloned() {
-                            let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
-                            if let Some(seam) = state.seam() {
-                                ingestor = ingestor.with_seam(seam.clone());
-                            }
-                            let watches = stored_watches(state.config.data_dir());
-                            for (wid, batch) in &batches {
-                                if let Some(entry) = watches.iter().find(|w| w.get("id").and_then(Value::as_str) == Some(wid.as_str())) {
-                                    if !scheduled(state.config.data_dir(), entry) {
-                                        continue;
-                                    }
-                                    let root = entry.get("path").and_then(Value::as_str).unwrap_or("");
-                                    let owner = entry.get("owner").and_then(Value::as_str);
-                                    let ws = entry.get("workspace_id").and_then(Value::as_str);
-                                    for mv in &batch.moves {
-                                        if !scheduled(state.config.data_dir(), entry) {
-                                            break;
-                                        }
-                                        let _ = watch_deliver::deliver_moved_file(
-                                            &ingestor,
-                                            state.seam(),
-                                            Path::new(root),
-                                            &mv.to,
-                                            &mv.from,
-                                            owner,
-                                            ws,
-                                        )
-                                        .await;
-                                    }
-                                }
-                            }
+    lattice_base::resource::tasks::spawn_service(
+        "ingest.watch",
+        lattice_base::resource::WorkClass::Background,
+        async move {
+            let engines: Arc<
+                Mutex<
+                    HashMap<
+                        String,
+                        lattice_ingest_pipeline::incremental_watch::DebouncedWatchEngine,
+                    >,
+                >,
+            > = Arc::new(Mutex::new(HashMap::new()));
+            let mut last_reconcile = std::time::Instant::now();
+            loop {
+                tokio::select! {
+                    changed = stop_rx.changed() => {
+                        if changed.is_err() || *stop_rx.borrow() {
+                            return;
                         }
-                        scan_watches(&state).await;
-                        last_reconcile = std::time::Instant::now();
-                    } else if last_reconcile.elapsed() >= interval {
-                        scan_watches(&state).await;
-                        last_reconcile = std::time::Instant::now();
+                    }
+                    () = tokio::time::sleep(event_tick) => {
+                        let data_dir = state.config.data_dir().to_path_buf();
+                        let engines_ref = Arc::clone(&engines);
+                        let batches: Vec<(String, lattice_ingest_pipeline::incremental_watch::WatchBatch)> =
+                            tokio::task::spawn_blocking(move || {
+                                let now_ms = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_millis() as u64)
+                                    .unwrap_or(0);
+                                let Ok(mut guard) = engines_ref.lock() else {
+                                    return Vec::new();
+                                };
+                                sync_os_watch_engines(&data_dir, &mut guard);
+                                let mut out = Vec::new();
+                                for (watch_id, engine) in guard.iter_mut() {
+                                    let batch = engine.poll_batch(now_ms, false);
+                                    if !batch.is_empty() {
+                                        out.push((watch_id.clone(), batch));
+                                    }
+                                }
+                                out
+                            })
+                            .await
+                            .unwrap_or_default();
+                        if !batches.is_empty() {
+                            if let Some(graph) = state.graph().cloned() {
+                                let mut ingestor = NoteIngestor::new(graph).with_text_models(state.text_models().clone());
+                                if let Some(seam) = state.seam() {
+                                    ingestor = ingestor.with_seam(seam.clone());
+                                }
+                                let watches = stored_watches(state.config.data_dir());
+                                for (wid, batch) in &batches {
+                                    if let Some(entry) = watches.iter().find(|w| w.get("id").and_then(Value::as_str) == Some(wid.as_str())) {
+                                        if !scheduled(state.config.data_dir(), entry) {
+                                            continue;
+                                        }
+                                        let root = entry.get("path").and_then(Value::as_str).unwrap_or("");
+                                        let owner = entry.get("owner").and_then(Value::as_str);
+                                        let ws = entry.get("workspace_id").and_then(Value::as_str);
+                                        for mv in &batch.moves {
+                                            if !scheduled(state.config.data_dir(), entry) {
+                                                break;
+                                            }
+                                            let _ = watch_deliver::deliver_moved_file(
+                                                &ingestor,
+                                                state.seam(),
+                                                Path::new(root),
+                                                &mv.to,
+                                                &mv.from,
+                                                owner,
+                                                ws,
+                                            )
+                                            .await;
+                                        }
+                                    }
+                                }
+                            }
+                            scan_watches(&state).await;
+                            last_reconcile = std::time::Instant::now();
+                        } else if last_reconcile.elapsed() >= interval {
+                            scan_watches(&state).await;
+                            last_reconcile = std::time::Instant::now();
+                        }
                     }
                 }
             }
-        }
-    });
+        },
+    );
     true
 }
 

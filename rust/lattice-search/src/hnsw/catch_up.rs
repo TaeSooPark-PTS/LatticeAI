@@ -48,18 +48,22 @@ pub(super) fn start(key: GraphKey, entry: Arc<Entry>) {
         return;
     }
     let running = Running::new(entry);
-    let spawned = lattice_base::resource::tasks::spawn_thread("search.ann_catch_up", move || {
-        for _ in 0..MAX_ROUNDS {
-            match round(&key, &running) {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(_) => {
-                    bump(&super::CATCH_UP_FAILURES);
-                    break;
+    let spawned = lattice_base::resource::tasks::spawn_thread(
+        "search.ann_catch_up",
+        lattice_base::resource::WorkClass::Background,
+        move || {
+            for _ in 0..MAX_ROUNDS {
+                match round(&key, &running) {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(_) => {
+                        bump(&super::CATCH_UP_FAILURES);
+                        break;
+                    }
                 }
             }
-        }
-    });
+        },
+    );
     if spawned.is_err() {
         bump(&super::CATCH_UP_FAILURES);
     }

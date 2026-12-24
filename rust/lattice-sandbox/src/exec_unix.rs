@@ -28,19 +28,25 @@ fn spawn_memory_watchdog(
     limit: u64,
     tripped: Arc<AtomicBool>,
 ) -> tokio::task::JoinHandle<()> {
-    lattice_base::resource::tasks::spawn("sandbox.io", async move {
-        loop {
-            match limits::resident_bytes(pid) {
-                Some(bytes) if bytes > limit => {
-                    tripped.store(true, Ordering::SeqCst);
-                    kill_group(pid);
-                    return;
+    lattice_base::resource::tasks::spawn(
+        "sandbox.io",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        async move {
+            loop {
+                match limits::resident_bytes(pid) {
+                    Some(bytes) if bytes > limit => {
+                        tripped.store(true, Ordering::SeqCst);
+                        kill_group(pid);
+                        return;
+                    }
+                    Some(_) => tokio::time::sleep(Duration::from_millis(25)).await,
+                    None => return,
                 }
-                Some(_) => tokio::time::sleep(Duration::from_millis(25)).await,
-                None => return,
             }
-        }
-    })
+        },
+    )
 }
 
 pub(crate) fn kill_group(pid: u32) {
@@ -102,13 +108,31 @@ pub(crate) async fn launch(
     let memory_limit = u64::from(request.profile.limits.memory_mb.max(1)) * 1024 * 1024;
     let watchdog =
         (pid != 0).then(|| spawn_memory_watchdog(pid, memory_limit, Arc::clone(&tripped)));
-    let stdout_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stdout, ceiling));
-    let stderr_task = lattice_base::resource::tasks::spawn("sandbox.io", drain(stderr, ceiling));
+    let stdout_task = lattice_base::resource::tasks::spawn(
+        "sandbox.io",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        drain(stdout, ceiling),
+    );
+    let stderr_task = lattice_base::resource::tasks::spawn(
+        "sandbox.io",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        drain(stderr, ceiling),
+    );
     if let (Some(mut pipe), Some(input)) = (child.stdin.take(), request.stdin.clone()) {
-        lattice_base::resource::tasks::spawn("sandbox.io", async move {
-            let _ = pipe.write_all(input.as_bytes()).await;
-            let _ = pipe.shutdown().await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "sandbox.io",
+            lattice_base::resource::WorkClass::current_or(
+                lattice_base::resource::WorkClass::Foreground,
+            ),
+            async move {
+                let _ = pipe.write_all(input.as_bytes()).await;
+                let _ = pipe.shutdown().await;
+            },
+        );
     }
     let wall = Duration::from_millis(request.profile.limits.wall_ms.max(1));
     let (status, timed_out) = match tokio::time::timeout(wall, child.wait()).await {

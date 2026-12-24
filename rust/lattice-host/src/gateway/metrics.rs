@@ -295,21 +295,25 @@ async fn observe(
         let (mut parts, mut body) = response.into_parts();
         parts.headers.remove(header::CONTENT_LENGTH);
         let (sink, stream) = lattice_chat::stream::frame_channel();
-        lattice_base::resource::tasks::spawn("host.metrics_stream", async move {
-            let _guard = guard;
-            loop {
-                let frame = tokio::select! {
-                    _ = sink.closed() => break,
-                    frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
-                };
-                let Some(Ok(frame)) = frame else { break };
-                if let Ok(data) = frame.into_data() {
-                    if !sink.send(data).await {
-                        break;
+        lattice_base::resource::tasks::spawn_service(
+            "host.metrics_stream",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let _guard = guard;
+                loop {
+                    let frame = tokio::select! {
+                        _ = sink.closed() => break,
+                        frame = poll_fn(|context| Pin::new(&mut body).poll_frame(context)) => frame,
+                    };
+                    let Some(Ok(frame)) = frame else { break };
+                    if let Ok(data) = frame.into_data() {
+                        if !sink.send(data).await {
+                            break;
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
         response = Response::from_parts(parts, Body::from_stream(stream));
     }
     response

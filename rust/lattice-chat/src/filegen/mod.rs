@@ -101,10 +101,14 @@ pub(crate) async fn file_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_base::resource::tasks::spawn("chat.filegen", async move {
-            let outcome = turn.single(&deduped, renamed, inline, Some(&sink)).await;
-            turn_frames(&sink, outcome, &streamed, lang).await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "chat.filegen",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let outcome = turn.single(&deduped, renamed, inline, Some(&sink)).await;
+                turn_frames(&sink, outcome, &streamed, lang).await;
+            },
+        );
         return stream_response(
             Body::from_stream(stream),
             &[("X-Model", &label), ("X-Routed-To", "agent")],
@@ -136,10 +140,14 @@ pub(crate) async fn project_action(
         let (sink, stream) = frame_channel();
         let streamed = label.clone();
         let lang = turn.lang;
-        lattice_base::resource::tasks::spawn("chat.filegen", async move {
-            let outcome = turn.project(&manifest, Some(&sink)).await;
-            turn_frames(&sink, outcome, &streamed, lang).await;
-        });
+        lattice_base::resource::tasks::spawn(
+            "chat.filegen",
+            lattice_base::resource::WorkClass::Interactive,
+            async move {
+                let outcome = turn.project(&manifest, Some(&sink)).await;
+                turn_frames(&sink, outcome, &streamed, lang).await;
+            },
+        );
         return stream_response(
             Body::from_stream(stream),
             &[("X-Model", &label), ("X-Routed-To", "agent")],

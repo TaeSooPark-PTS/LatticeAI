@@ -230,9 +230,11 @@ impl ModelRuntime {
         let hardware = self.servers.hardware_profile(&dir).await;
         let model = prepared.model.clone();
         let ram_gb = self.host().ram_gb;
-        let outcome = lattice_base::resource::tasks::spawn_cpu("runtime.mlx_fit", move || {
-            fit_launch::plan_mlx(hardware, &dir, &model, ram_gb)
-        })
+        let outcome = lattice_base::resource::tasks::spawn_cpu(
+            "runtime.mlx_fit",
+            lattice_base::resource::WorkClass::Interactive,
+            move || fit_launch::plan_mlx(hardware, &dir, &model, ram_gb),
+        )
         .await
         .map_err(|error| RuntimeError::new(500, error.to_string()))?;
         match outcome {

@@ -254,9 +254,15 @@ impl VisionInner {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    lattice_base::resource::tasks::spawn_cpu("onnx.vision", work)
-        .await
-        .map_err(|error| HarnessError::internal(format!("onnx vision task: {error}")))?
+    lattice_base::resource::tasks::spawn_cpu(
+        "onnx.vision",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        work,
+    )
+    .await
+    .map_err(|error| HarnessError::internal(format!("onnx vision task: {error}")))?
 }
 
 impl VisionEncoder for OrtVisionEncoder {

@@ -567,8 +567,9 @@ where
         }
     }
     let graph = state.product.as_ref().map(|product| product.graph.clone());
-    let maintenance = lattice_base::resource::tasks::spawn(
+    let maintenance = lattice_base::resource::tasks::spawn_service(
         "host.index_maintenance",
+        lattice_base::resource::WorkClass::Background,
         maintenance::run(graph, maintenance::INTERVAL),
     );
     let served = axum::serve(

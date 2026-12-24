@@ -544,180 +544,186 @@ pub(crate) fn stream_model_turn(
 ) -> Response {
     let (sink, stream) = frame_channel();
     let header_model = model_id.clone();
-    lattice_base::resource::tasks::spawn("chat.model_turn", async move {
-        let mode = barrier.mode(local_only);
-        let mut publisher = Publisher::new(&sink, &mut barrier, mode, evidence, |text| {
-            let mut payload = OrderedMap::new();
-            payload.insert("chunk", json!(text));
-            payload.insert("model", json!(model_id));
-            serde_json::to_value(payload).unwrap_or(Value::Null)
-        });
-        let mut stopped = None;
-        let mut stream_error = None;
-        if let Some(worker) = state
-            .worker_for(effective_email.as_deref(), workspace_id.as_deref())
-            .as_ref()
-        {
-            let connect = worker.llm_stream(
-                Some(&model_id),
-                &req.message,
-                &context,
-                req.max_tokens,
-                req.temperature,
-                req.image_data.as_deref(),
-                match history.as_deref() {
-                    Some(history) => ChatLayout::TurnContext(history),
-                    None => ChatLayout::Legacy,
-                },
-            );
-            let upstream = tokio::select! {
-                biased;
-                _ = sink.closed() => return,
-                upstream = connect => upstream,
-            };
-            match upstream {
-                Ok(mut upstream) => {
-                    let mut reader = FrameReader::new();
-                    'model: loop {
-                        let chunk = tokio::select! {
-                            biased;
-                            _ = sink.closed() => return,
-                            chunk = upstream.chunk() => chunk,
-                        };
-                        let chunk = match chunk {
-                            Ok(Some(chunk)) => chunk,
-                            Ok(None) => break,
-                            Err(error) => {
-                                stream_error = Some(error.to_string());
-                                break;
-                            }
-                        };
-                        for frame in reader.push(&chunk) {
-                            match frame {
-                                LlmFrame::Text(text) => {
-                                    if let Err(reason) = publisher.push(&text).await {
-                                        stopped = Some(reason);
-                                        break 'model;
-                                    }
+    lattice_base::resource::tasks::spawn(
+        "chat.model_turn",
+        lattice_base::resource::WorkClass::Interactive,
+        async move {
+            let mode = barrier.mode(local_only);
+            let mut publisher = Publisher::new(&sink, &mut barrier, mode, evidence, |text| {
+                let mut payload = OrderedMap::new();
+                payload.insert("chunk", json!(text));
+                payload.insert("model", json!(model_id));
+                serde_json::to_value(payload).unwrap_or(Value::Null)
+            });
+            let mut stopped = None;
+            let mut stream_error = None;
+            if let Some(worker) = state
+                .worker_for(effective_email.as_deref(), workspace_id.as_deref())
+                .as_ref()
+            {
+                let connect = worker.llm_stream(
+                    Some(&model_id),
+                    &req.message,
+                    &context,
+                    req.max_tokens,
+                    req.temperature,
+                    req.image_data.as_deref(),
+                    match history.as_deref() {
+                        Some(history) => ChatLayout::TurnContext(history),
+                        None => ChatLayout::Legacy,
+                    },
+                );
+                let upstream = tokio::select! {
+                    biased;
+                    _ = sink.closed() => return,
+                    upstream = connect => upstream,
+                };
+                match upstream {
+                    Ok(mut upstream) => {
+                        let mut reader = FrameReader::new();
+                        'model: loop {
+                            let chunk = tokio::select! {
+                                biased;
+                                _ = sink.closed() => return,
+                                chunk = upstream.chunk() => chunk,
+                            };
+                            let chunk = match chunk {
+                                Ok(Some(chunk)) => chunk,
+                                Ok(None) => break,
+                                Err(error) => {
+                                    stream_error = Some(error.to_string());
+                                    break;
                                 }
-                                LlmFrame::Error(error) => {
-                                    if let Err(reason) = publisher.finish().await {
-                                        stopped = Some(reason);
-                                        break 'model;
+                            };
+                            for frame in reader.push(&chunk) {
+                                match frame {
+                                    LlmFrame::Text(text) => {
+                                        if let Err(reason) = publisher.push(&text).await {
+                                            stopped = Some(reason);
+                                            break 'model;
+                                        }
                                     }
-                                    stream_error = Some(error.clone());
-                                    let mut payload = OrderedMap::new();
-                                    payload.insert("error", json!(error));
-                                    payload.insert("model", json!(model_id));
-                                    let _ = sink
-                                        .send(data_frame(
-                                            &serde_json::to_value(payload).unwrap_or(Value::Null),
-                                        ))
-                                        .await;
+                                    LlmFrame::Error(error) => {
+                                        if let Err(reason) = publisher.finish().await {
+                                            stopped = Some(reason);
+                                            break 'model;
+                                        }
+                                        stream_error = Some(error.clone());
+                                        let mut payload = OrderedMap::new();
+                                        payload.insert("error", json!(error));
+                                        payload.insert("model", json!(model_id));
+                                        let _ = sink
+                                            .send(data_frame(
+                                                &serde_json::to_value(payload)
+                                                    .unwrap_or(Value::Null),
+                                            ))
+                                            .await;
+                                    }
+                                    LlmFrame::Done => {}
                                 }
-                                LlmFrame::Done => {}
                             }
                         }
-                    }
-                    if stopped.is_none() {
-                        if let Some(LlmFrame::Text(text)) = reader.finish() {
-                            stopped = publisher.push(&text).await.err();
+                        if stopped.is_none() {
+                            if let Some(LlmFrame::Text(text)) = reader.finish() {
+                                stopped = publisher.push(&text).await.err();
+                            }
+                        }
+                        if stopped.is_none() {
+                            stopped = publisher.finish().await.err();
                         }
                     }
-                    if stopped.is_none() {
-                        stopped = publisher.finish().await.err();
+                    Err(error) => {
+                        stream_error = Some(error.to_string());
+                        let mut payload = OrderedMap::new();
+                        payload.insert("error", json!(error.to_string()));
+                        payload.insert("model", json!(model_id));
+                        let _ = sink
+                            .send(data_frame(
+                                &serde_json::to_value(payload).unwrap_or(Value::Null),
+                            ))
+                            .await;
                     }
                 }
-                Err(error) => {
-                    stream_error = Some(error.to_string());
-                    let mut payload = OrderedMap::new();
-                    payload.insert("error", json!(error.to_string()));
-                    payload.insert("model", json!(model_id));
-                    let _ = sink
-                        .send(data_frame(
-                            &serde_json::to_value(payload).unwrap_or(Value::Null),
-                        ))
-                        .await;
-                }
-            }
-        } else {
-            stream_error = Some("no worker".into());
-        }
-
-        if stopped.is_none() {
-            stopped = publisher.confirm().await.err();
-        }
-        let meta = HistoryMeta {
-            email: hist_email.as_deref(),
-            nickname: hist_nick.as_deref(),
-            source: req.source.as_deref().or(Some("web")),
-            conversation_id: req.conversation_id.as_deref(),
-            workspace_id: workspace_id.as_deref(),
-        };
-        match stopped {
-            Some(Stopped::Disconnected) => return,
-            Some(Stopped::Revoked(reason)) => {
-                persist_answer(
-                    &state,
-                    &req,
-                    &revoked_answer(publisher.published()),
-                    &revoked_trace(reason),
-                    effective_email.as_deref(),
-                    workspace_id.as_deref(),
-                    &meta,
-                )
-                .await;
-                let _ = sink.send(DONE).await;
-                return;
-            }
-            None => {}
-        }
-        let full = publisher.published().to_string();
-        let mut persisted = full.clone();
-        if let Some(error) = stream_error.as_ref() {
-            persisted = if persisted.is_empty() {
-                format!("[stream_error] {error}")
             } else {
-                format!("{persisted}\n\n[stream_error] {error}")
+                stream_error = Some("no worker".into());
+            }
+
+            if stopped.is_none() {
+                stopped = publisher.confirm().await.err();
+            }
+            let meta = HistoryMeta {
+                email: hist_email.as_deref(),
+                nickname: hist_nick.as_deref(),
+                source: req.source.as_deref().or(Some("web")),
+                conversation_id: req.conversation_id.as_deref(),
+                workspace_id: workspace_id.as_deref(),
             };
-        }
-        let grounding = assess_answer_grounding(&full, Some(&trace_seed), Some(&context_quality));
-        if let Some(object) = trace_seed.as_object_mut() {
-            object.insert("grounding".into(), grounding.clone());
-        }
-        let record = persist_answer(
-            &state,
-            &req,
-            &persisted,
-            &trace_seed,
-            effective_email.as_deref(),
-            workspace_id.as_deref(),
-            &meta,
-        )
-        .await;
-        let mut trailer = OrderedMap::new();
-        trailer.insert("chunk", json!(""));
-        trailer.insert("model", json!(model_id));
-        if let Some(id) = record.get("id") {
-            trailer.insert("trace_id", id.clone());
-            trailer.insert("trace", record);
-        }
-        trailer.insert("context_quality", context_quality);
-        trailer.insert("grounding", grounding);
-        if publisher.withheld() > 0 {
-            trailer.insert("withheld_claims", json!(publisher.withheld()));
-        }
-        if !publisher.calculations().is_empty() {
-            trailer.insert("calculations", json!(publisher.calculations()));
-        }
-        if let Some(error) = stream_error {
-            trailer.insert("error", json!(error));
-        }
-        publisher
-            .send(&serde_json::to_value(trailer).unwrap_or(Value::Null))
+            match stopped {
+                Some(Stopped::Disconnected) => return,
+                Some(Stopped::Revoked(reason)) => {
+                    persist_answer(
+                        &state,
+                        &req,
+                        &revoked_answer(publisher.published()),
+                        &revoked_trace(reason),
+                        effective_email.as_deref(),
+                        workspace_id.as_deref(),
+                        &meta,
+                    )
+                    .await;
+                    let _ = sink.send(DONE).await;
+                    return;
+                }
+                None => {}
+            }
+            let full = publisher.published().to_string();
+            let mut persisted = full.clone();
+            if let Some(error) = stream_error.as_ref() {
+                persisted = if persisted.is_empty() {
+                    format!("[stream_error] {error}")
+                } else {
+                    format!("{persisted}\n\n[stream_error] {error}")
+                };
+            }
+            let grounding =
+                assess_answer_grounding(&full, Some(&trace_seed), Some(&context_quality));
+            if let Some(object) = trace_seed.as_object_mut() {
+                object.insert("grounding".into(), grounding.clone());
+            }
+            let record = persist_answer(
+                &state,
+                &req,
+                &persisted,
+                &trace_seed,
+                effective_email.as_deref(),
+                workspace_id.as_deref(),
+                &meta,
+            )
             .await;
-        let _ = sink.send(DONE).await;
-    });
+            let mut trailer = OrderedMap::new();
+            trailer.insert("chunk", json!(""));
+            trailer.insert("model", json!(model_id));
+            if let Some(id) = record.get("id") {
+                trailer.insert("trace_id", id.clone());
+                trailer.insert("trace", record);
+            }
+            trailer.insert("context_quality", context_quality);
+            trailer.insert("grounding", grounding);
+            if publisher.withheld() > 0 {
+                trailer.insert("withheld_claims", json!(publisher.withheld()));
+            }
+            if !publisher.calculations().is_empty() {
+                trailer.insert("calculations", json!(publisher.calculations()));
+            }
+            if let Some(error) = stream_error {
+                trailer.insert("error", json!(error));
+            }
+            publisher
+                .send(&serde_json::to_value(trailer).unwrap_or(Value::Null))
+                .await;
+            let _ = sink.send(DONE).await;
+        },
+    );
     stream_response(Body::from_stream(stream), &[("X-Model", &header_model)])
 }
 

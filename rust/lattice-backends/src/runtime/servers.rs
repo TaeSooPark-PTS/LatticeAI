@@ -141,9 +141,11 @@ impl ServerManager {
     pub async fn hardware_profile(&self, model_dir: &Path) -> lattice_sys::HardwareProfile {
         let probe = Arc::clone(&self.hardware);
         let dir = model_dir.to_path_buf();
-        match lattice_base::resource::tasks::spawn_cpu("runtime.hardware_probe", move || {
-            probe(&dir)
-        })
+        match lattice_base::resource::tasks::spawn_cpu(
+            "runtime.hardware_probe",
+            lattice_base::resource::WorkClass::Interactive,
+            move || probe(&dir),
+        )
         .await
         {
             Ok(profile) => profile,

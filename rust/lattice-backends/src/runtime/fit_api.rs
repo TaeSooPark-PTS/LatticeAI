@@ -329,9 +329,13 @@ impl ModelRuntime {
             facts,
             cache: self.servers().mmproj_cache(),
         };
-        lattice_base::resource::tasks::spawn_cpu("runtime.models_fit", move || run_fit(job))
-            .await
-            .map_err(|error| RuntimeError::new(500, error.to_string()))?
+        lattice_base::resource::tasks::spawn_cpu(
+            "runtime.models_fit",
+            lattice_base::resource::WorkClass::Interactive,
+            move || run_fit(job),
+        )
+        .await
+        .map_err(|error| RuntimeError::new(500, error.to_string()))?
     }
 }
 

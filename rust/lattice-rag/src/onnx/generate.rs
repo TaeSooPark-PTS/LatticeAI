@@ -376,9 +376,15 @@ pub fn verify_png(png: &[u8], width: u32, height: u32) -> Vec<String> {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> HarnessResult<T> + Send + 'static,
 ) -> HarnessResult<T> {
-    lattice_base::resource::tasks::spawn_cpu("onnx.generate", work)
-        .await
-        .map_err(|error| HarnessError::internal(format!("onnx generation task: {error}")))?
+    lattice_base::resource::tasks::spawn_cpu(
+        "onnx.generate",
+        lattice_base::resource::WorkClass::current_or(
+            lattice_base::resource::WorkClass::Foreground,
+        ),
+        work,
+    )
+    .await
+    .map_err(|error| HarnessError::internal(format!("onnx generation task: {error}")))?
 }
 
 impl ImageGenerator for OrtImageGenerator {
