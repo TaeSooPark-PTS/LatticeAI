@@ -1,0 +1,18 @@
+{
+  "action": "normalize",
+  "input": {
+    "points": [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

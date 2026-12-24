@@ -72,6 +72,44 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "normalize",
+      "title": {
+        "en": "Recognize stroke geometry",
+        "ko": "필기 도형 인식"
+      },
+      "description": {
+        "en": "Recognize stroke geometry",
+        "ko": "필기 도형 인식"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

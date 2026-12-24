@@ -61,8 +61,9 @@ pub fn normalize(points: &[Point]) -> Option<Shape> {
     } else if dist(first, last) < length * 0.08 {
         Shape::Node(lo, hi)
     } else if corners.len() >= 2 {
-        let tip = samples
-            .into_iter()
+        let tip = points
+            .iter()
+            .copied()
             .max_by(|a, b| dist(first, *a).total_cmp(&dist(first, *b)))?;
         Shape::Arrow(first, tip)
     } else {
@@ -102,4 +103,17 @@ fn long_stroke() {
         .map(|x| [x as f64, (x % 2) as f64 * 0.1])
         .collect();
     assert!(matches!(smooth(&points), Some(Shape::Line(..))));
+}
+
+#[test]
+fn handwriting_latency() {
+    let points: Vec<_> = (0..1000)
+        .map(|i| [i as f64, (i as f64 / 8.).sin()])
+        .collect();
+    let now = std::time::Instant::now();
+    let shape = smooth(&points);
+    let elapsed = now.elapsed();
+    println!("1000 samples {elapsed:?}");
+    assert!(matches!(shape, Some(Shape::Line(..))));
+    assert!(elapsed < std::time::Duration::from_millis(8));
 }
