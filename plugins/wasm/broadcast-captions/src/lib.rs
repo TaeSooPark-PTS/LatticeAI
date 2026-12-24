@@ -66,7 +66,7 @@ pub fn export(
         lines.push(rest.iter().collect());
         let body = lines
             .join("\n")
-            .replace('&', "&amp;")
+            .replace('&', if vtt { "&amp;" } else { "&" })
             .replace('<', "&lt;")
             .replace('>', "&gt;");
         out.push_str(&format!(
@@ -76,6 +76,9 @@ pub fn export(
             time(b),
             body
         ))
+    }
+    if !cues.is_empty() {
+        out.pop();
     }
     Some((out, warnings))
 }
