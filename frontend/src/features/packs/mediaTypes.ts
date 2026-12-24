@@ -41,7 +41,6 @@ export const accepts = (accepted: string[], type: string) => accepted.some((patt
 const arrow = "application/vnd.apache.arrow.file";
 const tables = ["application/json", "application/vnd.apache.parquet", "application/x-ndjson", "text/csv", "text/tab-separated-values"];
 
-/** A table that a pack takes only after another pack turned it into its own form. */
 export function needsConversion(file: Named, accepted: string[]): boolean {
   const guesses = guess(file);
   return accepts(accepted, arrow) && !guesses.some((type) => accepts(accepted, type)) && guesses.some((type) => tables.includes(type));

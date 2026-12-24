@@ -23,6 +23,7 @@ describe("packs over HTTP", () => {
       [packs.removePack("p", true), "DELETE", "/api/packs/installed/p?records=true", undefined],
       [packs.startPack("p", order), "POST", "/api/packs/installed/p/runs", order],
       [packs.getPackRun("a/b"), "GET", "/api/packs/runs/a%2Fb", undefined],
+      [packs.listPackRuns(), "GET", "/api/packs/runs", undefined],
       [packs.cancelPackRun("r"), "DELETE", "/api/packs/runs/r", undefined],
       [packs.answerPackQuestion("q", false), "POST", "/api/packs/questions/q", { approve: false }],
       [packs.listPackKeys(), "GET", "/api/packs/keys", undefined],

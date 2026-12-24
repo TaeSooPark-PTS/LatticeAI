@@ -9,7 +9,6 @@ export type Result = Picked & { pack: string; file: PackFile };
 
 const same = (one: Picked, other: Picked) => one.run === other.run && one.index === other.index;
 
-/** The files that earlier runs of this person made, newest first. `turn` asks for them again. */
 export function useEarlierResults(turn: unknown): Result[] {
   const [results, setResults] = React.useState<Result[]>([]);
   React.useEffect(() => {
@@ -23,7 +22,6 @@ export function useEarlierResults(turn: unknown): Result[] {
   return results;
 }
 
-/** Offers the results that fit a slot in place of a file from the disk. */
 export function EarlierResults({ slot, results, picked, onPick }: { slot: InputSlot; results: Result[]; picked: Picked[]; onPick: (picked: Picked[]) => void }) {
   const language = useAppStore((state) => state.language);
   const fitting = results.filter((result) => accepts(slot.media_types, result.file.media_type));

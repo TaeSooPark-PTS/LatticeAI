@@ -17,7 +17,6 @@ async function finished(id: string): Promise<PackRun | null> {
 
 type Sent = { file: SentFile } | { error: Partial<PackError> };
 
-/** Sends a file for one slot. A table goes through the converter when the pack reads only Arrow. */
 export async function sendTo(slot: InputSlot, file: File, order: { locale: string; utc_offset_minutes: number }): Promise<Sent> {
   const convert = needsConversion(file, slot.media_types);
   const type = mediaTypeFor(file, convert ? ["application/*", "text/*"] : slot.media_types);

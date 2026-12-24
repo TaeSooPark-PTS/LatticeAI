@@ -221,6 +221,12 @@ async fn files_and_runs_belong_to_one_person() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(answer["detail"], "no such file");
+    let order = json!({"action": "wait", "files": [{"slot": "file", "run": "other", "index": 0}]});
+    let (status, answer) = desk
+        .call(1, Method::POST, "/api/packs/installed/quiet/runs", order)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(answer["detail"], "no such result");
     for path in ["/api/packs/runs/other", "/api/packs/runs/other/files/0"] {
         let (status, _) = desk.call(1, Method::GET, path, Value::Null).await;
         assert_eq!(status, StatusCode::NOT_FOUND);

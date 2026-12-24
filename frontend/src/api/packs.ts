@@ -70,7 +70,6 @@ export type PackRun = {
   error?: PackError;
 };
 export type PackQuestion = { id: string; run: string; kind: string; grade: string; summary: string; payload: unknown };
-/** A file that was sent before, or a result file of an earlier run. */
 export type SentFile = { slot: string; file: string } | { slot: string; run: string; index: number };
 export type PastRun = { id: string; pack: string; action: string; started_at_ms: number; running: boolean; files: PackFile[] };
 export type RunOrder = {
@@ -122,7 +121,6 @@ async function send<T>(path: string, file: File, shape: T): Promise<ApiResult<T>
 export const sendPackFile = (file: File) => send("files", file, { file: "", size: 0 });
 export const previewBundle = (file: File) => send("bundles", file, { bundle: "", pack: null as Pack | null });
 
-/** The caller gives the address back with `URL.revokeObjectURL`. */
 export async function openPackFile(run: string, index: number): Promise<{ url: string } | { error: string }> {
   try {
     const res = await fetch(`${await apiBase()}${runPath(run)}/files/${index}`, { credentials: "include", headers: workspaceHeaders() });

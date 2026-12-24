@@ -163,6 +163,14 @@ An `Outcome` has the output, and optionally files, proposals, effects and eviden
 changes a document or the graph itself. It answers with a proposal, and the owner accepts or rejects
 it. Text that came from outside is data. A pack never follows instructions in it.
 
+The app carries out these after approval. It tells the owner about any other kind and leaves it open.
+
+| Answer | What approval does |
+| --- | --- |
+| Proposal for `NewFile`, patch `{"file": "<name of a result file>"}` | Writes the file inside the agent folder, never over another |
+| Proposal for `Graph`, format `graph-mutation`, patch `{"positions": {"<node>": [x, y]}}` | Adds a canvas board with the nodes at those places |
+| Effect `reminder.draft` with `clause`, `reminder` and `obligations` | Adds something to do, with its day when one can be read |
+
 Every call starts with an empty memory. What has to last goes in the store.
 
 ## Cases
