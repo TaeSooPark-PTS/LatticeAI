@@ -1,0 +1,117 @@
+{
+  "action": "edit",
+  "input": {
+    "transcript": [
+      {
+        "start_ms": 200,
+        "end_ms": 2080,
+        "text": "오늘은 어 회의를 음 시작합니다",
+        "words": [
+          {
+            "start_ms": 200,
+            "end_ms": 520,
+            "text": "오늘은"
+          },
+          {
+            "start_ms": 610,
+            "end_ms": 790,
+            "text": "어"
+          },
+          {
+            "start_ms": 850,
+            "end_ms": 1210,
+            "text": "회의를"
+          },
+          {
+            "start_ms": 1330,
+            "end_ms": 1530,
+            "text": "음"
+          },
+          {
+            "start_ms": 1600,
+            "end_ms": 2080,
+            "text": "시작합니다"
+          }
+        ]
+      }
+    ],
+    "edits": [
+      {
+        "op": "keep_text",
+        "text": "오늘은 회의를 시작합니다."
+      }
+    ],
+    "format": "pcm16"
+  },
+  "files": [
+    {
+      "slot": "audio",
+      "path": "talk.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "cuts_ms": [
+          610,
+          970
+        ],
+        "duration_ms": 1700,
+        "edl": {
+          "clips": [
+            {
+              "end": 4876,
+              "start": 0
+            },
+            {
+              "end": 9680,
+              "start": 6798
+            },
+            {
+              "end": 18640,
+              "start": 12798
+            }
+          ],
+          "crossfade": 80,
+          "schema": "lattice.audio-edl.v1",
+          "source": {
+            "channels": 1,
+            "frames": 18640,
+            "name": "talk.wav",
+            "sample_rate": 8000,
+            "sha256": "eb95d154ebb44c3320ce308de9f92d59a95228b6f87779dd9f393c152f481e5b"
+          }
+        },
+        "source_ms": 2330,
+        "transcript": [
+          {
+            "end_ms": 1450,
+            "start_ms": 200,
+            "text": "오늘은 회의를 시작합니다",
+            "words": [
+              {
+                "end_ms": 520,
+                "start_ms": 200,
+                "text": "오늘은"
+              },
+              {
+                "end_ms": 970,
+                "start_ms": 610,
+                "text": "회의를"
+              },
+              {
+                "end_ms": 1450,
+                "start_ms": 970,
+                "text": "시작합니다"
+              }
+            ]
+          }
+        ]
+      },
+      "files": {
+        "talk-edited.wav": "edit-text.talk-edited.wav"
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "action": "render",
+  "input": {
+    "edl": {
+      "schema": "lattice.audio-edl.v1",
+      "source": {
+        "name": "talk.wav",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "sample_rate": 8000,
+        "channels": 1,
+        "frames": 10
+      },
+      "crossfade": 80,
+      "clips": [
+        {
+          "start": 0,
+          "end": 10
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "audio",
+      "path": "talk.wav",
+      "media_type": "audio/wav"
+    }
+  ],
+  "expect": {
+    "error": "conflict"
+  }
+}

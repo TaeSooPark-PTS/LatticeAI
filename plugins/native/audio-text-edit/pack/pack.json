@@ -1,0 +1,855 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "audio-text-edit",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "media",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "Edit audio by text",
+    "ko": "글로 하는 음성 편집"
+  },
+  "description": {
+    "en": "Deletes and moves words or sentences of a recording through its transcript. The recording itself is never changed.",
+    "ko": "녹취록의 단어나 문장을 지우고 옮기면 음성도 똑같이 편집됩니다. 원본 녹음은 바뀌지 않습니다."
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 1024,
+    "timeout_ms": 1800000,
+    "output_mib": 1024
+  },
+  "actions": [
+    {
+      "name": "plan",
+      "title": {
+        "en": "Plan an edit",
+        "ko": "편집 계획"
+      },
+      "description": {
+        "en": "Turns changes of the transcript into an edit decision list and shows the new transcript with its times. Numbers of words and segments always mean the original transcript.",
+        "ko": "녹취록에서 바꾼 내용을 편집 목록으로 만들고, 새 시간이 붙은 녹취록을 보여 줍니다. 단어와 문장 번호는 항상 원본 녹취록 기준입니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100000
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "delete"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "move"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "before": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "keep_text"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "maxItems": 10000
+          },
+          "crossfade_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 10
+          },
+          "pause_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 200
+          }
+        },
+        "required": [
+          "transcript",
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "edl": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "lattice.audio-edl.v1"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "sample_rate": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "channels": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "sample_rate",
+                  "channels",
+                  "frames"
+                ],
+                "additionalProperties": false
+              },
+              "crossfade": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clips": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "crossfade",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100000
+          },
+          "source_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cuts_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "edl",
+          "transcript",
+          "source_ms",
+          "duration_ms",
+          "cuts_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "audio",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "render",
+      "title": {
+        "en": "Render an edit",
+        "ko": "편집 결과 만들기"
+      },
+      "description": {
+        "en": "Plays an edit decision list into a new WAV file. The list belongs to exactly one recording.",
+        "ko": "편집 목록대로 새 WAV 파일을 만듭니다. 편집 목록은 그 목록을 만든 녹음에만 쓸 수 있습니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "edl": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "lattice.audio-edl.v1"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "sample_rate": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "channels": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "sample_rate",
+                  "channels",
+                  "frames"
+                ],
+                "additionalProperties": false
+              },
+              "crossfade": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clips": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "crossfade",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcm16",
+              "pcm24",
+              "float32"
+            ],
+            "default": "pcm24"
+          }
+        },
+        "required": [
+          "edl"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sample_rate": {
+            "type": "integer"
+          },
+          "channels": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duration_ms",
+          "sample_rate",
+          "channels"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "audio",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "edit",
+      "title": {
+        "en": "Edit and render",
+        "ko": "편집하고 바로 만들기"
+      },
+      "description": {
+        "en": "Plans an edit and renders it in one step.",
+        "ko": "편집 계획과 결과 파일 만들기를 한 번에 합니다."
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100000
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "delete"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "move"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "word",
+                        "segment"
+                      ],
+                      "default": "word"
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "before": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "keep_text"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "maxItems": 10000
+          },
+          "crossfade_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 10
+          },
+          "pause_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "default": 200
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcm16",
+              "pcm24",
+              "float32"
+            ],
+            "default": "pcm24"
+          }
+        },
+        "required": [
+          "transcript",
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "edl": {
+            "type": "object",
+            "properties": {
+              "schema": {
+                "const": "lattice.audio-edl.v1"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "sample_rate": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "channels": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "frames": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256",
+                  "sample_rate",
+                  "channels",
+                  "frames"
+                ],
+                "additionalProperties": false
+              },
+              "crossfade": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clips": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schema",
+              "source",
+              "crossfade",
+              "clips"
+            ],
+            "additionalProperties": false
+          },
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "end_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                      }
+                    },
+                    "required": [
+                      "start_ms",
+                      "end_ms",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "start_ms",
+                "end_ms",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100000
+          },
+          "source_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cuts_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "required": [
+          "edl",
+          "transcript",
+          "source_ms",
+          "duration_ms",
+          "cuts_ms"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "audio",
+          "media_types": [
+            "audio/*",
+            "video/*"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}
