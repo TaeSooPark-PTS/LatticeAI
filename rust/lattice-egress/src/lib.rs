@@ -10,6 +10,7 @@
 //! short-lived [`permit::EgressPermit`] and records it before it is sent,
 //! either on a connection of this process or through [`egressd`].
 
+pub mod child;
 mod client;
 pub mod credentials;
 pub mod dial;

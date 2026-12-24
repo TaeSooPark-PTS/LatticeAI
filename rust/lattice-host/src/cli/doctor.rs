@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use lattice_egress::http_client::{HttpClientSpec, HttpPurpose};
 use lattice_egress::llm_http::Provider;
 use lattice_egress::{Method, Url};
 use rusqlite::Connection;
@@ -55,6 +56,28 @@ async fn reachable(url: &Url) -> bool {
     .is_ok_and(|result| result.is_ok())
 }
 
+fn on_this_machine(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    let address = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>();
+    host == "localhost" || address.is_ok_and(|address| address.is_loopback())
+}
+
+/// Whether a server elsewhere gives any answer, asked the way every request leaves.
+async fn answers(url: &Url) -> bool {
+    let client = HttpClientSpec::new(HttpPurpose::ModelProvider)
+        .timeout(Duration::from_secs(2))
+        .build();
+    match client {
+        Ok(client) => client
+            .for_origin(url.as_str())
+            .get(url.clone())
+            .send()
+            .await
+            .is_ok(),
+        Err(_) => false,
+    }
+}
+
 async fn engine(provider: Option<String>, endpoint: Option<String>) -> Value {
     let Some(provider) = provider else {
         return json!({"status": "unconfigured"});
@@ -66,7 +89,11 @@ async fn engine(provider: Option<String>, endpoint: Option<String>) -> Value {
     let Some(url) = endpoint.as_deref().and_then(|value| Url::parse(value).ok()) else {
         return json!({"provider": provider, "status": "no_endpoint"});
     };
-    let active = reachable(&url).await;
+    let active = if on_this_machine(&url) {
+        reachable(&url).await
+    } else {
+        answers(&url).await
+    };
     json!({"provider": provider, "origin": url.origin().ascii_serialization(), "reachable": active})
 }
 

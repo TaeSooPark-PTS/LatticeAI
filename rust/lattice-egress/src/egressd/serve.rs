@@ -12,7 +12,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use http_body::{Body, Frame, SizeHint};
 use lattice_base::runtime::lock;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, Semaphore};
 use tokio::task::AbortHandle;
@@ -22,7 +22,7 @@ use super::wire::{
     ToDaemon, CHUNK_BYTES, PROTOCOL, WINDOW,
 };
 use crate::credentials::Vault;
-use crate::dial::{head_bytes, Dialer};
+use crate::dial::{connect, head_bytes, Dialer};
 use crate::fault::{Fault, FaultKind};
 use crate::http_client::Shape;
 use crate::permit::SessionClock;
@@ -31,6 +31,8 @@ use crate::policy::{self, Outgoing, Rule};
 
 /// How long the connections have to close before the confirmation is due.
 const CLOSE_LIMIT: Duration = Duration::from_millis(8);
+
+pub(super) const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 
 const MAX_STREAMS: usize = 256;
 
@@ -252,6 +254,19 @@ impl Daemon {
             fixed_origin: true,
             ..shape.clone()
         };
+        if *request.method() == reqwest::Method::CONNECT {
+            let stream = connect(request.url(), CONNECT_LIMIT).await?;
+            self.say(&FromDaemon::Answer(Box::new(Answer {
+                id,
+                status: reqwest::StatusCode::SWITCHING_PROTOCOLS.as_u16(),
+                url: request.url().to_string(),
+                headers: Fields::default(),
+                length: None,
+            })))?;
+            return self
+                .carry(id, stream, received, window, (permit, scope))
+                .await;
+        }
         let client = self.dialer.client(shape)?;
         if shape.upgrades {
             let response = client.execute(request).await?;
@@ -361,7 +376,7 @@ impl Daemon {
         &self,
         id: u64,
         response: reqwest::Response,
-        mut received: mpsc::Receiver<Upload>,
+        received: mpsc::Receiver<Upload>,
         window: &Semaphore,
         paid: (EgressPermit, EgressScope),
     ) -> Result<(), Fault> {
@@ -369,7 +384,19 @@ impl Daemon {
             return self.answer(id, response, window).await;
         }
         self.answer_head(id, &response)?;
-        let (mut from_server, mut to_server) = tokio::io::split(response.upgrade().await?);
+        let stream = response.upgrade().await?;
+        self.carry(id, stream, received, window, paid).await
+    }
+
+    async fn carry(
+        &self,
+        id: u64,
+        stream: impl AsyncRead + AsyncWrite,
+        mut received: mpsc::Receiver<Upload>,
+        window: &Semaphore,
+        paid: (EgressPermit, EgressScope),
+    ) -> Result<(), Fault> {
+        let (mut from_server, mut to_server) = tokio::io::split(stream);
         let (permit, scope) = paid;
         let mut permits = VecDeque::from([permit]);
         let up = async {

@@ -7,6 +7,7 @@ use std::time::Duration;
 use lattice_base::runtime::lock;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Method, Request, Url};
+use tokio::net::TcpStream;
 
 use crate::fault::{Fault, FaultKind};
 use crate::http_client::{HttpClientSpec, Shape};
@@ -89,6 +90,26 @@ pub(crate) fn head_bytes(method: &Method, url: &Url, headers: &HeaderMap) -> u64
         .map(|(name, value)| name.as_str().len() + value.len())
         .sum();
     (method.as_str().len() + url.as_str().len() + fields) as u64
+}
+
+/// Connects to the host of a URL without speaking HTTP to it.
+pub(crate) async fn connect(url: &Url, limit: Duration) -> Result<TcpStream, Fault> {
+    let failed = |detail: String| Fault::new(FaultKind::Connect, detail);
+    let host = url
+        .host_str()
+        .ok_or_else(|| failed("no host".into()))?
+        .trim_matches(['[', ']']);
+    let port = url
+        .port_or_known_default()
+        .ok_or_else(|| failed("no port".into()))?;
+    let stream = tokio::time::timeout(limit, TcpStream::connect((host, port)))
+        .await
+        .map_err(|_| Fault::new(FaultKind::Timeout, "the server did not answer"))?
+        .map_err(|error| failed(error.to_string()))?;
+    stream
+        .set_nodelay(true)
+        .map_err(|error| failed(error.to_string()))?;
+    Ok(stream)
 }
 
 /// The open connections, shared by requests that connect in the same way.

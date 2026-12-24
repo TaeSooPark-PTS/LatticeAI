@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
+use lattice_egress::child::{confine, ChildReach};
 use lattice_graph_store::graph_write::GraphWriter;
 use lattice_store_api::graph::EdgeSpec;
 use serde_json::{json, Map, Value};
@@ -461,17 +461,17 @@ fn load_git_items(path: &Path) -> Result<Vec<InteropItem>, String> {
             path.display()
         ));
     }
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(path)
-        .args([
-            "log",
-            "-n",
-            &MAX_GIT_COMMITS.to_string(),
-            "--date=iso-strict",
-            "--stat",
-            "--pretty=format:===COMMIT===%n%H%n%an%n%ad%n%s%n%b%n===FILES===",
-        ])
+    let limit = MAX_GIT_COMMITS.to_string();
+    let args = [
+        "log",
+        "-n",
+        &limit,
+        "--date=iso-strict",
+        "--stat",
+        "--pretty=format:===COMMIT===%n%H%n%an%n%ad%n%s%n%b%n===FILES===",
+    ];
+    let output = confine("git", args, ChildReach::Nothing)
+        .current_dir(path)
         .output()
         .map_err(|e| format!("Failed to invoke git: {e}"))?;
     if !output.status.success() {

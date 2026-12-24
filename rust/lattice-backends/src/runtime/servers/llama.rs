@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+use lattice_egress::child::{confine, ChildReach};
 use serde_json::{json, Value};
 use tokio::process::Command;
 
@@ -138,8 +139,7 @@ pub fn ready_timeout(value: Option<String>) -> Duration {
 }
 
 async fn command_text(binary: &Path, flag: &str) -> Result<String, ServerError> {
-    let run = Command::new(binary)
-        .arg(flag)
+    let run = Command::from(confine(binary, [flag], ChildReach::Nothing))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -491,9 +491,9 @@ impl ServerManager {
         log: &EngineLog,
         timeout: Duration,
     ) -> Result<String, Box<LaunchFailure>> {
-        let mut command = Command::new(binary);
+        let confined = confine(binary, &compiled.args, ChildReach::ThisMachine);
+        let mut command = Command::from(confined);
         command
-            .args(&compiled.args)
             .env("LLAMA_API_KEY", key)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

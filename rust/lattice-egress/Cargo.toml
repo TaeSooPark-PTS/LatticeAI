@@ -15,6 +15,7 @@ lattice-base = { workspace = true }
 lattice-harness-api = { workspace = true }
 lattice-ipc-proto = { workspace = true }
 lattice-sys = { workspace = true }
+base64 = { workspace = true }
 bytes = "1"
 futures-core = { workspace = true }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }

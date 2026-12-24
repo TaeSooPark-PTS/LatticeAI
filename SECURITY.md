@@ -283,8 +283,15 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   the network mode or a boundary policy starts a new policy epoch, which closes
   open connections. Connections belong to `lattice-egressd` when the build
   carries the SHA-256 of that program, and otherwise to the host itself, which
-  the log says at startup. Child programs such as `git`, `npm` and cloud CLIs
-  do not pass the proxy yet.
+  the log says at startup. Programs that the
+  host starts are held back too. `git`, build scripts, the Python worker and the
+  model servers reach only this machine. Cloud CLIs, `pip`, `uv`, `brew`, Ollama
+  and deploy scripts get a password-protected local door that opens a short list
+  of hosts and passes through the same proxy. Their content is encrypted, so it
+  is recorded and cut off but not searched for secrets. macOS enforces this with
+  Seatbelt. On Linux and Windows a program could still ignore the proxy
+  settings, and so could `brew` on macOS, which brings its own sandbox. An LM
+  Studio app keeps its own connections.
 - **Dual cloud credentials:** `api_key` (OpenAI-compatible, zero-billing
   `GET /models` live probe) and `cli_oauth` (locally authenticated `agy`/`grok`
   in a neutral temp dir with 120s timeout).
@@ -296,6 +303,7 @@ Network peer exchange, update checks, marketplace refreshes, or consented
 
 | Variable | Requirement | Purpose |
 | --- | --- | --- |
+| `LATTICEAI_DEPLOY_HOSTS` | Optional, none by default | Comma-separated hosts that deploy scripts may reach. A leading dot includes all names below it |
 | `LATTICEAI_PERMISSION_UI_URL` | Optional | Base URL for human permission-review links; approval tokens are never appended |
 | `LATTICEAI_REQUIRE_AUTH` | Optional, default off on loopback | Forces authentication in local mode; required for public or non-loopback binds |
 | `LATTICEAI_INVITE_GATE_ENABLED` | Optional, default off | Enables signed invitation onboarding without reopening unrestricted registration |

@@ -15,7 +15,7 @@ existed at that release.
 - **Models**: a stopped model server restarts at the next request. Prompts continue from a per-person slot. Grounded record questions can reuse an unchanged answer (`LATTICEAI_ANSWER_CACHE=0` turns this off). Memory pressure frees models in steps and confirms each one.
 - **Energy**: background work shares one timer grid, waits for a quiet computer on mains power, and puts idle models away.
 - **Trust**: outbound requests follow a rule per purpose, plain HTTP to Internet hosts is refused for providers, MCP and the worker, and audit records of admin, agent and process messages join one hash chain that is written before the action runs.
-- **One way out**: the host and the desktop app send every request of their own through one outbound proxy that records it in the audit chain first, keeps API keys in a vault, and closes connections when a permission or the network mode changes. Child programs do not pass it yet.
+- **One way out**: the host and the desktop app send every request of their own through one outbound proxy that records it in the audit chain first, keeps API keys in a vault, and closes connections when a permission or the network mode changes. Programs that they start reach only this machine or a short list of hosts through the same proxy, which macOS enforces and Linux and Windows do not yet.
 - **Desktop control**: capture and input run in a separate process. Parts that need a real Mac or Windows PC are compiled but not yet checked on one.
 - **Fixed**: restoring an archive that holds the workspace state view no longer fails, approximate search covers more than the newest 10,000 rows, and a long Korean run without spaces no longer stalls a question.
 

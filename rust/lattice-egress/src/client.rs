@@ -11,7 +11,9 @@ use crate::fault::{Fault, FaultKind};
 use crate::http_client::{HttpPurpose, Shape};
 use crate::permit::EgressPermit;
 use crate::policy::{self, EgressDenied, Outgoing, Reach};
-use crate::proxy::{self, carried_here, Carried, EgressSocket, OutboundProxy, Passage};
+use crate::proxy::{
+    self, carried_here, Carried, EgressSocket, EgressTunnel, OutboundProxy, Passage,
+};
 
 pub const NETWORK_MODE_ENV: &str = "LATTICEAI_NETWORK_MODE";
 
@@ -103,6 +105,24 @@ impl Client {
 
     pub fn delete(&self, url: impl IntoUrl) -> RequestBuilder {
         self.request(Method::DELETE, url)
+    }
+
+    /// Opens a stream to the host of `url` for a program that speaks for itself.
+    pub(crate) async fn open_tunnel(
+        &self,
+        url: Url,
+        carried: Carried,
+    ) -> Result<EgressTunnel, Error> {
+        let request = reqwest::Request::new(Method::CONNECT, url);
+        let extras = Box::new(Extras {
+            carried,
+            ..Extras::default()
+        });
+        if let Err(denied) = self.judge(&request) {
+            return Err(self.turned_away(request, extras, denied).await);
+        }
+        let proxy = self.proxy()?;
+        Box::pin(proxy.open_tunnel(self.passage(request, *extras))).await
     }
 
     fn proxy(&self) -> Result<Arc<OutboundProxy>, Error> {

@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Value};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -113,10 +114,18 @@ pub fn measured_hardware_probe() -> HardwareProbe {
     Arc::new(move |model_dir| measured.profile(model_dir))
 }
 
+/// Where an Ollama that this program started loads models from.
+const OLLAMA_HOSTS: [&str; 3] = [
+    "registry.ollama.ai",
+    "ollama.com",
+    ".r2.cloudflarestorage.com",
+];
+
 #[derive(Clone)]
 pub struct ServerManager {
     client: lattice_egress::Client,
     processes: Arc<Mutex<BTreeMap<String, Child>>>,
+    ollama_gateway: Arc<Mutex<Option<ChildGateway>>>,
     lmstudio_cache: LmStudioCache,
     published: PublishedEndpoints,
     log_dir: Option<PathBuf>,
@@ -130,6 +139,7 @@ impl ServerManager {
         Self {
             client,
             processes: Arc::new(Mutex::new(BTreeMap::new())),
+            ollama_gateway: Arc::new(Mutex::new(None)),
             lmstudio_cache: Arc::new(Mutex::new(None)),
             published: PublishedEndpoints::default(),
             log_dir: None,
@@ -307,8 +317,17 @@ impl ServerManager {
         args: &[String],
         envs: &[(&str, String)],
     ) -> Result<(), ServerError> {
-        let child = Command::new(program)
-            .args(args)
+        let command = confine(program, args, ChildReach::ThisMachine);
+        self.spawn_as(label, command, envs).await
+    }
+
+    async fn spawn_as(
+        &self,
+        label: &str,
+        command: std::process::Command,
+        envs: &[(&str, String)],
+    ) -> Result<(), ServerError> {
+        let child = Command::from(command)
             .envs(envs.iter().map(|(key, value)| (*key, value.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -381,8 +400,12 @@ impl ServerManager {
         } else {
             vec![("OLLAMA_CONTEXT_LENGTH", context_tokens.to_string())]
         };
-        self.spawn("ollama", &binary, &["serve".into()], &envs)
-            .await?;
+        let gateway = ChildGateway::open(OLLAMA_HOSTS)
+            .await
+            .map_err(|error| ServerError::new(500, format!("ollama 서버 시작 실패: {error}")))?;
+        let command = confine(&binary, ["serve"], ChildReach::Serving(&gateway));
+        self.spawn_as("ollama", command, &envs).await?;
+        *self.ollama_gateway.lock().await = Some(gateway);
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
             if self.ollama_alive(binaries.env).await {
@@ -425,8 +448,10 @@ impl ServerManager {
                 "LM Studio CLI를 찾지 못했습니다. LM Studio를 설치한 뒤 다시 시도하세요.",
             )
         })?;
-        self.spawn("lmstudio", &cli, &["server".into(), "start".into()], &[])
-            .await?;
+        // WHY: this only wakes the LM Studio app of the user, which keeps its own connections.
+        let mut command = std::process::Command::new(&cli);
+        command.args(["server", "start"]);
+        self.spawn_as("lmstudio", command, &[]).await?;
         let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             if self

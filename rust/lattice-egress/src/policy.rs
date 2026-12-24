@@ -107,7 +107,7 @@ impl Rule {
                 ..sends(Hosts::Configured, 1024)
             },
             HttpPurpose::LocalBridge => sends(Hosts::Loopback, 8),
-            HttpPurpose::ModelProvider => sends(Hosts::Configured, 64),
+            HttpPurpose::ModelProvider | HttpPurpose::ChildProgram => sends(Hosts::Configured, 64),
             HttpPurpose::McpServer => sends(Hosts::Configured, 16),
             HttpPurpose::WebFetch => Self {
                 hosts: Hosts::Any,
@@ -222,7 +222,8 @@ pub fn check(
         }
     }
     let reads = matches!(*outgoing.method, Method::GET | Method::HEAD);
-    if !rule.writes && !reads {
+    let tunnels = *outgoing.method == Method::CONNECT;
+    if (!rule.writes && !reads) || (tunnels && outgoing.purpose != HttpPurpose::ChildProgram) {
         return refuse(Refusal::Method);
     }
     match outgoing.body_bytes {

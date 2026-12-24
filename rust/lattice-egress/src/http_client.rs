@@ -18,10 +18,12 @@ pub enum HttpPurpose {
     McpServer,
     WebFetch,
     ModelDownload,
+    /// A program that this one started and that connects by itself.
+    ChildProgram,
 }
 
 impl HttpPurpose {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::ModelProvider,
         Self::LocalWorker,
         Self::LocalService,
@@ -29,6 +31,7 @@ impl HttpPurpose {
         Self::McpServer,
         Self::WebFetch,
         Self::ModelDownload,
+        Self::ChildProgram,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -40,6 +43,7 @@ impl HttpPurpose {
             Self::McpServer => "MCP server",
             Self::WebFetch => "web fetch",
             Self::ModelDownload => "model download",
+            Self::ChildProgram => "child program",
         }
     }
 }

@@ -160,7 +160,7 @@ impl Head {
 }
 
 /// Header fields, with each byte of a value as one character.
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Fields(Vec<(String, String)>);
 
 impl fmt::Debug for Fields {

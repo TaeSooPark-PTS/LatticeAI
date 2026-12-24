@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use lattice_egress::child::{confine, ChildGateway, ChildReach};
 use serde_json::{json, Map, Value};
 
 use crate::tools::args;
@@ -23,6 +24,19 @@ pub const DEPLOY_SCRIPT_NAMES: [&str; 11] = [
     "preview",
     "release",
 ];
+
+/// The hosts that a deploy script may reach, separated by commas. Without it, none.
+pub const DEPLOY_HOSTS_ENV: &str = "LATTICEAI_DEPLOY_HOSTS";
+
+fn deploy_hosts(listed: Option<&str>) -> Vec<String> {
+    listed
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 
 pub async fn run_command(
     workspace: &Workspace,
@@ -95,13 +109,26 @@ async fn run_script(
     }
     let body = package_script(workspace, &workdir, script)?;
 
-    let mut command = tokio::process::Command::new("npm");
-    command
-        .arg("run")
-        .arg(script)
-        .current_dir(&workdir)
-        .env_clear()
-        .kill_on_drop(true);
+    let hosts = if allowed == DEPLOY_SCRIPT_NAMES {
+        deploy_hosts(std::env::var(DEPLOY_HOSTS_ENV).ok().as_deref())
+    } else {
+        Vec::new()
+    };
+    let gateway = if hosts.is_empty() {
+        None
+    } else {
+        let opened = ChildGateway::open(hosts).await;
+        Some(opened.map_err(|error| ToolError::tool(format!("no way out for npm: {error}")))?)
+    };
+    let reach = gateway
+        .as_ref()
+        .map_or(ChildReach::ThisMachine, ChildReach::Through);
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    let mut command = confine(npm, ["run", script], reach);
+    command.current_dir(&workdir).env_clear();
+    if let Some(gateway) = &gateway {
+        gateway.show(&mut command);
+    }
     for key in [
         "PATH", "HOME", "USER", "TMPDIR", "TEMP", "TMP", "NODE_ENV", "LANG", "LC_ALL",
     ] {
@@ -109,6 +136,8 @@ async fn run_script(
             command.env(key, val);
         }
     }
+    let mut command = tokio::process::Command::from(command);
+    command.kill_on_drop(true);
     let output = match tokio::time::timeout(Duration::from_secs(timeout), command.output()).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
@@ -130,7 +159,8 @@ async fn run_script(
     }))
 }
 
-fn package_script(
+/// What `script` of the `package.json` in `workdir` runs.
+pub fn package_script(
     workspace: &Workspace,
     workdir: &std::path::Path,
     script: &str,
@@ -296,6 +326,34 @@ mod tests {
         assert_eq!(
             package_script(&workspace, workspace.root(), "test").expect("body"),
             "vitest run"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_script_runs_but_reaches_no_other_machine() {
+        let (_dir, workspace) = workspace();
+        let ask = "curl -sS -m 3 https://example.com; echo code=$?";
+        std::fs::write(
+            workspace.root().join("package.json"),
+            json!({"scripts": {"build": ask}}).to_string(),
+        )
+        .expect("manifest");
+        let result = build_project(&workspace, &Map::new()).await.expect("runs");
+        assert_eq!(result["returncode"], 0, "{result}");
+        if lattice_egress::child::is_enforced() {
+            assert!(
+                result["stdout"].as_str().expect("text").contains("code=6"),
+                "{result}"
+            );
+        }
+    }
+
+    #[test]
+    fn deploy_hosts_are_a_list_and_none_by_default() {
+        assert!(deploy_hosts(None).is_empty());
+        assert_eq!(
+            deploy_hosts(Some("api.vercel.com, .example.com,")),
+            ["api.vercel.com", ".example.com"]
         );
     }
 

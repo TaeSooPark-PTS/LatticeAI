@@ -1,7 +1,7 @@
 mod bridge;
 mod document_read;
 mod fs_read;
-mod git_read;
+pub mod git_read;
 mod knowledge_read;
 mod network_read;
 mod screenshot;

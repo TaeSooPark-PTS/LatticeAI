@@ -77,7 +77,8 @@ impl Session {
             .map_err(ipc)?;
         let socket = dir.path().join("engine.sock");
         let token = random_key().map_err(ipc)?;
-        let mut command = Command::new(binary);
+        let confined = confine(binary, [""; 0], ChildReach::ThisMachine);
+        let mut command = Command::from(confined);
         if let Some(bytes) = token_bytes(model, limits.context) {
             command.env(ENGINE_KV_TOKEN_BYTES_ENV, bytes.to_string());
         }

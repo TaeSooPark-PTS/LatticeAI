@@ -11,6 +11,7 @@ mod inspect;
 mod journal;
 mod open;
 mod socket;
+mod tunnel;
 
 use std::fmt;
 use std::future::Future;
@@ -40,6 +41,7 @@ pub use journal::{
 };
 pub use open::Disclosure;
 pub use socket::{EgressSocket, SocketMessage};
+pub(crate) use tunnel::EgressTunnel;
 
 /// Content above this size is searched on a thread that may block.
 const SEARCHED_IN_PLACE: usize = 64 * 1024;
