@@ -1,14 +1,16 @@
 //! Places that a program reports for its controls, moved to where they are.
 //!
 //! Some toolkits count from the corner of their window and not of the screen,
-//! and some count in units of two or more pixels.
+//! and some count in units that are larger than a pixel.
 
 use lattice_control_core::coords::PixelRect;
 use lattice_harness_api::computer::LogicalRect;
 
 use crate::geometry::{covers, logical};
 
-const LARGEST_SCALE: i64 = 4;
+/// Scales are counted in quarters, the whole ones first.
+const WHOLE: i64 = 4;
+const LARGEST_SCALE: i64 = 4 * WHOLE;
 const TOLERANCE: i64 = 2;
 
 /// How to get from what a program reports to pixels of the screen.
@@ -30,9 +32,12 @@ impl Fit {
             return Self(None);
         };
         let same = |size: u32, scale: i64, real: u32| {
-            (i64::from(size) * scale - i64::from(real)).abs() <= TOLERANCE * scale
+            (i64::from(size) * scale - i64::from(real) * WHOLE).abs() <= TOLERANCE * scale
         };
-        let scaled = (1..=LARGEST_SCALE)
+        let whole = (WHOLE..=LARGEST_SCALE).filter(|scale| scale % WHOLE == 0);
+        let between = (WHOLE..=LARGEST_SCALE).filter(|scale| scale % WHOLE != 0);
+        let scaled = whole
+            .chain(between)
             .flat_map(|scale| known.iter().map(move |real| (scale, real)))
             .find(|(scale, real)| {
                 same(window.width, *scale, real.width) && same(window.height, *scale, real.height)
@@ -49,7 +54,7 @@ impl Fit {
                 .then_some(Moved {
                     from: (0, 0),
                     to: (0, 0),
-                    scale: 1,
+                    scale: WHOLE,
                 })
         };
         Self(scaled.or_else(inside))
@@ -58,13 +63,13 @@ impl Fit {
     pub fn apply(&self, place: PixelRect) -> Option<LogicalRect> {
         let moved = self.0?;
         let size = |size: u32| {
-            u32::try_from(i64::from(size) * moved.scale)
+            u32::try_from(i64::from(size) * moved.scale / WHOLE)
                 .ok()
                 .filter(|size| *size > 0)
         };
         Some(logical(PixelRect {
-            x: (place.x - moved.from.0) * moved.scale + moved.to.0,
-            y: (place.y - moved.from.1) * moved.scale + moved.to.1,
+            x: (place.x - moved.from.0) * moved.scale / WHOLE + moved.to.0,
+            y: (place.y - moved.from.1) * moved.scale / WHOLE + moved.to.1,
             width: size(place.width)?,
             height: size(place.height)?,
         }))
@@ -106,6 +111,16 @@ mod tests {
         assert_eq!(
             fit.apply(rect(60, 45, 30, 40)),
             Some(logical(rect(120, 90, 60, 80)))
+        );
+    }
+
+    #[test]
+    fn units_of_one_and_a_half_pixels_are_understood() {
+        let known = [rect(10, 20, 1200, 900)];
+        let fit = Fit::between(Some(rect(0, 0, 800, 600)), &known);
+        assert_eq!(
+            fit.apply(rect(100, 40, 30, 20)),
+            Some(logical(rect(160, 80, 45, 30)))
         );
     }
 

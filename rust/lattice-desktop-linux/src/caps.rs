@@ -132,6 +132,31 @@ impl WaylandCaps {
     pub fn allows(&self, grade: ActionGrade) -> bool {
         self.highest.is_some_and(|highest| grade <= highest)
     }
+
+    /// What is left after the person answered. They can share the window but no
+    /// input, and they can refuse the key that allows clicks.
+    pub fn granted(self, input: bool, key: bool) -> Self {
+        let control_actions = self.control_actions && input;
+        let points = self.pointing == Pointing::WhileKeyIsHeld && input && key;
+        let highest = if control_actions || points {
+            ActionGrade::A2
+        } else if input {
+            ActionGrade::A1
+        } else {
+            ActionGrade::A0
+        };
+        Self {
+            control_actions,
+            pointing: if points {
+                Pointing::WhileKeyIsHeld
+            } else {
+                Pointing::Never
+            },
+            holding: self.holding && points,
+            highest: self.highest.map(|before| before.min(highest)),
+            ..self
+        }
+    }
 }
 
 pub fn derive(facts: &WaylandFacts) -> WaylandCaps {
@@ -288,6 +313,29 @@ mod tests {
                 let caps = derive(&facts);
                 assert!(caps.highest <= full.highest);
                 assert!(!caps.holding || full.holding);
+            }
+        }
+    }
+
+    #[test]
+    fn an_answer_can_only_take_away() {
+        for compositor in ALL {
+            for facts in mixes(compositor) {
+                let before = derive(&facts);
+                for (input, key) in [(false, false), (false, true), (true, false), (true, true)] {
+                    let after = before.granted(input, key);
+                    assert!(after.highest <= before.highest);
+                    assert!(before.control_actions || !after.control_actions);
+                    assert!(before.holding || !after.holding);
+                    if !input {
+                        assert!(!after.allows(ActionGrade::A1));
+                    }
+                    if !input || !key {
+                        assert_eq!(after.pointing, Pointing::Never);
+                        assert!(!after.holding);
+                    }
+                }
+                assert_eq!(before.granted(true, true).highest, before.highest);
             }
         }
     }

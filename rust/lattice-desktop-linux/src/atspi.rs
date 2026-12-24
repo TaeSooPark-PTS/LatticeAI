@@ -63,6 +63,36 @@ pub(crate) struct Place {
 /// Finds the window of an application, or the one in front.
 pub(crate) type Finder = Arc<dyn Fn(Option<&str>) -> HarnessResult<Place> + Send + Sync>;
 
+/// A window as its program describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Framed {
+    /// Stays the same as long as the window lives.
+    pub(crate) key: (String, String),
+    pub(crate) pid: u32,
+    pub(crate) title: String,
+    pub(crate) size: (u32, u32),
+    pub(crate) active: bool,
+}
+
+/// Lists windows where no display server tells about them.
+pub(crate) struct Windows(Worker<(Runtime, Tree)>);
+
+impl Windows {
+    pub(crate) fn open() -> HarnessResult<Self> {
+        Worker::start("lattice-windows", || {
+            let runtime = bus::runtime()?;
+            let tree = runtime.block_on(Tree::open())?;
+            Ok((runtime, tree))
+        })
+        .map(Self)
+    }
+
+    pub(crate) fn shown(&self) -> HarnessResult<Vec<Framed>> {
+        self.0
+            .run(LIMIT, |(runtime, tree)| Ok(runtime.block_on(tree.frames())))
+    }
+}
+
 struct Automation {
     runtime: Runtime,
     tree: Tree,
@@ -222,6 +252,37 @@ impl Tree {
             .zip(pids)
             .filter_map(|(program, pid)| Some((program, pid?)))
             .collect()
+    }
+
+    /// The windows that any program shows, as the programs describe them.
+    async fn frames(&self) -> Vec<Framed> {
+        let programs = self.programs().await;
+        let children = all(programs.iter().map(|(program, _)| self.children(program))).await;
+        let windows: Vec<(Node, u32)> = children
+            .into_iter()
+            .zip(&programs)
+            .flat_map(|(nodes, (_, pid))| nodes.into_iter().map(|node| (node, *pid)))
+            .collect();
+        let nodes: Vec<Node> = windows.iter().map(|(node, _)| node.clone()).collect();
+        let states = self.all_states(&nodes).await;
+        let shown = windows
+            .into_iter()
+            .zip(states)
+            .filter(|(_, states)| is(*states, roles::SHOWING));
+        all(shown.map(|((node, pid), states)| async move {
+            let (title, place) = tokio::join!(self.name(&node), self.place(&node, WINDOW));
+            place.map(|place| Framed {
+                key: (node.owner, node.path.to_string()),
+                pid,
+                title,
+                size: (place.width, place.height),
+                active: is(states, roles::ACTIVE),
+            })
+        }))
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// The windows that the program of `pid` shows, with their states.

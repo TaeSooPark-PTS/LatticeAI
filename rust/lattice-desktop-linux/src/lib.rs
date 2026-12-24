@@ -7,8 +7,10 @@ pub mod caps;
 pub mod fit;
 pub mod geometry;
 pub mod keys;
+pub mod layout;
 pub mod patches;
 pub mod pixels;
+pub mod pod;
 pub mod report;
 pub mod ring;
 pub mod roles;
@@ -28,6 +30,8 @@ pub mod probe;
 pub mod process;
 #[cfg(target_os = "linux")]
 mod random;
+#[cfg(target_os = "linux")]
+pub mod wayland;
 #[cfg(target_os = "linux")]
 mod worker;
 #[cfg(target_os = "linux")]

@@ -1,8 +1,8 @@
 #![cfg(target_os = "linux")]
 
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
+mod support;
+
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,12 +26,12 @@ use lattice_harness_api::computer::{
     UiSnapshot,
 };
 use lattice_harness_api::HarnessResult;
+use support::{soon, Target, SOON};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{self, ConnectionExt};
 use x11rb::protocol::xtest;
 use x11rb::rust_connection::RustConnection;
 
-const SOON: Duration = Duration::from_secs(5);
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -40,70 +40,9 @@ fn alone() -> MutexGuard<'static, ()> {
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Tries until it works.
-fn soon<T>(what: &str, mut attempt: impl FnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + SOON;
-    loop {
-        if let Some(found) = attempt() {
-            return found;
-        }
-        assert!(Instant::now() < deadline, "never happened: {what}");
-        thread::sleep(Duration::from_millis(20));
-    }
-}
-
-struct Target {
-    child: Child,
-    lines: Receiver<String>,
-}
-
-impl Target {
-    fn open() -> Self {
-        Self::run(include_str!("target.py"))
-    }
-
-    fn run(program: &str) -> Self {
-        let python = std::env::var("LATTICE_PYTHON").unwrap_or_else(|_| "python3".into());
-        let mut child = Command::new(python)
-            .args(["-c", program])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("target");
-        let output = child.stdout.take().expect("output");
-        let (send, lines) = channel();
-        thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
-                if send.send(line).is_err() {
-                    return;
-                }
-            }
-        });
-        let target = Self { child, lines };
-        target.wait("ready");
-        target
-    }
-
-    /// The numbers of the next line that starts with `name`.
-    fn wait(&self, name: &str) -> Vec<i64> {
-        let deadline = Instant::now() + SOON;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let line = self
-                .lines
-                .recv_timeout(left)
-                .unwrap_or_else(|_| panic!("no {name}"));
-            let mut parts = line.split(' ');
-            if parts.next() == Some(name) {
-                return parts.filter_map(|part| part.parse().ok()).collect();
-            }
-        }
-    }
-}
-
 /// Asks and has a button of the message pressed after `before`.
 fn answered(desktop: &X11Desktop, button: &str, before: impl FnOnce()) -> PanelAnswer {
-    let mut messages = Target::run(include_str!("messages.py"));
+    let mut messages = Target::run(include_str!("messages.py"), &[]);
     let question = Question::Action(Box::new(ConsentRequest {
         action_digest: [0; 32],
         app: "gedit".into(),
@@ -122,19 +61,11 @@ fn answered(desktop: &X11Desktop, button: &str, before: impl FnOnce()) -> PanelA
         thread::sleep(Duration::from_millis(700));
         before();
         thread::sleep(Duration::from_millis(100));
-        let input = messages.child.stdin.as_mut().expect("input");
-        writeln!(input, "{button}").expect("press");
+        messages.tell(button);
         let answer = asked.join().expect("thread").expect("answer");
         messages.wait("closed");
         answer
     })
-}
-
-impl Drop for Target {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
 }
 
 struct Session {

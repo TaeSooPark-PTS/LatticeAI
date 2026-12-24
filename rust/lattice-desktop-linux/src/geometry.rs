@@ -21,6 +21,15 @@ impl Pixel {
             y: self.y as f64,
         }
     }
+
+    /// A pixel `step` away from this one that is no further out.
+    pub fn beside(self, step: i64) -> Self {
+        let aside = if self.x >= step { -step } else { step };
+        Self {
+            x: self.x + aside,
+            ..self
+        }
+    }
 }
 
 /// A monitor of `bounds` whose logical units are its pixels.
