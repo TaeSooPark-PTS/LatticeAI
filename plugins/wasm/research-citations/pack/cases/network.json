@@ -1,0 +1,25 @@
+{
+  "action": "network",
+  "input": {
+    "document": "p",
+    "links": []
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "catalog": {
+          "a": "A @ B"
+        },
+        "edges": []
+      }
+    }
+  },
+  "documents": [
+    {
+      "id": "p",
+      "stage": "text",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

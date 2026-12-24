@@ -1,0 +1,28 @@
+{
+  "action": "expand",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": {
+        "events": [
+          {
+            "uid": "a",
+            "summary": "",
+            "starts": 0,
+            "ends": 86400,
+            "all_day": true,
+            "people": []
+          }
+        ],
+        "warnings": []
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "calendar",
+      "path": "calendar.txt",
+      "media_type": "text/calendar"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "action": "tile",
+  "input": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "center.pmtiles",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

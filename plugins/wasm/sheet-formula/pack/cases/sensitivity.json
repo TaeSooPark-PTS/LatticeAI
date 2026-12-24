@@ -1,0 +1,24 @@
+{
+  "action": "sensitivity",
+  "input": {
+    "function": "PMT",
+    "base": [
+      0,
+      2,
+      0
+    ],
+    "axis": 2,
+    "values": [
+      12000
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          -6000.0
+        ]
+      ]
+    }
+  }
+}

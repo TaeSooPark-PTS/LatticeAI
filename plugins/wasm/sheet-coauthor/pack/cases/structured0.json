@@ -1,0 +1,20 @@
+{
+  "action": "structured",
+  "input": {
+    "kind": "formula",
+    "target": "B4",
+    "value": "=SUM(B1:B3)",
+    "revision": 3,
+    "instruction": "B열 합계를 구해줘"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "kind": "formula",
+        "target": "B4",
+        "value": "=SUM(B1:B3)",
+        "revision": 3
+      }
+    }
+  }
+}

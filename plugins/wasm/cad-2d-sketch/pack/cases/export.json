@@ -1,0 +1,21 @@
+{
+  "action": "export",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "unit": "inch"
+  },
+  "expect": {
+    "output": {
+      "result": 2
+    }
+  }
+}

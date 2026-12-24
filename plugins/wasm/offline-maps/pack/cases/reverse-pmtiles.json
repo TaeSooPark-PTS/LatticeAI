@@ -1,0 +1,22 @@
+{
+  "action": "reverse",
+  "input": {
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "lat": 0.01,
+    "lon": 0
+  },
+  "expect": {
+    "output": {
+      "result": "Center"
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "center.pmtiles",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

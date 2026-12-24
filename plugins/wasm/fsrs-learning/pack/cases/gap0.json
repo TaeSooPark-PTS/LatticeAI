@@ -1,0 +1,29 @@
+{
+  "action": "gap",
+  "input": {
+    "id": "a"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "question": "What resolves 수도?",
+        "answer": "서울",
+        "evidence": "a"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "title": "수도",
+      "kind": "gap",
+      "properties": {
+        "correction": "서울"
+      },
+      "label": {
+        "integrity": "workspace_record",
+        "confidentiality": "workspace"
+      }
+    }
+  ]
+}

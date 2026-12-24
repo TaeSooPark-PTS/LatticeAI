@@ -1,0 +1,9 @@
+{
+  "action": "smooth",
+  "input": {
+    "points": []
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

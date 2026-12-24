@@ -1,0 +1,38 @@
+{
+  "action": "fields",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "name": "user.name",
+          "required": false,
+          "radio": false
+        },
+        {
+          "name": "color",
+          "required": false,
+          "radio": false
+        },
+        {
+          "name": "radio",
+          "required": false,
+          "radio": true
+        }
+      ],
+      "warnings": [
+        [
+          6,
+          "signature field unsupported"
+        ]
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "form.pdf",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

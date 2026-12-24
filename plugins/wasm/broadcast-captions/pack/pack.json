@@ -1,0 +1,205 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "broadcast-captions",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "broadcast-captions",
+    "ko": "broadcast-captions"
+  },
+  "description": {
+    "en": "Encode cea608 (broadcast-captions)",
+    "ko": "CEA-608 자막 인코딩"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "documents": [
+      "timecodes"
+    ]
+  },
+  "actions": [
+    {
+      "name": "encode",
+      "title": {
+        "en": "Encode cea608 (broadcast-captions)",
+        "ko": "CEA-608 자막 인코딩"
+      },
+      "description": {
+        "en": "Encode cea608 (broadcast-captions)",
+        "ko": "CEA-608 자막 인코딩"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pop_on",
+      "title": {
+        "en": "CEA-608 pop_on captions",
+        "ko": "CEA-608 팝온 자막"
+      },
+      "description": {
+        "en": "CEA-608 pop_on captions",
+        "ko": "CEA-608 팝온 자막"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Export multilingual SRT or WebVTT",
+        "ko": "다국어 SRT 및 WebVTT 내보내기"
+      },
+      "description": {
+        "en": "Export multilingual SRT or WebVTT",
+        "ko": "다국어 SRT 및 WebVTT 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "object"
+          },
+          "document": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "cps": {
+            "type": "integer"
+          },
+          "rate": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "width",
+          "cps",
+          "rate"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "import",
+      "title": {
+        "en": "Read SRT or WebVTT",
+        "ko": "SRT 및 WebVTT 읽기"
+      },
+      "description": {
+        "en": "Read SRT or WebVTT",
+        "ko": "SRT 및 WebVTT 읽기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "application/octet-stream",
+            "application/x-subrip",
+            "text/vtt",
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

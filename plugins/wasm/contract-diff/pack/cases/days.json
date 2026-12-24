@@ -1,0 +1,30 @@
+{
+  "action": "compare",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "clause": "제1조",
+          "before": "목적\n본문",
+          "after": "목적\n본문\n30 일 전이다.",
+          "obligations": [],
+          "notice": "For review only. This is not legal advice.",
+          "deadline": "Undecided"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "base",
+      "path": "base.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "draft",
+      "path": "days.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

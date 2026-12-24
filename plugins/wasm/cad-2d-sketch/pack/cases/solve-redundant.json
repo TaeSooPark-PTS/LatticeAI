@@ -1,0 +1,48 @@
+{
+  "action": "solve",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "constraints": [
+      {
+        "Horizontal": [
+          0,
+          1
+        ]
+      },
+      {
+        "Horizontal": [
+          0,
+          1
+        ]
+      }
+    ],
+    "unit": "mm"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "mm": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0
+          ]
+        ],
+        "freedom": 3,
+        "redundant": 1
+      }
+    }
+  }
+}

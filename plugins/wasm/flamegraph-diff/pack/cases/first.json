@@ -1,0 +1,29 @@
+{
+  "action": "compare",
+  "input": {
+    "commit": "abc"
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          "main",
+          1,
+          "abc"
+        ]
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "before.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "after",
+      "path": "after.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

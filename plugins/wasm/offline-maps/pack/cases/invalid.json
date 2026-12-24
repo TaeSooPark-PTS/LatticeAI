@@ -1,0 +1,11 @@
+{
+  "action": "nearest",
+  "input": {
+    "pins": [],
+    "lat": 1,
+    "lon": 2
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

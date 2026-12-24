@@ -1,0 +1,18 @@
+{
+  "action": "caldav",
+  "input": {
+    "url": "https://example.org/feed",
+    "etag": "\"v1\""
+  },
+  "http": [
+    {
+      "url": "https://example.org/feed",
+      "method": "REPORT",
+      "status": 401,
+      "body": ""
+    }
+  ],
+  "expect": {
+    "error": "denied"
+  }
+}

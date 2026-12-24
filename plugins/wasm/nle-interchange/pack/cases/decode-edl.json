@@ -1,0 +1,26 @@
+{
+  "action": "decode",
+  "input": {
+    "format": "edl"
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "source": 0,
+          "length": 24,
+          "marker": "시작",
+          "caption": "서울",
+          "graph": "kg"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "sample.edl",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

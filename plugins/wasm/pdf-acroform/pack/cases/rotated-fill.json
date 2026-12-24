@@ -1,0 +1,35 @@
+{
+  "action": "fill",
+  "input": {
+    "values": [
+      [
+        "name",
+        "Kim",
+        "p"
+      ],
+      [
+        "check",
+        "Yes",
+        "p"
+      ],
+      [
+        "combo",
+        "Blue",
+        "p"
+      ]
+    ],
+    "flatten": false
+  },
+  "expect": {
+    "output": {
+      "result": 3
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "rotated.pdf",
+      "media_type": "application/pdf"
+    }
+  ]
+}

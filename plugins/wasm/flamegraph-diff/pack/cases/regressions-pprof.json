@@ -1,0 +1,24 @@
+{
+  "action": "regressions",
+  "input": {
+    "metric": 0,
+    "commit": "sha"
+  },
+  "expect": {
+    "output": {
+      "result": []
+    }
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "main.pb",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "after",
+      "path": "main.pb",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

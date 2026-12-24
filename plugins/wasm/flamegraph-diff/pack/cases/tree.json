@@ -1,0 +1,39 @@
+{
+  "action": "svg",
+  "input": {
+    "commit": "abc"
+  },
+  "expect": {
+    "files": {
+      "output": {
+        "result": [
+          [
+            "root;a",
+            1,
+            "abc"
+          ],
+          [
+            "root;b",
+            -1,
+            "abc"
+          ]
+        ]
+      },
+      "files": {
+        "diff.svg": "tree.svg"
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "0.folded",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "after",
+      "path": "1.folded",
+      "media_type": "text/plain"
+    }
+  ]
+}

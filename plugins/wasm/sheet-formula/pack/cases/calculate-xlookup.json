@@ -1,0 +1,20 @@
+{
+  "action": "calculate",
+  "input": {
+    "function": "XLOOKUP",
+    "values": [
+      2,
+      1,
+      5,
+      2,
+      12000
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        12000.0
+      ]
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "action": "fields",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "name": "name",
+          "radio": false,
+          "required": false
+        },
+        {
+          "name": "check",
+          "radio": false,
+          "required": false
+        },
+        {
+          "name": "combo",
+          "radio": false,
+          "required": false
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "rotated.pdf",
+      "media_type": "application/pdf"
+    }
+  ]
+}

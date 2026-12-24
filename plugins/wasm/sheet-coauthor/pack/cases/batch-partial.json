@@ -1,0 +1,29 @@
+{
+  "action": "batch",
+  "input": {
+    "instructions": [
+      "수식 B4 =SUM(B1:B3)",
+      "검증 B4 =B4>0"
+    ],
+    "revision": 1,
+    "document": "시트"
+  },
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "target": "B4",
+          "value": "=SUM(B1:B3)",
+          "change": "Formula",
+          "revision": 1
+        }
+      ],
+      "warnings": [
+        {
+          "index": 1,
+          "reason": "invalid, duplicate or unsafe change"
+        }
+      ]
+    }
+  }
+}

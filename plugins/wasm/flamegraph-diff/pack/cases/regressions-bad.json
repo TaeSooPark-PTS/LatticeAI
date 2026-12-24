@@ -1,0 +1,21 @@
+{
+  "action": "regressions",
+  "input": {
+    "commit": "abc"
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "bad.txt",
+      "media_type": "application/octet-stream"
+    },
+    {
+      "slot": "after",
+      "path": "after.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

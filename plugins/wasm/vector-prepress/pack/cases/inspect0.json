@@ -1,0 +1,35 @@
+{
+  "action": "inspect",
+  "input": {
+    "channels": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "bleed": [
+      3000,
+      3000,
+      3000,
+      3000
+    ],
+    "required": 3000,
+    "marks": false,
+    "white": true
+  },
+  "expect": {
+    "output": {
+      "result": [
+        "AddTrimMarks",
+        "ReviewOverprint"
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "profile",
+      "path": "test.icc",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

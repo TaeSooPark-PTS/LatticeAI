@@ -1,0 +1,32 @@
+{
+  "action": "parse",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "roman.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "title": "T",
+        "abstract": "A",
+        "sections": [
+          {
+            "heading": "I. INTRODUCTION",
+            "body": "B"
+          },
+          {
+            "heading": "II. METHOD",
+            "body": "C"
+          }
+        ],
+        "references": [
+          "[1] R"
+        ]
+      }
+    }
+  }
+}

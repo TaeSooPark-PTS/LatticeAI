@@ -1,0 +1,26 @@
+{
+  "action": "diagnose",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "constraints": [],
+    "unit": "cm"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "state": "underconstrained",
+        "freedom": 4,
+        "redundant": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "action": "index",
+  "input": {
+    "required": [
+      "invoice"
+    ],
+    "documents": [
+      "cash_receipt",
+      "card"
+    ],
+    "originals": {
+      "cash_receipt": "invoice.bin"
+    },
+    "redact": false
+  },
+  "documents": [
+    {
+      "id": "cash_receipt",
+      "stage": "text",
+      "path": "cash_receipt.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "card",
+      "stage": "text",
+      "path": "card.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "result": {
+          "missing": [
+            "invoice"
+          ],
+          "index": [
+            {
+              "category": "cash_receipt",
+              "hash": "c5d00cf334e607efbc24a06d0cbbcd8e3af82961b8ac41d68a057f257d2aac3b",
+              "filename": "invoice.bin",
+              "evidence": "cash_receipt"
+            }
+          ]
+        },
+        "warnings": [
+          {
+            "index": 1,
+            "reason": "missing original"
+          }
+        ]
+      },
+      "files": {
+        "tax-index.json": "visible.golden"
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "original",
+      "path": "invoice.bin",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

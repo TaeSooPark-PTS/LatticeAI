@@ -1,0 +1,92 @@
+{
+  "action": "compare",
+  "input": {
+    "document": "p",
+    "rows": [
+      {
+        "paper": "a",
+        "method": "시험",
+        "sample": "30명",
+        "positive": true,
+        "page": 1,
+        "bbox": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "paper": "b",
+        "method": "시험",
+        "sample": "30명",
+        "positive": false,
+        "page": 1,
+        "bbox": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    ]
+  },
+  "documents": [
+    {
+      "id": "p",
+      "path": "mixed.bib",
+      "media_type": "text/plain",
+      "stage": "text"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "catalog": {
+          "a": "서울",
+          "b": "대전"
+        },
+        "table": [
+          {
+            "paper": "a",
+            "method": "시험",
+            "sample": "30명",
+            "positive": true,
+            "page": 1,
+            "bbox": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "paper": "b",
+            "method": "시험",
+            "sample": "30명",
+            "positive": false,
+            "page": 1,
+            "bbox": [
+              1,
+              2,
+              3,
+              4
+            ]
+          }
+        ],
+        "contradictions": [
+          [
+            "b",
+            "a"
+          ]
+        ]
+      },
+      "warnings": [
+        {
+          "index": 1,
+          "reason": "invalid bibliography entry"
+        }
+      ]
+    }
+  }
+}

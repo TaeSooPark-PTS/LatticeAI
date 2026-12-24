@@ -1,0 +1,21 @@
+{
+  "action": "svg",
+  "input": {},
+  "expect": {
+    "files": {
+      "output": {
+        "result": 1
+      },
+      "files": {
+        "diagram.svg": "safe.svg"
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "safe.mmd",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

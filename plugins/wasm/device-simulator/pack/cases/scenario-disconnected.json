@@ -1,0 +1,17 @@
+{
+  "action": "scenario",
+  "input": {
+    "steps": [
+      {
+        "protocol": "mqtt",
+        "bytes": [
+          192,
+          0
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

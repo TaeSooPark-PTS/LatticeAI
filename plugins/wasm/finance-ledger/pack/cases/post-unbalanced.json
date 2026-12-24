@@ -1,0 +1,23 @@
+{
+  "action": "post",
+  "input": {
+    "evidence": "p1",
+    "payment": "cash",
+    "currency": "KRW",
+    "rows": [
+      [
+        "x",
+        "5"
+      ],
+      [
+        "총액",
+        "4"
+      ]
+    ],
+    "id": "p1",
+    "revision": 0
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

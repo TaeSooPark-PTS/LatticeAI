@@ -1,0 +1,137 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "chart-spec",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "chart-spec",
+    "ko": "chart-spec"
+  },
+  "description": {
+    "en": "Vega (chart-spec)",
+    "ko": "근거가 있는 차트 생성"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "documents": [
+      "tables"
+    ]
+  },
+  "actions": [
+    {
+      "name": "vega",
+      "title": {
+        "en": "Vega (chart-spec)",
+        "ko": "근거가 있는 차트 생성"
+      },
+      "description": {
+        "en": "Vega (chart-spec)",
+        "ko": "근거가 있는 차트 생성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "label, value, evidence",
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "mark": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "data",
+              "mark",
+              "encoding"
+            ],
+            "properties": {
+              "data": {
+                "type": "object"
+              },
+              "mark": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "render",
+      "title": {
+        "en": "Export chart SVG and PNG",
+        "ko": "차트 SVG 및 PNG 내보내기"
+      },
+      "description": {
+        "en": "Export chart SVG and PNG",
+        "ko": "차트 SVG 및 PNG 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "mark": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array"
+          },
+          "document": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

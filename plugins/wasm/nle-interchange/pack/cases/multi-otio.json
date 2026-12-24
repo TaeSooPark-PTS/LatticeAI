@@ -1,0 +1,50 @@
+{
+  "action": "import",
+  "input": {
+    "format": "otio",
+    "fps": 24
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "fps": 24.0,
+        "drop_frame": false,
+        "items": [
+          {
+            "track": "Video1",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "AX",
+            "length": 24,
+            "speed": 2.0
+          },
+          {
+            "track": "Video1",
+            "kind": "Transition",
+            "source": 3,
+            "position": 21,
+            "name": "",
+            "length": 6
+          },
+          {
+            "track": "Audio2",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "BX",
+            "length": 24
+          }
+        ],
+        "losses": []
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "multi.otio",
+      "media_type": "application/json"
+    }
+  ]
+}

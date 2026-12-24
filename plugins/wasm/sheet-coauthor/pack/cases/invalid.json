@@ -1,0 +1,10 @@
+{
+  "action": "draft",
+  "input": {
+    "instruction": "bad",
+    "revision": 1
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

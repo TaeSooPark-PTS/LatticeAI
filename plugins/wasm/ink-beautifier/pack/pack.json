@@ -1,0 +1,115 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "ink-beautifier",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "ink-beautifier",
+    "ko": "ink-beautifier"
+  },
+  "description": {
+    "en": "Smooth (ink-beautifier)",
+    "ko": "펜 획 보정"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "smooth",
+      "title": {
+        "en": "Smooth (ink-beautifier)",
+        "ko": "펜 획 보정"
+      },
+      "description": {
+        "en": "Smooth (ink-beautifier)",
+        "ko": "펜 획 보정"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "description": "x, y",
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "required": [
+              "line"
+            ],
+            "properties": {
+              "line": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "normalize",
+      "title": {
+        "en": "Recognize stroke geometry",
+        "ko": "필기 도형 인식"
+      },
+      "description": {
+        "en": "Recognize stroke geometry",
+        "ko": "필기 도형 인식"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

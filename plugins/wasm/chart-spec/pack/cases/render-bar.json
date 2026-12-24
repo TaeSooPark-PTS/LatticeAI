@@ -1,0 +1,38 @@
+{
+  "action": "render",
+  "input": {
+    "document": "p",
+    "mark": "bar"
+  },
+  "documents": [
+    {
+      "id": "p",
+      "stage": "tables",
+      "path": "table.txt",
+      "media_type": "application/json"
+    }
+  ],
+  "expect": {
+    "files": {
+      "output": {
+        "result": [
+          {
+            "label": "서울",
+            "value": 12000.0,
+            "evidence": "p1"
+          },
+          {
+            "label": "부산",
+            "value": 9000.0,
+            "evidence": "p2"
+          }
+        ],
+        "warnings": []
+      },
+      "files": {
+        "chart.png": "bar.png",
+        "chart.svg": "bar.svg"
+      }
+    }
+  }
+}

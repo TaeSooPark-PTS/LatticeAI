@@ -1,0 +1,4 @@
+TITLE: Sequence
+FCM: NON-DROP FRAME
+001  AX       V     C        00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00
+* LATTICE {"source":0,"length":24,"marker":"시작","caption":"서울","graph":"kg"}

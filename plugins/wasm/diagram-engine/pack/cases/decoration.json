@@ -1,0 +1,14 @@
+{
+  "action": "layout",
+  "input": {
+    "source": "style A fill:#f9f"
+  },
+  "expect": {
+    "output": {
+      "result": {},
+      "warnings": [
+        "ignored style"
+      ]
+    }
+  }
+}

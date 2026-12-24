@@ -1,0 +1,27 @@
+{
+  "action": "split",
+  "input": {
+    "curve": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "t": 2
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

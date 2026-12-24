@@ -1,0 +1,27 @@
+{
+  "action": "forecast",
+  "input": {
+    "opening": 10,
+    "months": [
+      [
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "balances": [
+          11
+        ],
+        "runway": 1
+      }
+    }
+  }
+}

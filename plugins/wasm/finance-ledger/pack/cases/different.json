@@ -1,0 +1,25 @@
+{
+  "action": "balance",
+  "input": {
+    "evidence": "p1",
+    "payment": "cash",
+    "currency": "KRW",
+    "rows": [
+      [
+        "김밥",
+        "5,000"
+      ],
+      [
+        "합계금액",
+        "5,000"
+      ],
+      [
+        "받을금액",
+        "6,000"
+      ]
+    ]
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

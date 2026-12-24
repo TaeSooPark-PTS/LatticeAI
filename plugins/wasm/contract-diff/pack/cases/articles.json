@@ -1,0 +1,57 @@
+{
+  "action": "clauses",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "articles.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "제1조",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제1조 1.",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제1조 2.",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제2조의2",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조 1.",
+            "obligations": [
+              "renewal"
+            ],
+            "reminder": "2027.06.30"
+          },
+          {
+            "clause": "제3조 2.",
+            "obligations": [],
+            "reminder": "Undecided"
+          }
+        ]
+      }
+    }
+  }
+}

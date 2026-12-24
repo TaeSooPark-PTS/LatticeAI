@@ -1,0 +1,21 @@
+{
+  "action": "compare",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": []
+    }
+  },
+  "files": [
+    {
+      "slot": "base",
+      "path": "base.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "draft",
+      "path": "draft.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

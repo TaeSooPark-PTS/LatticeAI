@@ -1,0 +1,19 @@
+{
+  "action": "compare",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "base",
+      "path": "invalid.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "draft",
+      "path": "draft.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

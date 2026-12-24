@@ -1,0 +1,9 @@
+{
+  "action": "graph",
+  "input": {
+    "id": ""
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

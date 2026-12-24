@@ -1,0 +1,11 @@
+WEBVTT
+
+NOTE comment
+abc
+
+STYLE
+::cue { color: red }
+
+1
+00:00:00.000 --> 00:00:01.000
+<i>A</i> &amp; <b>B</b>

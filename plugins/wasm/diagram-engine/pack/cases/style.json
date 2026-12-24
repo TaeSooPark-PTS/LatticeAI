@@ -1,0 +1,24 @@
+{
+  "action": "layout",
+  "input": {
+    "source": "A-->B\nstyle A fill:#f9f\nclassDef hot fill:red"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "A": [
+          20,
+          30
+        ],
+        "B": [
+          200,
+          30
+        ]
+      },
+      "warnings": [
+        "ignored style",
+        "ignored classDef"
+      ]
+    }
+  }
+}

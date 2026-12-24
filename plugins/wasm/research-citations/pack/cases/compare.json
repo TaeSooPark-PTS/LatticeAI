@@ -1,0 +1,26 @@
+{
+  "action": "compare",
+  "input": {
+    "document": "p",
+    "rows": []
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "catalog": {
+          "a": "A @ B"
+        },
+        "table": [],
+        "contradictions": []
+      }
+    }
+  },
+  "documents": [
+    {
+      "id": "p",
+      "stage": "text",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

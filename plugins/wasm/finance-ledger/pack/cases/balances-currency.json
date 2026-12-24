@@ -1,0 +1,9 @@
+{
+  "action": "balances",
+  "input": {
+    "currency": "bad"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

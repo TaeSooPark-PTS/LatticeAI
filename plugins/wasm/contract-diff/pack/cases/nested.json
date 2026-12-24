@@ -1,0 +1,47 @@
+{
+  "action": "clauses",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "path": "nested.txt",
+      "media_type": "text/plain"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "제3조",
+            "obligations": [
+              "penalty"
+            ],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조 ①",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조 ① 1.",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조 ②",
+            "obligations": [],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "제3조 ② 1.",
+            "obligations": [],
+            "reminder": "Undecided"
+          }
+        ]
+      }
+    }
+  }
+}

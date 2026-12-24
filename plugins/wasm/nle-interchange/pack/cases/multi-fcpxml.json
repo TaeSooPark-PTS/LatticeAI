@@ -1,0 +1,50 @@
+{
+  "action": "import",
+  "input": {
+    "format": "fcpxml",
+    "fps": 24
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "fps": 24.0,
+        "drop_frame": false,
+        "items": [
+          {
+            "track": "0",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "AX",
+            "length": 24,
+            "speed": 2.0
+          },
+          {
+            "track": "0",
+            "kind": "Transition",
+            "source": 0,
+            "position": 0,
+            "name": "",
+            "length": 6
+          },
+          {
+            "track": "1",
+            "kind": "Clip",
+            "source": 0,
+            "position": 0,
+            "name": "BX",
+            "length": 24
+          }
+        ],
+        "losses": []
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "multi.fcpxml",
+      "media_type": "application/xml"
+    }
+  ]
+}

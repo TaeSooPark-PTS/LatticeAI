@@ -1,0 +1,37 @@
+{
+  "action": "tile",
+  "input": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "center.pmtiles",
+      "media_type": "application/octet-stream"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "attributes": {
+            "name": "Center"
+          },
+          "id": 0,
+          "layer": "places",
+          "paths": [
+            [
+              [
+                2048,
+                2048
+              ]
+            ]
+          ]
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

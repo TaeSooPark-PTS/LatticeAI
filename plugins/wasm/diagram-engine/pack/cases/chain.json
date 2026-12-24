@@ -1,0 +1,24 @@
+{
+  "action": "layout",
+  "input": {
+    "source": "graph LR; A-->B; B-->C"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "A": [
+          20,
+          30
+        ],
+        "B": [
+          200,
+          30
+        ],
+        "C": [
+          380,
+          30
+        ]
+      }
+    }
+  }
+}

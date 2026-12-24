@@ -1,0 +1,14 @@
+{
+  "action": "brief",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "calendar",
+      "path": "bad.ics",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

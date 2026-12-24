@@ -1,0 +1,47 @@
+{
+  "action": "graph",
+  "input": {
+    "id": "a"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "a": [
+          20,
+          30
+        ],
+        "b": [
+          200,
+          30
+        ]
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "kind": "place",
+      "title": "a",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    },
+    {
+      "id": "b",
+      "kind": "place",
+      "title": "b",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "a",
+      "target": "b",
+      "relation": "link"
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "research-citations",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "research-citations",
+    "ko": "research-citations"
+  },
+  "description": {
+    "en": "Parse (research-citations)",
+    "ko": "논문 서지 정보 읽기"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {
+    "documents": [
+      "text"
+    ]
+  },
+  "actions": [
+    {
+      "name": "parse",
+      "title": {
+        "en": "Parse (research-citations)",
+        "ko": "논문 서지 정보 읽기"
+      },
+      "description": {
+        "en": "Parse (research-citations)",
+        "ko": "논문 서지 정보 읽기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "network",
+      "title": {
+        "en": "Build citation graph",
+        "ko": "인용 관계망 작성"
+      },
+      "description": {
+        "en": "Build citation graph",
+        "ko": "인용 관계망 작성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "compare",
+      "title": {
+        "en": "Compare methods, samples and results",
+        "ko": "방법·표본·결과와 모순 비교"
+      },
+      "description": {
+        "en": "Compare methods, samples and results",
+        "ko": "방법·표본·결과와 모순 비교"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "document",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

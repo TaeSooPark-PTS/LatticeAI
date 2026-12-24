@@ -1,0 +1,24 @@
+{
+  "action": "boolean",
+  "input": {
+    "a": [],
+    "b": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "op": "difference"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

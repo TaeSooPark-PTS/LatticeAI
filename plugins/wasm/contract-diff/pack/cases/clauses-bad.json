@@ -1,0 +1,14 @@
+{
+  "action": "clauses",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "invalid.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

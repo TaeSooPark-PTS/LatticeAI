@@ -1,0 +1,32 @@
+{
+  "action": "balance",
+  "input": {
+    "evidence": "p1",
+    "payment": "cash",
+    "currency": "KRW",
+    "rows": [
+      [
+        "x",
+        "12,000"
+      ],
+      [
+        "총액",
+        "12000"
+      ]
+    ]
+  },
+  "expect": {
+    "output": {
+      "result": [
+        [
+          "x",
+          12000
+        ],
+        [
+          "cash",
+          -12000
+        ]
+      ]
+    }
+  }
+}

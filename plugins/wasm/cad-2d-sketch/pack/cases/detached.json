@@ -1,0 +1,33 @@
+{
+  "action": "lines",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          3.0,
+          3.0
+        ],
+        [
+          4.0,
+          4.0
+        ]
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "detached.dxf",
+      "media_type": "image/vnd.dxf"
+    }
+  ]
+}

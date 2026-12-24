@@ -1,0 +1,67 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "zk-relay",
+  "version": "1.0.0",
+  "kind": "native",
+  "pool": "data",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "zk-relay",
+    "ko": "zk-relay"
+  },
+  "description": {
+    "en": "Pad (zk-relay)",
+    "ko": "암호문 고정 크기 프레임 생성"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "pad",
+      "title": {
+        "en": "Pad (zk-relay)",
+        "ko": "암호문 고정 크기 프레임 생성"
+      },
+      "description": {
+        "en": "Pad (zk-relay)",
+        "ko": "암호문 고정 크기 프레임 생성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "ciphertext",
+          "media_types": [
+            "application/octet-stream"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

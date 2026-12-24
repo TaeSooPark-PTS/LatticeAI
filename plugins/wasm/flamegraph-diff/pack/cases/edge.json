@@ -1,0 +1,21 @@
+{
+  "action": "compare",
+  "input": {
+    "commit": "abc"
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "before",
+      "path": "invalid.txt",
+      "media_type": "text/plain"
+    },
+    {
+      "slot": "after",
+      "path": "after.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}

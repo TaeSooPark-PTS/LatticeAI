@@ -1,0 +1,20 @@
+{
+  "result": {
+    "missing": [
+      "invoice"
+    ],
+    "redacted_index": [
+      [
+        "cash_receipt",
+        "c5d00cf334e607efbc24a06d0cbbcd8e3af82961b8ac41d68a057f257d2aac3b",
+        "0d143740527548f9d0e70135405ed2a8741fe0cf725144757ef8a998b885dc68"
+      ]
+    ]
+  },
+  "warnings": [
+    {
+      "index": 1,
+      "reason": "missing original"
+    }
+  ]
+}

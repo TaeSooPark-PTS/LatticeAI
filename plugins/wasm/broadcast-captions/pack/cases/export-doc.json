@@ -1,0 +1,36 @@
+{
+  "action": "export",
+  "input": {
+    "document": "p",
+    "width": 10,
+    "cps": 12,
+    "rate": [
+      25,
+      1
+    ],
+    "format": "srt"
+  },
+  "documents": [
+    {
+      "id": "p",
+      "stage": "timecodes",
+      "media_type": "application/json",
+      "path": "tracks.txt"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": {
+        "ko": 1,
+        "en": 1
+      },
+      "warnings": [
+        {
+          "language": "ko",
+          "index": 1,
+          "reason": "invalid cue"
+        }
+      ]
+    }
+  }
+}

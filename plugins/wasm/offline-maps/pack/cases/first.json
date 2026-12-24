@@ -1,0 +1,19 @@
+{
+  "action": "nearest",
+  "input": {
+    "pins": [
+      [
+        "a",
+        1,
+        2
+      ]
+    ],
+    "lat": 1,
+    "lon": 2
+  },
+  "expect": {
+    "output": {
+      "result": "a"
+    }
+  }
+}

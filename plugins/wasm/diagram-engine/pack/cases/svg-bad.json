@@ -1,0 +1,14 @@
+{
+  "action": "svg",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "bad.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

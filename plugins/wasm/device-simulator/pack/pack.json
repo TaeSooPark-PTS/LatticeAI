@@ -1,0 +1,104 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "device-simulator",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "device-simulator",
+    "ko": "device-simulator"
+  },
+  "description": {
+    "en": "Uart (device-simulator)",
+    "ko": "UART 줄 단위 모의 실행"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "uart",
+      "title": {
+        "en": "Uart (device-simulator)",
+        "ko": "UART 줄 단위 모의 실행"
+      },
+      "description": {
+        "en": "Uart (device-simulator)",
+        "ko": "UART 줄 단위 모의 실행"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scenario",
+      "title": {
+        "en": "Run Modbus, MQTT and UART with faults",
+        "ko": "고장 주입 및 장치 통신 시나리오 실행"
+      },
+      "description": {
+        "en": "Run Modbus, MQTT and UART with faults",
+        "ko": "고장 주입 및 장치 통신 시나리오 실행"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

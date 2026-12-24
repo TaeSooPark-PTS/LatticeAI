@@ -1,0 +1,39 @@
+{
+  "action": "arrange",
+  "input": {
+    "note": "kg",
+    "stretch": [
+      3,
+      2
+    ],
+    "semitones": 2
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "tracks": [
+          1
+        ],
+        "note": "kg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "kg",
+      "title": "소나타",
+      "kind": "note",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    }
+  ],
+  "files": [
+    {
+      "slot": "document",
+      "path": "one.mid",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

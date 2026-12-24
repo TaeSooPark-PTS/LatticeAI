@@ -1,0 +1,21 @@
+{
+  "action": "mermaid",
+  "input": {},
+  "expect": {
+    "files": {
+      "output": {
+        "result": 1
+      },
+      "files": {
+        "diagram.mmd": "out.mmd"
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "cities.excalidraw",
+      "media_type": "application/vnd.excalidraw+json"
+    }
+  ]
+}

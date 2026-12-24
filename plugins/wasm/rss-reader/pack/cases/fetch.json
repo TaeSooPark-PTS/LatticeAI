@@ -1,0 +1,36 @@
+{
+  "action": "fetch",
+  "input": {
+    "urls": [
+      "https://example.org/feed"
+    ],
+    "interests": []
+  },
+  "http": [
+    {
+      "url": "https://example.org/feed",
+      "body": "<rss><item/><item><title>서울</title><link>https://example.org/?id=42&amp;utm_source=x</link></item></rss>"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "title": "서울",
+          "excerpt": "",
+          "topics": [],
+          "sources": [
+            "https://example.org/?id=42"
+          ],
+          "trust": "web"
+        }
+      ],
+      "warnings": [
+        {
+          "index": 0,
+          "reason": "missing title at item 0"
+        }
+      ]
+    }
+  }
+}

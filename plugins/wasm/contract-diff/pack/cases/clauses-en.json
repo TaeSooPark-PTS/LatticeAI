@@ -1,0 +1,36 @@
+{
+  "action": "clauses",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": {
+        "notice": "For review only. This is not legal advice.",
+        "review": [
+          {
+            "clause": "Article 1",
+            "obligations": [
+              "termination",
+              "liability"
+            ],
+            "reminder": "Undecided"
+          },
+          {
+            "clause": "Section 2",
+            "obligations": [
+              "renewal",
+              "penalty"
+            ],
+            "reminder": "Undecided"
+          }
+        ]
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "en.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

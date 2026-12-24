@@ -1,0 +1,19 @@
+{
+  "action": "export",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "unit": "ft"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

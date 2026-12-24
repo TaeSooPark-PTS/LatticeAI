@@ -1,0 +1,20 @@
+{
+  "action": "layout",
+  "input": {
+    "source": "A --> B"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "A": [
+          20,
+          30
+        ],
+        "B": [
+          200,
+          30
+        ]
+      }
+    }
+  }
+}

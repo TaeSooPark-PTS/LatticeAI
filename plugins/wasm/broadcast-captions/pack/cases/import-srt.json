@@ -1,0 +1,23 @@
+{
+  "action": "import",
+  "input": {},
+  "files": [
+    {
+      "slot": "document",
+      "media_type": "application/octet-stream",
+      "path": "ko.srt"
+    }
+  ],
+  "expect": {
+    "output": {
+      "result": [
+        {
+          "start_ms": 0,
+          "end_ms": 1000,
+          "text": "A & B"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}
