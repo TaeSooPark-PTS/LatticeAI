@@ -1,0 +1,25 @@
+[package]
+name = "data-parquet"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Columnar input and output of the data packs"
+
+[features]
+default = ["files"]
+testing = []
+files = ["dep:encoding_rs", "dep:parquet", "arrow/json"]
+
+[dependencies]
+arrow = { version = "=60.2.0", default-features = false, features = ["chrono-tz", "csv", "ipc", "ipc_compression"] }
+bytes = "1"
+encoding_rs = { version = "0.8", optional = true }
+lattice-pack-sdk = { workspace = true }
+memmap2 = "0.9"
+parquet = { version = "=60.2.0", optional = true, default-features = false, features = ["arrow", "snap", "brotli", "flate2-zlib-rs", "lz4", "zstd", "simdutf8"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

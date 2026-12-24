@@ -1,0 +1,83 @@
+{
+  "action": "query",
+  "input": {
+    "group_by": [
+      "지역"
+    ],
+    "aggregates": [
+      {
+        "function": "sum",
+        "column": "금액"
+      },
+      {
+        "function": "count"
+      }
+    ],
+    "order_by": [
+      {
+        "column": "지역"
+      }
+    ]
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.parquet",
+      "media_type": "application/vnd.apache.parquet"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "name": "지역",
+          "nullable": true,
+          "type": "string"
+        },
+        {
+          "name": "sum(금액)",
+          "nullable": true,
+          "type": "float64"
+        },
+        {
+          "name": "count",
+          "nullable": false,
+          "type": "int64"
+        }
+      ],
+      "rows": [
+        [
+          "부산",
+          80.0,
+          1
+        ],
+        [
+          "서울",
+          1200.0,
+          2
+        ],
+        [
+          null,
+          45.5,
+          1
+        ]
+      ],
+      "scan": {
+        "bytes": 2198,
+        "bytes_read": 2490,
+        "mapped": false,
+        "pages": 0,
+        "pages_read": 0,
+        "row_groups": 2,
+        "row_groups_read": 2,
+        "rows_matched": 4
+      },
+      "source": {
+        "file": "sales.parquet",
+        "sha256": "7a51584c6771071cc9d14f8e6aa32efb2797e271ae8ef95a0b2c9275d6ca36e2"
+      },
+      "total_rows": 3,
+      "truncated": false
+    }
+  }
+}

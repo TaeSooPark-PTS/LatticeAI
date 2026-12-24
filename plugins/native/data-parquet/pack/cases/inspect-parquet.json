@@ -1,0 +1,92 @@
+{
+  "action": "inspect",
+  "input": {
+    "statistics": true
+  },
+  "files": [
+    {
+      "slot": "files",
+      "path": "sales.parquet",
+      "media_type": "application/vnd.apache.parquet"
+    }
+  ],
+  "expect": {
+    "output": {
+      "columns": [
+        {
+          "name": "주문",
+          "nullable": true,
+          "statistics": {
+            "compressed_bytes": 144,
+            "largest": "004",
+            "nulls": 0,
+            "smallest": "001",
+            "uncompressed_bytes": 108
+          },
+          "type": "string"
+        },
+        {
+          "name": "날짜",
+          "nullable": true,
+          "statistics": {
+            "compressed_bytes": 132,
+            "largest": "2024-02-05",
+            "nulls": 0,
+            "smallest": "2024-01-02",
+            "uncompressed_bytes": 96
+          },
+          "type": "date"
+        },
+        {
+          "name": "지역",
+          "nullable": true,
+          "statistics": {
+            "compressed_bytes": 145,
+            "largest": "서울",
+            "nulls": 1,
+            "smallest": "부산",
+            "uncompressed_bytes": 109
+          },
+          "type": "string"
+        },
+        {
+          "name": "금액",
+          "nullable": true,
+          "statistics": {
+            "compressed_bytes": 139,
+            "largest": 1200.0,
+            "nulls": 1,
+            "smallest": 45.5,
+            "uncompressed_bytes": 103
+          },
+          "type": "float64"
+        }
+      ],
+      "format": "parquet",
+      "parquet": {
+        "compression": [
+          "zstd"
+        ],
+        "created_by": "lattice-data-parquet",
+        "largest_row_group_rows": 2,
+        "page_index": true,
+        "row_groups": 2
+      },
+      "rows": 4,
+      "scan": {
+        "bytes": 2198,
+        "bytes_read": 2206,
+        "mapped": false,
+        "pages": 0,
+        "pages_read": 0,
+        "row_groups": 2,
+        "row_groups_read": 2,
+        "rows_matched": 0
+      },
+      "source": {
+        "file": "sales.parquet",
+        "sha256": "7a51584c6771071cc9d14f8e6aa32efb2797e271ae8ef95a0b2c9275d6ca36e2"
+      }
+    }
+  }
+}
