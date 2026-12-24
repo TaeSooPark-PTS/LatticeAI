@@ -93,3 +93,35 @@ mod tests {
         assert!(d["rust"].topics.contains("rust"));
     }
 }
+
+pub fn clustered(feeds: &[&str], interests: &[&str]) -> Option<Digest> {
+    let mut result = Digest::new();
+    for (key, article) in digest(feeds, interests)? {
+        let tokens = |s: &str| {
+            s.split_whitespace()
+                .map(str::to_lowercase)
+                .collect::<BTreeSet<_>>()
+        };
+        let a = tokens(&article.title);
+        if let Some(target) = result.values_mut().find(|other| {
+            let b = tokens(&other.title);
+            !article.sources.is_disjoint(&other.sources)
+                || a.len() >= 4 && a.intersection(&b).count() * 5 >= a.union(&b).count() * 4
+        }) {
+            target.sources.extend(article.sources);
+            target.topics.extend(article.topics);
+            if target.excerpt.len() < article.excerpt.len() {
+                target.excerpt = article.excerpt
+            }
+        } else {
+            result.insert(key, article);
+        }
+    }
+    Some(result)
+}
+#[test]
+fn similar() {
+    let d=clustered(&["<rss><item><title>new local tool release</title></item><item><title>new local tool release today</title></item></rss>"],&["today"]).unwrap();
+    assert_eq!(d.len(), 1);
+    assert!(d.values().next().unwrap().topics.contains("today"));
+}
