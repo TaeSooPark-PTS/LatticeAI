@@ -1,0 +1,66 @@
+{
+  "$schema": "../../../protocol/schema/pack.schema.json",
+  "schema": "lattice.pack.v1",
+  "id": "research-citations",
+  "version": "1.0.0",
+  "kind": "wasm",
+  "protocol": {
+    "major": 3,
+    "minor": 0
+  },
+  "name": {
+    "en": "research-citations",
+    "ko": "research-citations"
+  },
+  "description": {
+    "en": "Parse (research-citations)",
+    "ko": "논문 서지 정보 읽기"
+  },
+  "license": "MIT",
+  "limits": {
+    "memory_mib": 64,
+    "timeout_ms": 5000,
+    "output_mib": 16
+  },
+  "capabilities": {},
+  "actions": [
+    {
+      "name": "parse",
+      "title": {
+        "en": "Parse (research-citations)",
+        "ko": "논문 서지 정보 읽기"
+      },
+      "description": {
+        "en": "Parse (research-citations)",
+        "ko": "논문 서지 정보 읽기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "inputs": [
+        {
+          "slot": "document",
+          "media_types": [
+            "text/plain"
+          ],
+          "required": true
+        }
+      ]
+    }
+  ]
+}

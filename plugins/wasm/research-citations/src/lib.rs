@@ -1,47 +1,104 @@
 use std::collections::{BTreeMap, BTreeSet};
-pub fn bibliography(input: &str) -> Option<BTreeMap<String, String>> {
-    let mut map = BTreeMap::new();
-    if input.trim_start().starts_with('[') {
-        for row in serde_json::from_str::<Vec<serde_json::Value>>(input).ok()? {
-            let id = row.get("id")?.as_str()?;
-            let title = row.get("title")?.as_str()?;
-            if map.insert(id.to_string(), title.to_string()).is_some() {
+type Fields = BTreeMap<String, String>;
+fn value(s: &mut &str) -> Option<String> {
+    *s = s.trim_start();
+    let open = s.chars().next()?;
+    if !matches!(open, '{' | '"') {
+        let end = s.find([',', '}', ')', '#'])?;
+        let v = s[..end].trim();
+        *s = &s[end..];
+        return (!v.is_empty()).then(|| v.to_owned());
+    }
+    let mut depth = 0usize;
+    let mut escape = false;
+    for (i, c) in s.char_indices().skip(1) {
+        if escape {
+            escape = false;
+            continue;
+        }
+        if c == '\\' {
+            escape = true;
+            continue;
+        }
+        if depth == 0 && ((open == '{' && c == '}') || (open == '"' && c == '"')) {
+            let v = s[1..i].to_owned();
+            *s = &s[i + 1..];
+            return Some(v);
+        }
+        if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth = depth.checked_sub(1)?
+        }
+    }
+    None
+}
+pub fn records(mut s: &str) -> Option<BTreeMap<String, Fields>> {
+    let mut out = BTreeMap::new();
+    if s.trim_start().starts_with('[') {
+        for row in serde_json::from_str::<Vec<serde_json::Value>>(s).ok()? {
+            let key = row.get("id")?.as_str()?.to_owned();
+            let mut fields = Fields::new();
+            for (k, v) in row.as_object()? {
+                fields.insert(
+                    k.to_lowercase(),
+                    v.as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| v.to_string()),
+                );
+            }
+            if out.insert(key, fields).is_some() {
                 return None;
             }
         }
     } else {
-        for entry in input.split('@').skip(1) {
-            let (id, fields) = entry.split_once('{')?.1.split_once(',')?;
-            let title = fields
-                .split_once("title")?
-                .1
-                .trim()
-                .strip_prefix('=')?
-                .trim();
-            let t = if let Some(s) = title.strip_prefix('{') {
-                let mut depth = 1usize;
-                let end = s.char_indices().find_map(|(i, c)| {
-                    match c {
-                        '{' => depth += 1,
-                        '}' => depth -= 1,
-                        _ => (),
-                    }
-                    (depth == 0).then_some(i)
-                })?;
-                &s[..end]
+        while let Some((_, entry)) = s.split_once('@') {
+            let i = entry.find(['{', '('])?;
+            let end = if entry.as_bytes()[i] == b'{' {
+                '}'
             } else {
-                title.strip_prefix('"')?.split_once('"')?.0
+                ')'
             };
-            if map.insert(id.trim().to_owned(), t.to_owned()).is_some() {
+            let (id, rest) = entry[i + 1..].split_once(',')?;
+            s = rest;
+            let mut fields = Fields::new();
+            loop {
+                s = s.trim_start();
+                if let Some(rest) = s.strip_prefix(end) {
+                    s = rest;
+                    break;
+                }
+                let (name, rest) = s.split_once('=')?;
+                s = rest;
+                let mut v = value(&mut s)?;
+                while let Some(rest) = s.trim_start().strip_prefix('#') {
+                    s = rest;
+                    v.push_str(&value(&mut s)?);
+                }
+                if fields.insert(name.trim().to_lowercase(), v).is_some() {
+                    return None;
+                }
+                s = s.trim_start();
+                if !s.starts_with(end) {
+                    s = s.strip_prefix(',')?;
+                }
+            }
+            if out.insert(id.trim().to_owned(), fields).is_some() {
                 return None;
             }
         }
     }
-    (!map.is_empty()
-        && map
-            .iter()
-            .all(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty()))
-    .then_some(map)
+    (!out.is_empty()
+        && out.iter().all(|(k, v)| {
+            !k.trim().is_empty() && v.get("title").is_some_and(|t| !t.trim().is_empty())
+        }))
+    .then_some(out)
+}
+pub fn bibliography(input: &str) -> Option<BTreeMap<String, String>> {
+    records(input)?
+        .into_iter()
+        .map(|(k, mut v)| Some((k, v.remove("title")?)))
+        .collect()
 }
 pub fn edges<'a>(
     catalog: &BTreeMap<String, String>,
@@ -101,4 +158,17 @@ fn nested() {
         bibliography("@article{a,title={A {GPU} study}}").unwrap()["a"],
         "A {GPU} study"
     );
+}
+#[test]
+fn metadata() {
+    let m = records(r#"@book{x,booktitle={bad},title={A @ B},author="Kim",year=2027,doi={10/x}}"#)
+        .unwrap();
+    for (k, v) in [
+        ("title", "A @ B"),
+        ("author", "Kim"),
+        ("year", "2027"),
+        ("doi", "10/x"),
+    ] {
+        assert_eq!(m["x"][k], v);
+    }
 }

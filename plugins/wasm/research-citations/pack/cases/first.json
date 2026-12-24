@@ -1,0 +1,22 @@
+{
+  "action": "parse",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": {
+        "a": {
+          "title": "A @ B",
+          "booktitle": "C",
+          "year": "2027"
+        }
+      }
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}
