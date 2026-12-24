@@ -190,7 +190,10 @@ fn paper(text: &str) -> Option<serde_json::Value> {
                 | "결과"
                 | "결론"
         ) || line.split_once(' ').is_some_and(|(n, _)| {
-            n.trim_end_matches('.')
+            n.strip_suffix('.').is_some_and(|roman| {
+                !roman.is_empty() && roman.bytes().all(|b| b"IVXLCDM".contains(&b))
+            }) || n
+                .trim_end_matches('.')
                 .split('.')
                 .all(|v| v.parse::<u16>().is_ok())
         }) {
