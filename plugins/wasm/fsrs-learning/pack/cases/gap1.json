@@ -1,0 +1,21 @@
+{
+  "action": "gap",
+  "input": {
+    "id": "a"
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "title": "수도",
+      "kind": "gap",
+      "properties": {},
+      "label": {
+        "integrity": "workspace_record",
+        "confidentiality": "workspace"
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "action": "draft",
+  "input": {
+    "gap": "",
+    "answer": "대한민국",
+    "evidence": "p"
+  },
+  "expect": {
+    "error": "invalid_input"
+  },
+  "nodes": [
+    {
+      "id": "p",
+      "title": "서울",
+      "kind": "place",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "action": "review",
+  "input": {
+    "id": "1",
+    "day": 1,
+    "grade": 3,
+    "retention": 0.9
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

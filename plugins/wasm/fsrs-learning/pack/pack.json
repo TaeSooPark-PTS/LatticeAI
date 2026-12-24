@@ -22,7 +22,14 @@
     "timeout_ms": 5000,
     "output_mib": 16
   },
-  "capabilities": {},
+  "capabilities": {
+    "store": {
+      "durability": "authoritative",
+      "max_mib": 64,
+      "encrypted": true
+    },
+    "graph": true
+  },
   "actions": [
     {
       "name": "schedule",
@@ -61,6 +68,198 @@
         "properties": {
           "result": {
             "type": "integer"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "draft",
+      "title": {
+        "en": "Draft a card from a knowledge gap",
+        "ko": "지식 공백에서 카드 초안 작성"
+      },
+      "description": {
+        "en": "Draft a card from a knowledge gap",
+        "ko": "지식 공백에서 카드 초안 작성"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "gap": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gap",
+          "answer",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "approve",
+      "title": {
+        "en": "Approve and save a card",
+        "ko": "카드 승인 및 저장"
+      },
+      "description": {
+        "en": "Approve and save a card",
+        "ko": "카드 승인 및 저장"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "gap": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "actor",
+          "gap",
+          "answer",
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "review",
+      "title": {
+        "en": "Record review and schedule next review",
+        "ko": "복습 기록 및 다음 일정 계산"
+      },
+      "description": {
+        "en": "Record review and schedule next review",
+        "ko": "복습 기록 및 다음 일정 계산"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "day": {
+            "type": "integer"
+          },
+          "grade": {
+            "type": "integer"
+          },
+          "retention": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "grade",
+          "retention"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "gap",
+      "title": {
+        "en": "Draft from a graph gap and correction",
+        "ko": "지식 그래프 공백 및 교정으로 초안 만들기"
+      },
+      "description": {
+        "en": "Draft from a graph gap and correction",
+        "ko": "지식 그래프 공백 및 교정으로 초안 만들기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
           }
         },
         "required": [

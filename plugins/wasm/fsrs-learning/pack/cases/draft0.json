@@ -1,0 +1,28 @@
+{
+  "action": "draft",
+  "input": {
+    "gap": "서울",
+    "answer": "대한민국",
+    "evidence": "p"
+  },
+  "expect": {
+    "output": {
+      "result": {
+        "question": "What resolves 서울?",
+        "answer": "대한민국",
+        "evidence": "p"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "p",
+      "title": "서울",
+      "kind": "place",
+      "label": {
+        "integrity": "user_direct",
+        "confidentiality": "workspace"
+      }
+    }
+  ]
+}
