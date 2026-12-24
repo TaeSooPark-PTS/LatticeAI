@@ -188,7 +188,8 @@ impl Process {
             let mut args: Vec<OsString> = vec![
                 "-p".into(),
                 profile(spec)?.into(),
-                real(&spec.program).into(),
+                // WHY: a Python environment is known only by the path of its link.
+                spec.program.clone().into(),
             ];
             args.extend(spec.args.iter().cloned());
             let wrapped = Spec {

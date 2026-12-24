@@ -88,12 +88,17 @@ impl Trace {
         }
     }
 
-    /// The innermost frame of the program's own code, or the innermost one with a place.
+    /// The innermost frame of the program's own code, or the innermost one with a file or a
+    /// name that no runtime uses.
     pub fn top(&self) -> Option<&Frame> {
         self.frames
             .iter()
             .find(|frame| frame.own)
             .or_else(|| self.frames.iter().find(|frame| frame.file.is_some()))
+            .or_else(|| {
+                let named = |frame: &&Frame| frame.function.as_deref().is_some_and(is_own_function);
+                self.frames.iter().find(named)
+            })
             .or_else(|| self.frames.first())
     }
 
