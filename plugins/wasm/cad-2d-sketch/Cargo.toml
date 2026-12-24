@@ -3,6 +3,5 @@ name="cad-2d-sketch"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
 nalgebra={version="0.33",default-features=false,features=["std"]}

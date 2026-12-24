@@ -1,0 +1,25 @@
+{
+  "action": "lines",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    }
+  },
+  "files": [
+    {
+      "slot": "document",
+      "path": "document.txt",
+      "media_type": "text/plain"
+    }
+  ]
+}
