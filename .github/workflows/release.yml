@@ -299,6 +299,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
         run: npm run desktop:tauri:build
 
       - name: Sign, notarize, and verify the Developer ID DMG
@@ -369,6 +370,8 @@ jobs:
           retention-days: 7
 
       - name: Build native lattice-host (darwin-arm64)
+        env:
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
         run: node scripts/build_native.mjs host
 
       - name: Stage native lattice-host (darwin-arm64)

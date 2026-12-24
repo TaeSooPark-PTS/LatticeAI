@@ -11,8 +11,10 @@ use crate::{ConfineError, ConfineResult, Purpose, Shield, Spec};
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// Profile name flag of `sandbox_init`: the text names a profile that the system ships.
-const NAMED_PROFILE: u64 = 1;
+/// What a pack that only reads files gives up. The system ships a profile with a similar name, but
+/// macOS 27 ends a process that asks for it.
+const SEALED: &CStr =
+    c"(version 1)(allow default)(deny network*)(deny process-fork)(deny process-exec*)";
 
 unsafe extern "C" {
     fn sandbox_check(pid: c_int, operation: *const c_char, kind: c_int, ...) -> c_int;
@@ -88,10 +90,9 @@ pub(crate) fn seal_self() -> ConfineResult<bool> {
     if already_confined() {
         return Ok(false);
     }
-    let name: &CStr = c"no-network";
     let mut error: *mut c_char = std::ptr::null_mut();
-    // SAFETY: `name` is a terminated string and `error` a place for the pointer the call may set.
-    let answer = unsafe { sandbox_init(name.as_ptr(), NAMED_PROFILE, &mut error) };
+    // SAFETY: `SEALED` is a terminated string and `error` a place for the pointer the call may set.
+    let answer = unsafe { sandbox_init(SEALED.as_ptr(), 0, &mut error) };
     if !error.is_null() {
         // SAFETY: the pointer came from `sandbox_init` just now and is freed once.
         unsafe { sandbox_free_error(error) };
