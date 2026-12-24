@@ -152,6 +152,18 @@ const RULES: &[Rule] = &[
         is_someone,
     ),
     (
+        r"((?:남궁|황보|선우|[김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석설마길연위표명기반왕금옥육인맹제모])[가-힣]{2})[\s,:/(<\x22']{1,3}(?:[A-Za-z0-9._%+\-]+@|(?:\+?82[\-\s]?|0)1[016789])",
+        Kind::Person,
+        1,
+        is_korean_name,
+    ),
+    (
+        r"([A-Z][a-z]+(?:[ \-][A-Z][a-z]+){1,2})\x22?\s*<[A-Za-z0-9._%+\-]+@",
+        Kind::Person,
+        1,
+        any,
+    ),
+    (
         r"[0-9]{1,3}(?:\.[0-9]{1,3}){3}",
         Kind::Network,
         0,
@@ -316,6 +328,27 @@ fn is_someone(text: &str) -> bool {
         text.trim(),
         "Shared" | "Public" | "Default" | "runner" | "runneradmin" | "linuxbrew" | "..." | "$USER"
     ) && !text.starts_with("[masked")
+}
+
+/// Words that stand before an address or a number as a name does.
+fn is_korean_name(text: &str) -> bool {
+    const WORDS: [&str; 14] = [
+        "이용자",
+        "이메일",
+        "주문자",
+        "신청자",
+        "구매자",
+        "예약자",
+        "연락처",
+        "임직원",
+        "고객사",
+        "지원팀",
+        "인사팀",
+        "소비자",
+        "배송지",
+        "수신자",
+    ];
+    !WORDS.contains(&text)
 }
 
 fn is_public_address(text: &str) -> bool {

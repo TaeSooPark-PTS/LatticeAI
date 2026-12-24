@@ -1,0 +1,219 @@
+{"app_name":"Shop","app_version":"1.4.0","bug_type":"309","build_version":"88","bundleID":"kr.co.example.shop","incident_id":"5B0C1C80-52BB-4B1F-9C3A-0D5F2E1F7A11","is_first_party":0,"name":"Shop","os_version":"macOS 26.2 (25C56)","platform":1,"roots_installed":0,"share_with_app_devs":0,"slice_uuid":"e1477f5a-812c-303b-a636-7579b919075c","timestamp":"2026-12-24 10:12:07.00 +0900"}
+{
+  "asi": {
+    "Shop": [
+      "order of 김민지 minji.kim@example.co.kr 010-2345-6789 failed, db_password=Hunter2-Seoul-9981"
+    ]
+  },
+  "bundleInfo": {
+    "CFBundleIdentifier": "kr.co.example.shop",
+    "CFBundleShortVersionString": "1.4.0",
+    "CFBundleVersion": "88"
+  },
+  "captureTime": "2026-12-24 10:12:06.7712 +0900",
+  "coalitionID": 1290,
+  "cpuType": "ARM-64",
+  "crashReporterKey": "0F2E61D7-22AA-7C11-90B1-5D3E8A4C6B70",
+  "deployVersion": 210,
+  "exception": {
+    "codes": "0x0000000000000001, 0x0000000000000000",
+    "rawCodes": [
+      1,
+      0
+    ],
+    "signal": "SIGSEGV",
+    "subtype": "KERN_INVALID_ADDRESS at 0x0000000000000000",
+    "type": "EXC_BAD_ACCESS"
+  },
+  "faultingThread": 0,
+  "modelCode": "Mac16,8",
+  "osVersion": {
+    "build": "25C56",
+    "releaseType": "User",
+    "train": "macOS 26.2"
+  },
+  "parentPid": 1,
+  "parentProc": "launchd",
+  "pid": 4242,
+  "procName": "Shop",
+  "procPath": "/Users/minji/Applications/Shop.app/Contents/MacOS/Shop",
+  "procRole": "Foreground",
+  "responsiblePid": 4242,
+  "termination": {
+    "byPid": 4242,
+    "byProc": "exc handler",
+    "code": 11,
+    "flags": 0,
+    "indicator": "Segmentation fault: 11",
+    "namespace": "SIGNAL"
+  },
+  "threads": [
+    {
+      "frames": [
+        {
+          "imageIndex": 0,
+          "imageOffset": 1352
+        },
+        {
+          "imageIndex": 0,
+          "imageOffset": 1468
+        },
+        {
+          "imageIndex": 0,
+          "imageOffset": 1604
+        },
+        {
+          "imageIndex": 1,
+          "imageOffset": 16728,
+          "symbol": "start",
+          "symbolLocation": 7184
+        }
+      ],
+      "id": 77120,
+      "queue": "com.apple.main-thread",
+      "threadState": {
+        "flavor": "ARM_THREAD_STATE64",
+        "fp": {
+          "value": 6126583472
+        },
+        "lr": {
+          "value": 4372563388
+        },
+        "pc": {
+          "value": 4372563272
+        },
+        "sp": {
+          "value": 6126583360
+        },
+        "x": [
+          {
+            "value": 0
+          },
+          {
+            "value": 3
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 3256791260612949320
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          },
+          {
+            "value": 0
+          }
+        ]
+      },
+      "triggered": true
+    },
+    {
+      "frames": [
+        {
+          "imageIndex": 1,
+          "imageOffset": 16480,
+          "symbol": "__psynch_cvwait",
+          "symbolLocation": 8
+        }
+      ],
+      "id": 77131,
+      "name": "upload minji.kim@example.co.kr"
+    }
+  ],
+  "translated": false,
+  "uptime": 91000,
+  "usedImages": [
+    {
+      "arch": "arm64",
+      "base": 4372561920,
+      "name": "Shop",
+      "path": "/Users/minji/Applications/Shop.app/Contents/MacOS/Shop",
+      "size": 6024,
+      "source": "P",
+      "uuid": "e1477f5a-812c-303b-a636-7579b919075c"
+    },
+    {
+      "arch": "arm64e",
+      "base": 6614089728,
+      "name": "dyld",
+      "path": "/usr/lib/dyld",
+      "size": 647168,
+      "source": "P",
+      "uuid": "3247e185-ced2-36ff-9e29-47a77c23e004"
+    }
+  ],
+  "userID": 501,
+  "version": 2,
+  "vmRegionInfo": "0 is not in any region.",
+  "vmSummary": "ReadOnly portion of Libraries: Total=1.6G"
+}

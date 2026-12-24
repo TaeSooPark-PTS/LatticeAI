@@ -38,6 +38,9 @@ const PRIVATE: &[(&str, &str)] = &[
     ("+82 10-9876-5432", "9876"),
     ("02-123-4567", "123"),
     ("보낸 사람 김민아 <mina.kim@example.co.kr>에게", "mina.kim"),
+    ("보낸 사람 김민아 <mina.kim@example.co.kr>에게", "김민아"),
+    ("주문자 박서준, 010-1234-5678", "박서준"),
+    ("From: Mina Kim <mina.kim@example.co.kr>", "Mina Kim"),
     ("card 4111 1111 1111 1111 declined", "4111"),
     ("ssn 078-05-1120", "078-05"),
     ("계좌번호: 110-234-567890", "567890"),
@@ -87,6 +90,7 @@ fn what_stands_around_them_stays() {
         masked("고객 010-1234-5678로 연락 부탁드립니다"),
         "고객 [masked phone]로 연락 부탁드립니다"
     );
+    assert_eq!(masked("연락처 010-1234-5678"), "연락처 [masked phone]");
     assert_eq!(
         masked("at /home/mina/app/main.rs:10"),
         "at /home/[masked person]/app/main.rs:10"
