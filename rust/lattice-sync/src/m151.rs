@@ -8,7 +8,15 @@ pub enum Payload {
     Permit,
     Screen,
 }
+fn decode_job(frame: &[u8]) -> Result<(Id, &[u8])> {
+    let (id, rest) = frame.split_at_checked(32).ok_or(Error::Invalid)?;
+    Ok((id.try_into().map_err(|_| Error::Invalid)?, rest))
+}
+fn message(job_id: Id, digest: Id, output: Id) -> Vec<u8> {
+    [b"lattice.receipt.v2".as_slice(), &job_id, &digest, &output].concat()
+}
 pub struct Job {
+    pub job_id: Id,
     pub payload: Payload,
     pub privacy_allowed: bool,
     pub remote_p95: u64,
@@ -16,6 +24,12 @@ pub struct Job {
     pub local_p95: u64,
 }
 impl Job {
+    pub fn fresh_id() -> Result<Id> {
+        use chacha20poly1305::aead::{rand_core::RngCore, OsRng};
+        let mut id = [0; 32];
+        OsRng.try_fill_bytes(&mut id).map_err(|_| Error::Invalid)?;
+        Ok(id)
+    }
     pub fn eligible(&self) -> bool {
         self.privacy_allowed
             && matches!(
@@ -38,17 +52,13 @@ impl Job {
         if !self.eligible() {
             return Err(Error::Denied);
         }
-        let (output, sig) = host.run(peer, task_digest)?;
-        verify(
-            peer,
-            &[b"lattice.receipt.v1".as_slice(), &task_digest, &output].concat(),
-            &sig,
-        )?;
+        let (output, sig) = host.run(peer, self.job_id, task_digest)?;
+        verify(peer, &message(self.job_id, task_digest, output), &sig)?;
         Ok(output)
     }
 }
 pub trait Fabric {
-    fn run(&self, peer: Id, task_digest: Id) -> Result<(Id, Signature)>;
+    fn run(&self, peer: Id, job_id: Id, task_digest: Id) -> Result<(Id, Signature)>;
 }
 #[cfg(test)]
 mod tests {
@@ -56,6 +66,7 @@ mod tests {
     #[test]
     fn behavior() {
         let mut j = Job {
+            job_id: Job::fresh_id().unwrap(),
             payload: Payload::Screen,
             privacy_allowed: true,
             remote_p95: 1,
@@ -131,14 +142,10 @@ fn signed_batch() {
     use ed25519_dalek::SigningKey;
     struct Worker(SigningKey, std::cell::Cell<usize>);
     impl Fabric for Worker {
-        fn run(&self, _: Id, digest: Id) -> Result<(Id, Signature)> {
+        fn run(&self, _: Id, job_id: Id, digest: Id) -> Result<(Id, Signature)> {
             self.1.set(self.1.get() + 1);
             let output = Id::from(Sha256::digest(digest));
-            Ok((
-                output,
-                self.0
-                    .sign(&[b"lattice.receipt.v1".as_slice(), &digest, &output].concat())?,
-            ))
+            Ok((output, self.0.sign(&message(job_id, digest, output))?))
         }
     }
     let worker = Worker(SigningKey::from_bytes(&[4; 32]), std::cell::Cell::new(0));
@@ -148,6 +155,7 @@ fn signed_batch() {
     let mut timing = Latencies::default();
     timing.record(10);
     let job = |payload| Job {
+        job_id: Job::fresh_id().unwrap(),
         payload,
         privacy_allowed: true,
         remote_p95: 10,
@@ -200,7 +208,7 @@ impl SessionFabric<'_> {
             tokio::select! {
                 biased;
                 _=&mut cancel=>return Err(Error::Denied),
-                result=tokio::time::timeout(worker.timeout,worker.exchange_bytes(input))=>match result {
+                result=tokio::time::timeout(worker.timeout,worker.exchange_bytes(job.job_id,input))=>match result {
                     Ok(Ok(output))=>return Ok(output),
                     Ok(Err(Error::Replay))=>return Err(Error::Replay),
                     Ok(Err(_))|Err(_)=>continue,
@@ -210,7 +218,7 @@ impl SessionFabric<'_> {
         Err(Error::Denied)
     }
 
-    async fn exchange_bytes(&self, input: &[u8]) -> Result<Vec<u8>> {
+    async fn exchange_bytes(&self, job_id: Id, input: &[u8]) -> Result<Vec<u8>> {
         let digest: Id = Sha256::digest(input).into();
         let (mut tx, mut rx) = self
             .session
@@ -218,6 +226,7 @@ impl SessionFabric<'_> {
             .open_bi()
             .await
             .map_err(|_| Error::Denied)?;
+        tx.write_all(&job_id).await.map_err(|_| Error::Denied)?;
         tx.write_all(&digest).await.map_err(|_| Error::Denied)?;
         tx.write_all(input).await.map_err(|_| Error::Denied)?;
         tx.finish().map_err(|_| Error::Denied)?;
@@ -226,7 +235,7 @@ impl SessionFabric<'_> {
             .await
             .map_err(|_| Error::Invalid)?;
         let (sig, bytes) = reply.split_at_checked(64).ok_or(Error::Invalid)?;
-        self.record(digest, Sha256::digest(bytes).into(), sig)?;
+        self.record(job_id, digest, Sha256::digest(bytes).into(), sig)?;
         Ok(bytes.to_vec())
     }
     pub async fn serve_bytes(
@@ -243,9 +252,10 @@ impl SessionFabric<'_> {
                 .await
                 .map_err(|_| Error::Denied)?;
             let frame = rx
-                .read_to_end(Self::MAX_BYTES + 32)
+                .read_to_end(Self::MAX_BYTES + 64)
                 .await
                 .map_err(|_| Error::Invalid)?;
+            let (job_id, frame) = decode_job(&frame)?;
             let (hash, input) = frame.split_at_checked(32).ok_or(Error::Invalid)?;
             let digest: Id = Sha256::digest(input).into();
             if hash != digest {
@@ -257,7 +267,7 @@ impl SessionFabric<'_> {
                 return Err(Error::Invalid);
             }
             let output: Id = Sha256::digest(&bytes).into();
-            let proof = key.sign(&[b"lattice.receipt.v1".as_slice(), &digest, &output].concat())?;
+            let proof = key.sign(&message(job_id, digest, output))?;
             self.peers.authorize(self.session.peer)?;
             tx.write_all(&proof.to_bytes())
                 .await
@@ -268,7 +278,7 @@ impl SessionFabric<'_> {
         .await
         .map_err(|_| Error::Denied)?
     }
-    async fn exchange(&self, digest: Id) -> Result<(Id, Signature)> {
+    async fn exchange(&self, job_id: Id, digest: Id) -> Result<(Id, Signature)> {
         self.peers.authorize(self.session.peer)?;
         let (mut tx, mut rx) = self
             .session
@@ -276,30 +286,28 @@ impl SessionFabric<'_> {
             .open_bi()
             .await
             .map_err(|_| Error::Denied)?;
+        tx.write_all(&job_id).await.map_err(|_| Error::Denied)?;
         tx.write_all(&digest).await.map_err(|_| Error::Denied)?;
         tx.finish().map_err(|_| Error::Denied)?;
         let reply = rx.read_to_end(96).await.map_err(|_| Error::Invalid)?;
         self.peers.authorize(self.session.peer)?;
         let (output, sig) = reply.split_at_checked(32).ok_or(Error::Invalid)?;
         let output: Id = output.try_into().map_err(|_| Error::Invalid)?;
-        let signature = self.record(digest, output, sig)?;
+        let signature = self.record(job_id, digest, output, sig)?;
         Ok((output, signature))
     }
-    fn record(&self, digest: Id, output: Id, sig: &[u8]) -> Result<Signature> {
+    fn record(&self, job_id: Id, digest: Id, output: Id, sig: &[u8]) -> Result<Signature> {
         self.peers.authorize(self.session.peer)?;
         let signature = Signature::from_slice(sig).map_err(|_| Error::Invalid)?;
         let peer = self.session.peer;
-        verify(
-            peer,
-            &[b"lattice.receipt.v1".as_slice(), &digest, &output].concat(),
-            &signature,
-        )?;
+        verify(peer, &message(job_id, digest, output), &signature)?;
         if let Some(path) = self.receipts {
             disk::update(path, |rows: &mut Vec<Receipt>| {
-                if rows.iter().any(|r| r.digest == digest) {
+                if rows.iter().any(|r| r.job_id == Some(job_id)) {
                     return Err(Error::Replay);
                 }
                 rows.push(Receipt {
+                    job_id: Some(job_id),
                     peer,
                     digest,
                     output,
@@ -325,7 +333,7 @@ impl SessionFabric<'_> {
         tokio::select! {
             biased;
             _ = cancel => Err(Error::Denied),
-            response = tokio::time::timeout(self.timeout,self.exchange(digest)) => match response {
+            response = tokio::time::timeout(self.timeout,self.exchange(job.job_id,digest)) => match response {
                 Err(_) => local(),
                 Ok(result) => result.map(|(output,_)|output),
             }
@@ -342,15 +350,15 @@ impl SessionFabric<'_> {
                 .await
                 .map_err(|_| Error::Denied)?
                 .map_err(|_| Error::Denied)?;
-        let digest: Id = tokio::time::timeout(self.timeout, rx.read_to_end(32))
+        let frame = tokio::time::timeout(self.timeout, rx.read_to_end(64))
             .await
             .map_err(|_| Error::Denied)?
-            .map_err(|_| Error::Invalid)?
-            .try_into()
             .map_err(|_| Error::Invalid)?;
+        let (job_id, bytes) = decode_job(&frame)?;
+        let digest: Id = bytes.try_into().map_err(|_| Error::Invalid)?;
         self.peers.authorize(self.session.peer)?;
         let output = worker(digest)?;
-        let proof = key.sign(&[b"lattice.receipt.v1".as_slice(), &digest, &output].concat())?;
+        let proof = key.sign(&message(job_id, digest, output))?;
         self.peers.authorize(self.session.peer)?;
         tx.write_all(&[output.as_slice(), &proof.to_bytes()].concat())
             .await
@@ -359,7 +367,7 @@ impl SessionFabric<'_> {
     }
 }
 impl Fabric for SessionFabric<'_> {
-    fn run(&self, peer: Id, digest: Id) -> Result<(Id, Signature)> {
+    fn run(&self, peer: Id, job_id: Id, digest: Id) -> Result<(Id, Signature)> {
         if peer != self.session.peer || tokio::runtime::Handle::try_current().is_ok() {
             return Err(Error::Denied);
         }
@@ -368,7 +376,7 @@ impl Fabric for SessionFabric<'_> {
             .build()
             .map_err(|_| Error::Denied)?;
         rt.block_on(async {
-            tokio::time::timeout(self.timeout, self.exchange(digest))
+            tokio::time::timeout(self.timeout, self.exchange(job_id, digest))
                 .await
                 .map_err(|_| Error::Denied)?
         })
@@ -377,6 +385,7 @@ impl Fabric for SessionFabric<'_> {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Receipt {
+    pub job_id: Option<Id>,
     pub peer: Id,
     pub digest: Id,
     pub output: Id,
@@ -387,13 +396,16 @@ impl Receipt {
         let rows: Vec<Self> = disk::load(path)?;
         let mut seen = BTreeSet::new();
         for row in &rows {
-            if !seen.insert(row.digest) {
+            if !seen.insert((row.job_id.is_some(), row.job_id.unwrap_or(row.digest))) {
                 return Err(Error::Replay);
             }
             peers.authorize(row.peer)?;
             verify(
                 row.peer,
-                &[b"lattice.receipt.v1".as_slice(), &row.digest, &row.output].concat(),
+                &row.job_id.map_or_else(
+                    || [b"lattice.receipt.v1".as_slice(), &row.digest, &row.output].concat(),
+                    |id| message(id, row.digest, row.output),
+                ),
                 &Signature::from_slice(&row.signature).map_err(|_| Error::Invalid)?,
             )?
         }

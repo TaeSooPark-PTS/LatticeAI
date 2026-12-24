@@ -241,7 +241,8 @@ mod tests {
             peers: &pb,
             timeout,
         };
-        let job = Job {
+        let mut job = Job {
+            job_id: Job::fresh_id().unwrap(),
             payload: Payload::Embedding,
             privacy_allowed: true,
             remote_p95: 1,
@@ -263,6 +264,7 @@ mod tests {
         );
         assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 1);
         let (_tx, rx) = tokio::sync::oneshot::channel();
+        job.job_id = Job::fresh_id().unwrap();
         let workers = [
             SessionFabric {
                 session: &s2,
@@ -273,7 +275,7 @@ mod tests {
         ];
         let stalled = async {
             let (_tx, mut rx) = t2.connection.accept_bi().await.unwrap();
-            assert_eq!(&rx.read_to_end(128).await.unwrap()[32..], b"input bytes");
+            assert_eq!(&rx.read_to_end(128).await.unwrap()[64..], b"input bytes");
             tokio::time::sleep(std::time::Duration::from_millis(150)).await;
         };
         let (result, (), served) = tokio::join!(
@@ -298,9 +300,26 @@ mod tests {
         assert_eq!(result, Err(Error::Replay));
         assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 2);
         let (_tx, rx) = tokio::sync::oneshot::channel();
+        job.job_id = Job::fresh_id().unwrap();
+        let (result, served) = tokio::join!(
+            SessionFabric::reassign(&workers[1..], &job, b"input bytes", rx),
+            worker.serve_bytes(&kb, |_| Ok(b"result".to_vec()))
+        );
+        served.unwrap();
+        assert_eq!(result, Ok(b"result".to_vec()));
+        let mut rows = Receipt::load(&receipts, &pa).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1].digest, rows[2].digest);
+        assert_ne!(rows[1].job_id, rows[2].job_id);
+        let altered = dir.path().join("altered");
+        rows[2].job_id = Some(Job::fresh_id().unwrap());
+        crate::disk::save(&altered, &rows).unwrap();
+        assert!(matches!(Receipt::load(&altered, &pa), Err(Error::Invalid)));
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        job.job_id = Job::fresh_id().unwrap();
         let died = async {
             let (_, mut stream) = t2.connection.accept_bi().await.unwrap();
-            assert_eq!(&stream.read_to_end(128).await.unwrap()[32..], b"disconnect");
+            assert_eq!(&stream.read_to_end(128).await.unwrap()[64..], b"disconnect");
             t2.connection.close(0u32.into(), b"worker stopped");
         };
         let (result, (), served) = tokio::join!(
@@ -311,12 +330,13 @@ mod tests {
         served.unwrap();
         assert_eq!(result, Ok(b"disconnect".to_vec()));
         let (_tx, rx) = tokio::sync::oneshot::channel();
+        job.job_id = Job::fresh_id().unwrap();
         let forged = async {
             let (mut tx, mut stream) = worker.session.connection.accept_bi().await.unwrap();
             let frame = stream.read_to_end(128).await.unwrap();
             let output: Id = Sha256::digest(b"valid").into();
             let proof = kb
-                .sign(&[b"lattice.receipt.v1".as_slice(), &frame[..32], &output].concat())
+                .sign(&[b"lattice.receipt.v2".as_slice(), &frame[..64], &output].concat())
                 .unwrap();
             tx.write_all(&proof.to_bytes()).await.unwrap();
             tx.write_all(b"modified").await.unwrap();
@@ -327,7 +347,7 @@ mod tests {
             forged
         );
         assert!(result.is_err());
-        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 3);
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 4);
         let short = SessionFabric {
             timeout: std::time::Duration::from_millis(10),
             ..client
@@ -337,7 +357,7 @@ mod tests {
             short.execute(&job, [3; 32], rx, || Ok([9; 32])).await,
             Ok([9; 32])
         );
-        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 3);
+        assert_eq!(Receipt::load(&receipts, &pa).unwrap().len(), 4);
         pa.revoke(kb.public());
         assert!(s.send(&pa, b"test").await.is_err());
         assert!(Session::connect(a, &ka, kb.public(), &mut pa, |_| true)
