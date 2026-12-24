@@ -95,3 +95,42 @@ mod tests {
         assert!(schedule(&[r, Review { day: 0, grade: 1 }], 0.9).is_none());
     }
 }
+
+pub struct Card<'a> {
+    pub draft: Draft<'a>,
+    history: Vec<Review>,
+}
+impl<'a> Draft<'a> {
+    pub fn approve(self, owner: &str, actor: &str) -> Option<Card<'a>> {
+        (!owner.trim().is_empty() && owner == actor).then_some(Card {
+            draft: self,
+            history: vec![],
+        })
+    }
+}
+impl Card<'_> {
+    pub fn review(
+        &mut self,
+        r: Review,
+        retention: f64,
+        persist: impl FnOnce(&[Review]) -> bool,
+    ) -> Option<Schedule> {
+        let mut next = self.history.clone();
+        next.push(r);
+        let result = schedule(&next, retention)?;
+        if !persist(&next) {
+            return None;
+        }
+        self.history = next;
+        Some(result)
+    }
+}
+#[test]
+fn approved() {
+    let make = || draft("gap", "answer", "ref").unwrap();
+    assert!(make().approve("a", "b").is_none());
+    let mut card = make().approve("a", "a").unwrap();
+    let r = Review { day: 1, grade: 3 };
+    assert!(card.review(r, 0.9, |_| false).is_none());
+    assert_eq!(card.review(r, 0.9, |h| h.len() == 1).unwrap().due, 4);
+}
