@@ -1,0 +1,40 @@
+{
+  "action": "export",
+  "input": {
+    "format": "vtt",
+    "tracks": {
+      "ko": [
+        {
+          "start_frame": 0,
+          "end_frame": 24,
+          "text": "<i>A</i> & <b>B</b>"
+        }
+      ]
+    },
+    "width": 32,
+    "cps": 4,
+    "rate": [
+      24,
+      1
+    ]
+  },
+  "expect": {
+    "files": {
+      "output": {
+        "result": {
+          "ko": 1
+        },
+        "warnings": [
+          {
+            "language": "ko",
+            "index": 0,
+            "reason": "CPS"
+          }
+        ]
+      },
+      "files": {
+        "ko.vtt": "tags.vtt"
+      }
+    }
+  }
+}

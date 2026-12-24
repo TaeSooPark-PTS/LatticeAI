@@ -3,6 +3,35 @@ pub struct Cue<'a> {
     pub end_frame: u64,
     pub text: &'a str,
 }
+fn line_break(text: &[char], width: usize, vtt: bool) -> Option<usize> {
+    let mut visible = 0;
+    let mut space = None;
+    let mut i = 0;
+    while i < text.len() {
+        if vtt {
+            match &text[i..] {
+                ['<', '/', 'i' | 'b', '>', ..] => {
+                    i += 4;
+                    continue;
+                }
+                ['<', 'i' | 'b', '>', ..] if visible < width => {
+                    i += 3;
+                    continue;
+                }
+                _ => (),
+            }
+        }
+        if text[i] == ' ' && i > 0 {
+            space = Some(i);
+        }
+        if visible == width {
+            return Some(space.unwrap_or(i));
+        }
+        visible += 1;
+        i += 1;
+    }
+    None
+}
 pub fn export(
     cues: &[Cue],
     rate: (u32, u32),
@@ -53,12 +82,7 @@ pub fn export(
         }
         let mut lines = vec![];
         let mut rest = chars.as_slice();
-        while rest.len() > width {
-            let at = rest[..=width]
-                .iter()
-                .rposition(|c| *c == ' ')
-                .filter(|n| *n > 0)
-                .unwrap_or(width);
+        while let Some(at) = line_break(rest, width, vtt) {
             lines.push(rest[..at].iter().collect::<String>());
             rest = &rest[at..];
             rest = rest.strip_prefix(&[' ']).unwrap_or(rest);
@@ -69,6 +93,14 @@ pub fn export(
             .replace('&', if vtt { "&amp;" } else { "&" })
             .replace('<', if vtt { "&lt;" } else { "<" })
             .replace('>', if vtt { "&gt;" } else { ">" });
+        let body = if vtt {
+            body.replace("&lt;i&gt;", "<i>")
+                .replace("&lt;/i&gt;", "</i>")
+                .replace("&lt;b&gt;", "<b>")
+                .replace("&lt;/b&gt;", "</b>")
+        } else {
+            body
+        };
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
             i + 1,

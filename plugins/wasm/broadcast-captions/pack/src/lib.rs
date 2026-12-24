@@ -40,7 +40,10 @@ impl Pack for BroadcastCaptions {
             let mut result = vec![];
             let mut warnings = vec![];
             for (index, block) in text.trim().split("\n\n").enumerate() {
-                if vtt && index == 0 {
+                if vtt
+                    && (index == 0
+                        || matches!(block.split_whitespace().next(), Some("NOTE" | "STYLE")))
+                {
                     continue;
                 }
                 if let Some(cue) = parse(block, vtt) {
