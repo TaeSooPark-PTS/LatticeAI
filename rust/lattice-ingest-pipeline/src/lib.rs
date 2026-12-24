@@ -38,6 +38,7 @@ pub use incremental_watch::{
     DebouncedWatchConfig, DebouncedWatchEngine, DetectedMove, RawFsChange, WatchBatch,
 };
 pub use pages::{page_for_offset, pdf_page_offsets};
+pub use parse::hwpx_document::{BlockPatch, HwpxDocument, HwpxProposal};
 pub use sections::{build_overlay, section_id, OverlayScope, SectionOverlay};
 pub use strategy::chunk_strategy_for;
 pub use watch::{ScanDiff, WatchConfig, WatchScanner, MAX_FILES_PER_SCAN};

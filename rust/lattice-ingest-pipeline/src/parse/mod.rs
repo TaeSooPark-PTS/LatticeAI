@@ -4,6 +4,7 @@ mod formulas;
 mod html;
 pub mod hwp;
 pub mod hwpx;
+pub mod hwpx_document;
 mod ooxml;
 pub mod pdf;
 mod pdf_font;
