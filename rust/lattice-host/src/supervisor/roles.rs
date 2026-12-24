@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lattice_base::runtime::lock;
-use lattice_computer::AtomicKillSwitch;
+use lattice_control_core::AtomicKillSwitch;
 use lattice_harness_api::security::{AuditSink, IpcHandler, PolicyEngine, ProcessRole};
 use lattice_ipc::{IpcServer, IpcServerConfig, IpcServerHandle, JsonlAuditSink};
 use lattice_ipc_proto::current_uid;

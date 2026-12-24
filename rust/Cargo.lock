@@ -1926,15 +1926,12 @@ dependencies = [
 name = "lattice-computer"
 version = "16.0.0"
 dependencies = [
- "block2",
- "core-foundation",
- "core-foundation-sys",
  "flate2",
  "lattice-auth",
+ "lattice-control-core",
+ "lattice-desktop-macos",
  "lattice-harness",
  "lattice-harness-api",
- "libc",
- "objc2",
  "serde",
  "serde_json",
  "sha2",
@@ -1950,6 +1947,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "lattice-desktop-macos"
+version = "16.0.0"
+dependencies = [
+ "block2",
+ "core-foundation",
+ "core-foundation-sys",
+ "lattice-control-core",
+ "lattice-harness-api",
+ "libc",
+ "objc2",
+ "tokio",
 ]
 
 [[package]]
@@ -2008,6 +2019,7 @@ dependencies = [
  "lattice-base",
  "lattice-chat",
  "lattice-computer",
+ "lattice-control-core",
  "lattice-harness",
  "lattice-harness-api",
  "lattice-ingest",
@@ -2100,7 +2112,6 @@ dependencies = [
 name = "lattice-ipc-proto"
 version = "16.0.0"
 dependencies = [
- "lattice-base",
  "lattice-harness-api",
  "libc",
  "serde",

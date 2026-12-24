@@ -7,10 +7,10 @@ use lattice_harness_api::computer::{
 };
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
-use crate::capture::{FrameSource, GrabPlan};
-use crate::coords::{self, PixelRect};
-use crate::input;
-use crate::roi_diff::Frame;
+use lattice_control_core::chord as input;
+use lattice_control_core::coords::{self, PixelRect};
+use lattice_control_core::frame::Frame;
+use lattice_control_core::grab::{FrameSource, GrabPlan};
 
 fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -260,6 +260,3 @@ impl FrameSource for UnsupportedFrameSource {
         unsupported("screen capture")
     }
 }
-
-#[derive(Debug)]
-pub struct HotkeyGuard;

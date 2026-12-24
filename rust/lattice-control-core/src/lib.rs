@@ -1,5 +1,5 @@
-//! Decisions of the desktop control loop, kept free of the network, the
-//! database and every operating system call.
+//! Decisions and messages of the desktop control loop, kept free of the
+//! network, the database and every operating system call.
 //!
 //! An [`ActionLease`] is the envelope a person approves once. A [`LeaseActor`]
 //! turns one grounded action inside that envelope into one [`ActuationPermit`],
@@ -10,15 +10,23 @@
 
 pub mod action;
 pub mod actor;
+pub mod chord;
 pub mod clock;
 pub mod consent;
+pub mod coords;
 pub mod delta;
 pub mod digest;
+pub mod frame;
+pub mod grab;
 pub mod held;
+pub mod kill_switch;
 pub mod lease;
+pub mod permissions;
 pub mod permit;
 pub mod physical;
+pub mod port;
 pub mod predicates;
+pub mod protocol;
 pub mod sink;
 pub mod target;
 pub mod verify;
@@ -30,8 +38,12 @@ pub use action::{
 };
 pub use actor::{LeaseActor, LeaseSnapshot, StopHandle};
 pub use clock::BootMs;
+pub use kill_switch::{AtomicKillSwitch, DEFAULT_KILL_CHORD};
 pub use lease::{ActionLease, LeaseBudget};
+pub use permissions::{TccReport, TccState};
 pub use permit::{dispatch, ActuationPermit, Actuator, DispatchRefusal, LiveState};
+pub use port::DesktopPort;
 pub use predicates::{Grounding, Predicate, StabilityEvidence};
+pub use protocol::ControlPort;
 pub use sink::{HostClass, TextSinkProof};
 pub use target::{Origin, ProcessIdentity, SurfacePin, TargetPin};

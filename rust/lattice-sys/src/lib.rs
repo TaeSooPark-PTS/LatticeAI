@@ -1,4 +1,5 @@
 mod bandwidth;
+pub mod clock;
 mod facts;
 mod fingerprint;
 pub mod parse;

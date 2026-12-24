@@ -23,7 +23,7 @@ use lattice_auth::governance::policy::DefaultPolicyEngine;
 use lattice_auth::governance::proposals::ProposalStore;
 use lattice_auth::AuthState;
 use lattice_base::resource::slots::UnifiedMemorySlots;
-use lattice_computer::AtomicKillSwitch;
+use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::memory::{JsonlTrajectorySink, SqliteMemoryStore, TrajectorySinkConfig};
 use lattice_harness::orchestrator::OrchestratorConfig;
 use lattice_harness_api::model::ModelRouter;

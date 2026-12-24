@@ -1,6 +1,6 @@
 //! Giving way to the person at the keyboard.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::actor::StopHandle;
 use crate::clock::BootMs;
@@ -29,6 +29,7 @@ pub struct PhysicalYield {
     stop: StopHandle,
     own_marker: i64,
     last_foreign_ms: AtomicU64,
+    asking: AtomicBool,
 }
 
 impl PhysicalYield {
@@ -37,14 +38,25 @@ impl PhysicalYield {
             stop,
             own_marker,
             last_foreign_ms: AtomicU64::new(u64::MAX),
+            asking: AtomicBool::new(false),
         }
+    }
+
+    /// Runs `ask` without taking the person's answer as an interruption.
+    pub fn while_asking<T>(&self, ask: impl FnOnce() -> T) -> T {
+        self.asking.store(true, Ordering::Release);
+        let answer = ask();
+        self.asking.store(false, Ordering::Release);
+        answer
     }
 
     /// Handles one reported event. Returns whether it stopped the lease.
     ///
     /// This only touches atomics, so it is safe inside an event tap callback.
     pub fn observe(&self, marker: i64, now: BootMs) -> bool {
-        if origin_of(marker, self.own_marker) == InputOrigin::Own {
+        if self.asking.load(Ordering::Acquire)
+            || origin_of(marker, self.own_marker) == InputOrigin::Own
+        {
             return false;
         }
         let earlier = self.last_foreign_ms.swap(now.ms, Ordering::AcqRel);

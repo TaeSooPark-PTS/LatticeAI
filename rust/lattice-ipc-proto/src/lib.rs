@@ -26,12 +26,16 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use lattice_base::runtime::lock;
-
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 pub const SOCKET_DIR_MODE: u32 = 0o700;
 pub const SOCKET_MODE: u32 = 0o600;
 pub const SOCKET_DIR_NAME: &str = "ipc";
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 pub fn socket_path(data_dir: &Path, role: ProcessRole) -> PathBuf {
     data_dir

@@ -1,0 +1,20 @@
+[package]
+name = "lattice-desktop-macos"
+description = "macOS accessibility, screen capture and input for the control process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+lattice-control-core = { workspace = true }
+lattice-harness-api = { workspace = true }
+tokio = { workspace = true }
+libc = { workspace = true }
+core-foundation = "=0.10.1"
+core-foundation-sys = "=0.8.7"
+objc2 = "=0.6.5"
+block2 = "=0.6.2"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

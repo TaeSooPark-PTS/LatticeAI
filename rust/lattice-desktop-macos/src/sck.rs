@@ -9,11 +9,11 @@ use objc2::msg_send;
 use objc2::rc::{autoreleasepool, Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 
-use crate::capture::{FrameSource, GrabPlan};
 use crate::desktop;
 use crate::ffi;
 use crate::permissions;
-use crate::roi_diff::Frame;
+use lattice_control_core::frame::Frame;
+use lattice_control_core::grab::{FrameSource, GrabPlan};
 
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -274,9 +274,6 @@ impl FrameSource for ScreenCaptureKitSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capture::RegionCapturer;
-    use lattice_harness_api::computer::{CaptureRequest, ScreenCapturer};
-    use std::sync::Arc;
 
     #[test]
     fn the_source_rect_is_display_local_in_points() {
@@ -321,31 +318,5 @@ mod tests {
         ] {
             assert!(class(name).is_ok(), "{name:?}");
         }
-    }
-
-    #[tokio::test]
-    #[ignore = "captures the live screen; needs the Screen Recording TCC grant"]
-    async fn live_region_capture_is_memory_only() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let capturer = RegionCapturer::new(Arc::new(ScreenCaptureKitSource), dir.path())
-            .with_inspector(Arc::new(crate::ax::AxInspector::new()));
-        let result = capturer
-            .capture(CaptureRequest {
-                region: Some(LogicalRect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 200.0,
-                    height: 120.0,
-                }),
-                app_bundle_id: None,
-                max_edge_px: 256,
-                previous: None,
-                redact_secure: false,
-            })
-            .await
-            .expect("capture");
-        let handle = result.handle.expect("handle");
-        assert!(handle.path.starts_with("memory://"));
-        assert!(result.pixel_width <= 256);
     }
 }

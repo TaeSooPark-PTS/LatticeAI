@@ -3,7 +3,8 @@ use std::sync::{Arc, OnceLock};
 
 use lattice_agent::tools::pointer::{PointerActuator, PointerFuture};
 use lattice_auth::governance::policy::DefaultPolicyEngine;
-use lattice_computer::{AtomicKillSwitch, ComputerUse, TccState};
+use lattice_computer::ComputerUse;
+use lattice_control_core::{AtomicKillSwitch, TccState};
 use lattice_harness::computer::ComputerUseDriver;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{ComputerStep, InputEvent, KillSwitch, PostCondition};
@@ -49,7 +50,7 @@ impl NativePointer {
 
     pub fn with_policy(data_dir: &Path, policy: Arc<dyn PolicyEngine>) -> Self {
         let kill_switch = AtomicKillSwitch::new();
-        let hotkey = lattice_computer::register_kill_hotkey(&kill_switch, None)
+        let hotkey = lattice_computer::register_kill_hotkey(&kill_switch)
             .map_err(|e| tracing::warn!("kill hotkey unavailable: {e}"))
             .ok();
         Self {
@@ -106,7 +107,7 @@ impl NativePointer {
         });
         if decision != PolicyDecision::Allow
             || snapshot.truncated
-            || lattice_computer::capture::sensitive_app(&bundle)
+            || lattice_control_core::grab::sensitive_app(&bundle)
         {
             return Err(HarnessError::denied(
                 "capture",

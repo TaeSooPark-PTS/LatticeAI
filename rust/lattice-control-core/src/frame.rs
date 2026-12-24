@@ -136,11 +136,11 @@ impl DiffReport {
     }
 }
 
-fn pixel_changed(left: &[u8; 4], right: &[u8; 4], delta: u8) -> bool {
+fn pixel_changed(left: [u8; 4], right: [u8; 4], delta: u8) -> bool {
     left.iter()
         .zip(right)
         .take(3)
-        .any(|(a, b)| a.abs_diff(*b) > delta)
+        .any(|(a, b)| a.abs_diff(b) > delta)
 }
 
 pub fn diff(previous: &Frame, current: &Frame, config: DiffConfig) -> DiffReport {
@@ -171,7 +171,7 @@ pub fn diff(previous: &Frame, current: &Frame, config: DiffConfig) -> DiffReport
         .zip(current.rgba.as_chunks::<4>().0)
         .enumerate()
     {
-        if pixel_changed(left, right, config.channel_delta) {
+        if pixel_changed(*left, *right, config.channel_delta) {
             changed_pixels += 1;
             let x = index as u32 % current.width;
             let y = index as u32 / current.width;

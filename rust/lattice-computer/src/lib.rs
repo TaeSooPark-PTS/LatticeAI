@@ -1,34 +1,21 @@
 pub mod capture;
-pub mod coords;
-pub mod input;
-pub mod kill_switch;
+mod hotkey;
 pub mod permissions;
 pub mod png;
-pub mod roi_diff;
 pub mod stub;
-
-#[cfg(target_os = "macos")]
-pub mod ax;
-#[cfg(target_os = "macos")]
-pub mod cg_input;
-#[cfg(target_os = "macos")]
-pub mod desktop;
-#[cfg(target_os = "macos")]
-mod ffi;
-#[cfg(target_os = "macos")]
-mod hotkey;
-#[cfg(target_os = "macos")]
-pub mod sck;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use lattice_harness_api::computer::{InputInjector, ScreenCapturer, UiInspector};
 
-pub use capture::{CaptureStore, FrameSource, GrabPlan, RegionCapturer};
-pub use kill_switch::{register_kill_hotkey, AtomicKillSwitch, HotkeyGuard, DEFAULT_KILL_CHORD};
-pub use lattice_harness_api::API_VERSION;
-pub use permissions::{tcc_report, TccReport, TccState};
+use lattice_control_core::AtomicKillSwitch;
+#[cfg(target_os = "macos")]
+use lattice_desktop_macos::{ax, cg_input, desktop, sck};
+
+pub use capture::{CaptureStore, RegionCapturer};
+pub use hotkey::{register_kill_hotkey, HotkeyGuard};
+pub use permissions::tcc_report;
 
 pub struct ComputerUse {
     pub inspector: Arc<dyn UiInspector>,
@@ -98,8 +85,9 @@ pub fn window_owner(point: lattice_harness_api::computer::LogicalPoint) -> Optio
             .into_iter()
             .find(|w| w.bounds.contains(point))?;
         let app = desktop::app_identity(window.pid);
-        (!capture::sensitive_app(&app.bundle_id) && !capture::sensitive_app(&app.name))
-            .then_some(app.bundle_id)
+        (!lattice_control_core::grab::sensitive_app(&app.bundle_id)
+            && !lattice_control_core::grab::sensitive_app(&app.name))
+        .then_some(app.bundle_id)
     }
     #[cfg(not(target_os = "macos"))]
     {

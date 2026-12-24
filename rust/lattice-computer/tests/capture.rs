@@ -242,7 +242,7 @@ async fn only_the_two_latest_handles_remain_readable() {
 }
 
 struct SwitchingScreen(Arc<ScriptedDesktop>);
-impl lattice_computer::FrameSource for SwitchingScreen {
+impl lattice_control_core::grab::FrameSource for SwitchingScreen {
     fn displays(&self) -> lattice_harness_api::HarnessResult<Vec<DisplayInfo>> {
         Ok(vec![display()])
     }
@@ -251,8 +251,8 @@ impl lattice_computer::FrameSource for SwitchingScreen {
     }
     fn grab(
         &self,
-        plan: &lattice_computer::GrabPlan,
-    ) -> lattice_harness_api::HarnessResult<lattice_computer::roi_diff::Frame> {
+        plan: &lattice_control_core::grab::GrabPlan,
+    ) -> lattice_harness_api::HarnessResult<lattice_control_core::frame::Frame> {
         self.0.set_snapshot(UiSnapshot {
             app_bundle_id: "com.example.app".into(),
             app_name: "Example".into(),
@@ -262,7 +262,7 @@ impl lattice_computer::FrameSource for SwitchingScreen {
             captured_ms: 2,
             truncated: false,
         });
-        Ok(lattice_computer::roi_diff::Frame::solid(
+        Ok(lattice_control_core::frame::Frame::solid(
             plan.width,
             plan.height,
             GREY,

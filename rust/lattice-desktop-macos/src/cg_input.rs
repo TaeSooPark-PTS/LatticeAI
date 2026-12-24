@@ -9,11 +9,11 @@ use lattice_harness_api::computer::{
 use lattice_harness_api::{BoxFuture, HarnessError, HarnessResult};
 
 use crate::ax::ElementCache;
-use crate::coords;
 use crate::desktop;
 use crate::ffi;
-use crate::input::{self, KeyChord};
 use crate::permissions;
+use lattice_control_core::chord::{self as input, KeyChord};
+use lattice_control_core::{coords, AtomicKillSwitch};
 
 const STEP_DELAY: Duration = Duration::from_millis(2);
 const DRAG_STEPS: u32 = 12;
@@ -207,7 +207,7 @@ fn check_owner(point: LogicalPoint) -> HarnessResult<()> {
         .iter()
         .find(|w| w.bounds.contains(point))
         .is_none_or(|w| w.pid != pid)
-        || crate::capture::sensitive_app(&desktop::app_identity(pid).bundle_id)
+        || lattice_control_core::grab::sensitive_app(&desktop::app_identity(pid).bundle_id)
     {
         return Err(HarnessError::denied(
             "input",
@@ -218,7 +218,7 @@ fn check_owner(point: LogicalPoint) -> HarnessResult<()> {
 }
 
 fn inject_blocking(
-    switch: &crate::AtomicKillSwitch,
+    switch: &AtomicKillSwitch,
     epoch: u64,
     cache: &ElementCache,
     event: InputEvent,
@@ -330,17 +330,17 @@ fn inject_blocking(
 #[derive(Clone)]
 pub struct CgInputInjector {
     cache: Arc<ElementCache>,
-    switch: crate::AtomicKillSwitch,
+    switch: AtomicKillSwitch,
 }
 
 impl CgInputInjector {
     pub fn new(cache: Arc<ElementCache>) -> Self {
         Self {
             cache,
-            switch: crate::AtomicKillSwitch::new(),
+            switch: AtomicKillSwitch::new(),
         }
     }
-    pub fn with_switch(mut self, switch: crate::AtomicKillSwitch) -> Self {
+    pub fn with_switch(mut self, switch: AtomicKillSwitch) -> Self {
         self.switch = switch;
         self
     }
@@ -374,7 +374,7 @@ mod tests {
     fn drag_aborts_before_the_next_move_and_escapes_before_release() {
         for fail in [true, false] {
             let events = RefCell::new(Vec::new());
-            let switch = crate::AtomicKillSwitch::new();
+            let switch = AtomicKillSwitch::new();
             let result = drag_steps(
                 || {
                     if switch.aborted(0) {
@@ -401,7 +401,7 @@ mod tests {
     }
     #[test]
     fn long_type_checks_epoch_between_posts() {
-        let switch = crate::AtomicKillSwitch::new();
+        let switch = AtomicKillSwitch::new();
         let posts = Cell::new(0);
         let result = type_steps(
             &"x".repeat(5000),

@@ -4,15 +4,28 @@ use std::sync::{Arc, Mutex};
 use lattice_harness_api::computer::KillSwitch;
 use lattice_harness_api::HarnessResult;
 
-use crate::input::KeyChord;
+use crate::chord::KeyChord;
 
 pub const DEFAULT_KILL_CHORD: &str = "control+option+command+escape";
 
-#[derive(Debug, Default)]
+type Hook = Arc<dyn Fn(&str) + Send + Sync>;
+
+#[derive(Default)]
 struct State {
     engaged: AtomicBool,
     abort_epoch: AtomicU64,
     reason: Mutex<Option<String>>,
+    hooks: Mutex<Vec<Hook>>,
+}
+
+impl std::fmt::Debug for State {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("State")
+            .field("engaged", &self.engaged)
+            .field("abort_epoch", &self.abort_epoch)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,6 +53,16 @@ impl AtomicKillSwitch {
     pub fn aborted(&self, epoch: u64) -> bool {
         self.engaged() || self.engagements() != epoch
     }
+
+    /// Runs `hook` on every engagement, on the thread that engaged.
+    pub fn on_engage(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
+        self.state
+            .hooks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(Arc::new(hook));
+    }
+
     pub fn default_chord() -> HarnessResult<KeyChord> {
         KeyChord::parse(DEFAULT_KILL_CHORD)
     }
@@ -71,6 +94,15 @@ impl KillSwitch for AtomicKillSwitch {
                 slot.replace(reason.to_string());
             }
         }
+        let hooks = self
+            .state
+            .hooks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        for hook in hooks {
+            hook(reason);
+        }
     }
 
     fn reset(&self) {
@@ -83,36 +115,10 @@ impl KillSwitch for AtomicKillSwitch {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub use crate::hotkey::HotkeyGuard;
-
-#[cfg(not(target_os = "macos"))]
-pub use crate::stub::HotkeyGuard;
-
-#[cfg(target_os = "macos")]
-pub fn register_kill_hotkey(
-    switch: &AtomicKillSwitch,
-    chord: Option<&str>,
-) -> HarnessResult<HotkeyGuard> {
-    let chord = KeyChord::parse(chord.unwrap_or(DEFAULT_KILL_CHORD))?;
-    crate::hotkey::register_hotkey(switch.clone(), chord)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn register_kill_hotkey(
-    _switch: &AtomicKillSwitch,
-    chord: Option<&str>,
-) -> HarnessResult<HotkeyGuard> {
-    KeyChord::parse(chord.unwrap_or(DEFAULT_KILL_CHORD))?;
-    Err(lattice_harness_api::HarnessError::unsupported(
-        "global kill-switch hotkey outside macOS",
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::{FLAG_COMMAND, FLAG_CONTROL, FLAG_OPTION, FLAG_SHIFT};
+    use crate::chord::{FLAG_COMMAND, FLAG_CONTROL, FLAG_OPTION, FLAG_SHIFT};
 
     #[test]
     fn engage_latches_until_reset_and_keeps_the_first_reason() {
@@ -130,6 +136,17 @@ mod tests {
         assert_eq!(switch.reason(), None);
         switch.engage("again");
         assert_eq!(switch.reason().as_deref(), Some("again"));
+    }
+
+    #[test]
+    fn every_engagement_reaches_the_hooks() {
+        let switch = AtomicKillSwitch::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        switch.on_engage(move |reason| record.lock().expect("lock").push(reason.to_string()));
+        switch.engage("first");
+        switch.engage("second");
+        assert_eq!(*seen.lock().expect("lock"), ["first", "second"]);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use lattice_auth::governance::policy::{DefaultPolicyEngine, PolicyConfig};
 use lattice_computer::capture::RegionCapturer;
 use lattice_computer::stub::{ScriptedDesktop, SyntheticScreen};
-use lattice_computer::AtomicKillSwitch;
+use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::computer::ComputerUseDriver;
 use lattice_harness::runtime::TrajectoryRecorder;
 use lattice_harness_api::computer::{

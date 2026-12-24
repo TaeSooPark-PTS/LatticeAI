@@ -1,7 +1,8 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use lattice_computer::{AtomicKillSwitch, ComputerUse};
+use lattice_computer::ComputerUse;
+use lattice_control_core::AtomicKillSwitch;
 use lattice_harness::computer::ComputerUseDriver;
 use lattice_harness::memory::SqliteMemoryStore;
 use lattice_harness::runtime::TrajectoryRecorder;
