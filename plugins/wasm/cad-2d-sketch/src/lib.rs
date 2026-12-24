@@ -1,6 +1,6 @@
 use nalgebra::{DMatrix, DVector};
 pub type Point = [f64; 2];
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub enum Constraint {
     Horizontal(usize, usize),
     Vertical(usize, usize),
@@ -160,4 +160,21 @@ fn precision() {
     let p = [[0., 1.], [3.123456789, 4.], [2., 5.]];
     let (a, b) = export(&p);
     assert_eq!(lines(&a).or_else(|| lines(&b)).unwrap(), p);
+}
+
+#[test]
+fn dimension_accuracy() {
+    for scale in [1., 10., 25.4] {
+        let s = solve(
+            vec![[0., 0.], [1.2, 0.]],
+            &[
+                Constraint::Fixed(0, [0., 0.]),
+                Constraint::Horizontal(0, 1),
+                Constraint::Distance(0, 1, 1.),
+            ],
+        )
+        .unwrap();
+        assert!((s.points[1][0] * scale - scale).abs() < 1e-6);
+        assert_eq!(s.freedom, 0);
+    }
 }

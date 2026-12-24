@@ -10,6 +10,67 @@ use serde_json::json;
 impl Pack for Cad2dSketch {
     const MANIFEST: &'static str = include_str!("../pack.json");
     fn invoke(&mut self, host: &dyn Host, request: &Request) -> PackResult<Outcome> {
+        if matches!(request.action.as_str(), "solve" | "export" | "diagnose") {
+            #[derive(serde::Deserialize)]
+            struct Sketch {
+                points: Vec<lib::Point>,
+                unit: String,
+                #[serde(default)]
+                constraints: Vec<lib::Constraint>,
+            }
+            let Sketch {
+                mut points,
+                unit,
+                constraints,
+            } = lattice_pack_sdk::input(request)?;
+            let scale = match unit.as_str() {
+                "mm" => 1.,
+                "cm" => 10.,
+                "inch" => 25.4,
+                _ => return Err(PackError::invalid("unknown unit")),
+            };
+            if points.len() < 2 || points.len() > 128 || constraints.len() > 256 {
+                return Err(PackError::invalid("invalid sketch size"));
+            }
+            if request.action == "diagnose" {
+                let (state, freedom, redundant) = match lib::solve(points, &constraints) {
+                    Some(v) => (
+                        if v.redundant > 0 {
+                            "redundant"
+                        } else if v.freedom > 0 {
+                            "underconstrained"
+                        } else {
+                            "determined"
+                        },
+                        Some(v.freedom),
+                        Some(v.redundant),
+                    ),
+                    None => ("inconsistent_or_unsolved", None, None),
+                };
+                return Outcome::of(
+                    &json!({"result":{"state":state,"freedom":freedom,"redundant":redundant}}),
+                );
+            }
+            let solution = lib::solve(points, &constraints)
+                .ok_or_else(|| PackError::invalid("inconsistent constraints"))?;
+            points = solution.points;
+            for v in points.iter_mut().flatten() {
+                *v *= scale;
+                if !v.is_finite() {
+                    return Err(PackError::invalid("dimension overflow"));
+                }
+            }
+            if request.action == "solve" {
+                return Outcome::of(
+                    &json!({"result":{"mm":points,"freedom":solution.freedom,"redundant":solution.redundant}}),
+                );
+            }
+            let (dxf, svg) = lib::export(&points);
+            return Ok(Outcome::of(&json!({"result":points.len()}))?
+                .with_file("sketch.dxf", "image/vnd.dxf", dxf.into_bytes())
+                .with_file("sketch.svg", "image/svg+xml", svg.into_bytes()));
+        }
+
         if request.action != "lines" {
             return Err(PackError::invalid("unknown action"));
         }

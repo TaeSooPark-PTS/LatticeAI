@@ -61,6 +61,140 @@
           "required": true
         }
       ]
+    },
+    {
+      "name": "solve",
+      "title": {
+        "en": "Solve constraints and report degrees of freedom",
+        "ko": "제약 계산 및 자유도 진단"
+      },
+      "description": {
+        "en": "Solve constraints and report degrees of freedom",
+        "ko": "제약 계산 및 자유도 진단"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "constraints",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "export",
+      "title": {
+        "en": "Export DXF and SVG in millimeters",
+        "ko": "밀리미터 DXF 및 SVG 내보내기"
+      },
+      "description": {
+        "en": "Export DXF and SVG in millimeters",
+        "ko": "밀리미터 DXF 및 SVG 내보내기"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagnose",
+      "title": {
+        "en": "Classify degrees of freedom and constraint conflicts",
+        "ko": "자유도와 제약 충돌 진단"
+      },
+      "description": {
+        "en": "Classify degrees of freedom and constraint conflicts",
+        "ko": "자유도와 제약 충돌 진단"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array"
+          },
+          "constraints": {
+            "type": "array"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "constraints",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

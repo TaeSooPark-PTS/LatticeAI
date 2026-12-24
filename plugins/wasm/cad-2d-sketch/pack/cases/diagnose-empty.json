@@ -1,0 +1,11 @@
+{
+  "action": "diagnose",
+  "input": {
+    "points": [],
+    "constraints": [],
+    "unit": "mm"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}

@@ -282,6 +282,7 @@ name = "cad-2d-sketch"
 version = "16.1.0"
 dependencies = [
  "nalgebra",
+ "serde",
 ]
 
 [[package]]

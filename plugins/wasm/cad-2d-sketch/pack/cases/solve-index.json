@@ -1,0 +1,28 @@
+{
+  "action": "solve",
+  "input": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "constraints": [
+      {
+        "Distance": [
+          0,
+          2,
+          1
+        ]
+      }
+    ],
+    "unit": "mm"
+  },
+  "expect": {
+    "error": "invalid_input"
+  }
+}
