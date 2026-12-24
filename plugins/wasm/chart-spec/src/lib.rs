@@ -63,3 +63,32 @@ mod tests {
         assert_eq!(&b[1..4], b"PNG");
     }
 }
+
+pub fn vega(points: &[Point], mark: &str) -> Option<Value> {
+    let (mut spec, _, _) = chart(points)?;
+    match mark {
+        "bar" | "line" | "area" | "point" => (),
+        "arc" if points.iter().all(|p| p.value >= 0.) => {
+            spec["encoding"] = json!({"theta":{"field":"value","type":"quantitative"},"color":{"field":"label","type":"nominal"},"tooltip":{"field":"evidence","type":"nominal"}});
+        }
+        _ => return None,
+    }
+    spec["mark"] = json!(mark);
+    Some(spec)
+}
+#[test]
+fn marks() {
+    for m in ["line", "point", "area", "arc"] {
+        let v = vega(
+            &[Point {
+                label: "A",
+                value: 1.,
+                evidence: "p1",
+            }],
+            m,
+        )
+        .unwrap();
+        assert_eq!(v["data"]["values"][0]["evidence"], "p1");
+        assert_eq!(v["mark"], m)
+    }
+}
