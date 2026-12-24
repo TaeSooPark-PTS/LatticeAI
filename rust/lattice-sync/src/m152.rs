@@ -83,3 +83,64 @@ mod tests {
         assert!(open(&[1; 32], b"x", &e).is_err());
     }
 }
+
+impl Handoff {
+    pub fn hydrate(
+        &mut self,
+        required: &BTreeSet<Id>,
+        mut local: impl FnMut(Id) -> Option<Vec<u8>>,
+    ) -> Result<()> {
+        let mut blobs = std::collections::BTreeMap::new();
+        for (id, data) in &self.blobs {
+            if !required.contains(id)
+                || Id::from(Sha256::digest(data)) != *id
+                || blobs.insert(*id, data.clone()).is_some()
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        for id in required {
+            if let std::collections::btree_map::Entry::Vacant(e) = blobs.entry(*id) {
+                let data = local(*id).ok_or(Error::Invalid)?;
+                if Id::from(Sha256::digest(&data)) != *id {
+                    return Err(Error::Invalid);
+                }
+                e.insert(data);
+            }
+        }
+        self.blobs = blobs.into_iter().collect();
+        Ok(())
+    }
+}
+#[test]
+fn incremental() {
+    let mut h = Handoff {
+        checkpoint: vec![1],
+        blobs: vec![],
+    };
+    let required = BTreeSet::from([Sha256::digest(b"local").into()]);
+    assert!(h.hydrate(&required, |_| None).is_err());
+    assert!(h.hydrate(&required, |_| Some(vec![1])).is_err());
+    h.hydrate(&required, |_| Some(b"local".to_vec())).unwrap();
+    struct Store(bool);
+    impl DurableStore for Store {
+        fn verify_and_accept_once(&mut self, t: Handoff) -> Result<()> {
+            if self.0 {
+                return Err(Error::Replay);
+            }
+            assert_eq!(t.blobs[0].1, b"local");
+            self.0 = true;
+            Ok(())
+        }
+    }
+    let mut p = Peers::default();
+    let id = [1; 32];
+    p.trusted.insert(id);
+    let e = h.export(&p, id, &id).unwrap();
+    let mut store = Store(false);
+    Handoff::resume(&p, id, &id, &e, &mut store).unwrap();
+    assert_eq!(
+        Handoff::resume(&p, id, &id, &e, &mut store),
+        Err(Error::Replay)
+    );
+}
