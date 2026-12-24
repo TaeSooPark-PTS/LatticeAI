@@ -1,0 +1,16 @@
+{
+  "action": "pad",
+  "input": {},
+  "expect": {
+    "output": {
+      "result": 16384
+    }
+  },
+  "files": [
+    {
+      "slot": "ciphertext",
+      "path": "ciphertext.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}

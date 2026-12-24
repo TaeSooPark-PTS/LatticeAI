@@ -3,6 +3,5 @@ name="zk-relay"
 version="16.1.0"
 edition="2021"
 publish=false
-[workspace]
 [dependencies]
 ed25519-dalek="2"

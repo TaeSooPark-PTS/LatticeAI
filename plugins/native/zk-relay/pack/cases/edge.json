@@ -1,0 +1,14 @@
+{
+  "action": "pad",
+  "input": {},
+  "expect": {
+    "error": "invalid_input"
+  },
+  "files": [
+    {
+      "slot": "ciphertext",
+      "path": "invalid.txt",
+      "media_type": "application/octet-stream"
+    }
+  ]
+}
