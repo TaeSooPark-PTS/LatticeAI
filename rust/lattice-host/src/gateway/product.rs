@@ -84,6 +84,7 @@ pub const REDIRECTS_OWNED_ELSEWHERE: [&str; 1] = ["/plugins/sdk"];
 pub fn mount_table() -> Vec<(&'static str, &'static [(&'static str, &'static str)])> {
     vec![
         ("host::metrics", super::metrics::MOUNTED),
+        ("host::packs", super::packs::MOUNTED),
         ("host::spatial", super::spatial::MOUNTED),
         ("host::runtime", super::runtime_api::MOUNTED),
         ("platform::admin", admin::MOUNTED),
@@ -424,6 +425,8 @@ fn knowledge_router_with_files(
         .with_scopes(Arc::new(WorkspaceScopes::new(Arc::clone(&state.resolver)))),
     );
 
+    let packs = packs_state(state, &retrieval);
+
     let index = Arc::new(
         lattice_ingest::jobs::index_api::IndexApiState::new(auth(), store, state.config.clone())
             .with_graph(state.graph.clone())
@@ -500,6 +503,7 @@ fn knowledge_router_with_files(
         .merge(lattice_retrieval::chronicle_api::router(brain.clone()))
         .merge(lattice_retrieval::command_center_api::router(brain.clone()))
         .merge(lattice_retrieval::evidence_api::router(brain))
+        .merge(super::packs::router(packs))
         .merge(super::spatial::router(retrieval.clone()))
         .merge(lattice_retrieval::knowledge_graph_api::router(Arc::clone(
             &retrieval,
@@ -515,6 +519,26 @@ fn knowledge_router_with_files(
         )))
         .merge(lattice_ingest::jobs::index_api::router(index))
         .merge(lattice_chat::router(chat))
+}
+
+fn packs_state(
+    state: &OneDoorState,
+    retrieval: &Arc<lattice_retrieval::search_api::RetrievalApiState>,
+) -> super::packs::PacksState {
+    let services = super::packs::AppServices {
+        runtime: tokio::runtime::Handle::try_current().ok(),
+        store: Arc::clone(&state.store),
+        retrieval: Arc::clone(retrieval),
+        models: Arc::clone(&state.native_runtime.models),
+        governance: state.governance.clone(),
+        blobs: state.data_dir.join(super::onedoor::BLOB_DIR),
+    };
+    super::packs::PacksState::new(
+        Arc::clone(&state.auth),
+        Arc::clone(retrieval),
+        &state.data_dir,
+        Arc::new(services),
+    )
 }
 
 pub fn product_router(state: &OneDoorState) -> Router {

@@ -68,9 +68,11 @@ venv/
 # Tauri build outputs
 src-tauri/target/
 src-tauri/helpers/
+src-tauri/packs/
 /lattice-*-darwin-arm64
 /lattice-*-linux-*
 /lattice-*-win32-x64.exe
+/lattice-packs-*.shelf
 src-tauri/gen/
 
 # Local agent/workspace memory files

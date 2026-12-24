@@ -427,6 +427,11 @@ impl PackStore {
         }
     }
 
+    /// The version before the current one is still here.
+    pub fn has_previous(&self, kind: BundleKind, id: &str) -> bool {
+        matches!(Self::pointer(&self.home(kind, id), PREVIOUS), Ok(Some(_)))
+    }
+
     /// Goes back to the version before the current one.
     pub fn rollback(
         &mut self,

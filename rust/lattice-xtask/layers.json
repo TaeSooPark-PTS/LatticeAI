@@ -34,6 +34,7 @@
     "lattice-retrieval": { "layer": "L3", "enforce": true },
     "lattice-search": { "layer": "L2", "enforce": true },
     "lattice-sandbox": { "layer": "L2", "enforce": true },
+    "lattice-packs": { "layer": "L3", "enforce": true },
     "lattice-platform-agent": { "layer": "L4", "enforce": true },
     "lattice-platform": { "layer": "L3", "enforce": true },
     "lattice-chat": { "layer": "L3", "enforce": true },

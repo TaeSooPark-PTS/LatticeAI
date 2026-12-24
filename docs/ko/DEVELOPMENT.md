@@ -134,6 +134,12 @@ CI는 체크아웃한 PR 병합 커밋의 두 번째 부모가 PR 헤드와 일�
 
 `scripts/host_assets.cjs`에서 두 실행기 행렬과 설치기의 대상을 관리합니다. 모든 실행기에서 호스트를 빌드하고 임시 홈에서 실제 npm 패키지를 설치한 뒤 버전, 로컬 상태 응답과 종료를 확인해야 배포할 수 있습니다. 한 대상이라도 실패하면 릴리스를 중단합니다. 모든 대상은 `lattice-egressd`를, macOS 대상은 `lattice-control`과 `lattice-inputguard`도 함께 배포합니다. 이 프로그램들은 서명된 매니페스트의 `helpers`에 기록하고 같은 크기·SHA-256 검사를 거쳐 호스트 옆에 설치합니다. `scripts/build_native.mjs host`와 `npm run desktop:tauri:build`는 도우미를 먼저 빌드해 macOS에서 서명하고 `lattice-egressd`의 SHA-256을 호스트에 넣습니다. 그 뒤에는 이 도우미에 다시 서명하지 마세요. 데스크톱 앱은 도우미를 `Resources/helpers`에 둡니다. 지원을 철회하려면 해당 항목을 제거하고 다시 빌드합니다. 오프라인에서는 검증된 `bin/native/<대상>/<버전>` 캐시를 재사용합니다. 손상된 캐시는 다른 위치에 옮긴 뒤 `npm rebuild ltcai`를 실행합니다. `LATTICEAI_HOST_BIN`, `LTCAI_HOST` 및 `~/.ltcai/bin`의 사용자 지정 호스트는 사용자가 관리합니다.
 
+### 빌드에 들어가는 팩
+
+macOS와 Linux 대상은 `lattice-pluginhostd`와 서명된 팩을 모두 담은 파일 `lattice-packs-<대상>.shelf`도 함께 배포합니다. `scripts/build_native.mjs`가 `plugins/`의 팩을 빌드해 서명하고 공개 키를 호스트에 넣으므로 `wasm32-unknown-unknown` 대상이 필요합니다. 모든 빌드에 같은 키를 쓰려면 `LATTICE_PACKS_SIGNING_KEY`에 32바이트 Ed25519 시드를 base64로 넣습니다. 없으면 빌드마다 새 키를 만들고 그 빌드의 팩만 신뢰합니다. `LATTICE_PACKS`에 팩 ID를 쉼표로 나열하면 그 팩만 빌드합니다. 설치기는 이 파일을 호스트 옆 `packs/`에 풀고, 데스크톱 앱은 팩을 `Resources/packs`에 둡니다.
+
+빌드한 뒤 `node scripts/smoke_packs.mjs`를 실행하면 빈 홈에서 그 호스트를 시작해 모든 팩의 기록된 사례를 `/api/packs`로 돌립니다. 인자로 팩 이름을 주면 그 팩만 돌립니다.
+
 ## 기기 위임과 오프라인 팩 검증
 
 UDP 루프백을 허용하고 `rust`에서 `cargo test -p lattice-sync`를 실행합니다. 호출자는 신뢰 피어 목록과 인증서를 검증하는 QUIC 엔드포인트를 제공하고 양쪽 기기에서 각각 여섯 자리 코드를 대조합니다. 피어와 작업 유형별로 지연 시간을 마이크로초 단위로 관리하고 실측값으로 초기화합니다. 표본이 없으면 위임이 거부됩니다. 실행 계층은 서명된 다이제스트를 반환하며 화면, 허가 정보, 입력 보호 작업은 전달받지 않습니다.

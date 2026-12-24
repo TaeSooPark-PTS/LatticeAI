@@ -132,6 +132,28 @@ impl RetrievalApiState {
         }
     }
 
+    /// What `email` may read in one workspace, or nothing when that person has no access to it.
+    pub fn scope_in(&self, email: &str, workspace: &str) -> Option<Scope> {
+        if lattice_graph_store::viewer_scope::is_viewer_entry(workspace) {
+            return None;
+        }
+        let viewer = self.auth.graph_viewer(email);
+        let all = viewer.as_ref().and_then(|viewer| {
+            let resolver = self.scopes.as_ref()?;
+            Some(resolver.allowed_scopes(viewer))
+        });
+        if all.is_some_and(|all| !all.contains(workspace)) {
+            return None;
+        }
+        Some(Scope {
+            allowed_workspaces: lattice_graph_store::workspace_scope(
+                Some(workspace),
+                viewer.as_deref(),
+            ),
+            include_legacy_global: false,
+        })
+    }
+
     pub(crate) fn collection_scope(&self, identity: &Identity) -> Scope {
         let allowed_workspaces = lattice_graph_store::viewer_scope::normalize_viewer(
             &identity.email,

@@ -78,14 +78,17 @@ export async function installHostBinary({
         console.warn(`[LTCAI] SHA-256 or size mismatch for ${program.assetName}`);
         return { status: "checksum-mismatch" };
       }
-      files.push([program.binaryName, bytes]);
+      files.push([program, bytes]);
     }
     mkdirSync(path.dirname(dir), { recursive: true });
     temp = mkdtempSync(dir + "-");
     const file = path.join(temp, assets.manifestName(version));
     writeFileSync(file, manifest);
     writeFileSync(file + ".sig", signature);
-    for (const [name, bytes] of files) writeFileSync(path.join(temp, name), bytes, { mode: 0o755 });
+    for (const [program, bytes] of files) {
+      writeFileSync(path.join(temp, program.binaryName), bytes, { mode: 0o755 });
+      if (program.packs) assets.openShelf(bytes, path.join(temp, "packs"));
+    }
     renameSync(temp, dir);
     temp = null;
     return { status: "installed", path: path.join(dir, asset.binaryName) };

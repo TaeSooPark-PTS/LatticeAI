@@ -12,6 +12,7 @@ pub mod linux_bwrap;
 mod linux_launch;
 mod output;
 pub mod patch;
+pub mod piped;
 pub mod seatbelt;
 pub mod seccomp;
 pub mod snapshot;

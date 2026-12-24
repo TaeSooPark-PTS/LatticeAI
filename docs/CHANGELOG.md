@@ -8,7 +8,7 @@ existed at that release.
 
 ## [Unreleased]
 
-- **Workspace layout**: 33 crates. `lattice-store-api` and `lattice-graph-store` take over the graph's storage from `lattice-knowledge`, `lattice-egress` builds every HTTP client, and `lattice-control-core` with `lattice-desktop-macos` split the desktop control process. `cargo xtask layers` also checks which heavy crates each program may link.
+- **Workspace layout**: 40 crates. `lattice-store-api` and `lattice-graph-store` take over the graph's storage from `lattice-knowledge`, `lattice-egress` builds every HTTP client, and `lattice-control-core` with `lattice-desktop-macos` split the desktop control process. `cargo xtask layers` also checks which heavy crates each program may link.
 - **Store safety**: format 5 with a commit log. An older store is copied and verified before the upgrade. `ltcai doctor` can list and restore those copies and rebuild damaged indexes. SQLite older than 3.51.3 is refused.
 - **Search**: vector indexes are built and caught up in the background, new chunks are searchable at once, and keyword, vector and graph channels run in parallel. Korean words match across particles, endings and compound nouns.
 - **Documents and answers**: tables keep merged cells and header paths. Wrong calculations in chat and agent answers are marked with the corrected value before they are shown.
@@ -17,6 +17,7 @@ existed at that release.
 - **Trust**: outbound requests follow a rule per purpose, plain HTTP to Internet hosts is refused for providers, MCP and the worker, and audit records of admin, agent and process messages join one hash chain that is written before the action runs.
 - **One way out**: the host and the desktop app send every request of their own through one outbound proxy that records it in the audit chain first, keeps API keys in a vault, and closes connections when a permission or the network mode changes. Programs that they start reach only this machine or a short list of hosts through the same proxy, which macOS enforces and Linux and Windows do not yet.
 - **Capability tokens**: every tool call of an agent run is checked against a short-lived token that can only be handed on narrower and ends when a role or policy changes.
+- **Packs**: the Library lists 35 signed packs for documents, media, data, development and business. Each one shows its rights and stays off until an admin agrees to them. It then runs in a sandbox on macOS and Linux, keeps encrypted records of its own, and asks before it sends anything or changes data. Bundles of other publishers need their key to be trusted first. Windows and the Docker image do not run packs yet.
 - **Desktop control**: capture and input run in a separate process. Parts that need a real Mac or Windows PC are compiled but not yet checked on one.
 - **Fixed**: restoring an archive that holds the workspace state view no longer fails, approximate search covers more than the newest 10,000 rows, and a long Korean run without spaces no longer stalls a question.
 

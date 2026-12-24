@@ -216,6 +216,12 @@ Before releasing, configure the repository variable `HOST_PUBLIC_KEY` with a PEM
 
 `scripts/host_assets.cjs` drives both runner matrices and the installer. Every listed runner must build the host, install the packed CLI from a temporary home, report the expected version and pass a local health and shutdown check before publication. A failed target blocks release. Every target also ships `lattice-egressd`, and macOS ships `lattice-control` and `lattice-inputguard`. They are listed under `helpers` in the signed manifest and installed beside the host with the same size and SHA-256 checks. `scripts/build_native.mjs host` and `npm run desktop:tauri:build` build the helpers first, sign them on macOS, and compile the SHA-256 of `lattice-egressd` into the host, so never sign that helper again afterwards. The desktop app keeps its helpers in `Resources/helpers`. To withdraw support, remove its entry before rebuilding the release. An offline install can reuse a verified cache under `bin/native/<target>/<version>`. Move an invalid cache aside before running `npm rebuild ltcai`. Explicit `LATTICEAI_HOST_BIN` or `LTCAI_HOST` paths and custom hosts in `~/.ltcai/bin` remain user-managed.
 
+### Packs in a build
+
+macOS and Linux targets also ship `lattice-pluginhostd` and one file with every signed pack, `lattice-packs-<target>.shelf`. `scripts/build_native.mjs` builds the packs of `plugins/`, signs them and compiles the public key into the host, so it needs the `wasm32-unknown-unknown` target. Set `LATTICE_PACKS_SIGNING_KEY` to a base64 Ed25519 seed of 32 bytes to use one key for all builds. Without it every build makes its own key and trusts only its own packs. `LATTICE_PACKS` limits the build to a comma-separated list of pack ids. The installer unpacks the file into `packs/` beside the host, and the desktop app keeps the packs in `Resources/packs`.
+
+After a build run `node scripts/smoke_packs.mjs` to start that host in an empty home and run the recorded cases of every pack through `/api/packs`. Name packs as arguments to run only those.
+
 ## Device delegation and offline pack checks
 
 Run `cargo test -p lattice-sync` from `rust` with UDP loopback available. The caller supplies a trusted peer registry, a QUIC endpoint with certificate verification, and an independent six-digit comparison on each device. Keep latency samples per peer and workload in microseconds. Seed the window with measured samples. An empty window denies delegation. The fabric returns a signed digest and receives no screen, permit or guard jobs.

@@ -11,6 +11,7 @@ import { asArray } from "@/lib/utils";
 import { useAppStore } from "@/store/appStore";
 import { useMarketplaceCatalog, useMcpCatalog, useSkillsCatalog } from "./hooks/useLibraryCatalogs";
 
+const PacksPanel = React.lazy(() => import("@/features/packs/PacksPanel"));
 const PluginScreens = React.lazy(() => import("@/features/plugins/PluginScreens"));
 
 export function SkillsPanel() {
@@ -86,6 +87,9 @@ export function MarketplacePanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      <LazyPanel language={language} resetKey="packs">
+        <PacksPanel />
+      </LazyPanel>
       <DataPanel title={t(language, "library.market.templates")} result={templates.data}>
         {(data) => <EntityList items={(data as Record<string, unknown>).templates} titleKey="name" metaKey="kind" />}
       </DataPanel>

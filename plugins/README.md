@@ -12,7 +12,8 @@ permission model, lifecycle, and execution boundary.
 
 Abilities with code of their own are **packs**: sandboxed WebAssembly components
 and native programs in `wasm/` and `native/`. [`PACKS.md`](PACKS.md) describes
-the contract and how to write one.
+the contract and how to write one. The Library offers the signed packs of a
+build, and a pack runs only after an admin agreed to its rights.
 
 ## Bundled examples
 

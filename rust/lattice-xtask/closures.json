@@ -127,6 +127,7 @@
         "lattice-host",
         "lattice-ingest",
         "lattice-ingest-pipeline",
+        "lattice-packs",
         "lattice-platform",
         "lattice-platform-agent",
         "lattice-rag",

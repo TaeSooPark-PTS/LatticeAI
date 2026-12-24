@@ -236,6 +236,7 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo registry and Tauri build output
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -243,6 +244,7 @@ jobs:
           workspaces: |
             rust
             src-tauri
+            plugins
 
       - name: Install dependencies & build frontend assets
         run: |
@@ -345,6 +347,7 @@ jobs:
           for helper in src-tauri/helpers/*; do
             cmp "${helper}" "${MOUNTED_APP}/Contents/Resources/helpers/$(basename "${helper}")"
           done
+          diff -r src-tauri/packs "${MOUNTED_APP}/Contents/Resources/packs"
           node scripts/release_smoke.mjs "${V}" --macos-tauri
 
       - name: Stage macOS DMG and checksum
@@ -384,6 +387,8 @@ jobs:
           path: |
             lattice-host-darwin-arm64
             lattice-egressd-darwin-arm64
+            lattice-pluginhostd-darwin-arm64
+            lattice-packs-darwin-arm64.shelf
             lattice-control-darwin-arm64
             lattice-inputguard-darwin-arm64
           if-no-files-found: error
@@ -548,11 +553,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: rust
+          workspaces: |
+            rust
+            plugins
           key: release-native-${{ matrix.key }}
       - run: node scripts/build_native.mjs host
+        env:
+          LATTICE_PACKS_SIGNING_KEY: ${{ secrets.LATTICE_PACKS_SIGNING_KEY }}
       - shell: bash
         run: |
           test "$(rust/target/release/${{ matrix.binaryName }} --version | tr -d '\r')" = "lattice-host ${{ needs.verify-ci.outputs.version }}"
@@ -562,6 +572,8 @@ jobs:
           path: |
             ${{ matrix.assetName }}
             lattice-egressd-${{ matrix.key }}
+            lattice-pluginhostd-${{ matrix.key }}
+            lattice-packs-${{ matrix.key }}.shelf
           if-no-files-found: error
 
   host-manifest:

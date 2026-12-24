@@ -69,6 +69,11 @@ const NOT_WORKER_CALLS: &[(&str, &str)] = &[
 
 const NOT_WORKER_CALLS_IN: &[(&str, &str, &str)] = &[
     (
+        "/opt/homebrew/Cellar",
+        "lattice-packs/src/child.rs",
+        "the folder where Homebrew keeps its programs",
+    ),
+    (
         "/org/a11y/atspi/accessible/root",
         "lattice-desktop-linux/src/atspi.rs",
         "the D-Bus object of a program's accessibility tree",

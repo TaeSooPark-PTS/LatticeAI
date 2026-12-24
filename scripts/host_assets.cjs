@@ -1,6 +1,7 @@
 const { createHash, createPublicKey, verify } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { gunzipSync, gzipSync } = require("node:zlib");
 
 const runners = Object.freeze({
   "darwin-arm64": "macos-latest",
@@ -10,17 +11,46 @@ const runners = Object.freeze({
 });
 
 const helperPrograms = Object.freeze({
-  "darwin-arm64": ["lattice-egressd", "lattice-control", "lattice-inputguard"],
-  "linux-x64": ["lattice-egressd"],
-  "linux-arm64": ["lattice-egressd"],
+  "darwin-arm64": ["lattice-egressd", "lattice-pluginhostd", "lattice-control", "lattice-inputguard"],
+  "linux-x64": ["lattice-egressd", "lattice-pluginhostd"],
+  "linux-arm64": ["lattice-egressd", "lattice-pluginhostd"],
   "win32-x64": ["lattice-egressd"],
 });
+
+const packTargets = new Set(["darwin-arm64", "linux-x64", "linux-arm64"]);
+const packEnding = ".latticepack";
 
 function target(key) {
   if (!Object.hasOwn(runners, key)) return null;
   const ext = key.startsWith("win32-") ? ".exe" : "";
   const program = name => ({ assetName: `${name}-${key}${ext}`, binaryName: `${name}${ext}` });
-  return { key, ...program("lattice-host"), helpers: (helperPrograms[key] ?? []).map(program) };
+  const helpers = (helperPrograms[key] ?? []).map(program);
+  if (packTargets.has(key)) helpers.push({ assetName: `lattice-packs-${key}.shelf`, binaryName: "packs.shelf", packs: true });
+  return { key, ...program("lattice-host"), helpers };
+}
+
+function makeShelf(folder) {
+  const files = fs.readdirSync(folder).filter(name => name.endsWith(packEnding)).sort().map(name => {
+    const bytes = gzipSync(fs.readFileSync(path.join(folder, name)), { level: 9 });
+    return { name, bytes };
+  });
+  const head = Buffer.from(JSON.stringify(files.map(({ name, bytes }) => ({ name, size: bytes.length }))) + "\n");
+  return Buffer.concat([head, ...files.map(({ bytes }) => bytes)]);
+}
+
+function openShelf(shelf, folder) {
+  const end = shelf.indexOf(10);
+  if (end < 0) throw Error("Invalid pack shelf");
+  fs.mkdirSync(folder, { recursive: true });
+  let at = end + 1;
+  for (const { name, size } of JSON.parse(shelf.subarray(0, end))) {
+    if (!/^[a-z0-9-]+\.latticepack$/.test(name) || !Number.isSafeInteger(size) || size <= 0 || at + size > shelf.length) {
+      throw Error("Invalid pack shelf entry");
+    }
+    fs.writeFileSync(path.join(folder, name), gunzipSync(shelf.subarray(at, at + size)));
+    at += size;
+  }
+  if (at !== shelf.length) throw Error("Invalid pack shelf size");
 }
 
 const targets = Object.keys(runners).map(target);
@@ -73,7 +103,7 @@ function cachedHost(root, asset, version) {
   return null;
 }
 
-module.exports = { target, targets, programs, assetNames, digest, manifestName, publicKey, cacheDir, verifyManifest, cachedHost };
+module.exports = { target, targets, programs, assetNames, digest, manifestName, publicKey, cacheDir, verifyManifest, cachedHost, packEnding, makeShelf, openShelf };
 
 if (require.main === module) {
   console.log(JSON.stringify(targets.map(asset => ({ ...asset, runner: runners[asset.key] }))));

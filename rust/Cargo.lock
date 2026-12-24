@@ -2670,8 +2670,10 @@ dependencies = [
  "lattice-ipc",
  "lattice-ipc-proto",
  "lattice-knowledge",
+ "lattice-packs",
  "lattice-platform",
  "lattice-platform-agent",
+ "lattice-plugin-api",
  "lattice-rag",
  "lattice-render",
  "lattice-retrieval",
@@ -2813,6 +2815,24 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
+]
+
+[[package]]
+name = "lattice-packs"
+version = "16.0.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.3",
+ "hmac",
+ "lattice-base",
+ "lattice-plugin-api",
+ "lattice-sandbox",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

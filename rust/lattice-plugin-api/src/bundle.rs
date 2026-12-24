@@ -10,13 +10,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::{copy_exactly, damaged, unsuitable, BundleError, BundleResult, Checksum};
-use crate::manifest::{is_pack_id, is_version, Manifest, PackKind};
+use crate::manifest::{is_pack_id, is_version, Manifest, PackKind, MAX_MANIFEST_BYTES};
 use crate::signature::{is_valid, key_id, KeyRing, Signer};
 use crate::transparency::{leaf, Checkpoint, LogProof};
 use crate::types::Bytes;
@@ -330,6 +330,38 @@ impl<R: Read> VerifiedBundle<R> {
     }
 }
 
+impl<R: Read + Seek> VerifiedBundle<R> {
+    /// Reads and checks `pack.json` without unpacking the bundle, to show what a pack asks for.
+    pub fn manifest(&mut self) -> BundleResult<Manifest> {
+        let statement = &self.head.statement;
+        let mut before = 0_u64;
+        for file in &statement.files {
+            if file.path != PACK_FILE {
+                before = before.saturating_add(file.size);
+                continue;
+            }
+            if file.size > MAX_MANIFEST_BYTES as u64 {
+                return damaged("pack.json is too large");
+            }
+            let start = self.files.stream_position()?;
+            self.files
+                .seek(SeekFrom::Start(start.saturating_add(before)))?;
+            let mut bytes = Vec::new();
+            let sum = copy_exactly(&mut self.files, &mut bytes, file.size)?;
+            self.files.seek(SeekFrom::Start(start))?;
+            if sum != file.sha256 {
+                return damaged("`pack.json` was changed");
+            }
+            let manifest = parse_manifest(&bytes)?;
+            if manifest.id != statement.id || manifest.version != statement.version {
+                return damaged("pack.json names another pack");
+            }
+            return Ok(manifest);
+        }
+        damaged("the bundle has no pack.json")
+    }
+}
+
 pub(crate) fn join(folder: &Path, path: &str) -> PathBuf {
     path.split('/')
         .fold(folder.to_owned(), |all, part| all.join(part))
@@ -352,8 +384,11 @@ fn check_files(folder: &Path, head: &Head) -> BundleResult {
 }
 
 pub(crate) fn read_manifest(folder: &Path) -> BundleResult<Manifest> {
-    let bytes = std::fs::read(folder.join(PACK_FILE))?;
-    Manifest::parse(&bytes).map_err(|error| {
+    parse_manifest(&std::fs::read(folder.join(PACK_FILE))?)
+}
+
+fn parse_manifest(bytes: &[u8]) -> BundleResult<Manifest> {
+    Manifest::parse(bytes).map_err(|error| {
         BundleError::Damaged(format!("pack.json: {}: {}", error.path, error.message))
     })
 }

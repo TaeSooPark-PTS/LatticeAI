@@ -4,7 +4,7 @@
 
 현재 릴리스: **16.0.0 — Spatial Intelligence Studio**.
 
-Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **39개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.0.0 기준 지도입니다.
+Lattice AI의 Rust 백엔드는 [`rust/Cargo.toml`](../../rust/Cargo.toml) 아래 **40개 워크스페이스 크레이트**와 별도 데스크톱 셸 크레이트([`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml))로 구성됩니다. 이 문서는 **각 크레이트가 어떤 역할을 소유하는지**, **어떤 크레이트가 이를 의존하는지**, 그리고 **특정 크레이트를 수정했을 때 어떤 영역이 영향을 받고 무엇을 재검증해야 하는지**를 한눈에 확인할 수 있도록 정리한 16.0.0 기준 지도입니다.
 
 의존성 방향은 [`rust/lattice-xtask/layers.json`](../../rust/lattice-xtask/layers.json)과 `cargo xtask layers`로 강제됩니다(하위 계층은 상위 계층에 의존할 수 없으며, `lattice_harness_api::API_VERSION` 및 `lattice_harness_api as api`를 제외한 크레이트 간 `pub use lattice_*` 재내보내기가 금지됩니다). 런타임·샌드박스·HTTP·태스크 경계는 `cargo xtask harness-boundary`로 검증합니다.
 
@@ -15,7 +15,7 @@ flowchart TB
     L0["L0 기반 및 공용 계약 (10개 크레이트)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
     L1["L1 저장소 및 보안 정책 (5개 크레이트)<br/>auth · egress · knowledge · graph-store · control-core"]
     L2["L2 핵심 엔진 및 기능 구현 (14개 크레이트)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine · sync · inferd<br/>desktop-windows · desktop-linux"]
-    L3["L3 도메인 서비스 및 HTTP 표면 (6개 크레이트)<br/>platform · chat · computer<br/>ingest · rag · retrieval"]
+    L3["L3 도메인 서비스 및 HTTP 표면 (7개 크레이트)<br/>platform · chat · computer<br/>ingest · rag · retrieval · packs"]
     L4["L4 애플리케이션 호스트 및 에이전트 거버넌스 (2개 크레이트)<br/>platform-agent · host"]
     DEV["Dev 벤치마크 및 검증 도구 (2개 크레이트)<br/>bench · xtask"]
 
@@ -53,7 +53,7 @@ flowchart TB
 | L0 | `lattice-code-grammar` | 수집·RAG·샌드박스 검사용 Tree-sitter AST 코드 파싱 | 1 | 4 | **7개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-render` | 순수 Rust 문서·3D 내보내기 (`spatial::glb`, PDF, DOCX, PPTX, XLSX) | 0 | 6 | **7개 크레이트** | `rust-core`, `rust-windows` |
 | L0 | `lattice-model-manifest` | GGUF·Safetensors 헤더 파서(`muse-glimmer`, `dflash`, `mmproj`), SHA-256 검증 | 1 | 1 | **3개 크레이트** | `rust-core`, `rust-fuzz`, `rust-windows` |
-| L0 | `lattice-plugin-api` | 팩 계약, 서명된 번들, 투명성 검사, 팩 레지스트리, 플러그인 호스트 클라이언트 | 0 | 1 | **1개 크레이트** | `rust-core`, `rust-windows` |
+| L0 | `lattice-plugin-api` | 팩 계약, 서명된 번들, 투명성 검사, 팩 레지스트리, 플러그인 호스트 클라이언트 | 0 | 3 | **4개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-auth` | 인증/인가, RBAC, CSRF, 설치 토큰, SQLite 감사 로그, 변경 제안 기반 | 2 | 11 | **13개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-egress` | 외부 연결을 여는 유일한 크레이트. 용도마다 고정 규칙 하나 | 4 | 11 | **11개 크레이트** | `rust-core`, `rust-windows` |
 | L1 | `lattice-knowledge` | 개념 추출, 업무 명세, 가정 분석, 아카이브 한도. 저장은 맡지 않음 | 3 | 9 | **11개 크레이트** | `rust-core`, `rust-windows` |
@@ -79,6 +79,7 @@ flowchart TB
 | L3 | `lattice-ingest` | 인증된 파일·폴더·브라우저 수집 HTTP 라우트 및 백그라운드 임베딩 큐 | 7 | 1 | **2개 크레이트** | `rust-core`, `rust-windows` |
 | L3 | `lattice-rag` | ONNX Runtime 텍스트·이미지 임베딩, 크로스 인코더 재랭킹, 코드 그래프 인덱스 | 6 | 1 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-retrieval` | 브레인·기억·크로니클·가든·검색 및 3D 지식 그래프 HTTP 라우트 | 9 | 1 | **2개 크레이트** | `rust-core`, `rust-windows` |
+| L3 | `lattice-packs` | 서명된 팩 설치, 샌드박스 실행, 승인 요청, 암호화한 기록 보관 | 3 | 1 | **2개 크레이트** | `rust-core`, `rust-macos`, `rust-windows` |
 | L4 | `lattice-platform-agent` | 에이전트 의존 거버넌스, 도구 표면 투영, MCP 및 자동화 라우트 | 13 | 1 | **2개 크레이트** | `rust-runtime`, `rust-windows` |
 | L4 | `lattice-host` | 메인 `lattice-host` 바이너리, CLI, 봉인 `HarnessRouter`, `/api/spatial/*`, Blender 브리지, 슈퍼바이저 | 25 | 1 | **1개 크레이트** | `rust-runtime`, `rust-windows`, `docker-smoke` |
 | Dev | `lattice-bench` | 결정적 성능 벤치마크 및 검색 품질 회귀 측정 도구 | 12 | 0 | **0개 크레이트** | `rust-core`, `rust-windows` |
@@ -121,7 +122,7 @@ flowchart TB
 #### `lattice-base`
 - **역할**: 공용 런타임 코어. SQLite 저장소 풀·테이블 소유권·체크포인트(`store`), `MemoryBudgetPlan`·압력 단계·KV 예산·전력에 맞춘 작업 배치(`resource`), 이름 기반 비동기 태스크·스레드 등록부(`resource::tasks`), 경로 정규화(`paths`), 민감 정보 마스킹(`redact`), JSON/시간 유틸리티를 제공합니다.
 - **직접 의존**: `lattice-harness-api`, `lattice-sys`.
-- **직접 참조자 (22개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
+- **직접 참조자 (22개)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-packs`, `lattice-platform`, `lattice-platform-agent`, `lattice-plugin-api`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
 - **전이 파급 반경 (22개 크레이트)**: 직접 참조자와 같습니다.
 - **영향 표면**: 모든 SQLite DB 핸들, 메모리 승인, 백그라운드 작업 시점, `/host/metrics` 태스크 지표.
 - **수정 시 검증**: `cargo test -p lattice-base`, `cargo test --workspace`, `cargo xtask harness-boundary`.
@@ -177,10 +178,10 @@ flowchart TB
 #### `lattice-plugin-api`
 - **역할**: 팩을 실행하는 엔진 없이 애플리케이션이 팩을 다루는 데 필요한 것을 모았습니다. 팩 매니페스트와 전송 형식, 번들 서명과 투명성 검사, 팩 저장소와 레지스트리, `lattice-pluginhostd`를 시작하는 클라이언트가 있습니다. 계약 파일은 `plugins/protocol`의 사본이므로 그쪽을 먼저 고칩니다.
 - **직접 의존**: 없음.
-- **직접 참조자 (1개)**: `lattice-plugin-host`.
-- **전이 파급 반경 (1개 크레이트)**: 직접 참조자.
-- **영향 표면**: 팩과 스킬 설치, 플러그인 호스트 호출. 애플리케이션은 아직 호출하지 않습니다.
-- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+- **직접 참조자 (3개)**: `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
+- **전이 파급 반경 (4개 크레이트)**: 직접 참조자와 `lattice-bench`.
+- **영향 표면**: 팩 설치, `/api/packs` 라우트, 플러그인 호스트 호출.
+- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs`.
 
 ---
 
@@ -323,8 +324,8 @@ flowchart TB
 - **직접 의존**: `lattice-plugin-api`.
 - **직접 참조자 (0개)**: 없음.
 - **전이 파급 반경 (0개 크레이트)**: 없음.
-- **영향 표면**: 설치된 팩 실행. 애플리케이션은 아직 시작하지 않습니다.
-- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+- **영향 표면**: 설치된 WASM 팩 실행. `lattice-packs`가 팩을 실행할 때 시작하고 쉬면 끝냅니다.
+- **수정 시 검증**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`, `node scripts/smoke_packs.mjs`.
 
 #### `lattice-inferd`
 - **역할**: 이 컴퓨터에서 처리하는 음성 기능입니다. 음성 감지, 사람이 말하면 재생을 멈추는 끼어들기, 인식, 합성, 회의 기록과 여기에 쓰는 모델이 있습니다. 네트워크 연결은 열지 않습니다.
@@ -397,6 +398,14 @@ flowchart TB
 ---
 
 ### L4 계층 — 애플리케이션 호스트 및 에이전트 거버넌스
+
+#### `lattice-packs`
+- **역할**: 애플리케이션이 팩을 쓰는 방식을 담당합니다. 신뢰하는 키, 정확한 권한에 대한 동의, 설치와 이전 버전 복귀, 샌드박스 안의 네이티브 프로세스, 플러그인 호스트, 실행, 승인, 암호화한 기록이 있습니다. 그래프, 모델, 네트워크는 알지 못합니다. 이런 호출은 `lattice-host`가 `services::Services`로 호출자 한 명씩 처리합니다.
+- **직접 의존**: `lattice-base`, `lattice-plugin-api`, `lattice-sandbox`.
+- **직접 참조자 (1개)**: `lattice-host`.
+- **전이 파급 반경 (2개 크레이트)**: 직접 참조자와 `lattice-bench`.
+- **영향 표면**: `/api/packs` 라우트, 라이브러리의 팩 목록, `plugins/`의 모든 팩.
+- **수정 시 검증**: `cargo test -p lattice-packs -p lattice-host`, 이어서 `node scripts/build_native.mjs host`와 `node scripts/smoke_packs.mjs`.
 
 #### `lattice-platform-agent`
 - **역할**: 에이전트 의존 거버넌스 라우트, 워크스페이스 자동화 트리거, 도구 표면 디스크립터 및 허용 목록 투영(`toolsurface`), MCP 서버 엔드포인트, 변경 제안 검토 통합. 상세 구조는 [lattice-platform-agent 구조](crates/lattice-platform-agent-ARCHITECTURE.md) 참고.

@@ -49,6 +49,8 @@ lattice-harness-api = { workspace = true }
 lattice-backends = { workspace = true }
 lattice-rag = { workspace = true }
 lattice-sandbox = { workspace = true }
+lattice-packs = { workspace = true }
+lattice-plugin-api = { workspace = true }
 lattice-computer = { workspace = true }
 lattice-control-core = { workspace = true }
 lattice-ipc = { workspace = true }

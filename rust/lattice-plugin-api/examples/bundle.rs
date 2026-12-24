@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! bundle key    KEY_FILE                       make a key; print the public key and its id
+//! bundle public KEY_FILE                       print the public key of a key
 //! bundle pack   KEY_FILE FOLDER OUT            sign a folder that `cargo pack build` wrote
 //! bundle skill  KEY_FILE FOLDER ID VERSION OUT sign a folder with a SKILL.md
 //! bundle verify PUBLIC_KEY BUNDLE              check a bundle
@@ -58,6 +59,7 @@ fn main() -> Result<(), Failed> {
                 key_id(&public)
             );
         }
+        ["public", path] => println!("public key {}", Checksum(seed(path)?.public_key())),
         ["pack", key, folder, out] => write(Draft::pack(Path::new(folder))?, &seed(key)?, out)?,
         ["skill", key, folder, id, version, out] => {
             write(

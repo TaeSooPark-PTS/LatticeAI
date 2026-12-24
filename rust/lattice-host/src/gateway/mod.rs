@@ -8,6 +8,7 @@ pub mod isolation;
 pub mod metrics;
 pub mod mounts;
 pub mod onedoor;
+pub mod packs;
 pub mod posture;
 pub mod product;
 pub mod proxy;

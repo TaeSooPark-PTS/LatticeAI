@@ -1,0 +1,1094 @@
+{
+  "components": {
+    "schemas": {
+      "PackKey": {
+        "additionalProperties": true,
+        "properties": {
+          "public_key": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "publisher"
+        ],
+        "type": "object"
+      },
+      "PackOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "slot": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "slot"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "input": {},
+          "locale": {
+            "type": "string"
+          },
+          "utc_offset_minutes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "PackQuestion": {
+        "additionalProperties": true,
+        "properties": {
+          "grade": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "payload": {},
+          "run": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "grade",
+          "id",
+          "kind",
+          "payload",
+          "run",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "PackRun": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "error": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "permille": {
+            "type": "integer"
+          },
+          "result": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "message",
+          "pack",
+          "permille",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PackView": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "type": "boolean"
+          },
+          "approvals": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "rights": {
+            "type": "string"
+          },
+          "update": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "agreed",
+          "approvals",
+          "digest",
+          "enabled",
+          "hosts",
+          "installed",
+          "manifest",
+          "previous",
+          "problem",
+          "publisher",
+          "rights",
+          "update"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "family": "packs",
+  "generated_by": "scripts/gen_openapi_fragments.py",
+  "greedy_path_params": {},
+  "operation_count": 19,
+  "operation_order": [
+    "GET /api/packs",
+    "POST /api/packs/bundles",
+    "POST /api/packs/install",
+    "DELETE /api/packs/installed/{pack_id}",
+    "POST /api/packs/installed/{pack_id}/enable",
+    "POST /api/packs/installed/{pack_id}/disable",
+    "POST /api/packs/installed/{pack_id}/rollback",
+    "POST /api/packs/installed/{pack_id}/hosts",
+    "POST /api/packs/installed/{pack_id}/runs",
+    "GET /api/packs/keys",
+    "POST /api/packs/keys",
+    "DELETE /api/packs/keys/{public_key}",
+    "POST /api/packs/files",
+    "GET /api/packs/runs",
+    "GET /api/packs/runs/{run_id}",
+    "DELETE /api/packs/runs/{run_id}",
+    "GET /api/packs/runs/{run_id}/files/{index}",
+    "GET /api/packs/questions",
+    "POST /api/packs/questions/{question_id}"
+  ],
+  "path_count": 17,
+  "path_order": [
+    "/api/packs",
+    "/api/packs/bundles",
+    "/api/packs/install",
+    "/api/packs/installed/{pack_id}",
+    "/api/packs/installed/{pack_id}/enable",
+    "/api/packs/installed/{pack_id}/disable",
+    "/api/packs/installed/{pack_id}/rollback",
+    "/api/packs/installed/{pack_id}/hosts",
+    "/api/packs/installed/{pack_id}/runs",
+    "/api/packs/keys",
+    "/api/packs/keys/{public_key}",
+    "/api/packs/files",
+    "/api/packs/runs",
+    "/api/packs/runs/{run_id}",
+    "/api/packs/runs/{run_id}/files/{index}",
+    "/api/packs/questions",
+    "/api/packs/questions/{question_id}"
+  ],
+  "paths": {
+    "/api/packs": {
+      "get": {
+        "operationId": "get_api_packs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "packs": {
+                      "items": {
+                        "$ref": "#/components/schemas/PackView"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "packs"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List packs with their rights and state"
+          }
+        },
+        "summary": "List packs with their rights and state"
+      }
+    },
+    "/api/packs/bundles": {
+      "post": {
+        "operationId": "post_api_packs_bundles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "media_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bundle": {
+                      "type": "string"
+                    },
+                    "pack": {
+                      "$ref": "#/components/schemas/PackView"
+                    }
+                  },
+                  "required": [
+                    "bundle",
+                    "pack"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Check a signed bundle without installing it"
+          }
+        },
+        "summary": "Check a signed bundle without installing it"
+      }
+    },
+    "/api/packs/files": {
+      "post": {
+        "operationId": "post_api_packs_files",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "media_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "size"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Send a file for a run"
+          }
+        },
+        "summary": "Send a file for a run"
+      }
+    },
+    "/api/packs/install": {
+      "post": {
+        "operationId": "post_api_packs_install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "pack": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "pack"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bundle": {
+                        "type": "string"
+                      },
+                      "older": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "bundle"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "pack": {
+                      "type": "string"
+                    },
+                    "replaced": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pack",
+                    "replaced",
+                    "version"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Install or update a signed pack"
+          }
+        },
+        "summary": "Install or update a signed pack"
+      }
+    },
+    "/api/packs/installed/{pack_id}": {
+      "delete": {
+        "operationId": "delete_api_packs_installed_pack_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "records",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Remove a pack, and its records if asked"
+          }
+        },
+        "summary": "Remove a pack, and its records if asked"
+      }
+    },
+    "/api/packs/installed/{pack_id}/disable": {
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_disable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Turn a pack off"
+          }
+        },
+        "summary": "Turn a pack off"
+      }
+    },
+    "/api/packs/installed/{pack_id}/enable": {
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_enable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "rights": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "rights"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Agree to the rights of a pack and turn it on"
+          }
+        },
+        "summary": "Agree to the rights of a pack and turn it on"
+      }
+    },
+    "/api/packs/installed/{pack_id}/hosts": {
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_hosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "hosts": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "hosts"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Name the addresses a pack may connect to"
+          }
+        },
+        "summary": "Name the addresses a pack may connect to"
+      }
+    },
+    "/api/packs/installed/{pack_id}/rollback": {
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_rollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Go back to the version before"
+          }
+        },
+        "summary": "Go back to the version before"
+      }
+    },
+    "/api/packs/installed/{pack_id}/runs": {
+      "post": {
+        "operationId": "post_api_packs_installed_pack_id_runs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Start an action"
+          }
+        },
+        "summary": "Start an action"
+      }
+    },
+    "/api/packs/keys": {
+      "get": {
+        "operationId": "get_api_packs_keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "keys": {
+                      "items": {
+                        "$ref": "#/components/schemas/PackKey"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List trusted publishers"
+          }
+        },
+        "summary": "List trusted publishers"
+      },
+      "post": {
+        "operationId": "post_api_packs_keys",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Trust a publisher"
+          }
+        },
+        "summary": "Trust a publisher"
+      }
+    },
+    "/api/packs/keys/{public_key}": {
+      "delete": {
+        "operationId": "delete_api_packs_keys_public_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "public_key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "stopped": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "stopped"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Stop trusting a publisher"
+          }
+        },
+        "summary": "Stop trusting a publisher"
+      }
+    },
+    "/api/packs/questions": {
+      "get": {
+        "operationId": "get_api_packs_questions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "questions": {
+                      "items": {
+                        "$ref": "#/components/schemas/PackQuestion"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "questions"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List effects that wait for approval"
+          }
+        },
+        "summary": "List effects that wait for approval"
+      }
+    },
+    "/api/packs/questions/{question_id}": {
+      "post": {
+        "operationId": "post_api_packs_questions_question_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "approve": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "approve"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Approve or refuse an effect"
+          }
+        },
+        "summary": "Approve or refuse an effect"
+      }
+    },
+    "/api/packs/runs": {
+      "get": {
+        "operationId": "get_api_packs_runs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "runs": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "pack": {
+                            "type": "string"
+                          },
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "started_at_ms": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "action",
+                          "id",
+                          "pack",
+                          "running",
+                          "started_at_ms"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "runs"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "List the caller's runs"
+          }
+        },
+        "summary": "List the caller's runs"
+      }
+    },
+    "/api/packs/runs/{run_id}": {
+      "delete": {
+        "operationId": "delete_api_packs_runs_run_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stop a run"
+          }
+        },
+        "summary": "Stop a run"
+      },
+      "get": {
+        "operationId": "get_api_packs_runs_run_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "questions": {
+                      "items": {
+                        "$ref": "#/components/schemas/PackQuestion"
+                      },
+                      "type": "array"
+                    },
+                    "run": {
+                      "$ref": "#/components/schemas/PackRun"
+                    }
+                  },
+                  "required": [
+                    "questions",
+                    "run"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Read progress, open questions and the result of a run"
+          }
+        },
+        "summary": "Read progress, open questions and the result of a run"
+      }
+    },
+    "/api/packs/runs/{run_id}/files/{index}": {
+      "get": {
+        "operationId": "get_api_packs_runs_run_id_files_index",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Download a file that a run wrote"
+          }
+        },
+        "summary": "Download a file that a run wrote"
+      }
+    }
+  },
+  "schema_count": 5,
+  "source": "frontend/openapi.json",
+  "spec_version": "15.2.1",
+  "summary": "Signed packs: installation, consent, runs, results and trusted publishers.",
+  "target": "lattice-host",
+  "wp": "16.1.0"
+}

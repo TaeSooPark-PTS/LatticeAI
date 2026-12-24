@@ -120,3 +120,14 @@ pub fn apply_resource_limits(plan: &RlimitPlan) -> std::io::Result<()> {
     set(libc::RLIMIT_FSIZE as libc::c_int, plan.file_size_bytes)?;
     Ok(())
 }
+
+/// Limits for a process that stays: its files, and its address space where the system can.
+#[cfg(unix)]
+pub(crate) fn limit_files_and_memory(file: u64, space: Option<u64>) -> std::io::Result<()> {
+    set(libc::RLIMIT_CORE as libc::c_int, 0)?;
+    set(libc::RLIMIT_FSIZE as libc::c_int, file)?;
+    match space.map(|space| set(libc::RLIMIT_AS as libc::c_int, space)) {
+        Some(Err(error)) if error.raw_os_error() != Some(libc::EINVAL) => Err(error),
+        _ => Ok(()),
+    }
+}

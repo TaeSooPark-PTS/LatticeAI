@@ -4,7 +4,8 @@
       "../requirements.txt",
       "../latticeai",
       "../static",
-      "helpers"
+      "helpers",
+      "packs"
     ]
   }
 }

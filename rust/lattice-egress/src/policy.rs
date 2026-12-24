@@ -108,7 +108,7 @@ impl Rule {
             },
             HttpPurpose::LocalBridge => sends(Hosts::Loopback, 8),
             HttpPurpose::ModelProvider | HttpPurpose::ChildProgram => sends(Hosts::Configured, 64),
-            HttpPurpose::McpServer => sends(Hosts::Configured, 16),
+            HttpPurpose::McpServer | HttpPurpose::Pack => sends(Hosts::Configured, 16),
             HttpPurpose::WebFetch => Self {
                 hosts: Hosts::Any,
                 writes: false,

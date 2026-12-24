@@ -20,10 +20,12 @@ pub enum HttpPurpose {
     ModelDownload,
     /// A program that this one started and that connects by itself.
     ChildProgram,
+    /// A pack of the plugin system, to an address that its owner agreed to.
+    Pack,
 }
 
 impl HttpPurpose {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::ModelProvider,
         Self::LocalWorker,
         Self::LocalService,
@@ -32,6 +34,7 @@ impl HttpPurpose {
         Self::WebFetch,
         Self::ModelDownload,
         Self::ChildProgram,
+        Self::Pack,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -44,6 +47,7 @@ impl HttpPurpose {
             Self::WebFetch => "web fetch",
             Self::ModelDownload => "model download",
             Self::ChildProgram => "child program",
+            Self::Pack => "pack",
         }
     }
 }

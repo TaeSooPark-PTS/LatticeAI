@@ -292,6 +292,16 @@ Network peer exchange, update checks, marketplace refreshes, or consented
   Seatbelt. On Linux and Windows a program could still ignore the proxy
   settings, and so could `brew` on macOS, which brings its own sandbox. An LM
   Studio app keeps its own connections.
+- **Packs (unreleased):** A pack bundle is installed only when a trusted key
+  signed it, and a changed bundle is refused. A pack runs only after an admin
+  agreed to exactly the rights of that version. New rights need new consent.
+  WASM packs run in `lattice-pluginhostd`. Native packs run in a Seatbelt or
+  bubblewrap sandbox without network access, with their own folder and with
+  limits for memory, time and output. The host decides every call to the graph,
+  documents, the model and the network for the person who started the run. An
+  effect that sends data or cannot be undone needs approval each time. Trusting a
+  key means trusting that publisher's programs, so revoking it stops their packs
+  at once. Without a sandbox nothing runs.
 - **Capability tokens (unreleased):** Each agent run gets a signed token that
   names its user, workspace, tools, files, web ports, budget and a life of 15
   minutes, which only the run itself can renew. Every tool call, catalog call and

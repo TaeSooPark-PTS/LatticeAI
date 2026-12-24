@@ -15,7 +15,7 @@ flowchart TB
     L0["L0 Foundations (10 crates)<br/>harness-api · sys · base · text · store-api<br/>ipc-proto · code-grammar · render · model-manifest<br/>plugin-api"]
     L1["L1 Storage & Policy (5 crates)<br/>auth · egress · knowledge · graph-store · control-core"]
     L2["L2 Engines & Capabilities (14 crates)<br/>search · ipc · agent · desktop-macos · ingest-pipeline<br/>backends · harness · sandbox · engine · sync · inferd<br/>desktop-windows · desktop-linux"]
-    L3["L3 Domain Services & HTTP Surfaces (6 crates)<br/>platform · chat · computer<br/>ingest · rag · retrieval"]
+    L3["L3 Domain Services & HTTP Surfaces (7 crates)<br/>platform · chat · computer<br/>ingest · rag · retrieval · packs"]
     L4["L4 Application Host & Agent Governance (2 crates)<br/>platform-agent · host"]
     DEV["Dev & Verification (2 crates)<br/>bench · xtask"]
 
@@ -36,7 +36,7 @@ flowchart TB
   - `lattice-agent`, `lattice-backends`, `lattice-computer`, `lattice-sandbox` -> `lattice-harness` (harness integration/contract tests)
   - `lattice-graph-store` -> `lattice-knowledge` and `lattice-knowledge` -> `lattice-egress` (store and extraction parity tests)
   - `lattice-render` -> `lattice-ingest-pipeline` (document render/parse round-trip tests)
-- **Standalone desktop crate (`src-tauri`)**: Outside the 39-crate workspace; spawns `lattice-host` and serves built assets from `static/app/`. Verified by `rust-macos` and `tauri-linux-gtk` CI jobs.
+- **Standalone desktop crate (`src-tauri`)**: Outside the 40-crate workspace; spawns `lattice-host` and serves built assets from `static/app/`. Verified by `rust-macos` and `tauri-linux-gtk` CI jobs.
 
 ## Master 39-Crate Overview & Blast-Radius Matrix
 
@@ -53,7 +53,7 @@ Blast radius counts all workspace crates that directly or transitively depend on
 | L0 | `lattice-code-grammar` | Tree-sitter AST code parsing for ingestion, RAG & sandbox checkers | 1 | 4 | **7 crates** | `rust-core`, `rust-windows` |
 | L0 | `lattice-render` | Pure-Rust document & 3D export (`spatial::glb`, PDF, DOCX, PPTX, XLSX) | 0 | 6 | **7 crates** | `rust-core`, `rust-windows` |
 | L0 | `lattice-model-manifest` | GGUF & Safetensors header parser (`muse-glimmer`, `dflash`, `mmproj`), SHA-256 | 1 | 1 | **3 crates** | `rust-core`, `rust-fuzz`, `rust-windows` |
-| L0 | `lattice-plugin-api` | Contract with packs, signed bundles, transparency checks, the pack registry and the plugin host client | 0 | 1 | **1 crate** | `rust-core`, `rust-windows` |
+| L0 | `lattice-plugin-api` | Contract with packs, signed bundles, transparency checks, the pack registry and the plugin host client | 0 | 3 | **4 crates** | `rust-core`, `rust-windows` |
 | L1 | `lattice-auth` | AuthN/AuthZ, RBAC, CSRF, install tokens, SQLite audit log, change proposals | 2 | 11 | **13 crates** | `rust-core`, `rust-windows` |
 | L1 | `lattice-egress` | The one crate that opens outbound connections, with one static rule per purpose | 4 | 11 | **11 crates** | `rust-core`, `rust-windows` |
 | L1 | `lattice-knowledge` | Concept extraction, task specs, what-if scenarios, archive limits; no storage | 3 | 9 | **11 crates** | `rust-core`, `rust-windows` |
@@ -79,6 +79,7 @@ Blast radius counts all workspace crates that directly or transitively depend on
 | L3 | `lattice-ingest` | Authenticated file/folder/browser ingest HTTP routes and embedding job queue | 7 | 1 | **2 crates** | `rust-core`, `rust-windows` |
 | L3 | `lattice-rag` | ONNX Runtime text/image embeddings, cross-encoder reranking, code graph index | 6 | 1 | **2 crates** | `rust-runtime`, `rust-windows` |
 | L3 | `lattice-retrieval` | Brain, Memory, Chronicle, Garden, Search & 3D Knowledge Graph HTTP routes | 9 | 1 | **2 crates** | `rust-core`, `rust-windows` |
+| L3 | `lattice-packs` | Installs signed packs, runs them in a sandbox, asks for approval and keeps their sealed records | 3 | 1 | **2 crates** | `rust-core`, `rust-macos`, `rust-windows` |
 | L4 | `lattice-platform-agent` | Agent-dependent governance, tool surface projection, MCP & automation routes | 13 | 1 | **2 crates** | `rust-runtime`, `rust-windows` |
 | L4 | `lattice-host` | Main `lattice-host` binary, CLI, sealed `HarnessRouter`, `/api/spatial/*`, Blender bridge, supervisor | 25 | 1 | **1 crate** | `rust-runtime`, `rust-windows`, `docker-smoke` |
 | Dev | `lattice-bench` | Deterministic performance benchmarks & retrieval quality regression harnesses | 12 | 0 | **0 crates** | `rust-core`, `rust-windows` |
@@ -121,7 +122,7 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-base`
 - **Role**: Shared runtime core: SQLite pools, table ownership and checkpointing (`store`), `MemoryBudgetPlan`, pressure ladder, KV budget and energy-aware scheduling (`resource`), the named task and thread registry (`resource::tasks`), path canonicalization (`paths`), secret redaction (`redact`), and Python-compatible JSON/time helpers.
 - **Direct deps**: `lattice-harness-api`, `lattice-sys`.
-- **Direct dependents (22)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-platform`, `lattice-platform-agent`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
+- **Direct dependents (22)**: `lattice-agent`, `lattice-auth`, `lattice-backends`, `lattice-bench`, `lattice-chat`, `lattice-code-grammar`, `lattice-egress`, `lattice-engine`, `lattice-graph-store`, `lattice-harness`, `lattice-host`, `lattice-ingest`, `lattice-ingest-pipeline`, `lattice-ipc`, `lattice-knowledge`, `lattice-packs`, `lattice-platform`, `lattice-platform-agent`, `lattice-plugin-api`, `lattice-rag`, `lattice-retrieval`, `lattice-sandbox`, `lattice-search`, `lattice-text`.
 - **Transitive blast radius (22 crates)**: the direct dependents.
 - **Impacted surfaces**: Every SQLite database handle, memory admission, background work timing, and `/host/metrics` task counters.
 - **Verify with**: `cargo test -p lattice-base` and `cargo test --workspace` + `cargo xtask harness-boundary`.
@@ -177,10 +178,10 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 #### `lattice-plugin-api`
 - **Role**: What the application needs to work with packs, without the engine that runs them: the pack manifest and wire types, bundle signatures and transparency checks, the pack store and registry, and the client that starts `lattice-pluginhostd`. Its contract files are copies of `plugins/protocol`; change them there first.
 - **Direct deps**: None.
-- **Direct dependents (1)**: `lattice-plugin-host`.
-- **Transitive blast radius (1 crate)**: the direct dependents.
-- **Impacted surfaces**: Pack and skill installation and the calls to the plugin host. The application does not call it yet.
-- **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+- **Direct dependents (3)**: `lattice-host`, `lattice-packs`, `lattice-plugin-host`.
+- **Transitive blast radius (4 crates)**: the direct dependents plus `lattice-bench`.
+- **Impacted surfaces**: Pack installation, the `/api/packs` routes and the calls to the plugin host.
+- **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host -p lattice-packs`.
 
 ---
 
@@ -323,8 +324,8 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 - **Direct deps**: `lattice-plugin-api`.
 - **Direct dependents (0)**: None.
 - **Transitive blast radius (0 crates)**: None.
-- **Impacted surfaces**: Running installed packs. The application does not start it yet.
-- **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host`.
+- **Impacted surfaces**: Running installed WASM packs. `lattice-packs` starts it when one runs and ends it when it is idle.
+- **Verify with**: `cargo test -p lattice-plugin-api -p lattice-plugin-host` and `node scripts/smoke_packs.mjs`.
 
 #### `lattice-inferd`
 - **Role**: Speech on this computer: voice activity detection, stopping playback when somebody talks, recognition, synthesis, meeting capture and the models behind them. Nothing in it opens a network connection.
@@ -397,6 +398,14 @@ Modify these foundation crates carefully and always run `cargo check --workspace
 ---
 
 ### Layer L4 — Application Host & Agent Governance
+
+#### `lattice-packs`
+- **Role**: Packs as the application uses them: trusted keys, consent to exact rights, installation and return to an earlier version, sandboxed native processes, the plugin host, runs, approvals and sealed records. It knows neither the graph, the model nor the network. `lattice-host` answers those calls through `services::Services` for one caller at a time.
+- **Direct deps**: `lattice-base`, `lattice-plugin-api`, `lattice-sandbox`.
+- **Direct dependents (1)**: `lattice-host`.
+- **Transitive blast radius (2 crates)**: the direct dependents plus `lattice-bench`.
+- **Impacted surfaces**: The `/api/packs` routes, the pack list in the Library and every pack in `plugins/`.
+- **Verify with**: `cargo test -p lattice-packs -p lattice-host`, then `node scripts/build_native.mjs host` and `node scripts/smoke_packs.mjs`.
 
 #### `lattice-platform-agent`
 - **Role**: Agent-dependent governance routes, workspace automation triggers, tool surface descriptors & allowlist projection (`toolsurface`), MCP server endpoints, and change-proposal review integration. See [`rust/lattice-platform-agent/ARCHITECTURE.md`](../rust/lattice-platform-agent/ARCHITECTURE.md).
